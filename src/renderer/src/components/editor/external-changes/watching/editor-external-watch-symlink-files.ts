@@ -5,6 +5,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import type { ExternalFileLink } from '../../../../../../shared/file-watch/file-watch-types'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
@@ -12,16 +13,18 @@ import {
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
 
+export type LinkCoverage = 'covered' | ExternalFileLink | null
+
 /** A local tab file that is a symlink, or is still being checked; keys are comparison paths, `targetKey` once resolved. */
 type LinkEntry = {
   linkPath: string
   linkKey: string
   rootPath: string
   targetKey: string | undefined
-  wasWatched?: boolean
+  coverage: LinkCoverage
 }
 
-/** Open tabs on symlinked files whose target is inside the workspace: reports each change to a target under its links too. */
+/** Mirrors in-workspace changes onto links and identifies links needing a visible file watch. */
 export class SymlinkedTabFiles {
   /** Per tab id. A tab whose file turns out not to be a link leaves this map. */
   private readonly links = new Map<string, LinkEntry>()
@@ -34,12 +37,8 @@ export class SymlinkedTabFiles {
 
   constructor(private readonly onResolved: () => void = () => {}) {}
 
-  /** Whether this tab is a link whose target the workspace watch reports on, copied to the tab here. */
-  watchesTab(tabId: string): boolean {
-    const entry = this.links.get(tabId)
-    return (
-      entry?.targetKey !== undefined && isCoveredByRecursiveWatch(entry.targetKey, entry.rootPath)
-    )
+  coverageForTab(tabId: string): LinkCoverage {
+    return this.links.get(tabId)?.coverage ?? null
   }
 
   /** Checks each newly opened local tab once and forgets closed ones. */
@@ -149,15 +148,12 @@ export class SymlinkedTabFiles {
   }
 
   private resolve(tabId: string, linkPath: string, rootPath: string): void {
-    const previous = this.links.get(tabId)
-    const wasWatched =
-      previous?.targetKey === undefined ? Boolean(previous?.wasWatched) : this.watchesTab(tabId)
     const entry: LinkEntry = {
       linkPath,
       linkKey: normalizeRuntimePathForComparison(linkPath),
       rootPath,
       targetKey: undefined,
-      wasWatched
+      coverage: this.coverageForTab(tabId)
     }
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
@@ -184,13 +180,20 @@ export class SymlinkedTabFiles {
             if (this.links.get(tabId) !== entry) {
               continue
             }
+            const previous = entry.coverage
             const target = resolved[index]
-            if (target) {
+            if (typeof target === 'string') {
               entry.targetKey = normalizeRuntimePathForComparison(target)
+              entry.coverage = isCoveredByRecursiveWatch(entry.targetKey, rootPath)
+                ? 'covered'
+                : null
+            } else if (target) {
+              // A fresh marker rebinds the watch even if a new destination is also outside.
+              entry.coverage = target
             } else {
               this.links.delete(tabId)
             }
-            if (entry.wasWatched || this.watchesTab(tabId)) {
+            if (previous !== this.coverageForTab(tabId)) {
               changed = true
             }
           }

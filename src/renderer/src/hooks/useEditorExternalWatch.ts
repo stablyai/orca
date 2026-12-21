@@ -72,10 +72,12 @@ export function useEditorExternalWatch(): void {
     )
   )
   const [symlinkedFiles] = useState(() => new SymlinkedTabFiles(noteLinkResolved))
-  const isLinkWatched = useCallback(
+  const getLinkCoverage = useCallback(
     (file: OpenFile) =>
-      symlinkedFiles.watchesTab(file.id) ||
-      symlinkedFolders.watchesFolder(file.worktreeId, parentDirForWatchPath(file.filePath)),
+      symlinkedFiles.coverageForTab(file.id) ??
+      (symlinkedFolders.watchesFolder(file.worktreeId, parentDirForWatchPath(file.filePath))
+        ? 'covered'
+        : null),
     [symlinkedFiles, symlinkedFolders]
   )
   // Why: which window owns the floating panel lives outside the store and changes what is on screen.
@@ -90,8 +92,8 @@ export function useEditorExternalWatch(): void {
       'floatingWorkspaceEnabledForWindow'
     ],
     useCallback(
-      (state) => selectVisibleFileWatchTargets(state, isLinkWatched, linkCoverageVersion),
-      [isLinkWatched, linkCoverageVersion]
+      (state) => selectVisibleFileWatchTargets(state, getLinkCoverage, linkCoverageVersion),
+      [getLinkCoverage, linkCoverageVersion]
     )
   )
 
