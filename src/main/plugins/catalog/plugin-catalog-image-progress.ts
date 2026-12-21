@@ -42,23 +42,30 @@ export function canCacheCatalogPrefix(index: PluginMarketplace, url: string): bo
 export class CatalogImagePrefix {
   readonly cachedSizes = new Map<CatalogImage, number>()
   private readonly pending = new Map<CatalogImage, Buffer>()
+  private readonly retryAtPublish = new Set<CatalogImage>()
 
   constructor(private readonly cache: PluginImageCache) {}
 
   add(image: CatalogImage, bytes: Buffer): void {
-    this.pending.set(image, bytes)
+    if (!this.retryAtPublish.has(image)) {
+      this.pending.set(image, bytes)
+    }
   }
 
   async flush(state: CatalogFetchState): Promise<void> {
-    const writes: Buffer[] = []
+    const writes = Array.from(this.pending.values()).filter(
+      (bytes) => !state.reusedImages?.has(bytes)
+    )
+    const cached = await cacheMarketplaceImages(this.cache, writes)
     for (const [image, bytes] of this.pending) {
-      if (!state.reusedImages?.delete(bytes)) {
-        writes.push(bytes)
+      if (!state.reusedImages?.delete(bytes) && !cached.has(bytes)) {
+        // Leave failed writes in the normal final batch without retrying on every pass.
+        this.retryAtPublish.add(image)
+        continue
       }
       this.cachedSizes.set(image, bytes.byteLength)
       state.files.set(image.path, { size: bytes.byteLength, bytes: null, released: true })
     }
     this.pending.clear()
-    await cacheMarketplaceImages(this.cache, writes)
   }
 }

@@ -119,15 +119,19 @@ export async function cacheValidatedMarketplace(
 export async function cacheMarketplaceImages(
   cache: PluginImageCache,
   images: Buffer[]
-): Promise<void> {
+): Promise<Set<Buffer>> {
+  const cached = new Set<Buffer>()
   // A fresh catalog can contain thousands of images, each opening several files.
   await forEachWithConcurrency(images, 16, async (image) => {
     try {
-      await cache.put(image)
+      if (await cache.put(image)) {
+        cached.add(image)
+      }
     } catch (error) {
       console.warn('[plugins] could not cache marketplace image:', error)
     }
   })
+  return cached
 }
 
 export function validateMarketplaceProvenance(
