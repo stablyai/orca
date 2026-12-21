@@ -2,10 +2,10 @@ import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
 } from '../../antigravity/antigravity-chat-auth-environment'
+import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
-import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
 import {
   overlayEnvironmentVariables,
@@ -37,6 +37,7 @@ import {
   canLoadAcpVisuals
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
+import { withOpenCodeLookAroundEnv } from '../../opencode/opencode-look-around-policy'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
   acpProcessEnvironment,
@@ -190,6 +191,7 @@ export function acpStructuredLaunchPart(
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
+    const readOnly = withOpenCodeLookAroundEnv(afterSkill, basis.readOnly, versioned, inherited)
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
       env,
@@ -207,7 +209,7 @@ export function acpStructuredLaunchPart(
         sessionId: identity.sessionId,
         fullAccess,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
-        env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
+        env: skillRoots.childEnvironmentView(readOnly.env, inherited, readOnly.envToDelete),
         cwd,
         version: probedVersion
       },
@@ -217,7 +219,7 @@ export function acpStructuredLaunchPart(
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
     const withInstructions = overlayLaunchEnvironment(
-      afterSkill,
+      readOnly,
       process.platform,
       instructions?.env,
       fullAccess ? spec.fullAccessEnv : undefined
@@ -264,6 +266,7 @@ export function acpStructuredLaunchPart(
           : {}),
         args: [...prefixArgs, ...args],
         fullAccess,
+        readOnly: basis.readOnly,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
         ...(mcpServers.length > 0 ? { mcpServers } : {}),

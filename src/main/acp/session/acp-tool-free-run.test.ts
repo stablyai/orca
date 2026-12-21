@@ -3,7 +3,11 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
+import { acpRunRequests } from './acp-tool-free-run'
+import type { AcpStructuredChild } from './children/acp-structured-child'
 import {
   acquireScriptedAcpRun,
   removeScriptedAcpRunFolders
@@ -29,6 +33,113 @@ const toolCall = {
     kind: 'edit'
   }
 }
+
+describe('an OpenCode Look around ACP run', () => {
+  it('cancels permission answers while the session is unready or not accepting requests', async () => {
+    const spec = acpLaunchSpecFor('opencode2')!
+    const prompts = new AcpStructuredPrompts(
+      () => null,
+      () => false
+    )
+    const request = {
+      sessionId: 'look',
+      toolCall: { toolCallId: 'read', kind: 'read' as const },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' as const }]
+    }
+    const context = { id: 1, signal: new AbortController().signal }
+    const states = [
+      null,
+      { lane: null, turns: null },
+      { lane: {}, turns: { acceptsRequests: false } }
+    ]
+    for (const state of states) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the readiness fields of the synthetic child are read.
+      const child = state as AcpStructuredChild | null
+      const { onPermission } = acpRunRequests(
+        { spec, readOnly: 'look-around' },
+        () => child,
+        prompts
+      )
+      expect(await onPermission(request, context)).toEqual({ outcome: { outcome: 'cancelled' } })
+    }
+  })
+
+  it('checks direct shell commands and accepts an opaque Code Mode request', async () => {
+    const spec = acpLaunchSpecFor('opencode2')!
+    const { agent } = await acquireScriptedAcpRun({
+      toolFree: false,
+      readOnly: 'look-around',
+      spec,
+      permissionMode: 'full-access'
+    })
+    const call = (
+      toolCall: { name: string; kind: string; rawInput?: Record<string, unknown> },
+      id: number
+    ) =>
+      agent.request(id, 'session/request_permission', {
+        ...permission,
+        toolCall: { toolCallId: `call-${id}`, title: toolCall.name, ...toolCall }
+      })
+    const answers = [
+      await call(
+        { name: 'shell', kind: 'execute', rawInput: { command: 'git status --short' } },
+        10
+      ),
+      await call(
+        { name: 'shell', kind: 'execute', rawInput: { command: 'git status --output=file' } },
+        11
+      ),
+      await call(
+        {
+          name: 'execute',
+          kind: 'other',
+          rawInput: { code: 'return tools.shell({ command: "git status" })' }
+        },
+        12
+      ),
+      await call({ name: 'write', kind: 'edit', rawInput: { path: 'notes.md' } }, 13),
+      await call({ name: 'webfetch', kind: 'fetch', rawInput: { url: 'https://example.com' } }, 14)
+    ]
+    expect(answers.map((answer) => answer.result)).toEqual([
+      { outcome: { outcome: 'selected', optionId: 'allow' } },
+      { outcome: { outcome: 'selected', optionId: 'deny' } },
+      { outcome: { outcome: 'selected', optionId: 'allow' } },
+      { outcome: { outcome: 'selected', optionId: 'deny' } },
+      { outcome: { outcome: 'selected', optionId: 'deny' } }
+    ])
+  })
+
+  it('interrupts the look if an edit reaches its transcript', async () => {
+    const { session, child, agent, settled } = await acquireScriptedAcpRun({
+      toolFree: false,
+      readOnly: 'look-around',
+      spec: acpLaunchSpecFor('opencode2')!
+    })
+    child.proveClose = () => new Promise(() => {})
+    agent.on('session/prompt', (frame) => {
+      agent.notify('session/update', toolCall)
+      setImmediate(() => agent.reply(frame, { stopReason: 'end_turn' }))
+    })
+    session.turns!.dispatch(
+      {
+        clientMessageId: 'look-1',
+        prompt: [{ type: 'text', text: 'Look around' }],
+        requestedAt: 1
+      },
+      'cancel'
+    )
+    for (let i = 0; i < 5; i++) {
+      await tick()
+    }
+    expect(settled).toEqual([
+      {
+        clientMessageId: 'look-1',
+        providerIdentity: { provider: 'orca', clientMessageId: 'look-1' }
+      }
+    ])
+    expect(session.journalClosed).not.toBeNull()
+  })
+})
 
 describe('a tool-free ACP run', () => {
   it('starts in its own folder and refuses every request', async () => {

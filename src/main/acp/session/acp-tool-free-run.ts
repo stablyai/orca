@@ -11,14 +11,24 @@ import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-o
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { acpStructuredPermissionHandler } from '../requests/acp-structured-permission-handler'
 import type { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
+import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
+import {
+  codexCommandShells,
+  lookAroundShellDecision,
+  type ReadOnlySessionMode
+} from '../../bots/bot-look-around-policy'
 import { denyAcpTextTaskPermission } from '../text-task/acp-text-task-policy'
-import type { AcpStructuredChild } from './children/acp-structured-child'
+import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
-type ToolFreeLaunch = { spec: AcpLaunchSpec; toolFree?: { cwd: string } }
+type ToolFreeLaunch = {
+  spec: AcpLaunchSpec
+  readOnly?: ReadOnlySessionMode | null
+  toolFree?: { cwd: string }
+}
 /** Extra argv for a tool-free run, so the session it saves lives under `folder` and is removed with it. */
 export type AcpToolFreeStore = { toolFreeSessionStoreArgs?(folder: string): Promise<string[]> }
 type RunRequests = Required<Pick<AcpSessionRuntimeOptions, 'onPermission' | 'onRequest'>>
@@ -85,6 +95,35 @@ export function acpToolFreeRun<
     : { launch, acquire }
 }
 
+function permissionAnswer(request: RequestPermissionRequest, kind: 'allow_once' | 'reject_once') {
+  const option = request.options.find((entry) => entry.kind === kind)
+  return option
+    ? { outcome: { outcome: 'selected' as const, optionId: option.optionId } }
+    : { outcome: { outcome: 'cancelled' as const } }
+}
+
+function acpLookAroundPermission(request: RequestPermissionRequest) {
+  const { toolCall } = request
+  const name = toolCall.name?.toLowerCase()
+  if (toolCall.kind === 'read' || toolCall.kind === 'search') {
+    return permissionAnswer(request, 'allow_once')
+  }
+  const input =
+    typeof toolCall.rawInput === 'object' && toolCall.rawInput !== null
+      ? toolCall.rawInput
+      : undefined
+  if (name === 'execute' && (toolCall.kind === 'other' || toolCall.kind === 'execute')) {
+    // Released ACP reports nested shell asks as the outer script. This path follows the look prompt.
+    return permissionAnswer(request, 'allow_once')
+  }
+  if (toolCall.kind === 'execute') {
+    const command = input && 'command' in input ? input.command : undefined
+    const decision = lookAroundShellDecision(command, codexCommandShells())
+    return permissionAnswer(request, decision.decision === 'allow' ? 'allow_once' : 'reject_once')
+  }
+  return permissionAnswer(request, 'reject_once')
+}
+
 /** A tool-free run turns every permission request down and refuses every other request, since
  *  nobody is there to answer; a chat answers through its prompts. */
 export function acpRunRequests(
@@ -92,6 +131,23 @@ export function acpRunRequests(
   session: () => AcpStructuredChild | null,
   prompts: AcpStructuredPrompts
 ): RunRequests {
+  if (launch.readOnly === 'look-around') {
+    if (launch.spec.agent !== 'opencode' && launch.spec.agent !== 'opencode2') {
+      throw new Error(`${launch.spec.agent} cannot run Look around with Orca's read-only policy`)
+    }
+    return {
+      onPermission: (request) => {
+        const child = session()
+        if (!isAcpReadySession(child) || !child.turns.acceptsRequests) {
+          return { outcome: { outcome: 'cancelled' } }
+        }
+        return acpLookAroundPermission(request)
+      },
+      onRequest: (method) => {
+        throw new AcpRpcError(-32601, `${method} is unavailable during Look around`)
+      }
+    }
+  }
   return launch.toolFree
     ? {
         onPermission: (request) => denyAcpTextTaskPermission(request),
@@ -105,13 +161,38 @@ export function acpRunRequests(
       }
 }
 
-/** Stops a tool-free run at its first tool call. */
-export function stopAtToolWork(
+const LOOK_AROUND_FORBIDDEN_WORK = new Set(['edit', 'delete', 'move', 'fetch'])
+
+/** Stops an OpenCode look if an edit or fetch reaches the transcript despite its launch policy. */
+function stopAtLookAroundForbiddenWork(
+  launch: ToolFreeLaunch,
+  connection: Pick<AcpStructuredConnection, 'subscribe'>,
+  stop: (reason: string) => void
+): void {
+  if (launch.readOnly !== 'look-around') {
+    return
+  }
+  const reason = `Orca stopped ${acpAgentName(launch.spec.agent)}: Look around attempted a write or web request`
+  connection.subscribe((event) => {
+    const update = event.kind === 'known' ? event.notification.update : event.raw.update
+    if (
+      isAcpToolWork(update) &&
+      typeof update.kind === 'string' &&
+      LOOK_AROUND_FORBIDDEN_WORK.has(update.kind)
+    ) {
+      stop(reason)
+    }
+  })
+}
+
+/** Stops tool-free runs at the first call and Look around runs at forbidden work. */
+export function stopAtForbiddenToolWork(
   launch: ToolFreeLaunch,
   connection: Pick<AcpStructuredConnection, 'subscribe'>,
   stop: (reason: string) => void
 ): void {
   if (!launch.toolFree) {
+    stopAtLookAroundForbiddenWork(launch, connection, stop)
     return
   }
   const reason = `Orca stopped ${acpAgentName(launch.spec.agent)}: it tried to use a tool in a run that needs none`
