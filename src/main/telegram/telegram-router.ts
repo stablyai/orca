@@ -207,7 +207,6 @@ export class TelegramRouter {
         timestampSec: msg.date
       })
     }
-    const addressed = isBotAddressed(msg, botId, botRef.botUsername)
     const reply = getRealReply(msg)
     const bound =
       isTopic && topicId !== undefined
@@ -232,7 +231,7 @@ export class TelegramRouter {
         author,
         text: rawText || null,
         hasContent: Boolean(rawText || hasMedia),
-        mentioned: addressed,
+        mentioned: isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
         bufferTeammate: isTopic
       },
@@ -244,6 +243,7 @@ export class TelegramRouter {
     if (decision.kind !== 'admit') {
       return IGNORE
     }
+    const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
     const target: TelegramConversationTarget =
       isTopic && topicId !== undefined
@@ -258,7 +258,7 @@ export class TelegramRouter {
         kind: target.kind,
         threadId: target.threadId,
         rootMessageId: target.rootMessageId,
-        messageIds: target.kind === 'chain' ? [rootMessageId, msg.message_id] : [msg.message_id],
+        messageIds: [...new Set([rootMessageId, ...itemIds])],
         updatedAt: now
       })
     } catch (error) {

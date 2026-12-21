@@ -25,7 +25,10 @@ export function hasTelegramAttachments(msg: TelegramMessage): boolean {
   return listTelegramAttachments(msg).length > 0
 }
 
-export function listTelegramAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
+export const listTelegramAttachments = (msg: TelegramMessage): TelegramAttachmentEntry[] =>
+  (msg.album ?? [msg]).flatMap(listOwnAttachments)
+
+function listOwnAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
   const out: TelegramAttachmentEntry[] = []
   if (msg.photo && msg.photo.length > 0) {
     const largest = msg.photo.reduce((best, cur) =>
