@@ -70,10 +70,30 @@ run pnpm exec electron-builder --config config/electron-builder.config.cjs \
 # QUIBO_SIGN_IDENTITY (see scripts/quibo/setup-local-signing.sh) keeps one stable signer across
 # rebuilds, so macOS Keychain stops asking again for "Quibo Safe Storage" after every build.
 sign_identity="${QUIBO_SIGN_IDENTITY:--}"
-if [[ "$sign_identity" == - ]] && security find-certificate -c "Quibo Local Signing" >/dev/null 2>&1; then
+sign_keychain="${QUIBO_SIGN_KEYCHAIN:-$HOME/Library/Keychains/quibo-signing.keychain-db}"
+sign_keychain_pass_file="${QUIBO_SIGN_KEYCHAIN_PASS_FILE:-$HOME/.quibo-signing-keychain-pass}"
+codesign_args=(--force --deep)
+
+if [[ -f "$sign_keychain" && -f "$sign_keychain_pass_file" ]]; then
+  printf "+ security unlock-keychain %q
+" "$sign_keychain"
+  if ((!dry_run)); then
+    security unlock-keychain -p "$(cat "$sign_keychain_pass_file")" "$sign_keychain"
+  fi
+  target_name="$sign_identity"
+  if [[ "$target_name" == - ]]; then
+    target_name="Quibo Local Signing"
+  fi
+  # Resolve exact SHA-1 from the dedicated keychain so a duplicate cert in login.keychain-db is never ambiguous.
+  kc_sha1="$(security find-identity -p codesigning "$sign_keychain" 2>/dev/null | grep -F -- "\"$target_name\"" | awk '{ print $2; exit }' || true)"
+  if [[ -n "$kc_sha1" ]]; then
+    sign_identity="$kc_sha1"
+    codesign_args+=(--keychain "$sign_keychain")
+  fi
+elif [[ "$sign_identity" == - ]] && security find-identity -p codesigning 2>/dev/null | grep -Fq ""Quibo Local Signing""; then
   sign_identity="Quibo Local Signing"
 fi
-run codesign --force --deep --sign "$sign_identity" "$built_app"
+run codesign "${codesign_args[@]}" --sign "$sign_identity" "$built_app"
 
 if ((package)); then
   run pnpm exec electron-builder --config config/electron-builder.config.cjs \

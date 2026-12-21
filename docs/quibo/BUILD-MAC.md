@@ -28,11 +28,14 @@ Intel Macs produce the `x64` equivalents.
 
 macOS may block a copy downloaded onto another Mac; see the "damaged" note in [LOCAL-INSTALL.md](LOCAL-INSTALL.md).
 
+## Stable local signing (no Keychain prompt after rebuilds, works over SSH)
 
-## Stable local signing (no Keychain prompt after rebuilds)
-
-An ad-hoc signature changes with every build, so macOS treats each build as a new app and asks again for access to "Quibo Safe Storage". While that prompt waits, the main process blocks and the CLI times out. Run once per Mac:
+An ad-hoc signature changes with every build, so macOS treats each build as a new app and asks again for access to "Quibo Safe Storage". While that prompt waits, the main process blocks and the CLI times out. Run once per Mac (works over SSH too):
 
     scripts/quibo/setup-local-signing.sh
 
-It creates a self-signed "Quibo Local Signing" identity in the login keychain. `build-local-mac.sh` uses it automatically (or the identity in `QUIBO_SIGN_IDENTITY`). The first launch of a build signed this way asks once; choose Always Allow, and later rebuilds keep that access.
+It creates a dedicated keychain (`~/Library/Keychains/quibo-signing.keychain-db`) with a random password stored in `~/.quibo-signing-keychain-pass` (mode `0600`), imports a self-signed `"Quibo Local Signing"` code-signing identity, and sets the key partition list (`apple-tool:,apple:,codesign:`) so `codesign` can sign non-interactively over SSH without `errSecInternalComponent`.
+
+`build-local-mac.sh` unlocks that keychain automatically and passes `--keychain` to `codesign` (or uses `QUIBO_SIGN_IDENTITY` / `QUIBO_SIGN_KEYCHAIN` / `QUIBO_SIGN_KEYCHAIN_PASS_FILE` if overridden).
+
+Note: switching from an ad-hoc-signed build to a build signed with `"Quibo Local Signing"` triggers **one** final Keychain prompt on the next install; click **Always Allow** once, and subsequent rebuilds signed with the same identity will stop prompting.
