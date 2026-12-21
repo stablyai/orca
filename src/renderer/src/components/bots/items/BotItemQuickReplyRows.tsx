@@ -44,7 +44,7 @@ function Key({ label }: { label: string }): React.JSX.Element {
 }
 
 /** Recommended first; the others keep the agent's order. */
-function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
+export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
   return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
 }
 

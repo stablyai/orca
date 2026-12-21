@@ -3,7 +3,8 @@ import {
   arrangeFolders,
   deleteBotFolder,
   moveToFolder,
-  readFolderLayout
+  readFolderLayout,
+  reorderFolder
 } from './bot-sidebar-folders'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
@@ -88,4 +89,55 @@ it('keeps following host order after a drop that did not change the order', () =
   const restored = readFolderLayout(JSON.stringify(deleteBotFolder(dropped, 'work')))
   const { visible } = arrangeFolders([{ id: 'b' }, { id: 'a' }], restored, true)
   expect(visible.map((entry) => entry.id)).toEqual(['b', 'a'])
+})
+
+it('keeps mixed folder positions across a partial roster edit and reload', () => {
+  const initial = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/c'] },
+        { id: 'home', name: 'Home', keys: [] }
+      ]
+    })
+  )
+  const roster = ['local/a', 'peer/b', 'local/c', 'local/d']
+  const before = moveToFolder(
+    initial,
+    ['local/a'],
+    { folder: null, relativeTo: 'folder:work' },
+    roster
+  )
+  const mixed = reorderFolder(before, 'folder:home', 'peer/b', true, roster)
+  const filed = moveToFolder(mixed, ['local/a'], { folder: 'work' })
+  const restored = readFolderLayout(JSON.stringify(filed))
+  const { rows } = arrangeFolders(
+    roster.map((id) => ({ id })),
+    restored,
+    true
+  )
+  expect(rows.map((row) => row.id)).toEqual([
+    'folder:work',
+    'local/c',
+    'local/a',
+    'peer/b',
+    'folder:home',
+    'local/d'
+  ])
+})
+
+it('keeps a newly arrived bot above a folder when the last saved bot above it is filed', () => {
+  const initial = readFolderLayout('{"folders":[{"id":"work","name":"Work","keys":[]}]}')
+  const mixed = moveToFolder(initial, ['local/a'], { folder: null, relativeTo: 'folder:work' }, [
+    'local/a'
+  ])
+  const roster = ['local/x', 'local/a']
+  const filed = moveToFolder(mixed, ['local/a'], { folder: 'work' }, roster)
+  const restored = readFolderLayout(JSON.stringify(filed))
+  expect(
+    arrangeFolders(
+      roster.map((id) => ({ id })),
+      restored,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['local/x', 'folder:work', 'local/a'])
 })

@@ -43,6 +43,9 @@ export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 /** Marks a nested list item with a blank line above it in the source, so its list stays loose when saved. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
 
+/** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
+export const LIST_RUN_ATTRIBUTE = 'data-list-run'
+
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
 function imageSourceAttribute(href: string): string {
