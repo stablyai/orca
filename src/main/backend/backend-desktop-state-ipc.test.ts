@@ -57,14 +57,6 @@ vi.mock('../menu/app-menu-rebuild-scheduler', () => ({
 }))
 vi.mock('../tray/system-tray', () => ({ rebuildSystemTrayMenu: mocks.rebuildSystemTrayMenu }))
 vi.mock('../i18n/main-i18n', () => ({ setMainUiLanguage: mocks.setMainUiLanguage }))
-vi.mock('../network/proxy-settings', () => ({ applyElectronProxySettings: vi.fn(async () => {}) }))
-vi.mock('../browser/sessions/proxy/browser-session-proxy', () => ({
-  applyBrowserSessionProxies: vi.fn(async () => {})
-}))
-vi.mock('../updater/lifecycle/electron-updater-proxy-session', () => ({
-  applyProxyToElectronUpdaterSession: vi.fn(async () => {})
-}))
-vi.mock('../startup/native-setting-subscriptions', () => ({ followNativeSettingChanges: vi.fn() }))
 
 import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -118,7 +110,10 @@ function makeWindow(id: number, kind: 'main' | 'workspace' | 'tab', windowKey: s
 }
 
 function makeFakeStore() {
-  let settings: GlobalSettings = getDefaultSettings('/tmp')
+  let settings: GlobalSettings = {
+    ...getDefaultSettings('/tmp'),
+    telemetry: { installId: 'test-install', optedIn: null, existedBeforeTelemetryRelease: true }
+  }
   let ui: PersistedUIState = { ...getDefaultUIState(), sidebarOpen: true, rightSidebarOpen: true }
   let onboarding = getDefaultPersistedState('/tmp').onboarding
   let session = { ...getDefaultWorkspaceSession(), activeWorktreeId: 'wt-1' }
@@ -164,7 +159,8 @@ function makeFakeStore() {
       onboarding = { ...onboarding, ...updates }
       return onboarding
     },
-    getChatUiLaunchTipVariant: () => 'none' as const,
+    getChatUiLaunchTipVariant: () => 'chat-ui-off' as const,
+    getFeatureTipsSeenIds: () => [],
     getWorkspaceSession: () => session,
     setWorkspaceSession: (next: typeof session) => {
       session = next
@@ -197,10 +193,16 @@ describe('backend desktop-state IPC registration and main UI chrome bridge', () 
     mocks.rebuildSystemTrayMenu.mockReset()
     mocks.setMainUiLanguage.mockReset()
     resetAppWindowRegistryForTests()
+    for (const k of 'CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION DO_NOT_TRACK ORCA_TELEMETRY_DISABLED'.split(
+      ' '
+    )) {
+      vi.stubEnv(k, '')
+    }
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-desktop-state-ipc-'))
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     resetAppWindowRegistryForTests()
     rmSync(userDataPath, { recursive: true, force: true })
     vi.restoreAllMocks()
@@ -248,11 +250,7 @@ describe('backend desktop-state IPC registration and main UI chrome bridge', () 
       nativeSettings,
       windowUIStore
     })
-    const disposeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings, {
-      canonicalUserDataPath: userDataPath,
-      profileId: 'default',
-      hangWatchdog: null
-    })
+    const disposeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
     return {
       store,
       host,
@@ -365,10 +363,19 @@ describe('backend desktop-state IPC registration and main UI chrome bridge', () 
         })
       )
 
-      // Main-only chrome write skips secondary broadcast.
+      // Main-only chrome write skips secondary broadcast and preserves main-owned projection keys.
+      await h.nativeSettings.requestCoreWrite({
+        kind: 'ui',
+        updates: { trayMinimizeNoticeShown: true, lastUpdateCheckAt: 4242 }
+      })
       tabWin.webContents.send.mockClear()
       await h.invoke('ui:set', mainWin.event, { sidebarOpen: false })
       expect(tabWin.webContents.send).not.toHaveBeenCalled()
+      expect(h.nativeSettings.getUI()).toMatchObject({
+        sidebarOpen: false,
+        trayMinimizeNoticeShown: true,
+        lastUpdateCheckAt: 4242
+      })
     } finally {
       h.dispose()
     }

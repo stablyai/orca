@@ -11,17 +11,11 @@ import {
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
-import { getLoadedBrowserSessionRegistry } from '../../browser/loaded-browser-singletons'
-import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import type { MainThreadHangWatchdogHandle } from '../../hang-watchdog/main-thread-hang-watchdog'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import { rebuildAppMenu } from '../../menu/register-app-menu'
-import { applyElectronProxySettings } from '../../network/proxy-settings'
-import { followNativeSettingChanges } from '../../startup/native-setting-subscriptions'
 import { rebuildSystemTrayMenu } from '../../tray/system-tray'
-import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
 import {
   fullAppWindows,
   windowOfSender,
@@ -38,6 +32,18 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showAutomationsButton',
   'showMobileButton',
   'showTitlebarAppName'
+]
+
+const MAIN_OWNED_UI_KEYS: readonly (keyof PersistedUIState)[] = [
+  'lastUpdateCheckAt',
+  'pendingUpdateNudgeId',
+  'dismissedUpdateNudgeId',
+  'dismissedUpdateVersion',
+  'trayMinimizeNoticeShown',
+  'windowMaximized',
+  'windowFullScreen',
+  'windowBounds',
+  'dashboardPopoutBounds'
 ]
 
 function resolveSecondaryBaseChrome(
@@ -64,8 +70,15 @@ export function registerBackendUiChromeBridge(options: {
   const windowUIStore = options.windowUIStore ?? appWindowList.ui
   let lastSharedUI: PersistedUIState | null = null
   const syncSharedUI = (ui: PersistedUIState): void => {
+    const current = nativeSettings.getUI()
+    const updates: Partial<PersistedUIState> = { ...ui }
+    for (const key of MAIN_OWNED_UI_KEYS) {
+      if (lastSharedUI ? !Object.is(current[key], lastSharedUI[key]) : Boolean(current[key])) {
+        delete updates[key]
+      }
+    }
     lastSharedUI = ui
-    void nativeSettings.requestCoreWrite({ kind: 'ui', updates: ui })
+    void nativeSettings.requestCoreWrite({ kind: 'ui', updates })
   }
   const seedSecondary = (windowKey: string, sharedUI: PersistedUIState, kind: AppWindowKind) =>
     windowUIStore.seed(windowKey, resolveSecondaryBaseChrome(nativeSettings, sharedUI, kind))
@@ -149,14 +162,8 @@ export function registerBackendUiChromeBridge(options: {
 
 /** Runs Electron-native settings side effects on main whenever backend pushes a settings snapshot. */
 export function installBackendNativeSettingsEffects(
-  nativeSettings: NativeSettingsProjection,
-  options: {
-    canonicalUserDataPath: string
-    profileId: string
-    hangWatchdog: MainThreadHangWatchdogHandle | null
-  }
+  nativeSettings: NativeSettingsProjection
 ): () => void {
-  followNativeSettingChanges(nativeSettings, options)
   return nativeSettings.onSettingsChanged((updates, settings) => {
     if ('theme' in updates) {
       nativeTheme.themeSource = settings.theme
@@ -176,14 +183,6 @@ export function installBackendNativeSettingsEffects(
     }
     if (APPEARANCE_MENU_KEYS.some((key) => key in updates)) {
       rebuildAppMenu()
-    }
-    if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-      const profiles = getLoadedBrowserSessionRegistry()?.listMaterializedProfiles() ?? []
-      void Promise.allSettled([
-        applyElectronProxySettings(settings),
-        applyBrowserSessionProxies(profiles, settings),
-        applyProxyToElectronUpdaterSession(settings)
-      ])
     }
   })
 }

@@ -84,7 +84,7 @@ export async function initializeBackendOwnedMainProcessReady(
   })
   const canonicalUserDataPath = getCanonicalUserDataPath()
   preservePreviousHangDetection(canonicalUserDataPath)
-  const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
+  installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
   app.on(
     'certificate-error',
     (event, webContents, url, error, certificate, callback, isMainFrame) => {
@@ -180,11 +180,7 @@ export async function initializeBackendOwnedMainProcessReady(
   forwarder.register()
   coreIpcForwarder.register()
   const disposeUiChromeBridge = registerBackendUiChromeBridge({ coreIpcForwarder, nativeSettings })
-  const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings, {
-    canonicalUserDataPath,
-    profileId: profile.profile.id,
-    hangWatchdog
-  })
+  const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
     nativeSettings,

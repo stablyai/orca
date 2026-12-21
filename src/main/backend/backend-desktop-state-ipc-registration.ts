@@ -44,6 +44,7 @@ import {
 } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../telemetry/automatic-account-switch-limit-telemetry'
+import { ensureChatUiLaunchTipCohort } from '../telemetry/chat-ui-launch-tip-cohort'
 import { track } from '../telemetry/client'
 import { prepareLocalWorktreeRootsForRepos } from '../workspaces/creation/worktree-root-preparation'
 import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backend-core-ipc-host'
@@ -95,6 +96,15 @@ async function applyBackendSettingsSideEffects(args: {
     ('disabledTuiAgents' in sanitizedArgs &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
   const hermesOnly = !hookChanged && hermesLaunchNeedsPlugin(before, result)
+  if (
+    hookChanged ||
+    'claudeSubagentNavigationEnabled' in sanitizedArgs ||
+    before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
+      result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
+  ) {
+    const { getClaudeAgentViewService } = await import('../claude/agent-view/agent-view-service')
+    await getClaudeAgentViewService().reconcile(result)
+  }
   if (hookChanged || hermesOnly) {
     const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
       await Promise.all([
@@ -135,21 +145,20 @@ export function registerBackendDesktopStateIpcHandlers(
 ): () => void {
   const { registrar, userDataPath, runtime, store, hasLiveDesktopRenderer, hostSend } = opts
   registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
+  ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
 
-  const unsubscribeSettings = store.onSettingsChanged?.(
-    (updates, settings, originWebContentsId) => {
-      if (!hasLiveDesktopRenderer()) {
-        return
-      }
-      const rendererUpdates =
-        'experimentalSharedCodexServers' in updates ||
-        'experimentalSharedCodexServersUserSet' in updates
-          ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
-          : updates
-      void hostSend(originWebContentsId ?? null, 'settings:changed', [rendererUpdates])
+  const unsubscribeSettings = store.onSettingsChanged?.((updates, settings, originId) => {
+    if (!hasLiveDesktopRenderer()) {
+      return
     }
-  )
+    const rendererUpdates =
+      'experimentalSharedCodexServers' in updates ||
+      'experimentalSharedCodexServersUserSet' in updates
+        ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
+        : updates
+    void hostSend(originId ?? null, 'settings:changed', [rendererUpdates])
+  })
 
   const pendingRailSaves = new Set<Promise<GlobalSettings>>()
   const readSettledSettings = async (): Promise<GlobalSettings> => {
@@ -209,13 +218,11 @@ export function registerBackendDesktopStateIpcHandlers(
         throw new Error('Invalid default host for new projects')
       }
       const trimmed = rawId?.trim() || null
-      const environmentId = trimmed
-        ? (
-            await (
-              await import('../../shared/remote-runtime/host-store/runtime-environment-store')
-            ).resolveEnvironment(userDataPath, trimmed)
-          ).id
-        : null
+      let environmentId: string | null = null
+      if (trimmed) {
+        const mod = await import('../../shared/remote-runtime/host-store/runtime-environment-store')
+        environmentId = (await mod.resolveEnvironment(userDataPath, trimmed)).id
+      }
       store.updateSettings(
         { activeRuntimeEnvironmentId: environmentId },
         { notifyListeners: true, originWebContentsId: event.sender.id }
@@ -228,7 +235,7 @@ export function registerBackendDesktopStateIpcHandlers(
     store.setGitHubCache(keepMainRecordedPREntries(store, args.cache, store.getGitHubCache()))
   })
 
-  let lastBroadcastUI: PersistedUIState | null =
+  let lastBroadcastUI =
     typeof store.getUI === 'function'
       ? withCommittedStoreTrustedOrcaHooks(store, store.getUI())
       : null
