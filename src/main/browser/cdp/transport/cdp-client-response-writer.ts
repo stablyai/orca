@@ -4,6 +4,34 @@ import {
   type WsOutboundBackpressureQueue
 } from '../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 
+function envelopeField(payload: unknown, key: string): unknown {
+  return typeof payload === 'object' && payload !== null ? Reflect.get(payload, key) : undefined
+}
+
+// JSON.stringify throws past V8's max string length; from a debugger event handler that is a main-process crash.
+function serializeFrame(payload: unknown): string | null {
+  try {
+    return JSON.stringify(payload)
+  } catch (err) {
+    const id = envelopeField(payload, 'id')
+    const sessionId = envelopeField(payload, 'sessionId')
+    console.warn('[cdp] dropped outbound message that could not be serialized:', {
+      id,
+      method: envelopeField(payload, 'method'),
+      error: err instanceof Error ? err.message : String(err)
+    })
+    if (typeof id !== 'number') {
+      return null
+    }
+    // A command still needs a reply or the automation client waits until it times out.
+    return JSON.stringify({
+      id,
+      error: { code: -32000, message: 'Response too large to serialize' },
+      ...(typeof sessionId === 'string' ? { sessionId } : {})
+    })
+  }
+}
+
 export class CdpClientResponseWriter {
   private readonly responseSessionIdsByClient = new WeakMap<WebSocket, Map<number, string>>()
   private readonly outboundByClient = new WeakMap<
@@ -15,8 +43,12 @@ export class CdpClientResponseWriter {
 
   send(payload: unknown, client = this.getClient()): void {
     const responsePayload = client ? this.addResponseSessionId(payload, client) : payload
-    if (client?.readyState === WebSocket.OPEN) {
-      this.outboundQueue(client).enqueue(JSON.stringify(responsePayload))
+    if (client?.readyState !== WebSocket.OPEN) {
+      return
+    }
+    const frame = serializeFrame(responsePayload)
+    if (frame !== null) {
+      this.outboundQueue(client).enqueue(frame)
     }
   }
 
