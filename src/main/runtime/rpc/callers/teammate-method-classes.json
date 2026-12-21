@@ -297,7 +297,6 @@
     "git.blame",
     "git.branchCompare",
     "git.branchDiff",
-    "gitcode.testConnection",
     "git.bulkDiscard",
     "git.bulkStage",
     "git.bulkUnstage",
@@ -644,6 +643,7 @@
     "terminal.unsubscribe"
   ],
   "refused": [
+    "gitcode.testConnection",
     "accounts.addClaudeFromConfigDir",
     "accounts.addCodexFromHome",
     "accounts.addDataFromHome",

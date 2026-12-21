@@ -113,7 +113,7 @@ function ConnectionCard({
       actions={
         unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : onRecheck} /> : null
       }
-      checking={Boolean(host) && !result && !failed}
+      checking={ready && !result && !failed}
       statusLabel={integrationStatusLabel(status, t)}
       statusTone={connected ? 'connected' : 'attention'}
     >
