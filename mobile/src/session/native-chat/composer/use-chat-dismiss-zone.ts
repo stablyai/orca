@@ -7,7 +7,8 @@ import {
   LIVE_KEYBOARD_TRANSITION_CSS_VAR,
   measureChatDismissZone,
   reportChatDismissZone,
-  subscribeInteractiveKeyboardDragSettled
+  subscribeInteractiveKeyboardDragSettled,
+  syncSettledKeyboardInset
 } from '../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
 
@@ -34,6 +35,7 @@ export function liveKeyboardBottomPadStyle(
 }
 
 type ReporterProps = { readonly anchorRef: RefObject<HostInstance | null> }
+const QUEUED_EDITOR = '[data-testid="queued-card-editor"]'
 
 function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
   const keyboardHeight = useKeyboardOcclusion()
@@ -48,7 +50,7 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
     const anchorEl =
       typeof HTMLElement !== 'undefined' &&
       anchor instanceof HTMLElement &&
-      !anchor.closest('[data-testid="queued-card-editor"]')
+      !anchor.closest(QUEUED_EDITOR)
         ? anchor
         : null
     const bar = anchorEl?.querySelector<HTMLElement>('[data-testid="native-chat-composer"]') ?? null
@@ -70,10 +72,9 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
         !bar.isConnected ||
         !(focused instanceof Node) ||
         !bar.contains(focused) ||
-        (focused instanceof Element && focused.closest('[data-testid="queued-card-editor"]'))
+        (focused instanceof Element && focused.closest(QUEUED_EDITOR))
       ) {
-        reportChatDismissZone(owner, null)
-        return
+        return reportChatDismissZone(owner, null)
       }
       reportChatDismissZone(
         owner,
@@ -91,10 +92,7 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
       }
       frame =
         typeof requestAnimationFrame === 'function'
-          ? requestAnimationFrame(() => {
-              frame = null
-              publish()
-            })
+          ? requestAnimationFrame(() => ((frame = null), publish()))
           : (publish(), null)
     }
     scheduleRef.current = schedule
@@ -125,6 +123,7 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
   }, [active, anchorRef])
 
   useLayoutEffect(() => {
+    syncSettledKeyboardInset(keyboardHeight)
     if (active) {
       scheduleRef.current?.()
     }

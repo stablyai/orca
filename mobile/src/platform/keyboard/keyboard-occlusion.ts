@@ -85,15 +85,6 @@ function observeSoftKeyboard(): void {
       subscriber.onShow(height, duration)
     }
   }
-  const reportHide = (duration: number) => {
-    if (interactiveDragActive) {
-      pending = () => reportHide(duration)
-      return
-    }
-    for (const subscriber of subscribers) {
-      subscriber.onHide(duration)
-    }
-  }
   flushInteractiveDrag = () => {
     const next = pending
     pending = null
@@ -113,7 +104,10 @@ function observeSoftKeyboard(): void {
   Keyboard.addListener(hideEvent, (event) => {
     hiding = true
     visible = false
-    reportHide(event.duration)
+    pending = null
+    for (const subscriber of subscribers) {
+      subscriber.onHide(event.duration)
+    }
   })
   if (hostOs() === 'ios') {
     Keyboard.addListener('keyboardWillChangeFrame', (event) => {

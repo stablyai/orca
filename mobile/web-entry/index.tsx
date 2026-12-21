@@ -28,7 +28,10 @@ import {
   BRIDGE_HOST_CATALOGS_GRANT,
   bridgeExternalLinkMaxChars
 } from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
-import { publishChatDismissZonePublisher } from '../src/mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
+import {
+  publishChatDismissZonePublisher,
+  syncSettledKeyboardInset
+} from '../src/mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import {
   emitPageConnectorReturnWaitStart,
   onPageConnectorReturn,
@@ -255,6 +258,8 @@ bootstrapShellPage({
     }
     if (session.grants.native.includes(BRIDGE_CHAT_DISMISS_ZONE_GRANT)) {
       publishChatDismissZonePublisher(client.publishChatDismissZone)
+      syncSettledKeyboardInset(session.keyboardInset)
+      client.onKeyboardInsetUpdate((height) => syncSettledKeyboardInset(height, true))
     }
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({

@@ -132,19 +132,24 @@ describe('iosKeyboardWindowOverlap and interactive drag suppression', () => {
         expect(initCount - initBefore).toBe(0)
       }
 
-      // Drag dismiss buffers willHide until drag exits, then emits hide once.
+      // Definitive willHide during active drag emits 0 immediately without waiting for drag exit, and clears stale partial buffer.
+      const shownBeforeHide = shown.length
       setInteractiveKeyboardDragActive(true)
+      emitReserved(194)
       emitKeyboard('keyboardWillChangeFrame', {
-        endCoordinates: { screenY: 844, height: 336 },
-        duration: 250
+        endCoordinates: { screenY: 650, height: 336 },
+        duration: 0
       })
       emitKeyboard('keyboardWillHide', {
         endCoordinates: { screenY: 844, height: 336 },
         duration: 250
       })
-      expect(hides).toBe(0)
+      expect(hides).toBe(1)
+      expect(route.keyboardInset()).toBe(0)
+      expect(initCount).toBe(4)
       setInteractiveKeyboardDragActive(false)
       expect(hides).toBe(1)
+      expect(shown.length).toBe(shownBeforeHide)
       expect(route.keyboardInset()).toBe(0)
       expect(initCount).toBe(4)
 
