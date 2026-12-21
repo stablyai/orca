@@ -102,7 +102,7 @@ async function listChunkNames(
       // Wait for an in-flight read before closing so Node does not reject with ERR_DIR_CONCURRENT_OPERATION.
       void pendingRead.then(close, close)
     } else {
-      await close()
+      await waitForPromiseWithSignal(close(), signal)
     }
   }
   return names.length === 0 ? null : names.sort(compareAntigravityChunkFileNames)

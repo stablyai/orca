@@ -232,10 +232,11 @@ export function observeProgress(
   }
   overlay.heapBytes += (overlay.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))
   const tools = Array.isArray(calls) && calls.length > 0
+  const type = extractString(record.type)
   if (
     !role &&
     key !== null &&
-    extractString(record.type) === 'PLANNER_RESPONSE' &&
+    type === 'PLANNER_RESPONSE' &&
     extractString(record.source) === 'MODEL' &&
     overlay.base.rawTurns.length + overlay.appendedTurns.length > 0
   ) {
@@ -244,13 +245,7 @@ export function observeProgress(
     recordTranscriptStep(overlay, { recordId: `step:${key}`, role: 'progress', finalReply: false })
   }
   const finalReply = role === 'assistant' && status === 'DONE' && !tools
-  if (
-    role ||
-    pending ||
-    tools ||
-    record.type === 'PLANNER_RESPONSE' ||
-    record.type === 'SYSTEM_MESSAGE'
-  ) {
+  if (role || pending || tools || type === 'PLANNER_RESPONSE' || type === 'SYSTEM_MESSAGE') {
     overlay.tailSettled = finalReply && !overlay.pendingSteps.size
   }
   return finalReply

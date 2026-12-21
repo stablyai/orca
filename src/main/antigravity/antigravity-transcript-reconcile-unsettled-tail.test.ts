@@ -4,6 +4,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { proveAntigravityAdvance } from './antigravity-transcript-reconcile'
 import {
   cleanupAntigravityReconcileHarnesses,
   seedCancelledNativeTurn,
@@ -663,4 +664,71 @@ it('preserves output-less unrecorded failures while rewinding output-bearing fai
   await l3.close()
   await h.writeTranscript(agyLines('Check', '> OK.', 'Fix', '> Edited.'), 35)
   expect((await h.openAtRest()).journal.cursor()).toEqual(c3)
+})
+
+it('treats a trailing padded SYSTEM_MESSAGE type as unsettled during advance proof', async () => {
+  const sessionId = 'session-70635-padded-system-message'
+  const harness = await setupHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  const seeded = await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Start',
+    reply: 'Answer',
+    turnIndex: 1
+  })
+  await live.close()
+
+  const opened = await harness.openAtRest()
+  const settlement = {
+    generation: 'one',
+    fence: 1,
+    epoch: opened.journal.cursor().epoch,
+    committedAt: NOW,
+    turns: [
+      {
+        turnId: `p:${PROVIDER_SESSION_ID}:prompt:msg-1`,
+        itemId: seeded.turnItem.itemId,
+        userItemId: seeded.userItem.itemId
+      }
+    ]
+  }
+  const baseTranscript = [
+    agyUserLine(0, 'Start', 1),
+    agyReplyLine(1, 'Answer', 2),
+    agyUserLine(2, 'Outside', 10),
+    agyReplyLine(3, 'Terminal', 11)
+  ]
+  const paddedSystemLine = JSON.stringify({
+    step_index: 4,
+    source: 'SYSTEM',
+    type: ' SYSTEM_MESSAGE ',
+    status: 'DONE',
+    created_at: at(12),
+    content: 'Pending follow-up'
+  })
+
+  await harness.writeTranscript([...baseTranscript, paddedSystemLine], 12)
+  expect(
+    await proveAntigravityAdvance({
+      record: harness.view,
+      journal: opened.journal,
+      logger: harness.logger,
+      settlement
+    })
+  ).toBeUndefined()
+
+  await harness.writeTranscript(
+    [...baseTranscript, paddedSystemLine, agyReplyLine(5, 'Follow-up complete', 13)],
+    20
+  )
+  expect(
+    await proveAntigravityAdvance({
+      record: harness.view,
+      journal: opened.journal,
+      logger: harness.logger,
+      settlement
+    })
+  ).toBeTypeOf('function')
 })

@@ -26,7 +26,7 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
     const calls: string[] = []
     const stall = { stat: false }
     const freezeDir = { active: false }
-    const dirStats = { entriesRead: 0, openDirs: 0, inOpenDirectory: 0 }
+    const dirStats = { entriesEnumerated: 0, handleReads: 0, openDirs: 0, openFsDirs: 0 }
     const virtualDir = { path: '', count: 0 }
     const virtualDirent = (index: number): Fs.Dirent =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Dirent shape used by listChunkNames.
@@ -74,27 +74,30 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
       }
     }
     const wrapDirectoryHandle = (
-      handle: OpenDirectory.DirectoryHandle
+      handle: OpenDirectory.DirectoryHandle,
+      layer: 'fs' | 'handle'
     ): OpenDirectory.DirectoryHandle => {
-      dirStats.openDirs += 1
+      const openKey = layer === 'fs' ? 'openFsDirs' : 'openDirs'
+      const readKey = layer === 'fs' ? 'entriesEnumerated' : 'handleReads'
+      dirStats[openKey] += 1
       let closed = false
       const markClosed = () => {
         if (!closed) {
           closed = true
-          dirStats.openDirs -= 1
+          dirStats[openKey] -= 1
         }
       }
       const read = async () => {
         const entry = await handle.read()
         if (entry) {
-          dirStats.entriesRead += 1
+          dirStats[readKey] += 1
         }
         return entry
       }
       const readSync = () => {
         const entry = handle.readSync()
         if (entry) {
-          dirStats.entriesRead += 1
+          dirStats[readKey] += 1
         }
         return entry
       }
@@ -132,7 +135,6 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
         if (name === 'stat' && stall.stat) {
           return new Promise(() => {})
         }
-        const insideOpenDirectory = dirStats.inOpenDirectory > 0
         const isVirtual =
           virtualDir.count > 0 &&
           (name === 'readdir' || name === 'opendir') &&
@@ -146,19 +148,27 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
           : fn(...args)
         if (name === 'readdir') {
           return Promise.resolve(result).then((entries) => {
-            if (!insideOpenDirectory && Array.isArray(entries)) {
-              dirStats.entriesRead += entries.length
+            if (Array.isArray(entries)) {
+              dirStats.entriesEnumerated += entries.length
             }
             return entries
           })
         }
+        if (name === 'readdirSync') {
+          if (Array.isArray(result)) {
+            dirStats.entriesEnumerated += result.length
+          }
+          return result
+        }
         if (name === 'opendir') {
           return Promise.resolve(result).then((handle) =>
-            insideOpenDirectory
-              ? handle
-              : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs.opendir resolves to a Dir satisfying DirectoryHandle.
-                wrapDirectoryHandle(handle as OpenDirectory.DirectoryHandle)
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs.opendir resolves to a Dir satisfying DirectoryHandle.
+            wrapDirectoryHandle(handle as OpenDirectory.DirectoryHandle, 'fs')
           )
+        }
+        if (name === 'opendirSync') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs.opendirSync returns a Dir satisfying DirectoryHandle.
+          return wrapDirectoryHandle(result as OpenDirectory.DirectoryHandle, 'fs')
         }
         if (name === 'stat' && freezeDir.active) {
           return Promise.resolve(result).then((info) => {
@@ -189,14 +199,8 @@ vi.mock('../../shared/open-directory', async (importOriginal) => {
   const mod = await importOriginal<typeof OpenDirectory>()
   return {
     ...mod,
-    openDirectory: async (...args: Parameters<typeof mod.openDirectory>) => {
-      dirStats.inOpenDirectory += 1
-      try {
-        return wrapDirectoryHandle(await mod.openDirectory(...args))
-      } finally {
-        dirStats.inOpenDirectory -= 1
-      }
-    }
+    openDirectory: async (...args: Parameters<typeof mod.openDirectory>) =>
+      wrapDirectoryHandle(await mod.openDirectory(...args), 'handle')
   }
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -221,9 +225,10 @@ vi.mock('node:fs', async (importOriginal) => {
 afterEach(async () => {
   stall.stat = false
   freezeDir.active = false
-  dirStats.entriesRead = 0
+  dirStats.entriesEnumerated = 0
+  dirStats.handleReads = 0
   dirStats.openDirs = 0
-  dirStats.inOpenDirectory = 0
+  dirStats.openFsDirs = 0
   virtualDir.path = ''
   virtualDir.count = 0
   vi.useRealTimers()
@@ -359,7 +364,8 @@ async function setup(name: string, warm: boolean) {
     flight = Promise.withResolvers<void>()
     await vi.advanceTimersByTimeAsync(31000)
     calls.length = 0
-    dirStats.entriesRead = 0
+    dirStats.entriesEnumerated = 0
+    dirStats.handleReads = 0
     if (reveal) {
       shown(false)
     }
@@ -385,7 +391,8 @@ async function setup(name: string, warm: boolean) {
 }
 
 const mono = 'transcript_full.jsonl'
-const dirListCall = process.platform === 'win32' ? 'readdir' : 'opendir'
+const streamsDirectories = process.platform !== 'win32'
+const dirListCall = streamsDirectories ? 'opendir' : 'readdir'
 const chunk = (n: number) =>
   join('chunks', 'transcript_full', `${String(n).padStart(5, '0')}.jsonl`)
 
@@ -625,14 +632,17 @@ it('re-checks skipped oversized chunk directories with frozen stamps when 257 ch
     expect(unchanged).not.toContain('retire')
     expect(unchanged.filter((call) => call === dirListCall)).toHaveLength(1)
     expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
-    expect(dirStats.entriesRead).toBe(257)
+    expect(dirStats.entriesEnumerated).toBe(257)
+    expect(dirStats.handleReads).toBe(257)
     expect(dirStats.openDirs).toBe(0)
+    expect(dirStats.openFsDirs).toBe(0)
 
     await unlink(join(logs, chunk(257)))
     const promoted = await focus()
     expect(promoted).toContain('open')
     expect(promoted).toContain('retire')
     expect(dirStats.openDirs).toBe(0)
+    expect(dirStats.openFsDirs).toBe(0)
 
     const steady = await focus()
     expect(steady).not.toContain('open')
@@ -640,14 +650,16 @@ it('re-checks skipped oversized chunk directories with frozen stamps when 257 ch
     expect(steady).not.toContain('journal')
     expect(steady.filter((call) => call === dirListCall)).toHaveLength(1)
     expect(steady.at(-1)).toBe('retire')
-    expect(dirStats.entriesRead).toBe(256)
+    expect(dirStats.entriesEnumerated).toBe(256)
+    expect(dirStats.handleReads).toBe(256)
     expect(dirStats.openDirs).toBe(0)
+    expect(dirStats.openFsDirs).toBe(0)
   } finally {
     close()
   }
 })
 
-it('bounds entries read per unchanged focus on oversized chunk folders across 257, 2,570 and 25,700 entries', async () => {
+it('bounds chunk-folder enumeration on streaming platforms across 257, 2,570 and 25,700 entries', async () => {
   const { focus, writeAccount, logs, close } = await setup('focus-oversized-scale', true)
   const chunksDir = join(logs, 'chunks', 'transcript_full')
   try {
@@ -660,17 +672,27 @@ it('bounds entries read per unchanged focus on oversized chunk folders across 25
     expect(initial).toContain('open')
     expect(initial).not.toContain('retire')
     expect(dirStats.openDirs).toBe(0)
+    expect(dirStats.openFsDirs).toBe(0)
 
-    const entriesBySize: number[] = []
+    const enumeratedBySize: number[] = []
+    const handleReadsBySize: number[] = []
     const unchangedCallsBySize: string[][] = []
     for (const size of [257, 2_570, 25_700]) {
       virtualDir.count = size
       const unchanged = await focus()
-      entriesBySize.push(dirStats.entriesRead)
+      enumeratedBySize.push(dirStats.entriesEnumerated)
+      handleReadsBySize.push(dirStats.handleReads)
       unchangedCallsBySize.push(unchanged)
       expect(dirStats.openDirs).toBe(0)
+      expect(dirStats.openFsDirs).toBe(0)
     }
-    expect(entriesBySize).toEqual([257, 257, 257])
+    expect(handleReadsBySize).toEqual([257, 257, 257])
+    if (streamsDirectories) {
+      expect(enumeratedBySize).toEqual([257, 257, 257])
+    } else {
+      // openDirectory deliberately uses readdir on Windows (src/shared/open-directory.ts).
+      expect(enumeratedBySize).toEqual([257, 2_570, 25_700])
+    }
     for (const unchanged of unchangedCallsBySize) {
       expect(unchanged).not.toContain('open')
       expect(unchanged).not.toContain('readFile')
