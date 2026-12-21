@@ -35,7 +35,11 @@ afterEach(() => {
   Object.defineProperty(process, 'platform', { value: platform })
 })
 
-it('stores a namespaced WSL folder in its plain UNC spelling', async () => {
+it.each([
+  '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\me\\..\\app',
+  '\\\\.\\UNC\\wsl.localhost\\Ubuntu\\home\\me\\..\\app',
+  '//?/UNC/wsl.localhost/Ubuntu/home/me/../app'
+])('stores namespaced WSL folder %s in its plain UNC spelling', async (requestedPath) => {
   const repos: Repo[] = []
   const store = {
     getRepos: () => repos,
@@ -51,10 +55,7 @@ it('stores a namespaced WSL folder in its plain UNC spelling', async () => {
     notifyReposChanged: () => {}
   })
 
-  const { repo } = await controller.add(
-    '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\me\\..\\app',
-    'folder'
-  )
+  const { repo } = await controller.add(requestedPath, 'folder')
 
   expect(repo.path).toBe('\\\\wsl.localhost\\Ubuntu\\home\\app')
 })
