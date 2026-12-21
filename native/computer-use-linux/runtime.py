@@ -3381,11 +3381,13 @@ def wayland_remote_desktop_sender(required_devices, require_caps=None, deadline=
         close_remote_desktop_session(bus, session_handle)
 
 
-def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-US layouts", window=None):
+def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-US layouts", window=None, before_key=None):
     modifiers, key_code = evdev_hotkey_sequence(raw)
     sender.ensure_us_layout(evdev_hotkey_layout_checks(raw), redirect_hint=redirect_hint)
     if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
         raise RuntimeError("window_not_focused: the target window lost focus before the key was sent; nothing was sent")
+    if before_key is not None:
+        before_key()
     pressed = []
     try:
         for mod in modifiers:
@@ -3605,23 +3607,25 @@ def read_clipboard():
                     command,
                     check=False,
                     capture_output=True,
-                    text=True,
                     timeout=CLIPBOARD_COMMAND_TIMEOUT_SECONDS,
                 )
             except subprocess.TimeoutExpired:
                 continue
             if result.returncode == 0:
-                return result.stdout
+                try:
+                    return result.stdout.decode("utf-8")
+                except UnicodeDecodeError:
+                    return None
     return None
 
 
 def write_clipboard(value):
+    payload = value.encode("utf-8")
     if shutil.which("wl-copy"):
         subprocess.run(
             ["wl-copy"],
-            input=value,
+            input=payload,
             check=True,
-            text=True,
             timeout=CLIPBOARD_COMMAND_TIMEOUT_SECONDS,
         )
         return
@@ -3633,10 +3637,9 @@ def write_clipboard(value):
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            text=True,
         )
         if process.stdin is not None:
-            process.stdin.write(value)
+            process.stdin.write(payload)
             process.stdin.close()
         time.sleep(CLIPBOARD_OWNER_SETTLE_SECONDS)
         if process.poll() not in (None, 0):
@@ -3715,6 +3718,7 @@ def run_operation(operation):
             with wayland_remote_desktop_sender(devices, require_caps=caps, deadline=portal_deadline()) as sender:
                 require_post_consent_focus(window, what)
                 resolved_after = points(Placement(app, window), resolver)
+                require_post_consent_focus(window, what)
                 ei_send(sender, *resolved_after)
             return "portal-libei"
         with pointer_put_back():
@@ -3864,12 +3868,20 @@ def run_operation(operation):
             if use_wayland_portal:
                 if not any(shutil.which(command) for command in ("wl-copy", "xclip", "xsel")):
                     raise RuntimeError("paste_text requires wl-copy, xclip, or xsel")
+                if not any(shutil.which(command) for command in ("wl-paste", "xclip", "xsel")):
+                    raise RuntimeError("paste_text on Wayland requires wl-paste, xclip, or xsel to verify clipboard ownership")
                 with wayland_remote_desktop_sender(
                     REMOTE_DESKTOP_DEVICE_KEYBOARD,
                     require_caps=(EI_DEVICE_CAP_KEYBOARD,),
                     deadline=portal_deadline(),
                 ) as sender:
                     require_post_consent_focus(window, "paste-text")
+
+                    def verify_paste_clipboard():
+                        if read_clipboard() not in (text, text + "\n"):
+                            raise RuntimeError(
+                                "clipboard_changed: the clipboard no longer holds the requested text, so paste was aborted; retry"
+                            )
 
                     def send_paste_hotkey(spec):
                         require_post_consent_focus(window, "paste-text")
@@ -3878,6 +3890,7 @@ def run_operation(operation):
                             spec,
                             redirect_hint="paste_text cannot send ctrl+v safely on a non-US layout",
                             window=window,
+                            before_key=verify_paste_clipboard,
                         )
 
                     paste_text(text, send_hotkey=send_paste_hotkey, abort_on_mismatch=True)

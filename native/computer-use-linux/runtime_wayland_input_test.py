@@ -959,6 +959,112 @@ class WaylandRemoteDesktopTest(unittest.TestCase):
         self.assertEqual(clipboard["value"], "user-overwrote")
         self.assertEqual(writes, ["pasted"])
 
+    def test_clipboard_preserves_crlf_and_cr_line_endings(self):
+        sent = []
+        raw_result = types.SimpleNamespace(returncode=0, stdout=b"a\r\nb\rc\n")
+        with mock.patch.object(runtime.shutil, "which", side_effect=lambda cmd: f"/usr/bin/{cmd}" if cmd in ("wl-paste", "wl-copy") else None), \
+             mock.patch.object(runtime.subprocess, "run", side_effect=lambda cmd, **kw: (sent.append((cmd, kw.get("input"))), raw_result)[1]):
+            self.assertEqual(runtime.read_clipboard(), "a\r\nb\rc\n")
+            runtime.write_clipboard("a\r\nb\rc")
+        self.assertEqual(sent[1], (["wl-copy"], b"a\r\nb\rc"))
+
+        # Verify CRLF text passes Wayland abort_on_mismatch and sends ctrl+v cleanly.
+        clipboard = {"value": "before"}
+        pasted = []
+        with mock.patch.object(runtime, "read_clipboard", side_effect=lambda: clipboard["value"] + "\n"), \
+             mock.patch.object(runtime, "write_clipboard", side_effect=lambda val: clipboard.__setitem__("value", val)), \
+             mock.patch.object(runtime.time, "sleep"):
+            runtime.paste_text("a\r\nb", send_hotkey=pasted.append, abort_on_mismatch=True)
+        self.assertEqual(pasted, ["ctrl+v"])
+
+    def test_paste_text_rechecks_clipboard_after_layout_sync_and_requires_reader(self):
+        fake_window = object()
+        fake_app = object()
+
+        class SyncChangingClipboardSender:
+            def ensure_us_layout(self, _checks, **_kwargs):
+                clipboard["value"] = "user-copied-during-sync"
+                return ("dev", 0, 1)
+
+            def send_key(self, *_args):
+                raise AssertionError("must not emit ctrl+v after clipboard changed during sync")
+
+        clipboard = {"value": "before"}
+
+        @contextmanager
+        def fake_sender(_devices, require_caps=None, deadline=None):
+            yield SyncChangingClipboardSender()
+
+        # First confirm Wayland paste_text refuses before opening portal when no reader tool exists.
+        with mock.patch.object(runtime, "wayland_session", return_value=True), \
+             mock.patch.object(runtime, "wayland_remote_desktop_ready", return_value=True), \
+             mock.patch.object(runtime, "find_app", return_value=fake_app), \
+             mock.patch.object(runtime, "choose_window", return_value=(0, fake_window)), \
+             mock.patch.object(runtime, "find_element", return_value=None), \
+             mock.patch.object(runtime, "any_window_active", return_value=True), \
+             mock.patch.object(runtime, "has_state", return_value=True), \
+             mock.patch.object(runtime, "insert_focused_text", return_value=None), \
+             mock.patch.object(runtime.shutil, "which", side_effect=lambda cmd: "/usr/bin/wl-copy" if cmd == "wl-copy" else None), \
+             mock.patch.object(runtime, "open_remote_desktop_eis_fd", side_effect=AssertionError("must not prompt")):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.run_operation({"tool": "paste_text", "app": "fake", "text": "hello", "noScreenshot": True})
+        self.assertIn("wl-paste", str(ctx.exception))
+
+        # Then confirm clipboard change during ensure_us_layout() sync aborts before ctrl+v.
+        with mock.patch.object(runtime, "wayland_session", return_value=True), \
+             mock.patch.object(runtime, "wayland_remote_desktop_ready", return_value=True), \
+             mock.patch.object(runtime, "find_app", return_value=fake_app), \
+             mock.patch.object(runtime, "choose_window", return_value=(0, fake_window)), \
+             mock.patch.object(runtime, "find_element", return_value=None), \
+             mock.patch.object(runtime, "any_window_active", return_value=True), \
+             mock.patch.object(runtime, "has_state", return_value=True), \
+             mock.patch.object(runtime, "insert_focused_text", return_value=None), \
+             mock.patch.object(runtime.shutil, "which", return_value="/usr/bin/wl-copy"), \
+             mock.patch.object(runtime, "wayland_remote_desktop_sender", side_effect=fake_sender), \
+             mock.patch.object(runtime, "read_clipboard", side_effect=lambda: clipboard["value"]), \
+             mock.patch.object(runtime, "write_clipboard", side_effect=lambda val: clipboard.__setitem__("value", val)), \
+             mock.patch.object(runtime.time, "sleep"):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.run_operation({"tool": "paste_text", "app": "fake", "text": "hello", "noScreenshot": True})
+        self.assertIn("clipboard_changed:", str(ctx.exception))
+        self.assertEqual(clipboard["value"], "user-copied-during-sync")
+
+    def test_pointer_rechecks_focus_after_post_consent_geometry_lookup(self):
+        fake_window = object()
+        fake_app = object()
+        active = {"value": True}
+
+        @contextmanager
+        def fake_sender(_devices, require_caps=None, deadline=None):
+            yield object()
+
+        call_count = {"rect": 0}
+
+        def lose_focus_on_second_rect(*_args):
+            call_count["rect"] += 1
+            if call_count["rect"] == 2:
+                active["value"] = False
+            return runtime.Rect(100, 100, 400, 300)
+
+        with mock.patch.object(runtime, "wayland_session", return_value=True), \
+             mock.patch.object(runtime, "wayland_remote_desktop_ready", return_value=True), \
+             mock.patch.object(runtime, "find_app", return_value=fake_app), \
+             mock.patch.object(runtime, "choose_window", return_value=(0, fake_window)), \
+             mock.patch.object(runtime, "find_element", return_value=None), \
+             mock.patch.object(runtime, "any_window_active", return_value=True), \
+             mock.patch.object(runtime, "has_state", side_effect=lambda *_: active["value"]), \
+             mock.patch.object(runtime, "preferred_action", return_value=None), \
+             mock.patch.object(runtime, "select_in_parent", return_value=None), \
+             mock.patch.object(runtime, "restore_pointer_window"), \
+             mock.patch.object(runtime, "wayland_verified_window_rect", side_effect=lose_focus_on_second_rect), \
+             mock.patch.object(runtime, "wayland_remote_desktop_sender", side_effect=fake_sender), \
+             mock.patch.object(runtime, "ei_click_at", side_effect=AssertionError("must not click")):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.run_operation({
+                    "tool": "click", "app": "fake", "x": 10, "y": 20, "restoreWindow": True, "noScreenshot": True,
+                })
+        self.assertIn("window_not_focused:", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
