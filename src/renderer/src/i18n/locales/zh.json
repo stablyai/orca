@@ -24327,6 +24327,9 @@
           "hostUnreachable": "Orca 无法确认此聊天的主机是否支持保存名称。请在连接后重试。",
           "windowOnly": "仅在此窗口中重命名",
           "windowOnlyUnavailable": "此主机不支持保存聊天名称或 Orca 版本不兼容，因此其他窗口和设备仍会保留旧名称。"
+        },
+        "chatTab": {
+          "newChat": "新聊天"
         }
       }
     },
