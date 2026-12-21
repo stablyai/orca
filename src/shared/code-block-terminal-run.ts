@@ -109,12 +109,22 @@ export function codeBlockRunOutput(
   }
 }
 
-type SentInput = { send?: { accepted?: boolean } }
+type SentInput = {
+  send?: { accepted?: boolean; bytesWritten?: number; writeSettlement?: { outcome?: string } }
+}
 
-// A send the host answered without taking (input paused, guard refused) did not reach the run.
+export const CODE_BLOCK_RUN_INPUT_MAYBE_SENT = 'code_block_run_input_maybe_sent'
+
+// A send the host answered without taking (input paused, guard refused) did not reach the run,
+// unless some of it went out first: then the reply may already be in the command.
 function assertAccepted(reply: SentInput): void {
-  if (reply.send?.accepted === false) {
-    throw new Error('code_block_run_input_refused')
+  const send = reply.send
+  if (send?.accepted === false) {
+    throw new Error(
+      send.writeSettlement?.outcome === 'unverifiable' || (send.bytesWritten ?? 0) > 0
+        ? CODE_BLOCK_RUN_INPUT_MAYBE_SENT
+        : 'code_block_run_input_refused'
+    )
   }
 }
 

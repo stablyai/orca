@@ -1,7 +1,10 @@
 import React, { useState } from 'react'
 import { Keyboard } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { CodeBlockRunInput } from '../../../../../../shared/code-block-terminal-run'
+import {
+  CODE_BLOCK_RUN_INPUT_MAYBE_SENT,
+  type CodeBlockRunInput
+} from '../../../../../../shared/code-block-terminal-run'
 
 const ACTION_CLASS =
   'flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-sans text-xs text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -19,8 +22,8 @@ export function NativeChatCodeBlockRunInput({
   const t = useTranslate()
   const [line, setLine] = useState('')
   const [sending, setSending] = useState(false)
-  // What the terminal did not take; a refused reply also stays in the box.
-  const [refused, setRefused] = useState<'reply' | 'stop' | null>(null)
+  // What the terminal did not take, or may have taken in part; the reply stays in the box either way.
+  const [refused, setRefused] = useState<'reply' | 'replyMaybeSent' | 'stop' | null>(null)
   const send = (): void => {
     if (sending || !input) {
       return
@@ -30,7 +33,13 @@ export function NativeChatCodeBlockRunInput({
     void input
       .send(line)
       .then(() => setLine(''))
-      .catch(() => setRefused('reply'))
+      .catch((error: unknown) =>
+        setRefused(
+          error instanceof Error && error.message === CODE_BLOCK_RUN_INPUT_MAYBE_SENT
+            ? 'replyMaybeSent'
+            : 'reply'
+        )
+      )
       .finally(() => setSending(false))
   }
   const stop = (): void => {
@@ -77,7 +86,12 @@ export function NativeChatCodeBlockRunInput({
         <span role="status" className="shrink-0 font-sans text-xs text-destructive">
           {refused === 'reply'
             ? t('components.native-chat.runReplyRefused', 'The terminal did not take the reply')
-            : t('components.native-chat.runStopRefused', 'The terminal did not take Stop')}
+            : refused === 'replyMaybeSent'
+              ? t(
+                  'components.native-chat.runReplyMaybeSent',
+                  'The reply may already have reached the command'
+                )
+              : t('components.native-chat.runStopRefused', 'The terminal did not take Stop')}
         </span>
       ) : null}
       {input ? (

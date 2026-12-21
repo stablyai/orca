@@ -24107,6 +24107,7 @@
       "runReplyPlaceholder": "Type a reply, Enter to send",
       "runStop": "Stop",
       "runReplyRefused": "The terminal did not take the reply",
+      "runReplyMaybeSent": "The reply may already have reached the command",
       "runStopRefused": "The terminal did not take Stop",
       "runTooLong": "This block is too long to run here; copy it into a terminal",
       "runShowOutput": "Show output",

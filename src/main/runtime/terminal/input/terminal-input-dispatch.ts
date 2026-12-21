@@ -168,21 +168,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       if (!(await this.launchComposerAdmitsSubmit(pty.pty.ptyId, action, options))) {
         return { handle, accepted: false, bytesWritten: 0 }
       }
-      const writeSettlement = await this.writeTerminalAction(
-        pty.pty.ptyId,
-        action,
-        payload,
-        options
-      )
-      return {
-        handle,
-        accepted: !writeSettlement || writeSettlement.outcome === 'accepted',
-        ...(writeSettlement ? { writeSettlement } : {}),
-        bytesWritten:
-          !writeSettlement || writeSettlement.outcome === 'accepted'
-            ? Buffer.byteLength(payload, 'utf8')
-            : 0
-      }
+      return await this.writeTerminalActionCounted(handle, pty.pty.ptyId, action, payload, options)
     }
 
     const { leaf } = this.getLiveLeafForHandle(handle)
@@ -202,16 +188,31 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       return { handle, accepted: false, bytesWritten: 0 }
     }
 
-    const writeSettlement = await this.writeTerminalAction(leaf.ptyId, action, payload, options)
+    return await this.writeTerminalActionCounted(handle, leaf.ptyId, action, payload, options)
+  }
 
+  /** A send that stopped partway reports the bytes the provider already took, not zero. */
+  private async writeTerminalActionCounted(
+    handle: string,
+    ptyId: string,
+    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    payload: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<RuntimeTerminalSend> {
+    let written = 0
+    const writeSettlement = await this.writeTerminalAction(ptyId, action, payload, {
+      ...options,
+      afterWrite: async (id, data) => {
+        written += Buffer.byteLength(data, 'utf8')
+        await options.afterWrite?.(id, data)
+      }
+    })
+    const accepted = !writeSettlement || writeSettlement.outcome === 'accepted'
     return {
       handle,
-      accepted: !writeSettlement || writeSettlement.outcome === 'accepted',
+      accepted,
       ...(writeSettlement ? { writeSettlement } : {}),
-      bytesWritten:
-        !writeSettlement || writeSettlement.outcome === 'accepted'
-          ? Buffer.byteLength(payload, 'utf8')
-          : 0
+      bytesWritten: accepted ? Buffer.byteLength(payload, 'utf8') : written
     }
   }
 
