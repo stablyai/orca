@@ -4,7 +4,8 @@ import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-age
 import {
   nativeCandidateLines,
   nativeChatCommitLines,
-  nativeChatFlushLines
+  nativeChatFlushLines,
+  nativeWindowType
 } from './agent-status-native-candidates-source'
 import { runTimers, runnerExitHandlers } from './agent-status-subagent-timers-source'
 import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
@@ -26,9 +27,7 @@ const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
 export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): string[] {
   return [
     `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number; nativePublished?: boolean' : ''} }`,
-    ...(kind === 'pi'
-      ? ['type NativeChatWindow = { rows: string[]; ids: Set<string>; bytes: number }']
-      : []),
+    ...(kind === 'pi' ? [nativeWindowType] : []),
     `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' shutdownOwner?: SubagentRoster["onEvent"]; detachFallback?: () => void; nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
@@ -282,7 +281,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     "    if (status === 'started') {",
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
-    "      if (!subagentDetails.has(id)) subagentDetails.set(id, { agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })",
+    `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })`,
     kind === 'pi'
       ? '      addNativeCandidate(lifecycleState, id)'
       : '      nativeChatRosterChanged()',
@@ -303,7 +302,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     // pi-subagents reports failed and stopped async children as complete with success false; an exited runner may already be pruned.
     ...piOnly(
       '    const detail = subagentDetails.get(id)',
-      '    const outsideWindow = detail && !detail.nativePublished && (lifecycleState.nativeLive ?? nativeChatLastLive).size === NATIVE_CHAT_ROSTER_MAX_ENTRIES'
+      '    const outsideWindow = detail?.nativePublished === false && !lifecycleState.nativeLive?.has(id)'
     ),
     `    if (${kind === 'pi' ? '(nativeChatUi || lifecycleState.nativeLive?.has(id)) && !detail?.workflow && !outsideWindow' : 'nativeChatUi'}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
     ...piOnly('    if (nativeChatEndings.has(id)) nativeChatRosterChanged()'),

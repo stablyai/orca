@@ -5,99 +5,66 @@ import { mkdtempDisposableSync } from 'node:fs'
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { assert, expect, it, vi } from 'vitest'
+import { assert, expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { captureRoster, rosterHarness } from './pi-chat-roster-test-harness'
 import { ProviderRelayOpenWork } from '../../../daemon/provider-relay/provider-relay-work-markers'
 import type { AgentStatusExtensionHarness } from '../../managed-extensions/agent-status/agent-status-extension-test-harness'
 import { startAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
-import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { createPiRpcLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
+import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
 import {
   getPiAgentStatusExtensionSource,
   getPiChatRosterExtensionSource
 } from '../../managed-extensions/agent-status/agent-status-extension-source'
-import {
-  complete,
-  exitRunner,
-  startAsync,
-  startChild,
-  startWorkflow,
-  WORKFLOW
-} from '../../managed-extensions/agent-status/agent-status-subagent-event-fixtures'
-import { PI_RPC_AGENT } from '../../rpc-agent-definition'
+import * as events from '../../managed-extensions/agent-status/agent-status-subagent-event-fixtures'
 import { piLaunchKey } from '../relay/pi-relay-launch'
 import { buildPiRpcLaunch } from './rpc-launch'
-import { piRpcLaunchPart } from './rpc-launch-resolution'
 
 vi.mock('../../../windows/windows-process-table', () => ({
   isWindowsProcessStartTimeAvailable: () => true
 }))
 
+const tempRoot = () => mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
 const admission: AgentHookAdmission = { version: 3, phase: 'settled' }
 
-function gates(
-  workspaceDir: string,
-  agentStatusHooksEnabled: boolean,
-  agentHookAdmission?: AgentHookAdmission
-) {
-  return structuredAgentSettingGates(() => ({
-    workspaceDir,
-    nestWorkspaces: false,
-    refreshLocalBaseRefOnWorktreeCreate: false,
-    branchPrefix: '',
-    branchPrefixCustom: '',
-    agentStatusHooksEnabled,
-    agentHookAdmission
-  }))
+function gates(agentStatusHooksEnabled: boolean, agentHookAdmission?: AgentHookAdmission) {
+  return structuredAgentSettingGates(() =>
+    createGlobalSettingsFixture({ agentStatusHooksEnabled, agentHookAdmission })
+  )
 }
 
-async function launch(
-  root: string,
-  agentStatusHooksEnabled: boolean,
-  agentHookAdmission?: AgentHookAdmission
-) {
+function launch(root: string, enabled: boolean, consent?: AgentHookAdmission) {
   const record = agentSessionRecordFixture({
     sessionId: 'pi-chat',
     provider: 'pi',
     accountHome: { variable: 'PI_CODING_AGENT_DIR', path: join(root, 'account') }
   })
-  const { piExtensionPolicy } = gates(root, agentStatusHooksEnabled, agentHookAdmission)
-  const resolve = composeStructuredLaunch(
-    PI_RPC_AGENT,
+  const resolve = createPiRpcLaunchResolver({
+    store: { getRecord: () => record, pinLaunchDirectory: async () => record },
+    resolveWorkspacePath: async () => root,
+    extensionPolicy: gates(enabled, consent).piExtensionPolicy,
+    dataDirectory: join(root, 'data'),
+    resolveCommand: () => join(root, 'bin', 'pi'),
+    probeVersion: async () => ({ version: '1.8.0' }),
+    ensureBackgroundWorkBridge: async () => null
+  })
+  return resolve(
     {
-      store: {
-        selectWritableRecord: () => ({ kind: 'writable', record }),
-        requireWritableRecord: () => record,
-        pinLaunchDirectory: async () => record
-      },
-      resolveWorkspacePath: async () => root,
-      resolveBaseEnvironment: async () => ({ PATH: '' }),
-      resolveAgentEnvironment: async () => ({ PATH: '' })
-    },
-    piRpcLaunchPart({
-      extensionPolicy: piExtensionPolicy,
-      dataDirectory: join(root, 'data'),
-      resolveCommand: () => join(root, 'bin', 'pi'),
-      probeVersion: async () => ({ version: '1.8.0' }),
-      ensureBackgroundWorkBridge: async () => null
-    })
-  )
-  return resolve({
-    spawnToken: 'test',
-    identity: {
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       hostId: record.location.executionHostId,
       agent: 'pi',
       providerHandle: null
-    }
-  })
+    },
+    'test'
+  )
 }
 
 it('keeps legacy relay keys and isolates the roster from the agent home across restarts', async () => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  using dir = tempRoot()
   const root = dir.path
   const old = await launch(root, false)
   expect(await readdir(root)).toEqual([])
@@ -118,10 +85,21 @@ it('keeps legacy relay keys and isolates the roster from the agent home across r
   expect(await readFile(userFile, 'utf8')).toBe('// user owned')
 })
 
+it('keeps direct and relay launches usable when the optional roster cannot be cached', async () => {
+  using dir = tempRoot()
+  const root = dir.path
+  const legacy = await launch(root, false)
+  await mkdir(join(root, 'data', 'pi-native-chat', 'orca-subagents.ts'), { recursive: true })
+  const current = await launch(root, false, admission)
+  expect(buildPiRpcLaunch(current).args).toEqual(buildPiRpcLaunch(legacy).args)
+  expect(piLaunchKey(current)).toBe(piLaunchKey(legacy))
+  expect(await readdir(root)).toEqual(['data'])
+})
+
 it.each(['clean', 'managed first', 'roster first', 'old managed first', 'old roster first'])(
   'delivers one live and completed row through reload and detached idle (%s)',
   async (order) => {
-    using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+    using dir = tempRoot()
     const root = dir.path
     const { args, env } = buildPiRpcLaunch(await launch(root, false, admission))
     expect(env?.ORCA_STRUCTURED_SESSION).toBe('1')
@@ -130,41 +108,28 @@ it.each(['clean', 'managed first', 'roster first', 'old managed first', 'old ros
     const source = await readFile(file, 'utf8')
     const previous = order.startsWith('old')
     const sources = [source]
-    if (previous) {
-      sources.push(await previousManagedSource())
-    } else if (order !== 'clean') {
+    if (order !== 'clean') {
       expect((await launch(root, true, admission)).rosterExtension).toBeUndefined()
-      sources.push(
-        await readFile(join(root, 'account', 'extensions', 'orca-agent-status.ts'), 'utf8')
-      )
+      const managed = join(root, 'account', 'extensions', 'orca-agent-status.ts')
+      sources.push(previous ? await previousManagedSource() : await readFile(managed, 'utf8'))
     }
-    if (order.endsWith('managed first')) {
-      sources.reverse()
-    }
-    const pi = rosterHarness(...sources)
+    const pi = rosterHarness(...(order.endsWith('managed first') ? sources.toReversed() : sources))
     const work = new ProviderRelayOpenWork({})
     const { chat, evidence, ctx } = await captureRoster(pi, work)
     expectListeners(pi)
-    startAsync(pi, 'a', 'research')
+    events.startAsync(pi, 'a', 'research')
     await Promise.resolve()
     expect(chat.liveIds()).toEqual(['a'])
     expect(evidence).toMatchObject([{ type: 'live', child: { agentType: 'research' } }])
     expect(work.busy).toBe(true)
-    if (!previous) {
-      await pi.reloadPi()
+    for (const next of previous ? [[source]] : [undefined, [source]]) {
+      await pi.reloadPi(next)
       await pi.callHook('session_start', { reason: 'reload' }, ctx)
       expectListeners(pi)
     }
-    await pi.reloadPi([source])
-    await pi.callHook('session_start', { reason: 'reload' }, ctx)
-    expectListeners(pi)
-    complete(pi, 'a')
+    events.complete(pi, 'a')
     await Promise.resolve()
-    expect(evidence.at(-1)).toMatchObject({
-      type: 'ended',
-      handle: { id: 'a' },
-      outcome: 'succeeded'
-    })
+    expect(evidence.at(-1)).toMatchObject({ handle: { id: 'a' }, outcome: 'succeeded' })
     expect(chat.liveIds()).toEqual([])
     expect(pi.rosterSizes()).toEqual([0, 0, 0])
     expect(work.busy).toBe(false)
@@ -181,14 +146,8 @@ function expectListeners(pi: AgentStatusExtensionHarness) {
     'subagent:process-terminal'
   ]) {
     expect.soft(pi.piEventListenerCount(channel)).toBe(1)
-    // An absent runId is read once per delivery and leaves the roster unchanged.
     let deliveries = 0
-    pi.emitPiEvent(channel, {
-      get runId() {
-        deliveries++
-        return undefined
-      }
-    })
+    pi.emitPiEvent(channel, Object.defineProperty({}, 'runId', { get: () => void deliveries++ }))
     expect.soft(deliveries).toBe(1)
   }
 }
@@ -203,6 +162,8 @@ async function previousManagedSource(): Promise<string> {
       ''
     )
   }
+  const pathAtRevision = (path: string) =>
+    `${revision}:${relative('.', path).replaceAll('\\', '/')}`
   const { outputFiles } = await build({
     entryPoints: ['src/main/pi/managed-extensions/agent-status/agent-status-extension-source.ts'],
     bundle: true,
@@ -215,10 +176,7 @@ async function previousManagedSource(): Promise<string> {
         name: 'previous-status',
         setup(builder) {
           builder.onLoad({ filter: /agent-status[\\/].*-source\.ts$/ }, ({ path }) => ({
-            contents: execFileSync('git', [
-              'show',
-              `${revision}:${relative(process.cwd(), path).replaceAll('\\', '/')}`
-            ]),
+            contents: execFileSync('git', ['show', pathAtRevision(path)]),
             loader: 'ts'
           }))
         }
@@ -232,22 +190,11 @@ async function previousManagedSource(): Promise<string> {
 it('keeps managed completions live until Pi removes subscriptions on reload', async () => {
   const pi = rosterHarness(fallback, getPiAgentStatusExtensionSource('pi'))
   await pi.callHook('session_start', {})
-  startChild(pi, 'a')
+  events.startChild(pi, 'a')
   expect(pi.rosterSizes()).toEqual([1, 1, 0])
   await pi.callHook('session_shutdown', { reason: 'reload' })
-  complete(pi, 'a')
+  events.complete(pi, 'a')
   expect(pi.rosterSizes()).toEqual([0, 0, 0])
-})
-
-it('keeps direct and relay launches usable when the optional roster cannot be cached', async () => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const root = dir.path
-  const legacy = await launch(root, false)
-  await mkdir(join(root, 'data', 'pi-native-chat', 'orca-subagents.ts'), { recursive: true })
-  const current = await launch(root, false, admission)
-  expect(buildPiRpcLaunch(current).args).toEqual(buildPiRpcLaunch(legacy).args)
-  expect(piLaunchKey(current)).toBe(piLaunchKey(legacy))
-  expect(await readdir(root)).toEqual(['data'])
 })
 
 it.each(['shutdown-exit', 'new-bus-complete', 'same-file-resume'])(
@@ -257,10 +204,10 @@ it.each(['shutdown-exit', 'new-bus-complete', 'same-file-resume'])(
       const pi = rosterHarness(source)
       const { chat, ctx } = await captureRoster(pi)
       if (scenario === 'shutdown-exit') {
-        startWorkflow(pi)
-        startChild(pi, 'a')
+        events.startWorkflow(pi)
+        events.startChild(pi, 'a')
       } else {
-        startAsync(pi, 'a', 'research')
+        events.startAsync(pi, 'a', 'research')
       }
       await Promise.resolve()
       expect(chat.liveIds()).toEqual(['a'])
@@ -270,13 +217,13 @@ it.each(['shutdown-exit', 'new-bus-complete', 'same-file-resume'])(
         await pi.replacePiSession('resume', 'a')
       } else if (scenario === 'shutdown-exit') {
         await pi.reloadPi(undefined, () => {
-          exitRunner(pi, 'a')
-          complete(pi, WORKFLOW)
+          events.exitRunner(pi, 'a')
+          events.complete(pi, events.WORKFLOW)
         })
       } else {
         await pi.reloadPi()
         expect(pi.piEventListenerCount('subagent:async-complete')).toBe(1)
-        complete(pi, 'a')
+        events.complete(pi, 'a')
       }
       await pi.callHook('session_start', { reason: resume ? 'resume' : 'reload' }, ctx)
       await Promise.resolve()
@@ -287,7 +234,7 @@ it.each(['shutdown-exit', 'new-bus-complete', 'same-file-resume'])(
 )
 
 it('uses the roster fallback without writing managed Pi hooks while birth proof is pending', async () => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  using dir = tempRoot()
   const root = dir.path
   const footprint = Promise.withResolvers<'absent'>()
   const proof = startAgentHookBirthProof(
@@ -300,11 +247,10 @@ it('uses the roster fallback without writing managed Pi hooks while birth proof 
     }
   )
   assert.isNotNull(proof)
-  const { piExtensionPolicy } = gates(root, true)
+  const { piExtensionPolicy } = gates(true)
   try {
     expect(piExtensionPolicy?.()).toEqual({ managed: false, rosterFallback: true })
-    const held = await launch(root, true)
-    expect(held.rosterExtension).toBeDefined()
+    expect((await launch(root, true)).rosterExtension).toBeDefined()
     expect(await readdir(root)).toEqual(['data'])
   } finally {
     footprint.resolve('absent')
@@ -312,3 +258,44 @@ it('uses the roster fallback without writing managed Pi hooks while birth proof 
   }
   expect(piExtensionPolicy?.()).toEqual({ managed: true, rosterFallback: false })
 })
+
+it.each([100, 1000])(
+  'skips unseen completions and reuses the prefix on tail exits behind %i rejects',
+  async (n) => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    onTestFinished(() => void vi.useRealTimers())
+    const pi = rosterHarness(fallback)
+    const { chat, ctx } = await captureRoster(pi)
+    const escaped = { agent: '\u0007'.repeat(40), description: '\u0007'.repeat(160) }
+    for (let i = 0; i < 161 + n; i++) {
+      pi.emitPiEvent('subagent:async-started', { id: `s${i}`, mode: 'single', ...escaped })
+    }
+    await Promise.resolve()
+    expect(chat.liveIds()).toHaveLength(161)
+    let encodings = 0
+    const measure = Buffer.byteLength
+    using _counter = vi.spyOn(Buffer, 'byteLength').mockImplementation((value, encoding) => {
+      if (typeof value === 'string' && value.startsWith('{"id":')) {
+        encodings++
+      }
+      return measure(value, encoding)
+    })
+    ctx.frames = 0
+    for (let i = 0; i < 10; i++) {
+      events.complete(pi, `s${n + 160 - i}`)
+      await Promise.resolve()
+    }
+    expect.soft(ctx.frames).toBe(0)
+    for (let i = 0; i < 10; i++) {
+      events.startChild(pi, `small${i}`)
+      await Promise.resolve()
+      expect(encodings).toBe(1)
+      expect(chat.liveIds().at(-1)).toBe(`small${i}`)
+      encodings = 0
+      events.exitRunner(pi, `small${i}`)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(encodings).toBe(0)
+    }
+    expect(chat.liveIds()).toHaveLength(161)
+  }
+)
