@@ -54,7 +54,10 @@ export class MobileNotificationDismissalStore {
   // Notification ids need no secure writer; its synchronous Windows icacls froze windows per alert (STA-9692).
   private readonly cache: KeyedJsonRowCache
 
-  constructor(userDataPath: string) {
+  constructor(
+    userDataPath: string,
+    private readonly onHistoryLoaded?: () => void
+  ) {
     this.cache = new KeyedJsonRowCache(join(userDataPath, DATABASE_FILE), {
       schemaVersion: 1,
       legacyPath: join(userDataPath, LEGACY_FILE)
@@ -127,12 +130,17 @@ export class MobileNotificationDismissalStore {
   }
 
   /** Unread history cannot rule a delivery out. */
-  hasLiveDelivery(notificationId: string): boolean {
+  hasLiveDelivery(notificationId: string, original?: DeliveredNotificationIdentity): boolean {
     const now = Date.now()
     return (
-      !this.historyKnown ||
+      (!this.historyKnown && original === undefined) ||
       this.entries.some(
-        (entry) => entry.notificationId === notificationId && isLiveDismissalEntry(entry, now)
+        (entry) =>
+          entry.notificationId === notificationId &&
+          (!original ||
+            (entry.notificationEpoch === original.notificationEpoch &&
+              entry.notificationSeq === original.notificationSeq)) &&
+          isLiveDismissalEntry(entry, now)
       )
     )
   }
@@ -276,8 +284,11 @@ export class MobileNotificationDismissalStore {
   }
 
   private attempt(): boolean {
-    if (!this.historyKnown && this.hydrate()) {
-      return false
+    if (!this.historyKnown) {
+      if (this.hydrate()) {
+        return false
+      }
+      this.onHistoryLoaded?.()
     }
     return this.persist()
   }

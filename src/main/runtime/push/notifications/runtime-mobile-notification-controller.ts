@@ -27,8 +27,11 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
-import { reconcilePrompt, reconcileQuestion } from './structured-attention-reconcile'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { reconcilePrompt } from './structured-attention-reconcile'
+import {
+  StructuredQuestionRecovery,
+  type StructuredQuestionReader
+} from './structured-question-recovery'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -100,16 +103,28 @@ export class RuntimeMobileNotificationController {
   private dismissalStore: MobileNotificationDismissalStore | null = null
   private readonly desktopClients = new DesktopClientPresenceTracker()
 
+  private readonly questions = new StructuredQuestionRecovery(
+    () => this.dismissalStore,
+    (delivery) => this.retireDelivery(delivery)
+  )
+
   configureDismissalStore(userDataPath: string): void {
-    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath)
+    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, this.questions.recover)
+    this.questions.recover()
   }
 
+  recoverStructuredQuestions = (reader: StructuredQuestionReader): (() => void) =>
+    this.questions.attach(reader)
+
   /** Waits for the pending dismissal write without closing the store. */
-  flushDismissals(): Promise<void> {
-    return this.dismissalStore?.flush() ?? Promise.resolve()
+  async flushDismissals(): Promise<void> {
+    await this.dismissalStore?.flush()
+    await this.questions.drain()
+    await this.dismissalStore?.flush()
   }
 
   closeDismissals(): Promise<void> {
+    this.questions.close()
     return this.dismissalStore?.close() ?? Promise.resolve()
   }
 
@@ -270,19 +285,7 @@ export class RuntimeMobileNotificationController {
     reconcilePrompt(this.dismissalStore?.liveDeliveries() ?? [], state, this.retireDelivery)
   }
 
-  reconcileStructuredQuestionAttention(
-    scope: AgentSessionExecutionLocation,
-    sessionId: string,
-    questionId: string | null
-  ): void {
-    reconcileQuestion(
-      this.dismissalStore?.liveDeliveries() ?? [],
-      scope,
-      sessionId,
-      questionId,
-      this.retireDelivery
-    )
-  }
+  reconcileStructuredQuestionAttention = this.questions.reconcile
 
   async dispatchPlugin(input: {
     pluginId: string
