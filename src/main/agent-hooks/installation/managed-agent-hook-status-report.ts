@@ -1,7 +1,3 @@
-import {
-  isAgentHookInstallAllowed,
-  type AgentHookConsentGlobalSettings
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -10,12 +6,9 @@ import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/c
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
-type HookReportSettings =
-  | (Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>> &
-      AgentHookConsentGlobalSettings)
-  | null
-
-export const AGENT_HOOK_NOT_CONSENTED_DETAIL = 'Agent hook installation has not been approved.'
+type HookReportSettings = Partial<
+  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+> | null
 
 const lastInstallOutcomes = new Map<AgentHookTarget, AgentHookInstallStatus>()
 
@@ -38,8 +31,7 @@ export function clearManagedAgentHookOutcomes(agents?: readonly AgentHookTarget[
 /** Merge live disk hook status with settings and startup skip outcomes so `skipped` stays observable. */
 export function mergeManagedAgentHookReport(
   live: readonly AgentHookInstallStatus[],
-  settings: HookReportSettings = null,
-  consentActive?: boolean
+  settings: HookReportSettings = null
 ): AgentHookInstallStatus[] {
   const hooksEnabled = isAgentStatusHooksEnabled(settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
@@ -61,14 +53,6 @@ export function mergeManagedAgentHookReport(
         state: 'skipped',
         skipReason: 'agent_disabled',
         detail: 'Agent is disabled in Settings.'
-      }
-    }
-    if (!isAgentHookInstallAllowed(settings, status.agent, consentActive)) {
-      return {
-        ...status,
-        state: 'skipped',
-        skipReason: 'not_consented',
-        detail: AGENT_HOOK_NOT_CONSENTED_DETAIL
       }
     }
     const recorded = lastInstallOutcomes.get(status.agent)

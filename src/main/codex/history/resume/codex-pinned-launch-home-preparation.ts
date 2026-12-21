@@ -1,8 +1,5 @@
 import { runSyncOrAfterAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import {
-  AGENT_HOOK_CONSENT_ACTIVE,
-  isAgentHookInstallAllowed
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -21,37 +18,29 @@ export function prepareCodexPinnedLaunchHome(
   home: string,
   systemHomePath: string = getSystemCodexHomePath()
 ): Promise<void> {
-  // A profile created by this launch has no route yet; never read it as install-by-default or as off.
   return runSyncOrAfterAgentHookBirthProof(async () => {
     const isSystemHome =
       normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
     const isHooksEnabled = () => {
-      const current = deps.getSettings()
-      return (
-        isAgentStatusHooksEnabledForAgent(current, 'codex') &&
-        (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(current, 'codex'))
-      )
+      const s = deps.getSettings()
+      return isAgentStatusHooksEnabledForAgent(s, 'codex') && isAgentHookWriteAllowed(s, 'codex')
     }
     try {
-      if (isSystemHome) {
-        if (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(deps.getSettings(), 'codex')) {
+      const settings = deps.getSettings()
+      if (isAgentHookWriteAllowed(settings, 'codex')) {
+        if (isSystemHome) {
           await reconcileCodexHooksForLaunch()
-        }
-      } else {
-        const settings = deps.getSettings()
-        if (!AGENT_HOOK_CONSENT_ACTIVE || isAgentHookInstallAllowed(settings, 'codex')) {
-          await (isAgentStatusHooksEnabledForAgent(settings, 'codex')
-            ? codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
-            : codexHookService.refreshRuntimeUserHooksForLaunchPrep(home))
+        } else if (isAgentStatusHooksEnabledForAgent(settings, 'codex')) {
+          await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
+        } else {
+          await codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
         }
       }
     } catch (error) {
-      // Hook repair must not prevent launch in the verified home.
       console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
     }
     if (!isSystemHome) {
       await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
-      // Hook repair may skip or fail before its config mirror applies the guard.
       deps.ensureSocketGuard(home)
     }
   })

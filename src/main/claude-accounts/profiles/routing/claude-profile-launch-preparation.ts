@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs'
 import {
-  isAgentHookInstallAllowed,
+  isAgentHookWriteAllowed,
   type AgentHookConsentGlobalSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { joinPendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
@@ -17,7 +17,7 @@ import { isDirectory } from '../claude-profile-homes'
 
 type ClaudeProfileSetupSettings = Pick<
   GlobalSettings,
-  'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentDefaultSurface' | 'nativeChatProviders'
 > &
   AgentHookConsentGlobalSettings
 
@@ -40,7 +40,7 @@ export async function prepareClaudeProfileForLaunch(
   await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
 }
 
-/** Run account setup in a worker, gating hook installation and Agent View on consent. */
+/** Run account setup in a worker, gating hook installation and Agent View on write eligibility. */
 export async function runClaudeProfileSetup(args: {
   profile: ClaudeProfileDescriptor
   dataRoot: string
@@ -54,23 +54,25 @@ export async function runClaudeProfileSetup(args: {
   invalidateAccountHomes: () => void
 }): Promise<ClaudeProfileSetupReport> {
   await args.removalWait()?.catch(() => {})
-  // Wait for both login-shell env and any new-profile check before reading hook settings.
-  await joinPendingAgentHookBirthProof(args.envReady)
+  await Promise.all([args.envReady, pendingAgentHookBirthProof()])
+  const canInstall = (s: ClaudeProfileSetupSettings) =>
+    isAgentHookWriteAllowed(s, 'claude') && isAgentStatusHooksEnabledForAgent(s, 'claude')
+  const claudeVersion = canInstall(args.getSettings())
+    ? await probeRecentClaudeCliVersion(args.resolveCommand())
+    : null
   const settings = args.getSettings()
-  const hookAllowed = isAgentHookInstallAllowed(settings, 'claude')
-  const hooks = hookAllowed && isAgentStatusHooksEnabledForAgent(settings, 'claude')
-  const claudeVersion = hooks ? await probeRecentClaudeCliVersion(args.resolveCommand()) : null
+  const hookAllowed = isAgentHookWriteAllowed(settings, 'claude')
   try {
     const report = await args.runSetup({
       dataRoot: args.dataRoot,
       profile: args.profile,
       userHome: args.userHome(),
       userConfigDir: args.userConfigDir(),
-      hooks,
+      hooks: canInstall(settings),
       claudeVersion: claudeVersion ?? undefined,
       ...(!hookAllowed ? { excludeManagedHooks: true } : {})
     })
-    if (report.outcome === 'prepared' && hookAllowed) {
+    if (report.outcome === 'prepared' && isAgentHookWriteAllowed(args.getSettings(), 'claude')) {
       await getClaudeAgentViewService(args.dataRoot).prepareProfile(args.profile.home)
     }
     if (report.outcome === 'refused' || report.warnings.length > 0) {

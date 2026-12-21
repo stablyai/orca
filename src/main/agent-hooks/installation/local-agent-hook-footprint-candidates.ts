@@ -8,7 +8,6 @@ import { hermesProfileRoot } from '../../../shared/agent-launch/startup/hermes-p
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { AMP_PLUGIN_FILE } from '../../amp/agent-status-plugin-source'
 import { readUserClaudeConfigDirAsSet } from '../../claude-accounts/profiles/claude-profile-paths'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { GROK_SYMLINK_CLEANUP_MARKER_SUFFIX } from '../../grok/grok-hook-symlink-cleanup-marker'
 import { HERMES_PLUGIN_NAME } from '../../hermes/hermes-managed-plugin-source'
 import { KIRO_STANDALONE_HOOKS_FILE_NAME } from '../../kiro/standalone-hook-settings'
@@ -21,7 +20,12 @@ import {
 } from '../../pty/shell-startup/shell-startup-env'
 import { OPENCODE_PLUGIN_ENTRIES } from './local-agent-hook-footprint-markers'
 import { PI_EXTENSION_FILES } from './opencode-pi-plugin-hook-files'
-import { resolvePluginHookDirectoriesFromEnv } from './plugin-hook-directories'
+import {
+  resolvePluginHookDirectoriesFromEnv,
+  usableAgentDir,
+  type PluginHookLocations,
+  type PluginHookReaderContext
+} from './plugin-hook-directories'
 
 type DirectoryScanKind = 'profiles' | 'agents' | 'fish'
 export type FileProbe = { path: string; presenceOnly: boolean }
@@ -38,9 +42,18 @@ type AgentFootprintSpec = {
 
 const SETTINGS = 'settings.json'
 export const HERMES_PLUGIN_PATH = `plugins/${HERMES_PLUGIN_NAME}`
-const WINDOWS_ABS_RE = /^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/])/i
 const GROK_HOOK = 'hooks/orca-status.json'
 const GROK_FILES = [GROK_HOOK, `${GROK_HOOK}${GROK_SYMLINK_CLEANUP_MARKER_SUFFIX}`]
+const cliSettingsSpec = (
+  homeDir: string,
+  homeEnv: readonly string[],
+  subdirEnv: string
+): AgentFootprintSpec => ({
+  homeDir,
+  configFiles: [SETTINGS],
+  homeEnv,
+  subdirEnv: [subdirEnv]
+})
 const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   claude: { homeDir: '.claude', configFiles: [SETTINGS] },
   openclaude: { homeDir: '.openclaude', configFiles: [SETTINGS] },
@@ -50,24 +63,9 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
     orcaNamedFiles: ['orca-agent-status.config.toml'],
     homeEnv: ['CODEX_HOME']
   },
-  qoder: {
-    homeDir: '.qoder',
-    configFiles: [SETTINGS],
-    homeEnv: ['QODER_CONFIG_DIR'],
-    subdirEnv: ['QODER_CLI_HOME']
-  },
-  'qoder-cn': {
-    homeDir: '.qoder-cn',
-    configFiles: [SETTINGS],
-    homeEnv: ['QODERCN_CONFIG_DIR'],
-    subdirEnv: ['QODERCN_CLI_HOME']
-  },
-  'qwen-code': {
-    homeDir: '.qwen',
-    configFiles: [SETTINGS],
-    homeEnv: ['QWEN_HOME', 'QWEN_CONFIG_DIR'],
-    subdirEnv: ['QWEN_CLI_HOME']
-  },
+  qoder: cliSettingsSpec('.qoder', ['QODER_CONFIG_DIR'], 'QODER_CLI_HOME'),
+  'qoder-cn': cliSettingsSpec('.qoder-cn', ['QODERCN_CONFIG_DIR'], 'QODERCN_CLI_HOME'),
+  'qwen-code': cliSettingsSpec('.qwen', ['QWEN_HOME', 'QWEN_CONFIG_DIR'], 'QWEN_CLI_HOME'),
   codebuddy: { homeDir: '.codebuddy', configFiles: [SETTINGS] },
   gemini: { homeDir: '.gemini', configFiles: [SETTINGS] },
   antigravity: {
@@ -105,22 +103,28 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   }
 }
 const POSIX_STARTUP_FILES = [ZSH_ENV_FILE, ...ZSH_AFTER_ENV_FILES, ...BASH_LOGIN_FILES]
-const envVarsOf = (spec: AgentFootprintSpec) => [...(spec.homeEnv ?? []), ...(spec.subdirEnv ?? [])]
 // APPDATA and LOCALAPPDATA are Windows-only and are not scanned for in POSIX startup files.
-const AGENT_HOME_ENV_VARS = [
-  'CLAUDE_CONFIG_DIR',
+export const STARTUP_WATCHED_VARS: readonly string[] = [
+  'HOME',
+  'ZDOTDIR',
   'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'CLAUDE_CONFIG_DIR',
   'PI_CODING_AGENT_DIR',
   'PRIME_AGENT_CODING_AGENT_DIR',
   'PI_CONFIG_DIR',
   'ZCODE_CLI_SETTINGS_FILE',
-  ...Object.values(AGENT_SPECS).flatMap(envVarsOf)
+  ...Object.values(AGENT_SPECS).flatMap((spec) => [
+    ...(spec.homeEnv ?? []),
+    ...(spec.subdirEnv ?? [])
+  ])
 ]
 
 export function collectFootprintCandidates(
   home: string,
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  launchSettings?: PluginHookLocations['launchSettings']
 ) {
   const isWindows = platform === 'win32'
   const getEnv = (name: string) => readEnvironmentVariable(env, name, platform)
@@ -132,19 +136,13 @@ export function collectFootprintCandidates(
     dedupe(paths.flatMap((file) => (/\.bak$/i.test(file) ? [file] : [file, `${file}.bak`]))).map(
       (path) => ({ path, presenceOnly })
     )
-  let hasInvalidOverride = false
+  const reader: PluginHookReaderContext = { platform, invalid: false }
   const readOverride = (raw: string | undefined, markInvalid = true): string | undefined => {
-    const trimmed = raw?.trim()
-    if (!trimmed) {
-      return undefined
+    const valid = usableAgentDir(raw, home, platform)
+    if (!valid && raw && markInvalid) {
+      reader.invalid = true
     }
-    const expanded = raw?.includes('\0') ? '' : expandLeadingHomePath(trimmed, home)
-    const valid = isWindows ? WINDOWS_ABS_RE.test(expanded) : expanded.startsWith('/')
-    if (expanded && valid) {
-      return expanded
-    }
-    hasInvalidOverride ||= markInvalid
-    return undefined
+    return valid ?? undefined
   }
   const resolveDir = (raw: string | undefined, subdir = ''): string[] => {
     const base = readOverride(raw)
@@ -152,27 +150,27 @@ export function collectFootprintCandidates(
   }
 
   const xdgHome = readOverride(getEnv('XDG_CONFIG_HOME'))
-  const ompDir = getEnv('PI_CONFIG_DIR')?.trim()
-  const plugins = resolvePluginHookDirectoriesFromEnv(home, {
-    XDG_CONFIG_HOME: xdgHome,
-    PI_CODING_AGENT_DIR: readOverride(getEnv('PI_CODING_AGENT_DIR')),
-    PRIME_AGENT_CODING_AGENT_DIR: readOverride(getEnv('PRIME_AGENT_CODING_AGENT_DIR')),
-    PI_CONFIG_DIR: ompDir || undefined
-  })
-  const ompCount =
-    plugins.piAgentDirs.find((entry) => entry.agent === 'omp')?.extensionDirs.length ?? 0
-  hasInvalidOverride ||= Boolean(ompDir && (/^[\\/]/.test(ompDir) || ompCount < 2))
+  const plugins = resolvePluginHookDirectoriesFromEnv(
+    home,
+    {
+      XDG_CONFIG_HOME: xdgHome,
+      PI_CODING_AGENT_DIR: getEnv('PI_CODING_AGENT_DIR'),
+      PRIME_AGENT_CODING_AGENT_DIR: getEnv('PRIME_AGENT_CODING_AGENT_DIR'),
+      PI_CONFIG_DIR: getEnv('PI_CONFIG_DIR')
+    },
+    { launchSettings },
+    reader
+  )
 
   const xdgEnvs: Record<string, string>[] = xdgHome ? [{}, { XDG_CONFIG_HOME: xdgHome }] : [{}]
   const xdgDirs = (app: string) =>
     xdgEnvs.map((xdg) => resolveXdgAppConfigDirectory(xdg, home, app))
-  const baseDirs = (spec: AgentFootprintSpec): string[] => {
-    if (spec.xdgApp) {
-      return xdgDirs(spec.xdgApp)
-    }
-    return spec.homeDir ? [join(home, spec.homeDir)] : []
-  }
-  const claudeConfigDir = readUserClaudeConfigDirAsSet(env, platform)
+  const baseDirs = (spec: AgentFootprintSpec): string[] =>
+    spec.xdgApp ? xdgDirs(spec.xdgApp) : spec.homeDir ? [join(home, spec.homeDir)] : []
+  const rawClaudeConfigDir = getEnv('CLAUDE_CONFIG_DIR')
+  const claudeConfigDir =
+    readUserClaudeConfigDirAsSet(env, platform) ??
+    (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
   const devinDir = join(home, isWindows ? 'AppData/Roaming/devin' : '.config/devin')
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
@@ -181,8 +179,8 @@ export function collectFootprintCandidates(
   }
   const skipCodex = readOverride(getEnv('ORCA_CODEX_HOME'), false)
   const skipCodexKey = skipCodex ? keyOf(skipCodex) : ''
-  const presencePaths = plugins.piAgentDirs.flatMap((entry) =>
-    entry.extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file)))
+  const presencePaths = plugins.piExtensionDirs.flatMap((dir) =>
+    PI_EXTENSION_FILES.map((file) => join(dir, file))
   )
   const configPaths = resolveDir(getEnv('ZCODE_CLI_SETTINGS_FILE'))
   const directoryProbes: DirectoryProbe[] = []
@@ -212,14 +210,12 @@ export function collectFootprintCandidates(
     configPaths.push(join(dir, 'tui.json'), join(dir, 'tui.jsonc'))
   }
 
-  const unsetVars = isWindows
-    ? []
-    : AGENT_HOME_ENV_VARS.filter(
-        (name) => !(name === 'CLAUDE_CONFIG_DIR' ? claudeConfigDir : getEnv(name))?.trim()
-      )
-  const unsetPattern = unsetVars.length
-    ? `(?<![A-Za-z0-9_])(?:${unsetVars.join('|')})(?![A-Za-z0-9_])`
-    : ''
+  readOverride(getEnv('XDG_DATA_HOME'))
+  if (!isWindows) {
+    readOverride(getEnv('HOME'))
+  }
+  const zshDir = !isWindows && readOverride(getEnv('ZDOTDIR'))
+  reader.invalid ||= Boolean(zshDir && keyOf(zshDir) !== keyOf(home))
   const fishDirs = isWindows ? [] : dedupe(xdgDirs('fish'))
   return {
     fileProbes: [...withBackups(presencePaths, true), ...withBackups(configPaths, false)],
@@ -231,7 +227,6 @@ export function collectFootprintCandidates(
           ...fishDirs.map((dir) => ({ path: join(dir, FISH_CONFIG_FILE), presenceOnly: false }))
         ],
     fishSnippetDirs: fishDirs.map((dir) => join(dir, FISH_SNIPPET_DIR)),
-    unsetHomeVarPattern: unsetPattern ? new RegExp(unsetPattern) : null,
-    hasInvalidOverride
+    hasInvalidOverride: reader.invalid
   }
 }

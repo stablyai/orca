@@ -189,7 +189,7 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
-  /** Omit Orca's managed Claude hooks from the settings copy when Claude hooks are not consented. */
+  /** Omit Orca's managed Claude hooks from the settings copy when Claude hook writes are disallowed. */
   excludeManagedHooks?: boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform

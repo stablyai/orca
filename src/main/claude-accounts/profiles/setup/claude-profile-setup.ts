@@ -28,7 +28,7 @@ export async function provisionClaudeAccountProfile(args: {
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
   platform?: NodeJS.Platform
-  /** Omit Orca's managed Claude hooks from the settings copy when Claude hooks are not consented. */
+  /** Omit Orca's managed Claude hooks from the settings copy when Claude hook writes are disallowed. */
   excludeManagedHooks?: boolean
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform

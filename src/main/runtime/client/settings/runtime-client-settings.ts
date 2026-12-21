@@ -301,27 +301,26 @@ export class RuntimeClientSettingsController {
   /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
   private reconcileManagedAgentHooks({ hermesOnly = false } = {}): Promise<void> {
     const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
-    const reconciliation = this.reconciliationTail.then(
-      hookReconcile.afterBirthProof(async () => {
-        const settings = this.store?.getSettings()
-        if (generation !== this.reconciliationGeneration || !settings) {
-          return
+    const reconciliation = this.reconciliationTail.then(async () => {
+      await hookReconcile.waitForBirthProof()
+      const settings = this.store?.getSettings()
+      if (generation !== this.reconciliationGeneration || !settings) {
+        return
+      }
+      const { applyAgentStatusHooksEnabled } =
+        await import('../../../agent-hooks/installation/managed-agent-hook-controls')
+      await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
+        agents: hermesOnly ? ['hermes'] : undefined,
+        // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+        keepSharedEntries: isWslHostOrcadProcess(),
+        shouldHydrateShellPath: getAppEnvironment().isPackaged(),
+        onInstallError: recordManagedHookInstallFailure,
+        shouldContinue: (agent) => {
+          const current = this.store?.getSettings()
+          return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
         }
-        const { applyAgentStatusHooksEnabled } =
-          await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-        await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-          agents: hermesOnly ? ['hermes'] : undefined,
-          // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-          keepSharedEntries: isWslHostOrcadProcess(),
-          shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-          onInstallError: recordManagedHookInstallFailure,
-          shouldContinue: (agent) => {
-            const current = this.store?.getSettings()
-            return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
-          }
-        })
       })
-    )
+    })
     this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
   }

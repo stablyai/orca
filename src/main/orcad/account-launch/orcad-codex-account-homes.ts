@@ -1,5 +1,4 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   listGuestCodexAccountHomes,
@@ -23,19 +22,9 @@ export function orcadCodexAccountHomes(
     if (!home) {
       return null
     }
-    const settings = getSettings()
-    if (!isAgentHookInstallAllowed(settings, 'codex')) {
-      return home
-    }
-    const isEnabled = () => {
-      const current = getSettings()
-      return (
-        isAgentStatusHooksEnabledForAgent(current, 'codex') &&
-        isAgentHookInstallAllowed(current, 'codex')
-      )
-    }
+    const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
     // R42, COMPAT(wsl-bridge): the bridge's panes share these homes; off skips until D4 drops it.
-    if (isAgentStatusHooksEnabledForAgent(settings, 'codex') || !isWslHostOrcadProcess()) {
+    if (isEnabled() || !isWslHostOrcadProcess()) {
       await reconcileCodexAccountHomeHook(home, isEnabled, context?.launchesCodex === true)
     }
     return home

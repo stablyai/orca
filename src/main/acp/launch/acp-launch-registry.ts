@@ -51,6 +51,10 @@ import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import {
+  ACP_STRUCTURED_CHAT_AGENT_IDS,
+  type AcpStructuredChatAgentId
+} from '../../../shared/agent-session/capabilities/local-structured-agent-ids'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
 
@@ -201,30 +205,34 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: OMP_SESSION_HISTORY
 }
 
-export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
-  GROK_LAUNCH_SPEC,
-  OPENCODE_LAUNCH_SPEC,
-  OPENCODE2_LAUNCH_SPEC,
-  OMP_LAUNCH_SPEC,
-  ANTIGRAVITY_LAUNCH_SPEC,
-  COPILOT_LAUNCH_SPEC,
-  KIMI_LAUNCH_SPEC,
-  CURSOR_LAUNCH_SPEC,
-  HERMES_LAUNCH_SPEC,
-  KIRO_LAUNCH_SPEC,
-  GOOSE_LAUNCH_SPEC,
-  AUGGIE_LAUNCH_SPEC,
-  KILO_LAUNCH_SPEC,
-  MIMO_LAUNCH_SPEC,
-  GEMINI_LAUNCH_SPEC,
-  DROID_LAUNCH_SPEC,
-  QWEN_CODE_LAUNCH_SPEC,
-  CLINE_LAUNCH_SPEC,
-  DEVIN_LAUNCH_SPEC,
-  CODEBUDDY_LAUNCH_SPEC,
-  DSH_LAUNCH_SPEC,
-  QODER_CN_LAUNCH_SPEC
-]
+const ACP_LAUNCH_SPECS_BY_AGENT: Record<AcpStructuredChatAgentId, AcpLaunchSpec> = {
+  grok: GROK_LAUNCH_SPEC,
+  opencode: OPENCODE_LAUNCH_SPEC,
+  opencode2: OPENCODE2_LAUNCH_SPEC,
+  omp: OMP_LAUNCH_SPEC,
+  antigravity: ANTIGRAVITY_LAUNCH_SPEC,
+  copilot: COPILOT_LAUNCH_SPEC,
+  kimi: KIMI_LAUNCH_SPEC,
+  cursor: CURSOR_LAUNCH_SPEC,
+  hermes: HERMES_LAUNCH_SPEC,
+  kiro: KIRO_LAUNCH_SPEC,
+  goose: GOOSE_LAUNCH_SPEC,
+  aug: AUGGIE_LAUNCH_SPEC,
+  kilo: KILO_LAUNCH_SPEC,
+  'mimo-code': MIMO_LAUNCH_SPEC,
+  gemini: GEMINI_LAUNCH_SPEC,
+  droid: DROID_LAUNCH_SPEC,
+  'qwen-code': QWEN_CODE_LAUNCH_SPEC,
+  cline: CLINE_LAUNCH_SPEC,
+  devin: DEVIN_LAUNCH_SPEC,
+  codebuddy: CODEBUDDY_LAUNCH_SPEC,
+  dsh: DSH_LAUNCH_SPEC,
+  'qoder-cn': QODER_CN_LAUNCH_SPEC
+}
+
+export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = ACP_STRUCTURED_CHAT_AGENT_IDS.map(
+  (agent) => ACP_LAUNCH_SPECS_BY_AGENT[agent]
+)
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
