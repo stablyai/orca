@@ -49,7 +49,7 @@ import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operation
 
 export type TasksWslWake = boolean | { readonly repoPath: string }
 
-function shouldWakeWslForRepo(wake: TasksWslWake | undefined, repoPath: string): boolean {
+export function shouldWakeWslForRepo(wake: TasksWslWake | undefined, repoPath: string): boolean {
   return wake === true || (typeof wake === 'object' && wake.repoPath === repoPath)
 }
 

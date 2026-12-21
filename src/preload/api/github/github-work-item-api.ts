@@ -68,6 +68,8 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
+    /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+    wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -78,6 +80,8 @@ export type GithubWorkItemApi = {
     host?: string
     number: number
     type: 'issue' | 'pr'
+    preview?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
@@ -86,6 +90,8 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
+      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
   notifyWorkItemMutated: (args: {
