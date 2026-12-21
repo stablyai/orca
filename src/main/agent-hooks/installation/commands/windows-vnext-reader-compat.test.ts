@@ -514,7 +514,12 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
     const agyAltCmd = driveRootPs(
       psBody(`${spHooks}\\antigravity-stop.cmd`, { fallback: '{"decision":""}' })
     )
-    const agyAltBundle = { PostAgent: [{ bash: agyAltCmd, args: ['mine'] }] }
+    const agyAltBundle = {
+      PostAgent: [
+        { bash: agyAltCmd, args: ['mine'] },
+        { bash: agyAltCmd, Args: ['mine'] }
+      ]
+    }
     expect(
       bundleHasStaleManagedCommand(
         agyAltBundle,
@@ -524,11 +529,18 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
     ).toBe(false)
     const agyAltConfig = {
       'orca-status': {
-        PostAgent: [{ bash: agyAltCmd, args: ['mine'] }, { bash: agyAltCmd }]
+        PostAgent: [
+          { bash: agyAltCmd, args: ['mine'] },
+          { bash: agyAltCmd, Args: ['mine'] },
+          { bash: agyAltCmd }
+        ]
       }
     }
     expect(removeInstalledConfig(agyAltConfig)).toBe(true)
-    expect(agyAltConfig['orca-status'].PostAgent).toEqual([{ bash: agyAltCmd, args: ['mine'] }])
+    expect(agyAltConfig['orca-status'].PostAgent).toEqual([
+      { bash: agyAltCmd, args: ['mine'] },
+      { bash: agyAltCmd, Args: ['mine'] }
+    ])
 
     const nestedStringArgsHook: { type: 'command'; command: string; args?: string[] } = JSON.parse(
       JSON.stringify({

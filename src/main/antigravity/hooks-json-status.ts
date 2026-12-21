@@ -1,9 +1,6 @@
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
-import {
-  hasNonEmptySiblingArgs,
-  type ManagedCommandPredicate
-} from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import type { ManagedCommandPredicate } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   activeEntryField,
   activeHooksArray,
@@ -80,7 +77,7 @@ export function bundleHasStaleManagedCommand(
       ) {
         return true
       }
-      if (!hasNonEmptySiblingArgs(definition)) {
+      if (hasNoCustomArgs(directArgs?.value)) {
         for (const altKey of ['bash', 'powershell'] as const) {
           const alt = definition[altKey]
           if (typeof alt === 'string' && isManagedCommand(alt) && !currentCommands.has(alt)) {

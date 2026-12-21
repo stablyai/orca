@@ -7,7 +7,6 @@ import {
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   createManagedCommandMatcher,
-  hasNonEmptySiblingArgs,
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
@@ -19,6 +18,7 @@ import {
 import {
   activeEntryField,
   activeHooksArray,
+  hasNoCustomArgs,
   indexRawAntigravityBundleFields,
   isManagedCommandEntry,
   preserveRecordKeyOrder,
@@ -116,7 +116,7 @@ function cleanEventDefinitions(
         })
     const nextDefinition: Record<string, unknown> = { ...base }
     let altRemoved = false
-    if (!hasNonEmptySiblingArgs(definition)) {
+    if (hasNoCustomArgs(directArgs?.value)) {
       for (const altKey of ['bash', 'powershell'] as const) {
         if (
           typeof nextDefinition[altKey] === 'string' &&
