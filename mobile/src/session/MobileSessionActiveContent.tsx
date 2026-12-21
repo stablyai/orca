@@ -271,6 +271,11 @@ export function MobileSessionActiveContent(props: {
               splitFrame={paneFrame}
               keyboardInset={keyboardLift}
               title={terminal.title}
+              overlay={
+                terminal.handle === activeHandle ? (
+                  <MobileTerminalAgentExitBanner controller={controller} />
+                ) : null
+              }
               onFrame={notifyTerminalPaneFrame}
               keyboardLift={
                 terminal.handle !== activeHandle &&
@@ -316,7 +321,6 @@ export function MobileSessionActiveContent(props: {
             />
           )}
         </MountedTerminalPanes>
-        <MobileTerminalAgentExitBanner controller={controller} />
         <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
           <MobileAgentMessageProvider
             key={JSON.stringify([hostId, executionHost, worktreeId])}
