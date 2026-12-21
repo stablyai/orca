@@ -88,7 +88,8 @@ function oauthRequestInit(
     headers: {
       Authorization: `Bearer ${token}`,
       'anthropic-beta': 'oauth-2025-04-20',
-      'User-Agent': options.userAgent ?? 'claude-code/2.1.0',
+      Accept: 'application/json',
+      ...(options.userAgent ? { 'User-Agent': options.userAgent } : {}),
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {})
     },
     ...(options.body !== undefined ? { body: options.body } : {}),
@@ -184,10 +185,16 @@ export async function requestClaudeOAuthEndpoint(
   return client.fetch(url, oauthRequestInit(token, options, signal))
 }
 
+export type ClaudeOAuthUsageHooks = {
+  onBeforeDispatch?: () => void
+  onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
+}
+
 export async function fetchClaudeOAuthUsage(
   token: string,
   signal?: AbortSignal,
-  account?: ClaudeUsageAccount
+  account?: ClaudeUsageAccount,
+  hooks?: ClaudeOAuthUsageHooks
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return abortedClaudeRateLimitResult()
@@ -195,9 +202,18 @@ export async function fetchClaudeOAuthUsage(
 
   let data: OAuthUsageResponse
   try {
-    const response = await requestClaudeOAuthEndpoint(OAUTH_USAGE_URL, token, {}, signal, account)
+    const response = await requestClaudeOAuthEndpoint(
+      OAUTH_USAGE_URL,
+      token,
+      { onBeforeDispatch: hooks?.onBeforeDispatch },
+      signal,
+      account
+    )
     if (!response.ok) {
-      throw await createOAuthUsageError(response)
+      const onParsedError = hooks?.onHttpErrorResponse?.(response)
+      const error = await createOAuthUsageError(response)
+      onParsedError?.(error)
+      throw error
     }
 
     data = await response.json()

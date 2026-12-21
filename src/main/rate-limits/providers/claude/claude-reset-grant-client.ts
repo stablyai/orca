@@ -25,6 +25,8 @@ import {
 } from './claude-oauth-credentials'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 import { resolveClaudeResetGrantUserAgent, sanitizeClaudeResetReason } from './claude-reset-grants'
+import * as A from './claude-usage-admission'
+import * as H from './claude-usage-holds'
 
 const CLAUDE_RESET_PROGRAM = 'cedar_ember'
 const CLAUDE_RESET_CLAIM_TIMEOUT_MS = 25_000
@@ -102,6 +104,11 @@ export async function claimClaudeResetGrant(args: {
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
+  const homeInput = { configDir: args.account?.configDir }
+  const precheck = H.checkClaudeResetPostAdmission(homeInput, args.token)
+  if (!precheck.allowed) {
+    return precheck.outcome
+  }
   const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion, args.signal)
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
@@ -111,6 +118,7 @@ export async function claimClaudeResetGrant(args: {
     return 'failed'
   }
   let dispatched = false
+  let resetSnapshot: A.ClaudeResetPostSnapshot | null = null
   try {
     const response = await requestClaudeOAuthEndpoint(
       `https://api.anthropic.com/api/organizations/${args.organizationUuid}/reset_rate_limits`,
@@ -126,33 +134,36 @@ export async function claimClaudeResetGrant(args: {
         timeoutMs: CLAUDE_RESET_CLAIM_TIMEOUT_MS,
         shouldAbortBeforeSend: args.shouldAbortBeforeSend,
         onBeforeDispatch: () => {
+          H.assertClaudeResetPostAllowed(homeInput, args.token)
           dispatched = true
+          resetSnapshot = A.invalidateClaudeUsageCacheForReset(precheck.homeKey)
         }
       },
       args.signal,
       args.account
     )
-    if (response.status === 401 || response.status === 403) {
-      console.warn('[claude-reset-grants] redeem failed', {
-        status: response.status,
-        outcome: 'authError'
-      })
-      return 'authError'
-    }
-    if (response.status === 429) {
-      console.warn('[claude-reset-grants] redeem failed', {
-        status: 429,
-        outcome: 'rateLimited'
-      })
-      return 'rateLimited'
+    if (response.status === 401 || response.status === 403 || response.status === 429) {
+      await H.recordClaudeResponseDenial(
+        precheck.homeKey,
+        precheck.tokenDigest,
+        'reset-post',
+        response
+      )
+      const outcome = response.status === 429 ? 'rateLimited' : 'authError'
+      console.warn('[claude-reset-grants] redeem failed', { status: response.status, outcome })
+      return outcome
     }
     if (!response.ok) {
+      if (response.status === 400 && resetSnapshot) {
+        A.restoreClaudeBaseCacheAfterRefusedPost(resetSnapshot)
+      }
       console.warn('[claude-reset-grants] redeem failed', {
         status: response.status,
         outcome: 'failed'
       })
       return 'failed'
     }
+    A.invalidateClaudeUsageCacheForReset(precheck.homeKey)
     const raw: unknown = await response.json().catch(() => null)
     const outcome = mapClaimResponseOutcome(raw)
     if (outcome !== 'reset') {
@@ -164,6 +175,12 @@ export async function claimClaudeResetGrant(args: {
     }
     return outcome
   } catch (error) {
+    if (error instanceof H.ClaudeAdmissionHeldError) {
+      return error.status === 429 ? 'rateLimited' : 'authError'
+    }
+    if (dispatched) {
+      A.invalidateClaudeUsageCacheForReset(precheck.homeKey)
+    }
     const outcome = dispatched
       ? 'unconfirmed'
       : error instanceof DOMException &&

@@ -70,16 +70,26 @@ async function readInactiveClaudeAccountUsage(
     return claudeUsageUnavailable()
   }
   const timeout = AbortSignal.timeout(INACTIVE_WSL_READ_TIMEOUT_MS)
+  const wslSignal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const read = router
     .accountUsagePreparation(distro, account.id)
-    .then((authPreparation) => readLogin(authPreparation, options))
-    .catch(() => claudeUsageUnavailable())
-  return Promise.race([
-    read,
-    new Promise<ProviderRateLimits>((resolve) =>
-      timeout.addEventListener('abort', () => resolve(claudeUsageUnavailable()), { once: true })
+    .then((auth) =>
+      wslSignal.aborted
+        ? claudeUsageUnavailable()
+        : readLogin(auth, { ...options, signal: wslSignal })
     )
-  ])
+    .catch(() => claudeUsageUnavailable())
+  return new Promise<ProviderRateLimits>((resolve) => {
+    const onTimeout = (): void => resolve(claudeUsageUnavailable())
+    if (timeout.aborted) {
+      return onTimeout()
+    }
+    timeout.addEventListener('abort', onTimeout, { once: true })
+    void read.then((result) => {
+      timeout.removeEventListener('abort', onTimeout)
+      resolve(result)
+    })
+  })
 }
 
 /** Accounts that resolve to the same home are one login, so they share one read. */
@@ -95,6 +105,9 @@ function readLogin(
     signal: options.signal,
     authPreparation,
     includeResetGrants: false,
+    explicit: false,
+    requestedAt: options.requestedAt,
+    onAdmissionOutcome: options.onAdmissionOutcome,
     networkProxySettings: options.networkProxySettings,
     rejectedTokensByHome: options.rejectedTokensByHome,
     ignoreRejectedTokenHold: options.ignoreRejectedTokenHold
