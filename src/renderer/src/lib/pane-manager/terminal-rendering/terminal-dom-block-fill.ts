@@ -117,7 +117,9 @@ function fillBlockRows(rows: Iterable<Element>): void {
   const clears: HTMLElement[] = []
   const writes: BlockFillWrite[] = []
   for (const row of rows) {
-    for (const span of row.querySelectorAll<HTMLElement>('span')) {
+    const spans = row.querySelectorAll<HTMLElement>('span')
+    for (let i = 0, n = spans.length; i < n; i++) {
+      const span = spans[i]!
       const text = span.textContent ?? ''
       const fill = backgroundImageForUniformBlockRun(text)
       if (!fill) {
