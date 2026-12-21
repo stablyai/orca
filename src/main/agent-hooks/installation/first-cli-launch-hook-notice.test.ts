@@ -15,6 +15,7 @@ import {
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { applyHookSettings, hookServerSettings } from './agent-hook-host-settings'
 import {
+  acknowledgeFirstCliLaunch,
   bindFirstCliLaunch,
   firstLocalCliHookListener,
   noteAgentHookSettingsEdit,
@@ -40,7 +41,7 @@ let server: FixtureServer
 let notices: { ptyId: string; notice: AgentHookNotice }[]
 
 /** The profile as main sees it: writes judged against the current record; listeners re-apply hook settings. */
-function profile(settings: Settings) {
+function profile(settings: Settings, autoAck = true) {
   const calls = { reads: 0, writes: 0 }
   const store = {
     settings,
@@ -60,7 +61,13 @@ function profile(settings: Settings) {
   } satisfies FirstCliLaunchStore & { settings: Settings; calls: typeof calls }
   bindFirstCliLaunch({
     store,
-    sendToPty: (ptyId, notice) => notices.push({ ptyId, notice })
+    sendToPty: (ptyId, notice) => {
+      expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
+      notices.push({ ptyId, notice })
+      if (autoAck && notice.kind === 'on') {
+        acknowledgeFirstCliLaunch(notice.noticeId)
+      }
+    }
   })
   return store
 }
@@ -86,6 +93,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   server?.stop()
   wslLocalPtyPresence.noteExited('pty-wsl')
   paneKeyPtyId.clear()
@@ -99,11 +107,59 @@ it('shows the notice once, to the pane owner, on the first local CLI hook', asyn
     postHookEvent(server, sessionStart(PANE)),
     postHookEvent(server, sessionStart(PANE))
   ])
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  await vi.waitFor(() =>
+    expect(notices).toEqual([
+      { ptyId: 'pty-local', notice: { kind: 'on', noticeId: expect.any(String) } }
+    ])
+  )
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
   await postHookEvent(server, sessionStart(PANE))
-  expect(store.calls.writes).toBe(1)
+  expect(store.calls.writes).toBe(2)
   expect(notices).toHaveLength(1)
+})
+
+function receipt(index: number): string {
+  const notice = notices[index]?.notice
+  if (notice?.kind !== 'on' || !notice.noticeId) {
+    throw new Error('Expected a first-launch receipt')
+  }
+  return notice.noticeId
+}
+
+it('commits settlement before sending and retires the claim only on the matching receipt', async () => {
+  const store = profile(awaiting(), false)
+  server = new FixtureServer()
+  vi.useFakeTimers()
+  firstLocalCliHookListener(store.settings)?.(PANE)
+  expect(notices).toEqual([])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
+  expect(firstLocalCliHookListener(store.settings)).toBeDefined()
+  acknowledgeFirstCliLaunch(receipt(0))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(firstLocalCliHookListener(store.settings)).toBeUndefined()
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
+  expect(notices).toHaveLength(1)
+})
+
+it('retries after an owner reload and ignores the old receipt on a persisted pending claim', async () => {
+  const store = profile(awaiting(), false)
+  server = new FixtureServer()
+  vi.useFakeTimers()
+  firstLocalCliHookListener(store.settings)?.(PANE)
+  await vi.advanceTimersByTimeAsync(0)
+  const saved: Settings = JSON.parse(JSON.stringify(store.settings))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(firstLocalCliHookListener(saved)).toBeDefined()
+  firstLocalCliHookListener(saved)?.(PANE)
+  await vi.advanceTimersByTimeAsync(0)
+  acknowledgeFirstCliLaunch(receipt(0))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(firstLocalCliHookListener(store.settings)).toBeDefined()
+  acknowledgeFirstCliLaunch(receipt(1))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(firstLocalCliHookListener(store.settings)).toBeUndefined()
+  expect(notices).toHaveLength(2)
 })
 
 it('keeps the first launch notice for the owner when a teammate launches a CLI first', async () => {
@@ -116,7 +172,11 @@ it('keeps the first launch notice for the owner when a teammate launches a CLI f
   expect(notices).toEqual([])
 
   await postHookEvent(server, sessionStart(PANE))
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  await vi.waitFor(() =>
+    expect(notices).toEqual([
+      { ptyId: 'pty-local', notice: { kind: 'on', noticeId: expect.any(String) } }
+    ])
+  )
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
@@ -169,7 +229,12 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   const store = profile(cli)
   server = new FixtureServer()
   const sent: AgentHookNotice[] = []
-  const send = (notice: AgentHookNotice) => sent.push(notice)
+  const send = (notice: AgentHookNotice) => {
+    sent.push(notice)
+    if (notice.kind === 'on') {
+      acknowledgeFirstCliLaunch(notice.noticeId)
+    }
+  }
   const finish = noteAgentHookSettingsEdit(store, chat, cli)
   const missing = skippedStatus('codex', 'cli_not_found', 'CLI not found')
   const partial: AgentHookInstallStatus = { ...installed, agent: 'codex', state: 'partial' }
@@ -184,7 +249,7 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   const results = [installed, missing, disabled]
   expect(await finish(results, send)).toBe(true)
   expect(await finish(results, send)).toBe(false)
-  expect(sent).toEqual([{ kind: 'on' }])
+  expect(sent).toEqual([{ kind: 'on', noticeId: expect.any(String) }])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
@@ -303,7 +368,11 @@ it('backs off a failing first launch save instead of retrying it on every hook',
   failing = false
   vi.advanceTimersByTime(5 * 60_000)
   hook(PANE)
-  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  await vi.waitFor(() =>
+    expect(notices).toEqual([
+      { ptyId: 'pty-local', notice: { kind: 'on', noticeId: expect.any(String) } }
+    ])
+  )
   vi.useRealTimers()
   vi.restoreAllMocks()
 })

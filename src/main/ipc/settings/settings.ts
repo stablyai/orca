@@ -1,5 +1,8 @@
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import {
+  AGENT_HOOK_NOTICE_ACK,
+  AGENT_HOOK_NOTICE_CHANNEL
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -41,6 +44,12 @@ export function registerSettingsHandlers(
         window.webContents.send('agentAwake:changed', status)
       }
     }
+  })
+
+  ipcMain.on(AGENT_HOOK_NOTICE_ACK, async (_event, noticeId: unknown) => {
+    const { acknowledgeFirstCliLaunch } =
+      await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+    acknowledgeFirstCliLaunch(noticeId)
   })
 
   // Only windows with the Agents hook list open hear outcomes; a reload or close drops them.

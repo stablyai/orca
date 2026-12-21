@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import {
   isAgentHookInstallFailure,
   readAgentHookAdmission,
-  type AgentHookAdmission
+  type LocalAgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
@@ -25,7 +26,9 @@ export type FirstCliLaunchStore = {
     options: {
       notifyListeners: true
       shouldUpdate: (current: NoticeSettings) => boolean
-      deriveUpdates: (current: NoticeSettings) => { agentHookAdmission: AgentHookAdmission }
+      deriveUpdates: (current: NoticeSettings) => {
+        agentHookAdmission: LocalAgentHookAdmission & { noticePending?: true }
+      }
     }
   ) => Promise<unknown>
   isWritesFrozen?: () => boolean
@@ -52,29 +55,91 @@ export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
   desktop = deps
 }
 
-const isAwaitingLaunch = (settings: AgentStatusHooksSettings): boolean =>
-  settings ? readAgentHookAdmission(settings)?.phase === 'awaiting_launch' : false
+function pendingDelivery(settings: AgentStatusHooksSettings): boolean {
+  const record = settings?.agentHookAdmission
+  return (
+    record?.version === 3 &&
+    record.phase === 'settled' &&
+    'noticePending' in record &&
+    record.noticePending === true
+  )
+}
 
-/** Writes only the phase, against the record as the write lands; true only for the committed winner. */
+const isAwaitingLaunch = (settings: AgentStatusHooksSettings): boolean =>
+  readAgentHookAdmission(settings)?.phase === 'awaiting_launch' || pendingDelivery(settings)
+
+let pending: { id: string; finish: (received: boolean) => void } | undefined
+
+export function acknowledgeFirstCliLaunch(noticeId: unknown): void {
+  if (pending && pending.id === noticeId) {
+    pending.finish(true)
+  }
+}
+
+// The random receipt goes only to the owner, never into shared settings.
+function deliver(send: Send): Promise<boolean> {
+  const id = randomUUID()
+  return new Promise<boolean>((resolve) => {
+    const finish = (received: boolean): void => {
+      clearTimeout(timer)
+      pending = undefined
+      resolve(received)
+    }
+    const timer = setTimeout(() => finish(false), 5000)
+    pending = { id, finish }
+    try {
+      send({ kind: 'on', noticeId: id })
+    } catch {
+      finish(false)
+    }
+  })
+}
+
 async function settleAwaitingLaunch(
   store: FirstCliLaunchStore,
+  send: Send,
   accept: (current: NoticeSettings) => boolean = () => true
 ): Promise<boolean> {
-  let won = false
-  await store.updateSettingsAndFlush(
-    {},
-    {
-      // Listeners re-read the phase, so the hook server drops its listener once this commits.
-      notifyListeners: true,
-      shouldUpdate: (current) =>
-        isAwaitingLaunch(current) && accept(current) && !isHookStartupQuitting(store),
-      deriveUpdates: (current) => {
-        won = true
-        return { agentHookAdmission: { ...readAgentHookAdmission(current)!, phase: 'settled' } }
+  if (settling) {
+    return false
+  }
+  settling = true
+  try {
+    let won = false
+    await store.updateSettingsAndFlush(
+      {},
+      {
+        notifyListeners: true,
+        shouldUpdate: (current) =>
+          isAwaitingLaunch(current) && accept(current) && !isHookStartupQuitting(store),
+        deriveUpdates: (current) => {
+          won = true
+          return {
+            agentHookAdmission: {
+              ...readAgentHookAdmission(current)!,
+              phase: 'settled',
+              noticePending: true
+            }
+          }
+        }
       }
+    )
+    if (!won || !(await deliver(send))) {
+      return false
     }
-  )
-  return won
+    // Only receipt retires the durable marker. A restart before then retries on the next local hook.
+    await store.updateSettingsAndFlush(
+      {},
+      {
+        notifyListeners: true,
+        shouldUpdate: (current) => pendingDelivery(current) && !isHookStartupQuitting(store),
+        deriveUpdates: (current) => ({ agentHookAdmission: readAgentHookAdmission(current)! })
+      }
+    )
+    return true
+  } finally {
+    settling = false
+  }
 }
 
 /** An admitted live hook from a local terminal pane; remote, WSL guest and chat panes have no local PTY here. */
@@ -91,12 +156,10 @@ function noteFirstLocalCliHook(paneKey: string): void {
   ) {
     return
   }
-  settling = true
-  void settleAwaitingLaunch(bound.store)
+  void settleAwaitingLaunch(bound.store, (notice) => bound.sendToPty(ptyId, notice))
     .then(
-      (won) => {
+      () => {
         retryDelayMs = 0
-        return won && bound.sendToPty(ptyId, { kind: 'on' })
       },
       (error: unknown) => {
         retryDelayMs = Math.min(Math.max(retryDelayMs * 2, FIRST_RETRY_MS), MAX_RETRY_MS)
@@ -105,9 +168,6 @@ function noteFirstLocalCliHook(paneKey: string): void {
       }
     )
     .catch((error: unknown) => console.warn('[agent-hooks] CLI hooks notice failed:', error))
-    .finally(() => {
-      settling = false
-    })
 }
 
 /** The hook server's per-event listener: set only while the profile awaits its first CLI hook. */
@@ -167,15 +227,15 @@ export function noteAgentHookSettingsEdit(
       !toCli ||
       targeted.length === 0 ||
       targeted.some((status) => status.state !== 'installed') ||
-      !stillCli(store.getSettings()) ||
-      // This edit kept the first-launch claim, so it shows the notice only if it settles it.
-      (claimsFirstLaunch &&
-        !(await settleAwaitingLaunch(store, stillCli).catch((error: unknown) => {
-          console.warn('[agent-hooks] CLI hooks notice failed:', error)
-          return false
-        })))
+      !stillCli(store.getSettings())
     ) {
       return false
+    }
+    if (claimsFirstLaunch) {
+      return settleAwaitingLaunch(store, send, stillCli).catch((error: unknown) => {
+        console.warn('[agent-hooks] CLI hooks notice failed:', error)
+        return false
+      })
     }
     send({ kind: 'on' })
     return true
@@ -183,6 +243,7 @@ export function noteAgentHookSettingsEdit(
 }
 
 export function resetFirstCliLaunchHookNoticeForTesting(): void {
+  pending?.finish(false)
   desktop = undefined
   settling = false
   retryDelayMs = 0

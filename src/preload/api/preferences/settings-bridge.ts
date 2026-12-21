@@ -13,6 +13,7 @@ import type {
 import type { PreloadApi } from '../../api-types'
 import type { AgentHookRowState } from './settings-api'
 import {
+  AGENT_HOOK_NOTICE_ACK,
   AGENT_HOOK_NOTICE_CHANNEL,
   type AgentHookNotice
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
@@ -54,7 +55,12 @@ export const settingsApi = {
   onAgentHookNotice: (callback: (notice: AgentHookNotice) => void): (() => void) =>
     subscribeToIpc(
       AGENT_HOOK_NOTICE_CHANNEL,
-      (_event: Electron.IpcRendererEvent, notice: AgentHookNotice) => callback(notice)
+      (_event: Electron.IpcRendererEvent, notice: AgentHookNotice) => {
+        callback(notice)
+        if (notice.kind === 'on' && notice.noticeId) {
+          ipcRenderer.send(AGENT_HOOK_NOTICE_ACK, notice.noticeId)
+        }
+      }
     ),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
