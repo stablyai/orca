@@ -4,6 +4,7 @@ import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/wor
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
+import { releaseForgottenWorktreePaths } from './removal/forgotten-worktree-paths'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import {
   broadcastToFullWindowsOrFallback,
@@ -1994,6 +1995,7 @@ async function performLocalWorktreeCreate(
   try {
     const persisted = timing.timeSync('persist_metadata', () => {
       const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
+      releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
       return { worktree: mergeWorktree(repo.id, created, meta) }
     })
     worktree = persisted.worktree

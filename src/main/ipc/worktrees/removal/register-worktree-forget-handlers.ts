@@ -10,6 +10,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { rememberForgottenWorktreePaths } from './forgotten-worktree-paths'
 
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -126,6 +128,9 @@ export function registerWorktreeForgetHandlers(
         })
 
         runtime.clearOptimisticReconcileToken(args.worktreeId)
+        const forgottenMembers = repo
+          ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers
+          : undefined
         // Resolve omitted hosts too, or orphan cleanup purges the local partition and leaves remote state.
         removeWorktreeMetadataAndTransientState(
           { store, runtime },
@@ -133,6 +138,14 @@ export function registerWorktreeForgetHandlers(
           ownerHost?.id,
           args.snapshotPruneBatchId
         )
+        if (repo) {
+          rememberForgottenWorktreePaths(
+            store,
+            repo,
+            parseWorktreeId(args.worktreeId).worktreePath,
+            forgottenMembers
+          )
+        }
         // Cached authorization outlives metadata; invalidate it before the forgotten path can remain accessible.
         invalidateAuthorizedRootsCache()
         if (ownerHost?.id) {
