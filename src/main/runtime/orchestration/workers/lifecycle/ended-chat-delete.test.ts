@@ -199,3 +199,24 @@ it('a sweep whose cleanup throws after its commit still counts and settles the r
     null
   ])
 })
+
+it("a sweep unbinds a bounded group of chats' Runs per turn and resolves once all are unbound", async () => {
+  const chats = Array.from({ length: 50 }, (_, n) => id(n + 4))
+  rig = await openHideRig({
+    records: chats.map((sessionId) => agentSessionRecordFixture({ sessionId, location })),
+    sessionTabs: []
+  })
+  const runs = chats.map((sessionId) => createRun(rig!.db, sessionId).id)
+  const unbound = () => runs.filter((run) => !rig!.db.getRun(run)?.coordinator_orca_session_id)
+  const settled = rig.host.deps.onChatsEnding!(chats, 'forgotten')!(chats)
+  let done = false
+  void Promise.resolve(settled).then(() => (done = true))
+  let [last, most] = [unbound().length, unbound().length]
+  while (!done) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    most = Math.max(most, unbound().length - last)
+    last = unbound().length
+  }
+  expect(most).toBeLessThanOrEqual(20)
+  expect(unbound()).toHaveLength(chats.length)
+})
