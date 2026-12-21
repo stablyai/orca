@@ -23,9 +23,19 @@ export function isMathDelimiterSpace(char: string | undefined): boolean {
   return char === undefined || /^[ \t\r\n]$/.test(char)
 }
 
-/** A single `$` followed by whitespace (`$ 5`) never opens math. */
-export function rejectsSingleDollarOpen(next: string | undefined): boolean {
-  return isMathDelimiterSpace(next)
+/** A single `$` followed by whitespace (`$ 5`) never opens math. Neither does a `$` written after a
+ *  number (`100$, …`, `100$/month`) when punctuation other than a TeX `\` follows: that is a price. */
+export function rejectsSingleDollarOpen(
+  next: string | undefined,
+  previous: string | undefined
+): boolean {
+  return (
+    isMathDelimiterSpace(next) ||
+    (next !== undefined &&
+      next !== '\\' &&
+      isDigit(previous?.charCodeAt(0) ?? -1) &&
+      /[\p{Pe}\p{Pf}\p{Po}]/u.test(next))
+  )
 }
 
 /** A number ending at a space or `!):;?` is a price when a bare word follows (`$5 for`), or when a

@@ -37,7 +37,14 @@ describe('chat inline math dollar delimiters', () => {
       ['x/y']
     ],
     ['[($locale).products.$handle.tsx](file:///app/routes/($locale).products.$handle.tsx)', []],
-    ['the $n$th root of $z$kg', ['n', 'z']]
+    ['the $n$th root of $z$kg', ['n', 'z']],
+    // A `$` after a number and before punctuation is a trailing-currency price, never an opener.
+    [
+      'Ví dụ: đơn 100$, khách trả toàn bộ bằng thẻ, không dùng credit. Admin tạo credit memo hoàn 100$.',
+      []
+    ],
+    ['Plans cost 100$/month or 900$/year.', []],
+    ['Solve $x + 100$, then 10$^{-3}$ m and 2$\\times$ 3.', ['x + 100', '^{-3}', '\\times']]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)
   })

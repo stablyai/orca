@@ -145,7 +145,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     return false
   }
   const bodyStart = pos + opener.length
-  if (opener === '$' && rejectsSingleDollarOpen(src[bodyStart])) {
+  if (opener === '$' && rejectsSingleDollarOpen(src[bodyStart], src[pos - 1])) {
     return false
   }
   const closer = markdownMathCloser(opener)
