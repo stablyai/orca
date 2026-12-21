@@ -111,10 +111,9 @@ function readLogin(
     includeResetGrants: false,
     explicit: false,
     requestedAt: options.requestedAt,
+    paceBeforeDispatch: options.paceBeforeDispatch,
     onAdmissionOutcome: options.onAdmissionOutcome,
-    networkProxySettings: options.networkProxySettings,
-    rejectedTokensByHome: options.rejectedTokensByHome,
-    ignoreRejectedTokenHold: options.ignoreRejectedTokenHold
+    networkProxySettings: options.networkProxySettings
   })
   options.readsByHome?.set(authPreparation.configDir, read)
   return read

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createRateLimitsApi } from './web-rate-limits-api'
 
@@ -44,5 +45,61 @@ it('routes single-provider explicit refreshes with refreshProvider instead of gl
     ['accounts.list', { refreshUsage: true, refreshProvider: 'zcode' }, 30_000],
     ['accounts.list', { refreshUsage: true, refreshProvider: 'antigravity' }, 30_000],
     ['accounts.list', { refreshUsage: true }, 30_000]
+  ])
+})
+
+it('shares one pendingClaudeRefresh for paired Claude actions separate from broad refresh and falls back on invalid_argument', async () => {
+  const api = createRateLimitsApi()
+  const claudeGate = Promise.withResolvers<{
+    rateLimits: ReturnType<typeof createEmptyRateLimitState>
+  }>()
+  const broadGate = Promise.withResolvers<{
+    rateLimits: ReturnType<typeof createEmptyRateLimitState>
+  }>()
+  vi.mocked(callRuntimeResult).mockImplementation((_method, params) => {
+    const isClaude =
+      typeof params === 'object' &&
+      params !== null &&
+      'refreshProvider' in params &&
+      params.refreshProvider === 'claude'
+    return isClaude ? claudeGate.promise : broadGate.promise
+  })
+
+  const active = api.refreshClaudeForTarget({ runtime: 'host', wslDistro: null })
+  const inactive = api.fetchInactiveClaudeAccounts()
+  const broad = api.refresh()
+
+  expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
+    [
+      'accounts.list',
+      { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
+      30_000
+    ],
+    ['accounts.list', { refreshUsage: true }, 30_000]
+  ])
+
+  claudeGate.resolve({ rateLimits: createEmptyRateLimitState() })
+  broadGate.resolve({ rateLimits: createEmptyRateLimitState() })
+  await Promise.all([active, inactive, broad])
+
+  // Old hosts rejecting refreshProvider='claude' with invalid_argument fall back once.
+  vi.mocked(callRuntimeResult)
+    .mockReset()
+    .mockRejectedValueOnce(
+      new RuntimeRpcCallError({
+        id: '1',
+        ok: false,
+        error: { code: 'invalid_argument', message: 'unknown provider' }
+      })
+    )
+    .mockResolvedValueOnce({ rateLimits: createEmptyRateLimitState() })
+  await api.fetchInactiveClaudeAccounts()
+  expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
+    [
+      'accounts.list',
+      { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
+      30_000
+    ],
+    ['accounts.list', { refreshUsage: true, displayedAccounts: ['claude'] }, 30_000]
   ])
 })

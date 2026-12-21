@@ -29,7 +29,6 @@ import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-re
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
@@ -195,16 +194,15 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeFetching = new Set<string>()
   protected inactiveClaudeActivePass: {
     promise: Promise<void>
-    forced: boolean
     generation: number
     nativeChatPreview: boolean
     isAborted: () => boolean
   } | null = null
   protected inactiveClaudeQueuedForce: {
     nativeChatPreview: boolean
+    force: boolean
     deferred: PromiseWithResolvers<void>
   } | null = null
-  protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
   protected lastInactiveClaudeFetchAt = 0

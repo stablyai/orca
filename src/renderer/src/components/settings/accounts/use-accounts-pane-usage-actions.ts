@@ -91,11 +91,12 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
             args.applyLocalTargetUsage(provider, stamped)
           }
         })
-    const inactiveRefresh =
-      provider === 'claude'
-        ? store.fetchInactiveClaudeAccountUsage(false, true)
-        : store.fetchInactiveCodexAccountUsage(true)
-    await Promise.allSettled([activeRefresh, inactiveRefresh])
+    if (provider === 'claude') {
+      await Promise.allSettled([activeRefresh])
+      await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
+    } else {
+      await Promise.allSettled([activeRefresh, store.fetchInactiveCodexAccountUsage(true)])
+    }
   } catch {
     // Errors keep the last good reading; the host stream or store publishes any failure state.
   } finally {

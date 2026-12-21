@@ -182,6 +182,7 @@ async function readRateLimits(
 }
 
 let pendingRefresh: Promise<RateLimitState> | null = null
+let pendingClaudeRefresh: Promise<RateLimitState> | null = null
 
 // Share forced refresh slots; Accounts fires concurrent requests that wait for server provider fetches.
 function refreshRateLimits(
@@ -196,9 +197,16 @@ function refreshRateLimits(
   return pendingRefresh
 }
 
+function refreshClaudeRateLimits(): Promise<RateLimitState> {
+  pendingClaudeRefresh ??= readRateLimits(true, 'claude', ['claude']).finally(() => {
+    pendingClaudeRefresh = null
+  })
+  return pendingClaudeRefresh
+}
+
 export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimits']> {
   const refresh = refreshRateLimits
-  // Why: accounts.list({refreshUsage}) also refreshes inactive accounts on the server.
+  // Why: accounts.list({refreshUsage}) also refreshes inactive Codex accounts on the server.
   const refreshInactive = async (): Promise<void> => {
     await refresh()
   }
@@ -217,8 +225,10 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       outcome: 'ineligible',
       state: await readRateLimits(false)
     }),
-    refreshClaudeForTarget: () => refresh(['claude']),
-    fetchInactiveClaudeAccounts: refreshInactive,
+    refreshClaudeForTarget: refreshClaudeRateLimits,
+    fetchInactiveClaudeAccounts: async (): Promise<void> => {
+      await refreshClaudeRateLimits()
+    },
     fetchInactiveCodexAccounts: refreshInactive,
     // Why: the server's antigravity refresh runs the inactive pass; a menu open must not force a refresh.
     fetchInactiveAntigravityAccounts: async () => {},

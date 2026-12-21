@@ -59,19 +59,23 @@ async function refreshExplicitProviderUsage(
   if (!rateLimits) {
     return
   }
-  if (provider === 'claude' || provider === 'codex') {
+  if (provider === 'claude') {
     const state = await rateLimits.getState()
-    await Promise.all(
-      provider === 'claude'
-        ? [
-            rateLimits.refreshClaudeForTarget(state.claudeTarget, true),
-            rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
-          ]
-        : [
-            rateLimits.refreshCodexForUser(state.codexTarget),
-            rateLimits.fetchInactiveCodexAccountsOnOpen()
-          ]
+    await rateLimits.refreshClaudeForTarget(state.claudeTarget, true)
+    // Keep remote explicit refreshes within the 30s RPC timeout while paced inactive reads stream.
+    await withTimeout(
+      rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true),
+      STALE_USAGE_WAIT_MS,
+      undefined
     )
+    return
+  }
+  if (provider === 'codex') {
+    const state = await rateLimits.getState()
+    await Promise.all([
+      rateLimits.refreshCodexForUser(state.codexTarget),
+      rateLimits.fetchInactiveCodexAccountsOnOpen()
+    ])
     return
   }
   const byProvider: Record<

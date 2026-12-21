@@ -44,8 +44,22 @@ type B4 = { b400?: Map<string, number>; c400?: Set<string> }
 type Home = B4 & { rate: Rate; blk: Map<string, Blk>; res: number; resBlk: number }
 const byHome = new Map<string, Home>()
 let [nextRateExp, rand] = [Infinity, Math.random]
+let [hostDenialSeq, sweepRateLimitUntilMs] = [0, 0]
+let explicitFreshDenialPending = false
 export const hashClaudeUsageToken = (t: string) => createHash('sha256').update(t).digest('hex')
 export const getClaudeRateLimitSeq = (k: string) => byHome.get(k)?.rate?.seq ?? 0
+export const getClaudeUsageHostDenialSeq = () => hostDenialSeq
+export const getClaudeInactiveSweepRetryAtMs = () => sweepRateLimitUntilMs
+export const noteClaudeInactiveSweepRateLimit = (retryAtMs?: number) =>
+  void (retryAtMs && retryAtMs > sweepRateLimitUntilMs && (sweepRateLimitUntilMs = retryAtMs))
+export const noteExplicitClaudeOutcome = (outcome: ClaudeUsageAdmissionOutcome) =>
+  void (explicitFreshDenialPending = outcome === 'fresh-http-denial')
+export const clearExplicitClaudeFreshDenial = () => void (explicitFreshDenialPending = false)
+export function consumeExplicitClaudeFreshDenial(): boolean {
+  const hit = explicitFreshDenialPending
+  explicitFreshDenialPending = false
+  return hit
+}
 export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
   void (rand = fn ?? Math.random)
 const normP = (p: string) => path.posix.normalize(p).replace(/\/+$/, '') || '/'
@@ -71,8 +85,6 @@ const cls = (s: number, m?: string): R => {
 }
 const mkE = (s: number, r: R, at?: number, t = Date.now()) =>
   new OAuthUsageError(CLAUDE_USAGE_MSG[r], s, s !== 400, at ? Math.max(1, at - t) : null)
-export const sanitizeClaudeOAuthError = (e: OAuthUsageError) =>
-  mkE(e.status, cls(e.status, e.message))
 const capHold = () => ({ outcome: 'cached-auth-or-400-hold' as const, error: mkE(400, 'u') })
 export const claudeCapacityHold = capHold
 const syncHome = (k: string, h: Home, t = Date.now()) => {
@@ -145,6 +157,7 @@ export function recordClaudeHttpDenialSync(k: string, d: string, ep: Ep, st: num
   if (![429, 401, 403].includes(st) && !(st === 400 && ep !== 'reset-post')) {
     return null
   }
+  hostDenialSeq += 1
   const [t, ra] = [o?.t ?? Date.now(), o?.ra]
   let h = byHome.get(k)
   if (!h && (prune(t), byHome.size < MAX_HOMES)) {
@@ -157,6 +170,9 @@ export function recordClaudeHttpDenialSync(k: string, d: string, ep: Ep, st: num
     const b = Math.max(p ?? 0, FLOORS[n - 1])
     const j = Math.floor(Math.min(1, Math.max(0, rand())) * Math.min(Math.floor(b * 0.2), 120_000))
     const at = Math.max(h?.rate?.at ?? 0, t + Math.min(MAX_HOLD, b + j))
+    if (at > sweepRateLimitUntilMs) {
+      sweepRateLimitUntilMs = at
+    }
     void (h && ((h.rate = { at, n, seq: (h.rate?.seq ?? 0) + 1 }), syncHome(k, h, t)))
     return { retryAtMs: at, enrich: (_m: string) => {} }
   }
@@ -173,7 +189,13 @@ export const recordClaudeResponseDenial = (k: string, d: string, ep: Ep, res: Re
   return h ? createOAuthUsageError(res).then(onE, () => {}) : Promise.resolve()
 }
 export const resetClaudeUsageHolds = () =>
-  void (byHome.clear(), (nextRateExp = Infinity), (rand = Math.random))
+  void (
+    byHome.clear(),
+    (nextRateExp = Infinity),
+    (rand = Math.random),
+    (hostDenialSeq = sweepRateLimitUntilMs = 0),
+    (explicitFreshDenialPending = false)
+  )
 export const clearClaudeBadRequestHold = (k: string, ep: 'base' | 'grant', d: string) => {
   const [h, bk] = [byHome.get(k), `${ep}\0${d}`]
   if (h?.blk.delete(bk)) {

@@ -1,5 +1,6 @@
 import { RateLimitServiceCursorRefresh } from './service-cursor-refresh'
 import * as cf from './service-claude-freshness'
+import { clearExplicitClaudeFreshDenial } from '../providers/claude/claude-usage-admission'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
@@ -23,9 +24,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
     const active = this.state.claude
     const home = this.usageReadingAccounts.claude?.home
-    // Why idle only: a running refresh keeps the old reading in state until it lands.
-    const settled = active?.status === 'ok' || active?.status === 'error'
-    return new Map(!this.isFetching && home && settled ? [[home, Promise.resolve(active)]] : [])
+    // Why ok + idle only: a running refresh holds old state, and errors must fall through to admission.
+    return new Map(
+      !this.isFetching && home && active?.status === 'ok' ? [[home, Promise.resolve(active)]] : []
+    )
   }
 
   async refresh(
@@ -293,6 +295,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   ): Promise<RateLimitState> {
     this.claudeUsageAbortController.abort()
     this.claudeUsageAbortController = new AbortController()
+    clearExplicitClaudeFreshDenial()
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     this.claudeFetchTarget = nextTarget

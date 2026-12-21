@@ -29,6 +29,7 @@ type DRes<T> = { kind: 'aborted' } | { kind: 'ok'; value: T; cacheable: boolean;
 type EpArgs<E extends Ep, T> = { ep: E; k: string; d: string; exp: boolean; grant?: boolean } & {
   at?: number
   sig?: AbortSignal
+  pace?: (signal: AbortSignal) => Promise<boolean>
   run: (s: AbortSignal, h: ClaudeDispatchHooks) => Promise<DRes<T>>
 }
 type Cfg<T> = { live: Map<string, Fl<T>>; get: (s: Slot) => Cached<T> | null } & {
@@ -107,21 +108,43 @@ export function readClaudeCredentialsShared(key: string, read: CredFn, sig?: Abo
 }
 async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
   const { k, d, ep: e, exp } = a
-  const [now, slot] = [Date.now(), slots.get(k)]
-  const held = a.sig?.aborted ? null : H.checkClaudeEndpointHold(k, d, e, exp, now)
-  if (a.sig?.aborted || held) {
-    return a.sig?.aborted ? { kind: 'aborted' } : { kind: 'failed', ...held! }
+  const checkReady = (t: number): Res<T> | null => {
+    if (a.sig?.aborted) {
+      return { kind: 'aborted' }
+    }
+    const held = H.checkClaudeEndpointHold(k, d, e, exp, t)
+    if (held) {
+      return { kind: 'failed', ...held }
+    }
+    const s = slots.get(k)
+    const c = s ? cfg.get(s) : null
+    const okAge = c && t >= c.at && t - c.at < H.CACHE_RETENTION_MS
+    const okReq = c && Math.min(t, a.at ?? t) - c.at < H.REUSE_WINDOW_MS
+    return s && okAge && okReq && c.d === d && c.epoch === s.ep
+      ? { kind: 'ok', outcome: 'cache-hit', value: c.value, ok: true, cycle: null }
+      : null
   }
-  const c = slot ? cfg.get(slot) : null
-  const okAge = c && now >= c.at && now - c.at < H.CACHE_RETENTION_MS
-  const okReq = c && Math.min(now, a.at ?? now) - c.at < H.REUSE_WINDOW_MS
-  if (slot && okAge && okReq && c.d === d && c.epoch === slot.ep) {
-    return { kind: 'ok', outcome: 'cache-hit', value: c.value, ok: true, cycle: null }
+  const first = checkReady(Date.now())
+  if (first) {
+    return first
   }
   const fk = `${k}\0${d}`
   let fl = cfg.live.get(fk)
+  if (!fl && a.pace) {
+    // Pace only before an actual inactive dispatch; never park interactive flights behind this wait.
+    const allowed = await a.pace(a.sig ?? new AbortController().signal)
+    if (!allowed) {
+      return { kind: 'aborted' }
+    }
+    const afterPace = checkReady(Date.now())
+    if (afterPace) {
+      return afterPace
+    }
+    fl = cfg.live.get(fk)
+  }
   const leader = !fl
   if (!fl) {
+    const now = Date.now()
     const resv = outHttp >= MAX_LIVE ? null : H.reserveClaudeHoldCapacity(k, d, e, exp, now)
     if (!resv?.ok) {
       return { kind: 'failed', ...(resv ? resv.hold : H.claudeCapacityHold()) }
@@ -225,6 +248,13 @@ export const restoreClaudeBaseCacheAfterRefusedPost = (s0: Snap, denied?: string
   const ok = s && s.ep === s0.postEpoch && !s.b && (!denied || s0.prevBase!.d !== denied)
   void (ok && (s.b = { ...s0.prevBase!, epoch: s0.postEpoch }))
 }
+export {
+  clearExplicitClaudeFreshDenial,
+  consumeExplicitClaudeFreshDenial,
+  getClaudeInactiveSweepRetryAtMs,
+  getClaudeUsageHostDenialSeq,
+  noteClaudeInactiveSweepRateLimit
+} from './claude-usage-holds'
 export const clearClaudeUsageAdmissionForTests = () => {
   void (slots.clear(), bCfg.live.clear(), gCfg.live.clear(), pendingCreds.clear())
   void ((fid = outCreds = outHttp = 0), (gen += 1), H.resetClaudeUsageHolds())

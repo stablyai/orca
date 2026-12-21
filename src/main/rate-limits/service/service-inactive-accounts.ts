@@ -26,9 +26,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         setLastFetchAt: (at) => {
           this.lastInactiveClaudeFetchAt = at
         },
-        pruneState: () => this.pruneInactiveClaudeState(),
         resolveAccounts: () => this.inactiveClaudeAccountsResolver?.() ?? [],
-        isCurrentAccount: (id) => this.isCurrentInactiveClaudeAccount(id),
         isRetryAfterActive: (limits) => this.isRetryAfterActive(limits),
         getGeneration: () => this.inactiveClaudeAccountsGeneration,
         beginCycle: () => {
@@ -39,7 +37,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         readsByHome: () => this.claudeReadsByHome(),
         allowUsagePanelSupplement: () => this.shouldAllowClaudeUsagePanelSupplement(),
         networkProxySettings: () => this.networkProxySettingsResolver?.(),
-        rejectedTokens: this.inactiveClaudeRejectedTokens,
         cache: this.inactiveClaudeCache,
         fetching: this.inactiveClaudeFetching,
         mergeFetch: (fresh, before, current, startedAt) =>
@@ -196,6 +193,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
 
   evictInactiveClaudeCache(accountId: string): void {
     this.inactiveClaudeAccountsGeneration += 1
+    this.lastInactiveClaudeFetchAt = 0
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
     this.pushToRenderer()
