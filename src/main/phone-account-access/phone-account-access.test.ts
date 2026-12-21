@@ -53,6 +53,7 @@ let wake: FakeWakeSockets
 let connectorCloud: FakeConnectorCloud
 let account: string | null
 let onMint: () => void
+let freshWakeToken: () => Promise<{ token: string; expiresAt: number }>
 let cloud: {
   online: boolean
   serves: boolean
@@ -62,6 +63,7 @@ let cloud: {
   answers: { id: string; answer: ReturnType<typeof ComputerOpenAnswerSchema.parse> }[]
   registered: ReturnType<typeof ComputerRegisterRequestSchema.parse>[]
   keepsAsks: boolean
+  answerStatus: number
 }
 
 const fetchImpl: typeof globalThis.fetch = async (input, init) => {
@@ -97,6 +99,9 @@ const fetchImpl: typeof globalThis.fetch = async (input, init) => {
   }
   const id = pathname.split('/').at(-1) ?? ''
   cloud.answers.push({ id, answer: ComputerOpenAnswerSchema.parse(body) })
+  if (cloud.answerStatus !== 204) {
+    return Response.json({ error: 'rate_limited' }, { status: cloud.answerStatus })
+  }
   if (!cloud.keepsAsks) {
     cloud.asks = cloud.asks.filter((ask) => ask.requestId !== id)
   }
@@ -226,9 +231,11 @@ beforeEach(async () => {
     removed: [],
     answers: [],
     registered: [],
-    keepsAsks: false
+    keepsAsks: false,
+    answerStatus: 204
   }
   account = 'ada'
+  freshWakeToken = async () => ({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
   connectorCloud = new FakeConnectorCloud()
   wake = new FakeWakeSockets()
   const seam = fakeSeam()
@@ -245,7 +252,7 @@ beforeEach(async () => {
     signIn: {
       call: async (operation) => ({ status: 'ok', value: await operation('sign-in-token') }),
       machineId: async () => 'machine-id-000001',
-      freshWakeToken: async () => ({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
+      freshWakeToken: () => freshWakeToken()
     },
     wakeSocketFactory: wake.factory
   })
@@ -335,6 +342,23 @@ describe('when a computer calls Orca Cloud', () => {
     expect(registers() - before).toBe(1)
     expect(warn).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
+  })
+
+  it('opens no socket when it is turned off while the socket’s token is on its way', async () => {
+    let give = () => {}
+    freshWakeToken = () =>
+      new Promise((resolve) => {
+        give = () => resolve({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
+      })
+    signIn()
+    access.start()
+    await settle()
+    expect(cloud.registered).toHaveLength(1)
+    signIn({})
+    await settle()
+    give()
+    await settle(MINUTE_MS)
+    expect(wake.dialed).toEqual([])
   })
 
   it('uses the connector’s own connection while one runs, and keeps the socket when only sharing stops', async () => {
@@ -431,6 +455,18 @@ describe('a phone that asks to open this computer', () => {
     await wakeUp()
     expect(cloud.answers).toHaveLength(2)
     expect(cloud.answers[1]).toEqual(cloud.answers[0])
+    expect(rows()).toHaveLength(1)
+  })
+
+  it.each([429, 503])('is answered within its two minutes after a %s', async (status) => {
+    await start()
+    cloud.answerStatus = status
+    cloud.asks = [ask()]
+    await wakeUp()
+    cloud.answerStatus = 204
+    await settle(11_000)
+    expect(cloud.answers).toHaveLength(2)
+    expect(cloud.asks).toEqual([])
     expect(rows()).toHaveLength(1)
   })
 

@@ -183,10 +183,10 @@ export class PhoneAccountAccess {
     this.absent = false
     const { openRequests, removedSessionIds, serverNow, wake } = result.value
     void invites.offerComputers(wake?.wakeUrl ?? null)
-    let unsent = false
+    let resendMs = 0
     for (const request of openRequests) {
       if (request.expiresAt > serverNow && this.serving === serving) {
-        unsent = !(await this.answer(request, removedSessionIds)) || unsent
+        resendMs = Math.max(resendMs, await this.answer(request, removedSessionIds))
       }
     }
     const listed = new Set(openRequests.map((request) => request.requestId))
@@ -197,7 +197,7 @@ export class PhoneAccountAccess {
     }
     // Within a sixth either way, so computers that started together drift apart.
     const jitter = 1 + ((this.deps.random ?? Math.random)() * 2 - 1) / 6
-    return unsent ? ANSWER_RETRY_MS : (wake?.safetyPollMs ?? REGISTER_INTERVAL_MS) * jitter
+    return resendMs || (wake?.safetyPollMs ?? REGISTER_INTERVAL_MS) * jitter
   }
 
   private failed(failure: ConnectorFailure): number {
@@ -211,11 +211,11 @@ export class PhoneAccountAccess {
     return Math.min(RETRY_MAX_MS, Math.max(backoff, failure.retryAfterMs ?? 0))
   }
 
-  /** False when the answer should go again. */
+  /** How soon the answer should go again; 0 once the cloud took or settled it. */
   private async answer(
     request: PendingComputerOpen,
     removedSessionIds: readonly string[]
-  ): Promise<boolean> {
+  ): Promise<number> {
     const { cloud, kind, mintCode, discardCode } = this.deps
     const refusal = () =>
       phoneOpenRefusal({
@@ -236,7 +236,7 @@ export class PhoneAccountAccess {
         discardCode(offer.deviceId)
       }
       if (this.serving !== serving) {
-        return true
+        return 0
       }
       if (offer?.available && !reason) {
         answer = {
@@ -255,6 +255,7 @@ export class PhoneAccountAccess {
       answer ?? { v: 1, state: 'refused', reason: reason ?? 'failed' },
       z.undefined()
     )
-    return sent.ok || (sent.status !== null && sent.status < 500)
+    const settled = sent.ok || (sent.status !== null && sent.status < 500 && sent.status !== 429)
+    return settled ? 0 : Math.max(ANSWER_RETRY_MS, sent.retryAfterMs ?? 0)
   }
 }

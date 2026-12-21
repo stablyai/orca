@@ -98,7 +98,15 @@ describe('mirrored connector constants', () => {
       register([], many(201, 's')),
       register(many(20, ask), []),
       register(many(21, ask), []),
-      { ...register([], []), wake: { future: true } }
+      { ...register([], []), wake: { future: true } },
+      ...[
+        'not-a-url',
+        'https://wake.test/',
+        'ws://wake.test/',
+        'ws://localhost.wake.test/',
+        'ws://localhost:80/',
+        'ws://[::1]/'
+      ].map((wakeUrl) => ({ ...register([], []), wake: { wakeUrl, safetyPollMs: 30_000 } }))
     ])
     same(ComputerOpenAskedSchema, CloudComputerOpenAskedSchema, [
       { requestId: 'r1', serverNow: 1 },

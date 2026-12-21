@@ -71,6 +71,8 @@ export class InviteWake {
     shares: null,
     computers: null
   }
+  // Counts releases, so an offer still waiting for its token when phone access ends is dropped.
+  private computersReleased = 0
   // The newest wake token the session gave a read or a dial.
   private issued: OrcaCloudWakeToken | null = null
   // Country refused or a frame too big: no socket until the app restarts.
@@ -175,14 +177,20 @@ export class InviteWake {
     if (!this.deps.signIn || !account || this.deps.connectorHolds()) {
       return
     }
+    const released = this.computersReleased
     const issued = await this.deps.signIn.freshWakeToken().catch(() => this.issued)
-    if (this.deps.account() === account && !this.deps.connectorHolds()) {
+    if (
+      released === this.computersReleased &&
+      this.deps.account() === account &&
+      !this.deps.connectorHolds()
+    ) {
       this.issued = issued
       this.offer('computers', wakeUrl)
     }
   }
 
   releaseComputers(): void {
+    this.computersReleased++
     this.offer('computers', null)
   }
 

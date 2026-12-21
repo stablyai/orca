@@ -12,6 +12,13 @@ const Id = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
 const Name = lazyZodSchema(() => z.string().min(1).max(200))
 const Time = lazyZodSchema(() => z.number().int().nonnegative())
 const SessionId = lazyZodSchema(() => z.string().min(1).max(256))
+// wss only; plain ws only to loopback, for local runs (the contract's WakeUrlSchema).
+const WakeUrl = lazyZodSchema(() =>
+  z
+    .url()
+    .max(2048)
+    .refine((url) => /^wss:|^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/?#]|$)/i.test(url))
+)
 const Reason = lazyZodSchema(() => z.string().min(1).max(64))
 // Canonical padded base64 of 32 bytes (the contract's CANONICAL_KEY_B64).
 const PublicKey = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/))
@@ -59,7 +66,7 @@ export const ComputerRegisterSchema = lazyZodSchema(() =>
     removedSessionIds: z.array(SessionId).max(MAX_REMOVED_SESSIONS),
     wake: z
       .object({
-        wakeUrl: z.string().min(1).max(2048),
+        wakeUrl: WakeUrl,
         safetyPollMs: z.number().int().min(30_000).max(240_000)
       })
       .optional()
