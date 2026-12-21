@@ -92,31 +92,37 @@ export function buildLinuxPackageInstallCommand(
         resolvable = false
         break
       }
-      commands.push([managerPath, ...step.args, '"$pkg"'].join(' '))
+      commands.push(['verify_orca;', sudoPath, managerPath, ...step.args, '"$pkg"'].join(' '))
     }
     if (resolvable) {
-      // The caller opens the cache file. Only the protected copy is verified and installed as root.
+      // Keep the shell unprivileged so sudoers can authorize the package manager alone.
       const script = [
         `export PATH=${TRUSTED_EXECUTABLE_DIRECTORIES.join(':')}`,
+        'download_again() { echo "Cannot verify the package. Reopen Orca and download the update again." >&2; exit 1; }',
         'dir=$(mktemp -d /var/tmp/orca.XXXXXXXXXX) || exit 1',
         `pkg="$dir/orca.${packageType}"`,
-        'trap \'rm -f "$pkg"; rmdir "$dir"\' EXIT',
+        'trap \'chmod 700 "$dir"; rm -f "$pkg"; rmdir "$dir"\' EXIT',
         'trap "exit 1" HUP INT TERM',
-        // Bound the privileged write and include one extra byte to reject appended data.
-        [
-          `head -c ${size + 1} > "$pkg"`,
-          `&& echo "${expectedDigest.toString('hex')}  $pkg" | sha512sum -c -`,
-          '|| { echo "Verification failed. Reopen Orca and download the update again." >&2; exit 1; }'
-        ].join(' '),
-        'exec </dev/tty',
+        // Bound the copy and include one extra byte to reject appended data.
+        `[ -f "$1" ] && [ ! -L "$1" ] && head -c ${size + 1} < "$1" > "$pkg" || download_again`,
+        'chmod 400 "$pkg" && chmod 500 "$dir" || exit 1',
+        `verify_orca() { [ -f "$pkg" ] && [ ! -L "$pkg" ] && echo "${expectedDigest.toString('hex')}  $pkg" | sha512sum -c - || download_again; }`,
+        'verify_orca',
         'printf "Install the verified Orca package? [y/N] "',
         'read -r answer || exit 1',
         'case "$answer" in y|Y) ;; *) exit 1 ;; esac',
         ...commands
-      ].join('; ')
+      ]
+      if (candidate.some((step) => ['dnf', 'yum'].includes(step.name))) {
+        script.push(
+          'status=$?',
+          'if [ "$status" -ne 0 ]; then echo "If your system requires signed local RPMs, ask your administrator for an approved signed package." >&2; fi',
+          'exit "$status"'
+        )
+      }
       return {
         ok: true,
-        command: `${sudoPath} /bin/sh -c ${quote(script)} < ${quote(packagePath)}`
+        command: `/bin/sh -c ${quote(script.join('; '))} orca ${quote(packagePath)}`
       }
     }
   }
