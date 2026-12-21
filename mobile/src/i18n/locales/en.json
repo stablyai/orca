@@ -3855,7 +3855,8 @@
     },
     "nativeChatView": {
       "loading": "Loading conversation…",
-      "linkedMessageMissing": "Couldn’t find that message."
+      "linkedMessageMissing": "Couldn’t find that message.",
+      "sendInRoom": "Send messages in the group chat."
     },
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
@@ -4148,7 +4149,9 @@
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
-      "closed": "Not sent before Orca closed"
+      "closed": "Not sent before Orca closed",
+      "member": "Send this message in the group chat.",
+      "unsent": "Unsent"
     },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
