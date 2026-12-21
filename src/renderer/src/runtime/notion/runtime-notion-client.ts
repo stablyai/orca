@@ -22,6 +22,8 @@ import type {
   NotionUpdateTaskStatusResult
 } from '../../../../shared/notion/notion-write-back'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BoardTicket } from '../../../../packages/quibo/src/tickets/board-tickets'
+import type { NotionBoardResult } from '../../../../shared/notion/notion-board'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 
 const TIMEOUT = { timeoutMs: 30_000 }
@@ -132,4 +134,12 @@ export function notionAddTaskComment(
   return target.kind === 'environment'
     ? callRuntimeRpc(target, 'notion.addTaskComment', args, TIMEOUT)
     : window.api.notion.addTaskComment(args)
+}
+
+export function notionListBoardTickets(): Promise<BoardTicket[]> {
+  return window.api.notion.listBoardTickets()
+}
+
+export function notionSyncBoardTickets(): Promise<NotionBoardResult> {
+  return window.api.notion.syncBoardTickets()
 }

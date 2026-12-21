@@ -13,7 +13,9 @@ export const NOTION_IPC_CHANNELS = [
   'notion:addTaskComment',
   'notion:getDataSourceSchema',
   'notion:getTaskMappings',
-  'notion:setTaskMapping'
+  'notion:setTaskMapping',
+  'notion:listBoardTickets',
+  'notion:syncBoardTickets'
 ] as const
 
 export function registerLazyNotionHandlers(): void {

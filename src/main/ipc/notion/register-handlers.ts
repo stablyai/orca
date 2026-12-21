@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/notion/notion-task-source'
 import { connect, disconnect, getStatus, testConnection } from '../../notion/client'
 import { getDataSourceSchema, listDataSources } from '../../notion/data-sources'
+import { listBoardTickets, syncBoardTickets } from '../../notion/board-sync'
 import { getTask, listTasks } from '../../notion/tasks'
 import { addTaskComment, updateTaskStatus } from '../../notion/write-back'
 import type {
@@ -39,6 +40,8 @@ export function registerNotionHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('notion:getDataSourceSchema', (_event, args: NotionGetDataSourceSchemaArgs) =>
     getDataSourceSchema(String(args?.dataSourceId))
   )
+  ipc.handle('notion:listBoardTickets', () => listBoardTickets())
+  ipc.handle('notion:syncBoardTickets', () => syncBoardTickets())
   ipc.handle('notion:getTaskMappings', () => readNotionTaskMappings())
   ipc.handle('notion:setTaskMapping', (_event, args: NotionSetTaskMappingArgs) =>
     setNotionTaskMapping({ repoId: args?.repoId ?? null, mapping: args?.mapping })

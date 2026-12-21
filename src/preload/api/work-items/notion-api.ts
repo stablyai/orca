@@ -24,6 +24,9 @@ import type {
   NotionTaskMappings
 } from '../../../shared/notion/notion-task-source'
 
+import type { BoardTicket } from '../../../packages/quibo/src/tickets/board-tickets'
+import type { NotionBoardResult } from '../../../shared/notion/notion-board'
+
 export type NotionApi = {
   connect: (args: NotionConnectArgs) => Promise<NotionConnectResult>
   disconnect: () => Promise<void>
@@ -38,6 +41,8 @@ export type NotionApi = {
   getDataSourceSchema: (
     args: NotionGetDataSourceSchemaArgs
   ) => Promise<NotionDataSourceSchemaResult>
+  listBoardTickets: () => Promise<BoardTicket[]>
+  syncBoardTickets: () => Promise<NotionBoardResult>
   getTaskMappings: () => Promise<NotionTaskMappings>
   setTaskMapping: (args: NotionSetTaskMappingArgs) => Promise<NotionSetTaskMappingResult>
 }

@@ -6036,7 +6036,16 @@
         "notionSendComment": "Send comment",
         "notionStatus": "Status",
         "notionNoStatus": "No status",
-        "notionCommentAdded": "Comment added to Notion."
+        "notionCommentAdded": "Comment added to Notion.",
+        "notionViewList": "List",
+        "notionViewBoard": "Board",
+        "boardQueued": "Queued",
+        "boardSpec": "Spec",
+        "boardInProgress": "In progress",
+        "boardReview": "Review",
+        "boardDone": "Done",
+        "boardTitle": "Board",
+        "boardSync": "Sync from Notion"
       },
       "Terminal": {
         "73768427cf": "Close",

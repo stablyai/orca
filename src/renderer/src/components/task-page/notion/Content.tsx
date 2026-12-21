@@ -4,6 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { NotionTaskDetail } from './NotionTaskDetail'
 import { NotionTaskList } from './NotionTaskList'
+import { NotionTaskBoard } from './NotionTaskBoard'
 import { useNotionTaskDetail, useNotionTaskList } from './use-notion-tasks'
 import { openNotionTaskComposer } from './open-notion-task-composer'
 import { useNotionWriteBack } from './use-notion-write-back'
@@ -144,6 +145,7 @@ function ConnectedNotionTasks({
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [openPageId, setOpenPageId] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'board'>('list')
   const list = useNotionTaskList(target, repoId, query.trim())
 
   if (list.unmapped) {
@@ -170,15 +172,41 @@ function ConnectedNotionTasks({
       />
     )
   }
+  // The board store lives on this machine, so remote hosts only get the list.
+  const canShowBoard = target.kind !== 'environment'
   return (
-    <NotionTaskList
-      list={list}
-      query={query}
-      onQueryChange={setQuery}
-      onOpen={setOpenPageId}
-      onReload={list.reload}
-      onLoadMore={list.loadMore}
-    />
+    <>
+      {canShowBoard ? (
+        <div className="mb-2 flex gap-1">
+          <Button
+            variant={view === 'list' ? 'secondary' : 'ghost'}
+            size="sm"
+            onClick={() => setView('list')}
+          >
+            {t('auto.components.TaskPage.notionViewList', 'List')}
+          </Button>
+          <Button
+            variant={view === 'board' ? 'secondary' : 'ghost'}
+            size="sm"
+            onClick={() => setView('board')}
+          >
+            {t('auto.components.TaskPage.notionViewBoard', 'Board')}
+          </Button>
+        </div>
+      ) : null}
+      {canShowBoard && view === 'board' ? (
+        <NotionTaskBoard />
+      ) : (
+        <NotionTaskList
+          list={list}
+          query={query}
+          onQueryChange={setQuery}
+          onOpen={setOpenPageId}
+          onReload={list.reload}
+          onLoadMore={list.loadMore}
+        />
+      )}
+    </>
   )
 }
 

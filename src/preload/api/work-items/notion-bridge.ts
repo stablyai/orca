@@ -26,6 +26,8 @@ export const notionApi = {
     ipcRenderer.invoke('notion:addTaskComment', args),
   getDataSourceSchema: (args: NotionGetDataSourceSchemaArgs) =>
     ipcRenderer.invoke('notion:getDataSourceSchema', args),
+  listBoardTickets: () => ipcRenderer.invoke('notion:listBoardTickets'),
+  syncBoardTickets: () => ipcRenderer.invoke('notion:syncBoardTickets'),
   getTaskMappings: () => ipcRenderer.invoke('notion:getTaskMappings'),
   setTaskMapping: (args: NotionSetTaskMappingArgs) =>
     ipcRenderer.invoke('notion:setTaskMapping', args)
