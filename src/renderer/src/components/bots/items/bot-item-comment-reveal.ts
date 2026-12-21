@@ -3,11 +3,22 @@
 // A held answer lights its question card, scrolling only to bring the card's question lines into view.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Bot } from '../../../../../shared/bot-types'
+import { botItemActivity, botItemWaitEntryKey } from '../../../../../shared/bots/bot-item-activity'
+import {
+  normalizeBotItemInitialScrollPosition,
+  resolveBotItemLastReplyView,
+  type BotItemInitialScrollPosition
+} from '../../../../../shared/bots/bot-item-scroll-position'
 import type { NativeChatTranscriptScroll } from '../../native-chat/viewport/scroll/native-chat-transcript-scroll-types'
 import type { BotItemViewRead } from './use-bot-item-view'
 import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
 import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
+  BOT_ITEM_ACTIVITY_EXPAND_EVENT,
+  BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE,
+  BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
 } from './use-bot-item-activity-window'
 
@@ -66,23 +77,38 @@ function botItemQuestionLinesShown(card: HTMLElement, scroller: HTMLElement): bo
   return shown.top >= top && shown.bottom <= view.bottom
 }
 
+function commentCard(root: ParentNode | null | undefined, id: string): HTMLElement | null {
+  const selector = `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(id)}"]`
+  return root?.querySelector<HTMLElement>(selector) ?? null
+}
+
+function expandFoldedBotItemComment(root: ParentNode | null | undefined, eventId: string): void {
+  const list =
+    root instanceof Element && root.matches(`[${BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE}]`)
+      ? root
+      : root?.querySelector(`[${BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE}]`)
+  list?.dispatchEvent(new CustomEvent(BOT_ITEM_ACTIVITY_EXPAND_EVENT, { detail: { eventId } }))
+}
+
 export function revealBotItemComment(
   root: ParentNode | null | undefined,
   eventId: string,
   mark: 'focus' | 'flash'
 ): void {
-  const card = (): HTMLElement | null =>
-    root?.querySelector<HTMLElement>(`[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(eventId)}"]`) ??
-    null
-  const drawn = card()
-  // Scrolled out of the Activity's drawn rows: its slot draws it first.
-  const target =
-    drawn ??
-    (root
+  const card = (): HTMLElement | null => commentCard(root, eventId)
+  const drawSlot = (): HTMLElement | null =>
+    root
       ?.querySelector(`[${BOT_ITEM_COMMENT_SLOT_ATTRIBUTE}="${CSS.escape(eventId)}"]`)
       ?.dispatchEvent(new CustomEvent(BOT_ITEM_ACTIVITY_DRAW_EVENT, { bubbles: true }))
       ? card()
-      : null)
+      : null
+  const drawn = card()
+  // Scrolled out of the Activity's drawn rows, or folded behind "Show N earlier": expand/draw it first.
+  let target = drawn ?? drawSlot()
+  if (!target) {
+    expandFoldedBotItemComment(root, eventId)
+    target = card() ?? drawSlot()
+  }
   if (!target) {
     return
   }
@@ -121,10 +147,7 @@ export function useBotItemQuestionReveal(
     if (!held || !scroller) {
       return
     }
-    // Always drawn: the Activity keeps the answered ask's row.
-    const card = scroller.querySelector<HTMLElement>(
-      `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(held.askId)}"]`
-    )
+    const card = commentCard(scroller, held.askId)
     if (!card) {
       return
     }
@@ -136,7 +159,13 @@ export function useBotItemQuestionReveal(
   return useMemo(
     () => ({
       show: (eventId: string) => revealBotItemComment(scrollRef.current, eventId, 'flash'),
-      held: (askId: string) => setHeld({ askId })
+      held: (askId: string) => {
+        const scroller = scrollRef.current
+        if (scroller && !commentCard(scroller, askId)) {
+          expandFoldedBotItemComment(scroller, askId)
+        }
+        setHeld({ askId })
+      }
     }),
     [scrollRef]
   )
@@ -151,31 +180,47 @@ export function useScrollToInitialBotItemQuestion(
   questionId: string | undefined,
   view: BotItemViewRead,
   activityMounted: boolean,
-  scrollMessageToTop: NativeChatTranscriptScroll['scrollMessageToTop']
+  scrollMessageToTop: NativeChatTranscriptScroll['scrollMessageToTop'],
+  scrollToTop?: () => void,
+  jumpToLatest?: () => void,
+  initialScrollPositionOverride?: BotItemInitialScrollPosition,
+  shareViewer?: Bot['shareViewer'],
+  externalReaderMovedRef?: RefObject<boolean>,
+  onReaderMoved?: () => void
 ): RefObject<HTMLDivElement | null> {
+  const storedScroll = useAppStoreKey('settings', (s) => s?.botItemInitialScrollPosition)
+  const viewerAccountId = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.userId)
+  const initialScrollPosition =
+    initialScrollPositionOverride ?? normalizeBotItemInitialScrollPosition(storedScroll)
   const { events, eventsRead, refreshed, hasEarlier, loadEarlier } = view
   // Declared first: layout effects run in order, and the scroll below reads this padding.
   const headerRef = useScrollPaddingBelow(scrollRef, view.item)
   const earliest = events[0]?.id
   const questionUnread =
     eventsRead && questionId !== undefined && !events.some((event) => event.id === questionId)
+  const waitingLoading = hasEarlier && questionUnread
   useEffect(() => {
-    if (questionUnread && hasEarlier) {
+    if (waitingLoading) {
       loadEarlier()
     }
-  }, [questionUnread, hasEarlier, earliest, loadEarlier])
+  }, [waitingLoading, earliest, loadEarlier])
 
-  // The question scrolled to; `final` once the fresh read has confirmed it (or that there is none).
-  const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
+  // The target scrolled to; `final` once the fresh read has confirmed it (or that there is none).
+  const settled = useRef<{ targetKey: string | undefined; final: boolean } | null>(null)
   // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
-  const readerMoved = useRef(false)
+  const ownReaderMoved = useRef(false)
+  const readerMoved = externalReaderMovedRef ?? ownReaderMoved
+  const notifyReaderMoved = useLatestHandler(() => onReaderMoved?.())
   useEffect(() => {
     const scroller = scrollRef.current
     if (!scroller) {
       return
     }
     const moved = (): void => {
-      readerMoved.current = true
+      if (!readerMoved.current) {
+        readerMoved.current = true
+        notifyReaderMoved()
+      }
     }
     // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
     const pane = scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ?? scroller
@@ -189,48 +234,100 @@ export function useScrollToInitialBotItemQuestion(
       pane.removeEventListener('pointerdown', moved)
       pane.removeEventListener('keydown', moved)
     }
-  }, [scrollRef])
+  }, [scrollRef, readerMoved, notifyReaderMoved])
   useLayoutEffect(() => {
     const done = settled.current
     if (done?.final || !eventsRead || !activityMounted) {
       return
     }
-    if (readerMoved.current) {
-      settled.current = { questionId, final: true }
+    if (initialScrollPosition === 'last-reply') {
+      const item = view.item
+      if (!item || waitingLoading) {
+        return
+      }
+      const entries = botItemActivity(item, events)
+      const waitKey = botItemWaitEntryKey(item, entries)
+      const visibleEntries = entries.filter(
+        (entry) => entry.kind === 'comment' || entry.key !== waitKey
+      )
+      const { scrollTarget: initialTarget } = resolveBotItemLastReplyView(
+        visibleEntries,
+        'last-reply',
+        { shareViewer, viewerAccountId }
+      )
+      const targetKey =
+        initialTarget.kind === 'entry' ? `entry:${initialTarget.entryKey}` : initialTarget.kind
+      if (readerMoved.current) {
+        settled.current = { targetKey, final: true }
+        return
+      }
+      if (done && done.targetKey === targetKey) {
+        settled.current = { targetKey, final: refreshed }
+        return
+      }
+      if (initialTarget.kind !== 'entry') {
+        settled.current = { targetKey, final: refreshed }
+        ;(initialTarget.kind === 'bottom' ? jumpToLatest : scrollToTop)?.()
+        return
+      }
+      const slot = scrollRef.current?.querySelector<HTMLElement>(
+        `[${BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE}="${CSS.escape(initialTarget.entryKey)}"]`
+      )
+      if (!slot) {
+        if (refreshed) {
+          settled.current = { targetKey, final: true }
+        }
+        return
+      }
+      settled.current = { targetKey, final: refreshed }
+      scrollMessageToTop(slot, 'start', 8)
       return
     }
-    if (done && done.questionId === questionId) {
-      settled.current = { questionId, final: refreshed }
+    if (readerMoved.current) {
+      settled.current = { targetKey: questionId, final: true }
+      return
+    }
+    if (done && done.targetKey === questionId) {
+      settled.current = { targetKey: questionId, final: refreshed }
       return
     }
     if (!questionId) {
       // An older read with no question may predate a new one; only the fresh read settles it.
       if (refreshed) {
-        settled.current = { questionId, final: true }
+        settled.current = { targetKey: questionId, final: true }
       }
       return
     }
-    const target = scrollRef.current?.querySelector<HTMLElement>(
-      `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(questionId)}"]`
-    )
+    const target = commentCard(scrollRef.current, questionId)
     if (!target) {
       if (!hasEarlier && refreshed) {
-        settled.current = { questionId, final: true }
+        settled.current = { targetKey: questionId, final: true }
       }
       return
     }
-    settled.current = { questionId, final: refreshed }
+    settled.current = { targetKey: questionId, final: refreshed }
+    // Why: a card taller than the room below the header (less the 8px inset) would hide its question and quick
+    // replies; show its end.
     const scroller = scrollRef.current
     scrollMessageToTop(target, scroller ? botItemQuestionCardEdge(target, scroller) : undefined, 8)
   }, [
+    initialScrollPosition,
     questionId,
+    view.item,
+    events,
     eventsRead,
     refreshed,
     activityMounted,
     events.length,
     hasEarlier,
+    waitingLoading,
+    shareViewer,
+    viewerAccountId,
+    readerMoved,
     scrollRef,
-    scrollMessageToTop
+    scrollMessageToTop,
+    scrollToTop,
+    jumpToLatest
   ])
   return headerRef
 }

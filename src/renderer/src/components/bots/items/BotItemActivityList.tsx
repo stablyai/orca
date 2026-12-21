@@ -1,7 +1,9 @@
-import { useCallback } from 'react'
-import { Play } from 'lucide-react'
+import { useMemo, useRef } from 'react'
+import { ChevronDown, Play } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -14,13 +16,19 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
+import {
+  normalizeBotItemInitialScrollPosition,
+  type BotItemInitialScrollPosition
+} from '../../../../../shared/bots/bot-item-scroll-position'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
+import { useBotItemActivityFold } from './use-bot-item-activity-fold'
 import {
+  BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE,
   BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE,
   useBotItemActivityWindow
@@ -155,7 +163,13 @@ export function BotItemActivityList({
   events,
   pending,
   quickReplies,
-  onWindowDrawn
+  onWindowDrawn,
+  initialScrollPosition: initialScrollPositionProp,
+  refreshed = true,
+  hasEarlier = false,
+  onLoadEarlier,
+  onExpandEarlier,
+  readerMoved = false
 }: {
   bot: Bot
   item: BotItem
@@ -166,8 +180,34 @@ export function BotItemActivityList({
   quickReplies?: BotItemQuickReplyActions
   /** Called after windowed slots commit so a following scroller can recover from transient child shrink-clamps. */
   onWindowDrawn?: () => void
+  /** Where Activity opens initially; keeps the target region drawn and folds earlier rows under 'last-reply'. */
+  initialScrollPosition?: BotItemInitialScrollPosition
+  /** True once the host read for this visit has landed; allows one cached->fresh fold update if reader hasn't moved. */
+  refreshed?: boolean
+  /** Host has older activity pages beyond the loaded events. */
+  hasEarlier?: boolean
+  onLoadEarlier?: () => void
+  /** Called when folded earlier rows are expanded so tail-follow stops pulling the reader down. */
+  onExpandEarlier?: () => void
+  /** Shared reader-movement flag so cached->fresh reads never refold after user interaction. */
+  readerMoved?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const storedScrollPosition = useAppStoreKey(
+    'settings',
+    (settings) => settings?.botItemInitialScrollPosition
+  )
+  const viewerAccountId = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
+  const initialScrollPosition =
+    initialScrollPositionProp ?? normalizeBotItemInitialScrollPosition(storedScrollPosition)
+  const viewer = useMemo(
+    () => ({ shareViewer: bot.shareViewer, viewerAccountId }),
+    [bot.shareViewer, viewerAccountId]
+  )
+  const listRef = useRef<HTMLDivElement | null>(null)
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
   const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
@@ -178,8 +218,28 @@ export function BotItemActivityList({
   // The waiting entry shows last, as its card.
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
+  const waitingLoading =
+    hasEarlier && askId !== undefined && !events.some((event) => event.id === askId)
+  const {
+    earlierFolded,
+    earlierCount,
+    shownEntries,
+    shownIndexOffset,
+    expandFromIndex,
+    initialAnchorIndex,
+    expandEarlier
+  } = useBotItemActivityFold({
+    listRef,
+    entries: shown,
+    initialScrollPosition,
+    viewer,
+    waitingLoading,
+    refreshed,
+    onExpandEarlier,
+    readerMoved
+  })
   const wait = item.status === 'waiting' ? item.wait : null
-  const rows = shown.map((entry) => ({
+  const rows = shownEntries.map((entry) => ({
     key: entry.key,
     estimate:
       entry.kind === 'comment'
@@ -197,17 +257,18 @@ export function BotItemActivityList({
         entry.event.id === quickReplies?.steps?.askId)
   }))
   const {
-    listRef: list,
+    listRef: windowListRef,
     isDrawn,
     gapHeight,
     keepTouched
-  } = useBotItemActivityWindow(rows, onWindowDrawn)
+  } = useBotItemActivityWindow(rows, { initialAnchorIndex, onWindowDrawn })
+  const setListRef = (node: HTMLDivElement | null): void => {
+    listRef.current = node
+    windowListRef.current = node
+  }
   // A reply's quote leads to its question, focused so Tab goes on from there.
-  const jump = useCallback(
-    (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
-    [list]
-  )
-  const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
+  const jump = (eventId: string): void => revealBotItemComment(listRef.current, eventId, 'focus')
+  const activityRow = (entry: BotItemActivityEntry, fullIndex: number): React.JSX.Element => {
     if (entry.kind === 'comment') {
       return (
         <BotItemCommentCard
@@ -222,7 +283,11 @@ export function BotItemActivityList({
           onJump={jump}
           liveAskId={liveAskId}
           quickReplies={quickReplies}
-          latest={entry.key === latestBotCommentKey}
+          latest={
+            initialScrollPosition === 'last-reply'
+              ? expandFromIndex !== null && fullIndex >= expandFromIndex
+              : entry.key === latestBotCommentKey
+          }
         />
       )
     }
@@ -250,8 +315,21 @@ export function BotItemActivityList({
   // The rail runs through the cards' avatar column; each card sits on the panel fill over it.
   return (
     <BotItemOwnFaceProvider bot={bot}>
+      {earlierFolded ? (
+        <Button variant="ghost" size="xs" onClick={expandEarlier}>
+          <ChevronDown className="size-3.5" aria-hidden />
+          {t('bots.items.view.showEarlierCount', 'Show {{count}} earlier', {
+            count: earlierCount
+          })}
+        </Button>
+      ) : hasEarlier && onLoadEarlier ? (
+        <Button variant="ghost" size="xs" onClick={onLoadEarlier}>
+          {t('bots.items.view.showEarlier', 'Show earlier')}
+        </Button>
+      ) : null}
       <div
-        ref={list}
+        ref={setListRef}
+        {...{ [BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE]: '' }}
         // Comments and events quote into the item's comment box, as replies do into chat's composer.
         {...NATIVE_CHAT_QUOTE_SOURCE_PROPS}
         onPointerDownCapture={keepTouched}
@@ -259,7 +337,7 @@ export function BotItemActivityList({
         onClickCapture={keepTouched}
         className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
       >
-        {shown.map((entry, index) => {
+        {shownEntries.map((entry, index) => {
           const row = rows[index]!
           const drawn = isDrawn(row, index)
           return (
@@ -273,7 +351,7 @@ export function BotItemActivityList({
               style={drawn ? undefined : { height: gapHeight(row) }}
               className={drawn ? undefined : GAP}
             >
-              {drawn ? activityRow(entry) : null}
+              {drawn ? activityRow(entry, shownIndexOffset + index) : null}
             </div>
           )
         })}

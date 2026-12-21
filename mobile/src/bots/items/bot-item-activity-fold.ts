@@ -3,6 +3,12 @@
 import { botItemAnswerWords } from '../../../../src/shared/bots/bot-item-answer-lines'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
+import {
+  DEFAULT_BOT_ITEM_INITIAL_SCROLL_POSITION,
+  resolveBotItemLastReplyView,
+  type BotItemInitialScrollPosition,
+  type BotItemScrollViewer
+} from '../../../../src/shared/bots/bot-item-scroll-position'
 import { botItemCommentImages } from '../../../../src/shared/bots/bot-items'
 import type { BotItemAskEnd } from '../../../../src/shared/bots/bot-item-question-answers'
 
@@ -14,12 +20,18 @@ export type BotItemFoldedAskSummary = {
   ended: BotItemAskEnd | null
 }
 
-/** Splits visible Activity entries around the active waiting ask. When the live ask has no body or
- *  images of its own, keeps one immediately preceding bot context comment visible above it. */
+/** Splits visible Activity entries around the active waiting ask under 'bottom', or around the
+ *  viewer's last reply under 'last-reply' (even when no ask is waiting). */
 export function splitBotItemActivityBeforeLiveAsk(
   entries: readonly BotItemActivityEntry[],
-  liveAsk: string | null
+  liveAsk: string | null,
+  initialScrollPosition: BotItemInitialScrollPosition = DEFAULT_BOT_ITEM_INITIAL_SCROLL_POSITION,
+  viewer?: BotItemScrollViewer
 ): { earlier: BotItemActivityEntry[]; recent: BotItemActivityEntry[] } {
+  if (initialScrollPosition === 'last-reply') {
+    const { foldCutIndex } = resolveBotItemLastReplyView(entries, 'last-reply', viewer)
+    return { earlier: entries.slice(0, foldCutIndex), recent: entries.slice(foldCutIndex) }
+  }
   if (!liveAsk) {
     return { earlier: [], recent: [...entries] }
   }
@@ -41,6 +53,104 @@ export function splitBotItemActivityBeforeLiveAsk(
     botItemQuestionShape(prev.event.data).decisions.length === 0
   const cut = keepPrevContext ? liveIndex - 1 : liveIndex
   return { earlier: entries.slice(0, cut), recent: entries.slice(cut) }
+}
+
+export type MobileActivityFoldVisit =
+  | { kind: 'pending' }
+  | { kind: 'open'; expandBoundaryKey: string | null }
+  | { kind: 'before-ask'; askId: string }
+  | { kind: 'before-entry'; boundaryKey: string; expandBoundaryKey: string | null }
+
+/** Resolves the next mobile fold latch and split from pre-fold visible entries. */
+export function resolveMobileActivityFold({
+  entries,
+  liveAsk,
+  initialScrollPosition,
+  initialScrollPositionReady,
+  waitingLoading,
+  readerMoved = false,
+  viewer,
+  foldVisit
+}: {
+  entries: readonly BotItemActivityEntry[]
+  liveAsk: string | null
+  initialScrollPosition: BotItemInitialScrollPosition
+  initialScrollPositionReady: boolean
+  waitingLoading: boolean
+  readerMoved?: boolean
+  viewer?: BotItemScrollViewer
+  foldVisit: MobileActivityFoldVisit
+}) {
+  const lastReplyView = resolveBotItemLastReplyView(entries, initialScrollPosition, viewer)
+  const defaultSplit = splitBotItemActivityBeforeLiveAsk(
+    entries,
+    liveAsk,
+    initialScrollPosition,
+    viewer
+  )
+  let nextFold: MobileActivityFoldVisit = foldVisit
+  if (foldVisit.kind === 'open') {
+    nextFold = foldVisit
+  } else if (foldVisit.kind === 'before-ask') {
+    nextFold = liveAsk !== foldVisit.askId ? { kind: 'open', expandBoundaryKey: null } : foldVisit
+  } else if (foldVisit.kind === 'before-entry') {
+    // Keep the fold latched across liveAsk clearing or new replies during this visit.
+    nextFold =
+      initialScrollPosition === 'last-reply'
+        ? foldVisit
+        : { kind: 'open', expandBoundaryKey: foldVisit.expandBoundaryKey }
+  } else if (readerMoved) {
+    // Never collapse activity after the reader has already scrolled or jumped during this visit.
+    nextFold = { kind: 'open', expandBoundaryKey: null }
+  } else if (initialScrollPositionReady && entries.length > 0 && !waitingLoading) {
+    if (initialScrollPosition === 'last-reply') {
+      const boundaryEntry = entries[lastReplyView.foldCutIndex]
+      const expandEntry =
+        lastReplyView.expandFromIndex !== null ? entries[lastReplyView.expandFromIndex] : undefined
+      const expandBoundaryKey = expandEntry?.key ?? null
+      nextFold =
+        lastReplyView.foldCutIndex > 0 && boundaryEntry
+          ? { kind: 'before-entry', boundaryKey: boundaryEntry.key, expandBoundaryKey }
+          : { kind: 'open', expandBoundaryKey }
+    } else {
+      nextFold =
+        liveAsk !== null && defaultSplit.earlier.length > 0
+          ? { kind: 'before-ask', askId: liveAsk }
+          : { kind: 'open', expandBoundaryKey: null }
+    }
+  }
+  const latchedBoundaryIndex =
+    nextFold.kind === 'before-entry'
+      ? entries.findIndex((entry) => entry.key === nextFold.boundaryKey)
+      : -1
+  const split =
+    nextFold.kind === 'before-entry'
+      ? latchedBoundaryIndex > 0
+        ? {
+            earlier: entries.slice(0, latchedBoundaryIndex),
+            recent: entries.slice(latchedBoundaryIndex)
+          }
+        : { earlier: [], recent: [...entries] }
+      : defaultSplit
+  const expandFromIndex = (() => {
+    if (nextFold.kind === 'open' || nextFold.kind === 'before-entry') {
+      if (nextFold.expandBoundaryKey === null) {
+        return lastReplyView.expandFromIndex
+      }
+      return Math.max(
+        entries.findIndex((entry) => entry.key === nextFold.expandBoundaryKey),
+        0
+      )
+    }
+    return lastReplyView.expandFromIndex
+  })()
+  return {
+    lastReplyView,
+    nextFold,
+    earlier: split.earlier,
+    recent: split.recent,
+    expandFromIndex
+  }
 }
 
 /** One-line fold summary for a resolved ask comment, or null when the comment should stay expanded. */

@@ -547,3 +547,93 @@ it('folds a multi-question ask as answered count while keeping the owner reply c
   expect(answerCard.textContent).toContain('You')
   expect(answerCard.textContent).toContain('Region? → Yes')
 })
+
+it('under last-reply, folds entries through the last owner comment and unclamps all newer bot comments', () => {
+  const oldBot = longPlain('c1', `Old bot.\n${'Context line.\n'.repeat(20)}`, 1)
+  const ownerReply: BotItemEvent = {
+    id: 'o1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Looks good' },
+    at: 2
+  }
+  const newer1 = longPlain('c2', `Newer 1.\n${'Context line.\n'.repeat(20)}`, 3)
+  const newer2 = longPlain('c3', `Newer 2.\n${'Context line.\n'.repeat(20)}`, 4)
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={asking(null)}
+        events={[oldBot, ownerReply, newer1, newer2]}
+        initialScrollPosition="last-reply"
+      />
+    </TooltipProvider>
+  )
+
+  expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toBeTruthy()
+  expect(document.querySelector('[data-bot-item-comment-id="c1"]')).toBeNull()
+  expect(document.querySelector('[data-bot-item-comment-id="o1"]')).toBeNull()
+  const c2 = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
+  const c3 = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c3"]')!
+  expect(c2.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(c3.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('c2')).toBe(true)
+  expect(shownWhole('c3')).toBe(true)
+})
+
+it('under last-reply, keeps earlier rows open after manual expand and auto-expands on quote jump', () => {
+  Element.prototype.scrollIntoView ??= () => {}
+  const asked = askOf('q1', ['Ship now?'], 1)
+  const ownerReply = reply('r1', 'q1', 2)
+  const after = longPlain('c2', `Follow-up.\n${'Context line.\n'.repeat(20)}`, 3)
+  const newReply: BotItemEvent = {
+    id: 'r2',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Another reply' },
+    at: 4
+  }
+  const view = (events: BotItemEvent[]) => (
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={asking(null)}
+        events={events}
+        initialScrollPosition="last-reply"
+      />
+    </TooltipProvider>
+  )
+
+  const { rerender } = render(view([asked, ownerReply, after]))
+  expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toBeTruthy()
+
+  // Live owner reply must not re-fold or hide the previously visible comment.
+  rerender(view([asked, ownerReply, after, newReply]))
+  expect(screen.getByRole('button', { name: 'Show 2 earlier' })).toBeTruthy()
+  expect(document.querySelector('[data-bot-item-comment-id="c2"]')).toBeTruthy()
+
+  // Manual expand stays open on subsequent live updates.
+  fireEvent.click(screen.getByRole('button', { name: 'Show 2 earlier' }))
+  expect(document.querySelector('[data-bot-item-comment-id="q1"]')).toBeTruthy()
+  rerender(
+    view([asked, ownerReply, after, newReply, longPlain('c3', 'Yet another bot message.', 5)])
+  )
+  expect(screen.queryByRole('button', { name: /^Show \d+ earlier$/ })).toBeNull()
+  expect(document.querySelector('[data-bot-item-comment-id="q1"]')).toBeTruthy()
+
+  cleanup()
+
+  // Quote jump targeting a folded question auto-expands earlier rows and focuses the card.
+  const quoteReply: BotItemEvent = {
+    id: 'r-quote',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Following up on your answer', answers: 'q1' },
+    at: 3
+  }
+  render(view([asked, ownerReply, quoteReply]))
+  expect(document.querySelector('[data-bot-item-comment-id="q1"]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Replying to:/ }))
+  expect(document.activeElement?.getAttribute('data-bot-item-comment-id')).toBe('q1')
+})

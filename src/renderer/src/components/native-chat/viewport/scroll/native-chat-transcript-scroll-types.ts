@@ -22,6 +22,8 @@ export type NativeChatTranscriptScrollOptions = {
   onReturnToEnd?: (reason?: 'send') => void
   /** Identifies the transcript shown; changing it resets scroll/follow refs for the incoming chat. */
   transcriptKey?: string
+  /** False to skip tail-following on initial open (e.g. when opening Activity after the last reply). */
+  followOnOpen?: boolean
 }
 
 export type NativeChatTranscriptScroll = {
