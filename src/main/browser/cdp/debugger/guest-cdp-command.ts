@@ -79,12 +79,11 @@ export function sendGuestCdpCommand(
         ready.y === -1 &&
         !scaled.buttons
       ) {
-        const cleanup = sendRaw(
+        void sendRaw(
           rawMethod,
           { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 },
           rawSessionId
         ).catch(() => {})
-        return Promise.all([result, cleanup]).then(([reply]) => reply)
       }
       return result
     }
