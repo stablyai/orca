@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { EngineError, type Actor, type EngineContext, type Ticket } from '../contracts'
 import { loadMergedConfig } from '../org-config'
-import { routeTicket, type RouterConfig, type TicketType } from '../router'
+import { routeTicket, type TicketType } from '../router'
 
 export const routingSchema = z.strictObject({
   orgConfig: z.strictObject({
@@ -55,7 +55,7 @@ async function route(
     })
   }
   const names = new Set(config.workflows.map((workflow) => workflow.name))
-  const decision = routeTicket({ type: ticketType(ticket) }, routing.router as RouterConfig, {
+  const decision = routeTicket({ type: ticketType(ticket) }, routing.router, {
     has: (name) => names.has(name)
   })
   if (decision.kind === 'unroutable') {
@@ -68,7 +68,7 @@ async function route(
     return { kind: 'routed', ticket: routed }
   } catch (error) {
     if (error instanceof EngineError && error.code === 'stale-version') {
-      return { kind: 'held', reason: ticket.reason }
+      return { kind: 'held', reason: ticket.reason ?? 'ticket changed while routing' }
     }
     throw error
   }
