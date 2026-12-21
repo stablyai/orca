@@ -10,7 +10,6 @@ import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
   nativeChatUserMessageFolds
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
-import { shownRowCount } from '../../../../../../shared/list-overflow'
 
 export type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
@@ -30,7 +29,6 @@ export type NativeChatRowChromeMetrics = {
   hasReceipt: boolean
   hasStatus: boolean
   hasTurnDiff: boolean
-  turnDiffFileCount?: number
   hasOpenedPullRequests?: boolean
   /** Folded prose/tools paint only a roster and must not reserve their expanded height. */
   folded?: boolean
@@ -255,11 +253,7 @@ export function estimateNativeChatRowHeight(
     partCount += 1
   }
   if (chrome.hasTurnDiff) {
-    const files = chrome.turnDiffFileCount ?? 0
-    const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
-    // A one-file card has no header row.
-    const headerRows = files === 1 ? 0 : 1
-    height += TURN_DIFF_PX * scale * (headerRows + shownFiles + (shownFiles < files ? 1 : 0))
+    height += TURN_DIFF_PX * scale
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

@@ -771,6 +771,7 @@ it('folds a bot-chat wait turn that ran only tools with no text, while keeping v
       [
         'w-diff',
         {
+          turnKey: 'w-diff',
           files: [],
           added: 1,
           removed: 0,
