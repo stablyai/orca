@@ -13,8 +13,11 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
-import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
+import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { createBotItemsSearchIndex } from '../../../../../shared/bots/bot-items-search'
+import { handleSearchInputKeyDown } from '../bot-search-keys'
+import { stepAcrossSearchGroups } from './bot-item-row-tab-stops'
 
 const SEARCH_INPUT_ATTR = 'data-bot-items-search-input'
 
@@ -23,11 +26,13 @@ export type BotItemsSearch = ReturnType<typeof useBotItemsSearch>
 export function useBotItemsSearch({
   groups,
   panelRef,
-  enabled
+  enabled,
+  onOpen
 }: {
   groups: BotItemGroups
   panelRef: React.RefObject<HTMLDivElement | null>
   enabled: boolean
+  onOpen?: (item: BotItem) => void
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -103,6 +108,21 @@ export function useBotItemsSearch({
     dismiss()
   }
 
+  const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (!searching) {
+      return
+    }
+    handleSearchInputKeyDown(event, {
+      onArrowDown: () => stepAcrossSearchGroups(panelRef.current, null, 1),
+      onEnter: () => {
+        const first = BOT_ITEM_GROUP_IDS.map((id) => result.groups[id][0]).find(Boolean)
+        if (first) {
+          onOpen?.(first)
+        }
+      }
+    })
+  }
+
   return {
     open,
     query,
@@ -113,6 +133,7 @@ export function useBotItemsSearch({
     openSearch,
     setQuery,
     dismiss,
+    onInputKeyDown,
     onPanelKeyDown
   }
 }
@@ -150,7 +171,7 @@ export function BotItemsSearchButton({
 }
 
 export function BotItemsSearchBar({
-  search: { query, inputRef, setQuery, dismiss }
+  search: { query, inputRef, setQuery, dismiss, onInputKeyDown }
 }: {
   search: BotItemsSearch
 }): React.JSX.Element {
@@ -175,6 +196,7 @@ export function BotItemsSearchBar({
           aria-label={label}
           placeholder={t('bots.items.search.placeholder', 'Search items…')}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={onInputKeyDown}
         />
         {query ? (
           <Button

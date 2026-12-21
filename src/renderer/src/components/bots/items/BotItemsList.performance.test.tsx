@@ -12,12 +12,23 @@ import { groupBotItems } from '../../../../../shared/bots/bot-item-groups'
 import { createBotItemsSearchIndex } from '../../../../../shared/bots/bot-items-search'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+import type { useIntlLocale } from '@/i18n/use-translate'
 import type { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 
 // Each row works out its age line once per render of its item; the activity time names the row.
-const rowRenders = vi.hoisted((): { at: number[] } => ({ at: [] }))
+const rowRenders = vi.hoisted((): { at: number[]; views: number } => ({ at: [], views: 0 }))
 
 vi.mock('./use-bot-items', () => ({ setBotItemsStatus: vi.fn() }))
+vi.mock('@/i18n/use-translate', async (importOriginal) => {
+  const actual = await importOriginal<{ useIntlLocale: typeof useIntlLocale }>()
+  return {
+    ...actual,
+    useIntlLocale: () => {
+      rowRenders.views += 1
+      return actual.useIntlLocale()
+    }
+  }
+})
 vi.mock('../../../../../shared/time-format/short-time-ago', async (importOriginal) => {
   const actual = await importOriginal<{ formatShortTimeAgo: typeof formatShortTimeAgo }>()
   return {
@@ -125,6 +136,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   rowRenders.at = []
+  rowRenders.views = 0
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -246,4 +258,62 @@ it('windows Needs you search rows to the viewport and skips re-renders on unchan
   rowRenders.at = []
   await act(async () => view.rerender(<Panel items={items} query="re " />))
   expect(rowRenders.at).toEqual([])
+})
+
+// Perf contract (Items search keyboard navigation): arrowing through 1,000 search matches must not
+// redraw every row — only the rows whose tabbable/mounted state changed render (2 within the window,
+// 3 when crossing the drawn window edge).
+it('moves through 1,000 search matches without redrawing unchanged rows', async () => {
+  const items = Array.from({ length: 1000 }, (_, index) =>
+    makeTestBotItem(index + 1, {
+      status: 'needs_you',
+      title: `Review billing policy ${index + 1}`,
+      lastActivityAt: NOW - (index + 1) * 1000
+    })
+  )
+  render(<Panel items={items} query="review" />, { wrapper: TooltipProvider })
+  const firstBtn = document.querySelector<HTMLButtonElement>(
+    '[data-bot-item="1"] [data-bot-item-open]'
+  )!
+
+  rowRenders.views = 0
+  await act(async () => {
+    firstBtn.focus()
+  })
+  expect(rowRenders.views).toBe(0)
+
+  // ArrowDown within drawn rows only updates old and new tabStop (2 rows out of 1,000).
+  rowRenders.views = 0
+  await act(async () => {
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  })
+  expect(rowRenders.views).toBe(2)
+  expect(document.activeElement).toBe(
+    document.querySelector('[data-bot-item="2"] [data-bot-item-open]')
+  )
+
+  rowRenders.views = 0
+  await act(async () => {
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  })
+  expect(rowRenders.views).toBe(2)
+  expect(document.activeElement).toBe(
+    document.querySelector('[data-bot-item="3"] [data-bot-item-open]')
+  )
+
+  // Stepping past the drawn window edge mounts and focuses only the next row (3 row renders).
+  const drawn = Array.from(document.querySelectorAll<HTMLElement>('[data-bot-item-index]'))
+  const lastDrawn = drawn.at(-1)!
+  const lastDrawnIndex = Number(lastDrawn.dataset.botItemIndex)
+  await act(async () => {
+    lastDrawn.querySelector<HTMLElement>('[data-bot-item-open]')!.focus()
+  })
+  rowRenders.views = 0
+  await act(async () => {
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  })
+  expect(rowRenders.views).toBe(3)
+  expect(document.activeElement).toBe(
+    document.querySelector(`[data-bot-item="${lastDrawnIndex + 2}"] [data-bot-item-open]`)
+  )
 })

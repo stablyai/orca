@@ -58,6 +58,8 @@ type BotItemRowProps = {
   listItem?: boolean
   /** Highlight ranges while searching the Items list. */
   searchMatch?: BotItemSearchMatch
+  /** First search match: quietly highlighted while the search field has focus, opened by Enter. */
+  enterTarget?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -154,7 +156,8 @@ function BotItemRowView({
   person = null,
   tabbable = true,
   listItem = true,
-  searchMatch
+  searchMatch,
+  enterTarget = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -188,8 +191,11 @@ function BotItemRowView({
       ref={rowRef}
       role={listItem ? 'listitem' : undefined}
       data-bot-item={item.number}
+      data-bot-search-enter-target={enterTarget ? '' : undefined}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        enterTarget &&
+          '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
       )}
     >
@@ -226,6 +232,7 @@ function BotItemRowView({
           type="button"
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
+          aria-keyshortcuts={enterTarget ? 'Enter' : undefined}
           aria-describedby={descriptionText ? questionId : undefined}
           className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => onAction(item, { kind: 'open' })}

@@ -37,6 +37,7 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
+import { verticalArrowDirection } from './bot-search-keys'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 
@@ -161,23 +162,16 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         event.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' })
       }
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) {
-          return
-        }
-        const direction =
-          event.key === 'ArrowDown'
-            ? 'nextElementSibling'
-            : event.key === 'ArrowUp'
-              ? 'previousElementSibling'
-              : null
+        const direction = verticalArrowDirection(event)
         if (!direction) {
           return
         }
         event.preventDefault()
-        const next = event.currentTarget[direction]
+        const next =
+          event.currentTarget[direction > 0 ? 'nextElementSibling' : 'previousElementSibling']
         if (next instanceof HTMLButtonElement && next.hasAttribute('data-bot-search-result')) {
           next.focus()
-        } else if (event.key === 'ArrowUp') {
+        } else if (direction < 0) {
           event.currentTarget
             .closest('[data-bot-sidebar-search]')
             ?.querySelector<HTMLInputElement>('input[type=search]')

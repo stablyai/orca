@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -91,18 +92,29 @@ function Harness({
   const panelRef = useRef<HTMLDivElement | null>(null)
   const read = { items: [...items], counts: { done: 1 }, seenEventId: 'e0' }
   const list = useBotItemsShownList(BOT, read, filter, NOW, 'e0')
-  const search = useBotItemsSearch({ groups: list.groups, panelRef, enabled: true })
+  const openItem = (item: BotItem): void => {
+    setReturnTo(null)
+    setOpenedUid(item.uid)
+  }
+  const search = useBotItemsSearch({
+    groups: list.groups,
+    panelRef,
+    enabled: true,
+    onOpen: offline ? undefined : openItem
+  })
   if (openedUid) {
     return (
-      <button
-        type="button"
-        onClick={() => {
-          setReturnTo(openedUid)
-          setOpenedUid(null)
-        }}
-      >
-        Back
-      </button>
+      <div data-opened-uid={openedUid}>
+        <button
+          type="button"
+          onClick={() => {
+            setReturnTo(openedUid)
+            setOpenedUid(null)
+          }}
+        >
+          Back
+        </button>
+      </div>
     )
   }
   return (
@@ -126,10 +138,7 @@ function Harness({
           onFilter={setFilter}
           now={NOW}
           focusUid={returnTo}
-          onOpen={(item) => {
-            setReturnTo(null)
-            setOpenedUid(item.uid)
-          }}
+          onOpen={openItem}
           botRead={{ state: 'ready', retry: () => {} }}
           asks={NO_ASKS}
           offline={offline}
@@ -517,5 +526,263 @@ describe('BotItemsSearch', () => {
     expect(document.activeElement).toBe(
       document.querySelector('[data-bot-item="65"] [data-bot-item-open]')
     )
+  })
+
+  it('highlights the first match, opens the current highlighted match on Enter, and restores query and focus on Back', async () => {
+    const view = render(<Harness />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'webhook' } })
+
+    // First match (#7) carries the enterTarget highlight and Enter shortcut; others do not.
+    expect(
+      document.querySelector('[data-bot-item="7"]')?.hasAttribute('data-bot-search-enter-target')
+    ).toBe(true)
+    expect(
+      document
+        .querySelector('[data-bot-item="7"] [data-bot-item-open]')
+        ?.getAttribute('aria-keyshortcuts')
+    ).toBe('Enter')
+    expect(
+      document.querySelector('[data-bot-item="8"]')?.hasAttribute('data-bot-search-enter-target')
+    ).toBe(false)
+
+    // Live update prepends a newer match (#1001): highlight shifts and Enter opens #1001, not stale #7.
+    const newer = makeTestBotItem(1001, {
+      status: 'needs_you',
+      title: 'Triage urgent Stripe webhook spike',
+      lastActivityAt: NOW - 100
+    })
+    view.rerender(<Harness items={[newer, ...ITEMS]} />)
+    expect(
+      document.querySelector('[data-bot-item="1001"]')?.hasAttribute('data-bot-search-enter-target')
+    ).toBe(true)
+    expect(
+      document.querySelector('[data-bot-item="7"]')?.hasAttribute('data-bot-search-enter-target')
+    ).toBe(false)
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(document.querySelector('[data-opened-uid]')?.getAttribute('data-opened-uid')).toBe(
+      newer.uid
+    )
+
+    // Back returns to the filtered results with the query kept and focus on the opened row.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    })
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' }).value).toBe(
+      'webhook'
+    )
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="1001"] [data-bot-item-open]')
+    )
+  })
+
+  it('steps Down/Up across status groups, returns Up to the search field with text kept, and opens focused row on Enter', async () => {
+    const user = userEvent.setup()
+    const items = [
+      makeTestBotItem(11, {
+        status: 'working',
+        title: 'Audit webhook retries',
+        lastActivityAt: NOW - 100
+      }),
+      makeTestBotItem(12, {
+        status: 'working',
+        title: 'Fix webhook timeout',
+        lastActivityAt: NOW - 200
+      }),
+      makeTestBotItem(31, {
+        status: 'done',
+        title: 'Ship webhook metrics',
+        lastActivityAt: NOW - 400
+      })
+    ]
+
+    render(<Harness items={items} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'webhook' } })
+    input.focus()
+
+    // Down from field -> first row (#11), Up -> back to field with text kept.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="11"] [data-bot-item-open]')
+    )
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('webhook')
+
+    // Down across In progress (#11 -> #12) and across the Closed heading to #31; Down at end stays put.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="12"] [data-bot-item-open]')
+    )
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="31"] [data-bot-item-open]')
+    )
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="31"] [data-bot-item-open]')
+    )
+
+    // Up crosses back from Closed (#31) into In progress (#12), then Enter opens #12.
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="12"] [data-bot-item-open]')
+    )
+    await user.keyboard('{Enter}')
+    expect(document.querySelector('[data-opened-uid]')?.getAttribute('data-opened-uid')).toBe(
+      items[1]!.uid
+    )
+  })
+
+  it('draws and focuses past the window edge and crosses between a long windowed group and the next group', async () => {
+    const ROW_PX = 30
+    const PANEL_PX = 400
+    const many = [
+      ...Array.from({ length: 120 }, (_, i) =>
+        makeTestBotItem(i + 1, {
+          status: 'needs_you',
+          title: `Review billing webhook batch ${i + 1}`,
+          lastActivityAt: NOW - (i + 1) * 1000
+        })
+      ),
+      makeTestBotItem(501, {
+        status: 'done',
+        title: 'Review billing webhook archive',
+        lastActivityAt: NOW - 500_000
+      })
+    ]
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="scroller"]')
+      if (this === scroller) {
+        return new DOMRect(0, 0, 320, PANEL_PX)
+      }
+      if (this.getAttribute('role') === 'grid') {
+        return new DOMRect(0, -(scroller?.scrollTop ?? 0), 320, 120 * ROW_PX)
+      }
+      return new DOMRect(0, 0, 320, ROW_PX)
+    })
+
+    render(<Harness items={many} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'review' } })
+    })
+
+    // Down from field focuses the first windowed hit.
+    input.focus()
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'ArrowDown' })
+    })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="1"] [data-bot-item-open]')
+    )
+
+    // Step past the drawn window edge: the next row mounts and takes focus without losing it.
+    const drawn = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="grid"] [data-bot-item-index]')
+    )
+    const lastDrawnIndex = Number(drawn.at(-1)!.dataset.botItemIndex)
+    expect(document.querySelector(`[data-bot-item="${lastDrawnIndex + 2}"]`)).toBeNull()
+    drawn.at(-1)!.querySelector<HTMLElement>('[data-bot-item-open]')!.focus()
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    })
+    expect(document.activeElement).toBe(
+      document.querySelector(`[data-bot-item="${lastDrawnIndex + 2}"] [data-bot-item-open]`)
+    )
+
+    // From the last row of the long group (#120), Down crosses into Closed (#501); Up returns to #120.
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="120"] [data-bot-item-open]')
+    )
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="501"] [data-bot-item-open]')
+    )
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="120"] [data-bot-item-open]')
+    )
+  })
+
+  it('ignores IME keys, handles no matches safely, and leaves non-search and menu/modified arrows untouched', () => {
+    render(<Harness />, { wrapper: TooltipProvider })
+
+    // Outside search: ArrowDown on a short group's row does not move focus.
+    const workingBtn = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1000"] [data-bot-item-open]'
+    )!
+    workingBtn.focus()
+    fireEvent.keyDown(workingBtn, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(workingBtn)
+
+    // Open search with empty query: ArrowDown and Enter do nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(document.querySelector('[data-opened-uid]')).toBeNull()
+
+    // No matches: no enterTarget highlight, ArrowDown stays in input, Enter opens nothing.
+    fireEvent.change(input, { target: { value: 'no-such-match' } })
+    expect(document.querySelector('[data-bot-search-enter-target]')).toBeNull()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(document.querySelector('[data-opened-uid]')).toBeNull()
+
+    // IME composition (isComposing and keyCode 229) is ignored in the field and on result rows.
+    fireEvent.change(input, { target: { value: 'webhook' } })
+    fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true })
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(document.querySelector('[data-opened-uid]')).toBeNull()
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(document.querySelector('[data-opened-uid]')).toBeNull()
+
+    // Modified arrows (e.g. Cmd/Ctrl+ArrowDown used by quick reply) and IME on rows are ignored.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    const row7Btn = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="7"] [data-bot-item-open]'
+    )!
+    expect(document.activeElement).toBe(row7Btn)
+    fireEvent.keyDown(row7Btn, { key: 'ArrowDown', isComposing: true })
+    expect(document.activeElement).toBe(row7Btn)
+    fireEvent.keyDown(row7Btn, { key: 'ArrowDown', metaKey: true })
+    expect(document.activeElement).toBe(row7Btn)
+    fireEvent.keyDown(row7Btn, { key: 'ArrowDown', ctrlKey: true })
+    expect(document.activeElement).toBe(row7Btn)
+
+    // Inside a row's menu (portaled or role="menu"): ArrowDown does not move to the next item row.
+    const snoozeBtn = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="7"] button[aria-label="Snooze"]'
+    )!
+    fireEvent.pointerDown(snoozeBtn, { button: 0, ctrlKey: false })
+    fireEvent.click(snoozeBtn)
+    const menuItem = document.querySelector<HTMLElement>('[role="menuitem"]')
+    if (menuItem) {
+      menuItem.focus()
+      fireEvent.keyDown(menuItem, { key: 'ArrowDown' })
+      expect(document.activeElement).not.toBe(
+        document.querySelector('[data-bot-item="8"] [data-bot-item-open]')
+      )
+    }
   })
 })

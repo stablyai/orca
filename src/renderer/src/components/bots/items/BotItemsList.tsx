@@ -171,6 +171,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     props.staleDays === null
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: props.staleDays })
+  const enterTargetUid =
+    props.searchMatches && !props.offline
+      ? (BOT_ITEM_GROUP_IDS.map((id) => groups[id][0]).find(Boolean)?.uid ?? null)
+      : null
   const list = (
     <div
       ref={listRef}
@@ -189,6 +193,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
+          enterTargetUid={enterTargetUid}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
         />
@@ -233,7 +238,8 @@ function BotItemGroup({
   offline = false,
   focusFallback,
   viewport,
-  searchMatches = null
+  searchMatches = null,
+  enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
@@ -244,6 +250,7 @@ function BotItemGroup({
   snoozing: BotItemSnoozing
   onCancelAll: (() => Promise<void>) | null
   staleReason: string
+  enterTargetUid: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const items = groups[id]
@@ -325,6 +332,7 @@ function BotItemGroup({
       tabbable={tabbable}
       listItem={tabbable === undefined}
       searchMatch={searchMatches?.get(item.uid)}
+      enterTarget={enterTargetUid === item.uid}
     />
   )
   const fresh =
@@ -410,6 +418,7 @@ function BotItemGroup({
             onBackFocused={backFocused}
             disabled={offline}
             recoverFocus={needsYou && searching}
+            searchArrows={searching}
           />
           {more > 0 ? (
             <button
