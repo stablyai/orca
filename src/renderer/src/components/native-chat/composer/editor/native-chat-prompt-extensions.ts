@@ -9,6 +9,7 @@ import { NativeChatHardBreakParagraphs } from './native-chat-hard-break-paragrap
 import { NativeChatComposerMarkdown } from './markdown/native-chat-composer-markdown'
 import { NativeChatComposerUndoGroups } from './markdown/native-chat-composer-undo-groups'
 import { NativeChatPromptProseDirection } from './native-chat-prompt-prose-direction'
+import { NativeChatPromptLtrQuotes } from './native-chat-prompt-ltr-quotes'
 
 /** The composer's plain-text schema: paragraphs, hard breaks and the pills only Orca inserts;
  *  Markdown is styled over it, never parsed into it. */
@@ -45,6 +46,7 @@ export function nativeChatPromptExtensions(): Extensions {
     NativeChatHardBreakParagraphs,
     NativeChatComposerMarkdown,
     NativeChatComposerUndoGroups,
-    NativeChatPromptProseDirection
+    NativeChatPromptProseDirection,
+    NativeChatPromptLtrQuotes
   ]
 }

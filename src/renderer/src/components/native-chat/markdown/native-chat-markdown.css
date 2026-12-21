@@ -26,8 +26,14 @@
   unicode-bidi: normal;
 }
 
+/* Reference labels keep their own direction without choosing the surrounding prose direction. */
+.native-chat-markdown p a:not([href^='#orca-native-chat-file']) {
+  unicode-bidi: plaintext;
+}
+
 /* Literal runs must not reorder punctuation or determine the surrounding paragraph's direction. */
-.native-chat-markdown :is(pre, code) {
+.native-chat-markdown
+  :is(pre, code, a[href^='#orca-native-chat-file='], a[href^='#orca-native-chat-file-path=']) {
   direction: ltr;
   unicode-bidi: isolate;
   text-align: left;

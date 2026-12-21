@@ -79,6 +79,14 @@ export function detectMarkdownTextDirection(text: string): TextDirection | undef
   return firstStrong
 }
 
+/** A file path label keeps its own left-to-right reading and never decides the paragraph's direction. */
+function isNativeChatFileLink(node: Element): boolean {
+  const href = node.properties.href
+  return (
+    node.tagName === 'a' && typeof href === 'string' && href.startsWith('#orca-native-chat-file')
+  )
+}
+
 function isMathElement(node: Element): boolean {
   if (node.properties.dataChatMath !== undefined) {
     return true
@@ -101,7 +109,8 @@ function collectProseText(
   node: Element,
   parts: string[],
   skipNestedLists: boolean,
-  budget: number
+  budget: number,
+  skipLinks: boolean
 ): number {
   for (const child of node.children) {
     if (budget <= 0) {
@@ -126,6 +135,8 @@ function collectProseText(
     }
     if (
       SKIPPED_DIRECTION_TAGS.has(child.tagName) ||
+      isNativeChatFileLink(child) ||
+      (skipLinks && child.tagName === 'a') ||
       (skipNestedLists && (child.tagName === 'ul' || child.tagName === 'ol')) ||
       isMathElement(child)
     ) {
@@ -136,7 +147,7 @@ function collectProseText(
       continue
     }
     const before = parts.length
-    budget = collectProseText(child, parts, skipNestedLists, budget)
+    budget = collectProseText(child, parts, skipNestedLists, budget, skipLinks)
     if (budget === 0) {
       return 0
     }
@@ -162,12 +173,23 @@ export function markdownNodeDirection(
   if (only?.type === 'text') {
     text = only.value.slice(0, DIRECTION_SAMPLE_CHARS)
   } else {
-    const parts: string[] = []
-    collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
-    if (parts.length === 0) {
+    const sample = (skipLinks: boolean): string => {
+      const parts: string[] = []
+      collectProseText(
+        node,
+        parts,
+        options?.skipNestedLists === true,
+        DIRECTION_SAMPLE_CHARS,
+        skipLinks
+      )
+      return parts.join('')
+    }
+    // Why: a link label inside a sentence follows the sentence; a block made only of links follows the labels.
+    const prose = sample(true)
+    text = ANY_LETTER_PATTERN.test(prose) ? prose : sample(false)
+    if (!text) {
       return undefined
     }
-    text = parts.join('')
   }
   if (options?.majority) {
     return detectMarkdownTextDirection(text)
