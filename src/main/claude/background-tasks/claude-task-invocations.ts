@@ -202,6 +202,13 @@ export class ClaudeTaskInvocations {
     return this.saved?.isSubagent?.(id) === true
   }
 
+  rostered(id: string, { invocation }: Selection): boolean {
+    return (
+      invocation.subagent ??
+      (this.savedAsSubagent(id) && !this.saved?.background(id, invocation.toolUseId))
+    )
+  }
+
   /** The saved tool call that launched a subagent, which its start carried. */
   savedLaunch(id: string): string | undefined {
     return this.saved?.launchOf?.(id)

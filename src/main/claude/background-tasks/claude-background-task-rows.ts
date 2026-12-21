@@ -166,7 +166,7 @@ export class ClaudeBackgroundTaskRows {
       return true
     }
     if (selected?.current === false) {
-      if (message.subtype !== 'task_notification') {
+      if (message.subtype !== 'task_notification' || this.taskInvocations.rostered(id, selected)) {
         return true
       }
       const generation = this.ledgers.generations.next(id)
