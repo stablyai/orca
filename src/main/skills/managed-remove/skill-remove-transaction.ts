@@ -17,6 +17,7 @@ import {
 } from '../transaction-state/skill-install-provenance'
 import {
   nativeSkillInstallFilesystem,
+  type SkillFilesystemEntryKind,
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
 import { isRemovableSkillPlacement } from '../provider-placement/skill-removable-placement'
@@ -59,24 +60,43 @@ function conflictResult(
   }
 }
 
+async function inspectCanonicalPathKind(
+  path: string,
+  filesystem: SkillInstallFilesystem
+): Promise<SkillFilesystemEntryKind> {
+  if (filesystem.inspectPaths) {
+    const inspections = await filesystem.inspectPaths([path])
+    return inspections.get(path)?.kind ?? 'missing'
+  }
+  const stat = await lstat(path).catch(() => null)
+  if (!stat) {
+    return 'missing'
+  }
+  if (stat.isSymbolicLink()) {
+    return 'symlink'
+  }
+  return stat.isDirectory() ? 'directory' : 'other'
+}
+
 async function inspectCanonicalRemoval(
   input: LocalSkillRemovalInput,
-  receipt: SkillInstallReceiptV1 | null
+  receipt: SkillInstallReceiptV1 | null,
+  filesystem: SkillInstallFilesystem
 ): Promise<'missing' | 'owned' | 'modified' | 'unowned' | 'external-link' | 'name-collision'> {
-  const stat = await lstat(input.canonicalPath).catch(() => null)
-  if (!stat) {
+  const kind = await inspectCanonicalPathKind(input.canonicalPath, filesystem)
+  if (kind === 'missing') {
     return receipt ? 'missing' : 'unowned'
   }
   if (!receipt) {
     return 'unowned'
   }
-  if (stat.isSymbolicLink()) {
+  if (kind === 'symlink') {
     return 'external-link'
   }
-  if (!stat.isDirectory()) {
+  if (kind !== 'directory') {
     return 'name-collision'
   }
-  const observed = await (input.filesystem ?? nativeSkillInstallFilesystem)
+  const observed = await filesystem
     .observeSkill(input.canonicalPath, receipt.fileModes)
     .catch(() => null)
   return observed?.observedDigest === receipt.packageDigest ? 'owned' : 'modified'
@@ -99,7 +119,7 @@ export async function removeLocalSharedSkill(
     await recoverSkillInstallTransaction(input.stateDirectory, input.canonicalPath, filesystem)
     await recoverSkillPlacementTransaction(input.stateDirectory, input.canonicalPath, filesystem)
     const receipt = await readSkillInstallReceipt(input.stateDirectory, input.canonicalPath)
-    const state = await inspectCanonicalRemoval(input, receipt)
+    const state = await inspectCanonicalRemoval(input, receipt, filesystem)
     if (!receipt) {
       return conflictResult(input, null, 'unowned')
     }
@@ -141,7 +161,7 @@ export async function removeLocalSharedSkill(
             ? { expectedAliasTarget: receipt.canonicalPath }
             : { expectedDigest: receipt.packageDigest })
         })
-      } else if (await skillRemovalPathExists(placement.path)) {
+      } else if (await skillRemovalPathExists(placement.path, filesystem)) {
         skippedPlacements.push({
           ...placement,
           status: 'skipped',

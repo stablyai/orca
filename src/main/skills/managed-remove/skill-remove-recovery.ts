@@ -168,7 +168,15 @@ export async function readSkillRemovalRecoveryJournal(
   }
 }
 
-export async function skillRemovalPathExists(path: string): Promise<boolean> {
+export async function skillRemovalPathExists(
+  path: string,
+  filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem
+): Promise<boolean> {
+  if (filesystem.inspectPaths) {
+    const inspections = await filesystem.inspectPaths([path])
+    const kind = inspections.get(path)?.kind
+    return Boolean(kind && kind !== 'missing')
+  }
   return Boolean(await lstat(path).catch(() => null))
 }
 
@@ -213,8 +221,8 @@ export async function recoverSkillRemovalTransaction(
       continue
     }
     if (
-      (await skillRemovalPathExists(move.backupPath)) &&
-      !(await skillRemovalPathExists(move.sourcePath))
+      (await skillRemovalPathExists(move.backupPath, filesystem)) &&
+      !(await skillRemovalPathExists(move.sourcePath, filesystem))
     ) {
       if (!(await movedBackupMatches(move, journal.receipt, filesystem))) {
         throw new Error('skill-removal-recovery-conflict')
