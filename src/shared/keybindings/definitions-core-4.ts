@@ -64,7 +64,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'chat', 'plan', 'build', 'mode', 'toggle'],
     // Why: Shift+Tab as in the Claude Code and Codex CLIs; the composer keeps it for list outdent and open pickers.
     defaultBindings: platformBindings(['Shift+Tab']),
-    allowShiftOnlyKeybindings: true
+    allowShiftOnlyKeybindings: true,
+    rejectDoubleTapKeybindings: true
   },
   {
     id: 'terminal.toggleNativeChat',

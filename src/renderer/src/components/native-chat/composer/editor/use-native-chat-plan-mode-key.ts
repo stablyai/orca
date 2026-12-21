@@ -29,21 +29,24 @@ export function useNativeChatPlanModeKey(
   }: { surface: SessionOptionsSurface | null; snapshot: readonly SessionOptionDescriptor[] },
   enabled: boolean
 ): (event: KeyboardEvent<HTMLElement>) => boolean {
-  // Shares the Plan chip's guard, so a press while either change is in flight waits for it.
+  // Shares the Plan chip's guard, so a press while either change is in flight does nothing.
   const [, setPending, readPending] = useNativeChatViewGuard<string | null>('plan-mode-exit', null)
   const keybindings = useAppStoreKey('keybindings')
   return useCallback(
     (event) => {
+      // The option locks while a change is in flight, but the key must stay ours or Tab moves focus.
+      const pending = readPending() !== null
       const next = enabled && surface ? nextInteractionMode(snapshot) : null
       if (
         !surface ||
-        next === null ||
+        !enabled ||
+        (next === null && !pending) ||
         !keybindingMatchesAction('chat.togglePlanMode', event, getShortcutPlatform(), keybindings)
       ) {
         return false
       }
       event.preventDefault()
-      if (!event.repeat && readPending() === null) {
+      if (!event.repeat && !pending && next !== null) {
         runSessionOptionSurfaceCall(next, setPending, () =>
           surface.setOption('interactionMode', next)
         )
