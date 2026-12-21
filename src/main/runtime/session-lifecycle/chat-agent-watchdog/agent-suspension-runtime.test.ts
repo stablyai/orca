@@ -62,13 +62,20 @@ async function terminalViewPane(
 }
 
 /** The program in front of the pane's terminal, as the host's process group read reports it. */
-function foregroundOf(host: OrcaRuntimeService, front: { name: string; shell: boolean }): void {
+function foregroundOf(
+  host: OrcaRuntimeService,
+  front: { name: string; shell: boolean }
+): { namesAsked: number } {
+  const reads = { namesAsked: 0 }
   host.setPtyController({
     spawn: async () => ({ id: PTY }),
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => front.name,
-    confirmForegroundProcess: async () => front.name,
+    confirmForegroundProcess: async () => {
+      reads.namesAsked += 1
+      return front.name
+    },
     supportsForegroundObservation: () => true,
     inspectProcess: async () => ({
       foregroundProcess: front.name,
@@ -86,6 +93,7 @@ function foregroundOf(host: OrcaRuntimeService, front: { name: string; shell: bo
       }
     })
   })
+  return reads
 }
 
 async function stopAgent(host: OrcaRuntimeService, handle: string): Promise<void> {
@@ -95,8 +103,6 @@ async function stopAgent(host: OrcaRuntimeService, handle: string): Promise<void
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   )
 }
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 const resume = {
   mode: 'resume',
@@ -153,11 +159,12 @@ it('does not read a later command stopped after the agent exited as the agent su
 it('keeps the agent suspended while another program runs in front', async () => {
   const { host, handle } = await terminalViewPane()
   const front = { name: 'bash', shell: true }
-  foregroundOf(host, front)
+  const reads = foregroundOf(host, front)
   await stopAgent(host, handle)
   Object.assign(front, { name: 'vim', shell: false })
   host.onPtyData(PTY, '\x1b]133;C\x07', 3)
-  await settle()
+  // The read in front saw a non-shell and asked its name, which is not the agent's.
+  await vi.waitFor(() => expect(reads.namesAsked).toBeGreaterThan(0))
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
     ok: false,
