@@ -1,4 +1,3 @@
-import { dirname } from 'node:path'
 import {
   applyClaudeAgentViewEnv,
   applyClaudeHookPluginEnv,
@@ -17,7 +16,10 @@ import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { getLoadedWslHookRelayManager } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
-import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
+import {
+  prependOrcaCliDirToChildPath,
+  recordWindowsPtyCliPathPrefix
+} from '../../../cli/launchers/orca-cli-child-path'
 import { appendAgentFallbackDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../../cli/wsl/wsl-managed-cli'
@@ -298,15 +300,12 @@ export function buildPtyHostEnv(
     }
     delete baseEnv.ORCA_CLI_COMMAND
   }
-  delete baseEnv.ORCA_WINDOWS_CLI_PATH_PREFIX
   const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, {
     isPackaged: opts.isPackaged,
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
-  if (process.platform === 'win32' && !opts.isWsl && cliLauncher) {
-    baseEnv.ORCA_WINDOWS_CLI_PATH_PREFIX = dirname(cliLauncher)
-  }
+  recordWindowsPtyCliPathPrefix(baseEnv, opts.isWsl ? null : cliLauncher)
   appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl
   })
