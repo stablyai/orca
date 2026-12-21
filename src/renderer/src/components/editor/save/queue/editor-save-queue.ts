@@ -179,7 +179,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       connectionId || liveFile.runtimeEnvironmentId?.trim() ? SELF_WRITE_REMOTE_TTL_MS : undefined
     )
     let writeResult: FileWriteResult
-    let changeAtSend: OpenFile['observedDiskChange']
+    // A host that already has the draft can finish the comparison without calling beforeSend.
+    let changeAtSend = liveFile.observedDiskChange
     try {
       writeResult = await writeEditorSave(
         fileContext,
