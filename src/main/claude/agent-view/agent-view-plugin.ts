@@ -35,14 +35,20 @@ export function ensureClaudeAgentViewPlugin(
   return root
 }
 
-export async function ensureClaudeAgentViewPluginAsync(userDataPath: string): Promise<string> {
+export async function ensureClaudeAgentViewPluginAsync(
+  userDataPath: string,
+  shouldContinue?: () => boolean
+): Promise<string | undefined> {
   const version = createHash('sha256')
     .update(JSON.stringify(CLAUDE_AGENT_VIEW_PLUGIN_FILES))
     .digest('hex')
     .slice(0, 20)
   const root = join(userDataPath, 'claude-agent-view', version, CLAUDE_AGENT_VIEW_PLUGIN)
   for (const [path, content] of Object.entries(CLAUDE_AGENT_VIEW_PLUGIN_FILES)) {
-    await writeHooksJsonAsync(join(root, path), {}, { serialized: content })
+    if (shouldContinue && !shouldContinue()) {
+      return undefined
+    }
+    await writeHooksJsonAsync(join(root, path), {}, { serialized: content, shouldContinue })
   }
-  return root
+  return shouldContinue?.() === false ? undefined : root
 }

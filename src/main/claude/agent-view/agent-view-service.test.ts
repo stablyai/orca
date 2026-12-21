@@ -1,85 +1,115 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CLAUDE_AGENT_VIEW_COMMAND } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { markerName } from './agent-view-binding-plan'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
+import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { ClaudeAgentViewService } from './agent-view-service'
 
-describe('ClaudeAgentViewService v3 mode gating', () => {
-  let root = ''
-  let configDir = ''
+let root: string
+let config: string
+let bindings: string
+let onPath: boolean
+let service: ClaudeAgentViewService
+type Settings = Parameters<ClaudeAgentViewService['reconcile']>[0]
+const cli: Settings = {
+  agentHookAdmission: { version: 3, phase: 'settled' },
+  agentDefaultSurface: 'terminal'
+}
+const chat: Settings = { ...cli, agentDefaultSurface: 'chat' }
+let live: Settings
 
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'orca-agent-view-v3-'))
-    configDir = join(root, 'claude-config')
-    mkdirSync(configDir, { recursive: true })
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-view-'))
+  config = join(root, 'settings.json')
+  bindings = join(root, 'keybindings.json')
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', root)
+  onPath = true
+  live = cli
+  service = new ClaudeAgentViewService(root, {
+    loginEnv: async () => ({ CLAUDE_CONFIG_DIR: root }),
+    claudeOnPath: async () => onPath,
+    listProfiles: async () => [],
+    reconcileConfig: reconcileClaudeAgentViewConfig,
+    ensurePlugin: ensureClaudeAgentViewPluginAsync
   })
+  service.setSettingsReader(() => live)
+})
 
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true })
-  })
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
+})
 
-  it('preserves a queued navigation disable when a denied Chat enable arrives and aborts a stale CLI enable inside reconcileConfig (finding 5)', async () => {
-    let holdListProfiles = false
-    const listProfilesEntered = Promise.withResolvers<void>()
-    const releaseListProfiles = Promise.withResolvers<string[]>()
-    const v3 = {
-      agentHookAdmission: { version: 3, phase: 'settled' } as const,
-      agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: configDir } }
+it('checks permission at publication and retries an interrupted shortcut install', async () => {
+  const marker = join(root, markerName)
+  const allowUntilStaged = (file: string) => () => {
+    if (readdirSync(root).some((name) => name.startsWith(`${file}.`) && name.endsWith('.tmp'))) {
+      live = chat
     }
+    return live === cli
+  }
+  await reconcileClaudeAgentViewConfig(config, true, allowUntilStaged(markerName))
+  expect(existsSync(marker)).toBe(false)
+  expect(existsSync(bindings)).toBe(false)
+  live = cli
+  await reconcileClaudeAgentViewConfig(config, true, allowUntilStaged('keybindings.json'))
+  expect(existsSync(marker)).toBe(true)
+  expect(existsSync(bindings)).toBe(false)
+  live = cli
+  await service.reconcile(cli)
+  expect(readFileSync(bindings, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
+})
 
-    const service = new ClaudeAgentViewService(root, {
-      loginEnv: async () => ({ CLAUDE_CONFIG_DIR: configDir }),
-      claudeOnPath: async () => true,
-      listProfiles: () => {
-        if (!holdListProfiles) {
-          return Promise.resolve([])
-        }
-        listProfilesEntered.resolve()
-        return releaseListProfiles.promise
-      },
-      reconcileConfig: reconcileClaudeAgentViewConfig,
-      ensurePlugin: async () => join(root, 'plugin')
-    })
+it('rejects an older settings completion after switching to Chat and permits a later CLI enable', async () => {
+  live = chat
+  await service.reconcile(chat)
+  await service.reconcile(cli)
+  expect(existsSync(bindings)).toBe(false)
+  expect(existsSync(join(root, 'claude-agent-view'))).toBe(false)
+  live = cli
+  await service.reconcile(cli)
+  expect(readFileSync(bindings, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
+  live = chat
+  expect(service.read(root)).toBeUndefined()
+})
 
-    // Enable in CLI mode -> creates owned marker and keybindings on disk.
-    await service.reconcile({ ...v3, agentDefaultSurface: 'terminal' })
-    const keybindingsPath = join(configDir, 'keybindings.json')
-    const markerPath = join(configDir, markerName)
-    expect(existsSync(markerPath)).toBe(true)
-    expect(readFileSync(keybindingsPath, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
+it('finishes an existing user’s queued disable even when an immediate enable cannot find Claude', async () => {
+  live = {}
+  await service.reconcile(live)
+  expect(readFileSync(bindings, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
+  onPath = false
+  const disabling = service.reconcile({ claudeSubagentNavigationEnabled: false })
+  await Promise.all([disabling, service.reconcile(live)])
+  expect(readFileSync(bindings, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
+})
 
-    // Switch to Chat, start navigation off while listProfiles is pending, then turn navigation back on in Chat.
-    await service.reconcile({ ...v3, agentDefaultSurface: 'chat' })
-    holdListProfiles = true
-    const disableRun = service.reconcile({
-      ...v3,
-      agentDefaultSurface: 'chat',
-      claudeSubagentNavigationEnabled: false
-    })
-    await listProfilesEntered.promise
-    const deniedReenable = service.reconcile({
-      ...v3,
-      agentDefaultSurface: 'chat',
-      claudeSubagentNavigationEnabled: true
-    })
-    releaseListProfiles.resolve([])
-    await Promise.all([disableRun, deniedReenable])
-    // Queued disable must have completed cleanup rather than being cancelled by the denied enable.
-    expect(readFileSync(keybindingsPath, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
-
-    // Switching to Chat after a CLI enable enters reconcileConfig must abort before publishing files.
-    const freshDir = join(root, 'fresh-claude-config')
-    mkdirSync(freshDir, { recursive: true })
-    let allow = true
-    await reconcileClaudeAgentViewConfig(join(freshDir, 'settings.json'), true, () => {
-      const current = allow
-      allow = false
-      return current
-    })
-    expect(existsSync(join(freshDir, markerName))).toBe(false)
-    expect(existsSync(join(freshDir, 'keybindings.json'))).toBe(false)
+it('stops publishing plugin files when Chat is selected during the first write', async () => {
+  const plugins = join(root, 'claude-agent-view')
+  service.setSettingsReader(() => {
+    if (
+      live === cli &&
+      existsSync(plugins) &&
+      readdirSync(plugins, { recursive: true, encoding: 'utf8' }).some((name) =>
+        name.endsWith('.tmp')
+      )
+    ) {
+      live = chat
+    }
+    return live
   })
+  await service.reconcile(cli)
+  expect(
+    readdirSync(plugins, { recursive: true, encoding: 'utf8' }).filter(
+      (name) => name.endsWith('.json') || name.endsWith('.js')
+    )
+  ).toEqual([])
+  live = cli
+  service.setSettingsReader(() => live)
+  await service.reconcile(cli)
+  expect(service.read(root)).toBeDefined()
 })

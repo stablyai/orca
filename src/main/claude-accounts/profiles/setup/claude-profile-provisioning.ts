@@ -1,3 +1,4 @@
+import { removeManagedHooks, removeManagedStatusLine } from '../../../claude/hooks/hook-settings'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -97,11 +98,6 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-const CLAUDE_AGENT_VIEW_FILES: ReadonlySet<string> = new Set([
-  'keybindings.json',
-  'orca-agent-view.json'
-])
-
 // Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
 // keys. Only unambiguous backup forms: settings may read any other file from the account folder.
 const DATA_EXT = '(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)'
@@ -180,6 +176,33 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
+function preserveManagedEntries(
+  settings: Record<string, unknown>,
+  current: Record<string, unknown>
+): void {
+  for (const key of ['hooks', 'statusLine']) {
+    if (settings[key] === current[key]) {
+      continue
+    }
+    const strip = key === 'hooks' ? removeManagedHooks : removeManagedStatusLine
+    if (strip(current).changed) {
+      settings[key] = current[key]
+    } else if (Object.hasOwn(settings, key)) {
+      const filtered = strip(settings)
+      if (!filtered.changed) {
+        continue
+      }
+      if (Object.hasOwn(current, key)) {
+        settings[key] = current[key]
+      } else if (key === 'hooks' && Object.keys(filtered.config.hooks ?? {}).length) {
+        settings.hooks = filtered.config.hooks
+      } else {
+        delete settings[key]
+      }
+    }
+  }
+}
+
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
 export async function provisionClaudeProfile(args: {
   profileHome: string
@@ -189,8 +212,7 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
-  /** Omit Orca's managed Claude hooks from the settings copy when Claude hook writes are disallowed. */
-  excludeManagedHooks?: boolean
+  shouldContinue?: () => boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -219,13 +241,17 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
+      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
+        return 'absent'
+      }
       const lower = name.toLowerCase()
       if (
-        !entry?.isFile() ||
-        isUnsharedFile(lower) ||
-        (args.excludeManagedHooks && CLAUDE_AGENT_VIEW_FILES.has(lower))
+        args.shouldContinue &&
+        (lower === 'keybindings.json' || lower === 'orca-agent-view.json')
       ) {
-        return 'absent'
+        return args.shouldContinue()
+          ? copyClaudeProfileFile(source, target, undefined, args.shouldContinue)
+          : 'absent'
       }
       return name === 'CLAUDE.md' && imported
         ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
@@ -238,7 +264,13 @@ export async function provisionClaudeProfile(args: {
       join(args.profileHome, 'settings.json'),
       // Beside the setup marker, outside the folder Claude reads.
       join(dirname(args.profileHome), 'settings-sync.json'),
-      args.excludeManagedHooks ? { excludeManagedHooks: true } : undefined
+      args.shouldContinue
+        ? (settings, current) => {
+            if (!args.shouldContinue?.()) {
+              preserveManagedEntries(settings, current)
+            }
+          }
+        : undefined
     )
   )
   const statePath = (configDir: string | undefined): Promise<string> =>

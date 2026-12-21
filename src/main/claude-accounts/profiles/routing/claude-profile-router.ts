@@ -9,7 +9,6 @@ import * as profileLifecycle from './claude-profile-launch-preparation'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { AgentHookConsentGlobalSettings } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
@@ -19,7 +18,6 @@ import { claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
 import {
   describeClaudeProfile,
   type ClaudeProfileDescriptor,
@@ -28,7 +26,6 @@ import {
   resolveClaudeDefaultHome
 } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
@@ -59,10 +56,8 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
   | 'disabledTuiAgents'
-  | 'agentDefaultSurface'
-  | 'nativeChatProviders'
 > &
-  AgentHookConsentGlobalSettings
+  profileLifecycle.ClaudeProfileHookSettings
 
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
@@ -79,7 +74,7 @@ export class ClaudeProfileRouter {
       dataRoot: string
       userHome?: string
       env?: NodeJS.ProcessEnv
-      runSetup?: typeof runClaudeProfileSetupInWorker
+      runSetup?: profileLifecycle.RunSetup
       refreshWaitMs?: number
     }
   ) {
@@ -262,22 +257,24 @@ export class ClaudeProfileRouter {
     if (running) {
       return running
     }
-    const run = profileLifecycle
-      .runClaudeProfileSetup({
-        profile,
-        dataRoot: this.args.dataRoot,
-        userHome: () => this.userHome,
-        userConfigDir: () => this.userConfigDir(),
-        envReady: this.envReady,
-        removalWait: () => this.removalLock.wait(profile.accountId),
-        getSettings: this.args.getSettings,
-        resolveCommand: resolveClaudeCommand,
-        runSetup: this.args.runSetup ?? runClaudeProfileSetupInWorker,
-        invalidateAccountHomes: () => this.homesCache.invalidateAccountHomes()
-      })
-      .finally(() => this.setups.delete(profile.accountId))
+    const run = this.runSetup(profile).finally(() => this.setups.delete(profile.accountId))
     this.setups.set(profile.accountId, run)
     return run
+  }
+
+  private readonly profileSetup = new profileLifecycle.ClaudeProfileSetup()
+
+  updateHookPermission(settings: ClaudeProfileRouterSettings): void {
+    this.profileSetup.updateHookPermission(settings)
+  }
+
+  private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
+    await this.removalLock.wait(profile.accountId)?.catch(() => {})
+    try {
+      return await this.profileSetup.run(profile, this.args, this.envReady, this)
+    } finally {
+      this.homesCache.invalidateAccountHomes()
+    }
   }
 
   launchEnv(): ClaudeEnvPatch {

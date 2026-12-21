@@ -8,19 +8,14 @@ import {
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from './claude-profile-setup'
 
-export type ClaudeProfileHookPermission = {
-  hooks: boolean
-  excludeManagedHooks: boolean
-}
-
 export type ClaudeProfileSetupJob = {
   dataRoot: string
   profile: ClaudeProfileDescriptor
   userHome: string
   userConfigDir: string | undefined
   hooks: boolean
+  hookPermission?: Uint8Array
   claudeVersion: string | undefined
-  excludeManagedHooks?: boolean
 }
 
 const WORKER_FILENAME = 'claude-profile-setup-worker-entry.js'
@@ -35,8 +30,7 @@ function workerPath(): string {
 export function runClaudeProfileSetupInWorker(
   job: ClaudeProfileSetupJob,
   path = workerPath(),
-  timeoutMs = 60_000,
-  getHookPermission?: () => ClaudeProfileHookPermission
+  timeoutMs = 60_000
 ): Promise<ClaudeProfileSetupReport> {
   return new Promise((resolve, reject) => {
     const worker = spawnWorkerThread(path, { name: 'orca-claude-profile-setup', workerData: job })
@@ -49,21 +43,7 @@ export function runClaudeProfileSetupInWorker(
       | { ok: true; report: ClaudeProfileSetupReport }
       | { ok: false; error: string }
       | null = null
-    worker.on('message', (message) => {
-      if (
-        message &&
-        typeof message === 'object' &&
-        'type' in message &&
-        message.type === 'check-permission'
-      ) {
-        worker.postMessage(
-          getHookPermission?.() ?? {
-            hooks: job.hooks,
-            excludeManagedHooks: job.excludeManagedHooks === true
-          }
-        )
-        return
-      }
+    worker.once('message', (message) => {
       result = message
     })
     worker.once('error', reject)

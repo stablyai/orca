@@ -8,14 +8,6 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
-import {
-  createManagedCommandMatcher,
-  removeManagedCommands
-} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import {
-  getManagedScriptFileName,
-  removeManagedStatusLine
-} from '../../../claude/hooks/hook-settings'
 
 // Auth settings stay per account so one login never answers for another.
 const PRIVATE_SETTINGS_KEYS = new Set([
@@ -44,35 +36,10 @@ function isPrivateEnvEntry(name: string, value: unknown): boolean {
   )
 }
 
-function selectSharedSettings(
-  source: Record<string, unknown>,
-  excludeManagedHooks = false
-): Record<string, unknown> {
+function selectSharedSettings(source: Record<string, unknown>): Record<string, unknown> {
   const shared: Record<string, unknown> = {}
-  const isManaged = excludeManagedHooks
-    ? createManagedCommandMatcher(getManagedScriptFileName())
-    : null
   for (const [key, value] of Object.entries(source)) {
     if (PRIVATE_SETTINGS_KEYS.has(key)) {
-      continue
-    }
-    if (isManaged && key === 'hooks' && isPlainRecord(value)) {
-      const kept = Object.fromEntries(
-        Object.entries(value).flatMap(([e, d]) => {
-          const next = Array.isArray(d) ? removeManagedCommands(d, isManaged) : d
-          return !Array.isArray(next) || next.length > 0 ? [[e, next]] : []
-        })
-      )
-      if (Object.keys(kept).length > 0 || Object.keys(value).length === 0) {
-        shared.hooks = kept
-      }
-      continue
-    }
-    if (
-      isManaged &&
-      key === 'statusLine' &&
-      removeManagedStatusLine({ statusLine: value }).changed
-    ) {
       continue
     }
     if (key === 'env' && isPlainRecord(value)) {
@@ -112,27 +79,13 @@ function mergeSettings(
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
   lastSync: ClaudeProfileRead<Record<string, unknown>>,
-  legacyEnvDigest?: string,
-  excludeManagedHooks = false
+  legacyEnvDigest?: string
 ): Record<string, unknown> {
   if (current.kind !== 'present') {
     return { ...defaults }
   }
   const applySharedKey = (settings: Record<string, unknown>, key: string): void => {
     if (PRIVATE_SETTINGS_KEYS.has(key)) {
-      return
-    }
-    if (excludeManagedHooks && key === 'hooks') {
-      // Never use a mode denial to rewrite or scrub hooks on an existing profile copy.
-      if (Object.hasOwn(current.value, 'hooks')) {
-        settings.hooks = current.value.hooks
-      }
-      return
-    }
-    if (excludeManagedHooks && key === 'statusLine' && !Object.hasOwn(defaults, 'statusLine')) {
-      if (Object.hasOwn(current.value, 'statusLine')) {
-        settings.statusLine = current.value.statusLine
-      }
       return
     }
     if (key === 'env') {
@@ -171,10 +124,8 @@ function mergeSettings(
         settings[key] = current.value[key]
       }
     }
-    for (const key of ['env', ...(excludeManagedHooks ? ['hooks', 'statusLine'] : [])]) {
-      if (Object.hasOwn(current.value, key)) {
-        applySharedKey(settings, key)
-      }
+    if (Object.hasOwn(current.value, 'env')) {
+      applySharedKey(settings, 'env')
     }
     return settings
   }
@@ -200,7 +151,7 @@ export function syncClaudeProfileSettings(
   source: string,
   target: string,
   record: string,
-  options?: { excludeManagedHooks?: boolean }
+  beforeWrite?: (settings: Record<string, unknown>, current: Record<string, unknown>) => void
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -209,36 +160,17 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
-  const excludeManagedHooks = options?.excludeManagedHooks === true
-  const defaults =
-    input.kind === 'present' ? selectSharedSettings(input.value, excludeManagedHooks) : {}
+  const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
   const legacyEnvDigest =
     input.kind === 'present' && Object.hasOwn(input.value, 'env')
       ? digestValue(input.value.env)
       : undefined
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
-  // Keep prior hook/statusLine digests while denied so mode-only transitions do not rewrite sync state.
-  if (excludeManagedHooks && lastSync.kind === 'present') {
-    if (typeof lastSync.value.hooks === 'string') {
-      digests.hooks = lastSync.value.hooks
-    } else {
-      delete digests.hooks
-    }
-    if (
-      !Object.hasOwn(defaults, 'statusLine') &&
-      input.kind === 'present' &&
-      Object.hasOwn(input.value, 'statusLine')
-    ) {
-      if (typeof lastSync.value.statusLine === 'string') {
-        digests.statusLine = lastSync.value.statusLine
-      } else {
-        delete digests.statusLine
-      }
-    }
-  }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
-  let planned: { read: string; settings: Record<string, unknown> } | undefined
+  let planned:
+    | { read: string; settings: Record<string, unknown>; current: Record<string, unknown> }
+    | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -253,20 +185,19 @@ export function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
+      // Project only the destination. The record always identifies the unmodified source.
+      beforeWrite?.(planned.settings, planned.current)
+      if (beforeWrite && JSON.stringify(planned.settings) === read) {
+        outcome = 'unchanged'
+        continue
+      }
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
       })
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(
-      defaults,
-      digests,
-      current,
-      lastSync,
-      legacyEnvDigest,
-      excludeManagedHooks
-    )
+    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
@@ -274,7 +205,7 @@ export function syncClaudeProfileSettings(
     if (unchanged) {
       outcome = 'unchanged'
     }
-    planned = { read, settings }
+    planned = { read, settings, current: current.kind === 'present' ? current.value : {} }
   }
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')

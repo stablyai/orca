@@ -1,19 +1,18 @@
-import { existsSync } from 'node:fs'
 import {
   isAgentHookWriteAllowed,
+  readAgentHookAdmissionPhase,
   type AgentHookWriteSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { resolveClaudeCommand } from '../../../codex-cli/command'
+import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
+import { existsSync } from 'node:fs'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import type {
-  ClaudeProfileHookPermission,
-  ClaudeProfileSetupJob
-} from '../setup/claude-profile-setup-worker'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 
@@ -36,64 +35,55 @@ export async function prepareClaudeProfileForLaunch(
   await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
 }
 
-/** Run account setup in a worker, gating hook installation and Agent View on write eligibility. */
-export async function runClaudeProfileSetup(args: {
-  profile: ClaudeProfileDescriptor
-  dataRoot: string
-  userHome: () => string
-  userConfigDir: () => string | undefined
-  envReady: Promise<unknown>
-  removalWait: () => Promise<void> | undefined
-  getSettings: () => AgentHookWriteSettings
-  resolveCommand: () => string
-  runSetup: (
-    job: ClaudeProfileSetupJob,
-    path?: string,
-    timeoutMs?: number,
-    getHookPermission?: () => ClaudeProfileHookPermission
-  ) => Promise<ClaudeProfileSetupReport>
-  invalidateAccountHomes: () => void
-}): Promise<ClaudeProfileSetupReport> {
-  await args.removalWait()?.catch(() => {})
-  const birthProof = pendingAgentHookBirthProof()
-  await (birthProof ? Promise.all([args.envReady, birthProof]) : args.envReady)
-  const canInstall = (s: AgentHookWriteSettings) =>
-    isAgentHookWriteAllowed(s, 'claude') && isAgentStatusHooksEnabledForAgent(s, 'claude')
-  const claudeVersion = canInstall(args.getSettings())
-    ? await probeRecentClaudeCliVersion(args.resolveCommand())
-    : null
-  const settings = args.getSettings()
-  const getHookPermission = (): ClaudeProfileHookPermission => {
-    const current = args.getSettings()
-    return {
-      hooks: canInstall(current),
-      excludeManagedHooks: !isAgentHookWriteAllowed(current, 'claude')
+export type ClaudeProfileHookSettings = NonNullable<AgentHookWriteSettings>
+export type RunSetup = typeof runClaudeProfileSetupInWorker
+
+export class ClaudeProfileSetup {
+  // Shared only by admitted native workers so a settings change can revoke synchronous writes.
+  private hookPermission?: Uint8Array
+
+  updateHookPermission(settings: AgentHookWriteSettings): void {
+    if (this.hookPermission) {
+      Atomics.store(this.hookPermission, 0, Number(isAgentHookWriteAllowed(settings, 'claude')))
     }
   }
-  try {
-    const report = await args.runSetup(
-      {
-        dataRoot: args.dataRoot,
-        profile: args.profile,
-        userHome: args.userHome(),
-        userConfigDir: args.userConfigDir(),
-        hooks: canInstall(settings),
-        claudeVersion: claudeVersion ?? undefined,
-        ...(!isAgentHookWriteAllowed(settings, 'claude') ? { excludeManagedHooks: true } : {})
-      },
-      undefined,
-      undefined,
-      getHookPermission
-    )
-    if (report.outcome === 'prepared' && isAgentHookWriteAllowed(args.getSettings(), 'claude')) {
-      await getClaudeAgentViewService(args.dataRoot).prepareProfile(args.profile.home)
+
+  async run(
+    profile: ClaudeProfileDescriptor,
+    args: { dataRoot: string; getSettings: () => AgentHookWriteSettings; runSetup?: RunSetup },
+    envReady: Promise<unknown>,
+    router: { readonly userHome: string; userConfigDir(): string | undefined }
+  ): Promise<ClaudeProfileSetupReport> {
+    const proof = pendingAgentHookBirthProof()
+    await (proof ? Promise.all([envReady, proof]) : envReady)
+    const settings = args.getSettings()
+    const hooks =
+      isAgentStatusHooksEnabledForAgent(settings, 'claude') &&
+      isAgentHookWriteAllowed(settings, 'claude')
+    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
+    if (readAgentHookAdmissionPhase(settings) !== null) {
+      this.hookPermission ??= new Uint8Array(new SharedArrayBuffer(1))
+      this.updateHookPermission(hooks ? args.getSettings() : settings)
+    }
+    const report = await (args.runSetup ?? runClaudeProfileSetupInWorker)({
+      dataRoot: args.dataRoot,
+      profile,
+      userHome: router.userHome,
+      userConfigDir: router.userConfigDir(),
+      hooks,
+      ...(this.hookPermission ? { hookPermission: this.hookPermission } : {}),
+      claudeVersion: claudeVersion ?? undefined
+    })
+    if (
+      report.outcome === 'prepared' &&
+      (!this.hookPermission || Atomics.load(this.hookPermission, 0))
+    ) {
+      await getClaudeAgentViewService(args.dataRoot).prepareProfile(profile.home)
     }
     if (report.outcome === 'refused' || report.warnings.length > 0) {
       console.warn('[claude-profile] Account setup was incomplete:', report)
     }
     return report
-  } finally {
-    args.invalidateAccountHomes()
   }
 }
 

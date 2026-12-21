@@ -15,8 +15,6 @@ import {
   type ClaudeProfileReport
 } from '../claude-profile-report'
 
-import type { ClaudeProfileHookPermission } from './claude-profile-setup-worker'
-
 /** `refused` means ownership validation failed before any writes. */
 export type ClaudeProfileSetupReport = ClaudeProfileReport & { outcome: 'refused' | 'prepared' }
 
@@ -29,11 +27,8 @@ export async function provisionClaudeAccountProfile(args: {
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
+  shouldContinue?: () => boolean
   platform?: NodeJS.Platform
-  /** Omit Orca's managed Claude hooks from the settings copy when Claude hook writes are disallowed. */
-  excludeManagedHooks?: boolean
-  /** Re-read live hook write permission after async setup steps before mutating profile files. */
-  getHookPermission?: () => Promise<ClaudeProfileHookPermission> | ClaudeProfileHookPermission
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
   const report = createClaudeProfileReport()
@@ -56,22 +51,15 @@ export async function provisionClaudeAccountProfile(args: {
   const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
-  const readPermission = async (): Promise<ClaudeProfileHookPermission> =>
-    (await args.getHookPermission?.()) ?? {
-      hooks: args.installHooks !== null,
-      excludeManagedHooks: args.excludeManagedHooks === true
-    }
   for (const step of [
     () => shareClaudeProfileHistory({ ...shared, platform }),
-    async () => {
-      const { excludeManagedHooks } = await readPermission()
-      return provisionClaudeProfile({
+    () =>
+      provisionClaudeProfile({
         ...shared,
         platform,
         firstSetup,
-        ...(excludeManagedHooks ? { excludeManagedHooks: true } : {})
+        shouldContinue: args.shouldContinue
       })
-    }
   ]) {
     try {
       const part = await step()
@@ -82,17 +70,22 @@ export async function provisionClaudeAccountProfile(args: {
     }
   }
   const installHooks = args.installHooks
-  await runClaudeProfileSurface(report, 'hooks', async () => {
-    if (!installHooks || !(await readPermission()).hooks) {
+  await runClaudeProfileSurface(report, 'hooks', () => {
+    if (!installHooks || args.shouldContinue?.() === false) {
       return 'absent'
     }
     const status = installHooks({ configDir: home })
+    if (status.state === 'skipped') {
+      return 'absent'
+    }
     if (status.state !== 'installed') {
       throw new Error(status.detail ?? `Claude hooks ${status.state}`)
     }
     return 'merged'
   })
   // Mark last so interrupted setup is retried before the next launch.
-  markSetUp()
+  if (!args.shouldContinue || report.surfaces.hooks === 'merged') {
+    markSetUp()
+  }
   return { outcome: 'prepared', ...report }
 }
