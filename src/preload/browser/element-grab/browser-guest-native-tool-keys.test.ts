@@ -30,7 +30,7 @@ it('claims the default worktree chord over a page text selection but leaves the 
     revision: 1,
     enabled: true,
     grabBindings: ['Mod+C'],
-    worktreeBindings: ['Mod+Shift+ArrowUp', 'Mod+Shift+ArrowDown'],
+    outsideFieldBindings: ['Mod+Shift+ArrowUp', 'Mod+Shift+ArrowDown'],
     platform: 'darwin'
   })
   reports.length = 0

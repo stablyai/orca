@@ -8,6 +8,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import { isEditableKeyboardTarget } from '../../host-guest/input/browser-keyboard'
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
 
@@ -72,7 +77,9 @@ export function useBrowserAddressBarShortcut({
       )
       if (
         !focus &&
-        !keybindingMatchesAction('browser.copyPageUrl', event, shortcutPlatform, keybindings)
+        (!keybindingMatchesAction('browser.copyPageUrl', event, shortcutPlatform, keybindings) ||
+          textInputOwnsComposition(event) ||
+          (shortcutProducesText(event, shortcutPlatform) && isEditableKeyboardTarget(event.target)))
       ) {
         return
       }

@@ -36,6 +36,7 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
     this.grabShortcutCleanupByTabId.set(
       browserTabId,
       setupGrabShortcutForwarding({
+        browserPage: true,
         browserTabId,
         guest,
         resolveRenderer: (tabId) =>

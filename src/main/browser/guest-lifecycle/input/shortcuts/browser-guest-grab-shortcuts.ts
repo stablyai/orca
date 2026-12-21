@@ -3,9 +3,10 @@ import {
   GRAB_CHORD_POLICY,
   GRAB_CHORD_REPORT
 } from '../../../../../shared/browser/element-grab/browser-grab-native-keys'
+import { shortcutProducesText } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { getEffectiveKeybindingsForAction } from '../../../../../shared/keybindings/effective'
-import type { KeybindingInput, KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 import {
   isAgentInjectingInput,
   isAgentInjectingKeyboard,
@@ -17,7 +18,10 @@ import {
   retireBrowserInputPolicy
 } from '../../../cdp/input/browser-input-guard'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
-import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import {
+  replayableShortcut,
+  type BrowserPageTabShortcut
+} from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { GUEST_WORKTREE_NAVIGATION_ACTIONS } from './browser-guest-tab-shortcut'
 
 type GrabShortcutBinding = {
@@ -28,6 +32,7 @@ type GrabShortcutBinding = {
   hasActiveGrabOp: (browserTabId: string) => boolean
   getKeybindings?: () => KeybindingOverrides | undefined
   isCurrentGuest?: () => boolean
+  browserPage?: boolean
 }
 
 function resolveBrowserTabId(browserTabId: GrabShortcutBinding['browserTabId']): string | null {
@@ -95,6 +100,10 @@ class GrabChordSession {
       this.pending = { finish }
       try {
         const keybindings = this.args.getKeybindings?.()
+        // Only the preload knows whether a field needs the chord for text entry or selection.
+        const outsideFieldActions = this.args.browserPage
+          ? ([...GUEST_WORKTREE_NAVIGATION_ACTIONS, 'browser.copyPageUrl'] as const)
+          : GUEST_WORKTREE_NAVIGATION_ACTIONS
         guest.send(GRAB_CHORD_POLICY, {
           token: this.token,
           revision,
@@ -104,10 +113,7 @@ class GrabChordSession {
             process.platform,
             keybindings
           ),
-          // Why: the page sees whether it is editing text; main does not, so worktree chords that
-          // would select text in a field are claimed here only outside fields. Gating this session on
-          // element grab would also break worktree navigation.
-          worktreeBindings: GUEST_WORKTREE_NAVIGATION_ACTIONS.flatMap((actionId) =>
+          outsideFieldBindings: outsideFieldActions.flatMap((actionId) =>
             getEffectiveKeybindingsForAction(actionId, process.platform, keybindings)
           ),
           platform: process.platform
@@ -157,7 +163,7 @@ class GrabChordSession {
   private readonly report = (
     event: Electron.IpcMainEvent,
     channel: string,
-    payload: { token?: string; revision?: number; ready?: boolean; input?: KeybindingInput }
+    payload: { token?: string; revision?: number; ready?: boolean; input?: BrowserPageTabShortcut }
   ): void => {
     const { guest, resolveRenderer, isCurrentGuest, getKeybindings } = this.args
     if (
@@ -193,6 +199,12 @@ class GrabChordSession {
     if (keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)) {
       renderer.send('browser:grabModeToggle', browserTabId, 'copy')
     } else if (
+      this.args.browserPage &&
+      shortcutProducesText(input, process.platform) &&
+      keybindingMatchesAction('browser.copyPageUrl', input, process.platform, keybindings)
+    ) {
+      renderer.send('ui:copyBrowserPageUrl', { browserPageId: browserTabId })
+    } else if (
       GUEST_WORKTREE_NAVIGATION_ACTIONS.some((actionId) =>
         keybindingMatchesAction(actionId, input, process.platform, keybindings)
       )
@@ -219,7 +231,7 @@ class GrabChordSession {
         revision: ++this.revision,
         enabled: false,
         grabBindings: [],
-        worktreeBindings: [],
+        outsideFieldBindings: [],
         platform: process.platform
       })
     }

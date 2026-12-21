@@ -15,7 +15,10 @@ import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord
 } from './browser-guest-tab-shortcut'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 export type ShouldForwardDictationShortcut = () => boolean
 export type IsMobileEmulatorEnabled = () => boolean
@@ -186,6 +189,10 @@ export function forwardGuestShortcutInput(
     }
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
   } else if (chord === 'browser.copyPageUrl') {
+    // Only the guest preload can tell whether an Option chord would type into a field.
+    if (textInputOwnsComposition(input) || shortcutProducesText(input, process.platform)) {
+      return false
+    }
     renderer.send('ui:copyBrowserPageUrl', { browserPageId: browserTabId })
   } else if (chord === 'browser.showHistory') {
     renderer.send('ui:showBrowserHistory', { browserPageId: browserTabId })

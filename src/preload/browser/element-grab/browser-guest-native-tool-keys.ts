@@ -81,9 +81,9 @@ export function installBrowserGuestNativeToolKeys(port: {
       !('grabBindings' in payload) ||
       !Array.isArray(payload.grabBindings) ||
       !payload.grabBindings.every((key) => typeof key === 'string') ||
-      !('worktreeBindings' in payload) ||
-      !Array.isArray(payload.worktreeBindings) ||
-      !payload.worktreeBindings.every((key) => typeof key === 'string') ||
+      !('outsideFieldBindings' in payload) ||
+      !Array.isArray(payload.outsideFieldBindings) ||
+      !payload.outsideFieldBindings.every((key) => typeof key === 'string') ||
       !('platform' in payload) ||
       !['darwin', 'linux', 'win32'].includes(String(payload.platform))
     ) {
@@ -94,7 +94,7 @@ export function installBrowserGuestNativeToolKeys(port: {
       revision: payload.revision,
       enabled: payload.enabled,
       grabBindings: payload.grabBindings,
-      worktreeBindings: payload.worktreeBindings,
+      outsideFieldBindings: payload.outsideFieldBindings,
       platform:
         payload.platform === 'darwin' ? 'darwin' : payload.platform === 'win32' ? 'win32' : 'linux'
     }
@@ -141,6 +141,8 @@ export function installBrowserGuestNativeToolKeys(port: {
         event.isTrusted &&
         !event.repeat &&
         !event.isComposing &&
+        event.key !== 'Dead' &&
+        event.key !== 'Process' &&
         event.keyCode !== 229 &&
         !event.getModifierState('AltGraph') &&
         !guestFocusTakesTyping() &&
@@ -156,9 +158,9 @@ export function installBrowserGuestNativeToolKeys(port: {
         }
         const matchesInput = (binding: string): boolean =>
           keybindingMatchesInput(binding, input, currentChord.platform)
-        // Why: the grab chord is Copy, so a page text selection keeps it; worktree chords copy nothing.
+        // Why: the grab chord is Copy, so a page text selection keeps it; other shortcuts do not need the selection.
         if (
-          currentChord.worktreeBindings.some(matchesInput) ||
+          currentChord.outsideFieldBindings.some(matchesInput) ||
           (currentChord.grabBindings.some(matchesInput) && !pageHasTextSelection())
         ) {
           event.preventDefault()
