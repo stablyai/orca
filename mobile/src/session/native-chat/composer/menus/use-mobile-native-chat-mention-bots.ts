@@ -106,6 +106,7 @@ export function useMobileNativeChatMentionBots(
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const [warmedKey, setWarmedKey] = useState<string | null>(null)
+  const [activeDone, setActiveDone] = useState('')
   const opened = useCallback(
     (next: boolean) => {
       setOpen(next)
@@ -115,6 +116,10 @@ export function useMobileNativeChatMentionBots(
     },
     [hostKey]
   )
+  const run = open && listsBots && !listing && client && hostKey ? `${hostKey}\0${source}` : ''
+  if (!run && activeDone) {
+    setActiveDone('')
+  }
   const warmed = listsBots && hostKey !== null && (open || warmedKey === hostKey)
   const purposes = useBotPurposes(
     client,
@@ -129,7 +134,8 @@ export function useMobileNativeChatMentionBots(
     client,
     hostKey,
     pairedHostId: target?.pairedHostId ?? null,
-    executionHost: target?.executionHost
+    executionHost: target?.executionHost,
+    reserveSlot: run !== '' && activeDone !== run
   })
 
   // Drop stale chat reads when switching hosts or clients.
@@ -175,16 +181,19 @@ export function useMobileNativeChatMentionBots(
   }, [activeBots, crossHostBots])
 
   // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
-  const listed = listing !== undefined
   useEffect(() => {
-    if (open && listsBots && !listed && client && hostKey) {
+    if (run && client && hostKey) {
       let wanted = true
-      void readHostBots(client, hostKey, undefined, () => wanted)
+      void readHostBots(client, hostKey, undefined, () => wanted).then((r) => {
+        if (wanted && r.kind !== 'bots') {
+          setActiveDone(run)
+        }
+      })
       return () => {
         wanted = false
       }
     }
-  }, [open, listsBots, listed, client, hostKey])
+  }, [run, client, hostKey])
 
   const readChats = useCallback(
     (botKey: string) => {

@@ -37,11 +37,13 @@ export const purposeInputOf = (t: HostTarget): HostQueryParams =>
 export function createBoundedMentionQueue() {
   let active = false
   let gen = 0
+  let cap = 4
   const attempted = new Set<string>()
   const inFlight = new Set<string>()
   const pending = new Map<string, Job>()
-  const pump = () => {
-    while (active && inFlight.size < 4 && pending.size > 0) {
+  const pump = (nextCap = cap) => {
+    cap = nextCap
+    while (active && inFlight.size < cap && pending.size > 0) {
       const [key, run] = pending.entries().next().value!
       pending.delete(key)
       if (!attempted.has(key)) {
@@ -79,7 +81,8 @@ export function syncBoundedMentionQueue(
   pairings: readonly HostTarget[],
   sources: readonly HostTarget[],
   lists: readonly (readonly PhoneBot[] | undefined)[],
-  purposes: readonly HostTarget[]
+  purposes: readonly HostTarget[],
+  cap = 4
 ): void {
   const box: { d: Map<string, Job> | null } = { d: null }
   const add = (k: string, run: Job) => (box.d ??= new Map()).set(k, run)
@@ -140,11 +143,12 @@ export function syncBoundedMentionQueue(
   const desired = box.d
   if (!desired) {
     q.pending.clear()
+    q.pump(cap)
     return
   }
   q.pending.forEach((_, k) => !desired.has(k) && q.pending.delete(k))
   desired.forEach((run, k) => !q.attempted.has(k) && !q.pending.has(k) && q.pending.set(k, run))
-  q.pump()
+  q.pump(cap)
 }
 
 export function projectRemoteMentionBots(

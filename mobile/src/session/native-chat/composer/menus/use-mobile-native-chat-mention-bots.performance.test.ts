@@ -32,6 +32,7 @@ import {
 } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { retainHostEventRouter } from '../../../../query/host-event-router'
 import * as hostQuery from '../../../../query/host-query'
+import { readHostStatusReply } from '../../../../query/host-status-query'
 import { relayHostsFeed } from '../../../../worktree/execution-hosts/relay-hosts-feed'
 import {
   useMobileNativeChatMentionBots,
@@ -155,22 +156,15 @@ function makePairedServers(count: number): PairedServerListItem[] {
   }))
 }
 
-const reqExec = (a: readonly unknown[]) => {
-  const opt = a[2]
-  const env = typeof opt === 'object' && opt && 'envelope' in opt ? opt.envelope : undefined
-  return typeof env === 'object' &&
-    env &&
-    'executionHost' in env &&
-    typeof env.executionHost === 'string'
-    ? env.executionHost
-    : undefined
-}
+const reqExec = (a: readonly unknown[]) =>
+  Boolean(a[2] && JSON.stringify(a[2]).includes('"executionHost"'))
 
 function wireAutoResponses(
   client: FakeRpcClient,
   hosts: readonly MobileRelayHost[],
   pairedServers: readonly PairedServerListItem[],
-  isEmptyServer: (exec: string) => boolean = () => false
+  isEmptyServer: (exec: string) => boolean = () => false,
+  onSend?: (m: string, exec: string | undefined, ok: () => void, fail: () => void) => boolean
 ): void {
   const answer = (method: string, params: unknown, exec?: string): unknown => {
     if (
@@ -226,13 +220,18 @@ function wireAutoResponses(
       typeof options?.envelope?.executionHost === 'string'
         ? options.envelope.executionHost
         : undefined
-    pending?.resolve(rpcSuccess(`rpc-${client.requests.length}`, answer(method, params, exec)))
+    const id = `rpc-${client.requests.length}`
+    const ok = () => pending?.resolve(rpcSuccess(id, answer(method, params, exec)))
+    const fail = () => pending?.resolve({ id, ok: false, error: { code: 'timeout', message: 't' } })
+    if (!onSend?.(method, exec, ok, fail)) {
+      ok()
+    }
     return promise
   }
 }
 
-async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
+async function flushMicrotasks(n = 6): Promise<void> {
+  for (let i = 0; i < n; i += 1) {
     await act(async () => {
       await new Promise<void>((resolve) => notifyManager.schedule(resolve))
     })
@@ -361,12 +360,25 @@ describe('open @ menu operation-count contract (#69245)', () => {
         async (size) => {
           const pid = `cross-scale-${size}`
           const hostKey = hostBotsKey(pid)
-          const client = createFakeRpcClient()
+          const mk = () =>
+            createFakeRpcClient({ getLastConnectedAt: () => 1000, getGeneration: () => 1 })
+          const held: (() => void)[] = []
+          let [inFlight, peak, hold, failAct] = [0, 0, false, size === 5]
+          const onSend = (m: string, exec: string | undefined, ok: () => void, err: () => void) => {
+            if (!hold || m === MOBILE_RELAY_HOSTS_LIST_METHOD || m === 'bots.roster') {
+              return false
+            }
+            const done = m === 'bots.list' && !exec && failAct ? ((failAct = false), err) : ok
+            return (
+              (peak = Math.max(peak, ++inFlight)), held.push(() => (--inFlight, done())), true
+            )
+          }
+          const client = mk()
           const relays = makeRelayHosts(size)
-          wireAutoResponses(client, relays, makePairedServers(size), isEmpty)
+          wireAutoResponses(client, relays, makePairedServers(size), isEmpty, onSend)
           const extras = Array.from({ length: size }, (_, i) => {
-            const c = createFakeRpcClient()
-            wireAutoResponses(c, [], [], () => true)
+            const c = mk()
+            wireAutoResponses(c, [], [], () => true, onSend)
             return { hostId: `peer-${size}-${i}`, client: c }
           })
           catalogState.entries = makePairedCatalog(size).map((e, i) => ({
@@ -374,18 +386,18 @@ describe('open @ menu operation-count contract (#69245)', () => {
             id: `peer-${size}-${i}`
           }))
           catalogState.clients = [{ hostId: pid, client }, ...extras]
-          pub(hostKey, [makeBot('bot-1', 'Helper')])
+          await (size === 50 ? readHostStatusReply(client) : Promise.resolve())
           await relayHostsFeed(client).read()
+          hold = true
           const qc = new QueryClient()
           const router = retainHostEventRouter(qc, pid, client)
           let api: MentionBots | undefined
           let [renders, tick] = [0, 0]
-          const Probe = ({ n }: { n: number }) => {
-            renders += 1
-            void n
-            api = useMobileNativeChatMentionBots(true, { client, hostKey, pairedHostId: pid })
-            return null
-          }
+          const Probe = (_p: { n: number }) => (
+            (renders += 1),
+            (api = useMobileNativeChatMentionBots(true, { client, hostKey, pairedHostId: pid })),
+            null
+          )
           const tree = (n: number) =>
             createElement(
               QP,
@@ -394,21 +406,35 @@ describe('open @ menu operation-count contract (#69245)', () => {
             )
           let renderer!: ReactTestRenderer
           act(() => void (renderer = create(tree(0))))
-          const setOpen = async (o: boolean) => {
-            act(() => api?.opened(o))
+          const setOpen = async (o: boolean) => (act(() => api?.opened(o)), await flushMicrotasks())
+          const drain = async () => {
+            for (let i = 0; held.length && i < size * 14; i++) {
+              act(() => held.shift()!())
+              await flushMicrotasks(2)
+            }
             await flushMicrotasks()
           }
           await setOpen(true)
-          for (let i = 0; i < Math.max(20, size * 2); i += 1) {
-            await flushMicrotasks()
-          }
+          expect(peak > 0 && peak <= 4).toBe(true)
+          await drain()
           const nonEmpty = relays.filter((h) => !isEmpty(h.hostId)).length
-          expect([
-            client.requests.filter((r) => r.method === 'bots.list').length,
-            client.requests.filter((r) => r.method === 'bots.roster' && reqExec(r.args)).length,
-            api?.bots.length,
-            api?.bots[1]?.purpose
-          ]).toEqual([size, nonEmpty, 1 + nonEmpty, 'Serves runtime:srv-1'])
+          if (size === 5) {
+            expect([peak <= 4, api?.bots.length]).toEqual([true, nonEmpty])
+            await setOpen(false)
+            await setOpen(true)
+            await drain()
+          }
+          hold = false
+          const lists = client.requests.filter((r) => r.method === 'bots.list').length
+          const ros = client.requests.filter((r) => r.method === 'bots.roster' && reqExec(r.args))
+          expect([peak <= 4, lists, ros.length, api?.bots.length, api?.bots[0]?.id]).toEqual([
+            true,
+            size + (size === 5 ? 2 : 1),
+            nonEmpty,
+            1 + nonEmpty,
+            'bot-1'
+          ])
+          expect(api?.bots[1]?.purpose).toBe('Serves runtime:srv-1')
           const stSpies = catalogState.clients.map(({ client: c }) => vi.spyOn(c, 'getState'))
           const allSpy = vi.spyOn(rpcCtx, 'getAllClients')
           const listSpy = vi.spyOn(hostBotStore, 'readListedHostBotsForSource')
@@ -416,17 +442,17 @@ describe('open @ menu operation-count contract (#69245)', () => {
           ;[allSpy, listSpy, ...stSpies].forEach((s) => s.mockClear())
           ;[1, 2, 3].forEach(() => act(() => renderer.update(tree(++tick))))
           expect([allSpy.mock.calls.length, stN(), listSpy.mock.calls.length]).toEqual([0, 0, 0])
+          const pubAct = async (k: string, b: PhoneBot[]) => (
+            act(() => pub(k, b)),
+            await flushMicrotasks()
+          )
           const r0 = renders
-          act(() => pub(`unrel-open-${size}\nlocal`, []))
-          await flushMicrotasks()
+          await pubAct(`unrel-open-${size}\nlocal`, [])
           expect([renders, listSpy.mock.calls.length]).toEqual([r0, 0])
           const srv1 = hostBotsKey(pid, 'runtime:srv-1')
-          act(() => pub(srv1, [makeBot('bot-runtime:srv-1', 'Live')]))
-          await flushMicrotasks()
-          expect([listSpy.mock.calls.length, api?.bots.some((b) => b.name === 'Live')]).toEqual([
-            1,
-            true
-          ])
+          await pubAct(srv1, [makeBot('bot-runtime:srv-1', 'Live')])
+          const has = (n: string) => api?.bots.some((b) => b.name === n)
+          expect([listSpy.mock.calls.length, has('Live')]).toEqual([1, true])
           await setOpen(false)
           expect(obs(qc)).toBe(0)
           const closedSnap = [renders, 0, api?.bots]
@@ -443,9 +469,9 @@ describe('open @ menu operation-count contract (#69245)', () => {
             act(() => renderer.unmount())
             expect(obs(qc)).toBe(0)
           }
-          return { setOpen, done, srv1, listSpy, baseBots, getBots: () => api?.bots }
+          return { setOpen, done, srv1, listSpy, baseBots, pubAct, has, getBots: () => api?.bots }
         },
-        async ({ setOpen, baseBots, getBots, srv1, listSpy }) => {
+        async ({ setOpen, baseBots, getBots, srv1, listSpy, pubAct, has }) => {
           const spies = [
             vi.spyOn(pairedHostQuery, 'buildRelayedServerTargets'),
             vi.spyOn(pairedHostQuery, 'buildPairingTargets'),
@@ -477,11 +503,10 @@ describe('open @ menu operation-count contract (#69245)', () => {
           }
           expect([...spies.map((s) => s.mock.calls.length), maps]).toEqual([0, 0, 0, 0, 0, 0, 0])
           spies.slice(0, 5).forEach((s) => s.mockRestore())
-          act(() => pub(srv1, [makeBot('bot-runtime:srv-1', 'Renamed')]))
-          await flushMicrotasks()
+          await pubAct(srv1, [makeBot('bot-runtime:srv-1', 'Renamed')])
           expect(getBots()).toBe(baseBots)
           await setOpen(true)
-          expect(getBots()?.some((b) => b.name === 'Renamed')).toBe(true)
+          expect(has('Renamed')).toBe(true)
           await setOpen(false)
         },
         { n: 5, ceiling: { fs: 0, rpc: 0, sql: 0 }, io, cleanup: ({ done }) => done() }

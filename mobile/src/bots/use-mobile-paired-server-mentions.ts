@@ -41,6 +41,7 @@ export function useMobilePairedServerMentions(input: {
   hostKey: string | null
   pairedHostId: string | null
   executionHost?: ExecutionHostId
+  reserveSlot?: boolean
 }): readonly MentionBot[] {
   const { open, warmed, enabled, client, hostKey, pairedHostId: pid, executionHost: exec } = input
   const scope = enabled && hostKey && pid ? `${hostKey}\0${pid}\0${exec ?? ''}` : ''
@@ -148,6 +149,7 @@ export function useMobilePairedServerMentions(input: {
     q.setActive(true)
     return () => q.setActive(false)
   }, [live, scope])
+  const cap = input.reserveSlot ? 3 : 4
   useEffect(() => {
     if (live) {
       queue.syncBoundedMentionQueue(
@@ -157,10 +159,11 @@ export function useMobilePairedServerMentions(input: {
         pairings,
         sources,
         lists,
-        purposeTargets
+        purposeTargets,
+        cap
       )
     }
-  }, [live, qc, feed, pairings, sources, lists, purposeTargets, snaps, purposes])
+  }, [live, qc, feed, pairings, sources, lists, purposeTargets, snaps, purposes, cap])
 
   const bots = useMemo(
     () => queue.projectRemoteMentionBots(sources, lists, purposes, t),
