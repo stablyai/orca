@@ -6,7 +6,6 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import {
   hasPromptCacheHeadline,
   hasPromptCacheRuns,
-  mergePromptCacheSummaries,
   promptCacheHitRate,
   type PromptCacheSummary
 } from '../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
@@ -16,7 +15,7 @@ import {
   formatPromptCacheRate,
   formatPromptCacheSaved
 } from './prompt-cache-format'
-import { promptCacheProviderViews } from './prompt-cache-stats-model'
+import { promptCacheOverviewTotal, promptCacheProviderViews } from './prompt-cache-stats-model'
 import { providerLabel, usePromptCacheBreakdown } from './PromptCacheStatsSection'
 import { formatSharePercent } from './usage-formatters'
 
@@ -61,7 +60,7 @@ export function PromptCacheOverviewSummary({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const providers = promptCacheProviderViews(breakdown.rows)
-  const total = mergePromptCacheSummaries(providers.map((provider) => provider.total))
+  const total = promptCacheOverviewTotal(breakdown.rows)
   return (
     <section className="rounded-lg border border-border/60 bg-card/40 p-4">
       <div className="mb-3 flex items-start justify-between gap-3">

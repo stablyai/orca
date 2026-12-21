@@ -45,3 +45,9 @@ export function promptCacheUnmeasuredRuns(rows: PromptCacheBreakdown['rows']): n
       0
     )
 }
+
+/** The overview's totals: measured providers, plus every run from other agents as unknown. */
+export function promptCacheOverviewTotal(rows: PromptCacheBreakdown['rows']): PromptCacheSummary {
+  const total = mergePromptCacheSummaries(promptCacheProviderViews(rows).map((view) => view.total))
+  return { ...total, unknownRuns: total.unknownRuns + promptCacheUnmeasuredRuns(rows) }
+}
