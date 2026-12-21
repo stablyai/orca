@@ -136,10 +136,36 @@ function parseClaudeCodeOtel(input) {
       return { traces: [], costEvents: [] };
     }
   }
-  if (!isRecord(doc)) {
-    return { traces: [], costEvents: [] };
+  return parseClaudeCodeOtelDocs([doc]);
+}
+function parseClaudeCodeOtelJsonl(text) {
+  const docs = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) {
+      continue;
+    }
+    try {
+      docs.push(JSON.parse(line));
+    } catch {
+      continue;
+    }
   }
-  return { traces: groupTraces(parseSpans(doc)), costEvents: parseCostEvents(doc) };
+  return parseClaudeCodeOtelDocs(docs);
+}
+function parseClaudeCodeOtelDocs(docs) {
+  const spans = [];
+  const costEvents = [];
+  for (const doc of docs) {
+    if (!isRecord(doc)) {
+      continue;
+    }
+    spans.push(...parseSpans(doc));
+    costEvents.push(...parseCostEvents(doc));
+  }
+  return {
+    traces: groupTraces(spans),
+    costEvents: costEvents.sort((a, b) => a.timestampMs - b.timestampMs)
+  };
 }
 function bucketize(events, keyOf) {
   const map = /* @__PURE__ */ new Map();
@@ -169,7 +195,31 @@ function summarizeCosts(events) {
     )
   };
 }
+
+// src/packages/quibo/src/insights/otel-export-dir.ts
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+var EMPTY = { traces: [], costEvents: [] };
+async function readOtelExportDir(dir) {
+  let names;
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return EMPTY;
+    }
+    throw error;
+  }
+  const files = names.filter((name) => name.endsWith(".jsonl")).sort();
+  if (files.length === 0) {
+    return EMPTY;
+  }
+  const texts = await Promise.all(files.map((name) => readFile(path.join(dir, name), "utf8")));
+  return parseClaudeCodeOtelJsonl(texts.join("\n"));
+}
 export {
   parseClaudeCodeOtel,
+  parseClaudeCodeOtelJsonl,
+  readOtelExportDir,
   summarizeCosts
 };

@@ -136,10 +136,22 @@ function parseClaudeCodeOtel(input) {
       return { traces: [], costEvents: [] };
     }
   }
-  if (!isRecord(doc)) {
-    return { traces: [], costEvents: [] };
+  return parseClaudeCodeOtelDocs([doc]);
+}
+function parseClaudeCodeOtelDocs(docs) {
+  const spans = [];
+  const costEvents = [];
+  for (const doc of docs) {
+    if (!isRecord(doc)) {
+      continue;
+    }
+    spans.push(...parseSpans(doc));
+    costEvents.push(...parseCostEvents(doc));
   }
-  return { traces: groupTraces(parseSpans(doc)), costEvents: parseCostEvents(doc) };
+  return {
+    traces: groupTraces(spans),
+    costEvents: costEvents.sort((a, b) => a.timestampMs - b.timestampMs)
+  };
 }
 
 // src/renderer/src/components/quibo-insights/insights-fixture-data.ts

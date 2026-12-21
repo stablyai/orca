@@ -199,7 +199,7 @@ function parseCostEvents(doc: Record<string, unknown>): CostEvent[] {
   return events.sort((a, b) => a.timestampMs - b.timestampMs)
 }
 
-/** Parses an OTLP/JSON export from Claude Code: spans become traces, api_request log events become cost events. */
+/** Parses one OTLP/JSON export from Claude Code: spans become traces, api_request log events become cost events. */
 export function parseClaudeCodeOtel(input: string | unknown): ParsedOtelExport {
   let doc: unknown = input
   if (typeof input === 'string') {
@@ -209,10 +209,39 @@ export function parseClaudeCodeOtel(input: string | unknown): ParsedOtelExport {
       return { traces: [], costEvents: [] }
     }
   }
-  if (!isRecord(doc)) {
-    return { traces: [], costEvents: [] }
+  return parseClaudeCodeOtelDocs([doc])
+}
+
+/** Parses a JSONL text where each line is one OTLP/JSON export; unparsable lines are skipped. */
+export function parseClaudeCodeOtelJsonl(text: string): ParsedOtelExport {
+  const docs: unknown[] = []
+  for (const line of text.split('\n')) {
+    if (!line.trim()) {
+      continue
+    }
+    try {
+      docs.push(JSON.parse(line))
+    } catch {
+      continue
+    }
   }
-  return { traces: groupTraces(parseSpans(doc)), costEvents: parseCostEvents(doc) }
+  return parseClaudeCodeOtelDocs(docs)
+}
+
+function parseClaudeCodeOtelDocs(docs: unknown[]): ParsedOtelExport {
+  const spans: InsightsSpan[] = []
+  const costEvents: CostEvent[] = []
+  for (const doc of docs) {
+    if (!isRecord(doc)) {
+      continue
+    }
+    spans.push(...parseSpans(doc))
+    costEvents.push(...parseCostEvents(doc))
+  }
+  return {
+    traces: groupTraces(spans),
+    costEvents: costEvents.sort((a, b) => a.timestampMs - b.timestampMs)
+  }
 }
 
 function bucketize(events: CostEvent[], keyOf: (e: CostEvent) => string): CostBucket[] {

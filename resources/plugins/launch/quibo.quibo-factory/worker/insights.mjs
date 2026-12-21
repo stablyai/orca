@@ -1,7 +1,6 @@
-// Traces and costs from a Claude Code OTLP/JSON export, parsed by the shared OTel parser.
-import { readFile } from 'node:fs/promises'
+// Traces and costs from Claude Code OTLP/JSON exports, parsed by the shared OTel parser.
 import { FIXTURE_OTEL_EXPORT } from './quibo-insights-fixture.mjs'
-import { parseClaudeCodeOtel, summarizeCosts } from './quibo-insights.mjs'
+import { parseClaudeCodeOtel, readOtelExportDir, summarizeCosts } from './quibo-insights.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
 // Keeps the reply within the panel's size limit.
@@ -10,23 +9,22 @@ const TRACE_LIMIT = 100
 export function registerInsights(orca) {
   orca.panels.handle('insights', async () => {
     const sample = await sampleMode(orca)
-    const file = String((await orca.settings.get('otelExportPath')) ?? '').trim()
-    let source = sample ? FIXTURE_OTEL_EXPORT : ''
+    const dir = String((await orca.settings.get('otelExportDir')) ?? '').trim()
+    let parsed = sample ? parseClaudeCodeOtel(FIXTURE_OTEL_EXPORT) : { traces: [], costEvents: [] }
     let error = null
-    if (!sample && file) {
+    if (!sample && dir) {
       try {
-        source = await readFile(file, 'utf8')
+        parsed = await readOtelExportDir(dir)
       } catch {
-        error = 'Cannot read the OTel export file'
+        error = 'Cannot read the OTel export folder'
       }
     }
-    const { traces, costEvents } = parseClaudeCodeOtel(source)
-    const { byModel, bySession, byDay, ...totals } = summarizeCosts(costEvents)
+    const { byModel, bySession, byDay, ...totals } = summarizeCosts(parsed.costEvents)
     return {
       sample,
-      configured: sample || file !== '',
+      configured: sample || dir !== '',
       error,
-      traces: traces.slice(0, TRACE_LIMIT).map(({ spans: _spans, ...trace }) => trace),
+      traces: parsed.traces.slice(0, TRACE_LIMIT).map(({ spans: _spans, ...trace }) => trace),
       totals,
       byDay,
       byModel,
