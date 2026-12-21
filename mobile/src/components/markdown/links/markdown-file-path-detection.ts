@@ -6,6 +6,7 @@ import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
 } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
+import { splitAtProseUrlTerminators } from '../../../../../src/shared/text/prose-url-boundary'
 import {
   FILE_PATH_CANDIDATE_PATTERN,
   INVALID_CODE_SPAN_NAME_CHAR,
@@ -224,18 +225,35 @@ function detectPlainFilePathSegments(text: string): FilePathSegment[] {
   return segments
 }
 
+function detectBareFileUriLinks(text: string) {
+  const links: ReturnType<typeof detectTerminalFileUriLinks> = []
+  let offset = 0
+  // Split at prose punctuation before URI matching so CJK/prose closers like 。 stay plain text.
+  splitAtProseUrlTerminators(text).forEach((piece, index) => {
+    if (index % 2 === 0 && /file:\//i.test(piece)) {
+      for (const link of detectTerminalFileUriLinks(piece)) {
+        const startIndex = link.startIndex + offset
+        if (!/[\\/]$/.test(link.pathText) && isValidFileUriLeadingBoundary(text, startIndex)) {
+          links.push({
+            ...link,
+            startIndex,
+            endIndex: link.endIndex + offset
+          })
+        }
+      }
+    }
+    offset += piece.length
+  })
+  return links
+}
+
 // Return ordered path/plain-text segments preserving every input character, or one plain segment on no match.
 export function detectFilePathSegments(text: string): FilePathSegment[] {
   // Skip scanning above length cap or without a separator; all paths and file URIs need one.
   if (text.length > MAX_DETECTION_LENGTH || (!text.includes('/') && !text.includes('\\'))) {
     return [{ type: 'text', value: text }]
   }
-  const fileUriLinks = /file:\//i.test(text)
-    ? detectTerminalFileUriLinks(text).filter(
-        (link) =>
-          !/[\\/]$/.test(link.pathText) && isValidFileUriLeadingBoundary(text, link.startIndex)
-      )
-    : []
+  const fileUriLinks = /file:\//i.test(text) ? detectBareFileUriLinks(text) : []
   if (fileUriLinks.length === 0) {
     return detectPlainFilePathSegments(text)
   }

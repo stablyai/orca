@@ -119,9 +119,17 @@ describe('detectFilePathSegments', () => {
     )
     expect(
       linkedPaths(
-        'Ignore file:/// file:///tmp/preview/ file://remote.example/etc/passwd https://example.com/mock.html http://localhost:3000/mock.html mailto:a@b.com https://example.com/file:///a/b.html'
+        'Ignore file:/// file:///tmp/preview/ file://remote.example/etc/passwd https://example.com/mock.html http://localhost:3000/mock.html mailto:a@b.com https://example.com/file:///a/b.html custom+file:///tmp/a.ts custom-file:///tmp/a.ts custom.file:///tmp/a.ts'
       )
     ).toEqual([])
+    expect(detectFilePathSegments('Open file:///tmp/a.ts。')).toEqual([
+      { type: 'text', value: 'Open ' },
+      { type: 'file', value: 'file:///tmp/a.ts', path: 'file:///tmp/a.ts' },
+      { type: 'text', value: '。' }
+    ])
+    expect(
+      linkedPaths('（file:///tmp/a.ts），file:///tmp/b.ts、file:///tmp/c.ts；「file:///tmp/d.ts」')
+    ).toEqual(['file:///tmp/a.ts', 'file:///tmp/b.ts', 'file:///tmp/c.ts', 'file:///tmp/d.ts'])
   })
 })
 
@@ -169,6 +177,20 @@ describe('isFilePathCodeSpan', () => {
       line: null,
       column: null
     })
+    expect(splitFilePathLineSuffix(resolveFilePathCodeSpan('file:///tmp/a.ts。') ?? '')).toEqual({
+      path: '/tmp/a.ts。',
+      line: null,
+      column: null
+    })
+    const explicitCjkDotRoute = routeMarkdownHref('file:///tmp/a.ts。')
+    expect(explicitCjkDotRoute).toEqual({ kind: 'file', pathText: 'file:///tmp/a.ts。' })
+    if (explicitCjkDotRoute.kind === 'file') {
+      expect(splitFilePathLineSuffix(explicitCjkDotRoute.pathText)).toEqual({
+        path: '/tmp/a.ts。',
+        line: null,
+        column: null
+      })
+    }
     for (const invalid of [
       'file:///',
       'file:///tmp/preview/',

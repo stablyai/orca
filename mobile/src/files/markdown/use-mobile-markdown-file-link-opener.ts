@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router'
 import { isRuntimePathAbsolute } from '../../../../src/shared/file-access/cross-platform-path'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { translate } from '../../i18n/mobile-i18n'
+import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type {
   MobileFilePreviewHref,
@@ -101,7 +102,11 @@ export function useMobileMarkdownFileLinkOpener({
       committedScopeRef.current.scopeKey === capturedScope &&
       committedScopeRef.current.client === capturedClient
 
-    void resolveMobileMarkdownHostFileLink(capturedClient, params, pathText).then(
+    void resolveMobileMarkdownHostFileLink(
+      capturedClient,
+      params,
+      splitFilePathLineSuffix(pathText)
+    ).then(
       (result) => {
         if (!isStillCurrent()) {
           return

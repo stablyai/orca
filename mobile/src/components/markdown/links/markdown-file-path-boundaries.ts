@@ -101,11 +101,14 @@ export function isValidFileUriLeadingBoundary(text: string, matchIndex: number):
   if (prev === '') {
     return true
   }
+  // Reject RFC 3986 scheme continuation chars ([A-Za-z0-9+.-]) and path/identifier prefixes before file://.
   if (
     prev === ':' ||
     prev === '/' ||
     prev === '\\' ||
     prev === '.' ||
+    prev === '+' ||
+    prev === '-' ||
     prev === '@' ||
     prev === '_'
   ) {

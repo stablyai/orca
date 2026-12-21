@@ -7,6 +7,7 @@ import {
   normalizeMobileFilePreviewRouteParams,
   type MobileFilePreviewHref
 } from '../../files/preview/mobile-file-preview-route'
+import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
 import { openBotItemFile, type OpenBotItemFileOptions } from './bot-item-file-open'
 
@@ -326,7 +327,7 @@ it('limits the attachment-store route to attachment cards and preserves shared p
   const nested = await resolveMobileMarkdownHostFileLink(
     client,
     normalized.params,
-    'file:///tmp/out.html'
+    splitFilePathLineSuffix('file:///tmp/out.html')
   )
   expect(nested.ok).toBe(false)
   expect(seenParams).toHaveLength(0)

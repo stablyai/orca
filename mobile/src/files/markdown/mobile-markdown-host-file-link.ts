@@ -5,7 +5,6 @@ import {
 } from '../../../../src/shared/file-access/cross-platform-path'
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
 import { translate } from '../../i18n/mobile-i18n'
-import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
@@ -24,6 +23,12 @@ const UNC_PATH_PATTERN = /^(\\\\|\/\/)([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$/
 const WINDOWS_DRIVE_PATTERN = /^([A-Za-z]:)([\\/])(.*)$/
 const WINDOWS_DRIVE_RELATIVE_PATTERN = /^[A-Za-z]:(?![\\/])/
 const HOST_SPECIAL_PREFIX_PATTERN = /^(?:~(?:\/|$)|[A-Za-z]:)/
+
+export type MobileMarkdownHostPathTarget = {
+  path: string
+  line: number | null
+  column: number | null
+}
 
 export type MobileMarkdownHostPathRequest = {
   requestPath: string
@@ -125,9 +130,9 @@ export function relativePathFromWorktreeRoot(
 
 export function buildMobileMarkdownHostPathRequest(
   params: Pick<MobileFilePreviewRouteParams, 'source' | 'relativePath' | 'absolutePath'>,
-  pathText: string
+  target: MobileMarkdownHostPathTarget
 ): MobileMarkdownHostPathRequest | null {
-  const { path, line, column } = splitFilePathLineSuffix(pathText)
+  const { path, line, column } = target
   if (!path || path.includes('\0')) {
     return null
   }
@@ -176,11 +181,11 @@ function transportErrorMessage(error: unknown, path: string): string {
 export async function resolveMobileMarkdownHostFileLink(
   client: MobileFilePreviewRpcSender,
   params: MobileFilePreviewRouteParams,
-  pathText: string
+  target: MobileMarkdownHostPathTarget
 ): Promise<MobileMarkdownHostFileLinkResult> {
-  const request = buildMobileMarkdownHostPathRequest(params, pathText)
+  const request = buildMobileMarkdownHostPathRequest(params, target)
   if (!request) {
-    return openFailed(pathText, 'invalid')
+    return openFailed(target.path, 'invalid')
   }
   if (params.confined === '1') {
     return {
