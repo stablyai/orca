@@ -5,9 +5,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { useNativeChatImageFrame, useNotedImage } from '../images/native-chat-image-original'
 import { copyableNativeChatImageSrc } from '../images/native-chat-image-copy'
+import { imageDownloadName } from '../images/native-chat-image-download'
 import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
+  MEDIA_VIEWER_STAGE_CLASS,
   NativeChatMediaNotesHolder,
   NativeChatMediaViewerDock
 } from './NativeChatMediaViewerChrome'
@@ -100,6 +102,7 @@ function ViewerBody({
   onRetryImage,
   onImageRejected,
   title,
+  source,
   opener,
   initialNotes: notes,
   offset = 0,
@@ -122,6 +125,7 @@ function ViewerBody({
   const startWithNotes = Boolean(notes?.length) || (startAnnotating && annotatable)
   const [wantsAnnotating, setAnnotating] = useState(startWithNotes)
   const [panelHidden, setPanelHidden] = useState(false)
+  const [dockWidth, setDockWidth] = useState(0)
   const isVideo = kind === 'video'
   const videoContext = isVideo ? (videoTab ? 'tab' : 'chat') : undefined
   const pinned = useNotedImage(currentSrc, refreshingSrc, editor.imageSrc)
@@ -304,7 +308,6 @@ function ViewerBody({
   const pictureBottom =
     viewOffset && loaded && !isVideo ? viewOffset.y + loaded.size.height * scale : null
   const onPlace = isVideo ? video.placeOnFrame : placing ? place : NOOP
-  const viewportKeys = { panZoom, annotating: placing, onPlace }
 
   return (
     <>
@@ -318,12 +321,7 @@ function ViewerBody({
         onClose={videoContext ? saveAndReturn : () => void close()}
       />
       <div
-        className={cn(
-          'absolute inset-0',
-          panelShown === 'wide' && 'right-[21.5rem]',
-          panelShown === 'compact' && 'right-[260px]',
-          panelShown === 'sheet' && 'bottom-[54%]'
-        )}
+        className={cn('absolute inset-0', panelShown && MEDIA_VIEWER_STAGE_CLASS[panelShown])}
         onWheelCapture={still.onWheelCapture}
       >
         <div
@@ -345,7 +343,9 @@ function ViewerBody({
           role={placing ? 'application' : undefined}
           aria-label={placing ? notePlacement.label(t) : (placementReason ?? title)}
           onKeyDown={(event) => {
-            if (handleNativeChatMediaViewportKey(event, viewportKeys)) {
+            if (
+              handleNativeChatMediaViewportKey(event, { panZoom, annotating: placing, onPlace })
+            ) {
               event.preventDefault()
               event.stopPropagation()
             }
@@ -370,9 +370,7 @@ function ViewerBody({
             annotating={placing}
             onPlace={onPlace}
             onOpenNote={(id) => {
-              if (canAnnotate) {
-                setAnnotating(true)
-              }
+              setAnnotating((wanted) => wanted || canAnnotate)
               setPanelHidden(false)
               editor.open(id)
             }}
@@ -383,7 +381,7 @@ function ViewerBody({
           />
         </div>
         <NativeChatMediaViewerDock
-          title={title}
+          downloadName={imageDownloadName(title, source)}
           src={hasUsableOriginal ? originalSrc : null}
           panZoom={panZoom}
           inVideoTab={!!videoTab}
@@ -404,6 +402,7 @@ function ViewerBody({
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? video.notice(annotating, scale) : notice}
+          onControlsWidthChange={panelShown === 'wide' ? setDockWidth : undefined}
         />
       </div>
       {panelShown ? (
@@ -411,6 +410,7 @@ function ViewerBody({
           editor={editor}
           videoContext={videoContext}
           layout={panelShown}
+          stage={{ panZoom, contentSize: loaded?.size ?? null, dockWidth, hasTransport: isVideo }}
           keepRemovalNotice={!hasUsableOriginal}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}

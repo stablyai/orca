@@ -1,14 +1,73 @@
 import SyncDatabase from '../../sqlite/sync-database'
+import { runBunSyncGc } from '../../sqlite/sync-database-runtime'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
+
+const STAGING_BUDGET_BYTES = 2 * 1024 * 1024
+const IMPORT_WINDOW_MS = 500
 
 /** Shared by all handles; a capped row can overshoot the resident budget by at most 16,256 bytes. */
 export class SessionSearchStagingBudget {
   readonly buffers = new Set<SessionSearchWriteBuffer>()
   bytes = 0
+
+  private committedBytes?: number
+  private burst?: { bytes: number; startedAt: number }
+
+  constructor(trackImport = false) {
+    if (trackImport) {
+      this.committedBytes = 0
+    }
+  }
+
+  get analysisDue(): boolean {
+    return this.committedBytes !== undefined && this.committedBytes >= STAGING_BUDGET_BYTES
+  }
+
+  finishAnalysis(refreshed: boolean): void {
+    this.committedBytes = undefined
+    if (refreshed) {
+      this.burst = { bytes: 0, startedAt: 0 }
+    }
+  }
+
+  resetBurst(): void {
+    if (this.burst) {
+      this.burst.bytes = 0
+    }
+  }
+
+  // Require a full budget in one window. Slower writes give Bun's idle GC time to run.
+  noteCommitted(bytes: number): void {
+    if (this.committedBytes !== undefined) {
+      this.committedBytes += bytes
+      return
+    }
+    const burst = this.burst
+    if (!burst) {
+      return
+    }
+    const now = performance.now()
+    if (burst.bytes === 0 || now - burst.startedAt >= IMPORT_WINDOW_MS) {
+      burst.startedAt = now
+      burst.bytes = bytes
+      return
+    }
+    burst.bytes += bytes
+    if (burst.bytes >= STAGING_BUDGET_BYTES) {
+      burst.bytes = 0
+      try {
+        runBunSyncGc()
+      } catch {
+        // Optional cleanup must not invalidate a successful commit.
+        this.burst = undefined
+      }
+    }
+  }
+
   retain(bytes: number): void {
     this.bytes += bytes
-    if (this.bytes > 2 * 1024 * 1024) {
+    if (this.bytes > STAGING_BUDGET_BYTES) {
       for (const buffer of this.buffers) {
         buffer.spill()
       }
@@ -110,6 +169,7 @@ export class SessionSearchWriteBuffer {
         .all(this.spilledAfterRowId)
       if (rows.length === 0) {
         this.spilled.close()
+        this.budget.resetBurst()
         this.spilled = null
         this.spilledAfterRowId = 0
         break
@@ -183,7 +243,8 @@ export class SessionSearchWriteBuffer {
     this.budget.buffers.delete(this)
   }
 
-  clear(): void {
+  clear(indexed = false): void {
+    const releasedBytes = this.residentBytes
     this.budget.bytes -= this.residentBytes
     this.residentBytes = 0
     this.pending.length = 0
@@ -194,6 +255,11 @@ export class SessionSearchWriteBuffer {
     this.draining = false
     const spilled = this.spilled
     this.spilled = null
-    spilled?.close()
+    if (spilled) {
+      spilled.close()
+      this.budget.resetBurst()
+    } else if (indexed && releasedBytes > 0) {
+      this.budget.noteCommitted(releasedBytes)
+    }
   }
 }

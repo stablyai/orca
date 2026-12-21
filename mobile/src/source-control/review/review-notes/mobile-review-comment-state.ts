@@ -5,6 +5,11 @@ import type { ReadyFileDocState } from '../../../files/session-documents/session
 
 export type RenderableDiffLine = MobileHighlightedDiffLine<MobileDiffLine>
 
+export type ReviewNoteAnnouncement = {
+  readonly id: number
+  readonly text: string
+}
+
 export type DiffCommentActions = {
   comments: DiffComment[]
   sendingCommentIds: ReadonlySet<string>
