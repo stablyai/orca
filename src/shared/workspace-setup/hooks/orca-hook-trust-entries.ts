@@ -124,3 +124,32 @@ export function withOrcaHookRepoAlwaysTrusted(
   }
   return { ...trust, [repoId]: { ...existing, all: { approvedAt } } }
 }
+
+export type OrcaHookTrustMutation =
+  | { action: 'confirm'; repoId: string; kind: OrcaHookTrustKind; contentHash: string }
+  | { action: 'alwaysTrust'; repoId: string }
+  | { action: 'clear'; repoId: string }
+
+/** Apply one atomic hook-trust mutation; returns `current` unchanged on no-op. */
+export function applyOrcaHookTrustMutation(
+  current: PersistedTrustedOrcaHooks,
+  mutation: OrcaHookTrustMutation
+): PersistedTrustedOrcaHooks {
+  if (mutation.action === 'confirm') {
+    return withOrcaHookScriptConfirmed(
+      current,
+      mutation.repoId,
+      mutation.kind,
+      mutation.contentHash
+    )
+  }
+  if (mutation.action === 'alwaysTrust') {
+    return withOrcaHookRepoAlwaysTrusted(current, mutation.repoId)
+  }
+  if (!(mutation.repoId in current)) {
+    return current
+  }
+  const next = { ...current }
+  delete next[mutation.repoId]
+  return next
+}

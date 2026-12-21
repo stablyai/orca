@@ -21,6 +21,7 @@ import {
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE
 } from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
@@ -59,7 +60,8 @@ const FEATURES = [
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
-  ITEM_LINKS_FEATURE
+  ITEM_LINKS_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.

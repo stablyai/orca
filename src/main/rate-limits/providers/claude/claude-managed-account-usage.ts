@@ -69,17 +69,31 @@ async function readInactiveClaudeAccountUsage(
   if (await blockedWslDistroForPath(guestRoot)) {
     return claudeUsageUnavailable()
   }
-  const timeout = AbortSignal.timeout(INACTIVE_WSL_READ_TIMEOUT_MS)
-  const read = router
-    .accountUsagePreparation(distro, account.id)
-    .then((authPreparation) => readLogin(authPreparation, options))
-    .catch(() => claudeUsageUnavailable())
-  return Promise.race([
-    read,
-    new Promise<ProviderRateLimits>((resolve) =>
-      timeout.addEventListener('abort', () => resolve(claudeUsageUnavailable()), { once: true })
-    )
-  ])
+  if (options.signal?.aborted) {
+    return claudeUsageUnavailable()
+  }
+  const ac = new AbortController()
+  const onAbort = () => ac.abort()
+  options.signal?.addEventListener('abort', onAbort, { once: true })
+  const timer = setTimeout(onAbort, INACTIVE_WSL_READ_TIMEOUT_MS)
+  timer.unref?.()
+  try {
+    const read = router
+      .accountUsagePreparation(distro, account.id)
+      .then((a) =>
+        ac.signal.aborted
+          ? claudeUsageUnavailable()
+          : readLogin(a, { ...options, signal: ac.signal })
+      )
+      .catch(claudeUsageUnavailable)
+    return await new Promise<ProviderRateLimits>((res) => {
+      const done = () => res(claudeUsageUnavailable())
+      ac.signal.addEventListener('abort', done, { once: true })
+      void read.then((r) => (ac.signal.removeEventListener('abort', done), res(r)))
+    })
+  } finally {
+    void (clearTimeout(timer), options.signal?.removeEventListener('abort', onAbort))
+  }
 }
 
 /** Accounts that resolve to the same home are one login, so they share one read. */
@@ -95,6 +109,9 @@ function readLogin(
     signal: options.signal,
     authPreparation,
     includeResetGrants: false,
+    explicit: false,
+    requestedAt: options.requestedAt,
+    onAdmissionOutcome: options.onAdmissionOutcome,
     networkProxySettings: options.networkProxySettings,
     rejectedTokensByHome: options.rejectedTokensByHome,
     ignoreRejectedTokenHold: options.ignoreRejectedTokenHold
