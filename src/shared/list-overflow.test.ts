@@ -27,13 +27,17 @@ describe('a "Show N more" collapse', () => {
     })
   })
 
-  it('collapses clamped text only when at least 3 lines would hide', () => {
-    expect([3, 4, 5, 6, 20].map((lines) => textCollapses(lines, 3, 3))).toEqual([
+  it('collapses clamped text only when hidden height is at least 3 line-heights', () => {
+    expect([3, 4, 5, 6, 20].map((lines) => textCollapses(lines * 19, 3 * 19, 19))).toEqual([
       false,
       false,
       false,
       true,
       true
     ])
+    // Four 1-line paragraphs (4*19 + 3*10 = 106px) and 5 lines with a blank line (5*19 + 10 = 105px)
+    // hide 49px and 48px under a 57px cap, both less than 3 * 19 = 57px.
+    expect(textCollapses(4 * 19 + 3 * 10, 3 * 19, 19)).toBe(false)
+    expect(textCollapses(5 * 19 + 10, 3 * 19, 19)).toBe(false)
   })
 })

@@ -7,8 +7,13 @@ import { textCollapses } from '../../../../../shared/list-overflow'
 import { BotItemMarkdown } from './BotItemMarkdown'
 
 const CLAMP_LINES = 3
-// Matches BotItemMarkdown's leading-[19px].
-const LINE_HEIGHT_PX = 19
+// Fallback when computed line-height is "normal" or unavailable (matches BotItemMarkdown's leading-[19px]).
+const FALLBACK_LINE_HEIGHT_PX = 19
+
+function measuredLineHeight(node: HTMLElement): number {
+  const parsed = Number.parseFloat(getComputedStyle(node.firstElementChild ?? node).lineHeight)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_LINE_HEIGHT_PX
+}
 
 export function BotItemClampedText({
   text,
@@ -37,8 +42,8 @@ export function BotItemClampedText({
       return
     }
     const measure = (): void => {
-      const lines = Math.ceil((node.scrollHeight - 1) / LINE_HEIGHT_PX)
-      setClamped(textCollapses(lines, CLAMP_LINES))
+      const lineHeight = measuredLineHeight(node)
+      setClamped(textCollapses(node.scrollHeight, CLAMP_LINES * lineHeight, lineHeight))
     }
     measure()
     const observer = new ResizeObserver(measure)

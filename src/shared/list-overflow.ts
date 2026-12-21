@@ -7,9 +7,20 @@ export function shownRowCount(total: number, limit: number, minHidden = 2): numb
   return count - cap < Math.max(1, minHidden) ? count : cap
 }
 
-/** Whether text of `totalLines` collapses under `limit` lines (only when at least `minHidden` lines hide). */
-export function textCollapses(totalLines: number, limit = 3, minHidden = 3): boolean {
-  return shownRowCount(totalLines, limit, minHidden) < Math.max(0, totalLines)
+/** Whether text of `fullHeight` collapses to `clampedHeight`: only when hidden height is at least `minHiddenLines` line-heights. */
+export function textCollapses(
+  fullHeight: number,
+  clampedHeight: number,
+  lineHeight: number,
+  minHiddenLines = 3,
+  tolerancePx = 1
+): boolean {
+  if (!(lineHeight > 0) || fullHeight <= clampedHeight) {
+    return false
+  }
+  const visibleLines = Math.max(0, clampedHeight) / lineHeight
+  const totalLines = (fullHeight + Math.max(0, tolerancePx)) / lineHeight
+  return shownRowCount(totalLines, visibleLines, minHiddenLines) < totalLines
 }
 
 /** A list cut to `limit` (rows `keep` picks stay past it), and how many rows its "Show N more"
