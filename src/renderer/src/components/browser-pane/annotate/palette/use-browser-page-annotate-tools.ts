@@ -1,3 +1,4 @@
+import { useBrowserAnnotationSendShortcut } from '../delivery/use-browser-annotation-send-shortcut'
 import { useBrowserAnnotateToolSwitch } from './use-browser-annotate-tool-switch'
 import { browserPageDocumentIdentity } from './browser-page-document-identity'
 import { useBrowserGrabShortcuts } from '../use-browser-grab-shortcuts'
@@ -8,6 +9,7 @@ type ShortcutArgs = Parameters<typeof useBrowserGrabShortcuts>[0]
 /** A browser page's annotate tools: the palette's tool switch and the keys that drive it. */
 export function useBrowserPageAnnotateTools({
   grab,
+  annotationSend,
   grabAnnotations,
   markup,
   browserTab,
@@ -23,6 +25,7 @@ export function useBrowserPageAnnotateTools({
   shortcutsEnabled = true,
   drawCapture
 }: {
+  annotationSend: Parameters<typeof useBrowserAnnotationSendShortcut>[1]
   grab: ToolSwitchArgs['grab']
   grabAnnotations: {
     grabIntent: ToolSwitchArgs['grabIntent']
@@ -64,6 +67,12 @@ export function useBrowserPageAnnotateTools({
     documentReady: documentReady ?? defaultIdentity.documentReady,
     drawCapture
   })
+  useBrowserAnnotationSendShortcut(
+    browserTab.id,
+    annotationSend,
+    shortcutsEnabled && toolSwitch.activeTool !== null,
+    isActive ? { workspaceId, chromeShortcutScope } : undefined
+  )
   useBrowserGrabShortcuts({
     enabled: shortcutsEnabled && resolvedToolTargetId !== '',
     transport: grab.transport,

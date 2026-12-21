@@ -228,7 +228,7 @@ export function BrowserGuestAnnotateOverlays({
           hintIsError={paletteHint.isError}
           hintKeepsWhenCompact={paletteHint.keepWhenCompact === true}
           annotateActions={
-            browserAnnotations.length > 0
+            browserAnnotations.length > 0 && (activeTool === 'annotate' || annotationBannerSendOpen)
               ? (short, popupSide, tooltipOffset) => (
                   <BrowserAnnotatePaletteNotes
                     count={browserAnnotations.length}
@@ -236,6 +236,7 @@ export function BrowserGuestAnnotateOverlays({
                     popupSide={popupSide}
                     tooltipOffset={tooltipOffset}
                     notesOpen={notesOpen}
+                    sendOnly={activeTool !== 'annotate'}
                     onShowNotes={() => {
                       if (notesOpen) {
                         setNotesOpen(false)

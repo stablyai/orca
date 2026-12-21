@@ -92,7 +92,7 @@ export function BrowserAnnotateToolPalette({
   hintIsError: boolean
   /** A status (an error, a limit, a wait) that stays shown when compaction drops the palette's tips. */
   hintKeepsWhenCompact?: boolean
-  /** Notes and Send while Annotate is on; null with no notes. */
+  /** Notes in Annotate or the shortcut-opened Send menu in another tool. */
   annotateActions:
     | ((short: boolean, popupSide: 'top' | 'bottom', tooltipOffset: number) => React.ReactNode)
     | null
@@ -220,8 +220,7 @@ export function BrowserAnnotateToolPalette({
     Boolean(hint) && (fitLevel === 0 || hintKeepsWhenCompact) && !dragging && left !== null
   usePaletteHintHeight(hintRef, showHint, setHintHeight)
   const tooltipOffset = paletteTooltipOffset(showHint, hintPlacement, hintHeight, popupSide)
-  const hasActions =
-    activeTool === 'draw' ? drawHasActions : activeTool === 'copy' || annotateActions !== null
+  const hasActions = annotateActions !== null || activeTool === 'copy' || discardsDrawing
   useGrabLabelAvoidArea({
     pageId: ownerPageId,
     frameRef: labelAvoidFrameRef,
@@ -383,9 +382,7 @@ export function BrowserAnnotateToolPalette({
             wrapActions ? 'min-w-0 flex-wrap' : 'shrink-0'
           )}
         >
-          {activeTool === 'annotate' && annotateActions
-            ? annotateActions(shortActions, popupSide, tooltipOffset)
-            : null}
+          {annotateActions ? annotateActions(shortActions, popupSide, tooltipOffset) : null}
           {activeTool === 'copy' ? (
             <PaletteGrabActions
               short={shortActions}

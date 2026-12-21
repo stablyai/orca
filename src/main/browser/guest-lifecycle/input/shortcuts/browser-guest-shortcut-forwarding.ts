@@ -12,6 +12,7 @@ import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
 } from '../../../../../shared/keybindings/modifier-double-tap-detector'
+import { guestHasEditableFocus } from './browser-guest-editable-focus'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { consumeRecentGuestWheelZoom } from '../browser-guest-wheel-zoom'
 import {
@@ -63,6 +64,7 @@ export function setupGuestShortcutForwarding(args: {
   const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
     resolveRenderer,
+    hasEditableFocus: () => guestHasEditableFocus(guest),
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,

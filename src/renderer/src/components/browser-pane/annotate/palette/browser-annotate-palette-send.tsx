@@ -15,6 +15,7 @@ export function BrowserAnnotatePaletteNotes({
   short,
   onShowNotes,
   notesOpen,
+  sendOnly = false,
   sendOpen,
   onSendOpenChange,
   sendDisabled,
@@ -28,6 +29,7 @@ export function BrowserAnnotatePaletteNotes({
   onShowNotes: () => void
   /** The notes list is open (the chip toggles it). */
   notesOpen: boolean
+  sendOnly?: boolean
   sendOpen: boolean
   onSendOpenChange: (open: boolean) => void
   sendDisabled: boolean
@@ -49,19 +51,21 @@ export function BrowserAnnotatePaletteNotes({
   )
   return (
     <>
-      <Button
-        size="xs"
-        variant="ghost"
-        className="shrink-0"
-        onClick={onShowNotes}
-        aria-expanded={notesOpen}
-        data-browser-annotate-notes-chip
-        // The narrow chip shows a bare number; its name still says what it counts.
-        aria-label={countLabel}
-        title={t('browser.annotatePalette.showNotes', 'Show notes')}
-      >
-        {short ? count : countLabel}
-      </Button>
+      {sendOnly ? null : (
+        <Button
+          size="xs"
+          variant="ghost"
+          className="shrink-0"
+          onClick={onShowNotes}
+          aria-expanded={notesOpen}
+          data-browser-annotate-notes-chip
+          // The narrow chip shows a bare number; its name still says what it counts.
+          aria-label={countLabel}
+          title={t('browser.annotatePalette.showNotes', 'Show notes')}
+        >
+          {short ? count : countLabel}
+        </Button>
+      )}
       <DropdownMenu modal={false} open={sendOpen} onOpenChange={onSendOpenChange}>
         <DropdownMenuTrigger asChild>
           <Button

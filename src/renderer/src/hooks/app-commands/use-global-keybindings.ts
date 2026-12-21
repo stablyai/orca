@@ -1,3 +1,7 @@
+import {
+  claimSendNotesShortcut,
+  readGuestShortcutReplayFields
+} from '@/lib/browser-annotation-send-shortcut'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -264,9 +268,9 @@ export function useGlobalKeybindings(args: {
         return
       }
 
-      // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
+      // Keep one configurable action for the focused browser and review notes.
       if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
-        if (actions.openDiffNotesSendMenuForActiveWorktree()) {
+        if (claimSendNotesShortcut(input, actions.openDiffNotesSendMenuForActiveWorktree)) {
           input.preventDefault()
           notifyCapture('sourceControl.sendReviewNotes')
         }
@@ -283,6 +287,8 @@ export function useGlobalKeybindings(args: {
       if (detected || e.doubleTapModifier) {
         // No key/modifier flags: synthetic input matches only DoubleTap bindings.
         dispatchShortcutInput({
+          // Why: a guest's replayed double tap names its page so only that page's notes open.
+          browserPageId: readGuestShortcutReplayFields(e).browserPageId,
           isComposing: e.isComposing,
           altGraph: e.getModifierState('AltGraph'),
           doubleTapModifier: detected?.modifier ?? e.doubleTapModifier,
@@ -293,6 +299,7 @@ export function useGlobalKeybindings(args: {
         return
       }
       dispatchShortcutInput({
+        ...readGuestShortcutReplayFields(e),
         isComposing: e.isComposing,
         altGraph: e.getModifierState('AltGraph'),
         key: e.key,
