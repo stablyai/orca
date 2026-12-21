@@ -42,7 +42,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`agent.launch`](#agentlaunch) | `agent:launch` | worker | yes | 1.3 | Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready. |
 | [`editor.open`](#editoropen) | `workspace:write` | worker | yes | 1.3 | Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace. |
 | [`commands.run`](#commandsrun) | `workspace:write` | worker | yes | 1.3 | Runs one of Orca's built-in actions in its window, never a plugin's replacement of it; desktop app only. |
-| [`workspace.setUnread`](#workspacesetunread) | `workspace:write` | worker | yes | 1.11 | Marks a workspace unread or read in Orca's sidebar, matching `orca worktree set --unread/--read`; clearing unread also acknowledges its attention indicator. |
+| [`workspace.setUnread`](#workspacesetunread) | `workspace:write` | worker | yes | 1.11 | Marks a workspace unread or read in Orca's sidebar, matching `orca worktree set --unread/--read`; for a Git worktree, clearing unread also acknowledges its attention indicator. |
 | [`project.setHidden`](#projectsethidden) | `workspace:write` | worker | yes | 1.9 | Hides a project from Orca's sidebar, or shows it again, as Hide Project in its menu does. View-only: its workspaces, terminals, agents and automations keep running, `workspace.list` still lists its workspaces, `project.list` marks it `hidden`, and Orca's Hidden projects list can show it again. It changes one host's copy of the project; on a paired Orca server it hides the project for everyone connected. |
 | [`terminal.list`](#terminallist) | `workspace:read` | worker | no | 1.7 | Lists a workspace's terminals, at most 50; `workspace.readContext` lists the focused one's. |
 | [`terminal.focus`](#terminalfocus) | `workspace:write` | worker | yes | 1.7 | Shows any terminal's workspace and focuses its pane, as clicking it does; desktop app only. `focused` is false when a newer focus request won or the window did not move to it. |
@@ -298,7 +298,7 @@ Runs one of Orca's built-in actions in its window, never a plugin's replacement 
 
 ### `workspace.setUnread`
 
-Marks a workspace unread or read in Orca's sidebar, matching `orca worktree set --unread/--read`; clearing unread also acknowledges its attention indicator.
+Marks a workspace unread or read in Orca's sidebar, matching `orca worktree set --unread/--read`; for a Git worktree, clearing unread also acknowledges its attention indicator.
 
 ```ts
 (params: { workspaceId: string; unread: boolean }) => { unread: boolean }

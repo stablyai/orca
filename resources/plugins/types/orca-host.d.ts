@@ -214,7 +214,7 @@ declare module 'orca/host' {
       result: { ran: true }
       surfaces: "worker"
     }
-    /** Marks a workspace unread or read in Orca's sidebar, matching `orca worktree set --unread/--read`; clearing unread also acknowledges its attention indicator. Since host API 1.11. */
+    /** Marks a workspace unread or read in Orca's sidebar, matching `orca worktree set --unread/--read`; for a Git worktree, clearing unread also acknowledges its attention indicator. Since host API 1.11. */
     "workspace.setUnread": {
       params: { workspaceId: string; unread: boolean }
       result: { unread: boolean }
