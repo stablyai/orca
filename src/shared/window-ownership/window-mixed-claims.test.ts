@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { assignWindowClaims } from './window-claim-batch-mutations'
 import { assignWindowClaim } from './window-claim-mutations'
@@ -253,12 +254,38 @@ describe('mixed sidebar window codec and restore', () => {
     expect(assignWindowClaims([], 'win-x', [pairedBot1, pairedWsHome1]).windows).toEqual([])
     expect(assignWindowClaims([], 'win-x', [pairedWsHome1, pairedBot1]).windows).toEqual([])
 
-    // 4. Single assign of a bot into a window holding its home workspace evicts the stale workspace claim.
-    const evictSameWindow = assignWindowClaim(
-      [{ windowKey: 'win-x', claims: [pairedWsHome1] }],
-      'win-x',
-      pairedBot1
-    )
-    expect(evictSameWindow.windows).toEqual([{ windowKey: 'win-x', claims: [pairedBot1] }])
+    // 4. Assigning a bot into a window holding [ws(home), floating] evicts ws(home), promotes the bot to primary, and restores cleanly.
+    const floating = wsClaim(FLOATING_TERMINAL_WORKTREE_ID)
+    for (const mutated of [
+      assignWindowClaim(
+        [{ windowKey: 'win-x', claims: [pairedWsHome1, floating] }],
+        'win-x',
+        pairedBot1
+      ),
+      assignWindowClaims([{ windowKey: 'win-x', claims: [pairedWsHome1, floating] }], 'win-x', [
+        pairedBot1
+      ])
+    ]) {
+      expect(mutated.windows).toEqual([{ windowKey: 'win-x', claims: [pairedBot1, floating] }])
+      const restoredAfterEvict = pruneRestoredWindowClaims(
+        [
+          {
+            windowKey: 'win-x',
+            kind: 'bot',
+            payload: JSON.parse(
+              JSON.stringify(
+                encodeWindowOwnershipPayload({
+                  v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+                  claims: mutated.windows[0].claims,
+                  view: EMPTY_VIEW
+                })
+              )
+            )
+          }
+        ],
+        emptyCatalog
+      )
+      expect(restoredAfterEvict.restorable.map((r) => r.payload.claims)).toEqual([[pairedBot1]])
+    }
   })
 })

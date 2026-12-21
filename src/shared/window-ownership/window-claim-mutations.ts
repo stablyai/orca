@@ -159,6 +159,30 @@ export function hasBotClaimOnWorkspace(
   )
 }
 
+/** Insert or replace `incoming` claims on one window, evicting conflicting claims and keeping a non-floating primary. */
+export function upsertWindowClaims(
+  existing: readonly WindowClaim[],
+  incoming: readonly WindowClaim[]
+): readonly WindowClaim[] {
+  const next = existing.filter(
+    (claim) =>
+      !incoming.some(
+        (added) =>
+          claimItemIdentity(claim) !== claimItemIdentity(added) && claimConflictsWith(claim, added)
+      )
+  )
+  for (const claim of incoming) {
+    const itemId = claimItemIdentity(claim)
+    const index = next.findIndex((entry) => claimItemIdentity(entry) === itemId)
+    if (index === -1) {
+      next.push(claim)
+    } else {
+      next[index] = claim
+    }
+  }
+  return promoteNonFloatingPrimary(next)
+}
+
 /** Exclusively assign a claim to a non-main window, moving it out of any previous holder. */
 export function assignWindowClaim(
   windows: readonly WindowClaims[],
@@ -180,7 +204,6 @@ export function assignWindowClaim(
   ) {
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
-  const targetItemId = claimItemIdentity(normalizedClaim)
   const nextWindows: WindowClaims[] = []
   const windowsToClose: string[] = []
   const affected = new Set<string>()
@@ -189,15 +212,10 @@ export function assignWindowClaim(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const retained = entry.claims.filter(
-        (c) => claimItemIdentity(c) === targetItemId || !claimConflictsWith(c, normalizedClaim)
-      )
-      const existingIndex = retained.findIndex((c) => claimItemIdentity(c) === targetItemId)
-      const nextClaims =
-        existingIndex === -1
-          ? [...retained, normalizedClaim]
-          : retained.map((c, idx) => (idx === existingIndex ? normalizedClaim : c))
-      nextWindows.push({ windowKey: entry.windowKey, claims: nextClaims })
+      nextWindows.push({
+        windowKey: entry.windowKey,
+        claims: upsertWindowClaims(entry.claims, [normalizedClaim])
+      })
       affected.add(entry.windowKey)
       continue
     }

@@ -11,6 +11,7 @@ import {
   filterWindowClaims,
   hasBotClaimOnWorkspace,
   promoteNonFloatingPrimary,
+  upsertWindowClaims,
   type WindowClaimMutationResult
 } from './window-claim-mutations'
 import {
@@ -172,10 +173,14 @@ export function assignWindowClaims(
     }
   }
 
-  const allEvictions: WindowClaim[] = [
-    ...normalized,
-    ...evictedClaims.map(parseWindowClaim).filter((c): c is WindowClaim => c !== null)
-  ]
+  const allEvictions: WindowClaim[] = [...normalized]
+  for (const raw of evictedClaims) {
+    const parsed = parseWindowClaim(raw)
+    if (parsed) {
+      allEvictions.push(parsed)
+    }
+  }
+
   const conflictsWithBatch = (existing: WindowClaim): boolean =>
     allEvictions.some((incoming) => claimConflictsWith(existing, incoming))
 
@@ -187,22 +192,10 @@ export function assignWindowClaims(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const nextClaims = entry.claims.filter(
-        (c) =>
-          !normalized.some(
-            (n) => claimItemIdentity(c) !== claimItemIdentity(n) && claimConflictsWith(c, n)
-          )
-      )
-      for (const claim of normalized) {
-        const itemId = claimItemIdentity(claim)
-        const existingIndex = nextClaims.findIndex((c) => claimItemIdentity(c) === itemId)
-        if (existingIndex === -1) {
-          nextClaims.push(claim)
-        } else {
-          nextClaims[existingIndex] = claim
-        }
-      }
-      nextWindows.push({ windowKey: entry.windowKey, claims: nextClaims })
+      nextWindows.push({
+        windowKey: entry.windowKey,
+        claims: upsertWindowClaims(entry.claims, normalized)
+      })
       affected.add(entry.windowKey)
       continue
     }
@@ -213,8 +206,9 @@ export function assignWindowClaims(
       continue
     }
     affected.add(entry.windowKey)
+    const primaryDropped = conflictsWithBatch(entry.claims[0])
     const kept = entry.claims.filter((c) => !conflictsWithBatch(c))
-    if (closesAfterDrop(entry.claims, kept, conflictsWithBatch(entry.claims[0]))) {
+    if (closesAfterDrop(entry.claims, kept, primaryDropped)) {
       windowsToClose.push(entry.windowKey)
     } else {
       nextWindows.push({ windowKey: entry.windowKey, claims: promoteNonFloatingPrimary(kept) })
@@ -234,15 +228,17 @@ export function releaseWindowClaimItems(
   windows: readonly WindowClaims[],
   items: readonly WindowClaim[]
 ): WindowClaimMutationResult {
-  const itemIds = new Set(
-    items
-      .map(parseWindowClaim)
-      .filter((c): c is WindowClaim => c !== null)
-      .map(claimItemIdentity)
-  )
-  return itemIds.size === 0
-    ? { windows, windowsToClose: [], affectedWindowKeys: [] }
-    : filterWindowClaims(windows, (claim) => itemIds.has(claimItemIdentity(claim)))
+  const itemIds = new Set<ClaimItemIdentity>()
+  for (const raw of items) {
+    const parsed = parseWindowClaim(raw)
+    if (parsed) {
+      itemIds.add(claimItemIdentity(parsed))
+    }
+  }
+  if (itemIds.size === 0) {
+    return { windows, windowsToClose: [], affectedWindowKeys: [] }
+  }
+  return filterWindowClaims(windows, (claim) => itemIds.has(claimItemIdentity(claim)))
 }
 
 /** Shared enclosing parent window when every non-floating workspace claim resolves to the same parent, else undefined. */

@@ -30,6 +30,7 @@ import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/fe
 import {
   filterRowsForProjectWindow,
   scopeWorktreesForProjectWindow,
+  shouldSkipBotHiddenFilter,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
@@ -155,8 +156,7 @@ function computeUnmountedWorkspaceRows(
   const statuses = readRuntimeStatuses()
   const repoMap = getIndexedRepoMap(state.repos)
   const isTab = projectScope?.kind === 'tab'
-  const skipBotHiddenFilter =
-    isTab || (projectScope?.kind === 'workspace' && Boolean(projectScope.botHomeIdentities?.length))
+  const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectScope)
   const botListedWorktreeIdentities = skipBotHiddenFilter
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)

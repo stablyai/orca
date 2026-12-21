@@ -308,15 +308,6 @@ export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
   return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
 }
 
-/** True for a workspace window's claims: one or more non-floating workspace claims (claims[0] non-floating), plus at most the floating terminal (W11). */
-export function isWorkspaceWindowClaims(claims: readonly WindowClaim[]): boolean {
-  const first = claims[0]
-  if (first?.kind !== 'workspace' || isFloatingTerminalWindowClaim(first)) {
-    return false
-  }
-  return claims.every((claim) => claim.kind === 'workspace')
-}
-
 /** True for a tab window's claims: group claims only, all of one workspace (S3). */
 export function isTabWindowClaims(claims: readonly WindowClaim[]): boolean {
   const first = claims[0]

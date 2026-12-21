@@ -7,7 +7,8 @@ import {
   filterReposForProjectWindow,
   filterRowsForProjectWindow,
   scopeFolderWorkspacesForProjectWindow,
-  scopeWorktreesForProjectWindow
+  scopeWorktreesForProjectWindow,
+  shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
@@ -29,10 +30,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectWindowScope
   } = args
   const isTabScope = projectWindowScope?.kind === 'tab'
-  const skipBotHiddenFilter =
-    isTabScope ||
-    (projectWindowScope?.kind === 'workspace' &&
-      Boolean(projectWindowScope.botHomeIdentities?.length))
+  const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectWindowScope)
   const effectiveFilterState = useMemo(
     () => getWindowSidebarFilters(filterState, projectWindowScope),
     [filterState, projectWindowScope]

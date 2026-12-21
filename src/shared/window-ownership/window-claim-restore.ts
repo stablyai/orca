@@ -205,22 +205,14 @@ export function pruneRestoredWindowClaims(
   }
 
   const ordered = [...projectRecords, ...botRecords, ...workspaceRecords, ...tabRecords]
-  const prepared = ordered.map((entry) => {
-    const remapped =
-      catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
-        ? remapLocalWorkspacePayload(entry.decoded, catalog.migratedLocalWorktreeIds)
-        : { payload: entry.decoded, changed: false }
-    return { ...entry, payload: remapped.payload, changed: remapped.changed }
-  })
-
   const restorable: RestoredWindowClaimRecord[] = []
   const windowClaims: WindowClaims[] = []
   const restoredWindowKeys = new Set<string>()
   const claimedItems = new Set<ClaimItemIdentity>()
 
   // K1: reserve every restorable bot home across all saved windows before filtering workspace claims.
-  for (const entry of prepared) {
-    for (const claim of entry.payload.claims) {
+  for (const { decoded } of botRecords) {
+    for (const claim of decoded.claims) {
       if (claim.kind === 'bot' && isWindowClaimRestorable(claim, catalog)) {
         claimedItems.add(
           claimItemIdentity({
@@ -233,7 +225,13 @@ export function pruneRestoredWindowClaims(
     }
   }
 
-  for (const { record, kind: recordKind, payload, changed } of prepared) {
+  for (const { record, kind: recordKind, decoded } of ordered) {
+    const remapped =
+      catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
+        ? remapLocalWorkspacePayload(decoded, catalog.migratedLocalWorktreeIds)
+        : { payload: decoded, changed: false }
+    const payload = remapped.payload
+
     const survivingClaims: WindowClaim[] = []
     const prunedClaims: WindowClaim[] = []
     let primarySurvived = false
@@ -283,7 +281,7 @@ export function pruneRestoredWindowClaims(
             claim.homeWorkspaceKey === active.workspaceKey)
       )
     const firstSurviving = survivingClaims[0]
-    const needsActiveRepair = activeWasPruned || (changed && active === null)
+    const needsActiveRepair = activeWasPruned || (remapped.changed && active === null)
     const repairedView = !needsActiveRepair
       ? payload.view
       : firstSurviving?.kind === 'workspace' || firstSurviving?.kind === 'group'

@@ -19,12 +19,13 @@ import type { HostSectionRow } from './hosts/host-section-rows'
 import {
   collectTabSubtreeIdentities,
   createWindowBotClaimExcluder,
-  scopeFolderWorkspacesForProjectWindow
+  scopeFolderWorkspacesForProjectWindow,
+  shouldSkipBotHiddenFilter
 } from './project-window-folder-scope'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
-export { scopeFolderWorkspacesForProjectWindow }
+export { scopeFolderWorkspacesForProjectWindow, shouldSkipBotHiddenFilter }
 
 export type ScopedRepoTarget = {
   readonly hostId: ExecutionHostId

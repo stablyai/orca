@@ -67,10 +67,7 @@ export function isAnyWindowStatusBarVisible(
 
 /** Desktop source keeping provider usage polling active while any open full window shows the status bar. */
 export function createDesktopStatusBarVisibilitySource(
-  windowUIStore: Pick<
-    WindowListUIStore,
-    'get' | 'getPayload' | 'onChanged' | 'onPayloadChanged'
-  > = appWindowList.ui
+  windowUIStore: Pick<WindowListUIStore, 'get' | 'getPayload' | 'onChanged'> = appWindowList.ui
 ): ProviderAccountStatusBarVisibilitySource {
   return {
     isAnyVisible: (mainStatusBarVisible) =>
@@ -84,13 +81,9 @@ export function createDesktopStatusBarVisibilitySource(
       const unsubscribeUI = windowUIStore.onChanged(() => {
         listener()
       })
-      const unsubscribePayload = windowUIStore.onPayloadChanged?.(() => {
-        listener()
-      })
       return () => {
         unsubscribeWindows()
         unsubscribeUI()
-        unsubscribePayload?.()
       }
     }
   }

@@ -11,12 +11,12 @@ import {
   resolveWorkspaceMembershipRoots,
   type WorkspaceMembershipRoots
 } from './project-membership-roots'
+import { isBotWindowClaims } from './window-claim-types'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   claimedBotHomesOf,
   hasMembershipClaim,
-  isBotWindowClaims,
   isTabWindowClaims,
   projectIdentityOf,
   workspaceIdentityOf,

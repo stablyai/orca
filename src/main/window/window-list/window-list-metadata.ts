@@ -23,14 +23,12 @@ export type WindowListUIStore = {
   update(windowKey: string, patch: WindowChromeUIState): WindowChromeUIState | undefined
   clear(windowKey: string): void
   onChanged(listener: (windowKey: string) => void): () => void
-  onPayloadChanged?(listener: (windowKey: string) => void): () => void
 }
 
 /** Per-window payload, nesting parent, and secondary chrome UI state tracked beside live bounds. */
 export class WindowListMetadataStore implements WindowListUIStore {
   private readonly byKey = new Map<string, WindowListMetadata>()
   private readonly uiListeners = new Set<(windowKey: string) => void>()
-  private readonly payloadListeners = new Set<(windowKey: string) => void>()
 
   constructor(private readonly onUIMutated?: (windowKey: string) => void) {}
 
@@ -61,7 +59,8 @@ export class WindowListMetadataStore implements WindowListUIStore {
       ...(kind !== undefined ? { kind } : {}),
       ...(existing?.ui ? { ui: existing.ui } : {})
     })
-    this.notifyPayloadChanged(windowKey)
+    // Observe claim updates (e.g. status-bar polling) without triggering onUIMutated writes.
+    this.notifyChanged(windowKey)
   }
 
   getPayload(windowKey: string): unknown {
@@ -133,13 +132,6 @@ export class WindowListMetadataStore implements WindowListUIStore {
     }
   }
 
-  onPayloadChanged(listener: (windowKey: string) => void): () => void {
-    this.payloadListeners.add(listener)
-    return () => {
-      this.payloadListeners.delete(listener)
-    }
-  }
-
   applyRestoredSecondary(planned: PlannedSecondaryRestoreWindow): void {
     if (Object.hasOwn(planned, 'payload') || planned.parentWindowKey !== undefined) {
       this.setPayload(planned.windowKey, planned.payload, {
@@ -156,14 +148,13 @@ export class WindowListMetadataStore implements WindowListUIStore {
     const hadPayload = this.byKey.get(windowKey)?.hasPayload === true
     this.byKey.delete(windowKey)
     if (hadPayload) {
-      this.notifyPayloadChanged(windowKey)
+      this.notifyChanged(windowKey)
     }
   }
 
   clearAll(): void {
     this.byKey.clear()
     this.uiListeners.clear()
-    this.payloadListeners.clear()
   }
 
   private setUI(windowKey: string, ui: WindowChromeUIState | undefined): void {
@@ -186,16 +177,6 @@ export class WindowListMetadataStore implements WindowListUIStore {
         listener(windowKey)
       } catch (error) {
         console.warn('[window-list] window UI change listener failed:', error)
-      }
-    }
-  }
-
-  private notifyPayloadChanged(windowKey: string): void {
-    for (const listener of this.payloadListeners) {
-      try {
-        listener(windowKey)
-      } catch (error) {
-        console.warn('[window-list] window payload change listener failed:', error)
       }
     }
   }

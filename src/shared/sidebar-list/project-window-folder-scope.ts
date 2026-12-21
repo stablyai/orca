@@ -62,6 +62,14 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
 }
 
 /** Resolve visible folder workspaces and project groups for feed planning, respecting window scope and host/device filters. */
+/** True when a window scope uses its own bot-worker dedup instead of the global hidden-bot filter. */
+export function shouldSkipBotHiddenFilter(scope: ProjectWindowScope | undefined): boolean {
+  return (
+    scope?.kind === 'tab' ||
+    (scope?.kind === 'workspace' && Boolean(scope.botHomeIdentities?.length))
+  )
+}
+
 export function resolveFeedFolderScope(args: {
   readonly projectWindowScope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
@@ -76,10 +84,7 @@ export function resolveFeedFolderScope(args: {
   readonly visibleProjectGroups: readonly ProjectGroup[]
 } {
   const isTabScope = args.projectWindowScope?.kind === 'tab'
-  const skipBotHiddenFilter =
-    isTabScope ||
-    (args.projectWindowScope?.kind === 'workspace' &&
-      Boolean(args.projectWindowScope.botHomeIdentities?.length))
+  const skipBotHiddenFilter = shouldSkipBotHiddenFilter(args.projectWindowScope)
   const scoped = scopeFolderWorkspacesForProjectWindow({
     scope: args.projectWindowScope,
     folderWorkspaces: args.folderWorkspaces,

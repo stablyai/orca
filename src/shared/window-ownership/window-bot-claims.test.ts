@@ -27,6 +27,7 @@ import {
   pruneRestoredWindowClaims,
   type RestoreCatalogSnapshot
 } from './window-claim-restore'
+import { isBotWindowClaims } from './window-claim-types'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
@@ -35,7 +36,6 @@ import {
   decodeWindowOwnershipPayload,
   encodeWindowOwnershipPayload,
   hasMembershipClaim,
-  isBotWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
   type WindowClaims,
