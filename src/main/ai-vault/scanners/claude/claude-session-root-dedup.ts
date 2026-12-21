@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { sessionFileExecutionNamespace } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { sessionSortTime } from '../../parsing/session-scanner-accumulator'
 
@@ -14,9 +14,11 @@ const SUBAGENT_TRANSCRIPT_PREFIX = 'agent-'
 
 function claudeProjectsRoot(filePath: string): string | null {
   const wslPath = parseWslUncPath(filePath)
+  const isWindowsPath =
+    !wslPath && (/^[A-Za-z]:[\\/]/.test(filePath) || filePath.startsWith('\\\\'))
   const normalized = wslPath
-    ? normalizeRuntimePathForComparison(wslPath.linuxPath)
-    : normalizeRuntimePathForComparison(filePath)
+    ? normalizeRuntimePathForLocalPlatform(wslPath.linuxPath, 'linux')
+    : normalizeRuntimePathForLocalPlatform(filePath, isWindowsPath ? 'win32' : 'linux')
   const segments = normalized.split('/')
   if (segments.length < 3) {
     return null

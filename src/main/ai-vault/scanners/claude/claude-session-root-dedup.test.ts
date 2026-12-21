@@ -160,6 +160,24 @@ describe('Claude cross-cwd session root dedup (#15485)', () => {
       )
     ).not.toBe(baseKey)
     expect(
+      claudeSessionAliasKey(claudeCopy({ filePath: '/tmp/caf\u00e9/projects/-a/shared.jsonl' }))
+    ).not.toBe(
+      claudeSessionAliasKey(claudeCopy({ filePath: '/tmp/cafe\u0301/projects/-b/shared.jsonl' }))
+    )
+    expect(
+      claudeSessionAliasKey(
+        claudeCopy({
+          filePath: '\\\\wsl.localhost\\Ubuntu\\tmp\\caf\u00e9\\projects\\-a\\shared.jsonl'
+        })
+      )
+    ).not.toBe(
+      claudeSessionAliasKey(
+        claudeCopy({
+          filePath: '\\\\wsl.localhost\\Ubuntu\\tmp\\cafe\u0301\\projects\\-b\\shared.jsonl'
+        })
+      )
+    )
+    expect(
       claudeSessionAliasKey(
         claudeCopy({
           filePath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude\\projects\\-a\\shared.jsonl'
@@ -211,7 +229,7 @@ describe('Claude cross-cwd session root dedup (#15485)', () => {
     ).toBeNull()
   })
 
-  it('collapses cross-cwd duplicate transcripts in whole and paged scans without consuming limit slots', async () => {
+  it('collapses cross-cwd duplicate transcripts within the parse candidate window and in paged scans', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'orca-claude-dedup-'))
     const roots = isolatedScanRoots(tempRoot)
     const sharedId = '11111111-2222-4333-8444-555555555555'
