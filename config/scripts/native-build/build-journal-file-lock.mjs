@@ -30,6 +30,7 @@ export function desktopJournalFileLockFingerprint(root, arch) {
   const hash = createHash('sha256').update(arch)
   for (const file of [
     'native/journal-file-lock/main.c',
+    'native/journal-file-lock/exclusive_move.h',
     'native/wayland-clipboard/Dockerfile',
     'config/scripts/native-build/build-journal-file-lock.mjs'
   ]) {

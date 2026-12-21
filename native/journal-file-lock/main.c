@@ -77,7 +77,12 @@ static int companion_ok(const wchar_t *main, const wchar_t *suffix, long long si
              (unsigned long long)size;
 }
 
+#include "exclusive_move.h"
+
 int wmain(int argc, wchar_t **argv) {
+  if (argc >= 2 && wcscmp(argv[1], L"--exclusive-move-v1") == 0) {
+    return run_exclusive_move_v1(argc, argv);
+  }
   if (argc != 2 && argc != 3) return 2;
   int check = argc == 3 && wcscmp(argv[2], L"--check") == 0;
   if (argc == 3 && !check) return 2;
@@ -210,7 +215,12 @@ static int sync_directory(const char *main) {
   return synced ? 0 : fail_errno("sync", sync_error, 8);
 }
 
+#include "exclusive_move.h"
+
 int main(int argc, char **argv) {
+  if (argc >= 2 && strcmp(argv[1], "--exclusive-move-v1") == 0) {
+    return run_exclusive_move_v1(argc, argv);
+  }
   if (argc != 2 && argc != 3) return 2;
   int check = argc == 3 && strcmp(argv[2], "--check") == 0;
   if (argc == 3 && !check) return 2;

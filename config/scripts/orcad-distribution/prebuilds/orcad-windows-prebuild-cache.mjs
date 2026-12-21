@@ -24,6 +24,7 @@ const WINDOWS_PREBUILD_PACKAGE_SCRIPTS = ['build:orcad-prebuilds', 'build:packag
 export const WINDOWS_PREBUILD_CACHE_INPUTS = [
   '.github/actions/prepare-orcad-prebuilds/action.yml',
   'native/journal-file-lock/main.c',
+  'native/journal-file-lock/exclusive_move.h',
   'config/scripts/native-build/build-journal-file-lock.mjs',
   'config/patches/node-pty@1.1.0.patch',
   'src/shared/node-runtime/node-runtime-pin.ts',
