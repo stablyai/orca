@@ -27,7 +27,8 @@ import {
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookInstaller,
-  type ManagedAgentHookInstallOptions
+  type ManagedAgentHookInstallOptions,
+  type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
 import {
   clearManagedAgentHookOutcomes,
@@ -130,10 +131,12 @@ async function runInstaller(
   }
 }
 
+type RefreshOptions = Pick<InstallOptions, 'agents'> & ManagedAgentHookScriptRefreshOptions
+
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
 export async function refreshManagedAgentHookScripts(
   settings: ManagedHookSettings = null,
-  options: Pick<InstallOptions, 'agents'> = {}
+  options: RefreshOptions = {}
 ): Promise<void> {
   if (readAgentHookAdmissionPhase(settings) !== null && !isAgentStatusHooksEnabled(settings)) {
     return
@@ -143,9 +146,11 @@ export async function refreshManagedAgentHookScripts(
     if ((allowed && !allowed.has(agent)) || !isAgentHookWriteAllowed(settings, agent)) {
       continue
     }
-    await refresh().catch((error: unknown) =>
+    try {
+      await refresh(options)
+    } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
-    )
+    }
   }
 }
 

@@ -110,19 +110,21 @@ export function configureLocalPtyProvider(args: {
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
     const claudeHooksAllowed = isWsl || isAgentHookWriteAllowed(ptySettings, 'claude')
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
-      agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
-        : Promise.resolve(undefined),
-      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...baseEnv },
-            machineOnly: isWsl
-          })
-        : Promise.resolve(false)
-    ])
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
+      await Promise.all([
+        agentStatusHooksEnabled
+          ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
+          : Promise.resolve(undefined),
+        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
+          ? isClaudeSideloadingRefused({
+              configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
+              env: { ...process.env, ...baseEnv },
+              machineOnly: isWsl
+            })
+          : Promise.resolve(false),
+        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      ])
     await readPersistedWindowsPathSegmentsAsync()
     const isHookWriteAllowed = getSettings
       ? (agent: string) =>
@@ -155,7 +157,9 @@ export function configureLocalPtyProvider(args: {
         claudeSideloadRefused,
         disabledTuiAgents: ptySettings?.disabledTuiAgents,
         networkProxySettings: ptySettings,
-        routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
+        routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+        hasPairedRemoteClients,
+        hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
       },
       isHookWriteAllowed
     )

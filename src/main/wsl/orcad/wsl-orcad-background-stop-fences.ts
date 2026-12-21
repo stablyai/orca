@@ -18,9 +18,11 @@ import {
   WslDistroUnverifiableConnectError
 } from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
+import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 import {
   endWslRunningWitnessDemand,
   isWslDistroWitnessedRunning,
+  settleQueuedWslExits,
   setWslRunningWitnessDemand
 } from '../execution/wsl-running-witness'
 
@@ -169,12 +171,6 @@ export function assertNoBackgroundStopAtSpawn(distro: string): void {
   assertNoUnprovenWslStop(distro)
 }
 
-async function yieldTurns(turns: number): Promise<void> {
-  for (let turn = 0; turn < turns; turn += 1) {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-}
-
 /**
  * `assertBackgroundStillRunning`, then a running list probed after `requestedAt`. Why: a stop
  * nothing reported yet (`wsl --terminate` with no Orca wsl.exe in the distro) leaves no note or mark
@@ -209,9 +205,8 @@ async function assertListedRunningSince(distro: string, requestedAt: number): Pr
   }
   const key = wslDistroHolderKey(distro)
   if (isWslDistroWitnessedRunning(distro)) {
-    // A stalled main thread leaves a witness's exit queued: let it land (one turn can fall short
-    // from a poll-phase callback), then trust only a witness still alive with no death since.
-    await yieldTurns(2)
+    // Then trust only a witness still alive with no death since.
+    await settleQueuedWslExits()
     if (exempt(distro) || (isWslDistroWitnessedRunning(distro) && !unaskedDeaths.has(key))) {
       return
     }
@@ -291,29 +286,14 @@ async function confirmRunningPastDeath(distro: string, key: string, diedAt: numb
 }
 
 /**
- * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had neither
- * closed it nor ended its stdin when it first showed its death (its output ended, or it exited): a
- * terminate kills it before its stop note lands. Latched then, because the listener's teardown
- * (output end, socket end, the client's close) closes the channel before the exit arrives.
+ * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had not asked
+ * it to end when it first showed its death (wsl-channel-asked-end): a terminate kills it before its
+ * stop note lands.
  */
 function observeUnaskedDeath(distro: string, channel: RemoteCommandChannel): RemoteCommandChannel {
-  let asked = false
-  let askedAtDeath: boolean | null = null
-  const close = channel.close.bind(channel)
-  channel.close = () => {
-    asked = true
-    close()
-  }
-  // Our own destroy (an operation abort) asks for the end; a failed write's destroy does not.
-  const destroy = channel.destroy.bind(channel)
-  channel.destroy = (error?: Error) => {
-    asked ||= error === undefined || error.name === 'AbortError'
-    return destroy(error)
-  }
-  const latch = (): boolean => (askedAtDeath ??= asked || channel.writableEnded)
-  channel.once('end', latch)
+  const askedEnd = trackWslChannelAskedEnd(channel)
   channel.once('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-    if (latch() || (code === 0 && !signal)) {
+    if (askedEnd() || (code === 0 && !signal)) {
       return
     }
     noteBackgroundSpawnDiedUnasked(distro)

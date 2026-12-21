@@ -1,10 +1,12 @@
-import { ChevronDown, Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../../ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../../ui/dropdown-menu'
-import { AntigravityChatAuthMethodItems } from '../../../provider-accounts/AntigravityChatAuthMethodItems'
+import { MenuItemBlockedReason } from '../../../ui/menu-item-blocked-reason'
+import {
+  AntigravityChatAuthMenuItem,
+  AntigravityChatAuthMethodItems,
+  antigravityChatAuthMethodHint
+} from '../../../provider-accounts/AntigravityChatAuthMethodItems'
 import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
-import { AccountRowActionButton } from '../provider-account-list'
+import { AddAccountDropdown } from '../add-account-dropdown'
 
 export function AntigravityAddAccountMenu({
   provider,
@@ -24,41 +26,33 @@ export function AntigravityAddAccountMenu({
   const t = useTranslate()
   const label = gateway
     ? t('accounts.antigravity.gateway', 'Configured gateway')
-    : t('accounts.directory.addProvider', 'Add {{provider}} account', { provider })
+    : t('accounts.antigravity.signInGoogle', 'Sign in with Google')
   return (
-    <>
-      <AccountRowActionButton
-        className="size-8"
-        label={googleBlocked ?? label}
-        disabled={Boolean(googleBlocked)}
-        icon={<Plus className="size-4" />}
-        onClick={onSignIn}
+    <AddAccountDropdown
+      provider={provider}
+      disabledReason={otherMethods.length > 0 ? undefined : googleBlocked}
+    >
+      <MenuItemBlockedReason
+        reason={googleBlocked ?? null}
+        label={label}
+        side="left"
+        render={(blocked) => (
+          <AntigravityChatAuthMenuItem
+            {...blocked}
+            label={label}
+            hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
+            onSelect={onSignIn}
+          />
+        )}
       />
-      {otherMethods.length > 0 && (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost-muted-inset"
-              size="icon-xs"
-              className="-ml-1 h-8 w-5"
-              aria-label={t('accounts.claude.moreSignInOptions', 'More sign-in options')}
-            >
-              <ChevronDown />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <AntigravityChatAuthMethodItems
-              divider={false}
-              methods={otherMethods}
-              onPick={(method) => {
-                if (method !== 'oauth-personal') {
-                  onPick(method)
-                }
-              }}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-    </>
+      <AntigravityChatAuthMethodItems
+        methods={otherMethods}
+        onPick={(method) => {
+          if (method !== 'oauth-personal') {
+            onPick(method)
+          }
+        }}
+      />
+    </AddAccountDropdown>
   )
 }

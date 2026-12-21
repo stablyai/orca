@@ -34,7 +34,7 @@ import {
 } from './codex-home'
 import { bindCodexResumeDispatchValidator, shouldSkipCodexResumePrep } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
-import { promoteAgentTeamsShimPath } from './path'
+import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from './path'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import type {
   PtySpawnCodexResumeDeps,
@@ -177,13 +177,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
-  const env = { ...baseEnv }
+  const env = createPtyHostBaseEnv(baseEnv, isWsl || target.runtime === 'wsl')
   try {
-    await inheritOmpLaunchEnvironment(env, {
-      isWsl,
-      launchAgent: args.launchAgent,
-      launchCommand
-    })
+    await inheritOmpLaunchEnvironment(env, { isWsl, launchAgent: args.launchAgent, launchCommand })
     await awaitWslAgentPluginGuestReadiness({
       settings: ptySettings,
       isWsl,
@@ -201,20 +197,23 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
     const claudeHooksAllowed = isWsl || isAgentHookWriteAllowed(ptySettings, 'claude')
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
-      agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
-        : Promise.resolve(undefined),
-      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...env },
-            machineOnly: isWsl
-          })
-        : Promise.resolve(false)
-    ])
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
+      await Promise.all([
+        agentStatusHooksEnabled
+          ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
+          : Promise.resolve(undefined),
+        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
+          ? isClaudeSideloadingRefused({
+              configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
+              env: { ...process.env, ...env },
+              machineOnly: isWsl
+            })
+          : Promise.resolve(false),
+        deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      ])
     await readPersistedWindowsPathSegmentsAsync()
+    const userDataPath = getAppEnvironment().getPath('userData')
     const isHookWriteAllowed = deps.getSettings
       ? (agent: string) =>
           !pendingAgentHookBirthProof() && isAgentHookWriteAllowed(deps.getSettings?.(), agent)
@@ -225,7 +224,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       {
         isPackaged: getAppEnvironment().isPackaged(),
         resourcesPath: process.resourcesPath,
-        userDataPath: getAppEnvironment().getPath('userData'),
+        userDataPath,
         selectedCodexHomePath,
         skipCodexHomeEnv,
         wslHookRelay,
@@ -242,6 +241,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         disabledTuiAgents: ptySettings?.disabledTuiAgents,
         networkProxySettings: ptySettings,
         routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
+        hasPairedRemoteClients,
+        hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
         deferGitConfigGuardToDaemon:
           args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
       },
@@ -252,10 +253,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       deps.runtime?.getOrchestrationCompatibilityHostId?.(),
       wslDistro
     )
-    stampRuntimeSourceEnv(
-      env,
-      getRuntimeSourceStamp(deps.runtime, getAppEnvironment().getPath('userData'))
-    )
+    stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime, userDataPath))
     promoteAgentTeamsShimPath(env, args.requestedAgentTeamsPath)
     if (process.platform === 'win32' && env[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]) {
       // Why: same-protocol daemons from older builds don't add this WSLENV entry themselves.
