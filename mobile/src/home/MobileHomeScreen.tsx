@@ -224,7 +224,8 @@ export function MobileHomeScreen() {
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
-  if (signInOffered && data.hostCatalogLoaded && data.hostCatalog.length === 0) {
+  // A list that could not be read is empty too, but not proof that nothing is paired.
+  if (signInOffered && data.hostCatalogAuthoritative && data.hostCatalog.length === 0) {
     return <AccountStartScreen onScanCode={pairDesktop} onSignIn={() => router.push('/sign-in')} />
   }
 
