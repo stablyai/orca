@@ -29,7 +29,8 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
 
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import type { MRListState } from '../../../shared/gitlab/gitlab-types'
-import { listWorkItems } from './work-item-queries'
+import { listTodos, listWorkItems } from './work-item-queries'
+import { wslDistroStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const RAW_MR = {
   iid: 12,
@@ -118,3 +119,15 @@ it.each(CASES)(
     expect(result.items).toHaveLength(items)
   }
 )
+
+it('fails a todos read glab could not make, rather than reporting no todos', async () => {
+  const stopped = new Error(wslDistroStoppedMessage('Ubuntu', false))
+  glab.execFile.mockRejectedValueOnce(stopped)
+  await expect(listTodos('C:\\src\\app')).rejects.toBe(stopped)
+
+  glab.execFile.mockRejectedValueOnce(new Error(RATE_LIMITED))
+  await expect(listTodos('C:\\src\\app')).rejects.toBeInstanceOf(Error)
+
+  glab.execFile.mockRejectedValueOnce(new Error(UNAUTHORIZED))
+  await expect(listTodos('C:\\src\\app')).resolves.toEqual([])
+})
