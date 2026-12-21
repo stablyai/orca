@@ -6,6 +6,7 @@ import type {
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -27,6 +28,7 @@ export type SettingsApi = {
   onAgentHookInstallFailures?: (
     callback: (failures: AgentHookInstallStatus[]) => void
   ) => () => void
+  onAgentHookNotice?: (callback: (notice: AgentHookNotice) => void) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

@@ -83,7 +83,7 @@ export function startDesktopAgentHooks(host: {
       getSettings: () => host.store.getSettings(),
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
       shouldHydrateShellPath: host.isPackaged,
-      onInstalled: noteFirstLaunchInstall
+      onInstalled: (statuses) => noteFirstLaunchInstall(() => statuses)
     })
   }
   const isCodexEnabled = () => {
@@ -93,7 +93,16 @@ export function startDesktopAgentHooks(host: {
       (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
-  startCodexHooks({
+  // Desktop Codex's pass reports no statuses, so a first-launch failure reads Codex's status after it.
+  const noteCodexInstall = () =>
+    noteFirstLaunchInstall(async () => {
+      if (!isCodexEnabled()) {
+        return []
+      }
+      const { codexHookService } = await import('../../codex/hooks/installation/hook-service')
+      return [codexHookService.getStatus()]
+    })
+  void startCodexHooks({
     startAfter: host.providerMaintenanceReady,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
@@ -120,7 +129,7 @@ export function startDesktopAgentHooks(host: {
       )
     },
     resolveLaunchHome: host.resolveCodexLaunchHome
-  })
+  }).then(noteCodexInstall)
   runAfterAgentHookBirthProof(birthProof, () => {
     if (!waiting()) {
       if (host.installManagedHooks) {
@@ -138,7 +147,7 @@ export function startDesktopAgentHooks(host: {
         return
       }
       if (skippedCodex && isCodexEnabled()) {
-        void reconcileCodexHooks({ convertOlderForms: true })
+        void reconcileCodexHooks({ convertOlderForms: true }).then(noteCodexInstall)
       }
       if (host.installManagedHooks) {
         startManaged()

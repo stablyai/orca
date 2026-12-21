@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
@@ -16,7 +19,10 @@ import {
   postHookEvent
 } from '../server/testing/server.test-fixtures'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
+import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
+import { _internals as codexReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { applyHookSettings, hookServerSettings } from './agent-hook-host-settings'
+import { startDesktopAgentHooks } from './managed-agent-hook-startup'
 import {
   bindFirstCliLaunch,
   firstLocalCliHookListener,
@@ -186,13 +192,52 @@ it('shows a startup install failure once per agent while the first hook is await
     managedHooksPresent: false,
     detail: 'Could not parse settings.json'
   }
-  noteFirstLaunchInstall([failed])
-  noteFirstLaunchInstall([failed])
+  noteFirstLaunchInstall(() => [failed])
+  noteFirstLaunchInstall(() => [failed])
   const toast: [string, unknown] = [AGENT_HOOK_NOTICE_CHANNEL, { kind: 'failed', status: failed }]
   await vi.waitFor(() =>
     expect(broadcasts.filter(([channel]) => channel === AGENT_HOOK_NOTICE_CHANNEL)).toEqual([toast])
   )
   expect(broadcasts).toContainEqual(['agentHooks:installFailures', [failed]])
+})
+
+it('shows a Codex-only startup install failure while the first hook is awaited', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'orca-first-launch-codex-'))
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
+  vi.stubEnv('CODEX_HOME', '')
+  mkdirSync(join(home, '.codex'))
+  writeFileSync(join(home, '.codex', 'hooks.json'), '{ not json')
+  vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(home, 'bin', 'codex'))
+  vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
+  const store = profile({
+    ...awaiting(),
+    agentHookAdmission: { version: 3, phase: 'awaiting_launch', selectedHookIds: ['codex'] }
+  })
+  try {
+    startDesktopAgentHooks({
+      store: { ...store, profileBornThisLoad: false },
+      providerMaintenanceReady: Promise.resolve(),
+      isPackaged: false,
+      installManagedHooks: false,
+      isQuitting: () => false,
+      resolveCodexAccountHomes: () => [],
+      resolveCodexLaunchHome: () => null
+    })
+    await codexReconcile.settledForTesting()
+    await vi.waitFor(() =>
+      expect(broadcasts).toContainEqual([
+        AGENT_HOOK_NOTICE_CHANNEL,
+        { kind: 'failed', status: expect.objectContaining({ agent: 'codex', state: 'error' }) }
+      ])
+    )
+  } finally {
+    codexReconcile.resetForTesting()
+    hashes._internals.resetForTesting()
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 it('does not show it again after a restart once settled', async () => {

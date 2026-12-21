@@ -12,6 +12,10 @@ import type {
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  AGENT_HOOK_NOTICE_CHANNEL,
+  type AgentHookNotice
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
@@ -38,6 +42,12 @@ export const settingsApi = {
     subscribeToIpc(
       'agentHooks:installFailures',
       (_event: Electron.IpcRendererEvent, failures: AgentHookInstallStatus[]) => callback(failures)
+    ),
+
+  onAgentHookNotice: (callback: (notice: AgentHookNotice) => void): (() => void) =>
+    subscribeToIpc(
+      AGENT_HOOK_NOTICE_CHANNEL,
+      (_event: Electron.IpcRendererEvent, notice: AgentHookNotice) => callback(notice)
     ),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>

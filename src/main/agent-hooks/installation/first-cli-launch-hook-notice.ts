@@ -100,13 +100,15 @@ export function firstLocalCliHookListener(
 }
 
 /** Startup and post-onboarding installs: while the first hook is awaited, each failed agent's toast shows once. */
-export function noteFirstLaunchInstall(statuses: readonly AgentHookInstallStatus[]): void {
+export function noteFirstLaunchInstall(
+  readStatuses: () => readonly AgentHookInstallStatus[] | Promise<readonly AgentHookInstallStatus[]>
+): void {
   const bound = desktop
   if (!bound || !isAwaitingLaunch(bound.store.getSettings())) {
     return
   }
-  void import('./agent-hook-settings-transition').then(
-    ({ recordAgentHookOutcomes, readAgentHookWriteFailures }) => {
+  void Promise.all([import('./agent-hook-settings-transition'), readStatuses()])
+    .then(([{ recordAgentHookOutcomes, readAgentHookWriteFailures }, statuses]) => {
       recordAgentHookOutcomes(statuses, false)
       const failures = readAgentHookWriteFailures(bound.store.getSettings())
       bound.sendToWindows('agentHooks:installFailures', failures)
@@ -117,8 +119,8 @@ export function noteFirstLaunchInstall(statuses: readonly AgentHookInstallStatus
           bound.sendToWindows(AGENT_HOOK_NOTICE_CHANNEL, notice)
         }
       }
-    }
-  )
+    })
+    .catch((error: unknown) => console.warn('[agent-hooks] install failure notice failed:', error))
 }
 
 /**

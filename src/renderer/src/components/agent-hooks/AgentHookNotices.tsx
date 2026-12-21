@@ -136,7 +136,7 @@ export function AgentHookNotices(): React.JSX.Element | null {
   const [details, setDetails] = useState<AgentHookInstallStatus | null>(null)
   useEffect(() => {
     const shown = new Set<string>()
-    const offNotice = window.api.agentHookNotice?.onNotice((notice: AgentHookNotice) => {
+    const offNotice = window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
       if (notice.kind === 'on') {
         toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
         return
