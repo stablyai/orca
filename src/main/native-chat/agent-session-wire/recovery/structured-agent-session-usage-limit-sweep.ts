@@ -262,7 +262,7 @@ export async function runUsageLimitContinueSweep(args: {
       }
     }
     if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
-      await deps.updateMailHold?.(id, rawRead, cut, holds)
+      await deps.updateMailHold?.(id, rawRead, cut, holds, attempt)
     }
     const canTry = cut && continuable(id, cut) && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
     if (canTry) {

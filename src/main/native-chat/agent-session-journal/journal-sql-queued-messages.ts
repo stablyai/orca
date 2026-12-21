@@ -83,7 +83,11 @@ export class SqlJournalQueuedMessages {
   mailRelease?: { turnItemId: string; current: () => boolean }
 
   get releasedMailTurn(): string | undefined {
-    return this.mailRelease?.current() ? this.mailRelease.turnItemId : undefined
+    // A blocked claim needs a fresh wake even if the same turn clears again before the sweep.
+    if (this.mailRelease && !this.mailRelease.current()) {
+      this.mailRelease = undefined
+    }
+    return this.mailRelease?.turnItemId
   }
 
   readonly editLeases: SqlQueuedMessageEditLeases

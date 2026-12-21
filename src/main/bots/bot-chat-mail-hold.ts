@@ -9,16 +9,10 @@ import { requireStructuredHost } from './bot-chat-session'
 export async function chatHoldsAgentMail(
   runtime: OrcaRuntimeService,
   sessionId: string
-): Promise<boolean | 'failed'> {
+): Promise<boolean> {
   try {
     const host = await requireStructuredHost(runtime)
-    if (!(await (await host.conversation(sessionId)).journal.queuedMessages.failureHolds())) {
-      return false
-    }
-    const state = await host.readUsageLimitContinue(sessionId).catch(() => null)
-    return state?.state === 'failed' && host.deps.usageLimitAutoContinue?.isEnabled() !== false
-      ? 'failed'
-      : true
+    return await (await host.conversation(sessionId)).journal.queuedMessages.failureHolds()
   } catch (error) {
     console.warn('[bots] could not read whether a chat holds mail', error)
     return false
