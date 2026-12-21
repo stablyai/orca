@@ -18,7 +18,7 @@ import {
   type ReadOnlySessionMode
 } from '../../bots/bot-look-around-policy'
 import { denyAcpTextTaskPermission } from '../text-task/acp-text-task-policy'
-import type { AcpStructuredChild } from './children/acp-structured-child'
+import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -136,7 +136,13 @@ export function acpRunRequests(
       throw new Error(`${launch.spec.agent} cannot run Look around with Orca's read-only policy`)
     }
     return {
-      onPermission: (request) => acpLookAroundPermission(request),
+      onPermission: (request) => {
+        const child = session()
+        if (!isAcpReadySession(child) || !child.turns.acceptsRequests) {
+          return { outcome: { outcome: 'cancelled' } }
+        }
+        return acpLookAroundPermission(request)
+      },
       onRequest: (method) => {
         throw new AcpRpcError(-32601, `${method} is unavailable during Look around`)
       }

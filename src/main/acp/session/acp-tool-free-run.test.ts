@@ -5,6 +5,9 @@ import { z } from 'zod'
 import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
+import { acpRunRequests } from './acp-tool-free-run'
+import type { AcpStructuredChild } from './children/acp-structured-child'
 import {
   acquireScriptedAcpRun,
   removeScriptedAcpRunFolders
@@ -32,6 +35,35 @@ const toolCall = {
 }
 
 describe('an OpenCode Look around ACP run', () => {
+  it('cancels permission answers while the session is unready or not accepting requests', async () => {
+    const spec = acpLaunchSpecFor('opencode2')!
+    const prompts = new AcpStructuredPrompts(
+      () => null,
+      () => false
+    )
+    const request = {
+      sessionId: 'look',
+      toolCall: { toolCallId: 'read', kind: 'read' as const },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' as const }]
+    }
+    const context = { id: 1, signal: new AbortController().signal }
+    const states = [
+      null,
+      { lane: null, turns: null },
+      { lane: {}, turns: { acceptsRequests: false } }
+    ]
+    for (const state of states) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the readiness fields of the synthetic child are read.
+      const child = state as AcpStructuredChild | null
+      const { onPermission } = acpRunRequests(
+        { spec, readOnly: 'look-around' },
+        () => child,
+        prompts
+      )
+      expect(await onPermission(request, context)).toEqual({ outcome: { outcome: 'cancelled' } })
+    }
+  })
+
   it('checks direct shell commands and accepts an opaque Code Mode request', async () => {
     const spec = acpLaunchSpecFor('opencode2')!
     const { agent } = await acquireScriptedAcpRun({
