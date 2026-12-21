@@ -162,7 +162,11 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitForkSync,
     handler: async (params, { runtime }) =>
-      runtime.syncRuntimeGitForkDefaultBranch(params.worktree, params.expectedUpstream)
+      runtime.syncRuntimeGitForkDefaultBranch(
+        params.worktree,
+        params.expectedUpstream,
+        params.background
+      )
   }),
   defineMethod({
     name: 'git.pull',

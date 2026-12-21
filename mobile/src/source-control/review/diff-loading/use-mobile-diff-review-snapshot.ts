@@ -2,9 +2,15 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../../i18n/mobile-i18n'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
-import { readHostQueryLive, useHostQuery } from '../../../query/host-query'
+import { hostQueryOptions, readHostQueryLive, useHostQuery } from '../../../query/host-query'
 import { hostQueryKey } from '../../../query/host-query-key'
-import { gitStatusQuery, type GitStatusRead } from '../../changes/mobile-git-status-query'
+import {
+  gitStatusOpenKey,
+  gitStatusQuery,
+  type GitStatusRead
+} from '../../changes/mobile-git-status-query'
+import { useUserOpenRead } from '../../../query/user-open-intent'
+import { refetchFailedReviewDiffs } from './mobile-diff-review-failed-diff-refetch'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -49,6 +55,8 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   const [statusRevision, setStatusRevision] = useState(0)
   // Bumped by an explicit reload whose status read came back unchanged, so the notes and compare are read again.
   const [reloadNonce, setReloadNonce] = useState(0)
+  // A Retry or write with no status copy: the rebuild it causes reads status as a user act.
+  const retryBuildRef = useRef(false)
   const { compareAgainstUpstream } = useMobileSourceControlSettings(
     hostId,
     client,
@@ -71,6 +79,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     NO_INPUT,
     { enabled: worktreeReview }
   )
+  useUserOpenRead(gitStatusOpenKey(worktreeId), worktreeReview && client !== null)
   // The status read the shown snapshot was built from; AWAITING while a build waits for its first read.
   const builtFromRef = useRef<GitStatusRead | typeof AWAITING | undefined>(undefined)
   // The compare the current build has read, so a git change that marked it stale rebuilds even when status held.
@@ -85,6 +94,9 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
 
   // `sameStatus`: only the compare moved, so worktree diffs keyed to the shown status read still hold.
   const buildSnapshot = useEffectEvent(async (status?: GitStatusRead, sameStatus = false) => {
+    // Taken before any early return, so a later reconnect's build never inherits this Retry.
+    const retried = retryBuildRef.current
+    retryBuildRef.current = false
     const generation = loadGenerationRef.current + 1
     loadGenerationRef.current = generation
     const isCurrent = () => generation === loadGenerationRef.current
@@ -148,12 +160,18 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         return
       }
       // Without a cached read, join the one the status query is making; the compare base starts alongside it.
+      // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake (E9).
       builtFromRef.current = status ?? AWAITING
       const statusInput = status
         ? Promise.resolve(status)
-        : readHostQueryLive(queryClient, gitStatusQuery, { hostId, client }, target, NO_INPUT, {
-            replace: false
-          }).then(
+        : (retried
+            ? readHostQueryLive(queryClient, gitStatusQuery, { hostId, client }, target, NO_INPUT, {
+                replace: true
+              })
+            : queryClient.fetchQuery(
+                hostQueryOptions(gitStatusQuery, client, hostId, target, NO_INPUT)
+              )
+          ).then(
             (read) => {
               if (isCurrent()) {
                 builtFromRef.current = queryClient.getQueryData<GitStatusRead>(statusKey) ?? read
@@ -285,33 +303,17 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
   }, [compareAgainstUpstream])
 
-  // A diff that failed (or fell back to `deleted`) is read again; a branch or commit diff's key would not change on its own.
-  const retryFailedDiff = useCallback(() => {
-    void queryClient.refetchQueries({
-      queryKey: ['orca', hostId, 'git.diff', target],
-      type: 'active',
-      // A worktree diff is re-keyed by the rebuild's status read instead.
-      predicate: (query) => {
-        const params = query.queryKey[4]
-        const data: unknown = query.state.data
-        const standIn =
-          typeof data === 'object' && data !== null && 'kind' in data && data.kind === 'deleted'
-        return (
-          (query.state.status === 'error' || standIn) &&
-          typeof params === 'object' &&
-          params !== null &&
-          'statusRevision' in params &&
-          params.statusRevision === null
-        )
-      }
-    })
-  }, [hostId, queryClient, target])
+  const retryFailedDiff = useCallback(
+    () => refetchFailedReviewDiffs(queryClient, hostId, target),
+    [hostId, queryClient, target]
+  )
 
   // After a write or Retry: read status live so Changes and this screen both see it, then rebuild.
   const loadReviewData = useCallback(async () => {
     const before = queryClient.getQueryData<GitStatusRead>(statusKey)
-    // With no rows yet the rebuild reads status itself.
+    // With no rows yet the rebuild reads status itself, as this Retry's live read.
     if (!client || !worktreeReview || before === undefined) {
+      retryBuildRef.current = worktreeReview && client !== null && connState === 'connected'
       setReloadNonce((nonce) => nonce + 1)
       retryFailedDiff()
       return
@@ -330,7 +332,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     }
     retryFailedDiff()
     await rebuilt
-  }, [client, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
+  }, [client, connState, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
 
   return { screenState, setScreenState, statusRevision, target, loadReviewData }
 }
