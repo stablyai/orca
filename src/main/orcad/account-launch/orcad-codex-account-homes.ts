@@ -3,7 +3,8 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-li
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   listGuestCodexAccountHomes,
-  resolveGuestCodexAccountHomeAsync
+  resolveGuestCodexAccountHomeAsync,
+  resolveGuestCodexAccountHomeNonBlocking
 } from '../../codex-accounts/managed-homes/guest-codex-account-homes'
 import {
   codexAuthIdentityCurrent,
@@ -56,8 +57,8 @@ export function orcadCodexAccountHomes(
   return {
     selectLaunchHome,
     /** Read selected homes without hook reconciliation for record-less catalogs. */
-    readLaunchHome: (launchEnv?: NodeJS.ProcessEnv): Promise<string | null> =>
-      resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME),
+    readLaunchHome: (launchEnv?: NodeJS.ProcessEnv): string | null | Promise<string | null> =>
+      resolveGuestCodexAccountHomeNonBlocking(launchEnv?.CODEX_HOME),
     listSessionHomes: (): readonly string[] => listGuestCodexAccountHomes()
   }
 }

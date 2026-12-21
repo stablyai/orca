@@ -57,6 +57,20 @@ export async function resolveGuestCodexAccountHomeAsync(
   return verdict.kind === 'owned' ? verdict.homePath : null
 }
 
+/** Returns synchronously when `candidate` is not under the guest accounts root, else verifies async. */
+export function resolveGuestCodexAccountHomeNonBlocking(
+  candidate: string | undefined,
+  home: string = homedir()
+): string | null | Promise<string | null> {
+  const options = guestCodexHomeOwnershipOptions(candidate, home)
+  if (!options) {
+    return null
+  }
+  return readHostCodexManagedHomeVerdict(options).then((verdict) =>
+    verdict.kind === 'owned' ? verdict.homePath : null
+  )
+}
+
 export function listGuestCodexAccountHomes(home: string = homedir()): string[] {
   const root = guestCodexAccountsRoot(home)
   let accountIds: string[]

@@ -391,14 +391,23 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     mkdirSync(systemRules, { recursive: true })
     writeFileSync(join(systemRules, 'global.rules'), 'synthetic-rule')
 
-    const original = await codexReplayAccount({ codexHome: homeA })
-    const baseAssertHome = async (home: string | null) => {
-      if (!(await codexReplayAccountMatches(original, { codexHome: home }))) {
-        throw new Error('synthetic identity fence')
+    const {
+      codexReplayAccount: captureReplayAccount,
+      codexReplayAccountMatches: replayAccountMatches
+    } = await import('../../../codex/structured/launch/codex-structured-launch-account')
+    const { advanceCodexAuthEpochForHome } =
+      await import('../../../codex/structured/launch/codex-auth-epoch')
+    const makeAssertHome = async () => {
+      const evidence = await captureReplayAccount({ codexHome: homeA })
+      return async (home: string | null) => {
+        if (!(await replayAccountMatches(evidence, { codexHome: home }))) {
+          throw new Error('synthetic identity fence')
+        }
       }
     }
 
     // 1. Mid-await history sharing toggle fences replay before any home write.
+    const assertForSharing = await makeAssertHome()
     await expect(
       service.prepareForCodexLaunchAsync(
         undefined,
@@ -406,7 +415,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
         {
           reusePreparedLaunch: true,
           assertHome: async (home) => {
-            await baseAssertHome(home)
+            await assertForSharing(home)
             store.updateSettings({ codexShareHistoryAcrossAccounts: true })
           }
         }
@@ -416,6 +425,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     store.updateSettings({ codexShareHistoryAcrossAccounts: false })
 
     // 2. Mid-await selection switch fences replay before writing to either home.
+    const assertForSwitch = await makeAssertHome()
     await expect(
       service.prepareForCodexLaunchAsync(
         undefined,
@@ -423,7 +433,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
         {
           reusePreparedLaunch: true,
           assertHome: async (home) => {
-            await baseAssertHome(home)
+            await assertForSwitch(home)
             store.updateSettings({
               activeCodexManagedAccountId: 'account-b',
               activeCodexManagedAccountIdsByRuntime: { host: 'account-b', wsl: {} }
@@ -442,6 +452,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     // 3. Mid-await ownership marker loss fences replay without clearing selection.
     const markerA = join(homeA, '.orca-managed-home')
     const savedMarker = readFileSync(markerA, 'utf8')
+    const assertForMarkerLoss = await makeAssertHome()
     await expect(
       service.prepareForCodexLaunchAsync(
         undefined,
@@ -449,7 +460,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
         {
           reusePreparedLaunch: true,
           assertHome: async (home) => {
-            await baseAssertHome(home)
+            await assertForMarkerLoss(home)
             rmSync(markerA)
           }
         }
@@ -460,8 +471,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     writeFileSync(markerA, savedMarker)
 
     // 4. Mid-await auth epoch bump fences replay before writing.
-    const { advanceCodexAuthEpochForHome } =
-      await import('../../../codex/structured/launch/codex-auth-epoch')
+    const assertForEpoch = await makeAssertHome()
     await expect(
       service.prepareForCodexLaunchAsync(
         undefined,
@@ -469,7 +479,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
         {
           reusePreparedLaunch: true,
           assertHome: async (home) => {
-            await baseAssertHome(home)
+            await assertForEpoch(home)
             advanceCodexAuthEpochForHome(homeA)
           }
         }
@@ -478,6 +488,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     expect(existsSync(join(homeA, 'rules', '_orca-global-global.rules'))).toBe(false)
 
     // 5. Mid-await A -> null switch fences replay without falling through to system/mirror writes.
+    const assertForDeselect = await makeAssertHome()
     await expect(
       service.prepareForCodexLaunchAsync(
         undefined,
@@ -485,7 +496,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
         {
           reusePreparedLaunch: true,
           assertHome: async (home) => {
-            await baseAssertHome(home)
+            await assertForDeselect(home)
             store.updateSettings({
               activeCodexManagedAccountId: null,
               activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
@@ -502,6 +513,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
 
     // 6. Mid-await indeterminate marker preserves selection and throws unavailable error.
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      const assertForIndeterminate = await makeAssertHome()
       try {
         await expect(
           service.prepareForCodexLaunchAsync(
@@ -510,7 +522,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
             {
               reusePreparedLaunch: true,
               assertHome: async (home) => {
-                await baseAssertHome(home)
+                await assertForIndeterminate(home)
                 chmodSync(markerA, 0o000)
               }
             }
@@ -524,18 +536,14 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     }
 
     // 7. Stable replay after capturing fresh evidence succeeds.
-    const fresh = await codexReplayAccount({ codexHome: homeA })
+    const assertForStable = await makeAssertHome()
     await expect(
       service.prepareForCodexLaunchAsync(
         undefined,
         {},
         {
           reusePreparedLaunch: true,
-          assertHome: async (home) => {
-            if (!(await codexReplayAccountMatches(fresh, { codexHome: home }))) {
-              throw new Error('synthetic identity fence')
-            }
-          }
+          assertHome: assertForStable
         }
       )
     ).resolves.toBe(homeA)

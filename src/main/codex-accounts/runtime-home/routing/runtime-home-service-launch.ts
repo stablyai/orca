@@ -48,17 +48,25 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Prepare the launch home without waiting for background history bridging. */
-  async prepareForCodexLaunch(
+  prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
+  ): Promise<string | null> {
+    return this.prepareForCodexLaunchInternal(target, launchEnv, options, false)
+  }
+
+  private async prepareForCodexLaunchInternal(
+    target?: CodexAccountSelectionTarget,
+    launchEnv?: NodeJS.ProcessEnv,
+    options?: CodexHomeLaunchOptions,
+    ensureHistoryPrepared = false
   ): Promise<string | null> {
     const assertStableHome = (): Promise<VerifiedStableHostLaunchHome | null> =>
       options?.assertHome
         ? assertStableHostLaunchHome({
             assertHome: options.assertHome,
-            resolveReadOnly: () =>
-              this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv, { failOnDrift: true })
+            resolveReadOnly: () => this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv, true)
           })
         : Promise.resolve(null)
     const sharedBefore = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
@@ -90,6 +98,10 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       isHistoryShared: () => isCodexHistorySharedAcrossAccounts(this.store.getSettings()),
       isPreparedForLaunch: (homePath, shared) =>
         this.accountHistoryPasses.isPreparedForLaunch(homePath, shared),
+      ensureHistoryPrepared:
+        ensureHistoryPrepared && !options?.assertHome
+          ? (homePath) => this.prepareAccountHistory(homePath, { forLaunch: true })
+          : undefined,
       resolveSelfContainedHomeAsync: (account) =>
         this.resolveSelfContainedManagedHomeAsync(account),
       prepareManagedHome: (account, unavailable, deferConfigSync, assertHome, preResolved) =>
@@ -143,59 +155,45 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     return this.getRuntimeHomePath()
   }
 
-  private resolveUntrustedManagedFallbackHomeReadOnly(
-    launchEnv?: NodeJS.ProcessEnv
-  ): string | null {
+  private resolveUntrustedManagedFallbackHomeReadOnly(env?: NodeJS.ProcessEnv): string | null {
     // Predict launch's route after deselection while leaving the selection untouched.
-    return !hasCustomCodexHomeOverrideForLaunch(launchEnv)
-      ? null
-      : resolveOrcaManagedCodexHomePath()
+    return hasCustomCodexHomeOverrideForLaunch(env) ? resolveOrcaManagedCodexHomePath() : null
   }
 
-  private resolveNonManagedHostHomeReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
+  private resolveNonManagedHostHomeReadOnly(env?: NodeJS.ProcessEnv): string | null {
     // Avoid getRuntimeHomePath(), which creates the mirror directory.
-    return this.isHostSystemDefaultRealHomeSelected(launchEnv)
-      ? null
-      : resolveOrcaManagedCodexHomePath()
+    return this.isHostSystemDefaultRealHomeSelected(env) ? null : resolveOrcaManagedCodexHomePath()
   }
 
   private resolveHostCodexHomeForLaunchReadOnlyAsync(
     launchEnv?: NodeJS.ProcessEnv,
-    options: { failOnDrift?: boolean } = {}
+    failOnDrift = false
   ): Promise<ResolvedHostLaunchHome> {
     return resolveHostLaunchHomeReadOnlyAsync({
       getSelfContainedAccount: () => this.getSelfContainedManagedHostAccount(),
-      resolveSelfContainedHomeAsync: (account) =>
-        this.resolveSelfContainedManagedHomeAsync(account),
+      resolveSelfContainedHomeAsync: (a) => this.resolveSelfContainedManagedHomeAsync(a),
       resolveNonManagedHome: () => this.resolveNonManagedHostHomeReadOnly(launchEnv),
       resolveUntrustedFallbackHome: () =>
         this.resolveUntrustedManagedFallbackHomeReadOnly(launchEnv),
-      failOnDrift: options.failOnDrift
+      failOnDrift
     })
   }
 
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
   resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
-    const selfContainedAccount = this.getSelfContainedManagedHostAccount()
-    if (selfContainedAccount) {
-      const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
-      if (resolved.kind === 'owned') {
-        return resolved.homePath
-      }
-      if (resolved.kind === 'indeterminate') {
-        // Keep reads under the selected account; an unreadable home cannot imply system default.
-        throw new ManagedCodexHomeTemporarilyUnavailableError()
-      }
-      return this.resolveUntrustedManagedFallbackHomeReadOnly(launchEnv)
+    const account = this.getSelfContainedManagedHostAccount()
+    if (!account) {
+      return this.resolveNonManagedHostHomeReadOnly(launchEnv)
     }
-    return this.resolveNonManagedHostHomeReadOnly(launchEnv)
-  }
-
-  /** Async side-effect-free launch home read; null means real ~/.codex. */
-  async resolveHostCodexHomePathForLaunchReadOnlyAsync(
-    launchEnv?: NodeJS.ProcessEnv
-  ): Promise<string | null> {
-    return (await this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv)).homePath
+    const resolved = this.resolveSelfContainedManagedHome(account)
+    if (resolved.kind === 'owned') {
+      return resolved.homePath
+    }
+    if (resolved.kind === 'indeterminate') {
+      // Keep reads under the selected account; an unreadable home cannot imply system default.
+      throw new ManagedCodexHomeTemporarilyUnavailableError()
+    }
+    return this.resolveUntrustedManagedFallbackHomeReadOnly(launchEnv)
   }
 
   /** Resolves synchronously when no managed host account is selected, and asynchronously otherwise. */
@@ -205,7 +203,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (!this.getSelfContainedManagedHostAccount()) {
       return this.resolveNonManagedHostHomeReadOnly(launchEnv)
     }
-    return this.resolveHostCodexHomePathForLaunchReadOnlyAsync(launchEnv)
+    return this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv).then((res) => res.homePath)
   }
 
   async prepareForCodexLaunchAsync(
@@ -222,8 +220,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (options?.assertHome) {
       await assertStableHostLaunchHome({
         assertHome: options.assertHome,
-        resolveReadOnly: () =>
-          this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv, { failOnDrift: true })
+        resolveReadOnly: () => this.resolveHostCodexHomeForLaunchReadOnlyAsync(launchEnv, true)
       })
     }
     if (target?.runtime !== 'wsl') {
@@ -238,7 +235,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       })
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunch(target, launchEnv, options)
+      return this.prepareForCodexLaunchInternal(target, launchEnv, options, true)
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

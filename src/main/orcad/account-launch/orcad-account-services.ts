@@ -120,9 +120,20 @@ export function createOrcadAccountServices(args: {
           assertHome,
           reusePreparedLaunch
         }),
-      resolveCodexStructuredLaunchHome: async ({ launchEnv }) =>
-        (await clientCodexHomes.readLaunchHome(launchEnv)) ??
-        codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv),
+      resolveCodexStructuredLaunchHome: ({ launchEnv }) => {
+        const clientHome = clientCodexHomes.readLaunchHome(launchEnv)
+        if (clientHome instanceof Promise) {
+          return clientHome.then(
+            (resolved) =>
+              resolved ??
+              codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
+          )
+        }
+        return (
+          clientHome ??
+          codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
+        )
+      },
       prepareCodexCatalogProbeHome: (homePath) =>
         codexRuntimeHome.prepareHostCodexHomeForReadOnlyAppServer(
           homePath,

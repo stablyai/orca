@@ -55,6 +55,7 @@ export async function prepareHostManagedAccountLaunch(deps: {
   getSelfContainedAccount: () => CodexManagedAccount | null
   isHistoryShared: () => boolean
   isPreparedForLaunch: (homePath: string, shared: boolean) => boolean
+  ensureHistoryPrepared?: (homePath: string) => Promise<void>
   resolveSelfContainedHomeAsync: (
     account: CodexManagedAccount
   ) => Promise<CodexSelfContainedManagedHomeResolution>
@@ -124,7 +125,8 @@ export async function prepareHostManagedAccountLaunch(deps: {
       preResolved
     )
   }
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const ensuredHistory = new Set<string>()
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const account = deps.getSelfContainedAccount()
     if (!account) {
       return null
@@ -149,6 +151,18 @@ export async function prepareHostManagedAccountLaunch(deps: {
         !deps.isPreparedForLaunch(account.managedHomePath, currentShared))
     ) {
       throw launchAccountFencedError()
+    }
+    if (
+      deps.ensureHistoryPrepared &&
+      resolved.kind === 'owned' &&
+      !deps.isPreparedForLaunch(resolved.homePath, currentShared)
+    ) {
+      const historyKey = `${resolved.homePath}\0${currentShared}`
+      if (!ensuredHistory.has(historyKey)) {
+        ensuredHistory.add(historyKey)
+        await deps.ensureHistoryPrepared(resolved.homePath)
+        continue
+      }
     }
     return deps.prepareManagedHome(
       account,
