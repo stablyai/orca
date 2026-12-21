@@ -24,8 +24,16 @@ const folderUpdateAnswer = lazyZodSchema(() =>
     folderWorkspace: z.object({ name: z.string() }).nullable()
   })
 )
+const folderUnreadAnswer = lazyZodSchema(() =>
+  z.object({
+    folderWorkspace: z.object({ isUnread: z.boolean().optional() }).nullable()
+  })
+)
 const worktreeSetAnswer = lazyZodSchema(() =>
   z.object({ worktree: z.object({ displayName: z.string() }) })
+)
+const worktreeUnreadAnswer = lazyZodSchema(() =>
+  z.object({ worktree: z.object({ isUnread: z.boolean().optional() }) })
 )
 const terminalCreateAnswer = lazyZodSchema(() =>
   z.object({ terminal: z.object({ handle: z.string() }) })
@@ -108,6 +116,31 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       throw new PluginHostCallError('conflict', 'the workspace cannot be renamed right now')
     }
     return { name: trimmed }
+  }),
+  'workspace.setUnread': bind(api['workspace.setUnread'], async ({ workspaceId, unread }, ctx) => {
+    const scope = parseWorkspaceKey(workspaceId)
+    if (scope?.type === 'folder') {
+      const updated = folderUnreadAnswer.parse(
+        await effect(ctx, 'folderWorkspace.update', {
+          folderWorkspaceId: scope.folderWorkspaceId,
+          // Twins on two hosts can share a folder id; refuse rather than changing both.
+          requireUniqueId: true,
+          updates: { isUnread: unread }
+        })
+      ).folderWorkspace
+      if (updated === null) {
+        throw new PluginHostCallError('action_failed', 'no workspace has this id')
+      }
+      return { unread: updated.isUnread ?? unread }
+    }
+    const { worktree } = worktreeUnreadAnswer.parse(
+      await effect(ctx, 'worktree.set', {
+        worktree: workspaceSelector(workspaceId),
+        isUnread: unread,
+        ...(unread ? {} : { acknowledgeAttention: true })
+      })
+    )
+    return { unread: worktree.isUnread ?? unread }
   }),
   'terminal.create': bind(api['terminal.create'], async (params, ctx) => {
     const answer = await effect(ctx, 'terminal.create', {
