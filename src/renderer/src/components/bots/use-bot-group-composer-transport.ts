@@ -105,7 +105,7 @@ export function useBotGroupComposerTransport(props: {
 
   const target = group ? botTarget(group) : null
   const worktreeId = group && folderWorkspaceKey(group.folderWorkspaceId)
-  const { harnessSwitch, watchPicks } = useBotGroupAgentPick(worktreeId, chosen)
+  const { harnessSwitch, watchPicks } = useBotGroupAgentPick(group?.hostId, worktreeId, chosen)
 
   const postToGroup = async (
     sendGroup: BotGroup,

@@ -74,7 +74,7 @@ function useMember(sessionId: string) {
 /** The room's composer over both members' real switchers. */
 function openRoom() {
   let props: { to: 'scout' | 'sage'; roomId: string } = { to: 'scout', roomId: ROOM.id }
-  const { result, rerender } = renderHook(
+  const { result, rerender, unmount } = renderHook(
     ({ to, roomId }: typeof props) => {
       const members = { scout: useMember('scout-chat'), sage: useMember('sage-chat') }
       return useBotGroupComposerTransport({
@@ -97,6 +97,8 @@ function openRoom() {
     result,
     address: (to: 'scout' | 'sage') => show({ to }),
     leave: () => show({ roomId: 'other-room' }),
+    /** Another tab shows, or the room's own tab closes. */
+    close: unmount,
     pick: (agent: string) =>
       act(async () => void result.current.transport.harnessSwitch?.switchTo(agent)),
     /** Starts a post; `sent` is its outcome once it has one. */
@@ -124,7 +126,8 @@ describe('useBotGroupAgentPick', () => {
     await hydrateNativeChatComposerDrafts()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => host.answers.forEach((settle) => settle(true)))
     cleanup()
     clearDraftMemoryForTests()
     resetNativeChatComposerDraftPersistenceForTests()
@@ -176,6 +179,23 @@ describe('useBotGroupAgentPick', () => {
 
     await room.post('@Scout still Claude')
     expect(host.posts).toEqual(['@Scout still Claude'])
+  })
+
+  it('holds a post in a reopened room for a pick made before the room closed', async () => {
+    const before = openRoom()
+    await before.pick('codex')
+    before.close()
+
+    const room = openRoom()
+    const post = await room.post('@Scout hello')
+    expect(host.posts).toEqual([])
+    await answer(0, false)
+    expect(host.posts).toEqual([])
+    expect(post.sent).toBe(false)
+
+    room.close()
+    await openRoom().post('@Scout again')
+    expect(host.posts).toEqual(['@Scout again'])
   })
 
   it('hands a post back when the owner dismisses it before its pick is saved', async () => {

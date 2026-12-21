@@ -1,0 +1,67 @@
+// The agent picks still being saved on rooms' member chats. A room tab unmounts its composer as soon as
+// another tab shows, so they live here for the composer that opens the room next.
+
+export type BotGroupMemberChat = { hostId: string; sessionId: string }
+
+/** One member chat's pick, as it is saved. */
+export type PickSave = {
+  chat: string
+  /** The agent the chat was on before this pick, which it stays on if the pick fails. */
+  fromAgent: string
+  /** Resolves with the host's answer, or at once when a newer pick replaces this one. */
+  done: Promise<boolean>
+  replace: () => void
+}
+
+/** Every pick links to the one made after it, so a post sees later picks and settled ones are freed. */
+type PickLink = { save?: PickSave; next?: PickLink }
+
+const saving = new Map<string, PickSave>()
+let newest: PickLink = {}
+
+const chatKey = ({ hostId, sessionId }: BotGroupMemberChat): string =>
+  JSON.stringify([hostId, sessionId])
+
+export function trackPickSave(
+  member: BotGroupMemberChat,
+  fromAgent: string,
+  saved: Promise<boolean>
+): void {
+  const chat = chatKey(member)
+  let replace = (): void => {}
+  const replaced = new Promise<boolean>((resolve) => {
+    replace = () => resolve(true)
+  })
+  const save: PickSave = { chat, fromAgent, done: Promise.race([saved, replaced]), replace }
+  void saved.then(() => {
+    if (saving.get(chat) === save) {
+      saving.delete(chat)
+    }
+  })
+  saving.get(chat)?.replace()
+  saving.set(chat, save)
+  newest.next = { save }
+  newest = newest.next
+}
+
+/** Reads each chat's latest pick: one unsaved when this is called, or any made after it. */
+export function watchPickSaves(members: readonly BotGroupMemberChat[]): () => PickSave[] {
+  const chats = new Set(members.map(chatKey))
+  const latest = new Map<string, PickSave>()
+  for (const chat of chats) {
+    const save = saving.get(chat)
+    if (save) {
+      latest.set(chat, save)
+    }
+  }
+  let seen = newest
+  return () => {
+    while (seen.next) {
+      seen = seen.next
+      if (seen.save && chats.has(seen.save.chat)) {
+        latest.set(seen.save.chat, seen.save)
+      }
+    }
+    return [...latest.values()]
+  }
+}

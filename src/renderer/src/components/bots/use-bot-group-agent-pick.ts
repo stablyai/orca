@@ -1,29 +1,21 @@
 // The room composer's agent switcher, for the one bot that would answer. A room post carries no pick,
 // so the host keeps it on that bot's member chat and the post waits until it is saved there.
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupDraftAudience } from '../../../../shared/bots/bot-group-mentions'
 import type { NativeChatHarnessSwitchControl } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
+import { type PickSave, trackPickSave, watchPickSaves } from './bot-group-pick-saves'
 import type { BotGroupSession } from './BotGroupSessionReader'
-
-/** One member chat's latest pick, as it is saved. */
-type PickSave = {
-  /** The agent the chat was on before this pick, which it stays on if the pick fails. */
-  fromAgent: string
-  /** Resolves with the host's answer, or at once when a newer pick replaces this one. */
-  done: Promise<boolean>
-  replace: () => void
-  settled: boolean
-}
 
 /** The picks still being saved, or null when there are none; rejects with the words to show when
  *  one fails. */
 export type BotGroupPicksSaved = () => Promise<void> | null
 
 export function useBotGroupAgentPick(
+  hostId: string | undefined,
   worktreeId: string | undefined,
   chosen: Pick<BotGroupSession, 'sessionId' | 'harnessSwitch'> | undefined
 ): {
@@ -33,11 +25,10 @@ export function useBotGroupAgentPick(
   watchPicks: (text: string, group: BotGroup, bots: readonly Bot[]) => BotGroupPicksSaved
 } {
   const t = useTranslate()
-  const savesRef = useRef(new Map<string, PickSave>())
   const control = chosen?.harnessSwitch ?? null
   const sessionId = chosen?.sessionId
   const harnessSwitch = useMemo(() => {
-    if (!control || sessionId === undefined) {
+    if (!control || hostId === undefined || sessionId === undefined) {
       return null
     }
     const { selectedAgent, switchTo } = control
@@ -46,25 +37,11 @@ export function useBotGroupAgentPick(
       ...(worktreeId ? { worktreeId } : {}),
       switchTo: (...pick: Parameters<typeof switchTo>): Promise<boolean> => {
         const saved = switchTo(...pick).catch(() => false)
-        let replace = (): void => {}
-        const replaced = new Promise<boolean>((resolve) => {
-          replace = () => resolve(true)
-        })
-        const save: PickSave = {
-          fromAgent: selectedAgent,
-          done: Promise.race([saved, replaced]),
-          replace,
-          settled: false
-        }
-        void saved.then(() => {
-          save.settled = true
-        })
-        savesRef.current.get(sessionId)?.replace()
-        savesRef.current.set(sessionId, save)
+        trackPickSave({ hostId, sessionId }, selectedAgent, saved)
         return saved
       }
     }
-  }, [control, sessionId, worktreeId])
+  }, [control, hostId, sessionId, worktreeId])
   const watchPicks = useCallback(
     (text: string, group: BotGroup, bots: readonly Bot[]): BotGroupPicksSaved => {
       const audience = botGroupDraftAudience(text, group, bots)
@@ -72,9 +49,10 @@ export function useBotGroupAgentPick(
         audience === 'invalid'
           ? []
           : group.members.filter((member) => audience.ids.includes(member.botId))
-      const latest = (): PickSave[] =>
-        addressed.flatMap((member) => savesRef.current.get(member.sessionId) ?? [])
-      const passed = new Set(latest().filter((save) => save.settled))
+      const latest = watchPickSaves(
+        addressed.map(({ sessionId }) => ({ hostId: group.hostId, sessionId }))
+      )
+      const passed = new Set<PickSave>()
       const next = (): PickSave | undefined => latest().find((save) => !passed.has(save))
       const settle = async (): Promise<void> => {
         for (let save = next(); save; save = next()) {
