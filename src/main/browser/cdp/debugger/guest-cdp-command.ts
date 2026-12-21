@@ -1,3 +1,8 @@
+import {
+  prepareGuestCdpInput,
+  scaleGuestCdpInput,
+  submitGuestCdpInputScale
+} from './guest-cdp-input-scale'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
@@ -9,6 +14,7 @@ import { withAgentInputInjection } from '../input/agent-input-injection'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
+  assertRemoteCliPageAccess,
   readRemoteCliAdmittedPage,
   trackRemoteCliInput
 } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -55,28 +61,49 @@ export function sendGuestCdpCommand(
         )
       )
     }
-    const sendRaw = (
+    const sendRaw = async (
       rawMethod: string,
       rawParams?: Record<string, unknown>,
       rawSessionId?: string
-    ): Promise<unknown> =>
-      Promise.resolve(
-        rawSessionId === undefined
-          ? guest.debugger.sendCommand(rawMethod, rawParams)
-          : guest.debugger.sendCommand(rawMethod, rawParams, rawSessionId)
+    ): Promise<unknown> => {
+      const intent = rawMethod === method && rawParams?.type === params?.type ? params : rawParams
+      const ready = prepareGuestCdpInput(
+        guest,
+        rawMethod,
+        rawParams?.type === 'mouseReleased' ? intent : rawParams,
+        sessionId
       )
-    return trackRemoteCliInput(guest.id, method, params, () => {
-      if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && params) {
-        // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
-        if (guest.isOffscreen() || params.type === 'mouseWheel') {
-          return sendOffscreenPagePointerInput(guest, sendRaw, params, {
-            readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
-          })
-        }
-        invalidateWheelRouteCache(guest)
+      const scaled = scaleGuestCdpInput(guest, rawMethod, rawParams, rawSessionId)
+      const result = trackRemoteCliInput(guest.id, rawMethod, intent, () =>
+        guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+      )
+      if (
+        rawMethod === 'Input.dispatchMouseEvent' &&
+        intent === params &&
+        params?.button !== 'none' &&
+        scaled?.type === 'mouseReleased' &&
+        ready?.button === 'none' &&
+        !scaled.buttons
+      ) {
+        void sendRaw(
+          rawMethod,
+          { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 },
+          rawSessionId
+        ).catch(() => {})
       }
-      return sendRaw(method, params, sessionId)
-    })
+      return result
+    }
+    const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
+    if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
+      // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
+      if (guest.isOffscreen() || inputParams.type === 'mouseWheel') {
+        return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
+          readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
+        })
+      }
+      invalidateWheelRouteCache(guest)
+    }
+    return sendRaw(method, inputParams, sessionId)
   }
   // Input already sent remains valid after revocation; its response carries no page data.
   if (method.startsWith('Input.')) {
@@ -86,12 +113,65 @@ export function sendGuestCdpCommand(
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
     bumpGuestDeviceMetricsEpoch(guest)
-    return readRemoteCliAdmittedPage(guest.id, () => changeOffscreenPageViewport(guest, send))
+    return readRemoteCliAdmittedPage(guest.id, () =>
+      changeOffscreenPageViewport(guest, () => {
+        assertRemoteCliPageAccess(guest.id)
+        return submitViewportCommand(guest, method, params, send, sessionId)
+      })
+    )
   }
   if (method === 'Page.captureScreenshot') {
     return readRemoteCliAdmittedPage(guest.id, () => captureOffscreenPage(guest, send))
   }
   return readRemoteCliAdmittedPage(guest.id, send)
+}
+
+/** Trusted viewport teardown retains its cleanup path even after caller admission ends. */
+export function clearGuestViewportMetrics(
+  guest: WebContents,
+  deadlineAt?: number,
+  isCurrent = (): boolean => true
+): Promise<void> {
+  return changeOffscreenPageViewport(guest, async () => {
+    if (!isCurrent()) {
+      return
+    }
+    if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
+      throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
+    }
+    await submitViewportCommand(guest, 'Emulation.clearDeviceMetricsOverride', {}, () =>
+      guest.debugger.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+    )
+  })
+}
+
+async function submitViewportCommand<T>(
+  guest: WebContents,
+  method: string,
+  params: Record<string, unknown> | undefined,
+  send: () => Promise<T>,
+  sessionId?: string,
+  onSubmitted?: (isCurrent: () => boolean) => void
+): Promise<T> {
+  invalidateWheelRouteCache(guest, true)
+  try {
+    return sessionId === undefined &&
+      (method === 'Emulation.setDeviceMetricsOverride' ||
+        method === 'Emulation.clearDeviceMetricsOverride')
+      ? await submitGuestCdpInputScale(
+          guest,
+          method === 'Emulation.clearDeviceMetricsOverride'
+            ? 1
+            : typeof params?.scale === 'number'
+              ? params.scale
+              : 1,
+          send,
+          onSubmitted
+        )
+      : await send()
+  } finally {
+    invalidateWheelRouteCache(guest, true)
+  }
 }
 
 const VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS = 5_000
@@ -103,7 +183,8 @@ export function sendGuestViewportMetricsCommands(
   guest: WebContents,
   metricsParams: Record<string, unknown>,
   visibleSizeParams: Record<string, unknown>,
-  deadlineAt?: number
+  deadlineAt?: number,
+  onSubmitted?: (isCurrent: () => boolean) => void
 ): Promise<void> {
   bumpGuestDeviceMetricsEpoch(guest)
   return readRemoteCliAdmittedPage(guest.id, () =>
@@ -120,9 +201,15 @@ export function sendGuestViewportMetricsCommands(
       if (deadlineAt !== undefined && remainingMs <= 0) {
         throw new Error('Timed out while running Emulation.setDeviceMetricsOverride.')
       }
+      assertRemoteCliPageAccess(guest.id)
       // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
-      const setMetrics = Promise.resolve(
-        guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams)
+      const setMetrics = submitViewportCommand(
+        guest,
+        'Emulation.setDeviceMetricsOverride',
+        metricsParams,
+        () => guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams),
+        undefined,
+        onSubmitted
       )
       const visibleSizeTimeoutMs =
         deadlineAt === undefined
@@ -136,7 +223,9 @@ export function sendGuestViewportMetricsCommands(
               )
             )
       const setVisibleSize = withTimeout(
-        Promise.resolve(guest.debugger.sendCommand('Emulation.setVisibleSize', visibleSizeParams)),
+        submitViewportCommand(guest, 'Emulation.setVisibleSize', visibleSizeParams, () =>
+          guest.debugger.sendCommand('Emulation.setVisibleSize', visibleSizeParams)
+        ),
         visibleSizeTimeoutMs,
         undefined
       )
