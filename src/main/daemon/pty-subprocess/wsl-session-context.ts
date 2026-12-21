@@ -11,12 +11,7 @@ export type WslSessionContext = {
 }
 
 export function getWslContextFromSessionId(sessionId: string): WslSessionContext | undefined {
-  return getWslContextFromWorktreeId(parsePtySessionId(sessionId).worktreeId)
-}
-
-export function getWslContextFromWorktreeId(
-  worktreeId: string | undefined | null
-): WslSessionContext | undefined {
+  const worktreeId = parsePtySessionId(sessionId).worktreeId
   const worktreePath = worktreeId
     ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
     : undefined

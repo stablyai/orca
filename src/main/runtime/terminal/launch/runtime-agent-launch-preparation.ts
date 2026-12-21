@@ -2,17 +2,9 @@ import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/termi
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveStartupCwdWithFallback } from '../../../ipc/pty/host-env/spawn-startup-target'
-import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
-import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import {
-  recoverFreshSpawnProviderRouting,
-  routesFreshSpawnsToLocalProvider
-} from '../../../ipc/pty/host-env/fresh-spawn-routing'
+import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
+import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
-import {
-  getWslContextFromWorktreeId,
-  resolveWslSessionContext
-} from '../../../daemon/pty-subprocess/wsl-session-context'
 import { resolvePlainTerminalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -81,20 +73,14 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
           tabId
         )
       const startupCwd = resolveTerminalStartupCwd(workspace.path, cwd) ?? workspace.path
-      if (resolveWslSessionContext({ cwd: startupCwd, ...pty })) {
+      // Local spawns use the worktree directly and the daemon reads it from the session ID.
+      if (
+        getWslContextFromWorktreeId(workspace.id) ||
+        resolveWslSessionContext({ cwd: startupCwd, ...pty })
+      ) {
         return
       }
       if (isWslUncPath(workspace.path)) {
-        // The daemon's fresh session ID carries the worktree even for a drive-letter cwd.
-        const provider = getLocalPtyProvider()
-        await recoverFreshSpawnProviderRouting(provider, undefined)
-        if (
-          !(provider instanceof LocalPtyProvider) &&
-          !routesFreshSpawnsToLocalProvider(provider) &&
-          getWslContextFromWorktreeId(workspace.id)
-        ) {
-          return
-        }
         // A POSIX cwd can require a probe inside the distro. Never boot it for an ownership check.
         if (!cwd.startsWith('/') || !(await blockedWslDistroForPath(workspace.path))) {
           const startup = await resolveStartupCwdWithFallback(
