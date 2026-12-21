@@ -3,15 +3,18 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import {
-  publishAgentHookResult,
-  readAgentHookInstallFailures,
-  setAgentHookRow
-} from './agent-hook-enable-result'
+import { readAgentHookInstallFailures, setAgentHookRow } from './agent-hook-enable-result'
+import { saveAgentHookEdit } from './agent-hook-settings-transition'
+import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
 
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] }
+}))
+vi.mock('./managed-agent-hook-controls', () => ({
+  applyAgentStatusHooksEnabled: vi.fn(async () => []),
+  installManagedAgentHooks: vi.fn(async () => []),
+  removeManagedAgentHooks: vi.fn(async () => [])
 }))
 
 // Derives each save from whatever is current when it lands, like the profile store's serialized flush.
@@ -78,21 +81,46 @@ describe('setAgentHookRow', () => {
 })
 
 describe('agent hook install failures', () => {
-  it('keeps the latest outcome per agent, only while the agent stays on', async () => {
-    const { store } = profile(admitted(['codex']))
-    const failed: AgentHookInstallStatus = {
-      agent: 'codex',
-      state: 'error',
-      configPath: '/qa/.codex/hooks.json',
-      managedHooksPresent: false,
-      detail: 'Could not parse hooks.json'
-    }
-    publishAgentHookResult(store, [failed])
+  const failed: AgentHookInstallStatus = {
+    agent: 'codex',
+    state: 'error',
+    configPath: '/qa/.codex/hooks.json',
+    managedHooksPresent: false,
+    detail: 'Could not parse hooks.json'
+  }
+  const outcome = (status: Partial<AgentHookInstallStatus>) => [{ ...failed, ...status }]
+
+  it('keeps a failed install through a skip and retries it when the default switches to CLI', async () => {
+    const { store } = profile({ ...admitted(['codex']), agentDefaultSurface: 'chat' })
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce([failed])
+    await setAgentHookRow(store, { agent: 'codex', enabled: true })
     expect(readAgentHookInstallFailures(store)).toEqual([failed])
-    publishAgentHookResult(store, [{ ...failed, state: 'installed', detail: null }])
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce(
+      outcome({ state: 'skipped', skipReason: 'cli_presence_unknown', detail: null })
+    )
+    await setAgentHookRow(store, { agent: 'codex', enabled: true, retry: true })
+    expect(readAgentHookInstallFailures(store)).toEqual([failed])
+    vi.mocked(installManagedAgentHooks).mockClear()
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce(
+      outcome({ state: 'installed', detail: null })
+    )
+    await (
+      await saveAgentHookEdit(store, { agentDefaultSurface: 'terminal' })
+    ).hookResult
+    expect(vi.mocked(installManagedAgentHooks).mock.calls[0]?.[1]?.agents).toContain('codex')
     expect(readAgentHookInstallFailures(store)).toEqual([])
-    publishAgentHookResult(store, [failed])
-    await store.updateSettingsAndFlush(admitted([]))
+  })
+
+  it('keeps a failed removal while the agent is off and retries it on the next turn-off', async () => {
+    const { store } = profile(admitted(['codex']))
+    vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce([failed])
+    await setAgentHookRow(store, { agent: 'codex', enabled: false })
+    expect(readAgentHookInstallFailures(store)).toEqual([failed])
+    vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce(
+      outcome({ state: 'not_installed', detail: null })
+    )
+    await setAgentHookRow(store, { agent: 'codex', enabled: false })
+    expect(removeManagedAgentHooks).toHaveBeenCalledTimes(2)
     expect(readAgentHookInstallFailures(store)).toEqual([])
   })
 })

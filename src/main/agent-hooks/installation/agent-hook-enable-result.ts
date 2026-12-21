@@ -1,41 +1,19 @@
 import { BrowserWindow } from 'electron'
 import {
-  isAgentHookInstallFailure,
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { prepareAgentHookEdit } from './agent-hook-settings-transition'
+import { prepareAgentHookEdit, readAgentHookWriteFailures } from './agent-hook-settings-transition'
 
 type HookStore = Parameters<typeof prepareAgentHookEdit>[0]
 
-// Latest failed install per agent, shared by every window; the agent's next attempt replaces it.
-const failures = new Map<string, AgentHookInstallStatus>()
-
-/** Failures of agents still turned on: turning an agent off clears its error. */
-export function readAgentHookInstallFailures(store: HookStore): AgentHookInstallStatus[] {
-  const settings = store.getSettings()
-  for (const [agent, status] of failures) {
-    if (!isAgentStatusHooksEnabledForAgent(settings, status.agent)) {
-      failures.delete(agent)
-    }
-  }
-  return [...failures.values()]
+export function readAgentHookInstallFailures(store: HookStore) {
+  return readAgentHookWriteFailures(store.getSettings())
 }
 
-/** Records every attempted agent's outcome, so a later success clears an earlier failure. */
-export function publishAgentHookResult(
-  store: HookStore,
-  statuses: readonly AgentHookInstallStatus[]
-): void {
-  for (const status of statuses) {
-    if (isAgentHookInstallFailure(status)) {
-      failures.set(status.agent, status)
-    } else {
-      failures.delete(status.agent)
-    }
-  }
+/** Sends every window the failures left after a hook write settles. */
+export function publishAgentHookResult(store: HookStore): void {
   const current = readAgentHookInstallFailures(store)
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
@@ -71,5 +49,6 @@ export async function setAgentHookRow(store: HookStore, args: unknown): Promise<
           : prepared.deriveUpdates(current)
     }
   )
-  publishAgentHookResult(store, await prepared.finish(result, 'runtime').hookResult)
+  await prepared.finish(result, 'runtime').hookResult
+  publishAgentHookResult(store)
 }

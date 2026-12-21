@@ -73,16 +73,11 @@ it('prepends Windows shims and appends npm, pnpm, and Yarn bins behind the inher
   }
 })
 
-it('a saved profile adds no entry probe: network setup reuses its index read', () => {
+it('a saved launch reads no profile index before the instance lock', () => {
   vi.mocked(readActiveProfileId).mockReturnValue('local-default')
   configureOrcaUserDataPathEnv()
+  expect(readActiveProfileId).not.toHaveBeenCalled()
+  expect(captureOrcaRootTraceAtEntry).toHaveBeenCalledTimes(1)
   shouldDisableHttp2ForElectronNetworking()
   expect(readActiveProfileId).toHaveBeenCalledTimes(1)
-  expect(captureOrcaRootTraceAtEntry).not.toHaveBeenCalled()
-})
-
-it('a new profile still checks for Orca folders at entry', () => {
-  vi.mocked(readActiveProfileId).mockReturnValue(undefined)
-  configureOrcaUserDataPathEnv()
-  expect(captureOrcaRootTraceAtEntry).toHaveBeenCalledTimes(1)
 })

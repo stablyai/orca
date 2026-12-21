@@ -31,7 +31,6 @@ const HTTP1_COMPATIBILITY_ENV_VAR = 'ORCA_DISABLE_HTTP2'
 const TRUE_ENV_VALUES = new Set(['1', 'true', 'yes', 'on'])
 const FALSE_ENV_VALUES = new Set(['0', 'false', 'no', 'off'])
 let devParentShutdownRequested = false
-let entryIndex: { path: string; id: string | null | undefined } | undefined
 
 type NetworkCompatibilityOptions = {
   env?: NodeJS.ProcessEnv
@@ -60,8 +59,7 @@ export function shouldDisableHttp2ForElectronNetworking(
     return envValue
   }
   const userDataPath = options.userDataPath ?? app.getPath('userData')
-  const activeProfileId =
-    entryIndex?.path === userDataPath ? entryIndex.id : readActiveProfileId(userDataPath)
+  const activeProfileId = readActiveProfileId(userDataPath)
   // Read the small marker before parsing settings again; untrusted SQLite profiles fail closed rather than revive JSON.
   if (
     activeProfileId !== undefined &&
@@ -249,9 +247,8 @@ function areSameE2EHomePath(left: string, right: string): boolean {
 export function configureOrcaUserDataPathEnv(): void {
   const userDataPath = app.getPath('userData')
   const isServeMode = process.argv.includes('--serve')
-  // Network setup reuses this index read, so a saved profile adds no entry probe.
-  entryIndex = { path: userDataPath, id: readActiveProfileId(userDataPath) }
-  if (!isServeMode && entryIndex.id === undefined) {
+  // Before the instance lock writes into userData; a saved profile stops at one marker stat.
+  if (!isServeMode) {
     captureOrcaRootTraceAtEntry(...desktopOrcaEntryTraceInput(app, userDataPath))
   }
   // Validate final userData before instance locking; preflight catches refusals and exits serve.

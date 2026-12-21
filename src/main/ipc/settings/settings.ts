@@ -137,7 +137,10 @@ export function registerSettingsHandlers(
     )
     if (hookResult) {
       void import('../../agent-hooks/installation/agent-hook-enable-result').then(
-        async ({ publishAgentHookResult }) => publishAgentHookResult(store, await hookResult)
+        async ({ publishAgentHookResult }) => {
+          await hookResult
+          publishAgentHookResult(store)
+        }
       )
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
