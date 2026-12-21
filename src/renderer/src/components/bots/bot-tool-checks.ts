@@ -2,6 +2,7 @@
 // themselves cheaply, and a check that starts the servers only for readers that show it.
 import { translate } from '@/i18n/i18n'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { isBotAppTool } from '../../../../shared/bots/bot-connector-entries'
@@ -175,4 +176,13 @@ export function useBotTools(
     return { view: passiveView }
   }
   return { view: result?.request === request ? result.view : LOADING }
+}
+
+export function readFinishedTools(bot: BotRef): BotToolsView {
+  const agent = readBots().find((entry) => isSameBot(entry, bot))?.agent ?? null
+  const read = finishedToolList(bot, agent, toolsRevision())
+  const tools = read.snapshot()
+  return tools && !(tools instanceof Error)
+    ? { status: 'ready', tools, problems: finishedProblems(read.problems() ?? {}) }
+    : LOADING
 }

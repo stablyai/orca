@@ -673,12 +673,22 @@ describe('LarkHostService + LarkBridge', () => {
       expect(
         server.ops.some(
           (op) =>
-            op.kind === 'patch' &&
-            op.messageId === statusOp.messageId &&
+            op.kind === 'reply' &&
+            op.targetId === 'om_plain_root' &&
+            op.messageId !== statusOp.messageId &&
+            op.replyInThread === false &&
             op.content?.includes('Plain reply answer delivered.')
         )
       ).toBe(true)
     )
+    expect(
+      server.ops.some(
+        (op) =>
+          op.kind === 'patch' &&
+          op.messageId === statusOp.messageId &&
+          op.content?.includes('Done · 3s')
+      )
+    ).toBe(true)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
 
     // A later send in the same chat skips reply_in_thread without logging a second fallback warning.
@@ -780,8 +790,7 @@ describe('LarkHostService + LarkBridge', () => {
     )
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     const refusedCard = server.ops.find(
-      (op) =>
-        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Working')
     )!
     await vi.waitFor(() =>
       expect(
@@ -806,8 +815,7 @@ describe('LarkHostService + LarkBridge', () => {
     await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
 
     const secondCard = server.ops.findLast(
-      (op) =>
-        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Working')
     )!
     fake.emit({
       kind: 'turn-ended',

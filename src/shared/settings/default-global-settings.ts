@@ -174,7 +174,7 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
-    showPluginsButton: false,
+    showPluginsButton: true,
     // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
     showMobileButton: false,
     showPinnedWorktreesInGroups: false,
@@ -234,7 +234,6 @@ export function buildDefaultSettings(args: {
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
-    skipForcePushConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,

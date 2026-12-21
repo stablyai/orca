@@ -193,8 +193,8 @@ export class TelegramRouter {
       return IGNORE
     }
     const topicId =
-      msg.chat.is_forum && msg.message_thread_id && msg.message_thread_id !== 1
-        ? msg.message_thread_id
+      msg.chat.is_forum && msg.is_topic_message === true && msg.message_thread_id !== 1
+        ? msg.message_thread_id || undefined
         : undefined
     const isTopic = topicId !== undefined
     // A paused bot keeps nothing, so no paused message reaches a later request's context.

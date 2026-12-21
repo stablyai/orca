@@ -6,6 +6,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
+  bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
@@ -67,6 +68,7 @@ export function ExperimentalPane({
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
   const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
+  const threadsView = getExperimentalSearchEntry().threadsView
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
@@ -267,6 +269,20 @@ export function ExperimentalPane({
           </SearchableSetting>
         ) : null}
 
+        <SearchableSetting {...threadsView} id="experimental-threads-view" className="py-3">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 shrink space-y-1.5">
+              <Label htmlFor="threads-view-switch">{threadsView.title}</Label>
+              <p className="text-xs text-muted-foreground">{threadsView.description}</p>
+            </div>
+            <Switch
+              id="threads-view-switch"
+              checked={settings.experimentalThreadsView === true}
+              onCheckedChange={(checked) => updateSettings({ experimentalThreadsView: checked })}
+            />
+          </div>
+        </SearchableSetting>
+
         {showAppRail ? (
           <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
@@ -277,7 +293,7 @@ export function ExperimentalPane({
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        {optInOnlyExperimentRows.bunAotRuntime ? (
+        {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 

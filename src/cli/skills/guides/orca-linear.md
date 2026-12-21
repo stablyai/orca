@@ -97,8 +97,8 @@ When finishing a Linear-linked task with a PR/MR:
 
 1. Read the current ticket and state.
 2. Attach the PR/MR link when the ticket should show it as a Linear attachment.
-3. Post exactly one completion comment containing the PR/MR link and a 2-4 sentence summary.
-4. Move the ticket to the team's review state when doing so would not regress the ticket.
+3. Resolve and apply the team's review state when doing so would not regress the ticket. If the move is rejected or its outcome is uncertain, keep that result for the completion comment and verify before any retry.
+4. Post exactly one completion comment containing the PR/MR link, a 2-4 sentence summary, and the status outcome. If the status stayed unchanged, explain why.
 5. Do not post running commentary unless the user explicitly asked for an in-progress update.
 
 The PR/MR command is `ORCA linear attach`; there is no `attach-pr` command.
@@ -145,7 +145,7 @@ Never guess among ambiguous states, and never target a state whose type is earli
 
 ## Follow-Up Issues
 
-When you find an out-of-scope bug while working a linked task, create a concrete parented follow-up instead of burying it in chat:
+Create a follow-up for an out-of-scope bug only with explicit user approval. If you don't already have approval, share a short repro in chat and ask first. Use the linked task as the parent.
 
 ```bash
 ORCA linear create --title <title> --parent-current --body-file - --json
@@ -169,7 +169,7 @@ Rerun the original command only if the intended change did not land.
 
 For an unconfirmed comment delete, use the payload's read-back command for the original issue and workspace. A missing ID supports only observed absence when `result.comments` is an array without that ID, `result.meta.includeErrors` is an array without a `comments` include error, and `result.meta.sections.comments.hasMore` is explicitly `false`. Otherwise report uncertainty: response success or `meta.partial: false` alone is insufficient, and omitted, failed or incomplete comments or missing metadata cannot establish absence. Observed absence does not prove the earlier delete caused it.
 
-If the retry or the read-back also fails, stop and report the uncertainty to the user.
+If the retry or the read-back also fails, stop attempting that write and report the uncertainty to the user.
 
 ## Errors
 

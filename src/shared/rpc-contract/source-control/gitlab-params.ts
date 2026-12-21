@@ -1,10 +1,22 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalBoolean,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 
 export const RepoSelector = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector')
+  })
+)
+
+export const Todos = lazyZodSchema(() =>
+  RepoSelector.extend({
+    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -186,7 +198,9 @@ export const WorkItemDetails = lazyZodSchema(() =>
     projectRef: GitLabProjectRef,
     includeReviewDetails: z.boolean().optional(),
     // Omitted means true so older phones keep author marks; desktop sends false to skip the `glab api user` read.
-    markViewerComments: z.boolean().optional()
+    markViewerComments: z.boolean().optional(),
+    /** A user's open or Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
