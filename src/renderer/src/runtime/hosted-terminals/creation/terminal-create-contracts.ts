@@ -61,6 +61,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
 export type HandoffReceipt = {
   createUnconfirmed: boolean
   contextNotSent: boolean
+  draftPending: boolean
 }
 
 export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionTerminalArgs & {

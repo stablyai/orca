@@ -1,5 +1,6 @@
 import {
   notifyContextNotSent,
+  notifyDraftPending,
   notifyDeliveryFailed,
   notifyDeliveryUnconfirmed,
   notifyStartUnconfirmed
@@ -137,7 +138,9 @@ export async function launchAgentSessionContinuation({
   chatSessionOptions,
   agentArgs,
   replacedSessionId
-}: LaunchAgentSessionContinuationArgs): Promise<boolean | 'unconfirmed' | 'context-not-sent'> {
+}: LaunchAgentSessionContinuationArgs): Promise<
+  boolean | 'unconfirmed' | 'context-not-sent' | 'draft-pending'
+> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
   let deliveryUnconfirmed = false
@@ -210,7 +213,7 @@ export async function launchAgentSessionContinuation({
   // Once a destination is lost, neither a retry nor a later prompt may revive this launch.
   let cancelled = false
   const handoffReceipt = validateDestination
-    ? { createUnconfirmed: false, contextNotSent: false }
+    ? { createUnconfirmed: false, contextNotSent: false, draftPending: false }
     : undefined
   const canOpen = validateDestination
     ? () => {
@@ -263,6 +266,10 @@ export async function launchAgentSessionContinuation({
         return 'unconfirmed'
       }
       return false
+    }
+    if (handoffReceipt?.draftPending) {
+      notifyDraftPending(label, workspaceName)
+      return 'draft-pending'
     }
     if (handoffReceipt?.contextNotSent) {
       notifyContextNotSent(label, workspaceName, prompt)

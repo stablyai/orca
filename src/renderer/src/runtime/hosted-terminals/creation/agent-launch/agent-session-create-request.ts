@@ -47,7 +47,8 @@ export function guardAgentCreate(
         const response = await call(request)
         if (handoffReceipt) {
           handoffReceipt.createUnconfirmed =
-            !response.ok && isUnconfirmedAgentCreateFailure(response.error)
+            !response.ok &&
+            isUnconfirmedAgentCreateFailure(response.error, handoffReceipt.createUnconfirmed)
         }
         return response
       } catch (error) {
@@ -59,7 +60,7 @@ export function guardAgentCreate(
         ) {
           handoffReceipt.createUnconfirmed =
             !(error instanceof RuntimeRpcCallError) ||
-            isUnconfirmedAgentCreateFailure(error.response.error)
+            isUnconfirmedAgentCreateFailure(error.response.error, handoffReceipt.createUnconfirmed)
         }
         throw error
       }

@@ -13,22 +13,26 @@ import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admissio
 import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
 // A disconnect can hide a create receipt. A refusal before dispatch has no such marker.
-export function isUnconfirmedAgentCreateFailure({
-  code,
-  data
-}: {
-  code: string
-  data?: unknown
-}): boolean {
+export function isUnconfirmedAgentCreateFailure(
+  {
+    code,
+    data
+  }: {
+    code: string
+    data?: unknown
+  },
+  previouslyUnconfirmed = false
+): boolean {
+  if (code === 'runtime_manually_disconnected' && typeof data === 'object' && data !== null) {
+    return (
+      ('createUnconfirmed' in data && data.createUnconfirmed === true) ||
+      (previouslyUnconfirmed && 'notDispatched' in data && data.notDispatched === true)
+    )
+  }
   return (
     code === 'runtime_timeout' ||
     code === 'remote_runtime_unavailable' ||
-    code === 'agent_session_operation_unknown' ||
-    (code === 'runtime_manually_disconnected' &&
-      typeof data === 'object' &&
-      data !== null &&
-      'createUnconfirmed' in data &&
-      data.createUnconfirmed === true)
+    code === 'agent_session_operation_unknown'
   )
 }
 

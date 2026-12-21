@@ -65,8 +65,13 @@ export async function callFromWindow(
     }
   }
   const environment = await resolveEnvironment(getUserDataPath(), args.selector)
+  const isTerminalCreate =
+    args.method === 'terminal.createAgentSession' || args.method === 'session.tabs.createTerminal'
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-    return manuallyDisconnectedResponse(environment)
+    return manuallyDisconnectedResponse(
+      environment,
+      isTerminalCreate ? 'not-dispatched' : undefined
+    )
   }
   let callParams = slackSetup?.data ?? args.params
   let expectedPairingRevision = args.expectedEnvironmentPairingRevision
@@ -162,8 +167,6 @@ export async function callFromWindow(
   }
   // A one-shot request can finish after disconnect. Do not expose the stale host's payload.
   const createUnconfirmed =
-    (args.method === 'terminal.createAgentSession' ||
-      args.method === 'session.tabs.createTerminal') &&
-    (response.ok || isUnconfirmedAgentCreateFailure(response.error))
-  return manuallyDisconnectedResponse(environment, createUnconfirmed)
+    isTerminalCreate && (response.ok || isUnconfirmedAgentCreateFailure(response.error))
+  return manuallyDisconnectedResponse(environment, createUnconfirmed ? 'unconfirmed' : undefined)
 }

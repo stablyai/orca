@@ -54,6 +54,8 @@ it.each([
   ['available with agent_session_operation_unknown', 'unconfirmed', 1],
   ['available with a masked create', 'unconfirmed', 1],
   ['available but disconnected before dispatch', false, 0],
+  ['available but disconnected before retry', 'unconfirmed', 1],
+  ['available but rejected on retry', false, 0],
   ['available but refused', false, 0],
   ['still available', true, 1]
 ] as const)(
@@ -114,10 +116,25 @@ it.each([
         return { ok: true, result: entry.status }
       }
       if (method === 'terminal.createAgentSession') {
-        if (destination === 'available but disconnected before dispatch') {
+        if (destination === 'available but disconnected before retry' && !terminals.size) {
+          terminals.add(params.clientOperationId)
+          throw new Error('Lost create response')
+        }
+        if (destination === 'available but rejected on retry') {
+          if (dropped) {
+            return { ok: false, error: { code: 'permission_denied', message: 'Refused' } }
+          }
+          dropped = true
+          throw new Error('Lost create request')
+        }
+        if (destination.includes('disconnected before')) {
           return {
             ok: false,
-            error: { code: 'runtime_manually_disconnected', message: 'Disconnected' }
+            error: {
+              code: 'runtime_manually_disconnected',
+              message: 'Disconnected',
+              data: { notDispatched: true }
+            }
           }
         }
         if (destination.includes('legacy') || destination.includes('refused')) {

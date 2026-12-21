@@ -12,6 +12,16 @@ export function notifyStartUnconfirmed(label: string, workspaceName: string, pro
   )
 }
 
+export function notifyDraftPending(agent: string, workspace: string): void {
+  toast.warning(
+    translate(
+      'components.agentSessionContinuation.draftPending',
+      'Orca pasted the context into the {{agent}} terminal in {{workspace}} but could not confirm submission. Check the draft and press Enter only if it is still waiting.',
+      { agent, workspace }
+    )
+  )
+}
+
 export function notifyContextNotSent(agent: string, workspace: string, prompt: string): void {
   toast.warning(
     translate(

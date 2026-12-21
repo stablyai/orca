@@ -1,5 +1,8 @@
 import { agentDeliversDraftViaNativePrefill } from '@/lib/agent-session/messaging/paste/agent-native-draft-prefill'
-import { pasteDraftWhenAgentReady } from '@/lib/agent-session/messaging/paste/agent-paste-draft'
+import {
+  pasteDraftWhenAgentReady,
+  type AgentPasteReceipt
+} from '@/lib/agent-session/messaging/paste/agent-paste-draft'
 import { canMirrorLaunchDraftToNativeChat } from '../../../../../../shared/native-chat/input/composer/native-chat-launch-draft-mirrorability'
 import { isNativeChatSupportedAgent } from '../../../../../../shared/native-chat/native-chat-agent-support'
 import { useAppStore } from '@/store/index'
@@ -30,6 +33,7 @@ export function deliverLaunchPromptToAgentTab(args: {
   forcePaste: boolean
   timeoutMs?: number
   beforePaste?: () => boolean
+  pasteReceipt?: AgentPasteReceipt
   onTimeout?: () => void
   onAgentExited?: () => void
   /** The paste was written without ever observing the agent's composer. */
@@ -84,6 +88,7 @@ export function deliverLaunchPromptToAgentTab(args: {
     onAgentExited: args.onAgentExited,
     onUnconfirmedDelivery,
     beforePaste: args.beforePaste,
+    pasteReceipt: args.pasteReceipt,
     ...(launchPty ? { launchPty } : {})
   }).then(
     (delivered) => {
