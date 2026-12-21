@@ -69,24 +69,25 @@ jobs:
             exit 0
           fi
           if ! DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")" ||
-            ! CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)" ||
-            [ -z "$CHANGED" ]; then
+            ! git diff --name-only --no-renames --diff-filter=ACDMR -z "$DIFF_BASE" HEAD > "$RUNNER_TEMP/perf-contract-changes" ||
+            [ ! -s "$RUNNER_TEMP/perf-contract-changes" ]; then
             echo 'run_desktop=true' >> "$GITHUB_OUTPUT"
             echo 'run_mobile=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          run_desktop=false
+          run_mobile=false
           echo "Changed paths:"
-          printf '%s\n' "$CHANGED"
-          if grep -Eq -v '^mobile/' <<< "$CHANGED"; then
-            echo 'run_desktop=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'run_desktop=false' >> "$GITHUB_OUTPUT"
-          fi
-          if grep -Eq -e '^(mobile/|src/shared/|config/vitest\.performance\.config\.ts$|\.github/workflows/performance-contracts\.yml$|\.github/actions/install-mobile-dependencies/)' <<< "$CHANGED"; then
-            echo 'run_mobile=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'run_mobile=false' >> "$GITHUB_OUTPUT"
-          fi
+          while IFS= read -r -d '' path; do
+            printf '%s\n' "$path"
+            if [[ "$path" != mobile/* ]]; then
+              run_desktop=true
+            fi
+            if [[ "$path" =~ ^(mobile/|src/shared/|config/vitest\.performance\.config\.ts$|\.github/workflows/performance-contracts\.yml$|\.github/actions/install-mobile-dependencies/) ]]; then
+              run_mobile=true
+            fi
+          done < "$RUNNER_TEMP/perf-contract-changes"
+          printf 'run_desktop=%s\nrun_mobile=%s\n' "$run_desktop" "$run_mobile" >> "$GITHUB_OUTPUT"
 
   contracts:
     needs: [scope]
