@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { readFetchResponseJsonWithinLimit } from '../../../shared/network/fetch-response-body'
@@ -72,17 +73,18 @@ export async function probeOpenCodeLaunchModelContext(options: {
     // opencode serve ignores stdin EOF; POSIX supervision must stop it with Orca.
     { lifetime: 'one-shot' }
   )
+  // Only Windows runs unsupervised. Do not detach: that drops the hidden console, so every
+  // console program opencode starts would open its own window.
   const unsupervisedChild = !spawnSpec.supervised
     ? spawnProcess({
         program: spawnSpec.program,
         args: spawnSpec.args,
         cwd: options.cwd,
         env: spawnSpec.env,
-        detached: true,
         stdio: ['pipe', 'pipe', 'pipe']
       })
     : null
-  const child = unsupervisedChild ?? spawnProviderProcess(spawnSpec)
+  const child: ProviderChild = unsupervisedChild ?? spawnProviderProcess(spawnSpec)
   const output = createOutputSink(4096)
   let childClosed = false
   let rootExited = false
@@ -112,13 +114,16 @@ export async function probeOpenCodeLaunchModelContext(options: {
     failed = true
   })
   child.stdin.end()
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(10_000),
-    ...(options.signal ? [options.signal] : [])
-  ])
   let context: OpenCodeLaunchModelContext | null = null
   let stopped = false
   try {
+    if (child.ownerScopeReady) {
+      await waitForPromiseWithSignal(child.ownerScopeReady, options.signal)
+    }
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(10_000),
+      ...(options.signal ? [options.signal] : [])
+    ])
     while (!failed && !signal.aborted && !output.truncated()) {
       const address = output
         .text()
@@ -176,6 +181,13 @@ async function stopSupervisedPreflight(
   child: ProviderChild,
   closed: Promise<boolean>
 ): Promise<boolean> {
+  // A canceled deferred owner closes without emitting a process exit.
+  if (child.ownerScopeReady && !child.pid) {
+    child.kill()
+    if (await withTimeout(closed, SUPERVISOR_PIPE_CLOSE_MS, false)) {
+      return child.groupVerdict === 'exited'
+    }
+  }
   if (!child.pid && !child.ready) {
     return true
   }

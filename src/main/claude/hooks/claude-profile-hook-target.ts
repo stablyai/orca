@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { getConfigPath, type ClaudeCompatibleHookSettings } from './hook-settings'
@@ -27,8 +28,15 @@ export function refuseProfileAtDefaultHome(
     return null
   }
   const configPath = getConfigPath(service.settings, configDir)
-  const defaultSettings = getConfigPath(service.settings)
-  if (!sameFile(configDir, dirname(defaultSettings)) && !sameFile(configPath, defaultSettings)) {
+  const defaultSettings = new Set([
+    getConfigPath(service.settings),
+    getConfigPath(service.settings, join(homedir(), service.settings.configDirName))
+  ])
+  if (
+    [...defaultSettings].every(
+      (path) => !sameFile(configDir, dirname(path)) && !sameFile(configPath, path)
+    )
+  ) {
     return null
   }
   return {

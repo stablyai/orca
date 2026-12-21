@@ -48,6 +48,8 @@ export type OpenFileOptions = {
   focusEditor?: boolean
   reopenId?: string
   selection?: EditorTabSelection
+  /** Navigation should skip a reveal if a delayed open lost the active selection. */
+  requireSelectionForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }
@@ -85,14 +87,19 @@ export type EditorFilesSlice = {
   activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>
   activeTabType: WorkspaceVisibleTabType
   setActiveTabType: (type: WorkspaceVisibleTabType, worktreeId: string | null) => void
-  openFile: (file: Omit<OpenFile, 'id' | 'isDirty'>, options?: OpenFileOptions) => string
+  /** Opens synchronously unless local file identity needs verification. */
+  openFile: (
+    file: Omit<OpenFile, 'id' | 'isDirty'>,
+    options?: OpenFileOptions
+  ) => string | Promise<string | undefined>
   /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main frame in layout-owner builds. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
-    onShown?: (result: EditorOpenResult | null) => void
-  ) => EditorOpenResult | null
+    onShown?: (result: EditorOpenResult | null) => void,
+    isCurrentRequest?: () => boolean
+  ) => EditorOpenResult | null | Promise<EditorOpenResult | null>
   openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
@@ -134,8 +141,10 @@ export type EditorFilesSlice = {
       targetGroupId?: string
       sourceFileId?: string
       placementWorkspaceId?: string
+      /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
+      linkIntent?: EditorOpenLinkIntent | null
     }
-  ) => void
+  ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
   pinFile: (fileId: string, tabId?: string) => void
   /**
@@ -148,6 +157,7 @@ export type EditorFilesSlice = {
       captureRecentlyClosed?: boolean
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
+      discardUnsavedDraft?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -244,7 +254,11 @@ export type EditorFilesSlice = {
     check: OpenCheckRunDetailsState['check'],
     state: CheckRunDetailsTabPatch
   ) => void
-  reloadOpenCheckRunDetailsTab: (fileId: string) => Promise<void>
+  /** `wakeWslDistro`: the tab's Refresh, a user act that may start a stopped WSL distro. */
+  reloadOpenCheckRunDetailsTab: (
+    fileId: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => Promise<void>
   openBranchAllDiffs: (
     worktreeId: string,
     worktreePath: string,

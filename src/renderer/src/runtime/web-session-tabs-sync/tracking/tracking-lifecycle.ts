@@ -63,6 +63,12 @@ import {
   clearDirectlyOpenedChats,
   clearDirectlyOpenedChatsForWorktree
 } from './directly-opened-chat-tabs'
+import { clearPendingBrowserActivity } from '../frame-drawn/frame-drawn-browser-activity'
+import {
+  clearPendingFrameDrawnFollow,
+  clearPendingFrameDrawnFollowsForEnvironment,
+  resetPendingFrameDrawnFollowsForTests
+} from '../frame-drawn/frame-drawn-follow-intent'
 
 const sessionTabsTrackingGenerations = createBoundedGenerationMap(512)
 
@@ -111,6 +117,8 @@ export function resetWebSessionTabsSnapshotFreshnessForTests(): void {
   resetWebSessionBrowserPlacementsForTests()
   resetRetiredEpochCensusesForTests()
   resetMirroredTerminalHandlesForTests()
+  clearPendingBrowserActivity()
+  resetPendingFrameDrawnFollowsForTests()
 }
 
 export function clearWebSessionTabsTrackingForWorktree(
@@ -137,6 +145,8 @@ export function clearWebSessionTabsTrackingForWorktree(
   clearWebSessionTerminalPlacementsForWorktree(environmentId, worktreeId)
   forgetMirroredTerminalHandles(environmentId, worktreeId)
   forgetVisibleTabPicksForWorktree(environmentId, worktreeId)
+  clearPendingBrowserActivity(environmentId, worktreeId)
+  clearPendingFrameDrawnFollow(worktreeId)
 }
 
 export function clearWebSessionTabsTrackingForEnvironment(environmentId: string): void {
@@ -211,6 +221,8 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
   clearAllWebRuntimeWakeTerminalRespawn()
   clearWebRuntimeInitialTerminalBootstrapsForEnvironment(trimmedEnvironmentId)
   forgetMirroredTerminalHandles(trimmedEnvironmentId)
+  clearPendingBrowserActivity(trimmedEnvironmentId)
+  clearPendingFrameDrawnFollowsForEnvironment(trimmedEnvironmentId)
 }
 
 export function getWebSessionTabsTrackingGeneration(environmentId: string): number {

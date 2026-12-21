@@ -3,6 +3,7 @@ import { withCodexTerminalServerIsolationEnv } from '../../../../shared/agent-la
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../../opencode/status-hooks/legacy-shared-config-dir'
 import { LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
+import { FIGTERM_SESSION_ENV_KEYS } from '../../../pty/shell-startup/figterm-session-env'
 import { PI_PROCESS_OWNER_ENV_KEYS } from '../../../pty/shell-startup/pi-process-owner-env'
 import { CODEX_HOME_ENV_KEYS } from '../host-env/codex-home'
 import {
@@ -43,6 +44,7 @@ export function assemblePtySpawnEnvDeletions(input: {
       ) ?? [],
       // Persistent daemons and older SSH hosts must not resurrect a parent Pi's ownership.
       PI_PROCESS_OWNER_ENV_KEYS,
+      FIGTERM_SESSION_ENV_KEYS.filter((key) => env?.[key] === undefined),
       input.agentTeamsEnvToDelete,
       // Disable legacy hooks on old hosts while preserving ORCA_REAL pointers needed by Windows shims.
       input.isDaemonHostSpawn || input.connectionId ? LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS : [],
@@ -55,7 +57,9 @@ export function assemblePtySpawnEnvDeletions(input: {
       getInheritedAgentSessionStampEnvKeysToDelete(env),
       input.skipCodexHomeEnv ? CODEX_HOME_ENV_KEYS : [],
       // Persistent daemons must compare their own merged Codex home markers.
-      input.stripInheritedOrcaCodexHome ? ['ORCA_CODEX_HOME'] : []
+      input.stripInheritedOrcaCodexHome ? ['ORCA_CODEX_HOME'] : [],
+      // Scrub stale inherited opt-out when Codex terminal isolation is enabled for this launch.
+      env?.ORCA_CODEX_ISOLATE === undefined ? ['ORCA_CODEX_ISOLATE'] : []
     ) ?? []
   if (input.codexResumeHomeSelected) {
     envToDelete = removeCodexHomeDeletionRequests(envToDelete) ?? []

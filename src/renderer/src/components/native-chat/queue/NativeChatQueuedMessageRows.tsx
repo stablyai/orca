@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref
 } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -42,6 +42,9 @@ const QueuedMessageRenderer = createContext<{
   move: QueuedMessageReorder['move']
 } | null>(null)
 const pointerOptions = { activationConstraint: { distance: 4 } }
+// An automation run is not the person's message, so it keeps its place.
+const queuedMessageCardMovable = (card: QueuedMessageCard): boolean =>
+  card.hold !== 'sending' && !card.automationRun
 
 export function NativeChatQueuedMessageRows(props: Props): ReactNode {
   if (!props.reorder) {
@@ -84,7 +87,7 @@ function SortableQueuedMessages({
     [reorderHint]
   )
   const movableIds = useShallow((input: QueuedMessageCard[]) =>
-    input.filter((card) => card.hold !== 'sending').map((card) => card.messageId)
+    input.filter(queuedMessageCardMovable).map((card) => card.messageId)
   )(cards)
   const [drag, setDrag] = useState<{ from: string; over: string } | null>(null)
   const fromIndex = drag ? movableIds.indexOf(drag.from) : -1
@@ -152,7 +155,7 @@ const SortableQueuedMessage = memo(function SortableQueuedMessage({
   useUiLanguageRevision()
   const sortable = useSortable({
     id: card.messageId,
-    disabled: card.hold === 'sending' || pending
+    disabled: !queuedMessageCardMovable(card) || pending
   })
   return (
     <QueuedMessagePresentation
@@ -183,13 +186,14 @@ function QueuedMessagePresentation({
   if (!renderer) {
     throw new Error('Queued message renderer is missing')
   }
-  const movable = card.hold !== 'sending'
+  const { setNodeRef, setActivatorNodeRef, transform, transition, attributes, listeners } = sortable
+  const movable = queuedMessageCardMovable(card)
   const label = t('components.native-chat.queuedMessages.reorderMessage', 'Reorder message')
   return renderer.renderCard(card, {
-    rowRef: sortable.setNodeRef,
+    rowRef: setNodeRef,
     rowStyle: {
-      transform: CSS.Transform.toString(sortable.transform),
-      transition: sortable.transition
+      transform: CSS.Transform.toString(transform),
+      transition
     },
     insertion,
     grip: movable ? (
@@ -200,10 +204,10 @@ function QueuedMessagePresentation({
               type="button"
               variant="ghost"
               size="icon-xs"
-              ref={sortable.setActivatorNodeRef}
+              ref={setActivatorNodeRef}
               className="h-7 w-5 cursor-grab touch-none active:cursor-grabbing"
-              {...sortable.attributes}
-              {...sortable.listeners}
+              {...attributes}
+              {...listeners}
               aria-label={label}
               aria-keyshortcuts="ArrowUp ArrowDown"
               aria-disabled={pending}

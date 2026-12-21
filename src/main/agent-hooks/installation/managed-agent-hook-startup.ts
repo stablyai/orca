@@ -1,9 +1,9 @@
-import { recordManagedHookInstallFailure } from './install-telemetry'
 import {
-  installManagedAgentHooks,
-  resolveStartupManagedHookAction,
-  shouldContinueManagedHookStartup
-} from './managed-agent-hook-controls'
+  isAgentStatusHooksEnabled,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { recordManagedHookInstallFailure } from './install-telemetry'
+import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
@@ -12,15 +12,24 @@ export function reconcileStartupManagedAgentHooks(host: {
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
 }): void {
-  if (resolveStartupManagedHookAction(host.getSettings()) !== 'install') {
-    return
-  }
-  void installManagedAgentHooks(host.getSettings(), {
-    shouldHydrateShellPath: host.shouldHydrateShellPath,
-    onInstallError: recordManagedHookInstallFailure,
-    shouldContinue: (agent) =>
-      shouldContinueManagedHookStartup(host.isQuitting(), host.getSettings(), agent)
-  }).catch((error: unknown) =>
-    console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
-  )
+  void import('./managed-agent-hook-controls')
+    .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
+      if (host.isQuitting()) {
+        return
+      }
+      const settings = host.getSettings()
+      if (!isAgentStatusHooksEnabled(settings)) {
+        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
+        return
+      }
+      await installHooks(settings, {
+        shouldHydrateShellPath: host.shouldHydrateShellPath,
+        onInstallError: recordManagedHookInstallFailure,
+        shouldContinue: (agent) =>
+          !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
+      })
+    })
+    .catch((error: unknown) =>
+      console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
+    )
 }

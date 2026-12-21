@@ -9,7 +9,11 @@ function noRef(): void {}
 export function useWorkingRingRotation(
   active: boolean
 ): WorkingMotion<{ transform: { rotate: Animated.AnimatedInterpolation<string> }[] }> {
-  const spin = useRef(new Animated.Value(0)).current
+  const spinRef = useRef<Animated.Value | null>(null)
+  if (spinRef.current === null) {
+    spinRef.current = new Animated.Value(0)
+  }
+  const spin = spinRef.current
   useEffect(() => {
     if (!active) {
       spin.setValue(0)
@@ -28,13 +32,20 @@ export function useWorkingRingRotation(
     animation.start()
     return () => animation.stop()
   }, [active, spin])
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
-  return { ref: noRef, style: { transform: [{ rotate }] } }
+  const rotate = useMemo(
+    () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
+    [spin]
+  )
+  return useMemo(() => ({ ref: noRef, style: { transform: [{ rotate }] } }), [rotate])
 }
 
 /** Live-work text breathing between full and half opacity on desktop's animate-pulse curve. */
 export function useWorkingPulse(active: boolean): WorkingMotion<{ opacity: Animated.Value }> {
-  const opacity = useRef(new Animated.Value(1)).current
+  const opacityRef = useRef<Animated.Value | null>(null)
+  if (opacityRef.current === null) {
+    opacityRef.current = new Animated.Value(1)
+  }
+  const opacity = opacityRef.current
   useEffect(() => {
     if (!active) {
       opacity.setValue(1)
@@ -63,7 +74,11 @@ export function useWorkingSweep(active: boolean): WorkingMotion<{
   opacity: number
   transform: { translateX: Animated.AnimatedInterpolation<number> }[]
 }> & { onLayout: ((event: LayoutChangeEvent) => void) | undefined } {
-  const progress = useRef(new Animated.Value(0)).current
+  const progressRef = useRef<Animated.Value | null>(null)
+  if (progressRef.current === null) {
+    progressRef.current = new Animated.Value(0)
+  }
+  const progress = progressRef.current
   const [segmentWidth, setSegmentWidth] = useState(0)
   useEffect(() => {
     if (!active) {

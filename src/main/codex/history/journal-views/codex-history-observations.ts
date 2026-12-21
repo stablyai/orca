@@ -37,7 +37,11 @@ export function createCodexHistoryObservations(input: {
   nativePromptKeys: Pick<ReadonlySet<string>, 'has'>
   check: () => void
   retainedHelperBytes: () => number
+  /** A helper's thread: its rows take the live translator's keys, so a later live frame and this
+   *  import write one row. */
+  helper?: unknown
 }) {
+  const live = input.helper !== undefined
   let group: CodexHistoryObservedTurn | null = null
   let bytes = 0
   const charge = (delta: number) => {
@@ -47,7 +51,7 @@ export function createCodexHistoryObservations(input: {
     }
   }
   const row = (key: string) => input.journal.item(input.journal.canonicalItemId(key))
-  const { address, savedParent } = codexHistoryAddresses(input)
+  const { address, savedParent } = codexHistoryAddresses({ ...input, helper: live })
   return {
     get group() {
       return group
@@ -89,7 +93,13 @@ export function createCodexHistoryObservations(input: {
           .filter((key) => turn[key] != null)
           .map((key) => [key, turn[key]])
       )
-      const constraints = { ...target.source, ...savedTurnFacts(target.saved) }
+      // A saved start is Orca's receipt time, which rarely equals Codex's: its status still counts,
+      // and a terminal turn may settle a running row, whose content is not final yet.
+      target.reported = next.status ?? target.reported
+      const constraints = {
+        ...target.source,
+        ...savedTurnFacts(target.saved, terminalHistoryStatus(next.status))
+      }
       const validTurn =
         compatibleHistoryStatus(constraints.status, next.status) &&
         !(constraints.completedAt != null && next.status === 'inProgress') &&
@@ -129,7 +139,9 @@ export function createCodexHistoryObservations(input: {
         }
         const identity: AgentJournalItemIdentity = message
           ? { provider: 'codex', threadId: input.threadId, turnId, ordinal: slot }
-          : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
+          : live
+            ? codexNonMessageIdentity(input.threadId, turnId, record.id)
+            : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
         const key = agentJournalItemKey(identity)
         const metadata =
           retainedSize(

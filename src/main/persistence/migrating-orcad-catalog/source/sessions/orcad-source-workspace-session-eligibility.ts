@@ -143,6 +143,24 @@ export function projectDormantSessionFocus(
   }
 }
 
+/** Under main-owned layout, desktop focus lives on `local`, so SSH migrations read focus there. */
+export function projectMainOwnedSshMigrationFocus(
+  localSession: WorkspaceSessionState,
+  fragment: WorkspaceSessionState,
+  scope: OrcadMigrationSourceScope,
+  terminalTabIds: ReadonlySet<string>
+): void {
+  if (scope.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return
+  }
+  fragment.activeRepoId = null
+  fragment.activeTabId = null
+  delete fragment.activeWorkspaceExecutionHostId
+  if (localSession.activeWorkspaceExecutionHostId === scope.hostId) {
+    projectDormantSessionFocus(localSession, fragment, scope, terminalTabIds)
+  }
+}
+
 /** Older builds stamped 'local' on tabs created in an SSH worktree; its owner key proves the host. */
 export function isOrcadSourceTabHost(
   executionHostId: string,

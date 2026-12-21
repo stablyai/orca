@@ -7,7 +7,11 @@ import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/works
 import { resolvePaneAgentOwnerRecord } from '../../../../../shared/agent-status/identity/pane-agent-owner'
 import { normalizeCompatibleAgentTitleForOwner } from '../../../../../shared/agent-status/title/agent-title-owner'
 import { getRemoteRuntimePtyEnvironmentId } from '../../hosted-terminals/identity/remote-runtime-pty-owner'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import {
+  parseRemoteRuntimePtyId,
+  toRemoteRuntimePtyId
+} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isHostTerminalCurrentlySlept } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { MirroredTerminalTab, ReadyTerminalSurface } from '../state'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -107,10 +111,29 @@ export function buildMirroredTerminalTabs(
       chooseRemoteTerminalLayout(surfaces, ptyIdsByLeafId, existingLayout, requestedActiveLeafId)
     ).snapshot
     const layoutPtyEntries = Object.entries(layout.ptyIdsByLeafId ?? {})
+    // A pane the host marks slept keeps its binding as the wake hint, but its old terminal is no longer live.
+    const sleptPtyIds = new Set<string>()
+    for (const surface of surfaces) {
+      if (surface.status !== 'pending-handle') {
+        continue
+      }
+      const ptyId = layout.ptyIdsByLeafId?.[surface.leafId] ?? ptyIdsByLeafId[surface.leafId]
+      if (!ptyId) {
+        continue
+      }
+      const handle =
+        terminalPtyMode === 'local' ? ptyId : (parseRemoteRuntimePtyId(ptyId)?.handle ?? null)
+      if (
+        surface.agentStatus?.paneSleep ||
+        (handle !== null && isHostTerminalCurrentlySlept(environmentId, handle))
+      ) {
+        sleptPtyIds.add(ptyId)
+      }
+    }
     // Wake bindings survive Sleep; only ready surfaces or already-live bindings count as activity.
     const livePtyIds = new Set([
       ...Object.values(freshPtyIdsByLeafId),
-      ...(existingLivePtyIdsByTabId[localTabId] ?? [])
+      ...(existingLivePtyIdsByTabId[localTabId] ?? []).filter((ptyId) => !sleptPtyIds.has(ptyId))
     ])
     const ptyIds = layoutPtyEntries
       .map(([, ptyId]) => ptyId)
@@ -198,6 +221,8 @@ export function buildMirroredTerminalTabs(
         ...(hostResolvesSessionTitle ? { sessionTitleFromHost: true as const } : {}),
         // Host omits client recovery ledger; preserve it or every snapshot rearms remount allowance (b5cfc6ca).
         ...(existing?.recovery ? { recovery: existing.recovery } : {}),
+        // Host omits the client remount counter; dropping it remounts the pane and loses its held keys.
+        ...(existing?.generation ? { generation: existing.generation } : {}),
         ...(quickCommandLabel ? { quickCommandLabel } : {}),
         ...(startupCwd ? { startupCwd } : {}),
         // Host manual names outrank client saved-session titles for CLI/phone parity; older hosts omit them, so retain local names (#29975).

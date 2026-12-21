@@ -2,7 +2,8 @@
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
-  type WslHostDeferredUpdate
+  type WslHostDeferredUpdate,
+  type WslHostPastLiveTerminals
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { refuseOrcadHostDowngrade } from '../../managed-server/activation/orcad-host-version-admission'
 import type { ServeReadiness } from '../../server/serve-readiness'
@@ -11,6 +12,7 @@ import { readOrcadActivationRecord } from '../../managed-server/activation/orcad
 import { readOrcadActivationTransaction } from '../../managed-server/activation/orcad-activation-transaction-store'
 import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import {
+  managedOrcadUpdateForce,
   orcadUpdateSkipRefusal,
   planOrcadUpdateForIntent,
   type ManagedOrcadAutoUpdatePlan,
@@ -23,9 +25,19 @@ import {
   type OrcadUpdateFailureHost
 } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
-import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
+import {
+  orcadSlotDir,
+  slotProvenStopped,
+  type OrcadSlotOptions
+} from '../../managed-server/activation/orcad-recovery-slot'
 import { adoptRunningOrcadVersion } from '../../managed-server/activation/orcad-running-version-adoption'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
+import type { OrcadUpdateForce } from '../../managed-server/activation/orcad-update-plan'
+import {
+  isForceableOrcadDeferral,
+  managedOrcadDeployPolicy
+} from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 type WslOrcadReadyLaunch = Extract<WslOrcadLaunch, { outcome: 'ready' }>
 
@@ -52,7 +64,8 @@ export async function admitWslOrcadUpdate(args: {
   moveRunning?: boolean
 }): Promise<WslOrcadUpdateAdmission> {
   const { record, candidateVersion, appVersion } = args
-  if (!record.active) {
+  const incumbent = record.active
+  if (!incumbent) {
     return { action: 'deploy', record }
   }
   const failure = orcadUpdateFailureThisLaunch(args.host)
@@ -66,7 +79,19 @@ export async function admitWslOrcadUpdate(args: {
   if (!heldForMove && (plan.action !== 'skip' || plan.reason === 'current')) {
     return { action: 'deploy', record }
   }
-  const adopted = await adoptRunningOrcadVersion(args.slot, record, candidateVersion)
+  const adopted = await adoptRunningOrcadVersion(args.slot, record, candidateVersion).catch(
+    async (error: unknown) => {
+      // An incumbent proven dead and unable to start has nothing to keep serving; deploy re-plans (#52171).
+      const dir = (version: string): string => orcadSlotDir(args.slot, version)
+      const stopped = await slotProvenStopped(args.slot, dir(incumbent), [
+        dir(candidateVersion)
+      ]).catch(() => false)
+      if (!stopped) {
+        throw error
+      }
+      return null
+    }
+  )
   if (!adopted) {
     // Nothing active any more: deploy on the record the wake read; its fenced admission re-plans.
     return { action: 'deploy', record: await readOrcadActivationRecord(args.slot) }
@@ -195,4 +220,49 @@ export async function readRestoredWslOrcadRecord(
   }
   const record = await readOrcadActivationRecord(slot).catch(() => null)
   return record?.active === incumbent ? record : null
+}
+
+/**
+ * Passing live terminals stays an Update (its admission keeps refusing a newer Orca's host) and
+ * passes only a counted census; only a confirmed Update anyway passes an uncounted one, and plain
+ * Force defers that back to the confirm.
+ */
+export function wslOrcadDeployForce(
+  intent: OrcadUpdateIntent,
+  pastLiveTerminals: WslHostPastLiveTerminals | undefined
+): OrcadUpdateForce | undefined {
+  if (pastLiveTerminals) {
+    return managedOrcadUpdateForce({ pastLiveTerminals })
+  }
+  return intent === 'force' ? 'live-terminals' : undefined
+}
+
+/** SSH's deploy policy for this intent, with the force passing live terminals implies. */
+export function wslOrcadDeployPolicy(
+  ...[context, appVersion, intent, pastLiveTerminals]: Parameters<typeof managedOrcadDeployPolicy>
+): ReturnType<typeof managedOrcadDeployPolicy> & { force: OrcadUpdateForce | undefined } {
+  return {
+    ...managedOrcadDeployPolicy(context, appVersion, intent, pastLiveTerminals),
+    force: wslOrcadDeployForce(intent, pastLiveTerminals)
+  }
+}
+
+/** A deferred deploy as the host row shows it, with whether its census counted no chats. */
+export async function wslOrcadDeferredUpdate(
+  slot: OrcadSlotOptions,
+  deployed: { code: string; reason: string; fullVersion: string; forceable?: true },
+  appVersion: string,
+  incumbent: { version: string | null; census: OrcadTerminalCensus | undefined }
+): Promise<WslHostDeferredUpdate> {
+  return {
+    candidateVersion: deployed.fullVersion,
+    code: await wslOrcadDeferralCode(slot, deployed, appVersion),
+    reason: deployed.reason,
+    incumbentVersion: incumbent.version,
+    forceable:
+      isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
+    // Only a counted zero lets passing live terminals proceed; older servers report no chat count.
+    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {}),
+    ...(incumbent.census?.incumbentStopped ? { incumbentStopped: true as const } : {})
+  }
 }

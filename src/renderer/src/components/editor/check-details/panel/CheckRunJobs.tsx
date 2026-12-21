@@ -99,14 +99,14 @@ function OtherJobSteps({
       className="mt-1"
     >
       <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="w-full justify-start">
+        <Button type="button" variant="ghost" size="xs" className="w-full min-w-0 justify-start">
+          <span className="min-w-0 truncate">{summary}</span>
           <ChevronDown
             className={cn(
               'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
               !open && '-rotate-90'
             )}
           />
-          <span>{summary}</span>
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent animation="height">

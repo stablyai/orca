@@ -7,7 +7,7 @@ export function TaskPageGitLabDialog({
 }): React.JSX.Element | null {
   const {
     gitlabDialogItem,
-    setGitlabDialogItem,
+    closeGitLabDialog,
     gitlabDialogRepo,
     gitlabDialogSourceContext,
     handleUseGitLabItem
@@ -20,10 +20,10 @@ export function TaskPageGitLabDialog({
       repoId={gitlabDialogItem?.repoId ?? null}
       sourceContext={gitlabDialogSourceContext}
       onCreateWorkspace={(item) => {
-        setGitlabDialogItem(null)
+        closeGitLabDialog()
         handleUseGitLabItem(item)
       }}
-      onClose={() => setGitlabDialogItem(null)}
+      onClose={closeGitLabDialog}
     />
   )
 }

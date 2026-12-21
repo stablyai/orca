@@ -1,17 +1,17 @@
 import {
   followTerminalRows,
-  keepsTerminalPaneVisible,
   withReplacedTerminalHandles
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
-import { orphanedMarkdownDraftTabs } from '../../files/session-documents/orphaned-markdown-draft-tabs'
+import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
+  pinsLaunchedTerminal,
   resolveLaunchedSelection,
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
   getTerminalRecordsFromSessionTabs,
   mergeTerminalRecordsByCurrentOrder,
@@ -40,6 +40,16 @@ import {
   trackPhoneOwnedDraftTabs,
   type DraftTabOwnership
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
+import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
+import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import {
+  applyActiveTabTerminalSelection,
+  clearPendingTerminalSelection,
+  dropExitedTerminalPick,
+  releaseUnlistedActiveTerminal,
+  setPendingOpenTarget
+} from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
   const {
@@ -48,62 +58,59 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     setTerminals,
     terminalsRef,
     setSessionTabs,
-    setFileDocs,
     sessionTabsRef,
-    appliedSnapshotMarkerRef,
-    appliedSessionTabsRevisionRef,
-    closedTabTombstonesRef,
-    closingTerminalTabsRef,
-    terminalRowHandlesRef,
-    setTerminalsLoaded,
-    setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
-    markdownDocsRef,
-    terminalDiagnosticsRef,
     activeHandleRef,
-    visibleTerminalHandlesRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
-    pendingBrowserFocusPageIdRef,
-    initialSessionAutoCreateRef,
     unsubscribeTerminal,
-    subscribeToTerminal,
-    lastKnownTerminalCountRef,
-    clientRef,
-    creatingTerminalRef,
-    setCreating,
     setSplitTerminalHandles
   } = scope
+  const { mergeOrphanedMarkdownTabs, ...orphanedMarkdownDrafts } = useOrphanedMarkdownDrafts(scope)
+  const { applySenderResult, ...senderSync } = useMobileSessionSenderSync(hostId, worktreeId)
+  const { record, ...browserAuthority } = useAuthoritativeBrowserSnapshot(hostId, worktreeId)
   const draftOwnershipRef = useRef<DraftTabOwnership | null>(null)
   const acceptSessionSnapshot = useSessionSnapshotGate()
+  // Stabilize scope ref so clientId/client hydration does not recreate applySessionTabs or double-subscribe session.tabs.
+  const scopeRef = useRef(scope)
+  useLayoutEffect(() => {
+    scopeRef.current = scope
+  })
   const applySessionTabs = useCallback(
-    (result: SessionTabsResult): SessionTabsApplyOutcome<MobileSessionTab> => {
-      const diagnostics = terminalDiagnosticsRef.current
-      if (!acceptSessionSnapshot(result, appliedSnapshotMarkerRef.current)) {
+    (
+      result: SessionTabsResult,
+      source?: 'list' | 'stream',
+      listFence?: number
+    ): SessionTabsApplyOutcome<MobileSessionTab> => {
+      const s = scopeRef.current
+      if (!acceptSessionSnapshot(result, s.appliedSnapshotMarkerRef.current)) {
+        applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
       }
+      applySenderResult(result, source, listFence)
       const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
-      const applicationRevision = ++appliedSessionTabsRevisionRef.current
+      const applicationRevision = ++s.appliedSessionTabsRevisionRef.current
       const now = Date.now()
       let nextTabs = withRememberedNativeChatIdentity(
         withSessionTabStatusReceipts(
-          applyClosedTabTombstones(hostTabs, closedTabTombstonesRef.current, now),
+          applyClosedTabTombstones(hostTabs, s.closedTabTombstonesRef.current, now),
           sessionTabsRef.current,
           now
         ),
         sessionTabsRef.current
       )
       const currentSessionTabs = sessionTabsRef.current
-      const orphanedDraftTabs = orphanedMarkdownDraftTabs(
-        nextTabs,
-        currentSessionTabs,
-        markdownDocsRef.current,
-        activeSessionTabIdRef.current
-      )
+      const followsHost = result.navigationIntent === 'follow'
+      const orphanedDraftTabs = mergeOrphanedMarkdownTabs(nextTabs, currentSessionTabs)
       if (orphanedDraftTabs.length > 0) {
-        nextTabs = [...orphanedDraftTabs, ...nextTabs]
+        nextTabs = [
+          ...(followsHost
+            ? orphanedDraftTabs.map((tab) => ({ ...tab, isActive: false }))
+            : orphanedDraftTabs),
+          ...nextTabs
+        ]
       }
       const phoneOwnedTabIds = trackPhoneOwnedDraftTabs(
         draftOwnershipRef,
@@ -140,7 +147,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         }
       }
       if (changedFileTabIds.length > 0) {
-        setFileDocs((prev) => {
+        s.setFileDocs((prev) => {
           const next = new Map(prev)
           for (const id of changedFileTabIds) {
             next.delete(id)
@@ -149,15 +156,19 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         })
       }
       sessionTabsRef.current = nextTabs
-      initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
-      const terminalRows = followTerminalRows(terminalRowHandlesRef.current, nextTabs)
-      terminalRowHandlesRef.current = terminalRows.handles
-      rememberClosingTerminalHandles(closingTerminalTabsRef.current, terminalRows.handles)
+      s.initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
+      if (nextTabs.length === 0 && hostSnapshotAffirmsWorktreeContents(result)) {
+        dropExitedTerminalPick(s, s.terminalRowHandlesRef.current)
+      }
+      const terminalRows = followTerminalRows(s.terminalRowHandlesRef.current, nextTabs)
+      s.terminalRowHandlesRef.current = terminalRows.handles
+      rememberClosingTerminalHandles(s.closingTerminalTabsRef.current, terminalRows.handles)
       if (terminalRows.replaced.size > 0) {
         setSplitTerminalHandles((pair) => withReplacedTerminalHandles(pair, terminalRows.replaced))
       }
       // Avoid identical snapshot state updates that would tear down and replay subscriptions.
       setSessionTabs((prev) => (mobileSessionTabsEqual(prev, nextTabs) ? prev : nextTabs))
+      record(result, applicationRevision)
       const terminalTabs = getTerminalRecordsFromSessionTabs(nextTabs)
       const mergedTerminalsForActive = mergeTerminalRecordsByCurrentOrder(
         terminalTabs,
@@ -167,36 +178,36 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       setTerminals((prev) =>
         terminalRecordsEqual(prev, mergedTerminalsForActive) ? prev : mergedTerminalsForActive
       )
-      lastKnownTerminalCountRef.current = Math.max(
-        lastKnownTerminalCountRef.current,
+      s.lastKnownTerminalCountRef.current = Math.max(
+        s.lastKnownTerminalCountRef.current,
         terminalTabs.length
       )
-      setTerminalsLoaded(true)
-      const outcome = {
-        accepted: true as const,
-        effectiveTabs: nextTabs,
-        applicationRevision
-      }
+      s.setTerminalsLoaded(true)
+      const outcome = { accepted: true as const, effectiveTabs: nextTabs, applicationRevision }
 
-      const followsHost = result.navigationIntent === 'follow'
+      const arrivedSelection = pendingSelectionRef.current
       if (followsHost) {
-        pendingSelectionRef.current = withoutPendingHandle(
-          pendingSelectionRef.current?.kind === 'launched' ? null : pendingSelectionRef.current
-        )
-        pendingBrowserFocusPageIdRef.current = null
+        s.tabSwitchSeqRef.current += 1
+        clearPendingTerminalSelection(s, true)
+        s.pendingBrowserFocusPageIdRef.current = null
       } else {
         const pending = pendingSelectionRef.current
         const launch = resolveLaunchedSelection(pending, nextTabs)
         pendingSelectionRef.current = launch.selection
-        if (launch.landedTabId && pending?.kind === 'launched') {
+        if (launch.landed && pending?.kind === 'launched') {
           // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
-          releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, pending.lock)
+          releaseTerminalCreateLock(s, pending.lock)
+          // Pin before arming the open target: choosing the terminal view clears it as an explicit open.
+          if (pinsLaunchedTerminal(pending, launch.landed, s.nativeChatController)) {
+            s.nativeChatController.setTabView(launch.landed.id, 'terminal')
+          }
+          setPendingOpenTarget(s, launch.landed.id)
         }
-        if (launch.landedTabId && clientRef.current) {
+        if (launch.landed && s.clientRef.current) {
           // Launches carry no navigation; persist the pick or this device stays on its old host tab.
-          void activateMobileSessionTab(clientRef.current, {
+          void activateMobileSessionTab(s.clientRef.current, {
             worktree: `id:${result.worktree}`,
-            tabId: launch.landedTabId,
+            tabId: launch.landed.id,
             notifyClients: false,
             navigation: 'caller',
             intent: 'user'
@@ -252,57 +263,44 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
           activeSessionTabTypeRef.current = 'terminal'
           // Update the active-handle ref with state so chat coverage/rearm cannot read the wrong WebView gate.
           activeHandleRef.current = pendingActiveTerminalHandle
-          setActiveHandle(pendingActiveTerminalHandle)
-          subscribeToTerminal(pendingActiveTerminalHandle)
+          s.setActiveHandle(pendingActiveTerminalHandle)
+          s.subscribeToTerminal(pendingActiveTerminalHandle)
           return outcome
         } else {
-          pendingSelectionRef.current = withoutPendingHandle(pendingSelectionRef.current)
+          clearPendingTerminalSelection(s)
         }
       }
-      diagnostics.tabsApplied(result, nextTabs, active, selectionSource)
+      s.terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, active, selectionSource)
       if (!resolved.retainSelectedSessionTabId || active !== resolved.activeTab) {
         selectedSessionTabIdRef.current = active?.id ?? null
       }
       activeSessionTabTypeRef.current = active?.type ?? null
       activeSessionTabIdRef.current = active?.id ?? null
       setActiveSessionTabId(active?.id ?? null)
-      if (active?.type === 'terminal') {
-        if (typeof active.terminal !== 'string') {
-          const previous = activeHandleRef.current
-          if (previous) {
-            if (!keepsTerminalPaneVisible(previous, visibleTerminalHandlesRef?.current)) {
-              unsubscribeTerminal(previous)
-            }
-          }
-          activeHandleRef.current = null
-          setActiveHandle(null)
-          return outcome
-        }
-        const previous = activeHandleRef.current
-        if (previous && previous !== active.terminal) {
-          if (!keepsTerminalPaneVisible(previous, visibleTerminalHandlesRef?.current)) {
-            unsubscribeTerminal(previous)
-          }
-        }
-        activeHandleRef.current = active.terminal
-        setActiveHandle(active.terminal)
-        subscribeToTerminal(active.terminal)
-      } else if (active) {
-        // Transient empty snapshots may omit a live terminal; only explicit successful close clears it.
-        const previous = activeHandleRef.current
-        if (previous) {
-          if (!keepsTerminalPaneVisible(previous, visibleTerminalHandlesRef?.current)) {
-            unsubscribeTerminal(previous)
-          }
-        }
-        activeHandleRef.current = null
-        setActiveHandle(null)
+      if (active) {
+        applyActiveTabTerminalSelection(
+          scopeRef.current,
+          active,
+          followsHost,
+          pendingActiveSessionTabId,
+          unsubscribeTerminal
+        )
+      } else if (hostSnapshotAffirmsWorktreeContents(result)) {
+        releaseUnlistedActiveTerminal(scopeRef.current, arrivedSelection, unsubscribeTerminal)
       }
       return outcome
     },
-    [hostId, worktreeId, subscribeToTerminal, unsubscribeTerminal, setSplitTerminalHandles]
+    [
+      hostId,
+      applySenderResult,
+      mergeOrphanedMarkdownTabs,
+      record,
+      worktreeId,
+      unsubscribeTerminal,
+      setSplitTerminalHandles
+    ]
   )
-  return { applySessionTabs }
+  return { applySessionTabs, ...orphanedMarkdownDrafts, ...browserAuthority, ...senderSync }
 }
 
 export type MobileSessionTabApplicationModel = MobileSessionTerminalListModel &
