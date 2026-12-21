@@ -32368,6 +32368,7 @@
       "needsTwoBots": "A group needs at least two bots.",
       "presets": {
         "custom": "New group…",
+        "botsGone": "A bot in this preset is deleted or not available. Edit the preset in Preset settings.",
         "save": "Save as preset",
         "savedButton": "Preset saved",
         "saveAs": "Save as preset “{{name}}”",

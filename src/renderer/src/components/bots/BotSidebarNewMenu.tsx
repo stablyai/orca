@@ -26,6 +26,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { useBotGroupPresets, type BotGroupPreset } from './bot-group-presets'
+import { useBots } from '@/lib/bot-catalog'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { presetPick } from './bot-group-members-dialog-roster'
 import { BotGroupPresetsDialog } from './BotGroupPresetsDialog'
 
 export function BotSidebarNewMenu({
@@ -58,6 +61,16 @@ export function BotSidebarNewMenu({
     ? null
     : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
   const newGroupLabel = t('bots.groups.presets.custom', 'New group…')
+  const bots = useBots()
+  const canMix = !isPairedWebClientWindow()
+  const presetReason = (preset: BotGroupPreset): string | null =>
+    blockedReason ??
+    (presetPick(preset.botKeys, bots, canMix).length === preset.botKeys.length
+      ? null
+      : t(
+          'bots.groups.presets.botsGone',
+          'A bot in this preset is deleted or not available. Edit the preset in Preset settings.'
+        ))
   const newLabel = onNewFolder
     ? t('bots.folders.createMenu', 'New bot, group chat or folder')
     : t('bots.section.new', 'New bot or group')
@@ -110,7 +123,7 @@ export function BotSidebarNewMenu({
                 {presets.map((preset) => (
                   <MenuItemBlockedReason
                     key={preset.id}
-                    reason={blockedReason}
+                    reason={presetReason(preset)}
                     label={preset.name}
                     side="right"
                     render={(blocked) => (
