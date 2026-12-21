@@ -26,7 +26,6 @@ import { releaseOwnersByWorkspaceOf } from '../../../shared/window-ownership/win
 import {
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
-  type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
@@ -208,7 +207,9 @@ export class WindowOwnershipState {
     const windows = this.currentWindowClaims()
     const next = new Map<string, string>()
     const nextReleaseOwners = releaseOwnersByWorkspaceOf(windows, roots)
-    let changed = !sameMapEntries(nextReleaseOwners, this.releaseOwnerByWorkspace)
+    let changed =
+      nextReleaseOwners.size !== this.releaseOwnerByWorkspace.size ||
+      [...nextReleaseOwners].some(([k, v]) => this.releaseOwnerByWorkspace.get(k) !== v)
     this.releaseOwnerByWorkspace = nextReleaseOwners
     for (const entry of windows) {
       const parent = sharedParentWindowKeyOfClaims(entry.claims, windows, roots, entry.windowKey)
@@ -259,16 +260,7 @@ export class WindowOwnershipState {
     this.claimByWorkspace = next
   }
 
-  planMutation(
-    ports: WindowOwnershipPorts,
-    windows: readonly WindowClaims[]
-  ): {
-    readonly rows: readonly OwnershipWorkspaceRow[]
-    readonly roots: ProjectRootLookup
-    readonly claimByWorkspace: Map<WorkspaceIdentity, ClaimItemIdentity>
-    readonly desired: Map<WorkspaceIdentity, string>
-    readonly diff: WorkspaceOwnerDiff
-  } {
+  planMutation(ports: WindowOwnershipPorts, windows: readonly WindowClaims[]) {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
     const membership = planWindowMembership(windows, membershipInput, this)
     const diff = diffWorkspaceOwners(this.applied, membership.desired)
@@ -291,9 +283,9 @@ export class WindowOwnershipState {
     windowKey: string,
     roots: ProjectRootLookup
   ): void {
-    const rawClaims = this.claimsByWindow.get(windowKey)
-    // W11: floating terminal ownership never persists across restart/restore.
-    const claims = rawClaims?.filter((claim) => !isFloatingTerminalWindowClaim(claim))
+    const claims = this.claimsByWindow
+      .get(windowKey)
+      ?.filter((claim) => !isFloatingTerminalWindowClaim(claim))
     if (!claims || claims.length === 0) {
       return
     }
@@ -333,15 +325,8 @@ export class WindowOwnershipState {
     }
     this.viewsByWindow.set(windowKey, next)
     if (!this.frozenForQuit) {
-      this.persistWindowPayload(
-        ports,
-        windowKey,
-        this.computeRootsForClaims(ports, this.currentWindowClaims())
-      )
+      const roots = this.computeRootsForClaims(ports, this.currentWindowClaims())
+      this.persistWindowPayload(ports, windowKey, roots)
     }
   }
-}
-
-function sameMapEntries(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
-  return a.size === b.size && [...a].every(([key, value]) => b.get(key) === value)
 }

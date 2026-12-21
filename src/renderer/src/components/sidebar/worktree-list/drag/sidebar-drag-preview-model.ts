@@ -123,7 +123,7 @@ export function resolveWorkspaceDragPreviewBadges(args: {
   draggedCopies: DraggedWorktreeCopies
   worktrees: readonly Worktree[]
   repos: readonly Repo[]
-  folderWorkspaces: readonly FolderWorkspace[]
+  folders: readonly FolderWorkspace[]
   projectGroups?: readonly Pick<ProjectGroup, 'id' | 'createdFrom'>[]
   homeProjectGroupIds?: ReadonlySet<string>
 }): {
@@ -151,7 +151,7 @@ export function resolveWorkspaceDragPreviewBadges(args: {
     worktreeByKey.set(normalizedWorktreeKey(wt), wt)
     worktreeByKey.set(getWorktreeHostIdentity(wt), wt)
   }
-  for (const folder of args.folderWorkspaces) {
+  for (const folder of args.folders) {
     const wt = folderWorkspaceToWorktree(folder)
     const normalized = normalizedWorktreeKey(wt)
     const raw = getWorktreeHostIdentity(wt)

@@ -228,7 +228,7 @@ describe('resolveWorkspaceDragPreviewBadges', () => {
       ],
       worktrees,
       repos,
-      folderWorkspaces
+      folders: folderWorkspaces
     })
 
     expect(resolved.pressed.data.appearance.icon).toEqual({ type: 'letters', text: 'AS' })

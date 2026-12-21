@@ -123,7 +123,7 @@ export function useWorktreePointerDrag(args: {
         draggedCopies: drag.pickedCopies,
         worktrees: getIndexedAllWorktrees(selectWorktreesByRepo(state)),
         repos: state.repos,
-        folderWorkspaces: selectFolderWorkspaces(state),
+        folders: selectFolderWorkspaces(state),
         projectGroups: state.projectGroups
       })
       const { preview, offsetX, offsetY, grabOffsetY, height } = createSidebarDragPreview({
