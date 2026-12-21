@@ -1,7 +1,6 @@
 // Thin REST helpers, host/app resolution, ownership verification, and waking-thread checks for `orca lark`.
 import { botLarkApps, type Bot, type BotLarkLink } from '../../shared/bot-types'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
+import { abortedLocalAction, type LocalChatActionRuntime } from '../local-connectors/chat-actions'
 import type { LarkHostService } from './lark-host-service'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
 import { parseLarkOwnerOpenIdContainer } from './lark-message-text'
@@ -63,15 +62,7 @@ export async function updateLarkMessage(
 
 const MAX_REACTION_PAGES = 20
 
-/** Returns a refusal if the caller aborted the RPC before an outbound mutation started. */
-export function abortedLarkAction(
-  signal: AbortSignal | undefined,
-  nothing = 'Nothing sent.'
-): Extract<ConnectorActionResponse, { ok: false }> | null {
-  return signal?.aborted
-    ? { ok: false, refusal: 'request_aborted', message: `Request cancelled. ${nothing}` }
-    : null
-}
+export const abortedLarkAction = abortedLocalAction
 
 /** Lists reactions on a message across pages so `--remove` can locate this bot's own reaction_id. */
 export async function listLarkReactions(
