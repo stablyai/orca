@@ -8,8 +8,6 @@ import type {
   BrowserGeolocationResult,
   BrowserInterceptEnableResult,
   BrowserInterceptDisableResult,
-  BrowserCaptureStartResult,
-  BrowserCaptureStopResult,
   BrowserConsoleResult,
   BrowserNetworkLogResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
@@ -198,44 +196,6 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   }
 
   // TODO: Per-request continue/block requires agent-browser support.
-
-  async captureStart(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStartResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      // A HAR records request bodies, so it would keep the sign-in request's password.
-      assertBrowserPasswordAgentMayRead(target.webContentsId, '`capture start`')
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'start'
-      ])) as BrowserCaptureStartResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = true
-      }
-      return result
-    })
-  }
-
-  async captureStop(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStopResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'stop'
-      ])) as BrowserCaptureStopResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = false
-      }
-      return result
-    })
-  }
 
   async consoleLog(
     limit?: number,
