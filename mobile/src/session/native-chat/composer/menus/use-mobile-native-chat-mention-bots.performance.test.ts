@@ -19,7 +19,7 @@ import {
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
 import * as hostBotStore from '../../../../bots/host-bot-store'
-import { hostBotsKey } from '../../../../bots/host-bots-read'
+import { botListEpoch, hostBotsKey } from '../../../../bots/host-bots-read'
 import * as mentionQueue from '../../../../bots/mobile-paired-server-mention-queue'
 import * as pairedHostQuery from '../../../../bots/paired-server-host-query'
 import type { PhoneBot } from '../../../../bots/host-bots-operations'
@@ -263,11 +263,10 @@ describe('open @ menu operation-count contract (#69245)', () => {
             bots: [makeBot('bot-1', 'Helper')],
             hideBotCreated: false
           })
+          const empty = { bots: [], hideBotCreated: false }
           for (const s of relayHosts) {
-            hostBotStore.publishHostBots(hostBotsKey(pairedHostId, s.hostId), {
-              bots: [],
-              hideBotCreated: false
-            })
+            const [k, ep] = [hostBotsKey(pairedHostId, s.hostId), botListEpoch(client, s.hostId)]
+            hostBotStore.publishHostBots(k, empty, undefined, s.installationId, ep)
           }
           await relayHostsFeed(client).read()
 
@@ -340,8 +339,8 @@ describe('open @ menu operation-count contract (#69245)', () => {
 
   it('bounds cold reads, skips unrelated/parent scans, and does 0 RPCs/rebuilds/maps on warm @ reopen (K=5, K=50)', async () => {
     const io = countIo()
-    const pub = (k: string, bots: PhoneBot[]) =>
-      hostBotStore.publishHostBots(k, { bots, hideBotCreated: false })
+    const pub = (k: string, bots: PhoneBot[], ep?: string) =>
+      hostBotStore.publishHostBots(k, { bots, hideBotCreated: false }, undefined, undefined, ep)
     const isEmpty = (e: string) => Number(e.slice(12)) % 2 === 0
     const obs = (q: QueryClient) =>
       q
@@ -428,7 +427,7 @@ describe('open @ menu operation-count contract (#69245)', () => {
           await drain()
           hold = false
           const keys = new Set(optSpy.mock.results.map((r) => JSON.stringify(r.value.queryKey)))
-          expect(optSpy.mock.calls.length).toBe(keys.size)
+          expect([optSpy.mock.calls.length, keys.size]).toEqual(size === 5 ? [14, 14] : [127, 127])
           const ne = relays.filter((r) => !isEmpty(r.hostId)).length
           const b = api?.bots
           const cold = [peak, cnt('bots.list'), cnt('bots.roster', true), b?.length]
@@ -451,7 +450,8 @@ describe('open @ menu operation-count contract (#69245)', () => {
           ;[allSpy, ls, ...stSpies].forEach((s) => s.mockClear())
           ;[1, 2, 3].forEach(() => act(() => renderer.update(tree(++tick))))
           expect([allSpy.mock.calls.length, stN(), ls.mock.calls.length]).toEqual([0, 0, 0])
-          const pubA = (k: string, rows: PhoneBot[]) => (act(() => pub(k, rows)), flushMicrotasks())
+          const ep1 = botListEpoch(client, 'runtime:srv-1')
+          const pubA = (k: string, r: PhoneBot[]) => (act(() => pub(k, r, ep1)), flushMicrotasks())
           const r0 = renders
           await pubA(`unrel-open-${size}\nlocal`, [])
           expect([renders, ls.mock.calls.length]).toEqual([r0, 0])

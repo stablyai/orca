@@ -105,6 +105,9 @@ export function botListSource(client: RpcClient): number {
   return botClientId(route?.intermediary ?? route?.client ?? client)
 }
 
+export const botListEpoch = (client: RpcClient, exec: string, feed?: RelayHostsFeed | null) =>
+  `${botListSource(client)}\0${hostConnectionEpoch(client)}\0${exec !== LOCAL_EXECUTION_HOST_ID ? (feed?.getServerReturns(exec)?.count ?? 0) : 0}`
+
 // Scoped views share a client across relay returns. Detail readers need the listing's generation too.
 export const botRelayFeeds = new WeakMap<RpcClient, RelayHostsFeed>()
 
@@ -211,7 +214,7 @@ export async function readHostBots(
       decodeHostStatusReply(statusReply)?.status?.hostDescriptor?.installationId ??
       relayInstall(feed, exec) ??
       null
-    publishHostBots(key, read, source, verifiedInstall)
+    publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
     noteListedBots(client, key, read.bots)
     return read
   } catch {

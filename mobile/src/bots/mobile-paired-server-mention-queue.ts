@@ -12,13 +12,10 @@ import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RelayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { listedHostBotsEpoch } from './host-bot-store'
 import type { PhoneBot } from './host-bots-operations'
-import { botClientId, botListSource, botRelayFeeds, readHostBots } from './host-bots-read'
-import {
-  pairedServerHostQuery,
-  type HostTarget,
-  type PairedServerHostSnapshot
-} from './paired-server-host-query'
+import * as botRead from './host-bots-read'
+import * as paired from './paired-server-host-query'
 import { botPurposesQuery } from './use-bot-purposes'
 import type { MentionBot } from '../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 
@@ -26,22 +23,22 @@ const EMPTY: readonly never[] = []
 type Job = (wanted: () => boolean) => Promise<void>
 export type BoundedMentionQueue = ReturnType<typeof createBoundedMentionQueue>
 
-export const pairingInputOf = (t: HostTarget): HostQueryParams => ({
-  sourceId: botClientId(t.rpcClient),
+export const pairingInputOf = (t: paired.HostTarget): HostQueryParams => ({
+  sourceId: botRead.botClientId(t.rpcClient),
   installId: t.installationId ?? null
 })
-export const acceptPairing = (d: PairedServerHostSnapshot, t: HostTarget) =>
-  d.sourceId === botClientId(t.rpcClient) &&
+export const acceptPairing = (d: paired.PairedServerHostSnapshot, t: paired.HostTarget) =>
+  d.sourceId === botRead.botClientId(t.rpcClient) &&
   (!t.installationId || d.read.installationId === t.installationId)
-export const purposeInputOf = (t: HostTarget): HostQueryParams =>
+export const purposeInputOf = (t: paired.HostTarget): HostQueryParams =>
   t.installationId
-    ? { clientId: botClientId(t.rpcClient), installId: t.installationId }
-    : { clientId: botClientId(t.rpcClient) }
+    ? { clientId: botRead.botClientId(t.rpcClient), installId: t.installationId }
+    : { clientId: botRead.botClientId(t.rpcClient) }
 
 export function createBoundedMentionQueue() {
   let [active, gen] = [false, 0]
   const [attempted, inFlight] = [new Set<string>(), new Set<string>()]
-  const [listEpochByKey, pending] = [new Map<string, string>(), new Map<string, Job>()]
+  const pending = new Map<string, Job>()
   const pendingActive: { v: [string, Job] | null } = { v: null }
   const pump = () => {
     while (active && inFlight.size < 4 && (pendingActive.v || pending.size > 0)) {
@@ -70,22 +67,22 @@ export function createBoundedMentionQueue() {
       attempted.clear()
     }
   }
-  return { attempted, listEpochByKey, pending, pendingActive, pump, setActive }
+  return { attempted, pending, pendingActive, pump, setActive }
 }
 
-const admit = (t: HostTarget, feed: RelayHostsFeed | null) =>
-  `${t.hostKey}\0${botListSource(t.rpcClient)}\0${t.installationId ?? ''}\0${hostConnectionEpoch(t.rpcClient)}\0${feed && t.exec !== LOCAL_EXECUTION_HOST_ID ? (feed.getServerReturns(t.exec)?.count ?? 0) : 0}`
-const pairStale = (d: PairedServerHostSnapshot) => (d.complete ? 60_000 : 0)
+const admit = (t: paired.HostTarget, feed: RelayHostsFeed | null) =>
+  `${t.hostKey}\0${t.installationId ?? ''}\0${botRead.botListEpoch(t.rpcClient, t.exec, feed)}`
+const pairStale = (d: paired.PairedServerHostSnapshot) => (d.complete ? 60_000 : 0)
 const fixedStale = () => 60_000
 
 export function syncBoundedMentionQueue(
   q: BoundedMentionQueue,
   qc: QueryClient,
   feed: RelayHostsFeed | null,
-  pairings: readonly HostTarget[],
-  sources: readonly HostTarget[],
+  pairings: readonly paired.HostTarget[],
+  sources: readonly paired.HostTarget[],
   lists: readonly (readonly PhoneBot[] | undefined)[],
-  purposes: readonly HostTarget[],
+  purposes: readonly paired.HostTarget[],
   active?: {
     client: RpcClient
     hostKey: string
@@ -113,11 +110,14 @@ export function syncBoundedMentionQueue(
   let nextAct: [string, Job] | null = null
   if (active) {
     const { client, hostKey, pid, exec, list } = active
-    const base = `${hostKey}\0${botListSource(client)}\0${hostConnectionEpoch(client)}`
+    const base = `${hostKey}\0${botRead.botListSource(client)}\0${hostConnectionEpoch(client)}`
     if (list) {
-      nextAct = [`a:${base}`, (w) => readHostBots(client, hostKey, undefined, w).then(() => {})]
+      nextAct = [
+        `a:${base}`,
+        (w) => botRead.readHostBots(client, hostKey, undefined, w).then(() => {})
+      ]
     } else {
-      const inp = { clientId: botClientId(client) }
+      const inp = { clientId: botRead.botClientId(client) }
       const suf = need(hostQueryKey(pid, botPurposesQuery.family, { exec }, inp), fixedStale)
       if (suf) {
         const o = () => hostQueryOptions(botPurposesQuery, client, pid, { exec }, inp)
@@ -128,11 +128,11 @@ export function syncBoundedMentionQueue(
   q.pendingActive.v = nextAct && !q.attempted.has(nextAct[0]) ? nextAct : null
   const enqueue = <T>(
     pre: string,
-    targets: readonly HostTarget[],
+    targets: readonly paired.HostTarget[],
     query: HostQuery<HostQueryParams, T>,
-    inpOf: (t: HostTarget) => HostQueryParams,
+    inpOf: (t: paired.HostTarget) => HostQueryParams,
     msOf: (d: T) => number,
-    ok?: (d: T, t: HostTarget) => boolean
+    ok?: (d: T, t: paired.HostTarget) => boolean
   ) => {
     for (const s of targets) {
       if (s.offline) {
@@ -147,24 +147,18 @@ export function syncBoundedMentionQueue(
       }
     }
   }
-  enqueue('p', pairings, pairedServerHostQuery, pairingInputOf, pairStale, acceptPairing)
+  enqueue('p', pairings, paired.pairedServerHostQuery, pairingInputOf, pairStale, acceptPairing)
   sources.forEach((s, i) => {
-    const [ep, prev] = [s.offline ? '' : admit(s, feed), q.listEpochByKey.get(s.hostKey)]
-    if (s.offline) {
-      if (lists[i] !== undefined && prev === undefined) {
-        q.listEpochByKey.set(s.hostKey, '')
+    if (!s.offline) {
+      const ep = botRead.botListEpoch(s.rpcClient, s.exec, feed)
+      if (lists[i] === undefined || listedHostBotsEpoch(s.hostKey) !== ep) {
+        add(`l:${admit(s, feed)}`, async (w) => {
+          if (feed && s.exec !== LOCAL_EXECUTION_HOST_ID) {
+            botRead.botRelayFeeds.set(s.rpcClient, feed)
+          }
+          await botRead.readHostBots(s.rpcClient, s.hostKey, undefined, w)
+        })
       }
-    } else if (lists[i] === undefined || (prev !== undefined && prev !== ep)) {
-      add(`l:${ep}`, async (w) => {
-        if (feed && s.exec !== LOCAL_EXECUTION_HOST_ID) {
-          botRelayFeeds.set(s.rpcClient, feed)
-        }
-        if ((await readHostBots(s.rpcClient, s.hostKey, undefined, w)).kind === 'bots') {
-          q.listEpochByKey.set(s.hostKey, ep)
-        }
-      })
-    } else if (prev === undefined) {
-      q.listEpochByKey.set(s.hostKey, ep)
     }
   })
   enqueue('r', purposes, botPurposesQuery, purposeInputOf, fixedStale)
@@ -174,7 +168,7 @@ export function syncBoundedMentionQueue(
 }
 
 export function projectRemoteMentionBots(
-  sources: readonly HostTarget[],
+  sources: readonly paired.HostTarget[],
   lists: readonly (readonly PhoneBot[] | undefined)[],
   purposesByHost: ReadonlyMap<string, ReadonlyMap<string, string>>,
   t: Translate

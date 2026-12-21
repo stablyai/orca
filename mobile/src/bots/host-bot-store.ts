@@ -15,6 +15,7 @@ type HostBotsEntry = {
   listedUpdatedAt: number
   source?: number
   installationId?: string | null
+  epoch?: string
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -115,12 +116,15 @@ export function listedHostBotsUpdatedAt(key: string): number | null {
   return entries.get(key)?.listedUpdatedAt ?? null
 }
 
+export const listedHostBotsEpoch = (key: string) => entries.get(key)?.epoch
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
     Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
   source?: number,
-  installationId?: string | null
+  installationId?: string | null,
+  epoch?: string
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   for (const bot of bots) {
@@ -130,6 +134,7 @@ export function publishHostBots(
     listedUpdatedAt: Date.now(),
     source,
     installationId,
+    epoch,
     bots,
     hideBotCreated,
     needsYou,
