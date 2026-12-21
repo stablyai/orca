@@ -1110,6 +1110,8 @@
     "mobileWeb.bundle.localeCatalog",
     "mobileWeb.bundle.manifest",
     "mobileWeb.bundle.range",
+    "network.mobileBrowserTunnel",
+    "network.mobileBrowserTunnel.unsubscribe",
     "notifications.getMissedSince",
     "notifications.pushCoverage",
     "notifications.registerPush",
