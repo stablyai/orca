@@ -99,22 +99,6 @@ export function modelMenuOptions(
             }
           )
         })
-  const savedModel = input.saved?.model
-  const descriptors = structuredAgentSessionShownSnapshot(state).map((descriptor) =>
-    descriptor.id === 'model' &&
-    descriptor.kind.type === 'select' &&
-    savedModel &&
-    !rows.some((row) => row.id === savedModel)
-      ? {
-          ...descriptor,
-          kind: {
-            ...descriptor.kind,
-            choices: descriptor.kind.choices.map((choice) =>
-              choice.value === savedModel ? { ...choice, label: savedModel } : choice
-            )
-          }
-        }
-      : descriptor
-  )
+  const descriptors = structuredAgentSessionShownSnapshot(state)
   return { status, rows, catalog: state.catalog, descriptors }
 }
