@@ -125,14 +125,16 @@ export class LarkStateStore {
     return removed
   }
 
-  recordSeenPerson(appId: string, openId: string, name = '', now = Date.now()): void {
+  recordSeenPerson(appId: string, openId: string, name = '', now = Date.now(), dm?: string): void {
     const key = pairKey(appId, openId)
     const existing = this.seenPeople.get(key)
+    const dmChatId = dm ?? existing?.dmChatId
     this.seenPeople.set(key, {
       appId,
       openId,
       name: name !== '' ? name : (existing?.name ?? ''),
-      lastSeenAt: now
+      lastSeenAt: now,
+      ...(dmChatId ? { dmChatId } : {})
     })
     capForApp(this.seenPeople, appId, MAX_SEEN_PEOPLE_PER_APP, (person) => person.lastSeenAt)
     this.schedulePersist()

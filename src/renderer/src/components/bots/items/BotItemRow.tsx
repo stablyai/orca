@@ -14,9 +14,14 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  botItemTitleSnippet,
+  type BotItemSearchMatch
+} from '../../../../../shared/bots/bot-items-search'
 import type { Bot } from '../../../../../shared/bot-types'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
+import { BotSearchMarkedText } from '../BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
@@ -51,6 +56,8 @@ type BotItemRowProps = {
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
+  /** Highlight ranges while searching the Items list. */
+  searchMatch?: BotItemSearchMatch
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -142,7 +149,8 @@ function BotItemRowView({
   place = null,
   person = null,
   tabbable = true,
-  listItem = true
+  listItem = true,
+  searchMatch
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -171,6 +179,10 @@ function BotItemRowView({
     HTMLDivElement,
     HTMLButtonElement
   >()
+  const titleSnippet =
+    searchMatch && searchMatch.titleRanges.length > 0
+      ? botItemTitleSnippet(item.title, searchMatch.titleRanges)
+      : null
   return (
     <div
       ref={rowRef}
@@ -219,7 +231,7 @@ function BotItemRowView({
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
-            <BotItemNumberColumn number={item.number} />
+            <BotItemNumberColumn number={item.number} ranges={searchMatch?.numberRanges} />
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-2">
                 <span
@@ -228,7 +240,11 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {item.title}
+                  {titleSnippet ? (
+                    <BotSearchMarkedText text={titleSnippet.text} ranges={titleSnippet.ranges} />
+                  ) : (
+                    item.title
+                  )}
                 </span>
                 {/* Only open rows have hover actions, so only they give the age up to them. */}
                 <span
