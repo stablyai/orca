@@ -254,6 +254,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     currentDispatchAssigneeRun(runtime, db, asRecoveredAssignee(activeDispatch, args.recovered))
       ? 'cancelled'
       : await runtime.waitForMessage(address, {
+          readOnly: params.peek,
           typeFilter: typeFilter as string[] | undefined,
           timeoutMs: params.timeoutMs ?? undefined,
           signal

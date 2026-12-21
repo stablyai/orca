@@ -108,29 +108,46 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
     const waiters = this.deps.getMessageWaiters(mailboxHandle)
     const arrivedTypes = directTypes ?? (messageType ? [messageType] : undefined)
-    const consumers = waiters
-      ? [...waiters].filter(
-          (waiter) =>
-            !arrivedTypes ||
-            !waiter.typeFilter ||
-            arrivedTypes.some((type) => waiter.typeFilter?.includes(type))
-        )
-      : []
-    if (consumers.length === 0) {
-      const reservedTypes = new Set(
-        waiters ? [...waiters].flatMap((waiter) => waiter.typeFilter ?? []) : []
-      )
-      // Let a check awakened in this drain mark its rows read before the push re-reads them.
-      queueMicrotask(() => {
-        try {
-          this.deps.deliverForHandle(mailboxHandle, reservedTypes)
-        } catch (error) {
-          this.retryFailedNotification(mailboxHandle, escalationId, error)
-        }
-      })
+    if (this.wakeWaiters(waiters, arrivedTypes)) {
       return
     }
-    this.deps.resolveMessageWaiters(consumers)
+    const reservedTypes = new Set(
+      waiters
+        ? [...waiters].flatMap((waiter) => (waiter.readOnly ? [] : (waiter.typeFilter ?? [])))
+        : []
+    )
+    // A check woken in this turn revalidates its mailbox across awaits before claiming the batch.
+    const db = this.deps.getDb()
+    setImmediate(() => {
+      if (db?.isClosed || db !== this.deps.getDb()) {
+        return
+      }
+      try {
+        this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+      } catch (error) {
+        this.retryFailedNotification(mailboxHandle, escalationId, error)
+      }
+    })
+  }
+
+  // A watcher sees the arrival but leaves it unread for the agent.
+  private wakeWaiters(
+    waiters: ReadonlySet<TWaiter> | undefined,
+    arrivedTypes?: readonly string[]
+  ): boolean {
+    if (!waiters?.size) {
+      return false
+    }
+    const matching = [...waiters].filter(
+      (waiter) =>
+        !arrivedTypes ||
+        !waiter.typeFilter ||
+        arrivedTypes.some((type) => waiter.typeFilter?.includes(type))
+    )
+    if (matching.length > 0) {
+      this.deps.resolveMessageWaiters(matching)
+    }
+    return matching.some((waiter) => !waiter.readOnly)
   }
 
   notifyWorkerReport(handle: string, type: string, committedEscalationId?: string): void {
@@ -199,11 +216,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         refused.release = undefined
       }
       const custody = structuredMailboxCustody(mailbox, db)
-      const consumers = [...(this.deps.getMessageWaiters(mailbox) ?? [])].filter(
-        (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(message.type)
-      )
-      if (consumers.length > 0) {
-        this.deps.resolveMessageWaiters(consumers)
+      if (this.wakeWaiters(this.deps.getMessageWaiters(mailbox), [message.type])) {
         return false
       }
       if (custody === 'elsewhere') {

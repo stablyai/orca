@@ -5,15 +5,16 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { RuntimeMessageWaiter } from '../runtime-message-waiters'
 
-export type OrchestrationMessageWaiter = { typeFilter: string[] | undefined }
+export type OrchestrationMessageWaiter = Pick<RuntimeMessageWaiter, 'typeFilter' | 'readOnly'>
 
 export function messageTypeHasOrchestrationWaiter(
   waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined,
   messageType: string
 ): boolean {
   for (const waiter of waiters ?? []) {
-    if (!waiter.typeFilter || waiter.typeFilter.includes(messageType)) {
+    if (!waiter.readOnly && (!waiter.typeFilter || waiter.typeFilter.includes(messageType))) {
       return true
     }
   }
@@ -24,7 +25,7 @@ export function hasUnfilteredOrchestrationWaiter(
   waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined
 ): boolean {
   for (const waiter of waiters ?? []) {
-    if (!waiter.typeFilter) {
+    if (!waiter.readOnly && !waiter.typeFilter) {
       return true
     }
   }
@@ -55,6 +56,9 @@ type PointerSelection = {
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
   const excludedTypes = new Set(input.reservedTypes)
   for (const waiter of input.waiters ?? []) {
+    if (waiter.readOnly) {
+      continue
+    }
     for (const type of waiter.typeFilter ?? []) {
       excludedTypes.add(type)
     }

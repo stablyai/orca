@@ -519,6 +519,17 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       { kind: 'orca' }
     )
 
+    const watching = harness.call(
+      'orchestration.check',
+      { terminal: 'term_worker', peek: true, wait: true },
+      s.ctx
+    )
+    await vi.waitFor(() => expect(s.runtime.messageWaitersByHandle.has(workerMailbox)).toBe(true))
+    const watched = await answer('Publish?')
+    expect(await watching).toMatchObject({ count: 1 })
+    expect(s.db.getUnreadMessages(workerMailbox)).toHaveLength(1)
+    expect(watched).toMatchObject({ warnings: expect.arrayContaining([held]) })
+
     expect(await answer('Ship?')).toMatchObject({
       warnings: [
         expect.objectContaining({ code: 'recipient_delivery_held', recipient: workerMailbox })

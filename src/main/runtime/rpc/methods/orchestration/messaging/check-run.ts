@@ -246,6 +246,7 @@ export async function checkRunMailbox(
         remainingMs === 0
           ? 'timed_out'
           : await runtime.waitForMessage(address, {
+              readOnly: params.peek,
               typeFilter: typeFilter as string[] | undefined,
               timeoutMs: remainingMs,
               signal

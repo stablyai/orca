@@ -103,6 +103,7 @@ export async function checkDirectMailbox(args: {
     // Abort on socket close to release the long-poll slot immediately (design doc §3.1).
     const waitResult = await runtime.waitForMessage(handle, {
       typeFilter,
+      readOnly: !consumeUnread,
       timeoutMs: deadline === undefined ? undefined : Math.max(0, deadline - Date.now()),
       signal
     })

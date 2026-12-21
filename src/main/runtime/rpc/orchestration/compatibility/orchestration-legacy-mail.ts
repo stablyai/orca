@@ -80,6 +80,7 @@ export async function handleLegacyCheck(args: {
         : principal.terminal_handle,
       {
         typeFilter,
+        readOnly,
         timeoutMs: Math.min(1_000, Math.max(deadline - Date.now(), 1)),
         signal
       }

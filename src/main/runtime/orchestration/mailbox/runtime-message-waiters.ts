@@ -44,6 +44,7 @@ export type RuntimeMessageWaiter = {
   handle: string
   questionDispatchId?: string
   typeFilter: string[] | undefined
+  readOnly?: boolean
   resolve: (result: MessageWaitResult) => void
   timeout: NodeJS.Timeout | null
   abortCleanup: (() => void) | null
@@ -84,6 +85,7 @@ export class RuntimeMessageWaiters {
     handle: string,
     options?: {
       typeFilter?: string[]
+      readOnly?: boolean
       timeoutMs?: number
       signal?: AbortSignal
       questionDispatchId?: string
@@ -95,6 +97,7 @@ export class RuntimeMessageWaiters {
         handle,
         questionDispatchId,
         typeFilter: options?.typeFilter,
+        readOnly: options?.readOnly,
         resolve,
         timeout: null,
         abortCleanup: null
