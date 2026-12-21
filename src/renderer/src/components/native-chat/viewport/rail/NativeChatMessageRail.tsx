@@ -82,7 +82,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     () =>
       selectNativeChatRailTicks({
         items: results,
-        keepIds: openerId ? [resultId, openerId] : [rail.activeId, focusId, pendingId, forkId],
+        keepIds: openerId
+          ? [resultId, openerId, forkId]
+          : [rail.activeId, focusId, pendingId, forkId],
         maxTicks: rail.maxTicks
       }),
     [results, rail.activeId, openerId, resultId, focusId, pendingId, forkId, rail.maxTicks]
