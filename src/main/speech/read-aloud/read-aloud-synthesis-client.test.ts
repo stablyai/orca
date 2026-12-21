@@ -42,6 +42,15 @@ describe('synthesizeReadAloudClip', () => {
     expect((await failure(synthesizeReadAloudClip(provider, 'Hi.'))).code).toBe('not_audio')
   })
 
+  it('accepts mp3 whatever the server labels it', async () => {
+    const frame = new Uint8Array([0xff, 0xf3, 0x84, 0xc4])
+    fetchMock.mockResolvedValue(audio(frame, 'application/octet-stream'))
+    expect(await synthesizeReadAloudClip(provider, 'Hi.')).toEqual({
+      mimeType: 'audio/mpeg',
+      audioBase64: '//OExA=='
+    })
+  })
+
   it('stops reading an oversized streamed body without buffering all of it', async () => {
     let pulled = 0
     const chunk = new Uint8Array(64 * 1024)
