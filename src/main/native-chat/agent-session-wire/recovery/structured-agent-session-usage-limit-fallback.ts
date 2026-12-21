@@ -15,6 +15,12 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
+import {
+  pruneUsageLimitRestarts,
+  takeUsageLimitLaunch,
+  type UsageLimitLaunchBudget,
+  type UsageLimitRestart
+} from './structured-agent-session-usage-limit-send'
 
 export type UsageLimitFallbackAttempt = { identity: string; count: number; at: number; sent?: true }
 
@@ -32,6 +38,8 @@ export async function sendUsageLimitProviderFallback(args: {
   attempts: Map<string, UsageLimitFallbackAttempt>
   id: string
   cut: HostUsageLimitCut
+  /** Takes this pass's launch for the move; false leaves the chat for a later pass. */
+  admit?: (id: string) => boolean
 }): Promise<UsageLimitFallbackOutcome> {
   const { deps, cold, attempts, id, cut } = args
   const fallback = deps.host.usageLimitProviderFallback
@@ -59,9 +67,11 @@ export async function sendUsageLimitProviderFallback(args: {
     attempts.delete(id)
     return 'none'
   }
+  if (args.admit?.(id) === false) {
+    return 'waiting'
+  }
   const attempt: UsageLimitFallbackAttempt = { identity, count: (prior?.count ?? 0) + 1, at: now }
   const target: StructuredAgentSessionTargetSelection = { agent: to }
-  fallback.begin(id, to)
   try {
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
@@ -70,6 +80,7 @@ export async function sendUsageLimitProviderFallback(args: {
       expectedRuntimeFence: record.lease.runtimeFence,
       targetSelection: target
     })
+    fallback.begin(id, to, mutation.envelope.clientOperationId)
     const result = await deps.send({
       ...mutation,
       expectedContinuationLaunch: {
@@ -78,7 +89,13 @@ export async function sendUsageLimitProviderFallback(args: {
       },
       beforeRun: async () => {
         const read = await cold.read(id)
-        if (!read || attemptIdentity(read) !== identity) {
+        const current = deps.host.store.getRecord(id)
+        if (
+          !read ||
+          attemptIdentity(read) !== identity ||
+          !current ||
+          !isMovableCut(deps, current, read)
+        ) {
           throw new RestartContinuationSupersededError()
         }
       }
@@ -141,6 +158,7 @@ function isMovableCut(
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
     host.ephemeralSession?.(record.sessionId) !== true &&
     record.location.executionHostId === host.store.hostId &&
+    host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) !== true &&
     host.usageLimitAutoContinue?.isSupersededRun?.(record.sessionId, cut.turnEndedAt) !== true &&
     isUsageLimitChatOpen(host.store, record.sessionId) &&
     !cancelsCut(record.usageLimitContinueCancel, cut)
@@ -158,14 +176,21 @@ export class UsageLimitProviderFallbackRunner {
       id: string,
       read: HostUsageLimitCut | null
     ) => HostUsageLimitCut | null,
-    private readonly moved: (id: string, cut: HostUsageLimitCut) => void
+    private readonly moved: (id: string, cut: HostUsageLimitCut) => void,
+    private readonly restarts: Map<string, UsageLimitRestart>
   ) {}
 
-  /** The chats the usual continue still decides: those whose limit did not move them. */
-  async remaining(candidates: Iterable<string>, onSwept?: (id: string) => void): Promise<string[]> {
+  /** The chats the usual continue still decides: those whose limit did not move them. A move
+   *  spends the same per-pass `budget` and restart slots as the usual continue. */
+  async remaining(
+    candidates: Iterable<string>,
+    onSwept?: (id: string) => void,
+    budget: UsageLimitLaunchBudget = { sent: 0 }
+  ): Promise<string[]> {
     const rest: string[] = []
+    pruneUsageLimitRestarts(this.deps, this.restarts, this.deps.now())
     for (const id of candidates) {
-      const cut = await this.moveIfLimited(id)
+      const cut = await this.moveIfLimited(id, budget)
       if (cut) {
         onSwept?.(id)
         this.moved(id, cut)
@@ -180,18 +205,29 @@ export class UsageLimitProviderFallbackRunner {
     this.attempts.clear()
   }
 
-  private async moveIfLimited(id: string): Promise<HostUsageLimitCut | null> {
-    const { deps, cold, attempts } = this
+  private async moveIfLimited(
+    id: string,
+    budget: UsageLimitLaunchBudget
+  ): Promise<HostUsageLimitCut | null> {
+    const { deps, cold, attempts, restarts } = this
     if (!deps.host.usageLimitProviderFallback || (!deps.sessions.has(id) && !cold.has(id))) {
       return null
     }
     const raw = await cold.readForSweep(id)
-    const cut = raw === 'unreadable' ? null : this.activeCut(id, raw)
+    // A failed continue on a switched account stays out even where its quota reads as a plain limit.
+    const cut = raw === 'unreadable' || raw?.signedOut ? null : this.activeCut(id, raw)
     if (!cut) {
       attempts.delete(id)
       return null
     }
-    const outcome = await sendUsageLimitProviderFallback({ deps, cold, attempts, id, cut })
+    const outcome = await sendUsageLimitProviderFallback({
+      deps,
+      cold,
+      attempts,
+      id,
+      cut,
+      admit: (next) => takeUsageLimitLaunch(deps, restarts, budget, next)
+    })
     return outcome === 'none' ? null : cut
   }
 }

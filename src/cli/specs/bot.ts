@@ -61,7 +61,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
-      '--fallback takes an ordered, comma-separated list of other agents (for example `codex,gemini`). When the agent a bot’s chat runs on hits a usage, quota or rate limit, the same chat continues on the next agent in the list. `--fallback none` clears the list, and with no list the bot stops at a limit. Other errors, sign-in problems and a model picked for a single turn never move the chat.'
+      '--fallback takes an ordered, comma-separated list of up to five other agents (for example `codex,gemini`). When the agent a bot’s chat runs on hits a usage, quota or rate limit, the same chat continues on the next agent in the list. `--fallback none` clears the list, which turns off moving to another agent; the usual recovery, such as waiting for the reset, still applies. Other errors, sign-in problems and an agent picked in the message that hit the limit never move the chat.'
     ]
   },
   {

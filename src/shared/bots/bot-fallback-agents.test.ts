@@ -13,6 +13,15 @@ describe('bot fallback agents', () => {
     ])
   })
 
+  it('keeps at most five fallback agents, the usage-limit hop cap', () => {
+    const bot = {
+      agent: 'claude',
+      fallbackAgents: ['codex', 'gemini', 'grok', 'kimi', 'kiro', 'goose', 'cline']
+    } as const
+    expect(normalizeBotFallbackAgents(bot.agent, bot.fallbackAgents)).toHaveLength(5)
+    expect(remainingBotFallbackAgents(bot, 'kiro')).toEqual([])
+  })
+
   it('only ever moves forward through primary then fallbacks', () => {
     const bot = { agent: 'claude', fallbackAgents: ['codex', 'gemini'] } as const
     expect(remainingBotFallbackAgents(bot, 'claude')).toEqual(['codex', 'gemini'])

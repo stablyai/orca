@@ -241,20 +241,17 @@ export function sendSwitchedUsageLimitContinue(args: {
   })
 }
 
-/** Sends the oldest due continues and mail wakes, a few per pass. A chat with no live agent takes
- *  one of the restart slots and keeps it until it has finished or held it too long. */
-export async function sendDueUsageLimitContinues<
-  T extends { id: string; at: number; cut: { resetsAt: number } }
->(args: {
-  due: T[]
-  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'distroAsleep' | 'now'>
-  restarts: Map<string, UsageLimitRestart>
-  send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
-  onDeferred?: (entry: T, reason: 'queue_or_busy') => void
-}): Promise<void> {
-  const { due, deps, restarts, send, onDeferred } = args
-  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-  const now = deps.now()
+/** Sends one sweep pass has made; the fallback move and the usual continue share it. */
+export type UsageLimitLaunchBudget = { sent: number }
+
+type LaunchDeps = Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
+
+/** Frees the restart slots of chats that finished or held theirs too long. */
+export function pruneUsageLimitRestarts(
+  deps: LaunchDeps,
+  restarts: Map<string, UsageLimitRestart>,
+  now: number
+): void {
   for (const [id, restart] of restarts) {
     const idleSince = deps.agentBusy?.(id) ? undefined : (restart.idleSince ?? now)
     if (
@@ -266,38 +263,70 @@ export async function sendDueUsageLimitContinues<
       restart.idleSince = idleSince
     }
   }
-  let sent = 0
+}
+
+/** Takes one of this pass's sends and, for a chat with no live agent, a restart slot; false
+ *  leaves the chat for a later pass. */
+export function takeUsageLimitLaunch(
+  deps: LaunchDeps,
+  restarts: Map<string, UsageLimitRestart>,
+  budget: UsageLimitLaunchBudget,
+  id: string
+): boolean {
+  if (budget.sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+    return false
+  }
+  if (deps.agentBusy && !deps.hasLiveAgent?.(id) && !restarts.has(id)) {
+    if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
+      return false
+    }
+    // Taken before the send: acceptance can precede delivery.
+    restarts.set(id, { at: deps.now() })
+  }
+  budget.sent += 1
+  return true
+}
+
+/** Sends the oldest due continues and mail wakes, a few per pass. A chat with no live agent takes
+ *  one of the restart slots and keeps it until it has finished or held it too long. */
+export async function sendDueUsageLimitContinues<
+  T extends { id: string; at: number; cut: { resetsAt: number } }
+>(args: {
+  due: T[]
+  deps: LaunchDeps & Pick<UsageLimitContinueDeps, 'distroAsleep'>
+  restarts: Map<string, UsageLimitRestart>
+  send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
+  onDeferred?: (entry: T, reason: 'queue_or_busy') => void
+  budget?: UsageLimitLaunchBudget
+}): Promise<void> {
+  const { due, deps, restarts, send, onDeferred } = args
+  const budget = args.budget ?? { sent: 0 }
+  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+  pruneUsageLimitRestarts(deps, restarts, deps.now())
   for (const next of due) {
-    if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
+    const hadRestart = restarts.has(next.id)
+    if (
+      budget.sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS ||
+      // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
+      (await deps.distroAsleep?.(next.id)) ||
+      !takeUsageLimitLaunch(deps, restarts, budget, next.id)
+    ) {
       onDeferred?.(next, 'queue_or_busy')
       continue
     }
-    // Before the send and its restart slot: a later pass asks again, and no attempt is spent.
-    if (await deps.distroAsleep?.(next.id)) {
-      onDeferred?.(next, 'queue_or_busy')
-      continue
-    }
-    let reservedRestart = false
-    if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
-      if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
-        onDeferred?.(next, 'queue_or_busy')
-        continue
+    // A send that did not act gives back its send and the restart slot it took.
+    const release = (): void => {
+      budget.sent -= 1
+      if (!hadRestart) {
+        restarts.delete(next.id)
       }
-      // Taken before the send: acceptance can precede delivery.
-      restarts.set(next.id, { at: now })
-      reservedRestart = true
     }
     try {
-      const acted = (await send(next.id, next.cut, next)) !== false
-      if (acted) {
-        sent += 1
-      } else if (reservedRestart) {
-        restarts.delete(next.id)
+      if ((await send(next.id, next.cut, next)) === false) {
+        release()
       }
     } catch (error) {
-      if (reservedRestart) {
-        restarts.delete(next.id)
-      }
+      release()
       throw error
     }
   }

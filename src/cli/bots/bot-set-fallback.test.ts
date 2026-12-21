@@ -87,7 +87,7 @@ it('sets and shows a bot’s ordered fallback agents', async () => {
 
     expect(await run('bot', 'set', '--fallback', 'none')).toContain('fallback agents: none')
     expect(seen.at(-1)).toEqual({ fallbackAgents: [] })
-    expect(await run('bot', 'show')).toContain('stops when claude hits a usage limit')
+    expect(await run('bot', 'show')).toContain('fallback agents: none')
   } finally {
     output.mockRestore()
     vi.unstubAllEnvs()

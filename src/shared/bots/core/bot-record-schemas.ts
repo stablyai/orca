@@ -257,7 +257,7 @@ export const BotSchema = lazyZodSchema(() =>
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
     /** Agents its chat may move to, in order, when the current one hits a usage limit; absent or
      *  empty is none. The primary agent is never listed. Older hosts drop it. */
-    fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(BOT_AGENTS.length).optional().catch(undefined),
+    fallbackAgents: z.array(z.enum(BOT_AGENTS)).optional().catch(undefined),
     /** The last time a limit moved a chat of this bot to its next agent. Older hosts drop it. */
     lastFallback: BotLastFallbackSchema.optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */

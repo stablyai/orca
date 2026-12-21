@@ -36,17 +36,22 @@ export function createBotProviderSwitchSync(
     bots: Pick<BotController, 'setHome'>
     onSessionObserved?: (record: AgentSessionRecord) => void
     /** A usage limit moved the chat to its next agent: its bot's own agent stays as it is. */
-    fallbackSwitched?: (record: AgentSessionRecord, previousProvider?: string) => Promise<boolean>
+    fallbackSwitched?: (
+      record: AgentSessionRecord,
+      previousProvider?: string,
+      clientMessageId?: string
+    ) => Promise<boolean>
   }
 ) {
   const sync: ProviderSwitchedHook = async (
     record: AgentSessionRecord,
     previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
-    source?: ProviderSwitchSource
+    source?: ProviderSwitchSource,
+    clientMessageId?: string
   ): Promise<void> => {
     deps.onSessionObserved?.(record)
-    if (await deps.fallbackSwitched?.(record, previousProvider)) {
+    if (await deps.fallbackSwitched?.(record, previousProvider, clientMessageId)) {
       return
     }
     const bot = deps.botOfRecord(record)

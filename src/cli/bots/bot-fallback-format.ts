@@ -1,11 +1,11 @@
 import type { Bot } from '../../shared/bot-types'
 
-/** What a bot does on a usage limit: the agents it moves its chat to, in order, or that it stops. */
+/** What a bot does on a usage limit: the agents it moves its chat to, in order, or none. */
 export function formatBotFallbackLine(bot: Pick<Bot, 'agent' | 'fallbackAgents'>): string {
   const agents = bot.fallbackAgents ?? []
   return agents.length > 0
     ? `fallback agents (in order, after ${bot.agent}): ${agents.join(', ')}.`
-    : `fallback agents: none, so it stops when ${bot.agent} hits a usage limit.`
+    : `fallback agents: none, so a usage limit never moves its chat off ${bot.agent}.`
 }
 
 /** `orca bot show`: the bot's agent setup, its fallback list, and the last agent a limit moved it to. */
