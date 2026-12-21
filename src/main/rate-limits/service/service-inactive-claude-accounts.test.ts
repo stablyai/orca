@@ -53,6 +53,10 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 }))
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../../codex-cli/command', () => ({ resolveClaudeCommandAsync: async () => '/bin/cl' }))
+vi.mock('../../claude/cli-capabilities/claude-hook-event-versions', () => ({
+  probeRecentClaudeCliVersion: async () => '2.1.500'
+}))
 
 const start = Date.parse('2026-11-28T12:00:00Z')
 const HOST = { runtime: 'host' as const, wslDistro: null }
@@ -488,13 +492,28 @@ it('preserves active denial across overlaps/chat/sibling-eviction, preserves swe
   activeGate.reject(errOf(401))
   await pair
   await readActive('/accounts/chat', true)
-  void (setIds(service, 'b1'), service.evictInactiveClaudeCache('b2'))
-  await service.refreshForClaudeAccountChange(undefined, HOST)
-  await open(service, true)
-  expect(sent).toEqual(['tok-active', 'tok-chat'])
+  const afterEvict = async (base: string[]) => {
+    void (setIds(service, 'b1'), service.evictInactiveClaudeCache('b2'))
+    await service.refreshForClaudeAccountChange(undefined, HOST)
+    await open(service, true)
+    expect(sent).toEqual(base)
+    await service.refreshClaudeForTarget(HOST, true)
+    await open(service, true)
+    expect(sent).toEqual([...base, 'tok-b1'])
+  }
+  await afterEvict(['tok-active', 'tok-chat'])
+
+  void (resetRun(), setIds(service, 'b1 b2'), (sent.length = 0))
+  mock.mockImplementation(actualOAuth.fn!)
+  const gFetch = async (u: string, i?: RequestInit) => {
+    const g = u.includes('cedar_ember')
+    const tok = new Headers(i?.headers).get('authorization')?.slice(7) ?? ''
+    return (sent.push(g ? `${tok}:g` : tok), g ? new Response(null, { status: 400 }) : json200(20))
+  }
+  setMainHttpClient({ fetch: gFetch, proxySession: () => null })
   await service.refreshClaudeForTarget(HOST, true)
-  await open(service, true)
-  expect(sent).toEqual(['tok-active', 'tok-chat', 'tok-b1'])
+  await afterEvict(['tok-active', 'tok-active:g'])
+  setMainHttpClient(null)
 
   sent.length = 0
   mock.mockImplementation(
@@ -508,11 +527,8 @@ it('preserves active denial across overlaps/chat/sibling-eviction, preserves swe
   await open(service)
   expect(sent).toEqual(['tok-chat-rl', 'tok-b1'])
 
-  void (
-    clearClaudeUsageAdmissionForTests(),
-    setClaudeUsageAdmissionRandomForTests(() => 0),
-    (sent.length = 0)
-  )
+  clearClaudeUsageAdmissionForTests()
+  void (setClaudeUsageAdmissionRandomForTests(() => 0), (sent.length = 0))
   const [hdrSeen, bodyGate, rlSvc] = [def(), def(), new RateLimitService()]
   setIds(rlSvc, 'r1 r2 r3')
   mock.mockImplementation(async (t, _s, _a, hooks) => {
@@ -552,11 +568,8 @@ it('preserves active denial across overlaps/chat/sibling-eviction, preserves swe
   await Promise.all([p, queuedForce])
   expect(sent).toEqual(['tok-q1', 'tok-denied'])
 
-  void (
-    clearClaudeUsageAdmissionForTests(),
-    (sent.length = 0),
-    testState.dirByAccountId.set('dup-alias', '/accounts/dup')
-  )
+  clearClaudeUsageAdmissionForTests()
+  void ((sent.length = 0), testState.dirByAccountId.set('dup-alias', '/accounts/dup'))
   mock.mockImplementation(async (t) => (sent.push(t), Promise.reject(errOf(401))))
   const tBase = start + 280_000
   void (setIds(service, 'dup dup-alias'), vi.setSystemTime(tBase))
@@ -570,11 +583,8 @@ it('preserves active denial across overlaps/chat/sibling-eviction, preserves swe
   expect((await rowOf(service, 'dup'))?.updatedAt).toBe(tBase)
   expect((await rowOf(service, 'dup-alias'))?.updatedAt).toBe(aliasAt61)
 
-  void (
-    testState.dirByAccountId.clear(),
-    mock.mockResolvedValue(okUsage(77)),
-    setIds(service, 'fresh-new')
-  )
+  testState.dirByAccountId.clear()
+  void (mock.mockResolvedValue(okUsage(77)), setIds(service, 'fresh-new'))
   await open(service, true)
   expect((await rowOf(service, 'fresh-new'))?.session?.usedPercent).toBe(77)
 })

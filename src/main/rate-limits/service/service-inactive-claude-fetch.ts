@@ -47,7 +47,6 @@ export function bindActiveClaudeOutcome(c: InactiveClaudeCoordinatorState, expli
     onRateLimitRetryAt: (ms: number) => noteSweepRetry(c, ms),
     onAdmissionOutcome: (o: Out, r?: number) => {
       void ((o === 'cached-429-hold' || o === 'fresh-http-denial') && noteSweepRetry(c, r))
-      void ((o === 'network-dispatched' || o === 'cache-hit') && (c.explicitFreshDenial = null))
       void (
         explicit &&
         o === 'fresh-http-denial' &&
