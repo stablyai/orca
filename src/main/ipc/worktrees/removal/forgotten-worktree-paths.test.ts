@@ -64,3 +64,14 @@ it('brings a forgotten checkout and its Task Folder member back when Orca create
   expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/b'])
   expect(store.getRepo('r2')?.forgottenWorktreePaths).toEqual([])
 })
+
+it('keeps every path of three forgets issued together in one repo', () => {
+  const store = createStore()
+  store.addRepo(makeRepo())
+  // Each forget read the repo row before awaiting its teardown, so all three hold the same copy.
+  const readBeforeTeardown = { ...store.getRepo('r1')! }
+  for (const path of ['/wt/a', '/wt/b', '/wt/c']) {
+    rememberForgottenWorktreePaths(store, readBeforeTeardown, path, undefined)
+  }
+  expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/a', '/wt/b', '/wt/c'])
+})

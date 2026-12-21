@@ -135,8 +135,7 @@ export function wslMoveMappedRepoPaths(
     ...(repo.folderUpgradeGitRootPath ? [repo.folderUpgradeGitRootPath] : []),
     ...(repo.customWorktreeVisibilitySources ?? []).map((source) => source.rootPath),
     ...(repo.externalWorktreeInboxBaselinePaths ?? []),
-    ...(repo.importedExternalWorktreePaths ?? []),
-    ...(repo.forgottenWorktreePaths ?? [])
+    ...(repo.importedExternalWorktreePaths ?? [])
   ]
 }
 
