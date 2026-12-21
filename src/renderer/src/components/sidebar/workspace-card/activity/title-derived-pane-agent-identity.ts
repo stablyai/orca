@@ -41,7 +41,7 @@ export function resolveTitleDerivedAgentType(
 /** The pane's foreground-process read as the tracker publishes it; routing fields are omitted. */
 export type TitleDerivedPaneForeground = Pick<
   PaneForegroundAgentEntry,
-  'agent' | 'agentEvidence' | 'shellForeground'
+  'agent' | 'agentEvidence' | 'displaySuperseded' | 'shellForeground'
 >
 
 /** Live process identity; shell evidence retires it, but blank/default tab titles do not. */
@@ -51,6 +51,7 @@ export function processReadAgent(
 ): AgentType | null {
   return foreground?.agentEvidence !== 'process-read' ||
     foreground.shellForeground ||
+    foreground.displaySuperseded === true ||
     titleShowsNoAgent(title)
     ? null
     : foreground.agent

@@ -12,6 +12,12 @@ import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-conne
 import { installSleepingRecordAccess } from '@/components/terminal-pane/pty-connection/startup/sleeping-record-access'
 import { resolveWindowsShiftEnterEncoding } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
+import { processReadAgent } from '@/components/sidebar/workspace-card/activity/title-derived-pane-agent-identity'
+import { AgentStatusProjectionState } from '@/store/slices/agent-status/projection/agent-status-projection-state'
+import {
+  readTerminalLeafAgentTypes,
+  stageTerminalLeafAgentTypes
+} from '@/store/slices/agent-status/projection/agent-status-projection-terminal-types'
 
 const TAB_ID = 'tab-16540'
 const LEAF_ID = '22222222-2222-4222-8222-222222222222'
@@ -200,6 +206,14 @@ describe('stale foreground agent identity (#16540)', () => {
       ROUTING
     )
     expect(occupantAgent('Terminal 1')).toBe('codex')
+
+    // Dropping the hook row must not resurrect a displaySuperseded entry in sidebar or leaf-type readers.
+    store.dropAgentStatus(PANE_KEY)
+    expect(processReadAgent(supersededPi, 'Terminal 1')).toBeNull()
+    const projection = new AgentStatusProjectionState()
+    stageTerminalLeafAgentTypes(projection, useAppStore.getState(), new Set([PANE_KEY]))()
+    expect(readTerminalLeafAgentTypes(projection, TAB_ID)).toEqual({})
+    expect(resolveWindowsShiftEnterEncoding({ foreground: supersededPi })).toBe('csi-u')
 
     // A fresh process read clears displaySuperseded and restores confirmed display identity.
     store.setPaneForegroundAgent(PANE_KEY, {
