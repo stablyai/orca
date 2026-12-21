@@ -26,6 +26,10 @@ export type CodexAccountReauthenticateOptions = {
 
 export type CodexAccountServiceLifecycle = {
   onHostSystemDefaultSelected?: () => void
+  onAccountReauthenticated?: (account: {
+    accountId: string
+    codexHome: string
+  }) => Promise<void> | void
 }
 
 export type ManagedCodexHomeLocation = {

@@ -26,6 +26,25 @@ function configFor(model: string, effort: string): SessionConfigOption[] {
   ]
 }
 
+it('trusts a matching OpenCode model only after it belongs to the session', () => {
+  const options = new AcpStructuredOptions(acpLaunchSpecFor('opencode')!.dialect)
+  const session = { configOptions: configFor(FLASH, 'default') }
+  const satisfied = () =>
+    options.adoptSatisfiedWrite('model', FLASH, options.write('model', FLASH)!)
+
+  options.adoptSession(session, 'new')
+  options.adoptConfigOptions(session.configOptions)
+  expect(satisfied()).toBe(false)
+
+  options.adoptOwnWrite('model', FLASH)
+  options.invalidateInput('effort')
+  options.adoptConfigOptions(configFor(FLASH, 'high'))
+  expect(satisfied()).toBe(true)
+
+  options.adoptSession(session, 'loaded')
+  expect(satisfied()).toBe(true)
+})
+
 it.each(['opencode', 'kilo', 'mimo-code'])(
   '%s writes a #variant model once, not on every send',
   async (agent) => {

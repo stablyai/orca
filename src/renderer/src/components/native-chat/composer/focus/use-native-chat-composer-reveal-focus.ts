@@ -28,7 +28,7 @@ export type NativeChatComposerRevealFocusArgs = {
   composerReady: boolean
   /** A mounted prompt, install card, or final error can receive the handoff without an editor. */
   surfaceReady?: boolean
-  scheduleFrame?: typeof scheduleNextFrame
+  scheduleFrame?: (callback: () => void) => void
 }
 
 /** Retained panes do not remount; claim focus on reveal edges instead. */
@@ -153,7 +153,6 @@ export function useNativeChatComposerRevealFocus({
     if (claimedRef.current) {
       return
     }
-    let cancelFrame: (() => void) | undefined
     let cancelled = false
     let userInteracted = false
     let attempts = 0
@@ -215,19 +214,15 @@ export function useNativeChatComposerRevealFocus({
       composerRef.current?.focus()
       attempts += 1
       if (attempts < REVEAL_FOCUS_FRAMES) {
-        cancelFrame?.()
-        if (!cancelled) {
-          cancelFrame = scheduleFrame(claim)
-        }
+        scheduleFrame(claim)
         return
       }
       finish()
     }
     // Claim on a frame after Radix’s setTimeout(0) trigger restoration, which beats same-tick focus.
-    cancelFrame = scheduleFrame(claim)
+    scheduleFrame(claim)
     return () => {
       cancelled = true
-      cancelFrame?.()
       stopWatchingUserIntent()
     }
   }, [composerReady, composerRef, reclaimCount, revealed, rootRef, scheduleFrame, tabId])
