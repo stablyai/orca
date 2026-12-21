@@ -52,7 +52,10 @@ export function writePtyBinding(
   resolvedHostId: ReturnType<typeof resolveHostId>,
   bindingWorktreeId: string,
   paneKey: string
-): Pick<DurableProfileStateMutation<boolean>, 'rollback' | 'writtenWorkspaces'> {
+): {
+  rollback: () => void
+  writtenWorkspaces: NonNullable<DurableProfileStateMutation<boolean>['writtenWorkspaces']>
+} {
   const { session: bound, workspaces } = applyPtyBinding(args, session, bindingWorktreeId, paneKey)
   try {
     publishPtyBindingSession(runtime, resolvedHostId, bound)

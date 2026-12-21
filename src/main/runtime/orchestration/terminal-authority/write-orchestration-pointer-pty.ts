@@ -2,6 +2,7 @@ import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-
 import { unmountedSleptLeafHandle } from '../mailbox/routing/unmounted-slept-leaf'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness } from '../../terminal/lifecycle/floating-session-liveness'
+import { reportHeldMailNotice } from '../workers/turn-stops/held-mail-notice-report'
 import { writeOrchestrationPointerWithSettlement } from '../mailbox/terminal-pointer/mailbox-pointer-pty-write'
 import {
   getWindowsInputRecordPasteBurstMs,
@@ -22,9 +23,10 @@ import { getLatestLeafTitle } from '../../workspaces/process-listing/runtime-wor
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox/terminal-pointer/mailbox-pointer-submit'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
+import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
+import { unshownPtyTitle } from '../../terminal/query/unshown-pty-title'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -32,12 +34,37 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     context?: TerminalIdentityReadContext
   ): string
 
+  protected armDeliveryRecheck(_ptyId: string): void {}
+
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
-        this.getWindowsPointerEnterDelayMs(ptyId, pointer)
+        this.getWindowsPointerEnterDelayMs(ptyId, pointer),
+      preparePtyScreenBeforeEnter: (ptyId, options) =>
+        this.preparePtyScreenBeforeEnter(ptyId, options),
+      isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
+      verifyDeferredPointerInComposer: (ptyId, pointer) =>
+        this.verifyDeferredMailPointerInComposer(ptyId, pointer),
+      canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+      readTypedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
+      armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
+      armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
+        this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+      reportHeldNotice: (terminal, messageIds) => {
+        this.terminalRunFacts.noteHeldMailNotice(terminal.ptyId)
+        void reportHeldMailNotice(
+          {
+            getDb: () => this.getExistingOrchestrationDb(),
+            getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
+            readScreen: (handle) => this.readUnsubmittedWorkerScreen(handle),
+            reportDeps: this.workerTurnStopReportDeps
+          },
+          terminal,
+          messageIds
+        ).catch(() => undefined)
+      }
     }
   }
 
@@ -76,7 +103,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     if (fromPtyId === 'foreign') {
       return {}
     }
-    const hostId = fromPtyId ?? this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    const hostId = fromPtyId ?? this.tryGetExecutionHostIdForWorktree(worktreeId)
     return hostId ? { executionHostId: hostId } : {}
   }
 
@@ -117,11 +144,11 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     const handle = unmountedSleptLeafHandle(leaf) ?? this.issueHandle(leaf)
     // Agent Sleep's stopped process stands in for the idle agent it will resume.
     const sleptAgent = this.sleptAgentHandle(handle)
-    const slept = sleptAgent ? (sleptAgent.pty ?? { lastOutputAt: null, preview: '' }) : null
+    const slept = sleptAgent ? (sleptAgent.pty ?? null) : undefined
 
     const pty =
       (leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined) ?? sleptAgent?.pty ?? undefined
-    const title = getLatestLeafTitle(this.getLeafDisplayRecord(leaf), tab?.title ?? null)
+    const processTitle = getLatestLeafTitle(this.getLeafDisplayRecord(leaf), tab?.title ?? null)
     const paneTitle = this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId)
     // Demote only controller-proven local absence; remote inventory gaps are unknown, and hasPty rescues spawn/list races.
     const provenAbsent =
@@ -131,13 +158,15 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       !isRemoteRuntimePtyId(leaf.ptyId) &&
       parseAppSshPtyId(leaf.ptyId) === null &&
       this.ptyController?.hasPty?.(leaf.ptyId) !== true
-    const mainPane = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (startedMainTerminalSurfaces(this)?.paneOf(leaf.tabId, leaf.leafId) ?? null)
-      : null
+    const mainPane = startedMainTerminalSurfaces(this)?.paneOf(leaf.tabId, leaf.leafId) ?? null
+    const title =
+      mainPane && leaf.parked && pty
+        ? unshownPtyTitle(this, pty, processTitle, this.store)
+        : (mainPane?.manualTitle ?? processTitle)
     return {
       handle,
       ptyId: leaf.ptyId,
-      incarnationId: slept ? null : (pty?.incarnationId ?? null),
+      incarnationId: slept !== undefined ? null : (pty?.incarnationId ?? null),
       orphaned: false,
       worktreeId: leaf.worktreeId,
       worktreePath: worktree?.path ?? '',
@@ -146,23 +175,27 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       leafId: leaf.leafId,
       title,
       ...(paneTitle ? { paneTitle } : {}),
-      connected: slept ? true : provenAbsent ? false : leaf.connected,
-      writable: slept ? true : provenAbsent ? false : leaf.writable,
-      // A pane with a status is never connected; its verdict says what the host knows.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN && mainPane?.hasStatus
-        ? { connected: false, writable: false }
-        : {}),
-      lastOutputAt: slept ? slept.lastOutputAt : leaf.lastOutputAt,
-      preview: slept ? slept.preview : leaf.preview,
+      connected: slept !== undefined ? true : provenAbsent ? false : leaf.connected,
+      writable: slept !== undefined ? true : provenAbsent ? false : leaf.writable,
+      // A pane with a status is never connected; its verdict says what the host knows. A slept agent's
+      // pane carries a sleeping status yet answers as the idle agent.
+      ...(mainPane?.hasStatus && slept === undefined ? { connected: false, writable: false } : {}),
+      lastOutputAt: slept !== undefined ? (slept?.lastOutputAt ?? null) : leaf.lastOutputAt,
+      preview:
+        slept !== undefined
+          ? slept
+            ? readTerminalTailPreview(slept)
+            : ''
+          : readTerminalTailPreview(leaf),
       ...(leaf.lastExitCause ? { exitCause: leaf.lastExitCause } : {}),
       ...this.terminalExecutionHostField(leaf.ptyId, leaf.worktreeId),
       ...this.resolvePaneAgentIdentityField(
         pty?.launchAgent ?? pty?.launchCommandAgent,
         pty?.foregroundAgent,
-        title,
+        processTitle,
         isTerminalLeafId(leaf.leafId) ? makePaneKey(leaf.tabId, leaf.leafId) : null
       ),
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN && mainPane
+      ...(mainPane
         ? {
             verdict: mainPaneVerdict(mainPane, {
               ptysById: this.ptysById,

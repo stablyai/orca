@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from 'react'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
@@ -5,13 +6,13 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../shared/bot-types'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from './SidebarBotsSection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { SupportedUiLocale } from '../../../../shared/i18n/ui-locale'
 
@@ -55,7 +56,7 @@ const BOTS = [
 
 function chat(owner: Bot, state: AgentStatusEntry['state']): AgentStatusEntry {
   return {
-    paneKey: structuredAgentSessionStatusPaneKey(`chat-${owner.id}`),
+    paneKey: chatPaneKey(`chat-${owner.id}`),
     worktreeId: folderWorkspaceKey(owner.folderWorkspaceId),
     agentType: 'claude',
     prompt: '',
@@ -197,6 +198,9 @@ export const newBotOnTop = defineFixture({
   width: 280,
   store: { folderWorkspaces: HOMES([...PLACED_AND_NEW, NEW_GROUP]) },
   setup: () => {
+    stubBots(PLACED_AND_NEW, undefined, {
+      results: { 'bots.groups.list': { groups: [NEW_GROUP] } }
+    })
     publishBots(PLACED_AND_NEW, { threadReplies: false, webhooks: undefined, waits: {} })
     publishBotGroups([NEW_GROUP])
   },
@@ -222,7 +226,7 @@ export const plusMenu = defineFixture({
     </ConfirmationDialogProvider>
   ),
   interact: async () => {
-    const trigger = document.querySelector('[aria-label="New bot or group"]')
+    const trigger = document.querySelector('[data-bot-new-menu]')
     trigger?.dispatchEvent(
       new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
     )
@@ -230,17 +234,168 @@ export const plusMenu = defineFixture({
   }
 })
 
-/** The Bots + menu with New bot's submenu opened from the keyboard: Start from scratch leads and takes focus. */
-export const plusMenuNewBotSubmenu = defineFixture({
-  ...plusMenu,
-  width: 520,
+/** The folded Bots header with a bot avatar's right-click context menu open. */
+export const foldedHeaderContextMenu = defineFixture({
+  ...foldedHeader,
+  width: 320,
   interact: async (frame) => {
-    await plusMenu.interact?.(frame)
-    const newBot = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'New bot'
+    const face = frame.querySelector<HTMLButtonElement>('[data-bot-preview] button')
+    if (!face) {
+      return
+    }
+    const rect = face.getBoundingClientRect()
+    face.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2
+      })
     )
-    newBot?.focus()
-    newBot?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }))
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await new Promise((resolve) => setTimeout(resolve, 250))
   }
+})
+
+/** The expanded Bots list with a bot row's right-click context menu open. */
+export const expandedRowContextMenu = defineFixture({
+  ...foldedHeader,
+  width: 320,
+  store: {
+    ...foldedHeader.store,
+    collapsedGroups: new Set()
+  },
+  interact: async (frame) => {
+    const row = frame.querySelector<HTMLElement>('[data-worktree-card-surface="true"]')
+    if (!row) {
+      return
+    }
+    const rect = row.getBoundingClientRect()
+    row.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2
+      })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})
+
+/** New folder stays available when there are too few bots to start a group chat. */
+export const plusMenuOneBot = defineFixture({
+  ...plusMenu,
+  store: { folderWorkspaces: HOMES(BOTS.slice(0, 1)) },
+  setup: () => stubBots(BOTS.slice(0, 1))
+})
+
+const MASCOTS: BotMascotId[] = ['A1', 'B1', 'D1', 'F1', 'H1', 'J1', 'K2', 'M1']
+const MANY_BOTS = Array.from({ length: 24 }, (_, index) =>
+  bot(`many-${index}`, `Bot ${index + 1}`, MASCOTS[index % MASCOTS.length]!, index)
+)
+
+/** 24 folded bots in a narrow sidebar, half needing you: the edges page through the overflow. */
+export const foldedManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: HOMES(MANY_BOTS),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      MANY_BOTS.filter((_, index) => index % 2 === 1)
+        .map((owner) => chat(owner, 'waiting'))
+        .map((entry) => [entry.paneKey, entry])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
+})
+
+/** 24 folded bots in a narrow sidebar with unread, attention, and working states across the overflow. */
+export const foldedUnreadManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: MANY_BOTS.map((owner, index) =>
+      makeFolderWorkspace({
+        id: owner.folderWorkspaceId,
+        projectGroupId: 'bots',
+        name: owner.name,
+        folderPath: `/home/me/.orca/bots/${owner.folder}`,
+        isUnread: index >= 1 && index <= 10
+      })
+    ),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      [chat(MANY_BOTS[0]!, 'waiting'), chat(MANY_BOTS[11]!, 'working')].map((entry) => [
+        entry.paneKey,
+        entry
+      ])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
+})
+
+function SeededFolderList() {
+  const [ready, setReady] = useState(false)
+  useLayoutEffect(() => {
+    const key = 'orca.botSidebarFolders.v1'
+    const previous = localStorage.getItem(key)
+    const folder = (
+      name: string,
+      icon: unknown,
+      ids: string[],
+      folded: boolean,
+      color?: string
+    ) => ({
+      id: name,
+      name,
+      icon,
+      color,
+      folded,
+      keys: ids.map((id) => `local/${id}`)
+    })
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        folders: [
+          folder('Growth', 'Megaphone', ['disk', 'triage'], false, '#f97316'),
+          folder('Engineering', { type: 'letters', text: 'EN' }, ['release'], false, '#3b82f6'),
+          folder('Trips', { type: 'emoji', emoji: '🌴' }, ['docs'], true),
+          folder('Everything else', 'Layers', ['builder', NEW_GROUP.id], true)
+        ],
+        loose: []
+      })
+    )
+    const restore = () => {
+      if (previous === null) {
+        localStorage.removeItem(key)
+      } else {
+        localStorage.setItem(key, previous)
+      }
+    }
+    window.addEventListener('pagehide', restore)
+    setReady(true)
+    return () => {
+      window.removeEventListener('pagehide', restore)
+      restore()
+    }
+  }, [])
+  return ready ? foldedHeader.render() : null
+}
+
+/** Bots filed in folders, one per icon kind. */
+export const inFolders = defineFixture({
+  ...foldedHeader,
+  store: {
+    ...foldedHeader.store,
+    collapsedGroups: new Set(),
+    activeWorktreeId: folderWorkspaceKey('fw-triage'),
+    activeWorkspaceKey: folderWorkspaceKey('fw-triage'),
+    folderWorkspaces: [...(foldedHeader.store?.folderWorkspaces ?? []), ...HOMES([NEW_GROUP])]
+  },
+  setup: () => {
+    stubBots(BOTS, undefined, { results: { 'bots.groups.list': { groups: [NEW_GROUP] } } })
+    publishBotGroups([NEW_GROUP])
+  },
+  render: () => <SeededFolderList />
 })

@@ -2,6 +2,7 @@ import { execFile as execFileCb } from 'node:child_process'
 import { readlink } from 'node:fs/promises'
 import { LSOF_NONBLOCKING_ARGS } from '../../../shared/process-observation/lsof-nonblocking-args'
 import { readLibprocProcessFilePath } from '../../../shared/process-observation/darwin/libproc-addon'
+import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
 
 // Coalesce/cache per-PID cwd reads briefly so rapid pane actions cannot accumulate lsof subprocesses.
 const CACHE_TTL_MS = 1500
@@ -119,7 +120,8 @@ function readCwdWithLsof(pid: number): Promise<string> {
         [...LSOF_NONBLOCKING_ARGS, '-a', '-p', String(pid), '-d', 'cwd', '-Fn'],
         {
           encoding: 'utf-8',
-          timeout: LSOF_TIMEOUT_MS
+          timeout: LSOF_TIMEOUT_MS,
+          env: psLocaleEnvironment()
         },
         (error, stdout) => {
           // execFile reports only once the child has exited.

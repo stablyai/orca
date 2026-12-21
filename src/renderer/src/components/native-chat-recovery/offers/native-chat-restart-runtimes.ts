@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createNativeChatRestartStore,
@@ -46,9 +47,9 @@ export function nativeChatRestartStillStarting(
 }
 
 export function useNativeChatRestartRuntimes() {
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const statuses = useRuntimeStatusByEnvironmentId()
-  useSyncExternalStore(
+  const storeRevision = useSyncExternalStore(
     subscribe,
     () => revision,
     () => revision
@@ -77,8 +78,10 @@ export function useNativeChatRestartRuntimes() {
       listeners.forEach((listener) => listener())
     }
   }, [environments, statuses])
-  return environments.flatMap((environment) => {
-    const store = stores.get(environment.id)
-    return store ? [{ environment, store }] : []
-  })
+  return recomputeOn([storeRevision], () =>
+    environments.flatMap((environment) => {
+      const store = stores.get(environment.id)
+      return store ? [{ environment, store }] : []
+    })
+  )
 }

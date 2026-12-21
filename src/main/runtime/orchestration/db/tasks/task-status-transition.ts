@@ -1,6 +1,7 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
+import { explicitTaskResult } from '../dispatch-context/dispatch-worker-result'
 import type { OrchestrationDb } from '../orchestration-db'
 import { remoteHoldOnTask } from '../remote-owned/remote-placements'
 import { retireNeverSentReservation } from '../remote-owned/remote-placement-hold'
@@ -17,8 +18,9 @@ export function updateTaskStatus(
   this: OrchestrationDb,
   id: string,
   status: TaskStatus,
-  result?: string
+  requestedResult?: string
 ): TaskRow | undefined {
+  const result = explicitTaskResult(requestedResult)
   const terminalStatus = status === 'completed' || status === 'failed'
   const requiresActiveDispatch = status === 'dispatched'
   const permitsActiveDispatch = terminalStatus || requiresActiveDispatch

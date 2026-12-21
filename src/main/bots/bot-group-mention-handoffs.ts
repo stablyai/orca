@@ -1,8 +1,5 @@
 // A member's reply that names other members as @Name wakes them under the same person's post.
 import type { Nodes } from 'mdast'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
 import {
   BOT_GROUP_CONTEXT_MAX,
   fitBotGroupContext,
@@ -16,15 +13,29 @@ import { deliverTurn } from './bot-group-delivery'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
+type MarkdownParser = { parse(value: string): Nodes }
+let markdownLoader: Promise<MarkdownParser> | null = null
+
 // GFM, as replies render: table cells end inline code at a pipe.
-const markdown = unified().use(remarkParse).use(remarkGfm)
+function loadMarkdownParser(): Promise<MarkdownParser> {
+  markdownLoader ??= Promise.all([import('unified'), import('remark-parse'), import('remark-gfm')])
+    .then(([{ unified }, { default: remarkParse }, { default: remarkGfm }]) =>
+      unified().use(remarkParse).use(remarkGfm)
+    )
+    .catch((error: unknown) => {
+      markdownLoader = null
+      throw error
+    })
+  return markdownLoader
+}
 
 /** `reply` with its Markdown code (fenced, indented, inline) and block quotes blanked in place,
  *  lines and offsets kept; text with no `@` has nothing to blank. */
-export function blankMarkdownCode(reply: string): string {
+export async function blankMarkdownCode(reply: string): Promise<string> {
   if (!reply.includes('@')) {
     return reply
   }
+  const markdown = await loadMarkdownParser()
   const ranges: [number, number][] = []
   const pending: Nodes[] = [markdown.parse(reply)]
   for (let node = pending.pop(); node; node = pending.pop()) {
@@ -56,7 +67,7 @@ export function blankMarkdownCode(reply: string): string {
 }
 
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
-export type GroupMemberReply = { full: string; saved: string }
+type GroupMemberReply = { full: string; text: string }
 
 /** Wakes each member `reply` names, on a line of its own under the post `message` serves; mail
  *  turns (peer replies, worker reports) follow mentions too, and a person's Stop ends the chain. */
@@ -64,12 +75,16 @@ export async function handOffGroupMentions(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   turn: BotGroupTurn,
-  reply: GroupMemberReply
+  reply: GroupMemberReply,
+  isCurrent: () => boolean
 ): Promise<void> {
   const rootRequestId = message.rootRequestId ?? message.id
   const rootSequence = message.rootSequence ?? message.sequence
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
+    if (!isCurrent()) {
+      return []
+    }
     // A turn's hand-offs are reserved once; a replayed end finds them marked and wakes no one.
     const speaking = groups.store
       .message(message.id)
@@ -96,18 +111,32 @@ export async function handOffGroupMentions(
     }
     const bots = groups.runtime.bots.list()
     const named = active(turn.botId, turn.sessionId)
-      ? botGroupReplyMentions(blankMarkdownCode(reply.full), room, bots, turn.botId).filter(
+      ? botGroupReplyMentions(await blankMarkdownCode(reply.full), room, bots, turn.botId).filter(
           ({ id }) =>
             active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
         )
       : []
+    if (!isCurrent()) {
+      return []
+    }
     const targets = named.map(({ id }) => id)
     if (targets.length === 0) {
       // Saved empty too: a replay after a named member resumes or joins still wakes no one.
       markHandedOff(groups, message.id, turn.operationId, [])
       return []
     }
-    const { turns, contexts } = await reserveGroupTurns(groups, room, threadId, bots, targets)
+    const { turns, contexts } = await reserveGroupTurns(
+      groups,
+      room,
+      threadId,
+      bots,
+      targets,
+      undefined,
+      isCurrent
+    )
+    if (!isCurrent()) {
+      return []
+    }
     // Each woken member sees the part of the reply that named it, however long the reply or late
     // its history was taken.
     for (const woken of turns) {
@@ -205,9 +234,9 @@ function withNamingReply(
 ): string {
   const lines: unknown[] = JSON.parse(context)
   const author = { kind: 'bot', id: speaker.botId, name: speaker.botName }
-  const savedFrom = reply.full.length - reply.saved.length
+  const savedFrom = reply.full.length - reply.text.length
   const inSaved = mentionAt >= savedFrom
-  const source = inSaved ? reply.saved : reply.full
+  const source = inSaved ? reply.text : reply.full
   const at = inSaved ? mentionAt - savedFrom : mentionAt
   let before = inSaved ? at : EXCERPT_BEFORE
   let after = inSaved ? source.length - at : EXCERPT_AFTER

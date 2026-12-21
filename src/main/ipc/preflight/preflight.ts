@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
 import { detectRemoteWindowsTerminalCapabilities } from './preflight-remote-windows-terminal-capabilities'
@@ -19,7 +20,7 @@ import { deferRefusedPreflight } from './preflight-wsl-refusal-retry'
 import { agentCommandOverrideDetectionOptions } from '../../preflight/installed-agent-detection'
 
 type AgentDetectionRequest = PreflightRuntimeContext & { enabledOnly?: boolean }
-/** Set by a user act (window focus, a click, opening a picker): it may start its WSL distro. */
+/** Set by a user act meant to start the distro (a click, a refresh); opening a menu is not one. */
 type PreflightWake = { wakeWslDistro?: boolean }
 
 function runPreflightAct<T>(
@@ -32,7 +33,10 @@ function runPreflightAct<T>(
   )
 }
 
-export function registerPreflightHandlers(store?: Pick<Store, 'getSettings'>): void {
+export function registerPreflightHandlers(
+  store?: Pick<Store, 'getSettings'>,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
       // Overrides still apply: a configured CLI outside PATH must be listed in every inventory.
@@ -47,18 +51,19 @@ export function registerPreflightHandlers(store?: Pick<Store, 'getSettings'>): v
       agentCmdOverrides: settings.agentCmdOverrides
     }
   }
-  ipcMain.handle(
+  ipc.handle(
     'preflight:check',
     async (
       _event,
-      args?: PreflightRuntimeContext & PreflightWake & { force?: boolean }
+      args?: PreflightRuntimeContext &
+        PreflightWake & { force?: boolean; reuseWslHostedCli?: boolean }
     ): Promise<PreflightStatus> => {
       return runPreflightAct(args, () => runPreflightCheck(args?.force, args))
     }
   )
 
-  // Mount-time detection must not start a stopped distro; opening an agent picker wakes it.
-  ipcMain.handle(
+  // Background and picker detection must not start a stopped distro (E9); only an explicit refresh wakes it.
+  ipc.handle(
     'preflight:detectAgents',
     async (_event, args?: AgentDetectionRequest & PreflightWake) =>
       runPreflightAct(args, async () => {
@@ -68,27 +73,40 @@ export function registerPreflightHandlers(store?: Pick<Store, 'getSettings'>): v
       })
   )
 
-  ipcMain.handle('preflight:zcodeInteractiveCapability', async () =>
+  ipc.handle('preflight:zcodeInteractiveCapability', async () =>
     readZCodeInteractiveCapability(store?.getSettings())
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'preflight:refreshAgents',
-    async (_event, args?: AgentDetectionRequest & PreflightWake & { userInitiated?: boolean }) =>
-      runPreflightAct(args, async () => {
+    async (
+      _event,
+      args?: AgentDetectionRequest &
+        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly string[] }
+    ) => {
+      const background = Array.isArray(args?.backgroundPreviousAgents)
+        ? { previousAgents: args.backgroundPreviousAgents }
+        : undefined
+      if (background) {
+        // Background revalidation keeps an existing usable cache and never spawns wsl.exe probes.
+        const host: AgentDetectionHost = { kind: 'local', context: args }
+        return refreshAgentsOnHost(host, detectionOptions(args), false, background)
+      }
+      return runPreflightAct(args, async () => {
         const host: AgentDetectionHost = { kind: 'local', context: args }
         await assertAgentDetectionHostRunning(host)
         return refreshAgentsOnHost(host, detectionOptions(args), args?.userInitiated)
       })
+    }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'preflight:detectRemoteAgents',
     async (_event, args: { connectionId: string }): Promise<string[]> =>
       detectAgentsOnHost({ kind: 'ssh', connectionId: args.connectionId })
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'preflight:detectRemoteWindowsTerminalCapabilities',
     async (_event, args: { connectionId: string }): Promise<RemoteWindowsTerminalCapabilities> => {
       return detectRemoteWindowsTerminalCapabilities(args)

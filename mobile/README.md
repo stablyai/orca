@@ -151,14 +151,14 @@ Run these checks before committing mobile terminal changes:
 
 ```bash
 cd mobile
-pnpm exec tsc --noEmit
+pnpm typecheck
 pnpm run check:tests-typecheck
 pnpm lint
 cd ..
 pnpm typecheck:node
 ```
 
-`tsc --noEmit` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
+`pnpm typecheck` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
 `tsconfig.test.json` puts them back, and `pnpm run typecheck:tests` shows their errors in full.
 `check:tests-typecheck` is the gate over it: a ratchet against `tests-typecheck-baseline.txt`, the
 127 test files that do not typecheck yet. It fails when a file that checks today stops checking,
@@ -229,20 +229,35 @@ The app checks who installed it at runtime (`modules/orca-play-store-presence`).
 Play Store, it shows no GitHub update card and no "Check for updates" row. Otherwise it checks
 GitHub for `android-v` releases. The retired `com.stably.orca.mobile` app checks `mobile-android-v`.
 
+## Crash Reports
+
+The app saves a report when its JS dies (`src/diagnostics/crash`), when a screen's error boundary or a desktop-served page faults, and when native code crashes (`modules/orca-crash-capture`). The user is asked about each crash, once for one that repeats on the same build; **Send report** posts the text to `orca.dev/v1/feedback` as a `crash`, which lands in the crashes Slack channel.
+
+Frames in a report name minified scripts. To read them, run from the repository root (the script lives in the root package, not `mobile/`):
+
+```bash
+pnpm mobile:symbolicate report.txt                 # downloads the maps for the report's build with gh
+pnpm mobile:symbolicate report.txt --maps <dir>    # or use maps already on disk
+```
+
+Maps are release assets: `orca-mobile-page-sourcemaps-v<desktop>.zip` on the desktop release for page crashes (the report's `Desktop version` and `Page build`), and `orca-mobile-<platform>-sourcemaps-<version>-<build>.zip` on the `android-v*` or `mobile-ios-symbols-v*` release for the app's own JS. The Android zip also holds R8's `mapping.txt` for Kotlin frames (`retrace mapping.txt`), the iOS zip the dSYMs for native frames (`atos`).
+
+To force a crash on any build, tap the version line in **Settings → About** seven times.
+
 ## Protocol Version Compatibility
 
 Mobile and desktop talk over a versioned protocol. Because mobile updates lag desktop by 24-48h via the App Store, both sides exchange version numbers on `status.get` so a genuinely incompatible combo can hard-block instead of silently misbehaving.
 
 Constants live in two files (Metro can't resolve outside `mobile/`):
 
-- `src/shared/remote-runtime/protocol/protocol-version.ts` — `DESKTOP_PROTOCOL_VERSION`, `MIN_COMPATIBLE_MOBILE_VERSION`
+- `src/shared/remote-runtime/protocol/protocol-version.ts` — `RUNTIME_PROTOCOL_VERSION`, `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION`
 - `mobile/src/transport/connection/protocol-version.ts` — `MOBILE_PROTOCOL_VERSION`, `MIN_COMPATIBLE_DESKTOP_VERSION`
 
 Today all four are set so `evaluateCompat` always returns `{ kind: 'ok' }` — nothing blocks. The wire format is in place to flip a switch when needed.
 
 ### When to bump
 
-Bump `DESKTOP_PROTOCOL_VERSION` (and the mobile mirror `MOBILE_PROTOCOL_VERSION` when relevant) for **breaking** changes:
+Bump `RUNTIME_PROTOCOL_VERSION` (and the mobile mirror `MOBILE_PROTOCOL_VERSION` when relevant) for **breaking** changes:
 
 - Removed RPC method or required parameter that mobile uses
 - Changed meaning (units, nullability) of an existing field mobile reads
@@ -254,7 +269,7 @@ Do **not** bump for additive changes:
 - New optional fields on existing methods
 - New event types in `terminal.subscribe`
 
-Set `MIN_COMPATIBLE_MOBILE_VERSION` (kill-switch) when desktop ships a change that requires a minimum mobile version to function safely. Same for `MIN_COMPATIBLE_DESKTOP_VERSION` from the mobile side.
+Set `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION` (kill-switch) when desktop ships a change that requires a minimum mobile version to function safely. Same for `MIN_COMPATIBLE_DESKTOP_VERSION` from the mobile side.
 
 When a verdict is `blocked`, `mobile/src/components/host-connection/ProtocolBlockScreen.tsx` renders a screen pointing the user at the update that clears it. When mobile is too old it opens the newest release if the installed app's update check knows one, otherwise the App Store (iOS), Google Play (Play installs) or GitHub Releases (other Android installs). When desktop is too old it opens GitHub Releases.
 

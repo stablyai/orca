@@ -87,20 +87,74 @@ export function applyDismissalEvent(
   return next.slice(-DISMISSAL_LIMIT)
 }
 
+export function dismissalEntryKey(
+  entry: Pick<RecordEntry, 'notificationId' | 'notificationEpoch'>
+): string {
+  return `${entry.notificationId}\u0000${entry.notificationEpoch}`
+}
+
 /** Records from a stored row or an older build's file; unusable ones are dropped. */
 export function readDismissalEntries(values: readonly unknown[]): RecordEntry[] {
   return values.flatMap(readEntry).slice(-DISMISSAL_LIMIT)
+}
+
+export function readDismissalEntry(value: unknown): RecordEntry | null {
+  return readEntry(value)[0] ?? null
 }
 
 /** Rows keyed by delivery identity; a repeated identity keeps its last position. */
 export function dismissalRows(entries: readonly RecordEntry[]): KeyedJsonRow[] {
   const rows = new Map<string, KeyedJsonRow>()
   for (const entry of entries) {
-    const key = `${entry.notificationId}\u0000${entry.notificationEpoch}`
+    const key = dismissalEntryKey(entry)
     rows.delete(key)
     rows.set(key, { key, json: JSON.stringify(entry) })
   }
   return [...rows.values()]
+}
+
+export function collectDismissalEntryDiff(
+  previous: readonly RecordEntry[],
+  next: readonly RecordEntry[]
+): { dirtyKeys: string[]; reinsertedKeys: string[] } {
+  const prevIndexByKey = new Map<string, number>()
+  // Within one epoch the composite keys all have the same suffix.
+  const epoch = previous[0]?.notificationEpoch ?? next[0]?.notificationEpoch
+  const sameEpoch = (row: RecordEntry) => row.notificationEpoch === epoch
+  const oneEpoch = previous.every(sameEpoch) && next.every(sameEpoch)
+  for (let i = 0; i < previous.length; i += 1) {
+    const entry = previous[i]!
+    const key = oneEpoch ? entry.notificationId : dismissalEntryKey(entry)
+    prevIndexByKey.set(key, i)
+  }
+  const retained = new Uint8Array(previous.length)
+  const dirtyKeys: string[] = []
+  const reinsertedKeys: string[] = []
+  let maxPrevIndex = -1
+  for (const entry of next) {
+    const lookup = oneEpoch ? entry.notificationId : dismissalEntryKey(entry)
+    const prevIdx = prevIndexByKey.get(lookup)
+    if (prevIdx !== undefined) {
+      retained[prevIdx] = 1
+    }
+    const movedToTail = prevIdx !== undefined && prevIdx < maxPrevIndex
+    if (prevIdx !== undefined && prevIdx > maxPrevIndex) {
+      maxPrevIndex = prevIdx
+    }
+    if (prevIdx === undefined || previous[prevIdx] !== entry || movedToTail) {
+      const key = oneEpoch ? dismissalEntryKey(entry) : lookup
+      dirtyKeys.push(key)
+      if (movedToTail || prevIdx === undefined) {
+        reinsertedKeys.push(key)
+      }
+    }
+  }
+  prevIndexByKey.forEach((position, key) => {
+    if (!retained[position]) {
+      dirtyKeys.push(oneEpoch ? dismissalEntryKey(previous[position]!) : key)
+    }
+  })
+  return { dirtyKeys, reinsertedKeys }
 }
 
 export function isLiveDismissalEntry(entry: RecordEntry, now: number): boolean {

@@ -13,6 +13,8 @@ import type { ReportFollowUpAction } from '../../../../../../shared/orchestratio
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.
 const INTERNAL_MESSAGE_COLUMNS = [
   'answer_sender_snapshot',
+  'reply_to',
+  'whole_offer_operation_id',
   'read',
   'sequence',
   'sender_pane_key',

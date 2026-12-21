@@ -10,12 +10,14 @@ import {
   visibleRendererPtys
 } from './visibility-state'
 import type { PtyIpcSession } from '../session'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function updateProducerFlowControl(session: PtyIpcSession, id: string): void {
   if (!PRODUCER_FLOW_CONTROL_ENABLED) {
     return
   }
-  session.producerFlowControl.update(id, session.pendingData.get(id)?.data.length ?? 0)
+  const pending = session.pendingData.get(id)
+  session.producerFlowControl.update(id, pending ? pendingPtyDataLength(pending) : 0)
 }
 
 export function syncPtyBackgroundedDelivery(

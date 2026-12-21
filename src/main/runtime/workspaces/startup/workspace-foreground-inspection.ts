@@ -1,6 +1,9 @@
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operations'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
 import {
   describeLaunchedAgentHost,
   readAdoptedRootAgentForeground,
@@ -20,7 +23,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
   /** Read at the physical owner; discard a result that outlived this runtime binding. */
   async readLaunchedAgentForeground(
     ptyId: string,
-    agent: TuiAgent,
+    agent: TuiAgent | null,
     exact?: ExactAgentName
   ): Promise<LaunchedAgentForeground> {
     const pty = this.ptysById.get(ptyId)
@@ -39,6 +42,28 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       : 'unknown'
   }
 
+  /** Mail waits while a shell is in front: the pane's agent status outlives the agent's exit.
+   *  A local daemon without per-terminal foreground observation would list every session per read. */
+  protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
+    const pty = this.ptysById.get(ptyId)
+    const agent =
+      this.getPaneTerminalAgent(ptyId) ??
+      (pty?.lastOscTitle ? resolveTerminalTitlePolicyAgentType(pty.lastOscTitle) : null)
+    const host = this.launchedAgentHost(ptyId)
+    // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
+    const unprovable = host.windows
+      ? !host.shellAloneProvable
+      : !host.remote && !this.ptyController?.supportsForegroundObservation?.(ptyId)
+    if ((!isTuiAgent(agent) && (agent !== null || !pty?.lastExplicitAgentStatus)) || unprovable) {
+      return null
+    }
+    const tuiAgent = isTuiAgent(agent) ? agent : null
+    return {
+      incarnationId: this.ptysById.get(ptyId)?.incarnationId ?? null,
+      read: async () => (await this.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell'
+    }
+  }
+
   /** Whether a command mark's agent is itself still in front: any other program is the shell's turn. */
   readCommandMarkForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground> {
     return readExactAgentForeground(this, this.ptyController, ptyId, agent)
@@ -54,6 +79,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     const pty = this.ptysById.get(ptyId)
     const incarnationId = pty?.incarnationId
     const outputClockAt = this.readOutputClockAt(ptyId)
+    const sequence = this.getPtyOutputSequence(ptyId)
     const generation = this.getPtyLifecycleGeneration(ptyId)
     const foreground = await this.readRestTitleForeground(pty, ptyId, agent)
     if (
@@ -64,6 +90,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       pty.incarnationId !== incarnationId ||
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.readOutputClockAt(ptyId) !== outputClockAt ||
+      this.getPtyOutputSequence(ptyId) !== sequence ||
       reattachedRestTitleAgent(pty) !== agent
     ) {
       return false

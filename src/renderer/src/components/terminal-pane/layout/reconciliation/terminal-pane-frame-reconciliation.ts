@@ -3,12 +3,12 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import {
   type PaneCloseKind,
   takePaneCloseIntent,
-  takePaneMountUnfocused
+  takePaneMountFocused
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { planTerminalLiveLayoutInsertions } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
-/** Draw main’s tree by mounting added panes, attaching main-started terminals and moving existing panes/ratios. Apply requested local closes; other removals wait for main’s notice. Return whether panes changed. */
+/** Draw main’s tree by mounting added panes, attaching main-started terminals and moving existing panes/ratios. Apply requested local closes and drop panes that never attached; other removals wait for main’s notice. Return whether panes changed. */
 export function reconcileMountedPanesToLayout(args: {
   tabId: string
   manager: PaneManager
@@ -17,6 +17,8 @@ export function reconcileMountedPanesToLayout(args: {
   closePane: (paneId: number, leafId: string, kind: PaneCloseKind) => void
   /** A zoomed pane hides its siblings; their shape and ratios wait until it collapses. */
   isExpanded: boolean
+  /** Whether the pane is attached to a terminal, whose exit is main's notice of its close. */
+  isAttached: (paneId: number) => boolean
 }): boolean {
   const { tabId, manager, layout } = args
   const root = layout.root
@@ -27,7 +29,10 @@ export function reconcileMountedPanesToLayout(args: {
   let changed = false
 
   for (const pane of manager.getPanes()) {
-    const kind = target.has(pane.leafId) ? null : takePaneCloseIntent(tabId, pane.leafId)
+    // A pane that never attached gets no exit notice: main dropping it is the only close it gets.
+    const kind = target.has(pane.leafId)
+      ? null
+      : (takePaneCloseIntent(tabId, pane.leafId) ?? (args.isAttached(pane.id) ? null : 'exit'))
     // Keep the last pane until main’s notice brings its missing replacement; never leave an empty tab.
     if (kind && manager.getPanes().length > 1) {
       args.closePane(pane.id, pane.leafId, kind)
@@ -48,7 +53,6 @@ export function reconcileMountedPanesToLayout(args: {
           ? 1 - insertion.ratio
           : insertion.ratio
     const ptyId = layout.ptyIdsByLeafId?.[insertion.newLeafId]
-    const activeBefore = manager.getActivePane()
     const created = manager.splitPaneAroundLeafIds(
       insertion.sourceLeafIds,
       sourcePaneId,
@@ -58,16 +62,13 @@ export function reconcileMountedPanesToLayout(args: {
         placement: insertion.placement,
         ...(ratio !== undefined && { ratio }),
         // Bound already: the pane attaches to main's terminal; unbound, it waits on main's start.
-        ...(ptyId ? { ptyId } : {})
+        ...(ptyId ? { ptyId } : {}),
+        // The user's own split here takes keyboard focus; a pane anyone else adds mounts beside.
+        ...(takePaneMountFocused(tabId, insertion.newLeafId) ? {} : { activate: false })
       }
     )
     if (created) {
       changed = true
-      // As switch-off's startup split: the new pane mounts, focus stays on the source pane.
-      if (activeBefore && takePaneMountUnfocused(tabId, insertion.newLeafId)) {
-        const hadFocus = created.container.contains(document.activeElement)
-        manager.setActivePane(activeBefore.id, { focus: hadFocus })
-      }
     }
   }
 

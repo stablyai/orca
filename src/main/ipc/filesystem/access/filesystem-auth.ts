@@ -1,15 +1,17 @@
 import { resolve, dirname, basename } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { lstat } from 'node:fs/promises'
+import { lstatWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import {
   realpathAcrossWslDriveMount,
   windowsFsPath
 } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../shared/file-access/local-file-access'
 import { getAllowedRoots } from './filesystem-allowed-roots'
+import { assertWslBridgePathOnline } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
-  isDescendantOrEqual,
+  isDescendantOrEqualAsync,
   isDescendantOrEqualExact,
+  isDescendantOrEqualToAnyAsync,
   isENOENT,
   normalizeExistingPath
 } from '../../../filesystem/local-file-io/filesystem-path-containment'
@@ -50,8 +52,9 @@ export async function isPathAllowed(
   ) {
     return true
   }
-  return (await (allowedRoots?.getCanonicalizable() ?? getAllowedRoots(store))).some((root) =>
-    isDescendantOrEqual(resolvedTarget, root)
+  return isDescendantOrEqualToAnyAsync(
+    resolvedTarget,
+    await (allowedRoots?.getCanonicalizable() ?? getAllowedRoots(store))
   )
 }
 
@@ -70,6 +73,8 @@ export async function resolveAuthorizedPath(
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
   const resolvedTarget = resolve(targetPath)
+  // An offline bridge project's files aren't read or written through the bridge (slice 10).
+  assertWslBridgePathOnline(resolvedTarget)
   // Reuse store-derived roots while fully checking each candidate.
   const allowedRoots = createAllowedRootsSnapshot(store, options.extraRoots, options.exactRoots)
   if (!(await isPathAllowedIncludingRegisteredWorktrees(resolvedTarget, store, { allowedRoots }))) {
@@ -162,7 +167,7 @@ async function resolveAuthorizedMissingPath(
 async function isSymlink(path: string): Promise<boolean> {
   try {
     // A UNC drive-mount path opens only through its drive path; lstat there still sees links.
-    return (await lstat(windowsFsPath(path))).isSymbolicLink()
+    return (await lstatWithoutArchiveLock(windowsFsPath(path))).isSymbolicLink()
   } catch (error) {
     if (isENOENT(error)) {
       return false
@@ -180,7 +185,7 @@ async function isPathAllowedIncludingRegisteredWorktrees(
     return true
   }
 
-  if (isRegisteredWorktreePath(targetPath, store)) {
+  if (await isRegisteredWorktreePath(targetPath, store)) {
     return true
   }
 
@@ -205,7 +210,7 @@ async function isPathAllowedIncludingRegisteredWorktrees(
 
   // Reuse git-trusted registered roots without spawning git worktree list on each read.
   return (
-    isRegisteredWorktreePath(targetPath, store) ||
+    (await isRegisteredWorktreePath(targetPath, store)) ||
     (await isPathAllowedByCanonicalRegisteredRoot(targetPath, options.canonicalSourcePath, store))
   )
 }
@@ -221,12 +226,12 @@ async function isPathAllowedByCanonicalAllowedRoot(
   }
   for (const root of await (allowedRoots?.getCanonicalizable() ?? getAllowedRoots(store))) {
     const resolvedRoot = resolve(root)
-    if (!isDescendantOrEqual(sourcePath, resolvedRoot)) {
+    if (!(await isDescendantOrEqualAsync(sourcePath, resolvedRoot))) {
       continue
     }
     // Resolve macOS /var symlinks only for the matching root, not every repo.
     const canonicalRoot = await normalizeExistingPath(resolvedRoot)
-    if (isDescendantOrEqual(targetPath, canonicalRoot)) {
+    if (await isDescendantOrEqualAsync(targetPath, canonicalRoot)) {
       return true
     }
   }

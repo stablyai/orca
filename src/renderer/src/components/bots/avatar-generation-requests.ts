@@ -1,10 +1,12 @@
 // Avatar generation runs, kept outside React: a run outlives the picker (and the dialog or settings view)
 // that asked for it, and its picture lands on the bot it was asked for, once, unless a newer choice was
-// made since. A picture for a bot that exists is uploaded only here, and only behind the host's revision
-// check, so it can never overwrite a picture or color set after Generate was pressed.
+// made since. A picture for a bot that exists is uploaded here behind the host's revision check; a host
+// without the check gets it from the open picker instead (BotPictureButton), still only while eligible.
 import { useSyncExternalStore } from 'react'
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { botHostHas } from '@/lib/bot-host-status'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
@@ -29,14 +31,11 @@ import {
   type Request
 } from './avatar-generation-request-apply'
 
-export type {
-  AvatarRequestHost,
-  AvatarRequestOwner,
-  GeneratedAvatar
-} from './avatar-generation-request-apply'
+export type { AvatarRequestHost, AvatarRequestOwner, GeneratedAvatar }
 
 const requests = new Map<string, Request>()
 const listeners = new Set<() => void>()
+let signedOutEpoch = 0
 
 function notify(): void {
   for (const listener of listeners) {
@@ -82,7 +81,7 @@ function land(request: Request, made: GeneratedAvatar): void {
   if (request.owner.kind === 'creating') {
     return
   }
-  request.host?.landed(made, false)
+  request.host?.landed(made, request.eligible)
   tryApply(request)
 }
 
@@ -104,7 +103,7 @@ function fail(request: Request, failure: AvatarGenerationFailure): void {
 }
 
 function imageBlob(image: GeneratedAvatarImage): Blob {
-  const bytes = Uint8Array.from(atob(image.base64), (char) => char.charCodeAt(0))
+  const bytes = decodeBase64Bytes(image.base64)
   return new Blob([bytes], { type: image.mimeType })
 }
 
@@ -165,6 +164,8 @@ export function startAvatarRequest({
   }
   requests.set(id, request)
   notify()
+  const startedRemembered = useAppStore.getState().settings?.avatarGenerationAgent
+  const startedEpoch = signedOutEpoch
   void api.generate({ requestId: id, description, agent }).then(
     async (outcome) => {
       if (requests.get(id) !== request) {
@@ -177,7 +178,12 @@ export function startAvatarRequest({
           return
         }
         if (outcome.error === 'signed-out') {
+          signedOutEpoch += 1
           setAvatarAgentStatus(agent, 'signed-out')
+          const store = useAppStore.getState()
+          if (store.settings?.avatarGenerationAgent === agent) {
+            void store.updateSettings({ avatarGenerationAgent: undefined })
+          }
         }
         fail(request, outcome.error)
         return
@@ -192,6 +198,12 @@ export function startAvatarRequest({
       if (!png) {
         fail(request, 'no-image')
         return
+      }
+      const store = useAppStore.getState()
+      const current = store.settings?.avatarGenerationAgent
+      const unchanged = signedOutEpoch === startedEpoch && current === startedRemembered
+      if (unchanged && store.settings && current !== outcome.agent) {
+        void store.updateSettings({ avatarGenerationAgent: outcome.agent })
       }
       rememberGeneratedPicture(png, description)
       land(request, { png, description })

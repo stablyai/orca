@@ -29,7 +29,7 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildWorkflowSettingsSections(
-  { isWebClient, botsEnabled }: SettingsNavigationBuildOptions,
+  { isWebClient, floatingWorkspaceInSettings, skillsPageAvailable }: SettingsNavigationBuildOptions,
   terminalPaneSearchEntries: SettingsNavSection['searchEntries'],
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -58,21 +58,26 @@ export function buildWorkflowSettingsSections(
       group: 'workflows',
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
-    {
-      id: 'share-skills',
-      title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
-        'Share your skills with an unlisted link. Anyone who has it can install them.'
-      ),
-      // Match the skills sidebar/page icon in its settings entry.
-      icon: BookOpen,
-      searchEntries: getShareSkillsSettingsSearchEntries(),
-      group: 'workflows',
-      badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
-    },
+    ...(skillsPageAvailable
+      ? [
+          {
+            id: 'share-skills',
+            title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
+            description: t(
+              'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
+              'Share your skills with an unlisted link. Anyone who has it can install them.'
+            ),
+            // Match the skills sidebar/page icon in its settings entry.
+            icon: BookOpen,
+            searchEntries: getShareSkillsSettingsSearchEntries(),
+            group: 'workflows' as const,
+            badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
+          }
+        ]
+      : []),
     // Bots run on this computer, so their links are managed here, beside skill links.
-    ...(botsEnabled && !isWebClient
+    // Skill links show without bots; the pane explains bot links when bots are off.
+    ...(!isWebClient
       ? [
           {
             id: 'shared-links',
@@ -84,7 +89,9 @@ export function buildWorkflowSettingsSections(
                 title: t('settings.sharedLinks.title', 'Shared links'),
                 keywords: [
                   t('settings.sharedLinks.keywordBots', 'bots'),
-                  t('settings.sharedLinks.keywordSkills', 'skills'),
+                  ...(skillsPageAvailable
+                    ? [t('settings.sharedLinks.keywordSkills', 'skills')]
+                    : []),
                   t('settings.sharedLinks.keywordShare', 'share')
                 ]
               }
@@ -98,7 +105,7 @@ export function buildWorkflowSettingsSections(
       title: t('sessionHistory.settings.title', 'Agent Session Search'),
       description: t(
         'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Orca server.'
+        'Search agent conversations and actions here and on paired servers.'
       ),
       icon: History,
       searchEntries: [
@@ -191,23 +198,23 @@ export function buildWorkflowSettingsSections(
           }
         ]
       : []),
-    {
-      id: 'floating-workspace',
-      title: t('auto.hooks.useSettingsNavigationMetadata.65b19f5bde', 'Floating Workspace'),
-      description: showDesktopOnlySettings
-        ? t(
-            'auto.hooks.useSettingsNavigationMetadata.2d0659f6f0',
-            'Global terminal, browser, and markdown tabs.'
-          )
-        : t(
-            'auto.hooks.useSettingsNavigationMetadata.floatingWorkspaceWebDescription',
-            'Global terminal and markdown tabs.'
-          ),
-      icon: PanelsTopLeft,
-      searchEntries: getFloatingWorkspaceSearchEntries({
-        includeBrowser: showDesktopOnlySettings
-      }),
-      group: 'workflows'
-    }
+    ...(floatingWorkspaceInSettings
+      ? [
+          {
+            id: 'floating-workspace',
+            title: t('auto.hooks.useSettingsNavigationMetadata.65b19f5bde', 'Floating Workspace'),
+            // Web settings never carry the cohort, so this section only exists on desktop.
+            description: t(
+              'auto.hooks.useSettingsNavigationMetadata.2d0659f6f0',
+              'Global terminal, browser, and markdown tabs.'
+            ),
+            icon: PanelsTopLeft,
+            searchEntries: getFloatingWorkspaceSearchEntries({
+              includeBrowser: showDesktopOnlySettings
+            }),
+            group: 'workflows' as const
+          }
+        ]
+      : [])
   ]
 }

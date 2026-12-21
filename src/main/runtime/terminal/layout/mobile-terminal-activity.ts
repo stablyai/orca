@@ -53,12 +53,22 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
   async updateMobileViewport(
     ptyId: string,
     clientId: string,
-    viewport: { cols: number; rows: number }
+    viewport: { cols: number; rows: number },
+    claim = false
   ): Promise<{ updated: boolean; applied: boolean }> {
     const inner = this.mobileSubscribers.get(ptyId)
     const sub = inner?.get(clientId)
     if (!sub) {
       return { updated: false, applied: false }
+    }
+    if (claim) {
+      if (this.mobileDisplayModes.get(ptyId) !== 'desktop-restore-hold') {
+        return { updated: true, applied: false }
+      }
+      this.mobileDisplayModes.delete(ptyId)
+      const sz = this.lastRendererSizes.get(ptyId) ?? this.getTerminalSize(ptyId)
+      sub.previousCols ??= sz?.cols ?? null
+      sub.previousRows ??= sz?.rows ?? null
     }
     sub.viewport = viewport
     sub.lastActedAt = Date.now()
@@ -68,7 +78,7 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       // Watching at desktop dims — viewport is informational only.
       return { updated: true, applied: false }
     }
-    if (this.getDriver(ptyId).kind === 'desktop') {
+    if (!claim && this.getDriver(ptyId).kind === 'desktop') {
       return { updated: true, applied: false }
     }
     // Drive PTY dims by the most-recent-actor (just updated to this client).

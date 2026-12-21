@@ -1,12 +1,3 @@
-import { existsSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../shared/worktree/id'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   areTaskSourceContextsEqual,
@@ -18,77 +9,13 @@ import {
 } from '../../../shared/workspace-attachments/workspace-linked-item'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import {
-  pruneUnreferencedWorktreeIdentityMeta,
-  removeWorktreeMetadataForHost
-} from '../loading-store/worktree-metadata/worktree-identity-metadata'
+import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { fillDefaultWorktreeMetaFields } from '../../../shared/worktree/metadata/meta-persisted-defaults'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { rehomeLocalOnlyWorktreeMetadata } from '../loading-store/worktree-metadata/local-only-worktree-meta-rehoming'
 
-// Reclaim externally deleted local checkouts after idle grace; local stat cannot judge remote/WSL paths.
-export const WORKTREE_META_GC_GRACE_MS = 30 * 24 * 60 * 60 * 1000
 export const STALE_DURABLE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
-
-export function gcStaleWorktreeMeta(state: PersistedState): number {
-  // Corrupt null maps override merged defaults and would throw during companion deletion.
-  state.worktreeMeta ??= {}
-  state.worktreeLineageById ??= {}
-  state.workspaceLineageByChildKey ??= {}
-  const repoById = new Map(state.repos.map((repo) => [repo.id, repo]))
-  const projectIds = new Set((state.projects ?? []).map((project) => project.id))
-  const now = Date.now()
-  let removed = 0
-  for (const key of Object.keys(state.worktreeMeta)) {
-    // Folder-workspace instance keys are workspace records, not checkout metadata.
-    if (key.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)) {
-      continue
-    }
-    const separator = key.indexOf('::')
-    if (separator === -1) {
-      continue
-    }
-    const ownerId = key.slice(0, separator)
-    const worktreePath = key.slice(separator + 2)
-    const meta = state.worktreeMeta[key]
-    const repo = repoById.get(ownerId)
-    if (repo) {
-      if (repo.connectionId || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
-        continue
-      }
-    } else if (projectIds.has(ownerId)) {
-      continue
-    }
-    // An archived workspace's checkout is missing on purpose; its row is the workspace.
-    if ((meta?.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID) || meta?.archivedCheckout) {
-      continue
-    }
-    if (!isAbsolute(worktreePath) || isWslUncPath(worktreePath)) {
-      continue
-    }
-    // Windows cannot probe Linux-spelled WSL paths with existsSync.
-    if (process.platform === 'win32' && !isWindowsAbsolutePathLike(worktreePath)) {
-      continue
-    }
-    // Missing timestamps cannot prove grace elapsed; check age before expensive/NFS stats.
-    const newestTouch = Math.max(meta?.lastActivityAt ?? 0, meta?.createdAt ?? 0)
-    if (newestTouch === 0 || now - newestTouch < WORKTREE_META_GC_GRACE_MS) {
-      continue
-    }
-    if (existsSync(worktreePath)) {
-      continue
-    }
-    delete state.worktreeMeta[key]
-    delete state.worktreeLineageById[key]
-    delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(key)]
-    delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(key)]
-    // Remove identity aliases too or future worktrees at the same path could inherit dead metadata.
-    removeWorktreeMetadataForHost(state, key, LOCAL_EXECUTION_HOST_ID)
-    removed++
-  }
-  return removed
-}
 
 function normalizeLinkedMetadata(meta: WorktreeMeta): boolean {
   const linkedWorkItem = normalizeWorkspaceLinkedItem(meta.linkedWorkItem)
