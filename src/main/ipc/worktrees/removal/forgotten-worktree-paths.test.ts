@@ -76,9 +76,19 @@ it('keeps every path of three forgets issued together in one repo', () => {
   expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/a', '/wt/b', '/wt/c'])
 })
 
-it('keeps an earlier forgotten path when a repo with an import list forgets another', () => {
+it('keeps both of two imported checkouts forgotten in turn', () => {
   const store = createStore()
-  store.addRepo(makeRepo({ importedExternalWorktreePaths: [], forgottenWorktreePaths: ['/wt/a'] }))
+  store.addRepo(makeRepo({ importedExternalWorktreePaths: ['/wt/a', '/wt/b'] }))
+  rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/a', undefined)
   rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/b', undefined)
   expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/a', '/wt/b'])
+})
+
+it('keeps an earlier forgotten path when a repo with other imports forgets another', () => {
+  const store = createStore()
+  store.addRepo(
+    makeRepo({ importedExternalWorktreePaths: ['/wt/z'], forgottenWorktreePaths: ['/wt/x'] })
+  )
+  rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/a', undefined)
+  expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/x', '/wt/a'])
 })
