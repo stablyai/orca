@@ -8,8 +8,8 @@ description: >-
   use Orca workers for those. Also use when the work needs a different agent
   (such as Codex from Claude) or its own Orca workspace: "Have Codex (or
   Claude) review this and report back" means an Orca worker of that agent.
-  Also use when you are a dispatched worker (a prompt with Task and Dispatch
-  IDs: ask, worker_done). Unless the user asks for Orca workers or a named
+  Dispatched workers: follow your preamble. Load this skill only for steps
+  it does not cover. Unless the user asks for Orca workers or a named
   agent, searches, reads and research in your workspace stay with your own
   subagents, even in parallel. Use `orca-cli` to hand work off
   with nothing expected back ("hand off", "handover", "give this to another
@@ -18,8 +18,6 @@ description: >-
 ---
 
 # Orca Orchestration
-
-This discovery stub loads the version-matched guide from the Orca executable used for this session.
 
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
@@ -47,7 +45,10 @@ executable), a sandboxed shell that reports it as not recognized or access denie
 Orca itself runs cannot read Orca's install. Re-run that command, and later Orca commands,
 with escalated permissions before giving up.
 
-## Load the version-matched guide before running Orca commands
+## Before running Orca commands
+
+If your dispatch preamble covers the commands you need, follow it and skip the guide.
+Otherwise, load the version-matched guide:
 
 ```text
 ORCA skills get orchestration

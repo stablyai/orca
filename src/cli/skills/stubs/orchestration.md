@@ -1,12 +1,13 @@
 # Orca Orchestration
 
-This discovery stub loads the version-matched guide from the Orca executable used for this session.
-
 Never substitute a non-Orca subagent tool when the user asked for Orca orchestration.
 
 <!-- shared: resolver -->
 
-## Load the version-matched guide before running Orca commands
+## Before running Orca commands
+
+If your dispatch preamble covers the commands you need, follow it and skip the guide.
+Otherwise, load the version-matched guide:
 
 ```text
 ORCA skills get orchestration
