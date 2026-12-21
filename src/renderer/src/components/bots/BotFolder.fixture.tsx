@@ -181,7 +181,7 @@ export const rows = defineFixture({
 const askingBots = Array.from({ length: 120 }, (_, i) => makeTestBot({ id: `asking-${i}` }))
 const asking = (open: boolean) =>
   defineFixture({
-    width: 200,
+    width: 220,
     setup: () => stubBots(askingBots),
     render: () => (
       <div className="bg-worktree-sidebar p-1">
@@ -216,3 +216,30 @@ const asking = (open: boolean) =>
 
 export const needsYou = asking(false)
 export const needsYouActions = asking(true)
+
+const mixedBots = Array.from({ length: 4 }, (_, i) => makeTestBot({ id: `mixed-${i}` }))
+export const needsYouMixed = defineFixture({
+  width: 240,
+  setup: () => stubBots(mixedBots),
+  render: () => (
+    <div className="bg-worktree-sidebar p-1">
+      <BotFolderRow
+        row={{
+          kind: 'folder',
+          id: 'mixed',
+          folder: { ...folders[0]!, folded: true },
+          members: mixedBots.map((bot) => ({
+            id: bot.id,
+            kind: 'bot' as const,
+            bot,
+            home: makeFolderWorkspace({ id: `home-${bot.id}` })
+          }))
+        }}
+        permissions={new Set(mixedBots.slice(0, 2).map(botRefKey))}
+        onReview={noop}
+        dragging={false}
+        filtered={false}
+      />
+    </div>
+  )
+})

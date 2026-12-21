@@ -94,7 +94,7 @@ function FolderSize({ members }: { members: Entry[] }) {
   )
 }
 
-/** A folded folder's second line: what waits on the owner, as a bot's line says it, else its size. */
+/** A folded folder's second line: its size, then what waits on the owner as an attention pill. */
 function FoldedLine({
   members,
   permissions,
@@ -106,22 +106,24 @@ function FoldedLine({
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(members, permissions)
-  if (!count) {
-    return <FolderSize members={members} />
-  }
   return (
-    <button
-      type="button"
-      className="min-w-0 cursor-pointer truncate rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      onClick={(event) => {
-        event.stopPropagation()
-        onReview(waiting())
-      }}
-    >
-      {count === 1
-        ? t('bots.folders.one', '1 needs you')
-        : t('bots.folders.many', '{{count}} need you', { count })}
-    </button>
+    <>
+      <FolderSize members={members} />
+      {count > 0 && (
+        <button
+          type="button"
+          className="shrink-0 cursor-pointer rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-semibold text-black tabular-nums outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          onClick={(event) => {
+            event.stopPropagation()
+            onReview(waiting())
+          }}
+        >
+          {count === 1
+            ? t('bots.folders.one', '1 needs you')
+            : t('bots.folders.many', '{{count}} need you', { count })}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -201,7 +203,7 @@ export function BotFolderRow({
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
-              <div className="flex min-w-0 text-xs leading-4 text-muted-foreground">
+              <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
                 {folder.folded ? (
                   <FoldedLine members={members} permissions={permissions} onReview={onReview} />
                 ) : (
