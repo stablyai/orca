@@ -1,14 +1,10 @@
 import { GIT_NETWORK_RPC_METHODS } from '../../git/commands/git-write-rpc-timeout'
 
-// Cloud polls, network sync and scans can wait without holding up an interactive request.
+// Network sync and scans can wait without holding up an interactive request.
 export function isLongWaitRuntimeMethod(method: string): boolean {
   return (
     method === 'worktree.rm' ||
     method === 'agentSession.modelCatalog' ||
-    method === 'bots.github.state' ||
-    method === 'bots.slack.state' ||
-    method === 'bots.discord.state' ||
-    method === 'bots.linear.state' ||
     method === 'usage.call' ||
     method === 'aiVault.listSessions' ||
     GIT_NETWORK_RPC_METHODS.has(method)
@@ -17,8 +13,12 @@ export function isLongWaitRuntimeMethod(method: string): boolean {
 
 // Some previews also serve editor opens and save checks. Keep their concurrency separate
 // from both chat history and the smaller pool for streaming downloads.
-export function isWholeFileRead(method: string): boolean {
+export function isPreviewOrCloudRead(method: string): boolean {
   return (
+    method === 'bots.github.state' ||
+    method === 'bots.slack.state' ||
+    method === 'bots.discord.state' ||
+    method === 'bots.linear.state' ||
     method === 'files.readPreview' ||
     method === 'files.readDocPreview' ||
     method === 'files.readTerminalArtifact' ||

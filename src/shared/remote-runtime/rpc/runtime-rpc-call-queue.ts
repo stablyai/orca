@@ -1,7 +1,7 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
-  isWholeFileRead,
+  isPreviewOrCloudRead,
   isBulkReadRuntimeMethod
 } from './runtime-rpc-read-lanes'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
@@ -105,6 +105,7 @@ export class RuntimeRpcCallQueuePool {
     const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
     const timedPR = isTimedPRRead(method, params)
     const timedKey = `${selector}\u0000timed-pr`
+    const readKey = `${selector}\u0000preview-or-cloud`
     const queueKey = isLongWaitRuntimeMethod(method)
       ? `${selector}\u0000long-wait`
       : isStreamControlRuntimeMethod(method)
@@ -115,8 +116,8 @@ export class RuntimeRpcCallQueuePool {
             ? `${selector}\u0000bulk-write`
             : timedPR
               ? timedKey
-              : isWholeFileRead(method)
-                ? `${selector}\u0000whole-file`
+              : isPreviewOrCloudRead(method)
+                ? readKey
                 : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
@@ -126,7 +127,9 @@ export class RuntimeRpcCallQueuePool {
       return queue ? this.queuedCount(queue) : 0
     }
     const queued =
-      queueKey === selector || timedPR ? pending(selector) + pending(timedKey) : pending(queueKey)
+      queueKey === selector || timedPR || queueKey === readKey
+        ? pending(selector) + pending(timedKey) + pending(readKey)
+        : pending(queueKey)
     if (queued >= this.maxQueuedPerSelector) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('selector'))
     }
