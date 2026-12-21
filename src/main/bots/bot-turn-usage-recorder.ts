@@ -7,7 +7,7 @@ import {
   collectChatTurnUsage,
   unavailableAgentUsage
 } from '../usage/agent-window/agent-window-usage'
-import { chatProviderSessionIds } from '../usage/agent-window/agent-window-usage-core'
+import { recordProviderSessionIds } from '../usage/agent-window/agent-window-usage-core'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT } from '../usage/agent-window/chat-response-usage-ledger'
 import { writeBotTurnUsage } from '../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -122,20 +122,27 @@ function runOwnsChat(
 // Each chat's latest recording, so its turns look up their boundary and cursor in ending order.
 const chatRecordings = new Map<string, Promise<void>>()
 
+/** When a turn ended and its chat's record then, read as it ended. */
+export type BotTurnEnd = { endedAt: number; record: ChatRecord | null | undefined }
+
+function readBotTurnEnd(sessionId: string): BotTurnEnd {
+  return { endedAt: Date.now(), record: readAgentSessionRecordStore()?.getRecord(sessionId) }
+}
+
 export async function recordBotTurnUsage(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  turnId: string
+  turnId: string,
+  end: BotTurnEnd = readBotTurnEnd(sessionId)
 ): Promise<void> {
   const bot = botOfSession(runtime.bots, sessionId)
-  const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+  const { endedAt, record } = end
   if (!bot || !record) {
     return
   }
-  const endedAt = Date.now()
-  // Read now: a queued turn must keep the provider it ran on after the chat switches.
+  // From the turn's end: a queued turn must keep the provider it ran on after the chat switches.
   const provider = agentUsageProvider(record.provider)
-  const providerSessionIds = chatProviderSessionIds(sessionId, provider)
+  const providerSessionIds = recordProviderSessionIds(record, provider)
   unfinishedTurns += 1
   const recording = (chatRecordings.get(sessionId) ?? Promise.resolve()).then(() =>
     recordTurn(runtime, sessionId, turnId, bot, record, endedAt, provider, providerSessionIds)
