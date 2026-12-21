@@ -42,9 +42,9 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
+import { useActivityInboxShownEntries } from './use-activity-inbox-shown-entries'
 import {
   advanceBotItemCursors,
   buildBotItemEntries,
@@ -232,16 +232,15 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
-  const shownEntries = useMemo(
-    () =>
-      filterActivityInboxEntries(orderedEntries, {
-        unreadsOnly,
-        keptWhileUnreadsOnly,
-        statusFilter,
-        searchQuery
-      }),
-    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
-  )
+  const shownEntries = useActivityInboxShownEntries({
+    orderedEntries,
+    openedKey,
+    popoverItemKey,
+    unreadsOnly,
+    keptWhileUnreadsOnly,
+    statusFilter,
+    searchQuery
+  })
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(

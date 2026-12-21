@@ -143,6 +143,14 @@ describe('matchesActivityInboxStatusFilter', () => {
     expect(matchesActivityInboxStatusFilter(accessEntry, 'attention')).toBe(true)
     expect(matchesActivityInboxStatusFilter(accessEntry, 'failed')).toBe(false)
   })
+
+  it('drops a gone item confirmed left Needs you only under attention', () => {
+    const goneItem = makeItemEntry('item:gone', { read: true, gone: true })
+    const confirmed = new Set([goneItem.key])
+    expect(matchesActivityInboxStatusFilter(goneItem, 'attention')).toBe(true)
+    expect(matchesActivityInboxStatusFilter(goneItem, 'attention', confirmed)).toBe(false)
+    expect(matchesActivityInboxStatusFilter(goneItem, 'all', confirmed)).toBe(true)
+  })
 })
 
 describe('matchesActivityInboxSearch', () => {
@@ -290,6 +298,21 @@ describe('filterActivityInboxEntries', () => {
         searchQuery: ''
       })
     ).toHaveLength(3)
+  })
+
+  it('hides a gone item confirmed left Needs you only under attention', () => {
+    const goneItem = makeItemEntry('item:gone', { gone: true })
+    const other = makeItemEntry('item:other')
+    const keys = (statusFilter: 'attention' | 'all'): string[] =>
+      filterActivityInboxEntries([goneItem, other], {
+        unreadsOnly: false,
+        keptWhileUnreadsOnly: new Set([goneItem.key]),
+        statusFilter,
+        searchQuery: '',
+        leftNeedsYouItemKeys: new Set([goneItem.key])
+      }).map((entry) => entry.key)
+    expect(keys('attention')).toEqual([other.key])
+    expect(keys('all')).toEqual([goneItem.key, other.key])
   })
 })
 

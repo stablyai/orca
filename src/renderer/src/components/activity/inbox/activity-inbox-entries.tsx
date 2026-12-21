@@ -17,16 +17,11 @@ import {
   botItemsLastRead,
   isBotItemsReadLanded
 } from '@/components/bots/items/use-bot-items'
-import {
-  botNeedsYouItemsLastRead,
-  readBotChatItems,
-  useBotNeedsYouItems
-} from './use-bot-needs-you-items'
+import { botNeedsYouItemsLastRead, readBotChatItems } from './use-bot-needs-you-items'
 import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
 import { isBotDroppedByLiveHost } from './activity-inbox'
-import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
-import { useNow } from '@/lib/window-activity/use-now'
-import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useBotItemLeftNeedsYou } from './use-bot-item-left-needs-you'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
@@ -308,20 +303,17 @@ function ItemEntryRow({
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
   // reconnecting or offline) the row keeps its question. Only a kept row reads them.
-  const list = useBotNeedsYouItems(entry.gone ? bot : null)
-  const hostLive = useSyncExternalStore(
-    subscribeToBotChanges,
-    () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
+  const leftNeedsYou = useBotItemLeftNeedsYou(
+    entry.gone ? bot : null,
+    entry.gone ? item.uid : undefined
   )
   const botDropped = useSyncExternalStore(
     subscribeToBotChanges,
     () => entry.gone === true && isBotDroppedByLiveHost(bot.hostId, bot.id)
   )
-  const now = useNow(60_000, entry.gone === true)
-  const status =
-    entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
-      ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
-      : ask || t('activityInbox.itemNeedsYou', 'Needs you')
+  const status = leftNeedsYou
+    ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
+    : ask || t('activityInbox.itemNeedsYou', 'Needs you')
   const canOpenInBot =
     !entry.gone ||
     (!botDropped && (!isBotItemsReadLanded(bot) || Boolean(botItemLastRead(bot, item.uid))))
