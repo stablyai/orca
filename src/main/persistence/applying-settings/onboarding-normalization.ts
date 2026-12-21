@@ -3,7 +3,10 @@ import type {
   OnboardingOutcome,
   OnboardingState
 } from '../../../shared/onboarding/onboarding-state-types'
-import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+import {
+  isMobilePushMode,
+  type NotificationSettings
+} from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
 import { normalizeVisibleExecutionHostIds } from '../../../shared/execution-host/execution-host'
@@ -70,8 +73,20 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
     ),
-    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
+    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge),
+    mobilePushMode: normalizeMobilePushMode(candidate.mobilePushMode, defaults.mobilePushMode)
   }
+}
+
+/** A newer build's mode string stays on disk (read as Off at runtime); non-string garbage becomes Off. */
+function normalizeMobilePushMode(
+  raw: unknown,
+  fallback: NotificationSettings['mobilePushMode']
+): NotificationSettings['mobilePushMode'] {
+  if (raw === undefined || raw === null || raw === '') {
+    return fallback
+  }
+  return isMobilePushMode(raw) || typeof raw === 'string' ? raw : 'disabled'
 }
 
 function normalizeMutedNotificationSourceIds(
@@ -108,8 +123,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // Why: a missing Dock flag or push mode reads as its default; writing it alone is not worth an upgrade-time profile save.
+      !((key === 'dockUnreadBadge' || key === 'mobilePushMode') && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

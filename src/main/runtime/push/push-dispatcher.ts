@@ -18,7 +18,7 @@ import {
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
   buildMobilePushNotificationPayload,
-  redactedMobilePushNotificationId,
+  SentMobilePushAlertModes,
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
 
@@ -42,7 +42,8 @@ export const MAX_REGISTRATIONS_PER_SEND = 20
 type PushDispatcherOptions = {
   client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
-  deliveryMode?: MobilePushDeliveryMode
+  /** Read per send, so a mode change in Settings applies to the next push. */
+  readDeliveryMode?: () => MobilePushDeliveryMode
   /** Test seam: lets a suite drive the single retry without real time. */
   scheduleRetry?: (run: () => void, delayMs: number) => void
   coverage?: ExecutionHostPushCoverage
@@ -60,7 +61,8 @@ export class PushDispatcher {
   private stopped = false
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
-  private readonly deliveryMode: MobilePushDeliveryMode
+  private readonly readDeliveryMode: () => MobilePushDeliveryMode
+  private readonly sentAlertModes = new SentMobilePushAlertModes()
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly coverage: ExecutionHostPushCoverage | undefined
   private readonly onRegistrationsDropped: (() => void) | undefined
@@ -70,7 +72,7 @@ export class PushDispatcher {
     this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
-    this.deliveryMode = options.deliveryMode ?? 'full'
+    this.readDeliveryMode = options.readDeliveryMode ?? (() => 'full')
     this.scheduleRetry =
       options.scheduleRetry ??
       ((run, delayMs) => {
@@ -89,7 +91,7 @@ export class PushDispatcher {
   }
 
   enqueue(event: MobileNotificationEvent): void {
-    if (this.stopped || this.deliveryMode === 'disabled') {
+    if (this.stopped || this.readDeliveryMode() === 'disabled') {
       return
     }
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
@@ -124,7 +126,7 @@ export class PushDispatcher {
 
   /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
   async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
-    return !this.stopped && this.deliveryMode !== 'disabled'
+    return !this.stopped && this.readDeliveryMode() !== 'disabled'
       ? this.slots.coveredDigests(this.registry.listDevices(), request, Date.now())
       : []
   }
@@ -143,7 +145,7 @@ export class PushDispatcher {
           const batch = targets.slice(start, start + MAX_REGISTRATIONS_PER_SEND)
           const queued = this.deliver(
             batch,
-            { ...plan.notification, ...(!sound ? { sound: false } : {}) },
+            (mode) => ({ ...plan.build(mode), ...(!sound ? { sound: false } : {}) }),
             0
           )
           for (const { slot, registration } of batch) {
@@ -166,29 +168,37 @@ export class PushDispatcher {
   private planSend(
     event: MobileNotificationEvent,
     covered: ReadonlySet<string>
-  ): { targets: PushTarget[]; notification: PushSendNotification } | null {
+  ): {
+    targets: PushTarget[]
+    /** Built at send time, so a retry follows the mode the user has since chosen. */
+    build: (mode: MobilePushDeliveryMode) => PushSendNotification
+  } | null {
+    // The coverage ask is async, so the mode may have turned off since enqueue.
+    if (this.readDeliveryMode() === 'disabled') {
+      return null
+    }
+    // Fixed per event, so a same-mode retry replays the identical payload the gateway may already hold.
+    const expiresAt = Date.now() + 300_000
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
       if (target.notificationSeq === undefined || !target.notificationEpoch) {
         return null
       }
+      const { notificationId, notificationSeq, notificationEpoch } = target
       return {
         targets: livePushTargets(this.registry.listDevices(), Date.now()),
-        notification: {
+        build: (mode) => ({
           kind: 'dismiss',
-          expiresAt: Date.now() + 300_000,
-          notificationId:
-            this.deliveryMode === 'redacted'
-              ? redactedMobilePushNotificationId(target.notificationId)
-              : target.notificationId,
-          notificationSeq: target.notificationSeq,
-          notificationEpoch: target.notificationEpoch,
+          expiresAt,
+          notificationId: this.sentAlertModes.dismissNotificationId(notificationId, mode),
+          notificationSeq,
+          notificationEpoch,
           source: 'agent-task-complete',
           agentState: null,
           title: 'Orca',
           body: '',
           sound: false
-        }
+        })
       }
     }
     const content = mobilePushAlertContent(event)
@@ -215,16 +225,22 @@ export class PushDispatcher {
     }
     return {
       targets,
-      notification: buildMobilePushNotificationPayload(this.deliveryMode, event, content)
+      build: (mode) => {
+        if (event.notificationId) {
+          this.sentAlertModes.record(event.notificationId, mode)
+        }
+        return { ...buildMobilePushNotificationPayload(mode, event, content), expiresAt }
+      }
     }
   }
 
   private async deliver(
     targets: readonly PushTarget[],
-    notification: PushSendNotification,
+    build: (mode: MobilePushDeliveryMode) => PushSendNotification,
     attempt: number
   ): Promise<ReadonlySet<string>> {
-    if (this.stopped) {
+    const mode = this.readDeliveryMode()
+    if (this.stopped || mode === 'disabled') {
       return NOTHING_QUEUED
     }
     const currentTargets = targets.filter((target) =>
@@ -243,7 +259,9 @@ export class PushDispatcher {
     try {
       const result = await this.client.send({
         registrationIds: currentTargets.map((target) => target.registration.registrationId),
-        notification
+        // A retry is rebuilt, so it never carries content the user has since chosen to hide.
+        notification: build(mode),
+        stillAllowed: () => !this.stopped && this.readDeliveryMode() === mode
       })
       if (this.stopped) {
         return NOTHING_QUEUED
@@ -269,7 +287,7 @@ export class PushDispatcher {
         // Inside this delivery, so a mirroring host's coverage ask waits for the retry's outcome.
         return await new Promise((resolve) => {
           this.scheduleRetry(
-            () => resolve(this.deliver(targets, notification, attempt + 1)),
+            () => resolve(this.deliver(targets, build, attempt + 1)),
             PUSH_RETRY_DELAY_MS
           )
         })

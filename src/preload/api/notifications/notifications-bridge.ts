@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../../shared/notifications/notification-channels'
 import type {
+  MobilePushMode,
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
   NotificationDeliveryProbeResult,
@@ -35,6 +36,8 @@ function disposeCachedNotificationSound(): void {
 export const notificationsApi = {
   getDesktopAwayState: (): Promise<boolean | undefined> =>
     ipcRenderer.invoke('notifications:getDesktopAwayState'),
+  getMobilePushModeOverride: (): Promise<MobilePushMode | null> =>
+    ipcRenderer.invoke('notifications:getMobilePushModeOverride'),
   dispatch: (args: Record<string, unknown>): Promise<NotificationDispatchResult> =>
     ipcRenderer.invoke('notifications:dispatch', args),
   acknowledgeAttention: (

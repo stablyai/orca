@@ -444,4 +444,236 @@ describe('PushBadgeSync', () => {
     expect(getAgentStatusRowsForPane).not.toHaveBeenCalled()
     sync.stop()
   })
+
+  it('clears its badge share once when push turns Off and sends nothing after stopping', async () => {
+    vi.useFakeTimers()
+    const later = Date.now() + 60_000
+    const devices = Array.from({ length: 25 }, (_, index) => ({
+      deviceId: `phone-${index}`,
+      pushRegistration: {
+        registrationId: `reg-${index}`,
+        filter: { badge: true },
+        expiresAt: later,
+        tokenDigest: `digest-${index}`
+      }
+    }))
+    const sent: { ids: string[]; badge: number | undefined }[] = []
+    let onSend: (() => void) | undefined
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds, notification }) => {
+          sent.push({ ids: [...registrationIds], badge: notification.badge })
+          onSend?.()
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({
+              registrationId,
+              status: 'queued'
+            }))
+          }
+        }
+      },
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      runtime: {
+        botItems: {
+          needsYouCounts: async (now: number) => ({ counts: { b: 2 }, othersLast: {}, at: now })
+        }
+      }
+    })
+
+    sync.start()
+    // Stopping mid-delivery must keep the second batch of 20+ phones from going out.
+    onSend = () => sync.stop()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent.map((entry) => entry.ids.length)).toEqual([20])
+
+    onSend = undefined
+    sent.length = 0
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await sync.stopForModeOff()
+    expect(sent.at(-1)?.badge).toBe(0)
+    expect(sent.filter((entry) => entry.badge === 0).flatMap((entry) => entry.ids)).toHaveLength(25)
+    const afterClear = sent.length
+    sync.request(0)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toHaveLength(afterClear)
+  })
+
+  it('ignores a badge send that was in flight across Off and back on', async () => {
+    vi.useFakeTimers()
+    const later = Date.now() + 60_000
+    const devices = Array.from({ length: 25 }, (_, index) => ({
+      deviceId: `phone-${index}`,
+      pushRegistration: {
+        registrationId: `reg-${index}`,
+        filter: { badge: true },
+        expiresAt: later,
+        tokenDigest: `digest-${index}`
+      }
+    }))
+    const sent: { ids: string[]; badge: number | undefined }[] = []
+    let release: (() => void) | undefined
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds, notification }) => {
+          sent.push({ ids: [...registrationIds], badge: notification.badge })
+          if (sent.length === 1) {
+            await new Promise<void>((resolve) => {
+              release = resolve
+            })
+          }
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({
+              registrationId,
+              status: 'queued'
+            }))
+          }
+        }
+      },
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      runtime: {
+        botItems: {
+          needsYouCounts: async (now: number) => ({ counts: { b: 2 }, othersLast: {}, at: now })
+        }
+      }
+    })
+
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toHaveLength(1)
+    const clearing = sync.stopForModeOff()
+    sync.start()
+    release!()
+    await clearing
+    // Neither the pre-Off flush nor the obsolete zero clear may send further batches.
+    const afterRelease = sent.length
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent.slice(afterRelease)).toEqual([])
+    expect(sent.filter((entry) => entry.badge === 2 && entry.ids.includes('reg-20'))).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    const resumed = sent.slice(afterRelease).filter((entry) => entry.badge === 2)
+    expect(resumed.flatMap((entry) => entry.ids)).toHaveLength(25)
+    sync.stop()
+  })
+
+  it('does not let a stopped run send once its gateway session wait ends', async () => {
+    vi.useFakeTimers()
+    const devices = [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId: 'reg',
+          filter: { badge: true },
+          expiresAt: Date.now() + 60_000
+        }
+      }
+    ]
+    const delivered: (number | undefined)[] = []
+    let onWait: (() => void) | undefined
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds, notification, stillAllowed }) => {
+          onWait?.()
+          if (stillAllowed && !stillAllowed()) {
+            return { ok: false, reason: 'unreachable' }
+          }
+          delivered.push(notification.badge)
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+          }
+        }
+      },
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      runtime: {
+        botItems: {
+          needsYouCounts: async (now: number) => ({ counts: { b: 2 }, othersLast: {}, at: now })
+        }
+      }
+    })
+
+    onWait = () => {
+      onWait = undefined
+      sync.stop()
+    }
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(delivered).toEqual([])
+  })
+
+  it('reseeds waiting panes on start after a count finished across Off', async () => {
+    vi.useFakeTimers()
+    const later = Date.now() + 60_000
+    const row = (state: 'working' | 'waiting'): AgentStatusIpcPayload => ({
+      paneKey: 'tab-1:leaf',
+      worktreeId: 'wt-1',
+      state,
+      prompt: state === 'waiting' ? 'Approve?' : '',
+      connectionId: null,
+      receivedAt: Date.now(),
+      stateStartedAt: Date.now()
+    })
+    let rows = [row('working')]
+    let releaseCount: (() => void) | undefined
+    let holdCount = false
+    const badges: number[] = []
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds, notification }) => {
+          badges.push(notification.badge ?? -1)
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+          }
+        }
+      },
+      registry: {
+        listDevices: () => [
+          {
+            deviceId: 'iphone',
+            pushRegistration: { registrationId: 'r1', filter: { badge: true }, expiresAt: later }
+          }
+        ],
+        setPushRegistration: () => true
+      },
+      runtime: {
+        getAgentStatusSnapshotFn: () => rows,
+        getAgentStatusRowsForPane: () => rows,
+        bots: { enabled: () => true, list: () => [{ id: 'bot-1' }] },
+        onBotsWritten: () => () => {},
+        botItems: {
+          needsYouCounts: async (now: number) => {
+            if (holdCount) {
+              await new Promise<void>((resolve) => {
+                releaseCount = resolve
+              })
+            }
+            return { counts: {}, othersLast: {}, at: now }
+          }
+        },
+        agentTransitions: { subscribeHostLists: () => () => {} },
+        onClientEvent: () => () => {}
+      }
+    })
+
+    holdCount = true
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    const clearing = sync.stopForModeOff()
+    // The held count seeds from the snapshot after Off has already reset the tracker.
+    releaseCount!()
+    await clearing
+    await vi.advanceTimersByTimeAsync(0)
+    // While Off, nothing watches transitions, so this change is only visible to a fresh seed.
+    rows = [row('waiting')]
+    holdCount = false
+    badges.length = 0
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(badges).toEqual([1])
+    sync.stop()
+  })
 })

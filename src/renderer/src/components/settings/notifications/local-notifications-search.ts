@@ -184,9 +184,29 @@ const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => 
   }
 ])
 
+const getMobilePushModeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  {
+    title: translate('settings.notifications.mobilePushMode.label', 'Phone push content'),
+    description: translate(
+      'settings.notifications.mobilePushMode.search.description',
+      'Send full, redacted or no phone push notifications from this computer.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.notifications.mobilePushMode.search.push', 'push'),
+      ...translateSearchKeyword('settings.notifications.mobilePushMode.search.phone', 'phone'),
+      ...translateSearchKeyword('settings.notifications.mobilePushMode.search.mobile', 'mobile'),
+      ...translateSearchKeyword('settings.notifications.mobilePushMode.search.privacy', 'privacy'),
+      ...translateSearchKeyword('settings.notifications.mobilePushMode.search.redacted', 'redacted')
+    ]
+  }
+])
+
 export function getLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
+  if (isWebClientLocation()) {
+    return getLocalNotificationsCatalog()
+  }
   // Only the macOS desktop app shows the Dock row.
-  return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
-    ? [...getLocalNotificationsCatalog(), ...getDockBadgeCatalog()]
-    : getLocalNotificationsCatalog()
+  return getRendererAppPlatform() === 'darwin'
+    ? [...getLocalNotificationsCatalog(), ...getMobilePushModeCatalog(), ...getDockBadgeCatalog()]
+    : [...getLocalNotificationsCatalog(), ...getMobilePushModeCatalog()]
 }

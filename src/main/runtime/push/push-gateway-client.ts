@@ -96,9 +96,11 @@ export class PushGatewayClient {
     platform: MobilePushPlatform
     token: string
     apnsEnvironment?: MobilePushApnsEnvironment
+    stillAllowed?: () => boolean
   }): Promise<PushGatewayResult<{ registrationId: string }>> {
     const response = await this.authorized('/v1/devices', {
       method: 'POST',
+      stillAllowed: input.stillAllowed,
       body: {
         v: 1,
         deviceId: input.deviceId,
@@ -126,9 +128,12 @@ export class PushGatewayClient {
   async send(input: {
     registrationIds: readonly string[]
     notification: PushSendNotification
+    /** Rechecked before every attempt, including after a session wait or 401 re-auth. */
+    stillAllowed?: () => boolean
   }): Promise<PushGatewayResult<{ results: readonly PushSendResult[] }>> {
     const response = await this.authorized('/v1/send', {
       method: 'POST',
+      stillAllowed: input.stillAllowed,
       body: {
         v: 1,
         registrationIds: [...input.registrationIds],
@@ -141,7 +146,7 @@ export class PushGatewayClient {
 
   private async authorized(
     path: string,
-    init: { method: string; body?: unknown }
+    init: { method: string; body?: unknown; stillAllowed?: () => boolean }
   ): Promise<PushGatewayResponse> {
     const first = await this.sendAuthorized(path, init, null)
     if (!first.ok || first.response.status !== 401) {
@@ -160,12 +165,16 @@ export class PushGatewayClient {
 
   private async sendAuthorized(
     path: string,
-    init: { method: string; body?: unknown },
+    init: { method: string; body?: unknown; stillAllowed?: () => boolean },
     staleToken: string | null
   ): Promise<AuthorizedResponse> {
     const outcome = await this.session.ensure(staleToken)
     if (!outcome.ok) {
       return outcome
+    }
+    // The caller's push mode may have tightened during the session wait; nothing left the computer yet.
+    if (init.stillAllowed && !init.stillAllowed()) {
+      return { ok: false, reason: 'unreachable' }
     }
     try {
       const response = await this.fetchImpl(`${this.origin}${path}`, {

@@ -5,10 +5,9 @@ import type {
   MobilePushRegisterInput
 } from '../../../shared/notifications/mobile-push-contract'
 import type { PushGatewayClient } from './push-gateway-client'
-import { deliverBadgeBatches } from './push-badge-delivery'
+import { clearBadgeShare, deliverBadgeBatches, liveBadgeTargets } from './push-badge-delivery'
 import {
   isLiveClearedIosBadgeRenewal,
-  livePushTargets,
   maxLiveBadgeExpiry,
   type PushDispatcherRegistry
 } from './push-target-registry'
@@ -50,6 +49,8 @@ export class PushBadgeSync {
   private backingOff = false
   private pausedUntil = 0
   private stopped = true
+  /** Bumped on every start and stop, so work begun under an earlier run cannot send or record. */
+  private generation = 0
   private unsubscribe: (() => void) | null = null
   private expiryTimer: { cancel: () => void } | null = null
   private nextExpiryAt: number | null = null
@@ -70,6 +71,9 @@ export class PushBadgeSync {
 
   start(): void {
     this.stopped = false
+    this.generation++
+    // A count that finished after stop() may have seeded panes nobody watched while stopped.
+    this.waitingPanes.reset()
     this.refreshLiveTargetHorizon(Date.now())
     this.unsubscribe ??= subscribeNeedsYouBadgeChanges(this.runtime, {
       isActive: () => this.isActive(Date.now()),
@@ -100,6 +104,7 @@ export class PushBadgeSync {
 
   stop(): void {
     this.stopped = true
+    this.generation++
     this.unsubscribe?.()
     this.unsubscribe = null
     this.timer?.cancel()
@@ -107,6 +112,19 @@ export class PushBadgeSync {
     this.liveTargetExpiresAt = 0
     this.accepted.clear()
     this.clearTracking()
+  }
+
+  /** Push turned Off: zero this host's share of the phone badge once, then stop. Carries no content. */
+  async stopForModeOff(): Promise<void> {
+    this.stop()
+    const generation = this.generation
+    await clearBadgeShare({
+      cancelled: () => this.generation !== generation,
+      client: this.client,
+      registry: this.registry,
+      epoch: this.epoch,
+      nextSeq: () => this.seq++
+    })
   }
 
   noteRegistered(
@@ -262,14 +280,13 @@ export class PushBadgeSync {
 
   /** Null when every registration holds the current count; otherwise how long to back off. */
   private async sendChangedCount(): Promise<number | null> {
+    const generation = this.generation
     const now = Date.now()
     this.reregistered.clear()
     if (now < this.pausedUntil) {
       return this.pausedUntil - now
     }
-    const live = livePushTargets(this.registry.listDevices(), now).filter(
-      (target) => target.registration.filter.badge === true
-    )
+    const live = liveBadgeTargets(this.registry, now)
     this.liveTargetExpiresAt = live.reduce((max, t) => Math.max(max, t.registration.expiresAt), 0)
     const liveIds = new Set(live.map((target) => target.registration.registrationId))
     for (const registrationId of this.accepted.keys()) {
@@ -304,7 +321,8 @@ export class PushBadgeSync {
       stale,
       count,
       epoch: this.epoch,
-      nextSeq: () => this.seq++
+      nextSeq: () => this.seq++,
+      cancelled: () => this.stopped || this.generation !== generation
     })
     if (outcome === 'refused') {
       this.pausedUntil = now + BADGE_REFUSED_PAUSE_MS
