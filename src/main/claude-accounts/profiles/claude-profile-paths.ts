@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import * as hostPath from 'node:path'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
@@ -83,13 +83,10 @@ export type PreparedClaudeProfile = ((cleanupVersion?: number) => void) & {
   markSetUp: (cleanupVersion?: number) => void
 }
 
-const surfErr = (c: ClaudeProfileSurfaceError['code'], m: string) =>
-  new ClaudeProfileSurfaceError(c, m)
-
 function readOwnershipMarker(file: string, profile: ClaudeProfileDescriptor) {
   try {
     if (!lstatSync(file).isFile()) {
-      throw surfErr('invalid-profile', 'Claude profile marker is not a file')
+      throw mk.err('invalid-profile', 'Claude profile marker is not a file')
     }
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -99,7 +96,7 @@ function readOwnershipMarker(file: string, profile: ClaudeProfileDescriptor) {
   }
   const marker = readClaudeProfileObject(file)
   if (marker.kind !== 'present') {
-    throw surfErr('unreadable', 'Claude profile marker is unreadable')
+    throw mk.err('unreadable', 'Claude profile marker is unreadable')
   }
   return { ...mk.validateProfileMarkerObject(marker.value, profile), text: marker.text ?? '' }
 }
@@ -121,52 +118,55 @@ export function prepareClaudeProfileDirectory(
   try {
     expected = describeClaudeProfile(dataRoot, profile.accountId, profile.target)
   } catch (error) {
-    throw surfErr('invalid-profile', String(error))
+    throw mk.err('invalid-profile', String(error))
   }
   if (profile.version !== 1 || profile.home !== expected.home) {
-    throw surfErr('invalid-profile', 'Claude profile does not match its account namespace')
+    throw mk.err('invalid-profile', 'Claude profile does not match its account namespace')
   }
   assertClaudeProfileDescendant(dataRoot, profile.home)
   assertOutsideDefaultClaudeHomes(profile.home, userHome, userConfigDir)
   const markerPath = claudeProfileMarkerPath(profile)
-  const [readAt, statHome] = [
-    (file: string) => readOwnershipMarker(file, profile),
-    () => lstatSync(profile.home, { bigint: true })
-  ]
-  const marker = readAt(markerPath)
-  let existingHome: ReturnType<typeof statHome> | null = null
-  try {
-    const st = statHome()
-    if (!st.isDirectory()) {
-      throw surfErr('invalid-profile', 'Claude profile home is not a directory')
-    }
-    existingHome = st
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
+  const statNull = (p: string) => {
+    try {
+      return lstatSync(p, { bigint: true })
+    } catch (e) {
+      if (isDefinitiveAbsence(e)) {
+        return null
+      }
+      throw e
     }
   }
-  const missingHome = existingHome === null
-  const curVer = mk.CLAUDE_PROFILE_CLEANUP_VERSION
+  const mkDir = (p: string, r = false) => mkdirSync(p, { recursive: r, mode: 0o700 })
+  const rmLock = (p: string) => rmSync(p, { recursive: true, force: true })
+  const readAt = (file: string) => readOwnershipMarker(file, profile)
+  const withLock = <T>(run: () => T) =>
+    mk.runWithDirLock(`${markerPath}.lock`, { mk: mkDir, st: statNull, rm: rmLock }, run)
+  const opt = { mode: 0o600, strict: true }
+  const [marker, existingHome] = [readAt(markerPath), statNull(profile.home)]
+  if (existingHome && !existingHome.isDirectory()) {
+    throw mk.err('invalid-profile', 'Claude profile home is not a directory')
+  }
+  const [missingHome, curVer] = [existingHome === null, mk.CLAUDE_PROFILE_CLEANUP_VERSION]
   let keptVersion = (marker?.cleanupVersion ?? 0) > curVer ? marker!.cleanupVersion : null
   if (missingHome && marker !== null && keptVersion === null) {
-    let cur: ReturnType<typeof readAt> = marker
-    for (let i = 0; i < 4 && cur !== null; i++) {
-      if ((cur.cleanupVersion ?? 0) > curVer) {
-        keptVersion = cur.cleanupVersion
-        break
+    withLock(() => {
+      let cur = readAt(markerPath)
+      for (let i = 0; cur !== null; i++) {
+        if ((cur.cleanupVersion ?? 0) > curVer) {
+          keptVersion = cur.cleanupVersion
+          return
+        }
+        if (i >= 4) {
+          throw mk.err('retained-conflict', 'Claude profile marker kept changing')
+        }
+        if (pub.removeFileAtomicallyIfUnchanged(markerPath, cur.text, opt)) {
+          return
+        }
+        cur = readAt(markerPath)
       }
-      if (pub.removeFileAtomicallyIfUnchanged(markerPath, cur.text)) {
-        break
-      }
-      cur = readAt(markerPath)
-    }
-    if (keptVersion === null && cur !== null && (cur.cleanupVersion ?? 0) <= curVer) {
-      throw surfErr('retained-conflict', 'Claude profile marker kept changing')
-    }
+    })
   }
-  const initialHome =
-    existingHome ?? (mkdirSync(profile.home, { recursive: true, mode: 0o700 }), statHome())
+  const initialHome = existingHome ?? (mkDir(profile.home, true), statNull(profile.home)!)
   const homeId = `${initialHome.dev}:${initialHome.ino}`
   const firstSetup = marker === null || missingHome
   const cleanupVersion = keptVersion ?? (firstSetup ? null : marker.cleanupVersion)
@@ -174,27 +174,26 @@ export function prepareClaudeProfileDirectory(
   const markSetUp = (target?: number): void => {
     const desired = target ?? (firstSetup ? curVer : undefined)
     if (desired !== undefined && !mk.isValidCleanupVersion(desired)) {
-      throw surfErr('invalid-profile', 'Claude profile cleanup version invalid')
+      throw mk.err('invalid-profile', 'Claude profile cleanup version invalid')
     }
     if (!firstSetup && desired === undefined) {
       return
     }
-    const cur = statHome()
-    if (!cur.isDirectory() || `${cur.dev}:${cur.ino}` !== homeId) {
-      throw surfErr('retained-conflict', 'Claude profile home identity changed')
-    }
-    const text = `${mk.formatProfileMarkerRecord(profile, desired)}\n`
-    for (let i = 0; i < 4; i++) {
-      const live = readAt(markerPath)
-      const skip = live !== null && (desired === undefined || (live.cleanupVersion ?? 0) >= desired)
-      if (
-        skip ||
-        pub.writeFileAtomicallyIfUnchanged(markerPath, live?.text ?? null, text, { mode: 0o600 })
-      ) {
-        return
+    withLock(() => {
+      const cur = statNull(profile.home)
+      if (!cur?.isDirectory() || `${cur.dev}:${cur.ino}` !== homeId) {
+        throw mk.err('retained-conflict', 'Claude profile home identity changed')
       }
-    }
-    throw surfErr('retained-conflict', 'Claude profile marker kept changing')
+      const text = `${mk.formatProfileMarkerRecord(profile, desired)}\n`
+      for (let i = 0; i < 4; i++) {
+        const live = readAt(markerPath)
+        const skip = live && (desired === undefined || (live.cleanupVersion ?? 0) >= desired)
+        if (skip || pub.writeFileAtomicallyIfUnchanged(markerPath, live?.text ?? null, text, opt)) {
+          return
+        }
+      }
+      throw mk.err('retained-conflict', 'Claude profile marker kept changing')
+    })
   }
   return Object.assign(markSetUp, { firstSetup, cleanupVersion, eligibleForCleanup, markSetUp })
 }

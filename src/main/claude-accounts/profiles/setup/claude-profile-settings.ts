@@ -289,10 +289,7 @@ export async function syncClaudeProfileSettings(
         skipManagedHooks
       )
     }
-    const emptyLocal =
-      basename(source) === 'settings.local.json' &&
-      current.kind === 'absent' &&
-      !Object.keys(settings).length
+    const emptyLocal = basename(source) === 'settings.local.json' && !Object.keys(settings).length
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read

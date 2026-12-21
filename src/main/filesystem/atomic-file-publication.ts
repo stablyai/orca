@@ -64,7 +64,7 @@ export function writeFileAtomically(
  * `credential`: an earlier copy that conflicts with a recreated file is dropped as before, never
  * kept beside it. A login can be signed in again; a token left behind can outlive a logout.
  */
-export type GuardedFileOptions = { mode?: number; credential?: boolean }
+export type GuardedFileOptions = { mode?: number; credential?: boolean; strict?: boolean }
 
 export function writeFileAtomicallyIfUnchanged(
   targetPath: string,
@@ -100,8 +100,7 @@ export function removeFileAtomicallyIfUnchanged(
 ): boolean {
   invalidateFileObservation(targetPath)
   const heldPath = getGuardedOperationHeldPath(targetPath)
-  const keep = !options?.credential
-  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, keep)
+  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, options)
   try {
     assertHardLinkPublicationSupported(targetPath, targetPath)
   } catch (error) {
@@ -130,7 +129,7 @@ export function removeFileAtomicallyIfUnchanged(
     // A mismatch or a failure puts the held file back. After a removal the held name may already
     // be another removal's, which that one restores or drops itself.
     if (!removed) {
-      restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, keep)
+      restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, options)
     }
   }
   return matched && !existsSync(targetPath)
@@ -141,7 +140,7 @@ export function recoverInterruptedGuardedFileOperation(
   options?: GuardedFileOptions
 ): void {
   const heldPath = getGuardedOperationHeldPath(targetPath)
-  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, !options?.credential)
+  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, options)
 }
 
 /**
@@ -155,8 +154,9 @@ function restoreMovedFileWithoutOverwrite(
   sourcePath: string,
   targetPath: string,
   restore = true,
-  keep = true
+  options?: GuardedFileOptions
 ): void {
+  const [keep, strict] = [!options?.credential, Boolean(options?.strict)]
   let held: Buffer | null = null
   try {
     held = readFileSync(sourcePath)
@@ -192,7 +192,7 @@ function restoreMovedFileWithoutOverwrite(
     try {
       // A link refuses a name another program took meanwhile and keeps the file's permissions. A
       // crash before the held name goes leaves two equal files, and the next try drops the held one.
-      if (publishHeldFile(sourcePath, path)) {
+      if (publishHeldFile(sourcePath, path, strict)) {
         drop()
         if (attempt > 0) {
           console.warn('[atomic-file] Kept an earlier version beside', targetPath, path)
@@ -232,23 +232,23 @@ function attemptGuardedAtomicWrite(
   contents: string,
   options?: GuardedFileOptions
 ): boolean {
-  const keep = !options?.credential
+  const strict = Boolean(options?.strict)
   const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
   const heldPath = getGuardedOperationHeldPath(targetPath)
-  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, keep)
+  restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, options)
   let superseded = false
   // How the held file goes back once this attempt ends; null when nothing was held.
   let restoreHeld: boolean | null = null
   try {
     writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
     if (expectedContents === null) {
-      return publishHeldFile(tmpPath, targetPath)
+      return publishHeldFile(tmpPath, targetPath, strict)
     }
     try {
       assertHardLinkPublicationSupported(tmpPath, targetPath)
     } catch (error) {
       // Why: \\wsl$ shares and FAT/exFAT have no hard links, so they go on to the rename path below.
-      if (!isHardLinkUnsupported(error)) {
+      if (strict || !isHardLinkUnsupported(error)) {
         throw error
       }
     }
@@ -264,7 +264,7 @@ function attemptGuardedAtomicWrite(
       restoreHeld = true
       return false
     }
-    if (!publishHeldFile(tmpPath, targetPath)) {
+    if (!publishHeldFile(tmpPath, targetPath, strict)) {
       // Another writer's file supersedes the held one, even if it is deleted again meanwhile.
       superseded = true
       restoreHeld = false
@@ -278,7 +278,7 @@ function attemptGuardedAtomicWrite(
   } finally {
     try {
       if (restoreHeld !== null) {
-        restoreMovedFileWithoutOverwrite(heldPath, targetPath, restoreHeld, keep)
+        restoreMovedFileWithoutOverwrite(heldPath, targetPath, restoreHeld, options)
       }
     } finally {
       rmSync(tmpPath, { force: true })
@@ -298,11 +298,11 @@ function assertHardLinkPublicationSupported(sourcePath: string, targetPath: stri
 }
 
 // No hard links and no no-replace rename in Node: a save landing between this lstat and the rename is still replaced; the window is only that pair.
-function publishHeldFile(sourcePath: string, targetPath: string): boolean {
+function publishHeldFile(sourcePath: string, targetPath: string, strict = false): boolean {
   try {
     return publishFileWithoutOverwrite(sourcePath, targetPath)
   } catch (error) {
-    if (!isHardLinkUnsupported(error)) {
+    if (strict || !isHardLinkUnsupported(error)) {
       throw error
     }
   }

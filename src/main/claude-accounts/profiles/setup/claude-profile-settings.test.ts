@@ -653,33 +653,27 @@ it('syncs preferences while preserving malformed profile servers', async () => {
   })
 })
 
-it('keeps an empty filtered settings.local.json absent on subsequent ordinary syncs', async () => {
-  const source = join(dir, 'settings.local.json')
-  const target = join(dir, 'profile-settings.local.json')
-  const record = join(dir, 'settings.local-sync.json')
-  writeFileSync(
-    source,
-    JSON.stringify({
-      apiKeyHelper: '/bin/personal-key',
-      env: { ANTHROPIC_API_KEY: 'sk-personal-only' }
-    })
-  )
-  writeFileSync(record, '{}\n')
+it('keeps absent settings.local.json absent for private-only and deferred managed statusLine and resumes', async () => {
+  const [src, tgt, rec] = [
+    'settings.local.json',
+    'profile-settings.local.json',
+    'settings.local-sync.json'
+  ].map((f) => join(dir, f))
+  writeFileSync(src, JSON.stringify({ apiKeyHelper: '/bin/k', env: { ANTHROPIC_API_KEY: 'sk-p' } }))
+  writeFileSync(rec, '{}\n')
+  expect(await syncClaudeProfileSettings(src, tgt, rec)).toBe('unchanged')
+  expect([await syncClaudeProfileSettings(src, tgt, rec), existsSync(tgt)]).toEqual([
+    'unchanged',
+    false
+  ])
 
-  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
-  expect(existsSync(target)).toBe(false)
-  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
-  expect(existsSync(target)).toBe(false)
-})
-
-it('keeps absent settings.local.json absent when only managed statusLine is deferred and resumes', async () => {
-  const source = join(dir, 'settings.local.json')
-  const target = join(dir, 'profile-settings.local.json')
-  const record = join(dir, 'settings.local-sync.json')
-  writeFileSync(source, JSON.stringify({ statusLine }))
-  expect(await syncClaudeProfileSettings(source, target, record, 'defer')).toBe('unchanged')
-  expect(existsSync(target)).toBe(false)
-  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ statusLine: { pending: true } })
-  expect(await syncClaudeProfileSettings(source, target, record, 'resume')).toBe('synced')
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ statusLine })
+  writeFileSync(src, JSON.stringify({ statusLine }))
+  writeFileSync(rec, '{}\n')
+  expect(await syncClaudeProfileSettings(src, tgt, rec, 'defer')).toBe('unchanged')
+  expect([existsSync(tgt), JSON.parse(readFileSync(rec, 'utf8'))]).toEqual([
+    false,
+    { statusLine: { pending: true } }
+  ])
+  expect(await syncClaudeProfileSettings(src, tgt, rec, 'resume')).toBe('synced')
+  expect(JSON.parse(readFileSync(tgt, 'utf8'))).toEqual({ statusLine })
 })

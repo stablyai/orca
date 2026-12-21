@@ -8,7 +8,6 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import * as br from '../../../../shared/file-content/node-bounded-file-reader'
 import * as ex from '../../../filesystem/exclusive-move-helper'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
-import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
 import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
 import * as paths from '../claude-profile-paths'
 import { ClaudeProfileSurfaceError, type ClaudeProfileWarningCode } from '../claude-profile-report'
@@ -16,7 +15,9 @@ import * as flt from './claude-profile-legacy-filter'
 import { CLEANUP_MAX_BYTES, isPresent, SURFACES } from './claude-profile-cleanup-schema'
 
 export * from './claude-profile-cleanup-schema'
-export type OwnedTxIdentity = { parentDir: string; parentId: string; dir: string; dirId: string }
+type TxDirIds = { parentDir: string; parentId: string; dir: string; dirId: string }
+export type OwnedTxIdentity = TxDirIds & { session?: { held: () => boolean } }
+type PubRes = 'written' | 'preserved-higher' | 'unchanged'
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 const isReg = (s: BigIntStats) => s.isFile() && !s.isSymbolicLink() && s.nlink === 1n
 const idOf = (s: BigIntStats) => `${s.dev}:${s.ino}`
@@ -25,17 +26,18 @@ const absentNull = (e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reje
 const statNull = (p: string) => fsp.lstat(p, { bigint: true }).catch(absentNull)
 const errCode = (e: unknown) => (typeof e === 'object' && e && 'code' in e ? String(e.code) : '')
 const isWin = process.platform === 'win32'
-const noFollow = (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
-const READ_FLAGS = constants.O_RDONLY | (isWin ? 0 : noFollow)
+const noFlw = (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
+const READ_FLAGS = constants.O_RDONLY | (isWin ? 0 : noFlw)
 const HOLD_MAP = { unlinked: 'retired', absent: 'absent', mismatch: 'conflict' } as const
 const markerQueues = new Map<string, Promise<void>>()
 const queueKey = (p: string) => (isWin ? resolve(p).toLowerCase() : resolve(p))
 const exactBase = (p: string) => fsp.realpath(p).then((r) => basename(r) === basename(p))
 const [swallow, rand] = [() => {}, () => randomBytes(6).toString('hex')]
+type Code = ClaudeProfileWarningCode
+type OpenOpts = { program?: string; spawn?: PipedProcessSpawner }
 export const createTxId = (): string => randomBytes(16).toString('hex')
-export const surfErr = (c: ClaudeProfileWarningCode, m: string) =>
-  new ClaudeProfileSurfaceError(c, m)
-function must(ok: boolean, c: ClaudeProfileWarningCode, m: string): asserts ok {
+export const surfErr = (c: Code, m: string) => new ClaudeProfileSurfaceError(c, m)
+function must(ok: boolean, c: Code, m: string): asserts ok {
   if (!ok) {
     throw surfErr(c, m)
   }
@@ -58,29 +60,29 @@ export const verifyOwnedTxPaths = (c: OwnedTxIdentity): Promise<boolean> =>
         .then(([p, d, ok]) => p === c.parentId && d === c.dirId && ok)
         .catch(() => false)
 async function moveNoOverwrite(from: string, to: string): Promise<boolean> {
-  try {
-    const ok = await linkWithoutReplacing(from, to)
-    return (await (ok && fsp.unlink(from).catch(swallow)), ok)
-  } catch (e) {
-    if (!isHardLinkUnsupported(e)) {
-      throw e
-    }
-    const free = (await statNull(to).catch(() => 'err')) === null
-    return free ? (await fsp.rename(from, to), true) : false
-  }
+  const ok = await linkWithoutReplacing(from, to)
+  return (await (ok && fsp.unlink(from).catch(swallow)), ok)
 }
-async function isolateAndUnlinkOwned(
-  c: OwnedTxIdentity,
+type UnlinkRes = 'unlinked' | 'absent' | 'mismatch'
+type UnlinkVerify = (q: string) => Promise<boolean>
+async function isolateUnlink(
   p: string,
   expId: string,
-  verify?: (q: string) => Promise<boolean>
-): Promise<'unlinked' | 'absent' | 'mismatch'> {
-  const okPre = dirname(p) === c.dir && basename(p) !== 'tx.lock' && (await verifyOwnedTxPaths(c))
+  tx?: OwnedTxIdentity,
+  verify?: UnlinkVerify
+): Promise<UnlinkRes> {
+  const held = () => !tx?.session || tx.session.held()
+  const [qp, qpId] = tx
+    ? [tx.parentDir, tx.parentId]
+    : [dirname(p), await assertRealDir(dirname(p)).catch(() => '')]
+  const okPre = tx
+    ? held() && dirname(p) === tx.dir && basename(p) !== 'tx.lock' && (await verifyOwnedTxPaths(tx))
+    : Boolean(qpId)
   const pre = okPre ? await statNull(p).catch(() => 'err' as const) : ('err' as const)
   if (pre === null || pre === 'err' || !isReg(pre) || idOf(pre) !== expId) {
     return pre === null ? 'absent' : 'mismatch'
   }
-  const qDir = join(c.parentDir, `.retire-${rand()}`)
+  const qDir = join(qp, `.retire-${rand()}`)
   await fsp.mkdir(qDir, { mode: 0o700 })
   const [qDirId, q] = [await assertRealDir(qDir), join(qDir, 'item')]
   try {
@@ -88,28 +90,25 @@ async function isolateAndUnlinkOwned(
   } catch (e) {
     return (await fsp.rmdir(qDir).catch(swallow), isDefinitiveAbsence(e) ? 'absent' : 'mismatch')
   }
-  const pOk = (await assertRealDir(c.parentDir).catch(() => '')) === c.parentId
+  const pOk = (await assertRealDir(qp).catch(() => '')) === qpId
   const dOk = (await assertRealDir(qDir).catch(() => '')) === qDirId
   const qSt = await statNull(q).catch(() => 'err' as const)
   const idOk = pOk && dOk && qSt !== null && qSt !== 'err' && isReg(qSt) && idOf(qSt) === expId
-  const ok = idOk && (!verify || (await verify(q)))
+  const ok = held() && idOk && (!verify || (await verify(q)))
   await (ok ? fsp.unlink(q) : moveNoOverwrite(q, p).catch(swallow))
   return (await fsp.rmdir(qDir).catch(swallow), ok ? 'unlinked' : 'mismatch')
 }
 export const unlinkVerifiedOwnedFile = (c: OwnedTxIdentity, p: string, expId: string) =>
-  isolateAndUnlinkOwned(c, p, expId)
-/** Identity-bound retirement of completed tx metadata; never unlinks `tx.lock` or swapped paths. */
+  isolateUnlink(p, expId, c)
+/** Retires tx.json via 0o700 quarantine, (dev,ino) and optional lock-held check; never unlinks tx.lock. */
 export async function retireCompletedCleanupTx(
   o: OwnedTxIdentity & { txPath: string; txFileId: string }
 ): Promise<'retired' | 'absent' | 'refused'> {
   const ok = o.txPath === join(o.dir, 'tx.json')
-  const r = ok ? await isolateAndUnlinkOwned(o, o.txPath, o.txFileId) : 'mismatch'
+  const r = ok ? await isolateUnlink(o.txPath, o.txFileId, o) : 'mismatch'
   return r === 'unlinked' ? 'retired' : r === 'absent' ? 'absent' : 'refused'
 }
-export async function openCleanupSession(
-  home: string,
-  opts?: { program?: string; spawn?: PipedProcessSpawner }
-) {
+export async function openCleanupSession(home: string, opts?: OpenOpts) {
   const [parentDir, dir] = [dirname(home), join(dirname(home), '.cleanup-tx')]
   const lockPath = join(dir, 'tx.lock')
   const okE = (e: unknown) => (errCode(e) === 'EEXIST' ? undefined : Promise.reject(e))
@@ -173,11 +172,7 @@ export async function assertNoSourceAlias(src: string, targetSnap: string): Prom
   const st = isPresent(targetSnap) ? await fsp.stat(src, { bigint: true }).catch(() => null) : null
   must(!st || !targetSnap.startsWith(`${idOf(st)}:`), 'retained-conflict', 'Source/target alias')
 }
-const unlinkOwnTemp = async (p: string, expId?: string) => {
-  const st = await statNull(p).catch(() => null)
-  const owned = st && st.isFile() && !st.isSymbolicLink() && (!expId || idOf(st) === expId)
-  await (owned && fsp.unlink(p).catch(swallow))
-}
+const unlinkOwnTemp = (p: string, expId: string) => isolateUnlink(p, expId).catch(swallow)
 export async function writeExclusiveFile(p: string, data: Buffer) {
   must(data.length <= CLEANUP_MAX_BYTES, 'unreadable', 'Staged settings exceed limit')
   const fh = await fsp.open(p, 'wx', 0o600)
@@ -190,21 +185,16 @@ export async function writeExclusiveFile(p: string, data: Buffer) {
     return { fileId, snap: `${fileId}:${data.length}:${sha(data)}` }
   } catch (e) {
     await fh.close().catch(swallow)
-    await unlinkOwnTemp(p, fileId)
+    await (fileId && unlinkOwnTemp(p, fileId))
     throw e
   }
 }
-async function stageTemp<T>(
-  base: string,
-  data: Buffer,
-  check: () => Promise<void>,
-  commit: (tmp: string, id: string) => Promise<T>
-): Promise<T> {
+type CommitFn<T> = (t: string, id: string) => Promise<T>
+async function stageTemp<T>(base: string, data: Buffer, commit: CommitFn<T>): Promise<T> {
   const tmp = `${base}.${rand()}.tmp`
   const { fileId } = await writeExclusiveFile(tmp, data)
   try {
     await (!isWin && fsp.chmod(tmp, 0o600))
-    await check()
     return await commit(tmp, fileId)
   } finally {
     await unlinkOwnTemp(tmp, fileId)
@@ -215,28 +205,16 @@ export async function writePrivateJsonAtomic(c: OwnedTxIdentity, p: string, val:
     must(dirname(p) === c.dir && (await verifyOwnedTxPaths(c)), 'retained-conflict', 'Tx dir')
   await ok()
   const body = Buffer.from(`${JSON.stringify(val)}\n`, 'utf8')
-  return stageTemp(p, body, ok, async (tmp, id) => (await fsp.rename(tmp, p), id))
+  return stageTemp(p, body, async (tmp, id) => (await ok(), await fsp.rename(tmp, p), id))
 }
-async function publishMarker(tmp: string, mPath: string, cur: { raw?: Buffer; snap: string }) {
-  if (!cur.raw) {
-    return moveNoOverwrite(tmp, mPath)
-  }
-  const held = `${mPath}.${rand()}.held`
-  if (!(await fsp.rename(mPath, held).then(() => true, absentNull))) {
-    return false
-  }
-  if ((await verifySlot(held, cur.snap)) !== 'match') {
-    return (await moveNoOverwrite(held, mPath).catch(swallow), false)
-  }
-  const ok = await moveNoOverwrite(tmp, mPath)
-  return (await fsp.unlink(held).catch(swallow), ok)
-}
+const verDone = (v: number | null, w: number): PubRes | null =>
+  (v ?? 0) < w ? null : v === w ? 'unchanged' : 'preserved-higher'
 /** Serialized, downgrade-safe async marker publication that never overwrites a higher version. */
 export async function publishClaudeProfileMarker(opts: {
   profile: paths.ClaudeProfileDescriptor
   cleanupVersion: number
   expectedHomeIdentity?: string
-}): Promise<'written' | 'preserved-higher' | 'unchanged'> {
+}): Promise<PubRes> {
   const { profile: prof, cleanupVersion: cv, expectedHomeIdentity: exp } = opts
   must(Number.isSafeInteger(cv) && cv >= 1, 'invalid-profile', 'Cleanup version invalid')
   const check = async () => {
@@ -244,25 +222,58 @@ export async function publishClaudeProfileMarker(opts: {
     must(!exp || (await assertRealDir(prof.home)) === exp, 'retained-conflict', 'Home changed')
   }
   await check()
-  const [mPath, body] = [
-    paths.claudeProfileMarkerPath(prof),
-    Buffer.from(`${paths.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8')
-  ]
-  return runKeyedSerializedOperation(markerQueues, queueKey(mPath), () =>
-    withFileTransactionLock(mPath, async () => {
-      for (let i = 0; i < 4; i++) {
-        await check()
-        const cur = await readVerifiedFile(mPath, 64 * 1024)
-        const obj = cur.raw ? flt.parseStrictProfileJson(cur.raw) : null
-        const live = obj ? paths.validateProfileMarkerObject(obj, prof) : null
-        if (live && (live.cleanupVersion ?? 0) >= cv) {
-          return live.cleanupVersion === cv ? 'unchanged' : 'preserved-higher'
-        }
-        if (await stageTemp(mPath, body, check, (tmp) => publishMarker(tmp, mPath, cur))) {
+  const mPath = paths.claudeProfileMarkerPath(prof)
+  const body = Buffer.from(`${paths.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8')
+  const readVer = async (p: string) => {
+    const cur = await readVerifiedFile(p, 64 * 1024)
+    const obj = cur.raw ? flt.parseStrictProfileJson(cur.raw) : null
+    return { cur, live: obj ? paths.validateProfileMarkerObject(obj, prof) : null }
+  }
+  const swap = async (src: string, want: number, depth = 0): Promise<PubRes> => {
+    const put = async (held: string) => {
+      const h = await readVer(held).catch(() => null)
+      if (!h?.live || depth > 1) {
+        return must(await moveNoOverwrite(held, mPath), 'retained-conflict', 'Restore failed')
+      }
+      const r = await swap(held, h.live.cleanupVersion ?? 0, depth + 1)
+      await (r !== 'written' && h.cur.fileId && unlinkOwnTemp(held, h.cur.fileId))
+    }
+    for (let i = 0; i < 4; i++) {
+      await (depth === 0 && check())
+      const { cur, live } = await readVer(mPath)
+      const done = live ? verDone(live.cleanupVersion, want) : null
+      if (done) {
+        return done
+      }
+      if (!cur.raw) {
+        if (await moveNoOverwrite(src, mPath)) {
           return 'written'
         }
+        continue
       }
-      throw surfErr('retained-conflict', 'Claude profile marker kept changing')
+      const pr = `${src}.p`
+      await ((await linkWithoutReplacing(src, pr)) && fsp.unlink(pr).catch(swallow))
+      const held = `${mPath}.${rand()}.held`
+      if (!(await fsp.rename(mPath, held).then(() => true, absentNull))) {
+        continue
+      }
+      const onErr = async (e: unknown) => (await put(held).catch(swallow), Promise.reject(e))
+      if (
+        (await verifySlot(held, cur.snap)) === 'match' &&
+        (await moveNoOverwrite(src, mPath).catch(onErr))
+      ) {
+        return (await fsp.unlink(held).catch(swallow), 'written')
+      }
+      await put(held)
+    }
+    throw surfErr('retained-conflict', 'Claude profile marker kept changing')
+  }
+  return runKeyedSerializedOperation(markerQueues, queueKey(mPath), () =>
+    withFileTransactionLock(mPath, async () => {
+      await check()
+      const { live } = await readVer(mPath)
+      const done = live ? verDone(live.cleanupVersion, cv) : null
+      return done ?? stageTemp(mPath, body, (t) => swap(t, cv))
     })
   )
 }
@@ -282,5 +293,5 @@ export async function retireHold(ctx: OwnedTxIdentity, hold: string, expSnap: st
   const chk = async (q: string) => (await verifySlot(q, expSnap)) === 'match'
   return !isPresent(expSnap)
     ? ('absent' as const)
-    : HOLD_MAP[await isolateAndUnlinkOwned(ctx, hold, `${dev}:${ino}`, chk)]
+    : HOLD_MAP[await isolateUnlink(hold, `${dev}:${ino}`, ctx, chk)]
 }

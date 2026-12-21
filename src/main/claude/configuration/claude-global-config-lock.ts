@@ -17,8 +17,7 @@ export function runSerializedForClaudeConfig<T>(
   configFile: string,
   run: () => Promise<T>
 ): Promise<T> {
-  const key = lockKey(configFile)
-  const held = activeKeys.getStore()
+  const [key, held] = [lockKey(configFile), activeKeys.getStore()]
   if (held?.has(key)) {
     return Promise.reject(new Error('Re-entrant Claude config lock call would deadlock'))
   }
@@ -74,8 +73,7 @@ export function withClaudeGlobalConfigLocks<T>(
   legacyFile: string,
   edit: () => Promise<T>
 ): Promise<T | 'locked'> {
-  if (lockKey(primaryFile) === lockKey(legacyFile)) {
-    return withClaudeGlobalConfigLock(primaryFile, edit)
-  }
-  return withClaudeGlobalConfigLock(primaryFile, () => withClaudeGlobalConfigLock(legacyFile, edit))
+  return lockKey(primaryFile) === lockKey(legacyFile)
+    ? withClaudeGlobalConfigLock(primaryFile, edit)
+    : withClaudeGlobalConfigLock(primaryFile, () => withClaudeGlobalConfigLock(legacyFile, edit))
 }

@@ -1,5 +1,6 @@
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +20,7 @@ vi.mock('node:fs', async (original) => {
   const fs = await original<typeof NodeFs>()
   return {
     ...fs,
+    linkSync: vi.fn(fs.linkSync),
     lstatSync: vi.fn(fs.lstatSync),
     readFileSync: vi.fn(fs.readFileSync),
     renameSync: vi.fn(fs.renameSync),
@@ -183,60 +185,64 @@ describe('Claude profile namespace', () => {
     )
   })
 
-  it('preserves higher cleanupVersion across missing-home recreation and concurrent updates and rejects malformed values', () => {
-    const dir = root()
-    const userHome = root()
+  it('preserves higher cleanupVersion, supports uncontended missing-home recreation, and rejects invalid/ENOTSUP', () => {
+    const [dir, userHome] = [root(), root()]
     const profile = describeClaudeProfile(dir, 'a', local)
     const marker = claudeProfileMarkerPath(profile)
+    const prep = () => prepareClaudeProfileDirectory(dir, profile, userHome)
+    const rdJ = () => JSON.parse(readFileSync(marker, 'utf8'))
+    const wrJ = (v: unknown) => writeFileSync(marker, `${JSON.stringify(v)}\n`)
+    const meta = (p: ReturnType<typeof prep>) => [
+      p.firstSetup,
+      p.cleanupVersion,
+      p.eligibleForCleanup
+    ]
+    const unv = { version: 1, accountId: 'a', runtime: 'host' }
+    const future = { ...unv, cleanupVersion: 2 }
 
-    const fresh = prepareClaudeProfileDirectory(dir, profile, userHome)
-    expect({
-      firstSetup: fresh.firstSetup,
-      cleanupVersion: fresh.cleanupVersion,
-      eligibleForCleanup: fresh.eligibleForCleanup
-    }).toEqual({ firstSetup: true, cleanupVersion: null, eligibleForCleanup: false })
+    const fresh = prep()
+    expect(meta(fresh)).toEqual([true, null, false])
     fresh.markSetUp()
-    expect(JSON.parse(readFileSync(marker, 'utf8')).cleanupVersion).toBe(
-      CLAUDE_PROFILE_CLEANUP_VERSION
-    )
+    expect(rdJ().cleanupVersion).toBe(CLAUDE_PROFILE_CLEANUP_VERSION)
 
-    // Unversioned existing profile is eligible; concurrent v2 publication is never downgraded.
-    writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
-    const eligible = prepareClaudeProfileDirectory(dir, profile, userHome)
-    expect({
-      firstSetup: eligible.firstSetup,
-      cleanupVersion: eligible.cleanupVersion,
-      eligibleForCleanup: eligible.eligibleForCleanup
-    }).toEqual({ firstSetup: false, cleanupVersion: null, eligibleForCleanup: true })
-    const future = { version: 1, accountId: 'a', runtime: 'host', cleanupVersion: 2 }
-    writeFileSync(marker, `${JSON.stringify(future)}\n`)
+    for (const seed of [unv, { ...unv, cleanupVersion: 1 }]) {
+      wrJ(seed)
+      rmSync(profile.home, { recursive: true, force: true })
+      const rec = prep()
+      expect([meta(rec), existsSync(profile.home)]).toEqual([[true, null, false], true])
+      rec.markSetUp()
+      expect(rdJ().cleanupVersion).toBe(1)
+    }
+
+    wrJ(unv)
+    const eligible = prep()
+    expect(meta(eligible)).toEqual([false, null, true])
+    wrJ(future)
     eligible.markSetUp(1)
-    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(future)
+    expect(rdJ()).toEqual(future)
 
-    // Missing home with higher cleanupVersion must NOT unlink or downgrade the marker.
     rmSync(profile.home, { recursive: true, force: true })
-    const recreated = prepareClaudeProfileDirectory(dir, profile, userHome)
-    expect({
-      firstSetup: recreated.firstSetup,
-      cleanupVersion: recreated.cleanupVersion,
-      eligibleForCleanup: recreated.eligibleForCleanup
-    }).toEqual({ firstSetup: true, cleanupVersion: 2, eligibleForCleanup: false })
-    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(future)
+    const recreated = prep()
+    expect(meta(recreated)).toEqual([true, 2, false])
     recreated.markSetUp()
-    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(future)
+    expect(rdJ()).toEqual(future)
 
-    // Swapping profile.home before markSetUp refuses to stamp the replaced directory.
-    writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
-    const prepared = prepareClaudeProfileDirectory(dir, profile, userHome)
+    wrJ(unv)
+    const enotsup = prep()
+    vi.mocked(linkSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' })
+    })
+    expect(() => enotsup.markSetUp(1)).toThrow('unsupported')
+    expect(rdJ()).toEqual(unv)
+
+    const prepared = prep()
     rmSync(profile.home, { recursive: true, force: true })
     mkdirSync(profile.home, { recursive: true })
     expect(() => prepared.markSetUp(1)).toThrow('identity changed')
 
     for (const bad of [0, -1, 1.5, '1', null]) {
-      writeFileSync(marker, `${JSON.stringify({ ...future, cleanupVersion: bad })}\n`)
-      expect(() => prepareClaudeProfileDirectory(dir, profile, userHome)).toThrow(
-        'cleanup version invalid'
-      )
+      wrJ({ ...future, cleanupVersion: bad })
+      expect(() => prep()).toThrow('cleanup version invalid')
     }
   })
 
@@ -245,13 +251,13 @@ describe('Claude profile namespace', () => {
     const profile = describeClaudeProfile(dir, 'a', local)
     const marker = claudeProfileMarkerPath(profile)
     const v2 = { version: 1, accountId: 'a', runtime: 'host', cleanupVersion: 2 }
-    prepareClaudeProfileDirectory(dir, profile, userHome)()
+    const prep = () => prepareClaudeProfileDirectory(dir, profile, userHome)
+    prep()()
 
-    // Existing completed home performs exactly 1 marker read and 3 marker/home lstats per setup.
     vi.mocked(readFileSync).mockClear()
     vi.mocked(lstatSync).mockClear()
     for (let i = 0; i < 10; i++) {
-      prepareClaudeProfileDirectory(dir, profile, userHome)()
+      prep()()
     }
     const mReads = vi.mocked(readFileSync).mock.calls.filter(([p]) => p === marker).length
     const mhStats = vi
@@ -259,23 +265,20 @@ describe('Claude profile namespace', () => {
       .mock.calls.filter(([p]) => p === marker || p === profile.home).length
     expect({ mReads, mhStats }).toEqual({ mReads: 10, mhStats: 30 })
 
-    // Installing v2 immediately before missing-home rename or unlink never loses v2.
     const realRename = vi.mocked(renameSync).getMockImplementation()!
+    const injectV2 = () =>
+      vi.mocked(renameSync).mockImplementationOnce((from, to) => {
+        writeFileSync(marker, `${JSON.stringify(v2)}\n`)
+        return realRename(from, to)
+      })
     rmSync(profile.home, { recursive: true, force: true })
-    vi.mocked(renameSync).mockImplementationOnce((from, to) => {
-      writeFileSync(marker, `${JSON.stringify(v2)}\n`)
-      return realRename(from, to)
-    })
-    prepareClaudeProfileDirectory(dir, profile, userHome)()
+    injectV2()
+    prep()()
     expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(v2)
 
-    // Installing v2 right before sync markSetUp(1) rename over an unversioned marker preserves v2.
     writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
-    const prepared = prepareClaudeProfileDirectory(dir, profile, userHome)
-    vi.mocked(renameSync).mockImplementationOnce((from, to) => {
-      writeFileSync(marker, `${JSON.stringify(v2)}\n`)
-      return realRename(from, to)
-    })
+    const prepared = prep()
+    injectV2()
     prepared.markSetUp(1)
     expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(v2)
   })
