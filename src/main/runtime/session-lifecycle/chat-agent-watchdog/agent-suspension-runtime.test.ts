@@ -394,3 +394,44 @@ it.skipIf(process.platform === 'win32')(
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
+
+// The stop dates from its mark's arrival: an agent started while the foreground read held that mark is a later job.
+it.skipIf(process.platform !== 'linux')(
+  'keeps the earlier stop when a later agent started while its finish mark was held',
+  async () => {
+    let reported: AgentProcessIdentity | null = null
+    const liveAgentRow: AgentStatusIpcPayload = {
+      paneKey: makePaneKey('tab-1', LEAF),
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      state: 'working',
+      prompt: '',
+      agentType: 'claude',
+      receivedAt: 1,
+      stateStartedAt: 1
+    }
+    const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    let releaseRead: (front: 'unknown') => void = () => {}
+    const heldRead = new Promise<'unknown'>((resolve) => (releaseRead = resolve))
+    vi.spyOn(host, 'launchedAgentHostProvesAgent').mockReturnValue(true)
+    vi.spyOn(host, 'readCommandMarkForeground').mockReturnValue(heldRead)
+    host.onPtyData(PTY, '\x1b]133;C\x07', 1)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 2)
+    const later = await stoppedAgentProcess()
+    await vi.waitFor(() =>
+      expect(agentProcessStartedBefore(later.identity, stopMomentNow())).toBe(true)
+    )
+    releaseRead('unknown')
+    await vi.waitFor(async () =>
+      expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    )
+    reported = later.identity
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+    later.child.kill('SIGKILL')
+    await once(later.child, 'exit')
+    host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), later.identity)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  }
+)

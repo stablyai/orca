@@ -15,11 +15,7 @@ import {
 } from '../../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import { readHostAgentProcess } from '../../../agent-hooks/server/windows-hook-agent-process'
-import {
-  agentProcessStartedBefore,
-  stopMomentNow,
-  type StopMoment
-} from './agent-process-start-order'
+import { agentProcessStartedBefore, type StopMoment } from './agent-process-start-order'
 type Runtime = OrcaRuntimeWithWindowOwnership
 
 /** `fg`'s start mark comes before the job takes the terminal, so a read that misses it looks once more. */
@@ -28,7 +24,7 @@ const FG_REREAD_MS = 1_000
 /** `process`: the stopped agent's own process (pid and start time) its hooks reported, which alone tells stopped,
  *  running again and gone apart. Without one (SSH, WSL, a hookless agent) marks and names decide:
  *  `commandSince` says a command started after the stop, so an exit proven now is no longer the stop's own mark.
- *  `stoppedAt`: when the stop was recorded. */
+ *  `stoppedAt`: when its finish mark arrived in the PTY stream, before any foreground read held it. */
 type StoppedAgent = {
   agent: TuiAgent
   process: AgentProcessIdentity | null
@@ -59,12 +55,16 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
   }
 
-  protected override onShellCommandFinished(ptyId: string, exitCode: number | null): void {
+  protected override onShellCommandFinished(
+    ptyId: string,
+    exitCode: number | null,
+    markedAt: StopMoment
+  ): void {
     const agent = this.agentAtFinish.get(ptyId) ?? this.agentOfPty(ptyId)
     this.agentAtFinish.delete(ptyId)
-    super.onShellCommandFinished(ptyId, exitCode)
+    super.onShellCommandFinished(ptyId, exitCode, markedAt)
     if (agent && isChatAgentSuspension(exitCode)) {
-      const stopped = { ...agent, stoppedAt: stopMomentNow() }
+      const stopped = { ...agent, stoppedAt: markedAt }
       // The same job stopped again (`fg`, then Ctrl+Z before any read) replaces its own record.
       const others = this.stoppedJobs(ptyId).filter((job) => !isSameJob(job, stopped))
       this.suspendedAgents.set(ptyId, [...others, stopped])

@@ -2,6 +2,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { StopMoment } from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
 
 /** The agent a pane runs, launched or recognized in front: the program whose own marks are not the shell's. */
 export function commandMarkAgent(record: {
@@ -13,8 +14,12 @@ export function commandMarkAgent(record: {
   return isTuiAgent(agent) ? agent : null
 }
 
-/** Who reads a mark: the runtime's launch and hook authority (`exitCode`), and command paint. */
-export type CommandMarkLanes = { authority?: { exitCode: number | null }; paint?: true }
+/** Who reads a mark: the runtime's launch and hook authority (`exitCode`, and `markedAt`, when the mark arrived,
+ *  since a held mark settles later), and command paint. */
+export type CommandMarkLanes = {
+  authority?: { exitCode: number | null; markedAt: StopMoment }
+  paint?: true
+}
 
 type Lane = keyof CommandMarkLanes
 

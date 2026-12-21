@@ -4,6 +4,10 @@ import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-qui
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  stopMomentNow,
+  type StopMoment
+} from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
 import { OrcaRuntimeWithScheduleWaitBlockedCheck } from '../wait/terminal-wait-blocked-checks'
 import type { PtyTransientFact } from '../../../providers/pty/events'
 import type {
@@ -25,6 +29,9 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/terminal-output-side-effects'
+
+/** `markedAt`: when the finish mark arrived in the PTY stream, before the arbiter's foreground read held it. */
+export type ShellCommandFinish = [ptyId: string, exitCode: number | null, markedAt: StopMoment]
 
 export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
   protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
@@ -52,7 +59,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
         this.ptysById.get(ptyId)?.commandPaint?.settleHeldFinish(true)
       }
       if (lanes.authority) {
-        this.applyShellCommandFinished(ptyId, lanes.authority.exitCode)
+        this.applyShellCommandFinished(ptyId, lanes.authority.exitCode, lanes.authority.markedAt)
         // The command may have run git worktree add/remove; the repo's metadata backstop re-checks (throttled).
         notifyWorktreeActivity(this.ptysById.get(ptyId)?.worktreeId)
       }
@@ -66,7 +73,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
 
   /** An OSC 133;D: in a pane with an agent it counts once the foreground read finds the shell. */
   protected noteCommandFinished(ptyId: string, exitCode: number | null): void {
-    this.commandFinishes.note(ptyId, { authority: { exitCode } })
+    // Read as the mark arrives, before the arbiter's foreground read can hold it.
+    this.commandFinishes.note(ptyId, { authority: { exitCode, markedAt: stopMomentNow() } })
   }
 
   protected noteCommandStarted(ptyId: string): void {
@@ -87,7 +95,11 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     }
   }
 
-  private applyShellCommandFinished(ptyId: string, exitCode: number | null): void {
+  private applyShellCommandFinished(
+    ptyId: string,
+    exitCode: number | null,
+    markedAt: StopMoment
+  ): void {
     // Before the probe the mark starts: its status tells a user's quit from a signal (#9827).
     const commandStartedAt = this.commandStartedAtByPtyId.get(ptyId)
     this.commandStartedAtByPtyId.delete(ptyId)
@@ -103,11 +115,11 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.retirePtyAgentLaunchAuthority(ptyId, true)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
-    this.onShellCommandFinished(ptyId, exitCode)
+    this.onShellCommandFinished(ptyId, exitCode, markedAt)
   }
 
   /** A shell in this pane finished a command; a chat's watchdog reads it as its agent's exit. */
-  protected onShellCommandFinished(_ptyId: string, _exitCode: number | null): void {}
+  protected onShellCommandFinished(..._finish: ShellCommandFinish): void {}
 
   /** A transient fact the daemon detected while it held scan authority —
    *  emitted through the same fact channel as byte-scanned facts. Arrives

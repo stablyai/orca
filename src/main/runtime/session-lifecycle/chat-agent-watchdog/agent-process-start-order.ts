@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
 
-/** When a stop was recorded, on the Linux boot clock process start times are counted on. */
+/** When a finish mark arrived, on the Linux boot clock process start times are counted on. */
 export type StopMoment = { uptimeTicks?: number }
 
 /** Linux reports start times in USER_HZ ticks, 100 on every architecture Node runs on. */
@@ -12,7 +12,8 @@ export function stopMomentNow(): StopMoment {
     return {}
   }
   try {
-    // Read at the stop itself, so no later start can date before it; os.uptime() is whole seconds on Bun.
+    // Read in noteCommandFinished as the mark arrives, so no later start can date before it; os.uptime() is whole
+    // seconds on Bun.
     const parts = /^(\d+)\.(\d{2})\s/.exec(readFileSync('/proc/uptime', 'utf8'))
     return parts
       ? { uptimeTicks: Number(parts[1]) * LINUX_TICKS_PER_SECOND + Number(parts[2]) }

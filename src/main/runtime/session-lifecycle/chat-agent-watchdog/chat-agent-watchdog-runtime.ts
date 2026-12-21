@@ -8,6 +8,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
+import type { ShellCommandFinish } from '../../terminal/output/terminal-transient-facts'
 import type {
   ChatAgentRestartOutcome,
   ChatAgentWatchdogPane,
@@ -50,9 +51,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     this.chatAgentHydration.note(pty)
   }
 
-  protected override onShellCommandFinished(ptyId: string, exitCode: number | null): void {
-    super.onShellCommandFinished(ptyId, exitCode)
-    this.chatAgentWatchdogInstance?.noteCommandFinished(ptyId, exitCode)
+  protected override onShellCommandFinished(...finish: ShellCommandFinish): void {
+    super.onShellCommandFinished(...finish)
+    this.chatAgentWatchdogInstance?.noteCommandFinished(finish[0], finish[1])
   }
 
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
