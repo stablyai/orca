@@ -12,7 +12,6 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
-import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -59,7 +58,6 @@ export function MobileHomeScreen() {
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileHostEdit = useOpenMobileHostEdit()
-  const openMobileTasks = useOpenMobileTasks()
   const openMobileAutomations = useOpenMobileAutomations()
   const openMobileAccounts = useOpenMobileAccounts()
   const disconnectHostClient = useDisconnectHostClient()
@@ -148,7 +146,6 @@ export function MobileHomeScreen() {
     }
   }, [])
 
-  const openTasks = useCallback((hostId: string) => openMobileTasks(hostId), [openMobileTasks])
   const openAutomations = useCallback(
     (hostId: string) => openMobileAutomations(hostId),
     [openMobileAutomations]
@@ -241,7 +238,6 @@ export function MobileHomeScreen() {
                     onOpenHostActions={openHostActions}
                     onPairDesktop={pairDesktop}
                     onPastePairingCode={pastePairingCode}
-                    onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
                     onNewBot={canCreateBot ? openNewBot : undefined}

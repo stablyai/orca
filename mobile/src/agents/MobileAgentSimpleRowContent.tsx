@@ -13,6 +13,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { AgentListSection } from './agent-list-model'
 import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
 import { useAgentAge } from './presentation/AgentRelativeTime'
+import { agentListPreview } from './agent-list-row-text'
 
 /** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
 export function MobileAgentSimpleRowContent(props: {
@@ -23,6 +24,7 @@ export function MobileAgentSimpleRowContent(props: {
   onToggleWorkers: () => void
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
+  feedLine?: FeedLine
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -43,7 +45,7 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer)
+  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLine)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -185,6 +187,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
+/** Feed's grey line: `ask` shows what a waiting row asks, `place` its project before the chat. */
+export type FeedLine = 'ask' | 'place'
+
 export type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
@@ -202,16 +207,23 @@ export type SimpleSessionLines = {
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
-  computer: string | null
+  computer: string | null,
+  feedLine?: FeedLine
 ): SimpleSessionLines {
   const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
+  // On Feed a waiting row's grey line is what it asks; on a working row it leads with the project.
+  const ask = feedLine === 'ask' ? agentListPreview(row.entry.agent, 'needs-you', row.title) : ''
   if (row.entry.bot) {
-    const detail = botLatestRequestLine(row.entry.agent) || null
+    const detail = ask || botLatestRequestLine(row.entry.agent) || null
     return { title: row.title, chatTitle: true, detail, place }
   }
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
-    const detail = row.title === workspace ? null : row.title
+    const chat = row.title === workspace ? null : row.title
+    const detail =
+      ask ||
+      (feedLine === 'place' ? [row.entry.repo, chat].filter(Boolean).join(' · ') : chat) ||
+      null
     return { title: workspace, chatTitle: false, detail, place }
   }
   return { title: row.title, chatTitle: true, detail: null, place }

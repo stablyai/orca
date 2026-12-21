@@ -3021,7 +3021,6 @@
   "home": {
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
-      "seeAll": "모든 봇 보기",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
@@ -3130,11 +3129,6 @@
       "addAccountsOnComputer": "컴퓨터의 Orca에서 설정 → 계정으로 이동해 계정을 추가하세요.",
       "openComputerAccountsHint": "이 컴퓨터의 계정을 엽니다"
     },
-    "activeAgents": {
-      "heading": "활성",
-      "nothingRunning": "실행 중인 항목 없음",
-      "seeAll": "모든 에이전트 보기"
-    },
     "hostCard": {
       "activeCount": "{{count}}개 활성",
       "workspaceCount_one": "워크스페이스 {{count}}개",
@@ -3170,6 +3164,11 @@
       "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
       "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
       "resetOrder": "초기화"
+    },
+    "feed": {
+      "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "finishedInSessions": "완료된 작업은 세션에 있습니다.",
+      "moreInSessions": "세션에 {{count}}개 더"
     }
   },
   "hooks": {

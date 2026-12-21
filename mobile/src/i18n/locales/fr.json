@@ -3170,15 +3170,9 @@
       "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
       "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
-    "activeAgents": {
-      "heading": "Actifs",
-      "nothingRunning": "Rien en cours",
-      "seeAll": "Voir tous les agents"
-    },
     "bots": {
       "newGroupOn": "Créer un groupe sur",
       "noBotsTitle": "Aucun bot pour l’instant",
-      "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
       "offServerBody": "Pour les activer, ouvrez Orca sur {{desktop}} et allez dans Paramètres › Bots › Activer les bots sur {{host}}.",
       "offManyTitle": "Les bots sont désactivés sur vos ordinateurs",
@@ -3253,6 +3247,11 @@
       "reorderExplainer": "Faites glisser pour réordonner. Les 3 premiers apparaissent dans la barre d’onglets.",
       "saveFailed": "Impossible d’enregistrer l’ordre des onglets. L’ordre précédent a été rétabli.",
       "resetOrder": "Réinitialiser"
+    },
+    "feed": {
+      "nothingNeedsYou": "Rien ne nécessite votre attention",
+      "finishedInSessions": "Le travail terminé se trouve dans Sessions.",
+      "moreInSessions": "{{count}} de plus dans Sessions"
     }
   },
   "hooks": {

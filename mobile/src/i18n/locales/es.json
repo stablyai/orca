@@ -3170,14 +3170,8 @@
       "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
       "openComputerAccountsHint": "Abre las cuentas de este escritorio"
     },
-    "activeAgents": {
-      "heading": "Activos",
-      "nothingRunning": "Nada en ejecución",
-      "seeAll": "Ver todos los agentes"
-    },
     "bots": {
       "noBotsTitle": "Aún no hay bots",
-      "seeAll": "Ver todos los bots",
       "offOneBody": "Para activarlos, abre Orca en {{host}} y ve a Ajustes › Bots › Activar bots.",
       "offServerBody": "Para activarlos, abre Orca en {{desktop}} y ve a Ajustes › Bots › Activar bots en {{host}}.",
       "offManyTitle": "Los bots están desactivados en tus equipos",
@@ -3253,6 +3247,11 @@
       "reorderExplainer": "Arrastra para reordenar. Los 3 primeros aparecen en la barra de pestañas.",
       "saveFailed": "No se pudo guardar el orden de las pestañas. Se restauró el orden anterior.",
       "resetOrder": "Restablecer"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nada requiere tu atención",
+      "finishedInSessions": "El trabajo terminado está en Sesiones.",
+      "moreInSessions": "{{count}} más en Sesiones"
     }
   },
   "hooks": {
