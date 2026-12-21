@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityAccountUsage,
+  CursorAccountStatus,
   InactiveAccountUsage,
   ProviderRateLimits,
   RateLimitState,
@@ -55,6 +56,7 @@ export abstract class RateLimitServiceState {
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
+  protected readonly cursorStatuses = new WeakMap<ProviderRateLimits, CursorAccountStatus>()
   protected cursorAuthConfigured = false
   protected copilotAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false

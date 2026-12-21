@@ -33,10 +33,12 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     }
     const cursorProviderSignal = this.providerUsageAbortSignal('cursor')
     const cursorSignal = options?.force ? signal : AbortSignal.any([signal, cursorProviderSignal])
-    const [{ readCursorAuthSession }, { fetchCursorRateLimits }] = await Promise.all([
-      import('../providers/cursor/cursor-auth'),
-      import('../providers/cursor/cursor-fetcher')
-    ])
+    const [{ readCursorAuthSession }, { fetchCursorRateLimits }, { cursorAccountStatus }] =
+      await Promise.all([
+        import('../providers/cursor/cursor-auth'),
+        import('../providers/cursor/cursor-fetcher'),
+        import('../../cursor-accounts/status')
+      ])
     if (
       signal.aborted ||
       (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
@@ -81,10 +83,11 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     }
     this.trackActiveFailureStreak('cursor', cursor)
     const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
-    this.updateState({
-      ...this.state,
-      cursor: cursorAccountChanged ? cursor : this.applyStalePolicy(cursor, previousState.cursor)
-    })
+    const reading = cursorAccountChanged
+      ? cursor
+      : this.applyStalePolicy(cursor, previousState.cursor)
+    this.cursorStatuses.set(reading, cursorAccountStatus(authReadResult))
+    this.updateState({ ...this.state, cursor: reading })
   }
 
   protected async runFetchCopilotOnlyCycle(

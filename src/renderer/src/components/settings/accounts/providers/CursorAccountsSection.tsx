@@ -57,7 +57,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const loadStatus = useCallback(async (): Promise<void> => {
     const generation = latestLoad.current + 1
     latestLoad.current = generation
-    const apply = (next: CursorAccountStatus): void => {
+    const apply = (next: CursorAccountStatus | null): void => {
       if (latestLoad.current !== generation) {
         return
       }
@@ -154,6 +154,10 @@ export function CursorAccountsSection(): React.JSX.Element {
           {loading ? (
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
+            </p>
+          ) : status === null ? (
+            <p className="text-xs text-muted-foreground">
+              {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
             </p>
           ) : signedIn ? (
             <>

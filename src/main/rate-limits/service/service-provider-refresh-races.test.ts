@@ -176,6 +176,25 @@ describe('RateLimitService provider refresh races', () => {
     vi.useRealTimers()
   })
 
+  it('keeps hidden Cursor credentials untouched until an explicit refresh', async () => {
+    const service = new RateLimitService()
+    const settings: PolicyHarnessState = { disabledTuiAgents: ['cursor'], statusBarItems: [] }
+    wirePolicy(service, settings)
+    vi.mocked(readCursorAuthSession).mockRejectedValue(new Error('Unexpected credential access'))
+    expect(await service.getCursorAccountStatus()).toBeNull()
+
+    vi.mocked(readCursorAuthSession).mockResolvedValueOnce({ status: 'error', error: 'denied' })
+    await service.refreshCursor()
+    expect(await service.getCursorAccountStatus()).toMatchObject({
+      signedIn: false,
+      error: 'denied'
+    })
+
+    settings.statusBarItems = ['cursor']
+    vi.mocked(readCursorAuthSession).mockResolvedValueOnce({ status: 'missing' })
+    expect(await service.getCursorAccountStatus()).toMatchObject({ signedIn: false, error: null })
+  })
+
   it.each(['B', 'signed out'])(
     'selects the current account after Cursor consent while switching to %s',
     async (target) => {

@@ -1,9 +1,24 @@
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CursorAccountStatus,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { CursorKeychainPrompt } from '../providers/cursor/cursor-keychain-prompt'
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
 
 export abstract class RateLimitServiceCursorRefresh extends RateLimitServiceInactiveAccounts {
   protected cursorRefresh?: Promise<RateLimitState>
+
+  async getCursorAccountStatus(): Promise<CursorAccountStatus | null> {
+    const [{ readCursorAuthSession }, { cursorAccountStatus }] = await Promise.all([
+      import('../providers/cursor/cursor-auth'),
+      import('../../cursor-accounts/status')
+    ])
+    // Opening Accounts is passive. Only a manual refresh can populate a hidden meter.
+    if (!this.isProviderUsageEnabled('cursor')) {
+      return this.state.cursor ? (this.cursorStatuses.get(this.state.cursor) ?? null) : null
+    }
+    return cursorAccountStatus(await readCursorAuthSession())
+  }
 
   refreshCursor = async (options?: { desktopPrompt: boolean }): Promise<RateLimitState> => {
     if (!options?.desktopPrompt) {
