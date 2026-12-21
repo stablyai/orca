@@ -270,7 +270,12 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     awake?: boolean
   ): boolean {
     if (!hostId) {
-      return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
+      const states = this.terminalSleepStateByHostWorktree
+      return anySleepKeyNames(
+        states.keys(),
+        worktreeId,
+        awake ? (key) => !states.get(key)?.workerRelease?.stopped : undefined
+      )
     }
     const state = this.terminalSleepStateByHostWorktree.get(hostSleepKey(hostId, worktreeId))
     return !!state && !(state.workerRelease?.stopped && awake)

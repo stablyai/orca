@@ -165,7 +165,7 @@ export async function sleepChatWorkerForRelease(args: {
       receipt.stoppedSessionIds.includes(sessionId)
   )
   if (stopped) {
-    workerRelease.stopped = true
+    workerRelease.stopped = !outcome.chatFailed && !outcome.failure
     return 'slept'
   }
   return admitted ? 'unproven' : 'not_applicable'

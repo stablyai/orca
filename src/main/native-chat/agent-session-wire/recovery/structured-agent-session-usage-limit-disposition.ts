@@ -87,7 +87,7 @@ export function usageLimitCutContinuable(
     record.location.executionHostId === host.store.hostId &&
     !host.usageLimitAutoContinue?.isWorkspaceAsleep(
       record.location.workspaceId,
-      record.location.executionHostId,
+      undefined,
       record.sleptAt === undefined
     ) &&
     host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&

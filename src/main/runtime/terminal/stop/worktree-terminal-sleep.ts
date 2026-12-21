@@ -38,7 +38,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
     const existingSleepState = this.terminalSleepStateByHostWorktree.get(key)
     if (existingSleepState?.phase === 'sleeping') {
       const retry = existingSleepState.workerRelease && workerRelease
-      delete existingSleepState.workerRelease
+      existingSleepState.workerRelease = retry && { stopped: false }
       try {
         const resolvedWorktrees = includeTargetResolvedWorktree(
           [...(await this.getResolvedWorktreeMap()).values()],
