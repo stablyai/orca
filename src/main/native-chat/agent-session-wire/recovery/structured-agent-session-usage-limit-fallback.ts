@@ -94,7 +94,8 @@ export async function sendUsageLimitProviderFallback(args: {
           !read ||
           attemptIdentity(read) !== identity ||
           !current ||
-          !isMovableCut(deps, current, read)
+          !isMovableCut(deps, current, read) ||
+          !fallback.candidates(current).includes(to)
         ) {
           throw new RestartContinuationSupersededError()
         }
@@ -226,7 +227,8 @@ export class UsageLimitProviderFallbackRunner {
       attempts,
       id,
       cut,
-      admit: (next) => takeUsageLimitLaunch(deps, restarts, budget, next)
+      // The move launches a new agent even while the old one still runs.
+      admit: (next) => takeUsageLimitLaunch(deps, restarts, budget, next, true)
     })
     return outcome === 'none' ? null : cut
   }
