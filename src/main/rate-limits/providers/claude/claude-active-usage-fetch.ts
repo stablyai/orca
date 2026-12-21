@@ -56,22 +56,23 @@ async function readActiveClaudeRateLimits(
     return abortedClaudeRateLimitResult()
   }
   const auth = options?.authPreparation
-  const authProvenance = auth?.provenance ?? 'system'
-  const homeKey = H.resolveClaudeUsageHomeKey(auth)
-  const hold = H.checkClaudeRateLimitHold(homeKey)
+  const prov = auth?.provenance ?? 'system'
+  const home = H.resolveClaudeUsageHomeKey(auth)
+  const hold = H.checkClaudeRateLimitHold(home)
   if (hold) {
     options?.onAdmissionOutcome?.('cached-429-hold')
     return makeClaudeUsageResult('error', hold.message, {
-      authProvenance,
+      authProvenance: prov,
       failureKind: 'rate-limited',
       attemptedSources: ['oauth'],
       retryAtMs: hold.retryAtMs
     })
   }
   const credOpts = resolveClaudeOAuthCredentialReadOptions(auth)
+  const readCred = (s: AbortSignal) => readClaudeOAuthCredentials(credOpts, s)
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),
-    (s) => readClaudeOAuthCredentials(credOpts, s),
+    readCred,
     options?.signal
   )
   if (!credentials || options?.signal?.aborted) {
@@ -146,89 +147,86 @@ async function readActiveClaudeRateLimits(
       )
     }
   }
-  const token = credentials.token
-  const explicit = options?.explicit === true
-  const proxyAccount =
+  const tok = credentials.token
+  const dig = H.hashClaudeUsageToken(tok)
+  const rej = options?.rejectedTokensByHome
+  const prevRej = rej?.get(home)
+  if (prevRej?.fingerprint === dig) {
+    options?.onAdmissionOutcome?.('cached-auth-or-400-hold')
+    return usageErrorResult(prevRej.error, credentials, metadata)
+  }
+  const [exp, sig] = [options?.explicit === true, options?.signal]
+  const proxy =
     auth && auth.runtime !== 'wsl'
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
       : undefined
-  const baseArgs = {
-    homeKey,
-    tokenDigest: H.hashClaudeUsageToken(token),
-    explicit,
-    requestedAt: options?.requestedAt,
-    signal: options?.signal
-  }
-  const baseResult = await A.admitClaudeRead({
-    ...baseArgs,
-    endpoint: 'base',
-    needsGrantCheck: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
-    dispatch: async (s, hooks) => {
-      const usage = await fetchClaudeOAuthUsage(token, s, proxyAccount, hooks)
-      return s.aborted && usage.status !== 'ok'
-        ? { kind: 'aborted' }
-        : { kind: 'ok', value: usage, cacheable: usage.status === 'ok' }
+  const req = { k: home, d: dig, exp, at: options?.requestedAt, sig }
+  const bRes = await A.admitClaudeRead({
+    ...req,
+    ep: 'base',
+    grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
+    run: async (s, h) => {
+      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h)
+      const ok = value.status === 'ok'
+      return s.aborted && !ok ? { kind: 'aborted' } : { kind: 'ok', value, cacheable: ok }
     }
   })
-  if (baseResult.kind !== 'ok') {
-    if (baseResult.kind === 'aborted') {
+  if (bRes.kind !== 'ok') {
+    if (bRes.kind === 'aborted') {
       return abortedClaudeRateLimitResult()
     }
-    options?.onAdmissionOutcome?.(baseResult.outcome)
-    return usageErrorResult(baseResult.error, credentials, metadata, baseResult.retryAtMs)
+    const err = bRes.error
+    if (rej && err instanceof OAuthUsageError && (err.status === 401 || err.status === 403)) {
+      const error = H.sanitizeClaudeOAuthError(err)
+      rej.set(home, { fingerprint: dig, error, rejectedAt: Date.now() })
+    }
+    options?.onAdmissionOutcome?.(bRes.outcome)
+    return usageErrorResult(err, credentials, metadata, bRes.retryAtMs)
   }
-  const usage = baseResult.value
+  const usage = bRes.value
   if (usage.status !== 'ok') {
-    A.finishClaudeBaseCycleGrant(baseResult.cycle, false)
-    options?.onAdmissionOutcome?.(baseResult.outcome)
+    A.finishClaudeBaseCycleGrant(bRes.cycle, false)
+    options?.onAdmissionOutcome?.(bRes.outcome)
     return usage
   }
-  const eligible = isClaudeResetGrantEligible(usage, {
+  rej?.delete(home)
+  const elig = isClaudeResetGrantEligible(usage, {
     includeResetGrants: options?.includeResetGrants,
     runtime: auth?.runtime,
-    explicit,
-    authProvenance,
+    explicit: exp,
+    authProvenance: prov,
     readingAccount: auth?.readingAccount,
     previousReading: options?.previousReading
   })
-  const grantResult = eligible
-    ? await A.admitClaudeRead({
-        ...baseArgs,
-        endpoint: 'grant',
-        dispatch: async (s, hooks) => {
-          let cacheable = false
-          let skipped = false
-          const value = await fetchClaudeResetGrants(token, s, proxyAccount, undefined, {
-            ...hooks,
-            onCacheable: () => void (cacheable = true),
-            onSkipped: () => void (skipped = true)
-          })
-          return { kind: 'ok', value, cacheable, skipped }
-        }
-      })
-    : null
-  const grantDenied =
-    grantResult && grantResult.kind !== 'aborted' && grantResult.outcome === 'fresh-http-denial'
-  const grantOk =
-    !options?.signal?.aborted &&
-    (!eligible || (grantResult?.kind === 'ok' && grantResult.ok && !grantDenied))
-  A.finishClaudeBaseCycleGrant(baseResult.cycle, grantOk)
-  if (options?.signal?.aborted) {
+  const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
+    let [cacheable, skipped] = [false, false]
+    const onCacheable = () => void (cacheable = true)
+    const onSkipped = () => void (skipped = true)
+    const gh = { ...h, onCacheable, onSkipped }
+    return {
+      kind: 'ok' as const,
+      value: await fetchClaudeResetGrants(tok, s, proxy, undefined, gh),
+      cacheable,
+      skipped
+    }
+  }
+  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
+  const g = gRes && gRes.kind !== 'aborted' ? gRes : null
+  const gDeny = g?.outcome === 'fresh-http-denial'
+  const gOk = !sig?.aborted && (!elig || (g?.kind === 'ok' && g.ok && !gDeny))
+  A.finishClaudeBaseCycleGrant(bRes.cycle, gOk)
+  if (sig?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const claudeResetGrants = grantResult?.kind === 'ok' ? grantResult.value : null
-  const retryAtMs =
-    grantResult && grantResult.kind !== 'aborted' ? grantResult.retryAtMs : undefined
-  options?.onAdmissionOutcome?.(grantDenied ? 'fresh-http-denial' : baseResult.outcome)
+  const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
+  options?.onAdmissionOutcome?.(gDeny ? 'fresh-http-denial' : bRes.outcome)
+  const credits = grants
+    ? { claudeResetGrants: grants, rateLimitResetCredits: summarizeClaudeResetCredits(grants) }
+    : {}
   return {
     ...usage,
     ...(credentials.planType ? { planType: credentials.planType } : {}),
-    ...(claudeResetGrants
-      ? {
-          claudeResetGrants,
-          rateLimitResetCredits: summarizeClaudeResetCredits(claudeResetGrants)
-        }
-      : {}),
+    ...credits,
     usageMetadata: { ...usage.usageMetadata, ...metadata, ...(retryAtMs ? { retryAtMs } : {}) }
   }
 }
@@ -258,10 +256,11 @@ function usageErrorResult(
     failureKind === 'stale-token'
       ? // Idle login's access token lapsed, not the login; Claude refreshes it when it next runs.
         'Claude usage updates the next time Claude runs.'
-      : (failureKind === 'rate-limited' || failureKind === 'missing-scope') &&
-          error instanceof OAuthUsageError
-        ? error.message
-        : 'Claude usage is unavailable.',
+      : failureKind === 'rate-limited'
+        ? H.CLAUDE_USAGE_MSG.r
+        : failureKind === 'missing-scope'
+          ? H.CLAUDE_USAGE_MSG.s
+          : 'Claude usage is unavailable.',
     {
       ...metadata,
       failureKind,

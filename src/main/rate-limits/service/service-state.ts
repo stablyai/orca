@@ -104,11 +104,11 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected fullFetchQueued: { force: boolean; explicit?: boolean } | null = null
+  protected codexOnlyFetchQueued: false | { allowDisabled: boolean; explicit?: boolean } = false
+  protected claudeOnlyFetchQueued: false | { allowDisabled: boolean; explicit?: boolean } = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected kimiOnlyFetchQueued: false | { allowDisabled: boolean; explicit?: boolean } = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false

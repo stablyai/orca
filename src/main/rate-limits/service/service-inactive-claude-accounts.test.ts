@@ -101,9 +101,11 @@ it('retries 5xx server errors while holding 403 missing-scope and unexpired 401 
     clearClaudeUsageAdmissionForTests()
     vi.mocked(fetchClaudeOAuthUsage).mockReset().mockRejectedValue(error)
     credentials.expiresAt = expiresAt
+    const sub = new RateLimitService()
+    sub.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
     for (let pass = 0; pass < 2; pass++) {
       vi.setSystemTime(start + (pass + 10) * 61_000)
-      await service.fetchInactiveClaudeAccountsOnOpen(false, pass === 1)
+      await sub.fetchInactiveClaudeAccountsOnOpen(false, pass === 1)
     }
     expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
   }

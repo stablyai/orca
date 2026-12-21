@@ -76,7 +76,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
         refreshClaude: () =>
           isStopped()
             ? Promise.resolve()
-            : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+            : this.fetchClaudeOnly({ force: true, explicit: true, allowDisabled: true }),
         invalidateChargedAccountCache: () => {
           this.inactiveClaudeAccountsGeneration += 1
           const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
@@ -210,9 +210,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       explicit,
       signal: combinedSignal
     })
-    return isBlocked() || !this.isClaudeOAuthUsageEnabled()
-      ? { reading: null }
-      : { reading, readingAccountId: preparation?.readingAccount?.accountId }
+    if (isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
+      return { reading: null }
+    }
+    return { reading, readingAccountId: preparation?.readingAccount?.accountId }
   }
 
   private async readCodexUsageForTarget(

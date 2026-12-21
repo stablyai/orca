@@ -116,7 +116,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchClaudeOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    options?: { force?: boolean; explicit?: boolean; allowDisabled?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
@@ -178,7 +178,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
-              explicit: options?.force === true,
+              explicit: options?.explicit === true,
               previousReading: previousState.claude,
               signal: claudeSignal
             })

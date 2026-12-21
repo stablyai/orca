@@ -14,7 +14,7 @@ import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { force?: boolean; explicit?: boolean }
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
@@ -83,7 +83,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGen0 !== this.minimaxFetchGeneration ||
       zcodeGen0 !== this.zcodeFetchGeneration
     if (generationChanged) {
-      this.fullFetchQueued ??= { force: options?.force ?? false }
+      this.fullFetchQueued = {
+        force: Boolean(this.fullFetchQueued?.force || options?.force),
+        explicit: Boolean(this.fullFetchQueued?.explicit || options?.explicit)
+      }
       return null
     }
     const settleCredentialProbe = (
@@ -216,6 +219,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     }
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
+      explicit: options?.explicit === true,
       previousState,
       ...siblingGates,
       cycleSignal: signal,

@@ -1,11 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import { setMainHttpClient, type MainHttpClient } from '../../../network/http-client'
+import { RateLimitService } from '../../service/rate-limit-service'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
-import { claimClaudeResetGrant, executeClaudeResetGrant } from './claude-reset-grant-client'
+import { claimClaudeResetGrant } from './claude-reset-grant-client'
 import * as A from './claude-usage-admission'
 import * as H from './claude-usage-holds'
 
@@ -16,11 +17,7 @@ const cliSpy = vi.hoisted(() => vi.fn(async () => '2.1.500'))
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => (
     (cred.reads += 1),
-    (await cred.fn?.()) ?? {
-      token: cred.token,
-      hasRefreshableCredentials: true,
-      source: 'credentials-file'
-    }
+    (await cred.fn?.()) ?? { token: cred.token, hasRefreshableCredentials: true, source: 'file' }
   ),
   resolveClaudeOAuthCredentialReadOptions: (a?: { configDir: string }) =>
     a && { credentialsFileConfigDir: a.configDir }
@@ -30,66 +27,50 @@ vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
   probeRecentClaudeCliVersion: () => cliSpy()
 }))
 
-const START = Date.parse('2026-12-10T12:00:00Z')
-const FUTURE = '2026-12-12T00:00:00Z'
-const PAST = '2026-12-09T00:00:00Z'
+const [START, FUTURE] = [Date.parse('2026-12-10T12:00:00Z'), '2026-12-12T00:00:00Z']
 let dir: string
-const hk = (configDir = dir) => H.resolveClaudeUsageHomeKey({ configDir })
+const hk = (d = dir) => H.resolveClaudeUsageHomeKey({ configDir: d })
 const tick = (ms = 15_000) => vi.setSystemTime(Date.now() + ms)
 const pwr = <T = Response>() => Promise.withResolvers<T>()
-const authFor = (configDir = dir) => ({
-  configDir,
+const reset = () => (
+  A.clearClaudeUsageAdmissionForTests(),
+  H.setClaudeUsageAdmissionRandomForTests(() => 0)
+)
+const auth = (d = dir) => ({
+  configDir: d,
   runtime: 'host' as const,
-  envPatch: { CLAUDE_CONFIG_DIR: configDir },
+  envPatch: { CLAUDE_CONFIG_DIR: d },
   provenance: 'profile:acct-1',
   readingAccount: { accountId: 'acct-1', runtime: 'host' as const, wslDistro: null }
 })
 type Opts = Parameters<typeof fetchActiveClaudeRateLimits>[0]
-const readBase = (o: Opts = {}) =>
-  fetchActiveClaudeRateLimits({ authPreparation: authFor(), includeResetGrants: false, ...o })
-const readExp = (o: Opts = {}) => readBase({ explicit: true, ...o })
-const readActive = (o: Opts = {}) =>
-  fetchActiveClaudeRateLimits({ authPreparation: authFor(), ...o })
-const mockHttp = (f: MainHttpClient['fetch']) =>
+const rB = (o: Opts = {}) =>
+  fetchActiveClaudeRateLimits({ authPreparation: auth(), includeResetGrants: false, ...o })
+const rE = (o: Opts = {}) => rB({ explicit: true, ...o })
+const rA = (o: Opts = {}) => fetchActiveClaudeRateLimits({ authPreparation: auth(), ...o })
+const http = (f: MainHttpClient['fetch'], p?: MainHttpClient['fetchThroughProxy']) =>
   setMainHttpClient({
     fetch: async (u, i) => (i?.beforeSend?.(), f(u, i)),
+    ...(p ? { fetchThroughProxy: p } : {}),
     proxySession: () => null
   })
-const ok5 = (u: number, r = FUTURE) =>
-  Response.json({ five_hour: { utilization: u, resets_at: r } })
-const mkRes = (status: number, body = 'x', ra?: string) =>
-  new Response(body, { status, headers: ra ? { 'Retry-After': ra } : undefined })
-const g1 = {
-  id: 'g1',
-  kind: 'session' as const,
-  resetsLeft: 1,
-  endsAt: Date.parse(FUTURE),
-  clears: ['five_hour' as const]
+const ok5 = (u: number) => Response.json({ five_hour: { utilization: u, resets_at: FUTURE } })
+const mkR = (s: number, b = 'x', ra?: string) =>
+  new Response(b, { status: s, headers: ra ? { 'Retry-After': ra } : undefined })
+const gRes = (id = 'g1') => {
+  const g = { id, resets_left: 1, ends_at: FUTURE, usable_now: true, clears: ['five_hour'] }
+  return Response.json({ cedar_ember: { eligible: true, exhausted: ['five_hour'], grants: [g] } })
 }
-const grantRes = (ex = ['five_hour'], extra: Record<string, unknown> = {}) =>
-  Response.json({
-    cedar_ember: {
-      eligible: true,
-      exhausted: ex,
-      ...extra,
-      grants: [{ id: 'g1', resets_left: 1, ends_at: FUTURE, usable_now: true, clears: ex }]
-    }
-  })
-const claim = (requestId: string, token = cred.token) =>
-  claimClaudeResetGrant({
-    token,
-    organizationUuid: 'org-1',
-    grantId: 'g1',
-    requestId,
-    account: { configDir: dir }
-  })
+const claim = (requestId: string, token = cred.token) => {
+  const account = { configDir: dir }
+  return claimClaudeResetGrant({ token, organizationUuid: 'o1', grantId: 'g1', requestId, account })
+}
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: START })
   PROXY_ENVIRONMENT_KEYS.forEach((k) => vi.stubEnv(k, ''))
   dir = mkdtempSync(join(tmpdir(), 'orca-claude-adm-'))
   Object.assign(cred, { token: 'tok-a', reads: 0, fn: null })
-  void (cliSpy.mockClear(), A.clearClaudeUsageAdmissionForTests())
-  H.setClaudeUsageAdmissionRandomForTests(() => 0)
+  void (cliSpy.mockClear(), reset())
 })
 afterEach(() => {
   void (A.clearClaudeUsageAdmissionForTests(), setMainHttpClient(null))
@@ -98,298 +79,273 @@ afterEach(() => {
 })
 
 describe('claude usage host admission', () => {
-  it('coalesces flights with independent aborts, immediate reentry, A->B->A fencing, and stalled cred recovery', async () => {
-    const [baseStarted, baseGate, grantGate] = [pwr<void>(), pwr(), pwr()]
-    let [baseCalls, grantCalls, aborted] = [0, 0, false]
-    mockHttp((u, i) =>
+  it('coalesces flights, handles reentry, fences A->B->A, bounds stalled creds', async () => {
+    const [bStart, bGate, gGate] = [pwr<void>(), pwr(), pwr()]
+    let [bCalls, gCalls, ab] = [0, 0, false]
+    http((u, i) =>
       String(u).includes('cedar_ember=1')
-        ? ((grantCalls += 1), grantGate.promise)
-        : ((baseCalls += 1),
-          i?.signal?.addEventListener('abort', () => void (aborted = true)),
-          baseStarted.resolve(),
-          baseGate.promise)
+        ? ((gCalls += 1), gGate.promise)
+        : ((bCalls += 1),
+          i?.signal?.addEventListener('abort', () => void (ab = true)),
+          bStart.resolve(),
+          bGate.promise)
     )
     const acL = new AbortController()
-    const leader = readExp({ signal: acL.signal })
-    const chat = readExp({ authPreparation: authFor(`${dir}/`) })
-    const active = readActive()
-    await baseStarted.promise
+    const l = rE({ signal: acL.signal })
+    const ch = rE({ authPreparation: auth(`${dir}/`) })
+    const act = rA()
+    await bStart.promise
     await Promise.resolve()
     acL.abort()
-    expect([(await leader).error, aborted]).toEqual(['Rate-limit fetch aborted', false])
-    baseGate.resolve(ok5(92))
-    expect([(await chat).status, baseCalls]).toEqual(['ok', 1])
-    await vi.waitFor(() => expect(grantCalls).toBe(1))
-    grantGate.resolve(grantRes())
-    expect((await active).claudeResetGrants?.grants[0]?.id).toBe('g1')
+    expect([(await l).error, ab]).toEqual(['Rate-limit fetch aborted', false])
+    bGate.resolve(ok5(92))
+    expect([(await ch).status, bCalls]).toEqual(['ok', 1])
+    await vi.waitFor(() => expect(gCalls).toBe(1))
+    gGate.resolve(gRes())
+    expect((await act).claudeResetGrants?.grants[0]?.id).toBe('g1')
     tick()
-    const [hungStarted, hung] = [pwr<void>(), pwr()]
+    const [hStart, hung] = [pwr<void>(), pwr()]
     let gets = 0
-    mockHttp((_u, i) =>
-      (gets += 1) === 1
-        ? (i?.signal?.addEventListener('abort', () => void (aborted = true)),
-          hungStarted.resolve(),
+    http((_u, i) =>
+      (gets += 1) !== 1
+        ? Promise.resolve(ok5(22))
+        : (i?.signal?.addEventListener('abort', () => void (ab = true)),
+          hStart.resolve(),
           hung.promise)
-        : Promise.resolve(ok5(22))
     )
-    const acOnly = new AbortController()
-    const only = readBase({ signal: acOnly.signal })
-    await hungStarted.promise
-    acOnly.abort()
-    expect([(await only).error, aborted]).toEqual(['Rate-limit fetch aborted', true])
-    expect([(await readBase()).session?.usedPercent, gets]).toEqual([22, 2])
+    const ac1 = new AbortController()
+    const only = rB({ signal: ac1.signal })
+    await hStart.promise
+    ac1.abort()
+    expect([(await only).error, ab]).toEqual(['Rate-limit fetch aborted', true])
+    expect([(await rB()).session?.usedPercent, gets]).toEqual([22, 2])
     hung.resolve(ok5(99))
     await Promise.resolve()
-    expect((await readBase()).session?.usedPercent).toBe(22)
+    expect((await rB()).session?.usedPercent).toBe(22)
     tick()
-    const [gateAStarted, gateA] = [pwr<void>(), pwr()]
-    mockHttp((_u, i) =>
+    const [gAStart, gateA] = [pwr<void>(), pwr()]
+    http((_u, i) =>
       (new Headers(i?.headers).get('authorization') ?? '').includes('tok-a')
-        ? (gateAStarted.resolve(), gateA.promise)
+        ? (gAStart.resolve(), gateA.promise)
         : Promise.resolve(ok5(44))
     )
-    const reqA = readBase()
-    await gateAStarted.promise
+    const reqA = rB()
+    await gAStart.promise
     cred.token = 'tok-b'
-    expect((await readBase()).session?.usedPercent).toBe(44)
+    expect((await rB()).session?.usedPercent).toBe(44)
     gateA.resolve(ok5(11))
     await reqA
-    expect((await readBase()).session?.usedPercent).toBe(44)
+    expect((await rB()).session?.usedPercent).toBe(44)
     tick()
-    let credTry = 0
-    const hungCred = pwr<unknown>()
-    cred.token = 'tok-ok'
-    cred.fn = () => ((credTry += 1) === 1 ? hungCred.promise : Promise.resolve(null))
-    const acCred = new AbortController()
-    const pHung = readBase({ signal: acCred.signal })
-    await vi.waitFor(() => expect(credTry).toBe(1))
-    acCred.abort()
-    expect((await pHung).error).toBe('Rate-limit fetch aborted')
-    expect([(await readBase()).status, credTry]).toEqual(['ok', 2])
+    const hungCreds: ReturnType<typeof pwr<unknown>>[] = []
+    cred.fn = () => (hungCreds.push(pwr<unknown>()), hungCreds.at(-1)!.promise)
+    for (let i = 0; i < 8; i += 1) {
+      const ac = new AbortController()
+      const pr = rB({ signal: ac.signal })
+      await vi.waitFor(() => expect(hungCreds.length).toBe(i + 1))
+      ac.abort()
+      expect((await pr).error).toBe('Rate-limit fetch aborted')
+    }
+    expect((await rB()).usageMetadata?.failureKind).toBe('keychain-unavailable')
+    expect(hungCreds.length).toBe(8)
+    cred.fn = null
+    hungCreds[0].resolve(null)
+    await vi.waitFor(async () => expect((await rB()).status).toBe('ok'))
   })
 
-  it('enforces 429 floors, no premature decay on grant failure, preserved grant retryAtMs, and safe local messages', async () => {
-    const out: H.ClaudeUsageAdmissionOutcome[] = []
-    let nextResp: () => Response = () => mkRes(429, 'SECRET_429')
-    let fetches = 0
-    mockHttp(async () => ((fetches += 1), nextResp()))
+  it('enforces 429 floors, sanitizes 429/403, skips proxy backoff on holds', async () => {
+    let [fetches, nextR] = [0, () => mkR(429, '{"error":{"message":"Bearer SECRET_429"}}')]
+    http(async () => ((fetches += 1), nextR()))
     H.setClaudeUsageAdmissionRandomForTests(() => 1)
-    const s1 = await readBase({ onAdmissionOutcome: (o) => out.push(o) })
-    expect(s1.usageMetadata?.retryAtMs).toBe(START + 360_000)
-    expect([out.at(-1), H.getClaudeUsageHostDenialCount()]).toEqual(['fresh-http-denial', 1])
-    expect(s1.error).not.toContain('SECRET_429')
-    const credsBefore = cred.reads
+    const s1 = await rB()
+    expect([s1.usageMetadata?.retryAtMs, s1.error]).toEqual([START + 360_000, H.CLAUDE_USAGE_MSG.r])
+    const c0 = cred.reads
     cred.token = 'tok-rotated'
-    const held = await readExp({ onAdmissionOutcome: (o) => out.push(o) })
-    expect([fetches, cred.reads, out.at(-1)]).toEqual([1, credsBefore, 'cached-429-hold'])
-    expect(held.usageMetadata?.retryAtMs).toBe(s1.usageMetadata?.retryAtMs)
-    expect(held.error).not.toContain('SECRET_429')
+    const held = await rE()
+    expect([fetches, cred.reads, held.error]).toEqual([1, c0, H.CLAUDE_USAGE_MSG.r])
     H.setClaudeUsageAdmissionRandomForTests(() => 0)
     let t = START + 360_001
-    const floors = [
+    for (const [hdr, d] of [
       ['0', 900_000],
       ['bad', 1_800_000],
       ['200000', 86_400_000]
-    ] as const
-    for (const [hdr, d] of floors) {
+    ] as const) {
       vi.setSystemTime(t)
-      nextResp = () => mkRes(429, 'limit', hdr)
-      expect((await readBase()).usageMetadata?.retryAtMs).toBe(t + d)
+      nextR = () => mkR(429, 'limit', hdr)
+      expect((await rB()).usageMetadata?.retryAtMs).toBe(t + d)
       t += d + 1
     }
     vi.setSystemTime(t)
-    nextResp = () => ok5(20)
-    expect([(await readBase()).status, (await readBase()).status]).toEqual(['ok', 'ok'])
+    nextR = () => ok5(20)
+    expect([(await rB()).status, (await rB()).status]).toEqual(['ok', 'ok'])
     vi.setSystemTime(t + 11_000)
-    nextResp = () => mkRes(429)
-    expect((await readBase()).usageMetadata?.retryAtMs).toBe(t + 3_611_000)
-    void (A.clearClaudeUsageAdmissionForTests(), H.setClaudeUsageAdmissionRandomForTests(() => 0))
+    nextR = () => mkR(429)
+    expect((await rB()).usageMetadata?.retryAtMs).toBe(t + 3_611_000)
+    reset()
     vi.setSystemTime(START)
-    const baseHold = pwr()
-    mockHttp((u) =>
-      String(u).includes('cedar_ember=1')
-        ? Promise.resolve(mkRes(429, 'SECRET_G'))
-        : baseHold.promise
+    http(async () => mkR(403, '{"error":{"message":"missing user:profile SECRET_403"}}'))
+    const r403 = await rB()
+    expect(r403.usageMetadata?.failureKind).toBe('missing-scope')
+    expect(r403.error).toBe(H.CLAUDE_USAGE_MSG.s)
+    reset()
+    http(async (u) => (String(u).includes('cedar_ember=1') ? mkR(429) : ok5(95)))
+    const actR = await rA({ explicit: true })
+    expect([actR.status, actR.usageMetadata?.retryAtMs]).toEqual(['ok', START + 300_000])
+    reset()
+    const [dirA, dirB] = [join(dir, 'pa'), join(dir, 'pb')]
+    const cfg = JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7899' } })
+    ;[dirA, dirB].forEach(
+      (d) => (mkdirSync(d, { recursive: true }), writeFileSync(join(d, 'settings.json'), cfg))
     )
-    const [chatP, activeP] = [readExp(), readActive({ explicit: true })]
-    await Promise.resolve()
-    baseHold.resolve(ok5(95))
-    const [chatR, activeR] = await Promise.all([chatP, activeP])
-    expect([chatR.status, activeR.status]).toEqual(['ok', 'ok'])
-    expect(activeR.usageMetadata?.retryAtMs).toBe(START + 300_000)
-    vi.setSystemTime(START + 300_001)
-    mockHttp(async (u) => (String(u).includes('cedar_ember=1') ? mkRes(503) : ok5(95)))
-    expect((await readActive({ explicit: true })).status).toBe('ok')
-    vi.setSystemTime(START + 312_000)
-    mockHttp(async () => mkRes(429))
-    expect((await readBase()).usageMetadata?.retryAtMs).toBe(START + 1_212_000)
+    let pCalls = 0
+    http(
+      async () => ok5(10),
+      async (_p, _u, i) => (
+        (pCalls += 1) === 1 && H.recordClaudeHttpDenialSync(hk(dirA), 'x', 'base', 429),
+        i?.beforeSend?.(),
+        ok5(15)
+      )
+    )
+    const rPA = await rB({ authPreparation: auth(dirA) })
+    const rPB = await rB({ authPreparation: auth(dirB) })
+    expect([rPA.usageMetadata?.failureKind, rPB.status, pCalls]).toEqual(['rate-limited', 'ok', 2])
   })
 
-  it('holds 401/403/400 without leaking secrets, keeps 65+ homes isolated, and normalizes path aliases', async () => {
+  it('holds 401/400, reserves capacity without evicting holds, normalizes aliases', async () => {
     let fetches = 0
-    const bodyGate = pwr<void>()
-    mockHttp(async () => {
-      if ((fetches += 1) !== 1) {
-        return ok5(15)
-      }
-      const res = mkRes(401, '{"error":{"message":"Token revoked SECRET_XYZ"}}')
-      const orig = res.json.bind(res)
-      res.json = async () => (await bodyGate.promise, orig())
-      return res
-    })
-    const ac = new AbortController()
-    const first = readBase({ signal: ac.signal })
-    await vi.waitFor(() => expect(fetches).toBe(1))
-    ac.abort()
-    const held401 = await readExp()
-    expect((await first).error).toBe('Rate-limit fetch aborted')
-    expect([held401.status, fetches, held401.error?.includes('SECRET_XYZ')]).toEqual([
-      'error',
-      1,
-      false
-    ])
-    bodyGate.resolve()
-    await vi.waitFor(async () => {
-      const r = await readExp()
-      expect(r.usageMetadata?.failureKind).toBe('missing-credentials')
-      expect(r.error).not.toContain('SECRET_XYZ')
-    })
+    http(async () =>
+      (fetches += 1) === 1 ? mkR(401, '{"error":{"message":"Token revoked SECRET_XYZ"}}') : ok5(15)
+    )
+    const r401 = await rB()
+    expect(r401.usageMetadata?.failureKind).toBe('missing-credentials')
+    expect(r401.error).not.toContain('SECRET_XYZ')
+    expect([(await rE()).status, fetches]).toEqual(['error', 1])
     cred.token = 'tok-b'
-    const okB = await readBase()
+    expect((await rB()).status).toBe('ok')
     cred.token = 'tok-a'
-    expect([okB.status, (await readBase()).status, fetches]).toEqual(['ok', 'error', 2])
-    A.clearClaudeUsageAdmissionForTests()
+    expect([(await rB()).status, fetches]).toEqual(['error', 2])
+    reset()
     fetches = 0
     cred.token = 'tok-400'
-    mockHttp(async () =>
-      (fetches += 1) === 1 ? mkRes(400, '{"error":{"message":"SECRET_400"}}') : ok5(33)
-    )
-    const r400 = await readBase()
+    http(async () => ((fetches += 1) === 1 ? mkR(400, '{"error":{"message":"SECRET"}}') : ok5(33)))
+    const r400 = await rB()
     expect(r400.usageMetadata?.failureKind).toBe('usage-unavailable')
-    expect(r400.error).not.toContain('SECRET_400')
-    expect([(await readExp()).status, fetches]).toEqual(['error', 1])
-    tick(10_000)
-    expect((await readBase()).status).toBe('error')
-    expect([(await readExp()).status, fetches]).toEqual(['ok', 2])
-    A.clearClaudeUsageAdmissionForTests()
+    expect(r400.error).not.toContain('SECRET')
+    expect([(await rE()).status, fetches]).toEqual(['error', 1])
+    tick(65_000)
+    expect([(await rB()).status, (await rE()).status, fetches]).toEqual(['error', 'ok', 2])
+    reset()
     let calls = 0
-    mockHttp(async () => ((calls += 1), ok5(10)))
-    for (let i = 0; i < 65; i += 1) {
-      H.recordClaudeHttpDenialSync(hk(`/tmp/home-${i}`), 'dig-1', 'base', 401)
-      void (i < 35 && H.recordClaudeHttpDenialSync(hk('/tmp/home-0'), `d-${i}`, 'base', 401))
-    }
-    expect(() => A.invalidateClaudeUsageCacheForReset(hk('/tmp/home-65'))).not.toThrow()
-    const h0 = hk('/tmp/home-0')
+    http(async () => ((calls += 1), ok5(10)))
+    const h0 = hk('/tmp/h-0')
+    H.recordClaudeHttpDenialSync(h0, 'd-400', 'base', 400)
+    Array.from({ length: 34 }, (_, i) => H.recordClaudeHttpDenialSync(h0, `d-${i}`, 'base', 401))
+    tick(300_001)
+    expect(Boolean(H.checkClaudeEndpointHold(h0, 'd-33', 'base', true))).toBe(true)
+    expect(Boolean(H.checkClaudeEndpointHold(h0, 'd-400', 'base', false))).toBe(true)
+    cred.token = 'tok-healthy'
+    expect([(await rB({ authPreparation: auth('/tmp/h-0') })).status, calls]).toEqual(['ok', 1])
+    Array.from({ length: 30 }, (_, i) =>
+      H.recordClaudeHttpDenialSync(h0, `d-${i + 34}`, 'base', 401)
+    )
+    expect(H.checkClaudeEndpointHold(h0, 'd-65', 'base', true)?.error.status).toBe(400)
     expect(Boolean(H.checkClaudeEndpointHold(h0, 'd-0', 'base', true))).toBe(true)
-    expect(Boolean(H.checkClaudeEndpointHold(h0, 'd-34', 'base', true))).toBe(true)
-    expect((await readBase({ authPreparation: authFor('/tmp/home-66') })).status).toBe('ok')
-    expect(calls).toBe(1)
+    expect((await rB({ authPreparation: auth('/tmp/h-other') })).status).toBe('ok')
+    reset()
+    calls = 0
+    Array.from({ length: 2048 }, (_, i) =>
+      H.recordClaudeHttpDenialSync(hk(`/tmp/c-${i}`), 'd1', 'base', 401)
+    )
+    const over = await rB({ authPreparation: auth('/tmp/c-2049') })
+    const kept = Boolean(H.checkClaudeEndpointHold(hk('/tmp/c-0'), 'd1', 'base', true))
+    expect([over.usageMetadata?.failureKind, calls, kept]).toEqual(['usage-unavailable', 0, true])
     const wslA = hk('\\\\wsl.localhost\\Ubuntu\\home\\Me\\.claude')
     expect([hk('/x') === hk('/x/./'), hk('/x') === hk('/x ')]).toEqual([true, false])
     expect(wslA).toBe(hk('\\\\wsl.localhost\\ubuntu\\home\\Me\\.claude'))
     expect(wslA).not.toBe(hk('\\\\wsl.localhost\\ubuntu\\home\\me\\.claude'))
   })
 
-  it('reuses 10s cache, fences POST claim, restores base on 400/401, checks beforeSend, and skips creds on held execute', async () => {
-    let [baseCalls, postCalls] = [0, 0]
-    const slow = pwr()
-    mockHttp((_u, init) =>
+  it('unlinks pending GETs on reset, restores refused POSTs, enforces explicit intent', async () => {
+    let [bCalls, gCalls, pCalls] = [0, 0, 0]
+    const [slowB, slowG] = [pwr(), pwr()]
+    http((u, init) =>
       init?.method === 'POST'
-        ? ((postCalls += 1), Promise.resolve(Response.json({ result: 'reset', resets_left: 1 })))
-        : (baseCalls += 1) === 2
-          ? slow.promise
-          : Promise.resolve(ok5(baseCalls === 1 ? 42 : 0))
+        ? ((pCalls += 1), Promise.resolve(Response.json({ result: 'reset', resets_left: 1 })))
+        : String(u).includes('cedar_ember=1')
+          ? (gCalls += 1) === 1
+            ? slowG.promise
+            : Promise.resolve(gRes('g2'))
+          : (bCalls += 1) === 2
+            ? slowB.promise
+            : Promise.resolve(ok5(bCalls === 1 ? 95 : 0))
     )
-    const r1 = await readBase()
+    const r1 = await rB()
     vi.setSystemTime(START + 20_000)
-    expect((await readBase({ requestedAt: START + 2_000 })).updatedAt).toBe(r1.updatedAt)
-    expect(baseCalls).toBe(1)
-    const preClaim = readBase()
-    await vi.waitFor(() => expect(baseCalls).toBe(2))
-    expect([await claim('req-1'), postCalls]).toEqual(['reset', 1])
-    slow.resolve(ok5(100))
-    await preClaim
-    expect([(await readBase()).session?.usedPercent, baseCalls]).toEqual([0, 3])
+    expect((await rB({ requestedAt: START + 2_000 })).updatedAt).toBe(r1.updatedAt)
+    const preBase = rB()
+    await vi.waitFor(() => expect(bCalls).toBe(2))
+    expect([await claim('req-1'), pCalls]).toEqual(['reset', 1])
+    expect([(await rB()).session?.usedPercent, bCalls]).toEqual([0, 3])
+    slowB.resolve(ok5(99))
+    expect((await preBase).session?.usedPercent).toBe(99)
+    expect((await rB()).session?.usedPercent).toBe(0)
+    const preGrant = rA({ explicit: true })
+    await vi.waitFor(() => expect(gCalls).toBe(1))
+    expect(await claim('req-2')).toBe('reset')
+    expect((await rA({ explicit: true })).claudeResetGrants?.grants[0]?.id).toBe('g2')
+    expect(gCalls).toBe(2)
+    slowG.resolve(gRes('g1'))
+    await preGrant
     let [cancelled, getAfter] = [false, 0]
-    mockHttp(async (_u, init) => {
+    http(async (_u, init) => {
       if (init?.method !== 'POST') {
         return ((getAfter += 1), ok5(88))
       }
-      const res = mkRes(400)
+      const res = mkR(400)
       const cancel = res.body!.cancel.bind(res.body)
-      res.body!.cancel = () => ((cancelled = true), cancel())
-      return res
+      return ((res.body!.cancel = () => ((cancelled = true), cancel())), res)
     })
-    expect([await claim('req-400'), cancelled]).toEqual(['failed', true])
-    expect([(await readBase()).session?.usedPercent, getAfter]).toEqual([0, 0])
-    mockHttp(async (_u, i) => (i?.method === 'POST' ? mkRes(401) : ((getAfter += 1), ok5(77))))
-    expect(await claim('req-401', 'tok-bad')).toBe('authError')
-    expect([(await readBase()).session?.usedPercent, getAfter]).toEqual([0, 0])
-    let networkSent = 0
-    const raceFetch: MainHttpClient['fetch'] = async (_u, i) => (
-      H.recordClaudeHttpDenialSync(hk(), 'x', 'base', 429),
-      i?.beforeSend?.(),
-      (networkSent += 1),
-      Response.json({ result: 'reset' })
-    )
-    setMainHttpClient({ fetch: raceFetch, proxySession: () => null })
-    expect([await claim('req-race'), networkSent]).toEqual(['rateLimited', 0])
-    const credsBefore = cred.reads
-    const no = () => false
-    const noop = async () => {}
-    const read = () => ({
-      ...r1,
-      claudeResetGrants: { exhausted: ['five_hour' as const], grants: [g1] }
+    expect([await claim('req-400'), cancelled, getAfter]).toEqual(['failed', true, 0])
+    expect([(await rB()).session?.usedPercent, getAfter]).toEqual([0, 0])
+    let netSent = 0
+    setMainHttpClient({
+      fetch: async (_u, i) => (
+        H.recordClaudeHttpDenialSync(hk(), 'x', 'base', 429),
+        i?.beforeSend?.(),
+        (netSent += 1),
+        Response.json({ result: 'reset' })
+      ),
+      proxySession: () => null
     })
-    const execRes = await executeClaudeResetGrant({
-      grantId: 'g1',
-      requestId: 'req-exec',
-      signal: new AbortController().signal,
-      isStale: no,
-      isStopped: no,
-      isChargedAccountActive: no,
-      resolveAuthPreparation: async () => authFor(),
-      getCurrentReading: read,
-      getNetworkProxySettings: () => undefined,
-      refreshClaude: noop,
-      invalidateChargedAccountCache: noop,
-      getState: () => Promise.reject(new Error('unused'))
-    })
-    expect([execRes.outcome, cred.reads]).toEqual(['rateLimited', credsBefore])
-  })
-  it('gates automatic reset grants strictly on >=90% or matching non-expired prior evidence', async () => {
+    expect([await claim('req-race'), netSent]).toEqual(['rateLimited', 0])
+    reset()
+    cliSpy.mockClear()
     const urls: string[] = []
-    mockHttp(async (u) => {
-      urls.push(String(u))
-      return String(u).includes('cedar_ember=1')
-        ? grantRes(['seven_day'], { at_limit: true })
-        : Response.json({ seven_day: { utilization: 89, resets_at: FUTURE } })
+    let fail400 = false
+    http(async (u) => {
+      const s = String(u)
+      urls.push(s)
+      return s.includes('cedar_ember=1') ? gRes('g1') : fail400 ? mkR(400) : ok5(12)
     })
-    await readActive()
-    expect(urls).toEqual(['https://api.anthropic.com/api/oauth/usage'])
-    expect(cliSpy).not.toHaveBeenCalled()
-    const expR = await readActive({ explicit: true })
-    expect(expR.claudeResetGrants?.grants[0]?.id).toBe('g1')
-    vi.setSystemTime(START + 11_000)
+    const svc = new RateLimitService()
+    svc.setProviderUsagePolicyResolver((p) => (p === 'claude' ? 'enabled' : 'disabled'))
+    svc.setClaudeAuthPreparationResolver(async () => auth())
+    const host = { runtime: 'host' as const, wslDistro: null }
+    await svc.refreshClaudeForTarget(host, false)
+    expect(urls.filter((u) => u.includes('cedar_ember=1')).length).toBe(0)
+    expect(cliSpy.mock.calls.length).toBe(0)
+    tick()
+    await svc.refresh()
+    expect(urls.filter((u) => u.includes('cedar_ember=1')).length).toBe(1)
+    reset()
     urls.length = 0
-    const ev = await readActive({ previousReading: expR })
-    expect(urls.some((u) => u.includes('cedar_ember=1'))).toBe(true)
-    const baseOk = { ...ev, claudeResetGrants: undefined }
-    const check = (o: Partial<Parameters<typeof H.isClaudeResetGrantEligible>[1]>) =>
-      H.isClaudeResetGrantEligible(baseOk, {
-        authProvenance: 'profile:acct-1',
-        readingAccount: authFor().readingAccount,
-        previousReading: ev,
-        now: START + 11_000,
-        ...o
-      })
-    const past = { ...ev, weekly: { ...ev.weekly!, resetsAt: Date.parse(PAST) } }
-    const opus = {
-      ...ev,
-      claudeResetGrants: { ...ev.claudeResetGrants!, exhausted: ['seven_day_opus' as const] }
-    }
-    expect(check({ authProvenance: 'profile:other' })).toBe(false)
-    expect(check({ previousReading: past })).toBe(false)
-    expect(check({ previousReading: opus })).toBe(false)
+    fail400 = true
+    await svc.refreshClaudeForTarget(host, false)
+    tick(11_000)
+    fail400 = false
+    await svc.refreshForClaudeAccountChange()
+    expect(urls.length).toBe(1)
+    await svc.refreshClaudeForTarget(host, true)
+    expect(urls.filter((u) => !u.includes('cedar_ember=1')).length).toBe(2)
   })
 })

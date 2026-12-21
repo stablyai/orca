@@ -10,6 +10,7 @@ import {
   createOAuthUsageError,
   OAuthUsageError
 } from './claude-oauth-usage-error'
+import { ClaudeAdmissionHeldError } from './claude-usage-holds'
 import { mapClaudeUsageWindow, type ClaudeUsageWindowInput } from './claude-usage-window'
 import { abortedClaudeRateLimitResult } from './claude-usage-result'
 import { readClaudeSettingsProxy } from './claude-settings-proxy'
@@ -148,18 +149,16 @@ export async function requestClaudeOAuthEndpoint(
           : undefined
       )
     : null
-  const guard = (dispatch?: () => void): void => {
+  const abortIf = (): void => {
     if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
       throw new DOMException('Request aborted before send', 'AbortError')
     }
-    options.checkBeforeSend?.()
-    dispatch?.()
   }
+  const guard = (dispatch?: () => void) =>
+    void (abortIf(), options.checkBeforeSend?.(), dispatch?.())
   const beforeSend = (): void => guard(options.onBeforeDispatch)
   if (accountProxy?.httpProxyUrl) {
-    if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
-      throw new DOMException('Request aborted before send', 'AbortError')
-    }
+    abortIf()
     // Fail closed: a resolved settings.json proxy must never leak tokens onto the app-wide route.
     if (!client.fetchThroughProxy) {
       throw new Error(
@@ -182,7 +181,8 @@ export async function requestClaudeOAuthEndpoint(
       failedAccountProxyBackoff.delete(proxyKey)
       return response
     } catch (error) {
-      if (!signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
+      const held = error instanceof ClaudeAdmissionHeldError
+      if (!held && !signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error
@@ -193,16 +193,14 @@ export async function requestClaudeOAuthEndpoint(
   return client.fetch(url, oauthRequestInit(token, options, signal, beforeSend))
 }
 
-export type ClaudeOAuthUsageHooks = {
-  onBeforeDispatch?: () => void
-  onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
-}
-
 export async function fetchClaudeOAuthUsage(
   token: string,
   signal?: AbortSignal,
   account?: ClaudeUsageAccount,
-  hooks?: ClaudeOAuthUsageHooks
+  hooks?: {
+    onBeforeDispatch?: () => void
+    onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
+  }
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return abortedClaudeRateLimitResult()
