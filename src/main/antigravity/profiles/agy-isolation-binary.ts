@@ -1,5 +1,5 @@
 import { open, realpath, stat } from 'node:fs/promises'
-import { basename, delimiter, isAbsolute } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { readLocalFilePrefix } from '../../filesystem/local-file-io/local-regular-file-read'
@@ -8,20 +8,41 @@ const SHIM_DIR = /[\\/](?:shims|(?:\.?volta|\.proto|aquaproj-aqua|\.hermit)[\\/]
 const SHIM_MANAGER_BASENAME =
   /^(?:mise|rtx|asdf|volta-shim|proto-shim|aqua|aqua-proxy|anyenv|nodenv|pyenv|rbenv|fnm|hermit|vfox|devbox|flox|direnv|pkgx|pixi|shim)(?:\.exe)?$/i
 
-async function hasWindowsShimSidecar(filePath: string) {
-  if (!/\.exe$/i.test(filePath)) {
+function isMissingPathError(error: unknown) {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+async function hasShimSidecar(filePath: string) {
+  const dir = dirname(filePath)
+  const base = basename(filePath)
+  const stem = base.replace(/\.exe$/i, '')
+  const pnpmTargets =
+    stem === base
+      ? [`.pnpm-shim-v1-${base}-target`]
+      : [`.pnpm-shim-v1-${stem}-target`, `.pnpm-shim-v1-${base}-target`]
+  for (const name of pnpmTargets) {
+    try {
+      await stat(join(dir, name))
+      return true
+    } catch (error) {
+      if (!isMissingPathError(error)) {
+        return true
+      }
+    }
+  }
+  if (stem === base) {
     return false
   }
-  const stem = filePath.slice(0, -4)
   for (const ext of ['.shim', '.bunx']) {
     try {
-      const info = await stat(`${stem}${ext}`)
+      const info = await stat(join(dir, `${stem}${ext}`))
       if (info.isFile() && info.size > 0) {
         return true
       }
     } catch (error) {
-      const code = error instanceof Error && 'code' in error ? error.code : undefined
-      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      if (!isMissingPathError(error)) {
         return true
       }
     }
@@ -38,10 +59,10 @@ async function isShimLauncher(commandPath: string, binaryPath: string) {
   ) {
     return true
   }
-  if (await hasWindowsShimSidecar(binaryPath)) {
+  if (await hasShimSidecar(binaryPath)) {
     return true
   }
-  return commandPath !== binaryPath && (await hasWindowsShimSidecar(commandPath))
+  return commandPath !== binaryPath && (await hasShimSidecar(commandPath))
 }
 
 export async function resolveAgyBinary(command: string, pathEnv: string, signal?: AbortSignal) {

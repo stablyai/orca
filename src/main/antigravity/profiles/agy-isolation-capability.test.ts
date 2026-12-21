@@ -269,39 +269,45 @@ it('rejects ACP honoring only the Gemini directory', async () => {
   expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-flag' })
 })
 
-it.each(['shims dir', 'volta bin', 'named shim manager', 'windows shim sidecar'])(
-  'immediately rechecks a %s',
-  async (kind) => {
-    const exeName = process.platform === 'win32' ? 'agy.exe' : 'agy'
-    if (kind === 'shims dir') {
-      await mkdir(join(dir, 'shims'))
-      command = join(dir, 'shims', exeName)
-      await writeBinary(command)
-    } else if (kind === 'volta bin') {
-      await mkdir(join(dir, '.volta', 'bin'), { recursive: true })
-      command = join(dir, '.volta', 'bin', exeName)
-      await writeBinary(command)
-    } else if (kind === 'named shim manager') {
-      command = join(dir, process.platform === 'win32' ? 'volta-shim.exe' : 'volta-shim')
-      await writeBinary(command)
-    } else {
-      command = join(dir, 'agy.exe')
-      await writeBinary(command)
-      await writeFile(join(dir, 'agy.shim'), 'path = "C:\\\\agy.exe"\n')
-    }
-    vi.useFakeTimers({ toFake: ['performance'] })
-    try {
-      let version = '1.6.1'
-      emulateRuntime(() => version)
-      const probe = () => probeAgyIsolationCapability({ command })
-      expect(await probe()).toMatchObject({ status: 'supported' })
-      version = '1.5.15'
-      expect(await probe()).toEqual({ status: 'unsupported-version', version })
-    } finally {
-      vi.useRealTimers()
-    }
+it.each([
+  'shims dir',
+  'volta bin',
+  'named shim manager',
+  'pnpm shim sidecar',
+  'windows shim sidecar'
+])('immediately rechecks a %s', async (kind) => {
+  const exeName = process.platform === 'win32' ? 'agy.exe' : 'agy'
+  if (kind === 'shims dir') {
+    await mkdir(join(dir, 'shims'))
+    command = join(dir, 'shims', exeName)
+    await writeBinary(command)
+  } else if (kind === 'volta bin') {
+    await mkdir(join(dir, '.volta', 'bin'), { recursive: true })
+    command = join(dir, '.volta', 'bin', exeName)
+    await writeBinary(command)
+  } else if (kind === 'named shim manager') {
+    command = join(dir, process.platform === 'win32' ? 'volta-shim.exe' : 'volta-shim')
+    await writeBinary(command)
+  } else if (kind === 'pnpm shim sidecar') {
+    await writeFile(join(dir, '.pnpm-shim-v1-agy-target'), '/opt/real/agy\n')
+  } else {
+    command = join(dir, 'agy.exe')
+    await writeBinary(command)
+    await writeFile(join(dir, 'agy.shim'), 'path = "C:\\\\agy.exe"\n')
   }
-)
+  expect((await binary.resolveAgyBinary(command, process.env.PATH ?? ''))?.cacheable).toBe(false)
+  vi.useFakeTimers({ toFake: ['performance'] })
+  try {
+    let version = '1.6.1'
+    emulateRuntime(() => version)
+    const probe = () => probeAgyIsolationCapability({ command })
+    expect(await probe()).toMatchObject({ status: 'supported' })
+    version = '1.5.15'
+    expect(await probe()).toEqual({ status: 'unsupported-version', version })
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 it('keeps earlier successes at capacity and evicts only the oldest entry on overflow', async () => {
   vi.resetModules()
