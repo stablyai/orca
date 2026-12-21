@@ -120,7 +120,15 @@ export class PiTitlebarExtensionService {
   }
 
   /** Refreshes Orca-owned extension files in a Pi agent dir; user-owned files with these names stay. */
-  installManagedExtensions(sourceAgentDir: string, kind: PiAgentKind): PiManagedExtensionEnv {
+  installManagedExtensions(
+    sourceAgentDir: string,
+    kind: PiAgentKind,
+    options?: { includeStatusExtension?: boolean }
+  ): PiManagedExtensionEnv {
+    const includeStatusExtension = options?.includeStatusExtension !== false
+    if (kind === 'prime-agent' && !includeStatusExtension) {
+      return { sourceAgentDir }
+    }
     const extensionsDir = join(sourceAgentDir, 'extensions')
     try {
       mkdirSync(extensionsDir, { recursive: true })
@@ -137,6 +145,12 @@ export class PiTitlebarExtensionService {
         join(extensionsDir, ORCA_PI_PREFILL_EXTENSION_FILE),
         withOrcaManagedExtensionMarker(getPiPrefillExtensionSource(kind))
       )
+    }
+    if (!includeStatusExtension) {
+      return {
+        extensionDir: extensionsDir,
+        sourceAgentDir
+      }
     }
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
@@ -166,8 +180,14 @@ export class PiTitlebarExtensionService {
     ptyId: string,
     existingAgentDir: string | undefined,
     kind: PiAgentKind,
-    options?: { materializeDefaultHome?: boolean; configDirName?: string; cliOnPath?: boolean }
+    options?: {
+      materializeDefaultHome?: boolean
+      configDirName?: string
+      cliOnPath?: boolean
+      includeStatusExtension?: boolean
+    }
   ): Record<string, string> {
+    const includeStatusExtension = options?.includeStatusExtension !== false
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
     if (kind !== 'prime-agent') {
@@ -182,21 +202,23 @@ export class PiTitlebarExtensionService {
     // Bare shells must not recreate deleted agent homes (#10196) or write into one whose CLI is gone (#43445).
     const materializeDefaultHome = options?.materializeDefaultHome !== false
     if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
-      if (kind === 'omp') {
+      if (kind === 'omp' && includeStatusExtension) {
         const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
         const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)
         return statusExtensionPath
           ? { ...freshConfigEnv, ORCA_OMP_STATUS_EXTENSION: statusExtensionPath }
           : freshConfigEnv
       }
-      return {}
+      return freshConfigEnv
     }
 
     if (kind === 'omp') {
       migrateLegacyOmpOverlayState(sourceAgentDir, this.getSourceOverlayDir(sourceAgentDir, 'omp'))
     }
 
-    const installed = this.installManagedExtensions(sourceAgentDir, kind)
+    const installed = this.installManagedExtensions(sourceAgentDir, kind, {
+      includeStatusExtension
+    })
     const env: Record<string, string> = { ...freshConfigEnv }
     if (kind === 'omp') {
       env.ORCA_OMP_SOURCE_AGENT_DIR = installed.sourceAgentDir

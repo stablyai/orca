@@ -29,47 +29,58 @@ export function applyPiManagedExtensionEnv(
     clearPiAgentShadowEnv(baseEnv, 'omp')
     clearPiAgentShadowEnv(baseEnv, 'prime-agent')
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
-    if (params.shouldInstallPiExtensions && params.piAgentKind === 'pi' && isAllowed('pi')) {
+    if (
+      params.shouldInstallPiExtensions &&
+      params.piAgentKind === 'pi' &&
+      (!opts.isWsl || isAllowed('pi'))
+    ) {
+      const piAllowed = isAllowed('pi')
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, params.preexistingPiAgentDir, 'pi', {
         materializeDefaultHome: params.explicitPiAgentKind === 'pi',
-        cliOnPath: opts.agentsOnPath?.has('pi') === true
+        cliOnPath: piAllowed && opts.agentsOnPath?.has('pi') === true,
+        includeStatusExtension: piAllowed
       })
       Object.assign(baseEnv, piEnv)
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
     }
 
-    if (params.shouldInstallOmpExtensions && params.shouldPrepareOmpShadow && isAllowed('omp')) {
-      const ompEnv = piTitlebarExtensionService.buildPtyEnv(
-        id,
-        params.preexistingOmpAgentDir,
-        'omp',
-        {
-          materializeDefaultHome: params.explicitPiAgentKind === 'omp',
-          cliOnPath: opts.agentsOnPath?.has('omp') === true,
-          // WSL loads the host-rooted managed extension through drvfs; guest storage stays separate.
-          ...(opts.isWsl
-            ? { configDirName: '.omp' }
-            : baseEnv.PI_CONFIG_DIR !== undefined
-              ? { configDirName: baseEnv.PI_CONFIG_DIR }
-              : {})
-        }
-      )
-      Object.assign(baseEnv, ompEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
-    } else if (params.shouldInstallOmpExtensions && params.shouldPrepareOmpShadow && opts.isWsl) {
-      // Exempt WSL guest OMP via its userData drvfs extension without writing into native Windows ~/.omp.
-      const ompEnv = piTitlebarExtensionService.buildPtyEnv(
-        id,
-        params.preexistingOmpAgentDir,
-        'omp',
-        {
-          materializeDefaultHome: false,
-          cliOnPath: false,
-          configDirName: '.omp'
-        }
-      )
-      Object.assign(baseEnv, ompEnv)
-      exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
+    if (params.shouldInstallOmpExtensions && params.shouldPrepareOmpShadow) {
+      const ompAllowed = isAllowed('omp')
+      if (opts.isWsl && !ompAllowed) {
+        // Exempt WSL guest OMP via its userData drvfs extension without writing into native Windows ~/.omp.
+        const ompEnv = piTitlebarExtensionService.buildPtyEnv(
+          id,
+          params.preexistingOmpAgentDir,
+          'omp',
+          {
+            materializeDefaultHome: false,
+            cliOnPath: false,
+            configDirName: '.omp',
+            includeStatusExtension: true
+          }
+        )
+        Object.assign(baseEnv, ompEnv)
+        exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
+      } else {
+        const ompEnv = piTitlebarExtensionService.buildPtyEnv(
+          id,
+          params.preexistingOmpAgentDir,
+          'omp',
+          {
+            materializeDefaultHome: params.explicitPiAgentKind === 'omp',
+            cliOnPath: (opts.isWsl || ompAllowed) && opts.agentsOnPath?.has('omp') === true,
+            includeStatusExtension: ompAllowed,
+            // WSL loads the host-rooted managed extension through drvfs; guest storage stays separate.
+            ...(opts.isWsl
+              ? { configDirName: '.omp' }
+              : baseEnv.PI_CONFIG_DIR !== undefined
+                ? { configDirName: baseEnv.PI_CONFIG_DIR }
+                : {})
+          }
+        )
+        Object.assign(baseEnv, ompEnv)
+        exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
+      }
     } else if (params.shouldPrepareOmpShadow) {
       // Keep guarded OMP launches supplied with a fresh config even when its
       // managed status extension is disabled.

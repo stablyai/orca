@@ -3,13 +3,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import {
@@ -28,86 +29,53 @@ import { awaitExplicitAgentPluginGuestReadiness } from '../../../agent-hooks/wsl
 import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { changeBotToolEntries } from '../../../bots/bot-tools-file'
 import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
+import { createDaemonPtyEnvironment } from '../../../daemon/pty-subprocess/spawn-environment'
 import { PI_TERMINAL_MCP_SERVERS_ENV } from '../../../mcp-servers/terminal/terminal-mcp-pi-adapter'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
-import { getDefaultPiAgentDir } from '../../../pi/managed-extensions/titlebar-extension-service'
+import {
+  getDefaultPiAgentDir,
+  ORCA_MANAGED_EXTENSION_MARKER
+} from '../../../pi/managed-extensions/titlebar-extension-service'
 import { installPiRpcManagedExtensions } from '../../../pi/rpc/launch/rpc-managed-extensions'
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
+import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { buildPtyHostEnv } from './assembly'
 import { resolvePtySpawnHostEnv } from './spawn-host-env'
 import type { BuildPtyHostEnvOptions } from './types'
 
-const ISOLATED_ENV_KEYS: readonly string[] = [
-  'HOME',
-  'USERPROFILE',
-  'HOMEDRIVE',
-  'HOMEPATH',
-  'SHELL',
-  'PATH',
-  'XDG_CONFIG_HOME',
-  'XDG_DATA_HOME',
-  'CODEX_HOME',
-  'CLAUDE_CONFIG_DIR',
-  'OPENCODE_CONFIG_DIR',
-  'ORCA_OPENCODE_AGENT',
-  'ORCA_OPENCODE_CONFIG_DIR',
-  'ORCA_OPENCODE_SOURCE_CONFIG_DIR',
-  'ORCA_OPENCODE_PLUGIN_API',
+const ISOLATED_ENV_KEYS = [
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
-  'MIMOCODE_HOME',
-  'MIMOCODE_CONFIG_DIR',
-  'ORCA_MIMOCODE_HOME',
-  'ORCA_MIMOCODE_SOURCE_HOME',
-  'ORCA_MIMOCODE_CONFIG_DIR',
-  'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
-  'PI_CODING_AGENT_DIR',
-  'ORCA_PI_SOURCE_AGENT_DIR',
-  'ORCA_PI_CODING_AGENT_DIR',
-  'ORCA_OMP_SOURCE_AGENT_DIR',
-  'ORCA_OMP_CODING_AGENT_DIR',
-  'ORCA_OMP_STATUS_EXTENSION',
-  'PRIME_AGENT_CODING_AGENT_DIR',
-  'ORCA_PRIME_AGENT_SOURCE_AGENT_DIR',
-  'ORCA_PRIME_AGENT_STATUS_EXTENSION',
-  'PI_CONFIG_DIR'
+  ...'HOME USERPROFILE HOMEDRIVE HOMEPATH SHELL PATH XDG_CONFIG_HOME XDG_DATA_HOME CODEX_HOME CLAUDE_CONFIG_DIR OPENCODE_CONFIG_DIR ORCA_OPENCODE_AGENT ORCA_OPENCODE_CONFIG_DIR ORCA_OPENCODE_SOURCE_CONFIG_DIR ORCA_OPENCODE_PLUGIN_API MIMOCODE_HOME MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_HOME ORCA_MIMOCODE_SOURCE_HOME ORCA_MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_SOURCE_CONFIG_DIR PI_CODING_AGENT_DIR ORCA_PI_SOURCE_AGENT_DIR ORCA_PI_CODING_AGENT_DIR ORCA_OMP_SOURCE_AGENT_DIR ORCA_OMP_CODING_AGENT_DIR ORCA_OMP_STATUS_EXTENSION PRIME_AGENT_CODING_AGENT_DIR ORCA_PRIME_AGENT_SOURCE_AGENT_DIR ORCA_PRIME_AGENT_STATUS_EXTENSION PI_CONFIG_DIR'.split(
+    ' '
+  )
 ]
 
 class FakeWslHookRelayManager extends WslHookRelayManager {
   constructor(
-    private readonly config: {
-      opencodeAgent?: 'opencode' | 'opencode2'
-      opencodeOverlay?: string
-      guestPiDir?: string | null
-      guestOmpExtension?: string | null
-      claudeAgentView?: { pluginDir: string; configDir: string } | null
-    }
+    private readonly config: Partial<{
+      opencodeAgent: 'opencode' | 'opencode2'
+      opencodeOverlay: string
+      guestPiDir: string | null
+      guestOmpExtension: string | null
+      claudeAgentView: { pluginDir: string; configDir: string } | null
+    }>
   ) {
     super({
       platform: () => 'linux',
       bridgePtyPresence: { count: () => 0, onChange: () => () => {} }
     })
   }
-
   override async ensureForDistro(): Promise<void> {}
-  override getGuestEndpointFilePath(): string | null {
-    return '/home/wsl-user/.orca/hook-endpoint'
-  }
-  override getOpenCodeOverlayDir(
-    _distro: string | null,
+  override getGuestEndpointFilePath = () => '/home/wsl-user/.orca/hook-endpoint'
+  override getOpenCodeOverlayDir = (
+    _d: string | null,
     agent: 'opencode' | 'opencode2' = 'opencode'
-  ): string | null {
-    return agent === this.config.opencodeAgent ? (this.config.opencodeOverlay ?? null) : null
-  }
-  override getGuestAgentPath(_distro: string | null, kind: 'pi' | 'omp'): string | null {
-    return kind === 'pi'
-      ? (this.config.guestPiDir ?? null)
-      : (this.config.guestOmpExtension ?? null)
-  }
-  override getClaudeAgentView(): { pluginDir: string; configDir: string } | null {
-    return this.config.claudeAgentView ?? null
-  }
+  ) => (agent === this.config.opencodeAgent ? (this.config.opencodeOverlay ?? null) : null)
+  override getGuestAgentPath = (_d: string | null, kind: 'pi' | 'omp') =>
+    kind === 'pi' ? (this.config.guestPiDir ?? null) : (this.config.guestOmpExtension ?? null)
+  override getClaudeAgentView = () => this.config.claudeAgentView ?? null
 }
 
 describe('plugin agent hook v3 write gating and WSL boundaries', () => {
@@ -123,40 +91,49 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
 
   function assertInsideRoot(targetPath: string | undefined): string {
     expect(targetPath).toBeTruthy()
-    const resolvedRoot = resolve(root)
-    const resolvedTarget = resolve(targetPath ?? '')
-    expect(
-      resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${sep}`)
-    ).toBe(true)
-    return resolvedTarget
+    const [r, t] = [resolve(root), resolve(targetPath ?? '')]
+    expect(t === r || t.startsWith(`${r}${sep}`)).toBe(true)
+    return t
+  }
+
+  function writeFixture(filePath: string, content: string): string {
+    mkdirSync(dirname(filePath), { recursive: true })
+    writeFileSync(filePath, content, 'utf8')
+    return filePath
   }
 
   function makeExecutable(dir: string, name: string, scriptBody: string): string {
-    const file = join(dir, process.platform === 'win32' ? `${name}.cmd` : name)
-    writeFileSync(
-      file,
-      process.platform === 'win32'
-        ? `@echo off\r\n${scriptBody}\r\n`
-        : `#!/bin/sh\n${scriptBody}\n`,
-      'utf8'
+    const win = process.platform === 'win32'
+    const file = writeFixture(
+      join(dir, win ? `${name}.cmd` : name),
+      win ? `@echo off\r\n${scriptBody}\r\n` : `#!/bin/sh\n${scriptBody}\n`
     )
-    if (process.platform !== 'win32') {
+    if (!win) {
       chmodSync(file, 0o755)
     }
     return file
   }
 
+  function makePiNodeBin(dirName: string, scriptName: string, jsSource: string): string {
+    const script = writeFixture(join(root, scriptName), jsSource)
+    const dir = join(root, dirName)
+    makeExecutable(
+      dir,
+      'pi',
+      process.platform === 'win32'
+        ? `"${process.execPath}" "${script}"`
+        : `exec "${process.execPath}" "${script}"`
+    )
+    return dir
+  }
+
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'orca-plugin-v3-'))
-    tempHome = join(root, 'home')
-    userData = join(root, 'userData')
-    xdgConfigHome = join(root, 'xdg-config')
-    xdgDataHome = join(root, 'xdg-data')
-    piDir = join(root, 'pi-agent')
-    ompDir = join(root, 'omp-agent')
-    primeDir = join(root, 'prime-agent')
-    mkdirSync(tempHome, { recursive: true })
-    mkdirSync(userData, { recursive: true })
+    ;[tempHome, userData, xdgConfigHome, xdgDataHome, piDir, ompDir, primeDir] =
+      'home userData xdg-config xdg-data pi-agent omp-agent prime-agent'
+        .split(' ')
+        .map((segment) => join(root, segment))
+    ;[tempHome, userData].forEach((dir) => mkdirSync(dir, { recursive: true }))
 
     prevEnv.clear()
     for (const key of ISOLATED_ENV_KEYS) {
@@ -178,42 +155,50 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       ORCA_PRIME_AGENT_SOURCE_AGENT_DIR: primeDir
     })
     __resetShellStartupEnvCache()
-
+    const noop = () => {}
     setAppEnvironment({
       getPath: () => userData,
       getAppPath: () => userData,
       getVersion: () => '0.0.0',
       isPackaged: () => false,
       getCliLauncherPath: () => join(root, 'orca'),
-      onWillQuit: () => {},
-      exit: () => {},
+      onWillQuit: noop,
+      exit: noop,
       getAppMetrics: () => []
     })
-
-    assertInsideRoot(resolveOpenCodeConfigDirectory())
-    assertInsideRoot(getDefaultPiAgentDir('pi', undefined))
-    assertInsideRoot(getDefaultPiAgentDir('omp', undefined))
-    assertInsideRoot(getDefaultPiAgentDir('prime-agent', undefined))
+    ;[
+      resolveOpenCodeConfigDirectory(),
+      getDefaultPiAgentDir('pi', undefined),
+      getDefaultPiAgentDir('omp', undefined),
+      getDefaultPiAgentDir('prime-agent', undefined)
+    ].forEach((dir) => assertInsideRoot(dir))
   })
 
   afterEach(() => {
-    for (const [key, value] of prevEnv) {
+    prevEnv.forEach((value, key) => {
       if (value === undefined) {
         delete process.env[key]
       } else {
         process.env[key] = value
       }
-    }
+    })
     prevEnv.clear()
     __resetShellStartupEnvCache()
-    const resolvedTmp = resolve(tmpdir())
-    const resolvedRoot = resolve(root)
-    if (root && resolvedRoot.startsWith(`${resolvedTmp}${sep}`)) {
+    if (root && resolve(root).startsWith(`${resolve(tmpdir())}${sep}`)) {
       rmSync(root, { recursive: true, force: true })
     }
     root = ''
   })
 
+  const waitingV3: AgentHookWriteSettings = {
+    agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+    agentDefaultSurface: 'terminal'
+  }
+  const v3Chat = (nativeChatProviders?: Record<string, boolean>): AgentHookWriteSettings => ({
+    agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
+    agentDefaultSurface: 'chat',
+    ...(nativeChatProviders ? { nativeChatProviders } : {})
+  })
   const baseOpts = (overrides: Partial<BuildPtyHostEnvOptions> = {}): BuildPtyHostEnvOptions => ({
     isPackaged: false,
     userDataPath: userData,
@@ -222,85 +207,118 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
     ...overrides
   })
 
+  async function runPiMcpLaunch(
+    agentDir: string,
+    pathDir: string,
+    getSettings: () => AgentHookWriteSettings
+  ) {
+    const env: Record<string, string> = {
+      HOME: tempHome,
+      PATH: pathDir,
+      PI_CODING_AGENT_DIR: agentDir,
+      ORCA_PI_SOURCE_AGENT_DIR: agentDir
+    }
+    const result = await withSpawnTerminalMcpServers(
+      {
+        args: {},
+        envToDelete: [],
+        cwd: root,
+        preAdoptedStablePane: false,
+        launchCommand: 'pi',
+        codexRuntime: 'host',
+        expectedWslDistro: null,
+        selectedCodexHomePath: null
+      },
+      {
+        launchAgent: 'pi',
+        command: 'pi',
+        env,
+        shell: process.platform === 'win32' ? 'cmd' : 'posix',
+        connectionId: undefined,
+        getSettings
+      }
+    )
+    return { result, env }
+  }
+
+  function runDaemonOmpDeletion(
+    sessionId: string,
+    env: Record<string, string>,
+    settings: GlobalSettings
+  ) {
+    const deletions = assemblePtySpawnEnvDeletions({
+      env,
+      callerEnvToDelete: undefined,
+      agentTeamsEnvToDelete: [],
+      isDaemonHostSpawn: true,
+      connectionId: undefined,
+      skipCodexHomeEnv: false,
+      stripInheritedOrcaCodexHome: false,
+      codexResumeHomeSelected: false,
+      settings
+    })
+    const daemonOpts = { sessionId, cols: 80, rows: 24, cwd: root, ...deletions }
+    return { deletions, createDaemonEnv: () => createDaemonPtyEnvironment(daemonOpts) }
+  }
+
   it('enforces the v3 write predicate across OpenCode 1/2, MiMo Code, Pi/OMP/Prime, RPC, and mid-probe Pi MCP while preserving non-hook behavior', async () => {
-    const waiting: AgentHookWriteSettings = {
-      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
-      agentDefaultSurface: 'terminal'
-    }
-    const chatDefault: AgentHookWriteSettings = {
-      agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
-      agentDefaultSurface: 'chat'
-    }
+    const waiting = waitingV3
+    const chatDefault = v3Chat()
     const terminalChatOverrides: AgentHookWriteSettings = {
       agentHookAdmission: { version: 3, phase: 'settled' },
       agentDefaultSurface: 'terminal',
-      nativeChatProviders: {
-        opencode: true,
-        opencode2: true,
-        'mimo-code': true,
-        pi: true,
-        omp: true
-      }
+      nativeChatProviders: Object.fromEntries(
+        ['opencode', 'opencode2', 'mimo-code', 'pi', 'omp'].map((a) => [a, true])
+      )
     }
     let currentSettings: AgentHookWriteSettings = waiting
     const readPermission = (agent: string): boolean =>
       isAgentHookWriteAllowed(currentSettings, agent)
+    const runPty = (
+      id: string,
+      env: Record<string, string>,
+      overrides: Partial<BuildPtyHostEnvOptions>
+    ) => buildPtyHostEnv(id, env, baseOpts(overrides), readPermission)
 
     const sentinel = '// sentinel-stale-plugin\n'
     const customOcDir = join(root, 'custom-opencode')
     mkdirSync(customOcDir, { recursive: true })
 
-    const variants = [
-      {
-        agent: 'opencode' as const,
-        pluginFile: 'orca-opencode-status.js',
-        legacyDir: 'opencode-hooks',
-        overlayRoot: 'opencode-config-overlays'
-      },
-      {
-        agent: 'opencode2' as const,
-        pluginFile: 'orca-opencode2-status.js',
-        legacyDir: 'opencode2-hooks',
-        overlayRoot: 'opencode2-config-overlays'
-      }
-    ]
-    for (const v of variants) {
-      const legacyPluginsDir = join(userData, v.legacyDir, 'shared', 'plugins')
-      mkdirSync(legacyPluginsDir, { recursive: true })
-      writeFileSync(join(legacyPluginsDir, v.pluginFile), sentinel, 'utf8')
-    }
+    const variants = (['opencode', 'opencode2'] as const).map((agent) => ({
+      agent,
+      pluginFile: `orca-${agent}-status.js`,
+      legacyDir: `${agent}-hooks`,
+      overlayRoot: `${agent}-config-overlays`
+    }))
+    variants.forEach((v) =>
+      writeFixture(join(userData, v.legacyDir, 'shared', 'plugins', v.pluginFile), sentinel)
+    )
 
     // 1. OpenCode & OpenCode 2: waiting/Chat block canonical, custom, and legacy writes while keeping env restoration and WSL guest parity.
     for (const [index, denied] of [waiting, chatDefault, terminalChatOverrides].entries()) {
       currentSettings = denied
       for (const v of variants) {
-        const canonicalEnv: Record<string, string> = {
-          HOME: tempHome,
-          XDG_CONFIG_HOME: xdgConfigHome
-        }
-        buildPtyHostEnv(
+        const ocOpts = { launchAgent: v.agent, launchCommand: v.agent }
+        const ocBase = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
+        const canonicalEnv = runPty(
           `pty-${v.agent}-denied-canonical-${index}`,
-          canonicalEnv,
-          baseOpts({ launchAgent: v.agent, launchCommand: v.agent }),
-          readPermission
+          { ...ocBase },
+          ocOpts
         )
         expect(canonicalEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
         expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
 
         const staleOverlayDir = join(userData, v.overlayRoot, 'inherited-overlay')
-        const inheritedEnv: Record<string, string> = {
-          HOME: tempHome,
-          XDG_CONFIG_HOME: xdgConfigHome,
-          OPENCODE_CONFIG_DIR: staleOverlayDir,
-          ORCA_OPENCODE_CONFIG_DIR: staleOverlayDir,
-          ORCA_OPENCODE_SOURCE_CONFIG_DIR: customOcDir,
-          ORCA_OPENCODE_AGENT: v.agent
-        }
-        buildPtyHostEnv(
+        const inheritedEnv = runPty(
           `pty-${v.agent}-denied-restore-${index}`,
-          inheritedEnv,
-          baseOpts({ launchAgent: v.agent, launchCommand: v.agent }),
-          readPermission
+          {
+            ...ocBase,
+            OPENCODE_CONFIG_DIR: staleOverlayDir,
+            ORCA_OPENCODE_CONFIG_DIR: staleOverlayDir,
+            ORCA_OPENCODE_SOURCE_CONFIG_DIR: customOcDir,
+            ORCA_OPENCODE_AGENT: v.agent
+          },
+          ocOpts
         )
         expect(inheritedEnv.OPENCODE_CONFIG_DIR).toBe(customOcDir)
         expect(inheritedEnv.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
@@ -308,21 +326,18 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
         expect(inheritedEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
 
         const guestOverlayPath = `/home/wsl-user/.orca/${v.agent}-guest-overlay`
-        const wslEnv: Record<string, string> = { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome }
-        buildPtyHostEnv(
+        const wslEnv = runPty(
           `pty-${v.agent}-wsl-guest-${index}`,
-          wslEnv,
-          baseOpts({
-            launchAgent: v.agent,
-            launchCommand: v.agent,
+          { ...ocBase },
+          {
+            ...ocOpts,
             isWsl: true,
             wslDistro: 'Ubuntu',
             wslHookRelay: new FakeWslHookRelayManager({
               opencodeAgent: v.agent,
               opencodeOverlay: guestOverlayPath
             })
-          }),
-          readPermission
+          }
         )
         expect(wslEnv.ORCA_OPENCODE_AGENT).toBe(v.agent)
         expect(wslEnv.OPENCODE_CONFIG_DIR).toBe(guestOverlayPath)
@@ -335,21 +350,19 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
 
     // Independent OpenCode startup prompt installs its own overlay even when status hooks are denied.
     currentSettings = chatDefault
-    const startupPromptEnv: Record<string, string> = {
-      HOME: tempHome,
-      XDG_CONFIG_HOME: xdgConfigHome,
-      OPENCODE_CONFIG_DIR: customOcDir,
-      ORCA_OPENCODE_PLUGIN_API: 'v2',
-      [OPENCODE_STARTUP_PROMPT_NONCE_ENV]: 'nonce-startup-prompt-1'
-    }
-    buildPtyHostEnv(
+    const startupPromptEnv = runPty(
       'pty-opencode-denied-startup-prompt',
-      startupPromptEnv,
-      baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
-      readPermission
+      {
+        HOME: tempHome,
+        XDG_CONFIG_HOME: xdgConfigHome,
+        OPENCODE_CONFIG_DIR: customOcDir,
+        ORCA_OPENCODE_PLUGIN_API: 'v2',
+        [OPENCODE_STARTUP_PROMPT_NONCE_ENV]: 'nonce-startup-prompt-1'
+      },
+      { launchAgent: 'opencode', launchCommand: 'opencode' }
     )
-    expect(startupPromptEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
     const promptOverlayDir = assertInsideRoot(startupPromptEnv.OPENCODE_CONFIG_DIR)
+    expect(startupPromptEnv.ORCA_OPENCODE_AGENT).toBeUndefined()
     expect(
       existsSync(
         join(promptOverlayDir, 'plugins', OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY, 'tui.js')
@@ -359,57 +372,34 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
 
     // Startup refresh gates OpenCode 1 and OpenCode 2 independently; old v2 records follow main.
     const canonicalPluginsDir = join(xdgConfigHome, 'opencode', 'plugins')
-    mkdirSync(canonicalPluginsDir, { recursive: true })
-    const seeded = variants.map((v) => {
-      const canonical = join(canonicalPluginsDir, v.pluginFile)
-      const legacy = join(userData, v.legacyDir, 'shared', 'plugins', v.pluginFile)
-      const overlayDir = join(userData, v.overlayRoot, 'existing-overlay', 'plugins')
-      const overlay = join(overlayDir, v.pluginFile)
-      mkdirSync(overlayDir, { recursive: true })
-      for (const file of [canonical, legacy, overlay]) {
-        writeFileSync(file, sentinel, 'utf8')
-      }
-      return { canonical, legacy, overlay }
-    })
+    const seeded = variants.map((v) =>
+      [
+        join(canonicalPluginsDir, v.pluginFile),
+        join(userData, v.legacyDir, 'shared', 'plugins', v.pluginFile),
+        join(userData, v.overlayRoot, 'existing-overlay', 'plugins', v.pluginFile)
+      ].map((file) => writeFixture(file, sentinel))
+    )
     for (const denied of [waiting, chatDefault, terminalChatOverrides]) {
       refreshInstalledOpenCodeStatusPlugins(denied)
-      for (const p of seeded) {
-        expect([p.canonical, p.legacy, p.overlay].map((f) => readFileSync(f, 'utf8'))).toEqual([
-          sentinel,
-          sentinel,
-          sentinel
-        ])
-      }
+      seeded.forEach((files) =>
+        expect(files.map((f) => readFileSync(f, 'utf8'))).toEqual([sentinel, sentinel, sentinel])
+      )
     }
     const [oc1, oc2] = seeded
-    refreshInstalledOpenCodeStatusPlugins({
-      ...chatDefault,
-      nativeChatProviders: { opencode: false }
-    })
-    expect(readFileSync(oc1.canonical, 'utf8')).not.toBe(sentinel)
-    expect(readFileSync(oc1.legacy, 'utf8')).not.toBe(sentinel)
-    expect(readFileSync(oc1.overlay, 'utf8')).not.toBe(sentinel)
-    expect(readFileSync(oc2.canonical, 'utf8')).toBe(sentinel)
-    expect(readFileSync(oc2.legacy, 'utf8')).toBe(sentinel)
-    expect(readFileSync(oc2.overlay, 'utf8')).toBe(sentinel)
-
+    refreshInstalledOpenCodeStatusPlugins(v3Chat({ opencode: false }))
+    expect(oc1.every((f) => readFileSync(f, 'utf8') !== sentinel)).toBe(true)
+    expect(oc2.map((f) => readFileSync(f, 'utf8'))).toEqual([sentinel, sentinel, sentinel])
     refreshInstalledOpenCodeStatusPlugins({
       agentHookAdmission: { version: 2, state: 'new' },
       agentDefaultSurface: 'chat'
     })
-    expect(readFileSync(oc2.canonical, 'utf8')).not.toBe(sentinel)
+    expect(readFileSync(oc2[0], 'utf8')).not.toBe(sentinel)
 
-    currentSettings = { ...chatDefault, nativeChatProviders: { opencode: false } }
-    const grantedCustomOcEnv: Record<string, string> = {
-      HOME: tempHome,
-      XDG_CONFIG_HOME: xdgConfigHome,
-      OPENCODE_CONFIG_DIR: customOcDir
-    }
-    buildPtyHostEnv(
+    currentSettings = v3Chat({ opencode: false })
+    const grantedCustomOcEnv = runPty(
       'pty-opencode-cli-custom',
-      grantedCustomOcEnv,
-      baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode' }),
-      readPermission
+      { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome, OPENCODE_CONFIG_DIR: customOcDir },
+      { launchAgent: 'opencode', launchCommand: 'opencode' }
     )
     expect(grantedCustomOcEnv.ORCA_OPENCODE_AGENT).toBe('opencode')
     expect(
@@ -422,28 +412,27 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       )
     ).toBe(true)
 
-    // 2. MiMo Code: waiting, Chat, and disabled skip overlay/mirror/env while preserving legacy auth carry-over and env restoration.
+    // 2. MiMo Code: waiting, Chat, and disabled v3 skip overlay/mirror/env while preserving legacy auth carry-over and legacy control.
     const mimoSourceDir = join(root, 'custom-mimo')
-    mkdirSync(mimoSourceDir, { recursive: true })
-    writeFileSync(join(mimoSourceDir, 'config.json'), '{"user":true}', 'utf8')
-    const legacyMimoAuth = join(userData, 'mimocode-hooks', 'shared', 'data', 'auth.json')
-    mkdirSync(join(userData, 'mimocode-hooks', 'shared', 'data'), { recursive: true })
-    writeFileSync(legacyMimoAuth, '{"token":"legacy"}', 'utf8')
+    writeFixture(join(mimoSourceDir, 'config.json'), '{"user":true}')
+    const legacyMimoAuth = writeFixture(
+      join(userData, 'mimocode-hooks', 'shared', 'data', 'auth.json'),
+      '{"token":"legacy"}'
+    )
+    const mimoOpts = { launchAgent: 'mimo-code' as const, launchCommand: 'mimo' }
 
     currentSettings = chatDefault
     const staleMimoOverlay = join(userData, 'mimocode-hooks', 'config-overlays', 'stale')
-    const mimoDeniedEnv: Record<string, string> = {
-      HOME: tempHome,
-      XDG_DATA_HOME: xdgDataHome,
-      MIMOCODE_CONFIG_DIR: staleMimoOverlay,
-      ORCA_MIMOCODE_CONFIG_DIR: staleMimoOverlay,
-      ORCA_MIMOCODE_SOURCE_CONFIG_DIR: mimoSourceDir
-    }
-    buildPtyHostEnv(
+    const mimoDeniedEnv = runPty(
       'pty-mimo-chat-denied',
-      mimoDeniedEnv,
-      baseOpts({ launchAgent: 'mimo-code', launchCommand: 'mimo' }),
-      readPermission
+      {
+        HOME: tempHome,
+        XDG_DATA_HOME: xdgDataHome,
+        MIMOCODE_CONFIG_DIR: staleMimoOverlay,
+        ORCA_MIMOCODE_CONFIG_DIR: staleMimoOverlay,
+        ORCA_MIMOCODE_SOURCE_CONFIG_DIR: mimoSourceDir
+      },
+      mimoOpts
     )
     expect(mimoDeniedEnv.MIMOCODE_CONFIG_DIR).toBe(mimoSourceDir)
     expect(mimoDeniedEnv.ORCA_MIMOCODE_CONFIG_DIR).toBeUndefined()
@@ -454,270 +443,296 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
     )
     expect(existsSync(`${legacyMimoAuth}.migrated`)).toBe(true)
 
-    const mimoDisabledEnv: Record<string, string> = {
-      HOME: tempHome,
-      MIMOCODE_CONFIG_DIR: mimoSourceDir
-    }
-    buildPtyHostEnv(
-      'pty-mimo-disabled',
-      mimoDisabledEnv,
-      baseOpts({
-        launchAgent: 'mimo-code',
-        launchCommand: 'mimo',
-        disabledTuiAgents: ['mimo-code']
-      })
+    const [mimoDisabledV3Env, mimoLegacyDisabledEnv, mimoCliEnv] = [0, 1, 2].map(
+      (): Record<string, string> => ({ HOME: tempHome, MIMOCODE_CONFIG_DIR: mimoSourceDir })
     )
-    expect(mimoDisabledEnv.MIMOCODE_CONFIG_DIR).toBe(mimoSourceDir)
+    currentSettings = {
+      agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
+      agentDefaultSurface: 'terminal',
+      disabledTuiAgents: ['mimo-code']
+    }
+    runPty('pty-mimo-disabled-v3', mimoDisabledV3Env, {
+      ...mimoOpts,
+      disabledTuiAgents: ['mimo-code']
+    })
+    expect(mimoDisabledV3Env.MIMOCODE_CONFIG_DIR).toBe(mimoSourceDir)
     expect(existsSync(join(userData, 'mimocode-hooks', 'config-overlays'))).toBe(false)
 
-    currentSettings = { ...chatDefault, nativeChatProviders: { 'mimo-code': false } }
-    const mimoCliEnv: Record<string, string> = {
-      HOME: tempHome,
-      MIMOCODE_CONFIG_DIR: mimoSourceDir
-    }
-    buildPtyHostEnv(
-      'pty-mimo-cli',
-      mimoCliEnv,
-      baseOpts({ launchAgent: 'mimo-code', launchCommand: 'mimo' }),
-      readPermission
-    )
+    currentSettings = { agentDefaultSurface: 'terminal', disabledTuiAgents: ['mimo-code'] }
+    runPty('pty-mimo-legacy-disabled', mimoLegacyDisabledEnv, {
+      ...mimoOpts,
+      disabledTuiAgents: ['mimo-code']
+    })
+    const legacyMimoOverlay = assertInsideRoot(mimoLegacyDisabledEnv.MIMOCODE_CONFIG_DIR)
+    expect(legacyMimoOverlay).not.toBe(mimoSourceDir)
+    expect(existsSync(join(legacyMimoOverlay, 'plugins', 'orca-mimocode-status.js'))).toBe(true)
+
+    currentSettings = v3Chat({ 'mimo-code': false })
+    runPty('pty-mimo-cli', mimoCliEnv, mimoOpts)
     const mimoOverlay = assertInsideRoot(mimoCliEnv.MIMOCODE_CONFIG_DIR)
-    expect(mimoOverlay).toBe(mimoCliEnv.ORCA_MIMOCODE_CONFIG_DIR)
+    expect(mimoCliEnv.ORCA_MIMOCODE_CONFIG_DIR).toBe(mimoOverlay)
     expect(mimoCliEnv.ORCA_MIMOCODE_SOURCE_CONFIG_DIR).toBe(mimoSourceDir)
     expect(existsSync(join(mimoOverlay, 'plugins', 'orca-mimocode-status.js'))).toBe(true)
 
-    // 3. Pi, OMP, and Prime: waiting blocks all three (including native OMP fallback);
-    //    WSL OMP drvfs and Pi guest paths never authorize native ~/.omp or ~/.pi writes; CLI-only Prime installs after Chat choice.
+    const extFlags = (dir: string) => [
+      existsSync(join(dir, 'extensions', 'orca-titlebar-spinner.ts')),
+      existsSync(join(dir, 'extensions', 'orca-prefill.ts')),
+      existsSync(join(dir, 'extensions', 'orca-agent-status.ts'))
+    ]
+    const agentEnv = (dir: string, kind: 'pi' | 'omp' | 'prime'): Record<string, string> =>
+      kind === 'prime'
+        ? {
+            HOME: tempHome,
+            PRIME_AGENT_CODING_AGENT_DIR: dir,
+            ORCA_PRIME_AGENT_SOURCE_AGENT_DIR: dir
+          }
+        : {
+            HOME: tempHome,
+            PI_CODING_AGENT_DIR: dir,
+            [kind === 'omp' ? 'ORCA_OMP_SOURCE_AGENT_DIR' : 'ORCA_PI_SOURCE_AGENT_DIR']: dir
+          }
+
+    // 3. Pi, OMP, and Prime: denial skips only status and native OMP fallback while preserving
+    //    titlebar, prefill, fresh OMP config, and source-directory resolution; WSL stays isolated.
     currentSettings = waiting
-    const ompWaitingEnv: Record<string, string> = {
-      HOME: tempHome,
-      PI_CODING_AGENT_DIR: ompDir,
-      ORCA_OMP_SOURCE_AGENT_DIR: ompDir
-    }
-    buildPtyHostEnv(
-      'pty-omp-waiting',
-      ompWaitingEnv,
-      baseOpts({ launchAgent: 'omp', launchCommand: 'omp' }),
-      readPermission
-    )
-    expect(existsSync(join(ompDir, 'extensions'))).toBe(false)
+    const ompWaitingEnv = runPty('pty-omp-waiting', agentEnv(ompDir, 'omp'), {
+      launchAgent: 'omp',
+      launchCommand: 'omp'
+    })
+    expect(extFlags(ompDir)).toEqual([true, true, false])
     expect(existsSync(join(userData, 'omp-managed-status-extension', 'orca-agent-status.ts'))).toBe(
       false
     )
+    expect(ompWaitingEnv.ORCA_OMP_SOURCE_AGENT_DIR).toBe(ompDir)
     expect(ompWaitingEnv.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
     expect(
       assertInsideRoot(ompWaitingEnv.ORCA_OMP_FRESH_CONFIG).startsWith(`${resolve(userData)}${sep}`)
     ).toBe(true)
 
-    const piWaitingEnv: Record<string, string> = {
-      HOME: tempHome,
-      PI_CODING_AGENT_DIR: piDir,
-      ORCA_PI_SOURCE_AGENT_DIR: piDir
-    }
-    buildPtyHostEnv(
-      'pty-pi-waiting',
-      piWaitingEnv,
-      baseOpts({ launchAgent: 'pi', launchCommand: 'pi' }),
-      readPermission
-    )
-    expect(piWaitingEnv.PI_CODING_AGENT_DIR).toBe(piDir)
-    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
+    const piWaitingEnv = runPty('pty-pi-waiting', agentEnv(piDir, 'pi'), {
+      launchAgent: 'pi',
+      launchCommand: 'pi'
+    })
+    expect([piWaitingEnv.PI_CODING_AGENT_DIR, piWaitingEnv.ORCA_PI_SOURCE_AGENT_DIR]).toEqual([
+      piDir,
+      piDir
+    ])
+    expect(extFlags(piDir)).toEqual([true, true, false])
 
-    buildPtyHostEnv(
-      'pty-prime-waiting',
-      {
-        HOME: tempHome,
-        PRIME_AGENT_CODING_AGENT_DIR: primeDir,
-        ORCA_PRIME_AGENT_SOURCE_AGENT_DIR: primeDir
-      },
-      baseOpts({ launchAgent: 'prime-agent', launchCommand: 'prime-agent' }),
-      readPermission
+    // Denied native bare shell does not materialize Pi/OMP homes or OMP fallback status extension.
+    const [bareShellPiDir, bareShellOmpDir] = ['bare-shell-pi', 'bare-shell-omp'].map((s) =>
+      join(root, s)
     )
+    ;[bareShellPiDir, bareShellOmpDir].forEach((d) => mkdirSync(d, { recursive: true }))
+    const bareShellDeniedEnv = runPty(
+      'pty-bare-shell-denied',
+      { ...agentEnv(bareShellPiDir, 'pi'), ORCA_OMP_SOURCE_AGENT_DIR: bareShellOmpDir },
+      { agentsOnPath: new Set(['pi', 'omp']) }
+    )
+    expect(existsSync(join(bareShellPiDir, 'extensions'))).toBe(false)
+    expect(existsSync(join(bareShellOmpDir, 'extensions'))).toBe(false)
+    expect(bareShellDeniedEnv.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+
+    runPty('pty-prime-waiting', agentEnv(primeDir, 'prime'), {
+      launchAgent: 'prime-agent',
+      launchCommand: 'prime-agent'
+    })
     expect(existsSync(join(primeDir, 'extensions'))).toBe(false)
 
-    const wslOmpDrvfsEnv: Record<string, string> = {
-      HOME: tempHome,
-      PI_CODING_AGENT_DIR: ompDir,
-      ORCA_OMP_SOURCE_AGENT_DIR: ompDir
-    }
-    buildPtyHostEnv(
-      'pty-omp-wsl-drvfs-waiting',
-      wslOmpDrvfsEnv,
-      baseOpts({
-        launchAgent: 'omp',
-        launchCommand: 'omp',
-        isWsl: true,
-        wslDistro: 'Ubuntu',
-        wslHookRelay: new FakeWslHookRelayManager({})
-      }),
-      readPermission
-    )
-    expect(existsSync(join(ompDir, 'extensions'))).toBe(false)
+    const wslUbuntu = { isWsl: true, wslDistro: 'Ubuntu' }
+    const d = (name: string) => join(root, name)
+    const wslOmpDir = d('wsl-omp-agent')
+    const wslOmpDrvfsEnv = runPty('pty-omp-wsl-drvfs-waiting', agentEnv(wslOmpDir, 'omp'), {
+      launchAgent: 'omp',
+      launchCommand: 'omp',
+      ...wslUbuntu,
+      wslHookRelay: new FakeWslHookRelayManager({})
+    })
+    expect(existsSync(join(wslOmpDir, 'extensions'))).toBe(false)
     expect(wslOmpDrvfsEnv.ORCA_OMP_SOURCE_AGENT_DIR).toBeUndefined()
     const drvfsExtension = assertInsideRoot(wslOmpDrvfsEnv.ORCA_OMP_STATUS_EXTENSION)
     expect(
-      drvfsExtension.startsWith(`${resolve(join(userData, 'omp-managed-status-extension'))}${sep}`)
+      drvfsExtension.startsWith(`${resolve(userData, 'omp-managed-status-extension')}${sep}`)
     ).toBe(true)
     expect(existsSync(drvfsExtension)).toBe(true)
 
-    const wslPiEnv: Record<string, string> = {
-      HOME: tempHome,
-      PI_CODING_AGENT_DIR: piDir,
-      ORCA_PI_SOURCE_AGENT_DIR: piDir
-    }
-    buildPtyHostEnv(
-      'pty-pi-wsl-waiting',
-      wslPiEnv,
-      baseOpts({
-        launchAgent: 'pi',
-        launchCommand: 'pi',
-        isWsl: true,
-        wslDistro: 'Ubuntu',
-        wslHookRelay: new FakeWslHookRelayManager({
-          guestPiDir: '/home/wsl-user/.orca-relay/pi'
-        })
-      }),
-      readPermission
+    // Persistent daemon env with ORCA_OMP_STATUS_EXTENSION cannot re-inject it on denied native OMP launches,
+    // while WSL OMP launches preserve their drvfs extension through the same daemon boundary.
+    currentSettings = chatDefault
+    const ompChatNativeEnv = runPty('pty-omp-chat-daemon', agentEnv(ompDir, 'omp'), {
+      launchAgent: 'omp',
+      launchCommand: 'omp'
+    })
+    const baseGlobalSettings = getDefaultSettings(tempHome)
+    const nativeDaemon = runDaemonOmpDeletion(
+      'pty-omp-chat-daemon',
+      ompChatNativeEnv,
+      baseGlobalSettings
     )
-    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
+    const wslDaemon = runDaemonOmpDeletion('pty-omp-wsl-daemon', wslOmpDrvfsEnv, baseGlobalSettings)
+    expect(nativeDaemon.deletions.envToDelete).toContain('ORCA_OMP_STATUS_EXTENSION')
+    expect(wslDaemon.deletions.envToDelete).not.toContain('ORCA_OMP_STATUS_EXTENSION')
+    process.env.ORCA_OMP_STATUS_EXTENSION = drvfsExtension
+    expect(nativeDaemon.createDaemonEnv().ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+    expect(wslDaemon.createDaemonEnv().ORCA_OMP_STATUS_EXTENSION).toBe(drvfsExtension)
+    delete process.env.ORCA_OMP_STATUS_EXTENSION
+
+    const wslPiDir = d('wsl-pi-agent')
+    const wslPiEnv = runPty('pty-pi-wsl-waiting', agentEnv(wslPiDir, 'pi'), {
+      launchAgent: 'pi',
+      launchCommand: 'pi',
+      ...wslUbuntu,
+      wslHookRelay: new FakeWslHookRelayManager({ guestPiDir: '/home/wsl-user/.orca-relay/pi' })
+    })
+    expect(existsSync(join(wslPiDir, 'extensions'))).toBe(false)
     expect(wslPiEnv.ORCA_PI_SOURCE_AGENT_DIR).toBe('/home/wsl-user/.orca-relay/pi')
 
     currentSettings = chatDefault
-    buildPtyHostEnv(
-      'pty-prime-chat-default',
-      {
-        HOME: tempHome,
-        PRIME_AGENT_CODING_AGENT_DIR: primeDir,
-        ORCA_PRIME_AGENT_SOURCE_AGENT_DIR: primeDir
-      },
-      baseOpts({ launchAgent: 'prime-agent', launchCommand: 'prime-agent' }),
-      readPermission
-    )
+    runPty('pty-prime-chat-default', agentEnv(primeDir, 'prime'), {
+      launchAgent: 'prime-agent',
+      launchCommand: 'prime-agent'
+    })
     expect(existsSync(join(primeDir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
-    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
-    expect(existsSync(join(ompDir, 'extensions'))).toBe(false)
+    expect(existsSync(join(piDir, 'extensions', 'orca-agent-status.ts'))).toBe(false)
+    expect(existsSync(join(ompDir, 'extensions', 'orca-agent-status.ts'))).toBe(false)
 
-    // 4. Pi RPC gate: blocks waiting and Chat; installs when resolved to CLI.
-    const rpcPiDir = join(root, 'pi-rpc-agent')
-    const baseGlobalSettings = getDefaultSettings(tempHome)
+    // 4. Pi RPC gate: denial skips status while installing titlebar and prefill; master-off installs nothing.
+    const rpcDisabledPiDir = d('pi-rpc-disabled')
+    const disabledGates = structuredAgentSettingGates(() => ({
+      ...baseGlobalSettings,
+      agentStatusHooksEnabled: false
+    }))
+    await installPiRpcManagedExtensions(rpcDisabledPiDir, disabledGates.piManagedExtensionsEnabled)
+    expect(existsSync(join(rpcDisabledPiDir, 'extensions'))).toBe(false)
+
+    const rpcPiDir = d('pi-rpc-agent')
     const gates = structuredAgentSettingGates(() => ({ ...baseGlobalSettings, ...currentSettings }))
     for (const denied of [waiting, chatDefault]) {
       currentSettings = denied
       expect(gates.piManagedExtensionsEnabled?.()).toBe(false)
       await installPiRpcManagedExtensions(rpcPiDir, gates.piManagedExtensionsEnabled)
-      expect(existsSync(join(rpcPiDir, 'extensions'))).toBe(false)
+      expect(extFlags(rpcPiDir)).toEqual([true, true, false])
     }
-    currentSettings = { ...chatDefault, nativeChatProviders: { pi: false } }
+    currentSettings = v3Chat({ pi: false })
     expect(gates.piManagedExtensionsEnabled?.()).toBe(true)
     await installPiRpcManagedExtensions(rpcPiDir, gates.piManagedExtensionsEnabled)
     expect(existsSync(join(rpcPiDir, 'extensions', 'orca-agent-status.ts'))).toBe(true)
 
-    // 5. Pi terminal MCP: flipping Pi to Chat mid-probe skips persistent write and uses launch-scoped delivery.
-    const piMcpDir = join(root, 'pi-mcp-agent')
+    // 5. Pi terminal MCP: flipping Pi to Chat mid-probe or after temp write discards persistent write
+    //    and uses launch-scoped delivery; retained managed extensions after CLI->Chat avoid double registration.
     await changeBotToolEntries(mcpHostListFolder(), () => [
       {
         server: { name: 'plain', url: 'https://plain.example.test/mcp' },
         extras: { id: 'id-plain-001' }
       }
     ])
-    const binDir = join(root, 'bin')
-    mkdirSync(binDir, { recursive: true })
     let probeSwitchedToChat = false
     const probeGate = createServer((socket) => {
       probeSwitchedToChat = true
       currentSettings = chatDefault
       socket.end()
     })
-    const probePort = await new Promise<number>((resolveListen) => {
+    const probePort = await new Promise<number>((done) =>
       probeGate.listen(0, '127.0.0.1', () => {
         const addr = probeGate.address()
-        resolveListen(typeof addr === 'object' && addr ? addr.port : 0)
+        done(typeof addr === 'object' && addr ? addr.port : 0)
       })
-    })
+    )
+    const launchDir = assertInsideRoot(join(userData, 'mcp-terminal-launch'))
     try {
-      const probeScript = join(root, 'fake-pi.cjs')
-      writeFileSync(
-        probeScript,
-        `const net=require('node:net');const s=net.connect(${probePort},'127.0.0.1');s.on('end',()=>{console.log('1.0.0');process.exit(0)});\n`,
-        'utf8'
+      const binDir = makePiNodeBin(
+        'bin',
+        'fake-pi.cjs',
+        `const net=require('node:net');const s=net.connect(${probePort},'127.0.0.1');s.on('end',()=>{console.log('1.0.0');process.exit(0)});\n`
       )
-      makeExecutable(binDir, 'pi', `exec "${process.execPath}" "${probeScript}"`)
-      currentSettings = { ...chatDefault, nativeChatProviders: { pi: false } }
-      const mcpEnv: Record<string, string> = {
-        HOME: tempHome,
-        PATH: binDir,
-        PI_CODING_AGENT_DIR: piMcpDir,
-        ORCA_PI_SOURCE_AGENT_DIR: piMcpDir
-      }
-      const mcpResult = await withSpawnTerminalMcpServers(
-        {
-          args: {},
-          envToDelete: [],
-          cwd: root,
-          preAdoptedStablePane: false,
-          launchCommand: 'pi',
-          codexRuntime: 'host',
-          expectedWslDistro: null,
-          selectedCodexHomePath: null
-        },
-        {
-          launchAgent: 'pi',
-          command: 'pi',
-          env: mcpEnv,
-          shell: process.platform === 'win32' ? 'cmd' : 'posix',
-          connectionId: undefined,
-          getSettings: () => currentSettings
-        }
-      )
+      currentSettings = v3Chat({ pi: false })
+      const piMcpDir = d('pi-mcp-agent')
+      const { result, env } = await runPiMcpLaunch(piMcpDir, binDir, () => currentSettings)
       expect(probeSwitchedToChat).toBe(true)
-      expect(mcpResult.command).toContain('--extension')
-      expect(mcpResult.command).toContain(assertInsideRoot(join(userData, 'mcp-terminal-launch')))
-      expect(mcpEnv[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
+      expect(result.command).toContain('--extension')
+      expect(result.command).toContain(launchDir)
+      expect(env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
       expect(existsSync(join(assertInsideRoot(piMcpDir), 'extensions'))).toBe(false)
     } finally {
       probeGate.close()
     }
+
+    const staticBinDir = makePiNodeBin(
+      'bin-static-pi',
+      'fake-pi-static.cjs',
+      "console.log('1.0.0')\n"
+    )
+
+    // Flipping Pi to Chat after temp file write (before atomic rename) discards the temp file and uses launch delivery.
+    const piPostTempDir = d('pi-mcp-post-temp')
+    const piPostTempExtDir = join(piPostTempDir, 'extensions')
+    let postTempSettings: AgentHookWriteSettings = v3Chat({ pi: false })
+    let sawTempBeforeRename = false
+    const postTemp = await runPiMcpLaunch(piPostTempDir, staticBinDir, () => {
+      if (
+        existsSync(piPostTempExtDir) &&
+        readdirSync(piPostTempExtDir).some((n) => n.endsWith('.tmp'))
+      ) {
+        sawTempBeforeRename = true
+        postTempSettings = chatDefault
+      }
+      return postTempSettings
+    })
+    expect(sawTempBeforeRename).toBe(true)
+    expect(existsSync(join(piPostTempExtDir, 'orca-mcp-servers.ts'))).toBe(false)
+    expect(readdirSync(piPostTempExtDir)).toEqual([])
+    expect(postTemp.result.command).toContain('--extension')
+    expect(postTemp.result.command).toContain(launchDir)
+    expect(postTemp.env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
+
+    // Retained managed extension after CLI->Chat (current or older copy) uses a single registration without --extension.
+    const piRetainedDir = d('pi-mcp-retained')
+    const piRetainedFile = join(piRetainedDir, 'extensions', 'orca-mcp-servers.ts')
+    const cliRetained = await runPiMcpLaunch(piRetainedDir, staticBinDir, () =>
+      v3Chat({ pi: false })
+    )
+    expect(cliRetained.result.command).toBe('pi')
+    expect(existsSync(piRetainedFile)).toBe(true)
+    const chatRetained = await runPiMcpLaunch(piRetainedDir, staticBinDir, () => chatDefault)
+    expect(chatRetained.result.command).toBe('pi')
+    expect(chatRetained.env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
+    const oldManagedCopy = `// ${ORCA_MANAGED_EXTENSION_MARKER}\n// older retained copy\n`
+    writeFileSync(piRetainedFile, oldManagedCopy, 'utf8')
+    const oldRetained = await runPiMcpLaunch(piRetainedDir, staticBinDir, () => chatDefault)
+    expect(oldRetained.result.command).toBe('pi')
+    expect(oldRetained.env[PI_TERMINAL_MCP_SERVERS_ENV]).toContain('plain')
+    expect(readFileSync(piRetainedFile, 'utf8')).toBe(oldManagedCopy)
   })
 
   it('filters bare-shell PATH candidates on native v3, keys cache by eligible IDs, and preserves WSL guest readiness', async () => {
     const binDir = join(root, 'bare-shell-bin')
-    mkdirSync(binDir, { recursive: true })
+    const exitCmd = process.platform === 'win32' ? 'exit /b 0' : 'exit 0'
     for (const cli of ['opencode', 'opencode2', 'pi', 'omp']) {
-      makeExecutable(binDir, cli, 'exit 0')
+      makeExecutable(binDir, cli, exitCmd)
     }
     process.env.PATH = binDir
 
-    const waiting: AgentHookWriteSettings = {
-      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
-      agentDefaultSurface: 'terminal'
-    }
-    expect([...(await detectBareShellPluginAgentsOnPath(waiting))]).toEqual([])
-    expect([
-      ...(await detectBareShellPluginAgentsOnPath({
-        agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
-        agentDefaultSurface: 'chat',
-        nativeChatProviders: { opencode: false }
-      }))
-    ]).toEqual(['opencode'])
-    expect(
-      [
-        ...(await detectBareShellPluginAgentsOnPath({
-          agentHookAdmission: { version: 3, phase: 'awaiting_launch' },
-          agentDefaultSurface: 'chat',
-          nativeChatProviders: { opencode: false, pi: false }
-        }))
-      ].sort()
-    ).toEqual(['opencode', 'pi'])
-    expect([...(await detectBareShellPluginAgentsOnPath(waiting, { isWsl: true }))].sort()).toEqual(
-      ['omp', 'opencode', 'opencode2', 'pi']
-    )
+    const detect = async (s: AgentHookWriteSettings, o?: { isWsl?: boolean }) =>
+      [...(await detectBareShellPluginAgentsOnPath(s, o))].sort()
+    const piOnlyNative = v3Chat({ pi: false })
+    expect(await detect(waitingV3)).toEqual([])
+    expect(await detect(v3Chat({ opencode: false }))).toEqual(['opencode'])
+    expect(await detect(v3Chat({ opencode: false, pi: false }))).toEqual(['opencode', 'pi'])
+    // Alternating native and WSL calls keep independent bounded cache slots without evicting each other.
+    expect(await detect(piOnlyNative)).toEqual(['pi'])
+    expect(await detect(waitingV3, { isWsl: true })).toEqual(['omp', 'opencode', 'opencode2', 'pi'])
+    const emptyBinDir = join(root, 'empty-bare-shell-bin')
+    mkdirSync(emptyBinDir, { recursive: true })
+    process.env.PATH = emptyBinDir
+    expect(await detect(piOnlyNative)).toEqual(['pi'])
+    expect(await detect(waitingV3, { isWsl: true })).toEqual(['omp', 'opencode', 'opencode2', 'pi'])
 
     expect(
       await awaitExplicitAgentPluginGuestReadiness({
         isWsl: true,
         distro: 'Ubuntu',
         launchAgent: 'claude',
-        settings: waiting,
+        settings: waitingV3,
         manager: new FakeWslHookRelayManager({
           claudeAgentView: { pluginDir: '/home/wsl/.orca/claude', configDir: '/home/wsl/.claude' }
         })
@@ -727,9 +742,10 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
 
   it('resolves WSL target before birth-proof join, blocks native launches until proof settles, and keeps pending native writes off', async () => {
     const sentinel = '// sentinel-pending-proof\n'
-    const legacyPluginsDir = join(userData, 'opencode-hooks', 'shared', 'plugins')
-    mkdirSync(legacyPluginsDir, { recursive: true })
-    writeFileSync(join(legacyPluginsDir, 'orca-opencode-status.js'), sentinel, 'utf8')
+    const legacyPlugin = writeFixture(
+      join(userData, 'opencode-hooks', 'shared', 'plugins', 'orca-opencode-status.js'),
+      sentinel
+    )
 
     let settings: GlobalSettings = getDefaultSettings(tempHome)
     const gate = Promise.withResolvers<'absent'>()
@@ -757,15 +773,6 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       droppedResumeArgv: false,
       providerSession: null
     })
-    const noResumeDeps = {
-      prepareCodexResumeHome: () => null,
-      resolveCodexResumeLaunch: async (command: string | undefined) => emptyCodexResume(command),
-      noCodexResumeLaunch: emptyCodexResume,
-      reconcileSharedRuntimeResumeHome: async () => '',
-      stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(env: T) =>
-        env,
-      getSettings: () => settings
-    }
     const baseSpawnArgs = {
       launchAgent: 'opencode' as const,
       command: 'opencode',
@@ -783,7 +790,15 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       emptySessionIdSkipsHostEnv: false,
       requestedAgentTeamsPath: undefined,
       provider: { supportsGitCredentialGuardHost: () => false, hasPty: () => false },
-      deps: noResumeDeps
+      deps: {
+        prepareCodexResumeHome: () => null,
+        resolveCodexResumeLaunch: async (command: string | undefined) => emptyCodexResume(command),
+        noCodexResumeLaunch: emptyCodexResume,
+        reconcileSharedRuntimeResumeHome: async () => '',
+        stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(env: T) =>
+          env,
+        getSettings: () => settings
+      }
     }
 
     try {
@@ -791,10 +806,7 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       const nativePending = resolvePtySpawnHostEnv({
         ...baseSpawnArgs,
         sessionId: 'pty-native-waits-proof'
-      }).then((result) => {
-        nativeSettled = true
-        return result
-      })
+      }).then((result) => ((nativeSettled = true), result))
 
       // WSL launch resolves execution target before joining proof and does not block on native birth proof.
       const wslResult = await resolvePtySpawnHostEnv({
@@ -807,28 +819,41 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
         sessionId: 'pty-wsl-skips-proof',
         mintedSessionId: false
       })
-      expect(wslResult.skipCodexHomeEnv).toBe(false)
-      expect(nativeSettled).toBe(false)
       buildPtyHostEnv(
         'pty-wsl-while-proof-pending',
         { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome },
         baseOpts({ launchAgent: 'opencode', launchCommand: 'opencode', isWsl: true }),
         () => false
       )
-      expect(readFileSync(join(legacyPluginsDir, 'orca-opencode-status.js'), 'utf8')).toBe(sentinel)
+      expect([
+        wslResult.skipCodexHomeEnv,
+        nativeSettled,
+        readFileSync(legacyPlugin, 'utf8')
+      ]).toEqual([false, false, sentinel])
 
       gate.resolve('absent')
       await proof
       const nativeResult = await nativePending
-      expect(nativeSettled).toBe(true)
-      expect(nativeResult.env?.ORCA_OPENCODE_AGENT).toBeUndefined()
-      expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
-      expect(readFileSync(join(legacyPluginsDir, 'orca-opencode-status.js'), 'utf8')).toBe(sentinel)
+      expect([
+        nativeSettled,
+        nativeResult.env?.ORCA_OPENCODE_AGENT,
+        existsSync(join(xdgConfigHome, 'opencode')),
+        readFileSync(legacyPlugin, 'utf8')
+      ]).toEqual([true, undefined, false, sentinel])
 
-      // Launch failure with a minted session ID rejects cleanly without leaving plugin writes behind.
+      // Launch failure after host preparation begins sweeps the minted session ID without leaving plugin writes behind.
       await expect(
-        resolvePtySpawnHostEnv({ ...baseSpawnArgs, sessionId: '../escape-invalid-id' })
-      ).rejects.toThrow('Invalid PTY session id')
+        resolvePtySpawnHostEnv({
+          ...baseSpawnArgs,
+          sessionId: 'pty-prep-failure-after-start',
+          provider: {
+            supportsGitCredentialGuardHost: () => {
+              throw new Error('injected prep failure')
+            },
+            hasPty: () => false
+          }
+        })
+      ).rejects.toThrow('injected prep failure')
       expect(existsSync(join(xdgConfigHome, 'opencode'))).toBe(false)
     } finally {
       gate.resolve('absent')

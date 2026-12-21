@@ -28,7 +28,12 @@ type PresenceEntry = {
   settled?: ReadonlySet<TuiAgent>
 }
 
-let cached: PresenceEntry | null = null
+type PresencePopulation = 'native' | 'wsl'
+
+const cachedByPopulation: Record<PresencePopulation, PresenceEntry | null> = {
+  native: null,
+  wsl: null
+}
 
 async function detect(
   candidates: readonly BareShellPluginAgent[],
@@ -48,6 +53,7 @@ export function detectBareShellPluginAgentsOnPath(
   settings: OverrideSettings,
   options?: { isWsl?: boolean }
 ): Promise<ReadonlySet<TuiAgent>> {
+  const population: PresencePopulation = options?.isWsl ? 'wsl' : 'native'
   const effectiveSettings = options?.isWsl ? agentHookSettingsForOtherHost(settings) : settings
   const candidates = BARE_SHELL_PLUGIN_AGENTS.filter((agent) =>
     isAgentHookWriteAllowed(effectiveSettings, agent)
@@ -57,11 +63,12 @@ export function detectBareShellPluginAgentsOnPath(
   }
   const key = JSON.stringify(candidates.map((a) => [a, settings?.agentCmdOverrides?.[a]]))
   const now = Date.now()
-  if (!cached || cached.key !== key || now - cached.at > PRESENCE_TTL_MS) {
-    const entry: PresenceEntry = {
+  let entry = cachedByPopulation[population]
+  if (!entry || entry.key !== key || now - entry.at > PRESENCE_TTL_MS) {
+    const nextEntry: PresenceEntry = {
       key,
       at: now,
-      settled: cached?.key === key ? cached.settled : undefined,
+      settled: entry?.key === key ? entry.settled : undefined,
       agents: detect(candidates, settings).catch((error: unknown) => {
         console.warn(
           '[agent-hooks] Agent CLI detection failed; skipping plain-shell plugins:',
@@ -70,12 +77,13 @@ export function detectBareShellPluginAgentsOnPath(
         return new Set<TuiAgent>()
       })
     }
-    void entry.agents.then((agents) => {
-      entry.settled = agents
+    void nextEntry.agents.then((agents) => {
+      nextEntry.settled = agents
     })
-    cached = entry
+    cachedByPopulation[population] = nextEntry
+    entry = nextEntry
   }
-  return cached.settled
-    ? Promise.resolve(cached.settled)
-    : withTimeout(cached.agents, FIRST_PROBE_WAIT_MS, new Set<TuiAgent>())
+  return entry.settled
+    ? Promise.resolve(entry.settled)
+    : withTimeout(entry.agents, FIRST_PROBE_WAIT_MS, new Set<TuiAgent>())
 }

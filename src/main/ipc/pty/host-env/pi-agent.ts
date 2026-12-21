@@ -138,7 +138,9 @@ export function getInheritedAgentHookEnvKeysToDelete(
     'ORCA_OPENCODE_CONFIG_DIR',
     'ORCA_OPENCODE_SOURCE_CONFIG_DIR',
     'ORCA_MIMOCODE_CONFIG_DIR',
-    'ORCA_MIMOCODE_SOURCE_CONFIG_DIR'
+    'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
+    'ORCA_OMP_STATUS_EXTENSION',
+    'ORCA_PRIME_AGENT_STATUS_EXTENSION'
   ].filter((key) => env[key] === undefined)
 }
 

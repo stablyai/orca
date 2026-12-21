@@ -1,5 +1,6 @@
 import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { createPiManagedExtensionsGate } from '../../../pi/rpc/launch/rpc-managed-extensions'
 import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
@@ -24,12 +25,13 @@ export function structuredAgentSettingGates(
       isTuiAgent(agent) && preModeChatGetsFullAccess(agent, getSettings(), process.platform),
     nativeChatClaudeArtifactTool: () => getSettings().nativeChatClaudeArtifactTool === true,
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
-    piManagedExtensionsEnabled: () => {
+    piManagedExtensionsEnabled: createPiManagedExtensionsGate(() => {
       const settings = getSettings()
-      return (
-        isAgentStatusHooksEnabledForAgent(settings, 'pi') && isAgentHookWriteAllowed(settings, 'pi')
-      )
-    },
+      if (!isAgentStatusHooksEnabledForAgent(settings, 'pi')) {
+        return 'none'
+      }
+      return isAgentHookWriteAllowed(settings, 'pi') ? 'all' : 'non-status'
+    }),
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>

@@ -123,10 +123,7 @@ export function buildPtyHostEnv(
   const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
   if (opts.agentStatusHooksEnabled && isMimoLaunchCommand(launchCommandHint)) {
     mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
-    if (
-      isTuiAgentEnabled('mimo-code', opts.disabledTuiAgents) &&
-      (isAgentHookAllowed?.('mimo-code') ?? true)
-    ) {
+    if (isAgentHookAllowed?.('mimo-code') ?? true) {
       const overlay = mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
       if (overlay && overlay !== mimoSourceConfigDir) {
         baseEnv.MIMOCODE_CONFIG_DIR = overlay
