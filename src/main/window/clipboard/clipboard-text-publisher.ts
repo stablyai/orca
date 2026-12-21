@@ -37,11 +37,15 @@ type ClipboardTextPublisherDeps = {
 // Workaround for https://github.com/electron/electron/issues/54645; removal checks are in the native README.
 export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let pending = Promise.resolve()
+  let revision = 0
+  let confirmingBytes = 0
+  let confirmingCount = 0
   let count = 0
   let queuedCodeUnits = 0
   let operationCount = 0
   let operationBytes = 0
   function enqueue<T>(operation: () => T | Promise<T>): Promise<T> {
+    revision += 1
     const next = pending.then(operation)
     pending = next.then(
       () => undefined,
@@ -67,6 +71,63 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
+  async function write(
+    safeText: string,
+    kind: ClipboardTextWriteKind,
+    program?: string
+  ): Promise<void> {
+    if (program === undefined) {
+      await deps.write(safeText, kind)
+      return
+    }
+    const result = await deps.run({
+      program,
+      input: safeText,
+      timeoutMs: 2000,
+      stdio: ['pipe', 'ignore', 'ignore']
+    })
+    if (result.code !== 0 || result.timedOut) {
+      throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
+    }
+    // Discard any rejected Chromium source after the helper has established the actual owner.
+    deps.clearCache()
+  }
+
+  // Wait for earlier publications without occupying the FIFO or its admission slots.
+  // A later admitted operation takes precedence over a delayed confirmation.
+  async function publishConfirmed(
+    text: string,
+    kind: ClipboardTextWriteKind,
+    confirm: () => Promise<boolean>
+  ): Promise<void> {
+    if (
+      confirmingCount >= MAX_PENDING_CLIPBOARD_WRITES ||
+      text.length > CLIPBOARD_TEXT_WRITE_MAX_BYTES - confirmingBytes
+    ) {
+      throw new ClipboardPublisherBusyError()
+    }
+    const request = ++revision
+    confirmingCount += 1
+    confirmingBytes += text.length
+    try {
+      await pending
+      if (request !== revision) {
+        return
+      }
+      const safeText = await deps.validate(text)
+      const program = deps.isWayland() ? await deps.helperPath() : undefined
+      if (request !== revision || !(await confirm()) || request !== revision) {
+        return
+      }
+      // Renderer confirmation and native publication cannot be atomic across IPC.
+      // Once dispatched, even a Wayland helper write can no longer be revoked.
+      await enqueue(() => write(safeText, kind, program))
+    } finally {
+      confirmingCount -= 1
+      confirmingBytes -= text.length
+    }
+  }
+
   function publishText(
     text: unknown,
     kind: ClipboardTextWriteKind = 'terminal',
@@ -77,6 +138,9 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     }
     if (text.length > CLIPBOARD_TEXT_WRITE_MAX_BYTES) {
       return Promise.reject(new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR))
+    }
+    if (confirmWrite) {
+      return publishConfirmed(text, kind, confirmWrite)
     }
     // Native writes are async too, so every queued write counts against the cap.
     if (
@@ -91,26 +155,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        // Ask only at the head of the queue, after validation and any Wayland staging.
-        const program = wayland ? await deps.helperPath() : undefined
-        if (confirmWrite && !(await confirmWrite())) {
-          return
-        }
-        if (program === undefined) {
-          await deps.write(safeText, kind)
-          return
-        }
-        const result = await deps.run({
-          program,
-          input: safeText,
-          timeoutMs: 2000,
-          stdio: ['pipe', 'ignore', 'ignore']
-        })
-        if (result.code !== 0 || result.timedOut) {
-          throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
-        }
-        // Discard any rejected Chromium source after the helper has established the actual owner.
-        deps.clearCache()
+        await write(safeText, kind, wayland ? await deps.helperPath() : undefined)
       } finally {
         count -= 1
         queuedCodeUnits -= text.length

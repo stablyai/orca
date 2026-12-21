@@ -1,6 +1,8 @@
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
-import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -21,12 +23,13 @@ export function resolveRemoteFileUrlTarget(
   state: AppState,
   file: GitFileOwner,
   // Why: a conflict overview borrows a tab but shows Git's own path for the file.
-  shownRelativePath: string
+  shownRelativePath: string,
+  // Only Explorer supplies its selected host. Editor tabs retain their captured ownership.
+  host?: ExecutionHostId
 ): GitBlameTarget | null {
   // Why: a folder workspace is not a repo; the file belongs to a repo inside it, as for blame.
   const scope = parseWorkspaceKey(file.worktreeId)
   if (scope?.type === 'folder') {
-    const host = getSelectedFolderTwinHostId(state, file.worktreeId)
     if (host) {
       const selected = resolveQualifiedIndexedFolderWorkspace(state, scope.folderWorkspaceId, host)
       if (selected.kind !== 'selected') {

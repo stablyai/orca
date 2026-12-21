@@ -47,7 +47,13 @@ describe('resolveRemoteFileUrlTarget in a folder workspace', () => {
         connectionId: 'box'
       }
     ]
-    const resolve = () => resolveRemoteFileUrlTarget(state, file, file.relativePath)
+    const resolve = () =>
+      resolveRemoteFileUrlTarget(
+        state,
+        file,
+        file.relativePath,
+        state.activeWorkspaceExecutionHostId ?? undefined
+      )
     expect(resolve()).toBeNull()
     state.activeWorkspaceExecutionHostId = 'local'
     expect(resolve()?.git.worktreeId).toBe('r::/ws/app')

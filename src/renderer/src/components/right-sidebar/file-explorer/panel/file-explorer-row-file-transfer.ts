@@ -1,3 +1,4 @@
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { resolveRemoteFileUrlTarget } from '@/components/editor/monaco/remote-file-url-target'
@@ -85,7 +86,12 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
     const resolveTarget = () => {
       const state = useAppStore.getState()
       return state.activeWorktreeId === worktreeId
-        ? resolveRemoteFileUrlTarget(state, file, node.relativePath)
+        ? resolveRemoteFileUrlTarget(
+            state,
+            file,
+            node.relativePath,
+            getSelectedFolderTwinHostId(state, worktreeId)
+          )
         : null
     }
     const resolved = resolveTarget()
