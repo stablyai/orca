@@ -71,6 +71,7 @@ export type QuickSubmitOptions = {
 }
 
 export function buildQuickCreationRequest(
+  tags: readonly string[],
   input: QuickCreationRequestInput
 ): WorktreeCreationRequest {
   const selection = input.selectedGitMemberIds && new Set(input.selectedGitMemberIds)
@@ -140,6 +141,7 @@ export function buildQuickCreationRequest(
     ...(input.issueCommand ? { issueCommand: input.issueCommand } : {}),
     pendingFirstAgentMessageRename: input.pendingFirstAgentMessageRename,
     note: input.note,
+    ...(tags.length > 0 ? { tags: [...tags] } : {}),
     startupPlan: input.startupPlan,
     quickPrompt: input.quickPrompt,
     ...(input.launchDraftPrompt ? { launchDraftPrompt: input.launchDraftPrompt } : {}),

@@ -4,14 +4,10 @@ import {
   parseRightSidebarExplorerView,
   parseRightSidebarTab
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { isWorkspaceGroupBy } from '../../../shared/workspace-view/workspace-group-by'
 
 export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupBy'] {
-  if (
-    groupBy === 'none' ||
-    groupBy === 'workspace-status' ||
-    groupBy === 'repo' ||
-    groupBy === 'pr-status'
-  ) {
+  if (isWorkspaceGroupBy(groupBy)) {
     return groupBy
   }
   if (groupBy === 'flat') {
@@ -71,6 +67,13 @@ export function normalizeProjectOrderBy(
     return projectOrderBy
   }
   return getDefaultUIState().projectOrderBy
+}
+
+export function normalizeTagOrderBy(tagOrderBy: unknown): PersistedState['ui']['tagOrderBy'] {
+  if (tagOrderBy === 'name' || tagOrderBy === 'manual' || tagOrderBy === 'activity') {
+    return tagOrderBy
+  }
+  return getDefaultUIState().tagOrderBy
 }
 
 export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['rightSidebarTab'] {

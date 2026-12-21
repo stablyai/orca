@@ -307,6 +307,8 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (model) => model.projectOrderBy,
     (model) => model.settings.setProjectOrderBy
   ),
+  // Never shown: the phone reads desktop Tag grouping as a flat list, so its context is never Tag.
+  tagOrderBy: { kind: 'inline', framed: false, Row: () => null },
   cardLayout: choicePage(
     cardLayoutChoices,
     (model) => (model.view.compactWorktreeCards ? 'compact' : 'detailed'),

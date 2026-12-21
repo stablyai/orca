@@ -81,6 +81,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
+  tagsField?: React.ReactNode
 }
 
 export function NewWorkspaceComposerAdvancedSection({
@@ -105,6 +106,7 @@ export function NewWorkspaceComposerAdvancedSection({
   activeFolderWorkspaceId = null,
   note,
   onNoteChange,
+  tagsField,
   setupControlsEnabled = true,
   setupConfig,
   setupFailure = null,
@@ -260,6 +262,7 @@ export function NewWorkspaceComposerAdvancedSection({
               </div>
             ) : null}
 
+            {tagsField}
             {showSetupRow && setupConfig ? (
               <WorkspaceSetupSection
                 layout="compact"

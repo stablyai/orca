@@ -30,6 +30,7 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
     groupBy: t('hostScreen.workspaceOptionsSheet.groupBy', 'Group by'),
     sortBy: t('hostScreen.workspaceOptionsSheet.sortBy', 'Sort by'),
     projectOrderBy: t('hostScreen.workspaceOptionsSheet.projectOrder', 'Project order'),
+    tagOrderBy: t('hostScreen.workspaceOptionsSheet.tagOrder', 'Tag order'),
     cardLayout: t('hostScreen.workspaceOptionsSheet.cardLayout', 'Card layout'),
     cardProperties: t('hostScreen.workspaceOptionsSheet.showProperties', 'Show properties'),
     cardDisplay: t('hostScreen.workspaceOptionsSheet.cardDisplay', 'Card display'),
@@ -155,7 +156,7 @@ function WorkspaceOptionsContent({
     model.showClearProjectFilter,
     withGroupByInArrange(
       getShownWorkspaceViewSections({
-        groupBy: view.groupBy,
+        groupBy: view.groupBy === 'tag' ? 'none' : view.groupBy,
         hideSleepingWorkspaces: view.filters.hideSleepingWorkspaces,
         hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
         newCardStyle: view.newCardStyle,

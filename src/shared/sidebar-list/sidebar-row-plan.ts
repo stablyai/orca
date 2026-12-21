@@ -1,3 +1,4 @@
+import type { TagSectionOrder } from './sections/tag-section-order'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -94,6 +95,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Read only in Tag mode; clients without tag grouping leave it out. */
+  tagOrder?: TagSectionOrder
 }
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
@@ -182,6 +185,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         pendingByRepo,
         repoOrder,
         projectOrderBy,
+        tagOrder: inputs.tagOrder,
         renderableFolderWorkspaces: naturalFolders.renderable,
         projectGroupPaths
       })

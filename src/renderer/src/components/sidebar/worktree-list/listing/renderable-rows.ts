@@ -1,3 +1,4 @@
+import { getFolderWorkspaceRowNavigationKey } from '../../../../../../shared/sidebar-list/sections/row-builders'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -31,7 +32,7 @@ export function workspaceRowIdentity(row: WorkspaceItemRow): string {
 export function workspaceRowKey(row: WorkspaceItemRow): string {
   return row.type === 'item'
     ? row.rowKey
-    : (row.pinnedRowKey ?? getFolderWorkspaceHostIdentity(row.folderWorkspace))
+    : (row.pinnedRowKey ?? getFolderWorkspaceRowNavigationKey(row))
 }
 
 // Each visible workspace owns a measured virtual slot, including expanded descendants.

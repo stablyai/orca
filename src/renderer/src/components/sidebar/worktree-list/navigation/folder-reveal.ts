@@ -21,7 +21,7 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceLaneKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import { getFolderWorkspaceLaneKeys } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
 import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
@@ -154,18 +154,21 @@ export function getFolderWorkspaceRevealGroupKeys(
 
   // Non-repo modes hide folders behind lane/host headers; derive their reveal keys from the grouping function.
   if (options?.groupBy && options.groupBy !== 'repo' && owningGroup) {
-    const laneKey = getFolderWorkspaceLaneKey(
+    const laneKeys = getFolderWorkspaceLaneKeys(
       { folderWorkspace, projectGroup: owningGroup },
       options.groupBy,
       options.workspaceStatuses ?? []
     )
+    const defaultHostId = options.hostScopedGroups ? options.defaultHostId : undefined
     keys.push(
-      options.hostScopedGroups && options.defaultHostId
-        ? getHostSectionCollapseKey(
-            laneKey,
-            getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)
+      ...(defaultHostId
+        ? laneKeys.map((laneKey) =>
+            getHostSectionCollapseKey(
+              laneKey,
+              getFolderWorkspaceHostId(folderWorkspace, owningGroup, defaultHostId)
+            )
           )
-        : laneKey
+        : laneKeys)
     )
   }
   if (owningGroup && options?.defaultHostId) {

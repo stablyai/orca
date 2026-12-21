@@ -1,4 +1,5 @@
 import React from 'react'
+import { getTagDropTargetProps } from '../drag/tag-target'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -15,6 +16,7 @@ import {
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
+import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {
@@ -62,6 +64,7 @@ export type FolderWorkspaceRowContext = {
     worktree: Worktree
   ) => readonly Worktree[]
   onImmediateActivate: (worktreeId: string, rowKey: string | undefined) => void
+  getActiveSurfaceVariant: (row: FolderWorkspaceItemRow) => ActiveSurfaceVariant
   onRowClickCapture: (event: React.MouseEvent<HTMLDivElement>) => void
   onRowPointerDown: (
     event: React.PointerEvent<HTMLDivElement>,
@@ -152,6 +155,7 @@ export function renderFolderWorkspaceOption(args: {
       aria-selected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
       aria-current={isActiveWorktree ? 'page' : undefined}
       data-worktree-id={folderWorktree.id}
+      {...getTagDropTargetProps(ctx.groupBy === 'tag' ? row.sectionKey : undefined)}
       data-worktree-host-identity={folderWorktreeIdentity}
       data-worktree-row-key={rowKey}
       data-worktree-window-marker={isWindowMarker ? 'true' : undefined}

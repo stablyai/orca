@@ -91,6 +91,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,
       dragOverStatus: runtime.dragOverStatus,
+      dragOverTagSection: runtime.dragOverTagSection,
       pinDragOver: runtime.pinDragOver,
       headerDrag,
       projectHeaderHostContexts: args.projectHeaderHostContexts,
@@ -137,7 +138,6 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onCardDragEnd: runtime.clearWorktreeDrag
     },
     folderWorkspace: {
-      getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       groupBy: props.groupBy,
       newCardStyle: args.newCardStyle,
       settings: args.settings,
@@ -155,6 +155,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onSelectionGesture: props.onSelectionGesture,
       onContextMenuSelect: props.onContextMenuSelect,
       onImmediateActivate: primaryActive.handleImmediateWorktreeRowActivate,
+      getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       onRowClickCapture: args.onRowClickCapture,
       onRowPointerDown: args.onRowPointerDown,
       worktreeDragState: runtime.worktreeDragState,

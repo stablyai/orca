@@ -13,6 +13,7 @@ import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { WorkspaceVmLifecycleMenuItems } from '../sleep/WorkspaceVmLifecycleMenuItems'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
+import { WorktreeTagsMenuItems } from '../../workspace-tags/WorktreeTagsMenuItems'
 import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/WorktreeStatusMenuItems'
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
@@ -218,6 +219,10 @@ export function WorktreeContextMenuPopup({
               disabled={deletingContext}
             />
           )}
+          <WorktreeTagsMenuItems
+            contextWorktrees={activeContextWorktrees}
+            disabled={deletingContext}
+          />
           {!isMultiContext && (
             <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
           )}

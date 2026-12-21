@@ -138,6 +138,7 @@ describe('workspace board restoration after outside window drop', () => {
       onMoveWorktreesToStatusAtIndex,
       onReorderWorktrees,
       onPinWorktrees,
+      onTagWorktrees: vi.fn(),
       clearWorktreeDrag: () => boardPanel.result.current.cancelWorkspaceBoardDragPreview()
     }
 
@@ -172,7 +173,8 @@ describe('workspace board restoration after outside window drop', () => {
           shouldShowWorkspaceBoardDropIndicator: () => true,
           setWorktreeDragState: () => {},
           setDragOverStatus: () => {},
-          setPinDragOver: () => {}
+          setPinDragOver: () => {},
+          setDragOverTagSection: () => {}
         })
       )
       expect(boardPanel.result.current.workspaceBoardDragPreviewOpen).toBe(true)
@@ -191,7 +193,8 @@ describe('workspace board restoration after outside window drop', () => {
           shouldShowWorkspaceBoardDropIndicator: () => true,
           setWorktreeDragState: () => {},
           setDragOverStatus: () => {},
-          setPinDragOver: () => {}
+          setPinDragOver: () => {},
+          setDragOverTagSection: () => {}
         })
       )
       expect(boardPanel.result.current.workspaceBoardOpen).toBe(false)
@@ -238,7 +241,8 @@ describe('workspace board restoration after outside window drop', () => {
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
         setDragOverStatus: () => {},
-        setPinDragOver: () => {}
+        setPinDragOver: () => {},
+        setDragOverTagSection: () => {}
       })
     )
     act(() =>
@@ -274,7 +278,8 @@ describe('workspace board restoration after outside window drop', () => {
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
         setDragOverStatus: () => {},
-        setPinDragOver: () => {}
+        setPinDragOver: () => {},
+        setDragOverTagSection: () => {}
       })
     )
 
@@ -290,7 +295,8 @@ describe('workspace board restoration after outside window drop', () => {
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
         setDragOverStatus: () => {},
-        setPinDragOver: () => {}
+        setPinDragOver: () => {},
+        setDragOverTagSection: () => {}
       })
     )
     act(() =>

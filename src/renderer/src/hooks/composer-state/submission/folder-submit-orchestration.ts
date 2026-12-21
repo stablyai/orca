@@ -6,6 +6,7 @@ import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-clien
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
+import { persistFolderWorkspaceCreationTags } from '@/components/sidebar/workspace-creation/folder/folder-workspace-creation-tags'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerModel } from '../composer-model'
 
@@ -26,6 +27,7 @@ type FolderSubmitOrchestrationInput = Pick<
   | 'linkedWorkItem'
   | 'name'
   | 'note'
+  | 'tags'
   | 'onCreated'
   | 'persistDraft'
   | 'resolvePendingSmartGitHubSubmit'
@@ -78,6 +80,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
     linkedWorkItem,
     name,
     note,
+    tags,
     onCreated,
     persistDraft,
     resolvePendingSmartGitHubSubmit,
@@ -195,10 +198,16 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           isRemote: folderTargetIsRemote,
           launchSource: telemetrySource === 'onboarding' ? 'onboarding' : 'new_workspace_composer',
           runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,
-          createFolderWorkspace: (input) =>
-            createFolderWorkspace(input, {
+          createFolderWorkspace: async (input) => {
+            const created = await createFolderWorkspace(input, {
               runtimeEnvironmentId: folderTargetRuntimeEnvironmentId
-            }),
+            })
+            // Folder creates carry no tags, so they are written right after the workspace exists.
+            if (created) {
+              persistFolderWorkspaceCreationTags(created.folderWorkspace, tags)
+            }
+            return created
+          },
           onOpenChange: (open) => {
             if (!open) {
               if (persistDraft) {
@@ -246,6 +255,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
       linkedWorkItem,
       name,
       note,
+      tags,
       onCreated,
       persistDraft,
       resolvePendingSmartGitHubSubmit,
