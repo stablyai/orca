@@ -5,6 +5,7 @@ import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-type
 
 type QuiboOrgRailProps = {
   orgs: readonly QuiboOrgSummary[]
+  loading: boolean
   activeOrgName: string | null
   onSelectOrg: (name: string) => void
   onAddOrg: () => void
@@ -14,6 +15,7 @@ type QuiboOrgRailProps = {
 
 export function QuiboOrgRail({
   orgs,
+  loading,
   activeOrgName,
   onSelectOrg,
   onAddOrg,
@@ -24,6 +26,7 @@ export function QuiboOrgRail({
     <TooltipProvider delayDuration={300}>
       <aside
         data-quibo-org-rail=""
+        aria-busy={loading || undefined}
         className="flex w-[52px] shrink-0 flex-col items-center border-r border-[#232327] bg-[#101012] py-2.5 select-none"
       >
         <div className="flex flex-col items-center gap-2">

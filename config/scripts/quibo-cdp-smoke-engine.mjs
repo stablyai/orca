@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Fake org engine with synthetic tickets, and a throwaway profile pointing at it, for the CDP smoke.
 // Usage: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir> [--port 47811]
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+// It prints the command that starts the dev build against that profile.
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -95,6 +97,23 @@ export function startSmokeEngine(port) {
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)))
 }
 
+// Why: ~/.orca credentials live outside userData, so without its own HOME the smoke reads the
+// developer's real Notion token and waits 30 s on a keychain prompt.
+export function smokeLaunchEnv(profileDir) {
+  mkdirSync(join(profileDir, 'home'), { recursive: true, mode: 0o700 })
+  const home = realpathSync.native(join(profileDir, 'home'))
+  return {
+    HOME: home,
+    USERPROFILE: home,
+    ORCA_DEV_USER_DATA_PATH: realpathSync.native(profileDir),
+    ORCA_BACKGROUND_LAUNCH: '1',
+    COREPACK_HOME: process.env.COREPACK_HOME ?? join(homedir(), '.cache', 'node', 'corepack')
+  }
+}
+
+export const SMOKE_LAUNCH_COMMAND =
+  'pnpm dev:background -- -- --use-mock-keychain --password-store=basic'
+
 export function writeSmokeProfile(profileDir, port) {
   const tokenFile = join(profileDir, 'smoke-engine.token')
   mkdirSync(profileDir, { recursive: true })
@@ -130,4 +149,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   writeSmokeProfile(values.profile, port)
   await startSmokeEngine(port)
   console.log(`smoke engine on http://127.0.0.1:${port}, profile ${values.profile}`)
+  const env = Object.entries(smokeLaunchEnv(values.profile)).map(
+    ([key, value]) => `${key}='${value}'`
+  )
+  console.log(`start the app with:\n${env.join(' ')} ${SMOKE_LAUNCH_COMMAND}`)
 }

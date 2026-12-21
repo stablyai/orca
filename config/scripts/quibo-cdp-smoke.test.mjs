@@ -64,7 +64,12 @@ describe('CDP error aggregation', () => {
 
 describe('smoke arguments', () => {
   it('defaults to port 9229 and rejects an out-of-range port', () => {
-    expect(parseSmokeArgs([])).toEqual({ port: 9229, outDir: undefined, settleMs: 800 })
+    expect(parseSmokeArgs([])).toEqual({
+      port: 9229,
+      outDir: undefined,
+      settleMs: 800,
+      readyTimeoutMs: 30000
+    })
     expect(() => parseSmokeArgs(['--port', '70000'])).toThrow(/--port/)
   })
 })

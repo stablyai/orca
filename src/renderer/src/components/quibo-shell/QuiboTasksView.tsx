@@ -197,19 +197,22 @@ export function QuiboTasksView({
     ? notionList.dataSourceName || `Notion · ${activeOrg?.name ?? 'Tasks'}`
     : `Quibo Engine · ${activeOrg?.name ?? 'Tasks'}`
 
+  const listLoading = useNotionSource ? notionList.loading : !snapshot
+
   const friendlyError =
     !useNotionSource && items.length === 0 && snapshot?.error ? snapshot.error : null
 
   return (
     <div
       data-testid="quibo-tasks-view"
+      aria-busy={listLoading || undefined}
       className="dark flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0b0b0c] text-[#ececef]"
     >
       <TaskSplitList
         title="Tasks"
         sourceLabel={sourceLabel}
         items={items}
-        loading={useNotionSource ? notionList.loading : !snapshot}
+        loading={listLoading}
         loadingMore={useNotionSource ? notionList.loadingMore : false}
         hasMore={useNotionSource ? Boolean(notionList.nextCursor) : false}
         error={friendlyError}
