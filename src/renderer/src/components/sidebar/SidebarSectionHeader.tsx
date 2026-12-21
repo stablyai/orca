@@ -66,6 +66,8 @@ export function SidebarSectionHeader({
         'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between px-2',
         projectHeader ? 'gap-0.5 overflow-x-clip' : 'gap-1.5',
         !flushTop && 'mt-2',
+        // A folded Projects header has no list below; match the pb-2 the other sections end with.
+        projectHeader && fold?.collapsed && 'mb-2',
         isDragging && 'pointer-events-none opacity-0',
         isOver &&
           !isDragging &&
@@ -79,7 +81,9 @@ export function SidebarSectionHeader({
           // The fold button spans the free header width; group/section-header lets summaries react to it.
           fold && 'group/section-header relative h-full flex-1'
         )}
-        data-sidebar-section={fold ? sectionId : undefined}
+        ref={!fold && reorderable ? setActivatorNodeRef : undefined}
+        {...(!fold && reorderable ? listeners : {})}
+        data-sidebar-section={fold || reorderable ? sectionId : undefined}
         data-contextual-tour-target={tourTarget}
       >
         {fold ? (
