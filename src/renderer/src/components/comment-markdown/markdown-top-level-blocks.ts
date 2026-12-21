@@ -113,7 +113,9 @@ function appendToOpenFence(
 
   const newline = last.text.indexOf('\n')
   const raw = source.slice(last.start)
-  if (newline === -1 || raw.includes(raw[0], last.text.length) || /[\r\0]/.test(raw)) {
+  // A closer needs three matching markers and can straddle the append boundary.
+  const closer = raw[0] === '`' ? '```' : '~~~'
+  if (newline === -1 || raw.includes(closer, last.text.length - 2) || /[\r\0]/.test(raw)) {
     return
   }
 
