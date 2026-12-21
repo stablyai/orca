@@ -1,12 +1,4 @@
-import {
-  applyBotDragLiftToRows,
-  computeInitialBotDropGap,
-  dropInBotFolders,
-  useBotFolderDrag,
-  type BotDropGapRow,
-  type FolderDrag
-} from './use-bot-folder-drag'
-import type { BotFolder } from './bot-sidebar-folders'
+import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
 import { dispatchWindowDropClaims, dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -29,24 +21,16 @@ import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
-const EMPTY_LIFTED_KEYS: ReadonlySet<string> = new Set()
-
-export function useBotSidebarReorder<
-  TRow extends { id: string; kind?: string } = BotSidebarSelectionEntry
->(
+export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
   manual: boolean,
-  folderDrag?: FolderDrag & {
-    readonly rows: readonly TRow[]
-    readonly folderByKey: ReadonlyMap<string, BotFolder>
-  },
+  folderDrag?: FolderDrag,
   selection?: {
     readonly selectedEntries: readonly BotSidebarSelectionEntry[]
     readonly clearSelection: () => void
-  },
-  allRows?: readonly TRow[]
+  }
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -200,38 +184,11 @@ export function useBotSidebarReorder<
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  const draggingId = drag.state.draggingGroupId
-  const liftedKeys = useMemo<ReadonlySet<string>>(() => {
-    if (!draggingId || draggingId.startsWith('folder:')) {
-      return EMPTY_LIFTED_KEYS
-    }
-    if (folderDrag) {
-      return new Set(batch.keys.includes(draggingId) ? batch.keys : [draggingId])
-    }
-    // Without folders, only the grabbed row reorders inside the window; outside, all selected items move.
-    if (drag.outsideWindow && batch.keys.includes(draggingId)) {
-      return new Set(batch.keys)
-    }
-    return new Set([draggingId])
-  }, [batch.keys, drag.outsideWindow, draggingId, folderDrag])
-
-  const initialGap = useMemo(
-    () =>
-      folderDrag && draggingId && !draggingId.startsWith('folder:')
-        ? computeInitialBotDropGap(folderDrag.rows, draggingId, liftedKeys, folderDrag.folderByKey)
-        : null,
-    [draggingId, folderDrag, liftedKeys]
-  )
-
-  const dropGap = useBotFolderDrag(
+  useBotFolderDrag(
     listRef,
-    folderDrag ? draggingId : null,
+    folderDrag ? drag.state.draggingGroupId : null,
     drag.sessionRef,
-    canReorder,
-    {
-      outsideWindow: drag.outsideWindow,
-      initialGap
-    }
+    canReorder
   )
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
@@ -246,38 +203,11 @@ export function useBotSidebarReorder<
       setBatch({ keys, clearSelection })
     }
   }
-  const liftFromFlow =
-    draggingId !== null &&
-    !draggingId.startsWith('folder:') &&
-    (Boolean(folderDrag) || (drag.outsideWindow && liftedKeys.size > 1))
-  const sourceRows = folderDrag?.rows ?? allRows
-  const displayRows = useMemo<(TRow | BotDropGapRow)[] | undefined>(
-    () =>
-      sourceRows
-        ? liftFromFlow
-          ? applyBotDragLiftToRows(
-              sourceRows,
-              liftedKeys,
-              dropGap,
-              folderDrag?.folderByKey,
-              drag.grabbedHeight
-            )
-          : sourceRows.slice()
-        : undefined,
-    [drag.grabbedHeight, dropGap, folderDrag?.folderByKey, liftFromFlow, liftedKeys, sourceRows]
-  )
   return {
     state: drag.state,
     draggedKeys: batch.keys,
-    liftedKeys,
-    liftFromFlow,
-    displayRows,
-    dropGap,
-    grabbedHeight: drag.grabbedHeight,
     onHandlePointerDown,
-    offsets:
-      canReorder && !folderDrag && !drag.outsideWindow ? drag.state.previewOffsetsById : undefined,
-    dropIndicatorY:
-      canReorder && !folderDrag && !drag.outsideWindow ? drag.state.dropIndicatorY : null
+    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined,
+    dropIndicatorY: canReorder ? drag.state.dropIndicatorY : null
   }
 }

@@ -486,4 +486,153 @@ describe('window selection preservation across local workspace migration', () =>
     retainListedBotGroupHosts()
     localStorage.clear()
   })
+
+  it('does not reopen a closed group room on fallback selection after a sibling moves out, or on restore', async () => {
+    const winKey = 'win-bot-fallback'
+    const groupAFolderId = 'fw-group-a'
+    const groupAWs = folderWorkspaceKey(groupAFolderId)
+    const botBFolderId = 'fw-bot-b'
+    const botBWs = folderWorkspaceKey(botBFolderId)
+    const groupA: BotGroup = {
+      id: 'group-a',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      name: 'Group A',
+      revision: 1,
+      folder: 'group-a',
+      folderWorkspaceId: groupAFolderId,
+      createdAt: 1,
+      members: [],
+      replyMode: { kind: 'all' }
+    }
+    const rpcCalls: unknown[] = []
+    const fetchFolderWorkspaces = vi.fn(async () => {})
+    stubWindowIdentity(
+      winKey,
+      'bot',
+      vi.fn(async (req: unknown) => {
+        rpcCalls.push(req)
+        return { ok: true, result: { ok: true } }
+      })
+    )
+    setBotHostListing({
+      hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+      updateNeeded: []
+    })
+    publishBots([], { threadReplies: false, webhooks: undefined })
+    publishBotGroups([groupA])
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeWorktreeId: botBWs,
+      activeWorkspaceExecutionHostId: null,
+      folderWorkspaces: [
+        {
+          id: groupAFolderId,
+          projectGroupId: 'pg-bots',
+          name: 'Group A',
+          folderPath: '/tmp/group-a',
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        },
+        {
+          id: botBFolderId,
+          projectGroupId: 'pg-bots',
+          name: 'Bot B',
+          folderPath: '/tmp/bot-b',
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 1,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      unifiedTabsByWorktree: {
+        [groupAWs]: [
+          {
+            id: 'term-a',
+            entityId: 'term-a',
+            groupId: 'grp-a',
+            worktreeId: groupAWs,
+            contentType: 'terminal',
+            label: 'Shell',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      fetchFolderWorkspaces
+    })
+
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          {
+            windowKey: winKey,
+            claims: [
+              {
+                kind: 'bot',
+                hostId: LOCAL_EXECUTION_HOST_ID,
+                homeWorkspaceKey: groupAWs,
+                botId: groupA.id
+              },
+              {
+                kind: 'bot',
+                hostId: LOCAL_EXECUTION_HOST_ID,
+                homeWorkspaceKey: botBWs,
+                botId: 'bot-b'
+              }
+            ]
+          }
+        ],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, groupAWs)]: winKey,
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, botBWs)]: winKey
+        }
+      },
+      { hydrated: true }
+    )
+    installSetWindowSelectionSync(unsubs)
+
+    // Move B out so this window falls back to group A (whose room was deliberately closed): must NOT reopen A's room.
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          {
+            windowKey: winKey,
+            claims: [
+              {
+                kind: 'bot',
+                hostId: LOCAL_EXECUTION_HOST_ID,
+                homeWorkspaceKey: groupAWs,
+                botId: groupA.id
+              }
+            ]
+          }
+        ],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, groupAWs)]: winKey
+        }
+      },
+      { hydrated: true }
+    )
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(useAppStore.getState().activeWorktreeId).toBe(groupAWs)
+    expect(fetchFolderWorkspaces).not.toHaveBeenCalled()
+    expect(rpcCalls).toEqual([])
+
+    setBotHostListing({ hosts: [], updateNeeded: [] })
+    retainListedBotGroupHosts()
+  })
 })

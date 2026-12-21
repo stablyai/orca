@@ -23,24 +23,33 @@ import {
 let cancelPendingOpen: (() => void) | null = null
 
 /**
- * Open a moved-in group's room once when it arrives without a room tab, aborting if the user
- * leaves the workspace before catalogs or folder fetches settle.
+ * Open a moved-in group's room once when it arrives without a room tab, waiting for selection
+ * (`'shown'`) and aborting if the user leaves the workspace before catalogs or fetches settle.
  */
 export function openMovedInBotGroupOnce(
   workspaceKey: string,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-): () => void {
+): void {
   cancelPendingOpen?.()
   cancelPendingOpen = null
-  if (isBotHostDown(hostId)) {
-    return () => {}
+  if (isBotHostDown(hostId) || !isWorkspaceOwnedByThisWindow(workspaceKey, hostId)) {
+    return
   }
 
-  const isStillActive = (): boolean => {
+  const isSelected = (): boolean => {
     const state = useAppStore.getState()
     return (
       state.activeWorktreeId === workspaceKey &&
       (state.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) === hostId &&
+      isWorkspaceOwnedByThisWindow(workspaceKey, hostId)
+    )
+  }
+
+  // A brand-new bot window may receive the move-in signal before session/folder hydration activates its claim.
+  const isWaitingForInitialActivation = (): boolean => {
+    const state = useAppStore.getState()
+    return (
+      (!state.workspaceSessionReady || state.activeWorktreeId === null) &&
       isWorkspaceOwnedByThisWindow(workspaceKey, hostId)
     )
   }
@@ -50,13 +59,17 @@ export function openMovedInBotGroupOnce(
       (tab) => tab.contentType === 'room'
     ) || splitWindowsElsewhere(workspaceKey, hostId).length > 0
 
-  if (!isStillActive() || hasRoom()) {
-    return () => {}
+  if (!isSelected() && !isWaitingForInitialActivation()) {
+    return
+  }
+  if (useAppStore.getState().workspaceSessionReady && hasRoom()) {
+    return
   }
 
   const controller = new AbortController()
   let unsubGroups: (() => void) | null = null
   let unsubStore: (() => void) | null = null
+  let opened = false
   let done = false
 
   const cleanup = (): void => {
@@ -77,31 +90,33 @@ export function openMovedInBotGroupOnce(
   }
   cancelPendingOpen = cleanup
 
-  unsubStore = subscribeAppStoreKeys(['activeWorktreeId', 'activeWorkspaceExecutionHostId'], () => {
-    if (!isStillActive()) {
-      cleanup()
-    }
-  })
-
   const tryOpen = (): void => {
-    if (done || !isStillActive() || hasRoom()) {
-      cleanup()
+    if (done || opened) {
       return
     }
-    if (botOfHomeWorkspace(readHostBots(hostId), workspaceKey)) {
+    const state = useAppStore.getState()
+    if (!state.workspaceSessionReady || !isSelected()) {
+      if (!isWaitingForInitialActivation()) {
+        cleanup()
+      }
+      return
+    }
+    if (hasRoom() || botOfHomeWorkspace(readHostBots(hostId), workspaceKey)) {
       cleanup()
       return
     }
     const group = botOfHomeWorkspace(readBotGroupsOnHost(hostId) ?? [], workspaceKey)
     if (group) {
+      opened = true
       unsubGroups?.()
       unsubGroups = null
       void openBotGroupRoom(
         group,
         group.id,
         botGroupRoomLabel(group, undefined),
-        isStillActive,
-        controller.signal
+        isSelected,
+        controller.signal,
+        'shown'
       )
         .catch((error: unknown) => {
           console.error('Failed to open the moved-in bot group room:', error)
@@ -114,7 +129,18 @@ export function openMovedInBotGroupOnce(
     }
   }
 
+  unsubStore = subscribeAppStoreKeys(
+    ['workspaceSessionReady', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    () => {
+      if (opened) {
+        if (!isSelected()) {
+          cleanup()
+        }
+        return
+      }
+      tryOpen()
+    }
+  )
   unsubGroups = subscribeToBotGroupChanges(tryOpen)
   tryOpen()
-  return cleanup
 }

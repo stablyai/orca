@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, type RefObject } from 'react'
 import {
   matchesDragPointerEnd,
   matchesDragPointerMove,
@@ -13,23 +13,6 @@ import {
 } from './bot-sidebar-folders'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
-import {
-  applyBotDragLiftToRows,
-  BOT_DROP_GAP_ROW_ID,
-  computeInitialBotDropGap,
-  resolveBotFolderDropTargetAt as targetAt,
-  sameBotDropGap,
-  type BotDropGapRow,
-  type BotFolderDropGap
-} from './bot-folder-drag-lift'
-
-export {
-  applyBotDragLiftToRows,
-  BOT_DROP_GAP_ROW_ID,
-  computeInitialBotDropGap,
-  type BotDropGapRow,
-  type BotFolderDropGap
-}
 
 export type FolderDrag = {
   layout: FolderLayout
@@ -39,49 +22,81 @@ export type FolderDrag = {
   clearSelection: () => void
 }
 
+function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual: boolean) {
+  const el = document.elementFromPoint(point.clientX, point.clientY)
+  const rootTarget = el?.closest<HTMLElement>(
+    '[data-sidebar-section-header="bots"],[data-bot-no-folder]'
+  )
+  const folderDrag = dragId.startsWith('folder:')
+  if (rootTarget && !folderDrag) {
+    return { element: rootTarget, folder: null }
+  }
+  const element = el?.closest<HTMLElement>(
+    folderDrag
+      ? '[data-bot-folder],[data-bot-parent-folder],[data-bot-sidebar-entry]'
+      : '[data-bot-folder],[data-bot-sidebar-entry]'
+  )
+  if (!element || !list.contains(element)) {
+    return null
+  }
+  const folder = element.dataset.botFolder
+  const header = folder ? element.querySelector<HTMLElement>('[data-bot-folder-header]') : null
+  const rect = (header ?? element).getBoundingClientRect()
+  const fraction = (point.clientY - rect.top) / rect.height
+  const center = fraction >= 0.25 && fraction <= 0.75
+  const parent = element.closest<HTMLElement>('[data-bot-parent-folder]')?.dataset.botParentFolder
+  const source =
+    folderDrag &&
+    (center || parent) &&
+    list.querySelector(`[data-bot-folder="${CSS.escape(dragId.slice(7))}"]`)
+  const after = source
+    ? Boolean(source.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)
+    : fraction > 0.5
+  const targetFolder = folder ?? parent
+  if (targetFolder && (folderDrag || folder)) {
+    const relativeTo = `folder:${targetFolder}`
+    if (relativeTo === dragId) {
+      return null
+    }
+    if (!folderDrag && (!manual || center || fraction > 1)) {
+      return { element, folder: targetFolder }
+    }
+    // Crossing a folder moves past its expanded members too.
+    const key = CSS.escape(targetFolder)
+    const rows = list.querySelectorAll<HTMLElement>(
+      `[data-bot-folder="${key}"],[data-bot-parent-folder="${key}"]`
+    )
+    return { element: rows[after ? rows.length - 1 : 0] ?? element, relativeTo, after }
+  }
+  const relativeTo = element.dataset.botSidebarEntry
+  if (!relativeTo || relativeTo === dragId) {
+    return null
+  }
+  if (!manual) {
+    if (!parent) {
+      return null
+    }
+    const header = list.querySelector<HTMLElement>(`[data-bot-folder="${CSS.escape(parent)}"]`)
+    return { element: header ?? element, folder: parent }
+  }
+  return { element, relativeTo, after }
+}
+
 export function useBotFolderDrag(
   listRef: RefObject<HTMLDivElement | null>,
   id: string | null,
   sessionRef: RefObject<DragPointerSession | null>,
-  manual: boolean,
-  options?: {
-    outsideWindow: boolean
-    initialGap: BotFolderDropGap | null
-  }
-): BotFolderDropGap | null {
-  const [dropGap, setDropGap] = useState<BotFolderDropGap | null>(null)
-  const outsideWindow = options?.outsideWindow ?? false
-  const initialGap = options?.initialGap ?? null
-  const initialGapRef = useRef(initialGap)
-  const outsideWindowRef = useRef(outsideWindow)
-  useLayoutEffect(() => {
-    initialGapRef.current = initialGap
-    outsideWindowRef.current = outsideWindow
-  }, [initialGap, outsideWindow])
-
+  manual: boolean
+) {
   useLayoutEffect(() => {
     const list = listRef.current
     const session = sessionRef.current
     if (!list || !id || !session) {
-      setDropGap(null)
       return
-    }
-    const isFolderDrag = id.startsWith('folder:')
-    if (!isFolderDrag) {
-      setDropGap(outsideWindowRef.current ? null : initialGapRef.current)
-    } else {
-      setDropGap(null)
     }
     let marked: HTMLElement | undefined
     let pointer: PointerEvent | null = null
     let frame: number | undefined
-    function updateGap(next: BotFolderDropGap | null) {
-      setDropGap((prev) => (sameBotDropGap(prev, next) ? prev : next))
-    }
-    function clearMarked() {
-      marked?.removeAttribute('data-bot-folder-drop')
-      marked = undefined
-    }
     function scheduleDraw() {
       if (frame === undefined) {
         frame = requestAnimationFrame(draw)
@@ -92,40 +107,7 @@ export function useBotFolderDrag(
       if (!list || !id || !pointer) {
         return
       }
-      if (!isFolderDrag && outsideWindowRef.current) {
-        clearMarked()
-        updateGap(null)
-        return
-      }
       const target = targetAt(list, pointer, id, manual)
-      if (!isFolderDrag) {
-        if (!target) {
-          clearMarked()
-          updateGap(null)
-          return
-        }
-        if ('isGap' in target && target.isGap) {
-          clearMarked()
-          return
-        }
-        if (target.after === undefined) {
-          updateGap(null)
-          if (marked && marked === target.element && marked.dataset.botFolderDrop === 'inside') {
-            return
-          }
-          clearMarked()
-          marked = target.element
-          target.element.dataset.botFolderDrop = 'inside'
-          return
-        }
-        clearMarked()
-        const folder = target.relativeTo?.startsWith('folder:')
-          ? null
-          : (target.element.closest<HTMLElement>('[data-bot-parent-folder]')?.dataset
-              .botParentFolder ?? null)
-        updateGap({ folder, relativeTo: target.relativeTo, after: target.after })
-        return
-      }
       const position = target?.after === undefined ? 'inside' : target.after ? 'after' : 'before'
       if (marked && marked === target?.element && marked.dataset.botFolderDrop === position) {
         return
@@ -158,15 +140,12 @@ export function useBotFolderDrag(
       if (frame !== undefined) {
         cancelAnimationFrame(frame)
       }
-      clearMarked()
-      setDropGap(null)
+      marked?.removeAttribute('data-bot-folder-drop')
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', release, true)
       list.removeEventListener('scroll', scheduleDraw)
     }
   }, [id, listRef, manual, sessionRef])
-
-  return id && !id.startsWith('folder:') && !outsideWindow ? dropGap : null
 }
 
 function folderOf(layout: FolderLayout, key: string): string | null {

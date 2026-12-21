@@ -10,8 +10,7 @@ import { useWorktreeListScrollToTop } from './use-scroll-to-top'
 import { WorktreeListScrollToTopButton } from './WorktreeListScrollToTopButton'
 import { renderWorktreeSidebarDropIndicators } from './drop-indicators'
 import { getActiveDescendantOptionId } from '../navigation/active-descendant-option'
-import { useLineageRowProjection } from '../listing/lineage-row-projection'
-import { useDraggedSubtreeRangesForIdentities } from '../drag/worktree-closed-up-offsets'
+import { useDraggedSubtreeRanges, useLineageRowProjection } from '../listing/lineage-row-projection'
 import { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import { useGroupToggleWithScrollAnchor } from './use-group-toggle'
 import { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
@@ -285,39 +284,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   }, [activeDescendant, scrollElement])
 
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
-  const hiddenDragRanges = useDraggedSubtreeRangesForIdentities(
-    projection,
-    runtime.worktreeDragState.liftedWorktreeIds
-  )
-  const dragRanges =
-    runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0 ||
-    runtime.worktreeDragState.trailingOffset !== 0
-      ? rowGeometry.getRanges(draggingWorktreeId)
-      : null
-  let trailingShiftAfterRowIndex = Number.POSITIVE_INFINITY
-  if (
-    dragRanges &&
-    runtime.worktreeDragState.trailingOffset !== 0 &&
-    runtime.worktreeDragState.sourceGroupKey
-  ) {
-    const groupRanges = dragRanges.byGroup.get(runtime.worktreeDragState.sourceGroupKey)
-    if (groupRanges && groupRanges.size > 0) {
-      let maxLast = -1
-      for (const range of groupRanges.values()) {
-        if (range.last > maxLast) {
-          maxLast = range.last
-        }
-      }
-      if (maxLast >= 0) {
-        trailingShiftAfterRowIndex = maxLast
-      }
-    }
-  }
+  const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
   const rowContext = buildWorktreeVirtualRowContext({
-    dragUnitsByRow: dragRanges ? dragRanges.byRow : EMPTY_DRAG_UNITS_BY_ROW,
+    dragUnitsByRow:
+      runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
+        ? rowGeometry.getRanges(draggingWorktreeId).byRow
+        : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
-    trailingShiftAfterRowIndex,
-    trailingShiftOffset: runtime.worktreeDragState.trailingOffset,
     props: rowProps,
     projection,
     activeFamilyRoots,

@@ -26,8 +26,6 @@ type BuildArgs = {
   projectGroups: readonly ProjectGroup[]
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
-  trailingShiftAfterRowIndex: number
-  trailingShiftOffset: number
   projection: LineageRowProjection
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
@@ -63,8 +61,6 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
   return {
     dragUnitsByRow: args.dragUnitsByRow,
     hiddenDragRanges: args.hiddenDragRanges,
-    trailingShiftAfterRowIndex: args.trailingShiftAfterRowIndex,
-    trailingShiftOffset: args.trailingShiftOffset,
     projection: args.projection,
     newCardStyleV2: args.newCardStyleV2,
     activeFamilyRoots: args.activeFamilyRoots,

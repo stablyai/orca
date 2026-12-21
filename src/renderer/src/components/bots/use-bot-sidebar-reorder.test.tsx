@@ -78,7 +78,6 @@ function Harness({
         <div
           key={entry.id}
           data-testid={`row-${entry.bot.id}`}
-          data-lifted={reorder.liftedKeys.has(entry.id) ? 'true' : 'false'}
           data-project-group-header-drag-handle="true"
           data-project-group-header-bucket={ROOT_PROJECT_GROUP_HEADER_BUCKET}
           data-project-group-header-id={entry.id}
@@ -168,7 +167,6 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
   it('keeps the count badge hidden anywhere inside the window (even right of the sidebar) and reorders only the grabbed row', async () => {
     const { view } = mountList()
     const row0 = view.getByTestId('row-bot-1')
-    const row1 = view.getByTestId('row-bot-2')
 
     await act(async () => {
       row0.dispatchEvent(
@@ -204,9 +202,6 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     const badge = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-count]')
     expect(badge).not.toBeNull()
     expect(badge?.style.display).toBe('none')
-    // Without folders, only the grabbed row moves inside the window so only it lifts.
-    expect(row0.dataset.lifted).toBe('true')
-    expect(row1.dataset.lifted).toBe('false')
 
     // Releasing inside the window commits a local single-row reorder (only Alpha moves past Gamma).
     await act(async () => {
@@ -240,7 +235,6 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     const clearSelection = vi.fn()
     const { view } = mountList(clearSelection)
     const row0 = view.getByTestId('row-bot-1')
-    const row1 = view.getByTestId('row-bot-2')
 
     await act(async () => {
       row0.dispatchEvent(
@@ -274,10 +268,8 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     })
     const badge = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-count]')
     expect(badge?.style.display).toBe('none')
-    expect(row0.dataset.lifted).toBe('true')
-    expect(row1.dataset.lifted).toBe('false')
 
-    // Move outside the 1200x800 window viewport: badge becomes visible with count 2 and both selected rows lift.
+    // Move outside the 1200x800 window viewport: badge becomes visible with count 2.
     await act(async () => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
@@ -294,8 +286,6 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     })
     expect(badge?.textContent).toBe('2')
     expect(badge?.style.display).toBe('')
-    expect(row0.dataset.lifted).toBe('true')
-    expect(row1.dataset.lifted).toBe('true')
 
     // Drop past the window detach margin: all selected bots are claimed into a new window.
     await act(async () => {

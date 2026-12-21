@@ -73,14 +73,7 @@ export function useWorktreeNativeDrag(args: {
         reorderDraggedKeys,
         worktreeKey
       )
-      const sourceGroupLiftedKeys = session.getSourceGroupLiftedKeys(
-        sourceGroupKey,
-        reorderDraggedKeys,
-        worktreeKey
-      )
-      const rects = scrollRef.current
-        ? session.getRects(sourceGroupKey, reorderUnitDraggedKeys, worktreeKey)
-        : []
+      const rects = scrollRef.current ? session.getRects(sourceGroupKey, [], worktreeKey) : []
       const sourceRect = event.currentTarget.getBoundingClientRect()
       session.worktreeDragSessionRef.current = {
         draggingWorktreeId: worktreeKey,
@@ -100,13 +93,11 @@ export function useWorktreeNativeDrag(args: {
       }
       setWorktreeDragState({
         draggingWorktreeId: worktreeKey,
-        liftedWorktreeIds: sourceGroupLiftedKeys,
         sourceGroupKey,
         lineageDropTargetIdentity: null,
         dropIndex: null,
         dropIndicatorY: null,
         previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
-        trailingOffset: 0,
         pointerY: null
       })
     },

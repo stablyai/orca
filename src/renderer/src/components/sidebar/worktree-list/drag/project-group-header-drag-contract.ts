@@ -33,8 +33,6 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
-  /** Runs synchronously when the drag crosses the threshold, before React commits dragging state. */
-  onPromote?: (groupId: string, pointer: { clientX: number; clientY: number }) => void
   onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
 }
 
@@ -55,7 +53,6 @@ export type ProjectGroupHeaderDragSession = DragPointerSession & {
   rootProjectHeaderHostId?: string
   headerRects: ProjectGroupHeaderDragRect[]
   handleEl: HTMLElement
-  captureEl?: HTMLElement
   startX: number
   startY: number
   latestPointerY: number

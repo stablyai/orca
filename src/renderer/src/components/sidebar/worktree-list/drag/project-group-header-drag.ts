@@ -35,7 +35,6 @@ export function useProjectGroupHeaderDrag({
   rootProjectHeaderKeys,
   onCommitRootProjectOrder,
   getScrollContainer,
-  onPromote,
   onWindowDrop,
   floatingPreview = false
 }: UseProjectGroupHeaderDragArgs): ProjectGroupHeaderDragController {
@@ -58,10 +57,6 @@ export function useProjectGroupHeaderDrag({
   const autoscrollLastFrameTimeRef = useRef<number | null>(null)
   const autoscrollFrameIdRef = useRef<number | null>(null)
 
-  const onPromoteRef = useRef(onPromote)
-  useLayoutEffect(() => {
-    onPromoteRef.current = onPromote
-  }, [onPromote])
   const windowDropRef = useRef(onWindowDrop)
   useLayoutEffect(() => {
     windowDropRef.current = onWindowDrop
@@ -145,7 +140,7 @@ export function useProjectGroupHeaderDrag({
         return
       }
       try {
-        ;(session.captureEl ?? session.handleEl).releasePointerCapture(session.pointerId)
+        session.handleEl.releasePointerCapture(session.pointerId)
       } catch {
         // Pointer cancellation or unmount may already have released capture.
       }
@@ -239,20 +234,13 @@ export function useProjectGroupHeaderDrag({
             return
           }
           session.promoted = true
-          // Capture on the scroll container when present so lifting rows out of flow never drops capture.
-          const container = getContainerRef.current()
-          const captureEl = container?.isConnected ? container : session.handleEl
-          if (captureEl.isConnected) {
+          // Virtualization may detach headers; global listeners keep dragging alive without capture.
+          if (session.handleEl.isConnected) {
             try {
-              captureEl.setPointerCapture(session.pointerId)
-              session.captureEl = captureEl
+              session.handleEl.setPointerCapture(session.pointerId)
             } catch {}
           }
           refreshHeaderRects()
-          onPromoteRef.current?.(session.groupId, {
-            clientX: event.clientX,
-            clientY: event.clientY
-          })
           setState({ draggingGroupId: session.groupId, dropIndex: null, dropIndicatorY: null })
         }
         refreshHeaderRects()

@@ -1,4 +1,3 @@
-import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import {
@@ -6,7 +5,6 @@ import {
   hasWorkspaceKanbanSidebarDropBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
-import { uniqueDraggedKeys } from './dragged-worktree-copies'
 import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
 import { getPointerDropStatusTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
 import type {
@@ -37,14 +35,6 @@ export type WorktreePointerDragFrameArgs = {
   setPinDragOver: (pinDragOver: boolean) => void
 }
 
-function closedUpOffsetsFor(
-  drag: WorktreePointerDrag,
-  ctx: WorktreeDropCommitContext,
-  liftedWorktreeIds: readonly string[]
-): { offsets: ReadonlyMap<string, number>; trailingOffset: number } {
-  return ctx.computeWorktreeClosedUpOffsets(liftedWorktreeIds, drag.worktreeKey, null)
-}
-
 function showStatusHoverWithoutInsertionLine(
   args: WorktreePointerDragFrameArgs,
   target: WorktreeSidebarLineageDropTarget
@@ -58,65 +48,30 @@ function showStatusHoverWithoutInsertionLine(
       })
     : null
   updateLatestWorktreeStatusDropTarget(drag, target, statusDrop)
-  const liftedWorktreeIds = target.isPinDrop
-    ? uniqueDraggedKeys(drag.pickedCopies)
-    : target.status
-      ? drag.reorderDraggedKeys
-      : drag.sourceGroupLiftedKeys
-  const closed = closedUpOffsetsFor(drag, ctx, liftedWorktreeIds)
   if (statusDrop) {
     clearWorkspaceKanbanSidebarDropTargetVisual()
     args.setDragOverStatus(null)
     args.setPinDragOver(false)
-    const mergedOffsets =
-      closed.offsets.size > 0
-        ? new Map([...closed.offsets, ...statusDrop.previewOffsetsByWorktreeId])
-        : statusDrop.previewOffsetsByWorktreeId
     args.setWorktreeDragState((prev) =>
-      applyWorktreeDropPreview(
-        prev,
-        {
-          ...statusDrop,
-          previewOffsetsByWorktreeId: mergedOffsets,
-          trailingOffset: statusDrop.trailingOffset || closed.trailingOffset
-        },
-        {
-          pointerY: drag.currentY,
-          matchPointerY: true,
-          liftedWorktreeIds
-        }
-      )
+      applyWorktreeDropPreview(prev, statusDrop, {
+        pointerY: drag.currentY,
+        matchPointerY: true
+      })
     )
     return
   }
   args.setDragOverStatus(target.status)
   args.setPinDragOver(target.isPinDrop)
   args.setWorktreeDragState((prev) =>
-    clearWorktreeDropPreview(prev, {
-      pointerY: drag.currentY,
-      matchPointerY: true,
-      liftedWorktreeIds,
-      previewOffsetsByWorktreeId: closed.offsets,
-      trailingOffset: closed.trailingOffset
-    })
+    clearWorktreeDropPreview(prev, { pointerY: drag.currentY, matchPointerY: true })
   )
 }
 
-function clearInsertionLine(
-  args: WorktreePointerDragFrameArgs,
-  liftedWorktreeIds: readonly string[]
-): void {
-  const closed = closedUpOffsetsFor(args.drag, args.ctx, liftedWorktreeIds)
+function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
   args.setDragOverStatus(null)
   args.setPinDragOver(false)
   args.setWorktreeDragState((prev) =>
-    clearWorktreeDropPreview(prev, {
-      pointerY: args.drag.currentY,
-      matchPointerY: true,
-      liftedWorktreeIds,
-      previewOffsetsByWorktreeId: closed.offsets,
-      trailingOffset: closed.trailingOffset
-    })
+    clearWorktreeDropPreview(prev, { pointerY: args.drag.currentY, matchPointerY: true })
   )
 }
 
@@ -134,23 +89,7 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     offsetX: drag.previewOffsetX,
     offsetY: drag.previewOffsetY
   })
-  const outsideWindow =
-    Boolean(window.api?.ownership?.dropTarget) &&
-    classifyWindowDropRelease({
-      clientX: drag.currentX,
-      clientY: drag.currentY,
-      viewportWidth: window.innerWidth,
-      viewportHeight: window.innerHeight
-    }) !== 'local'
-  if (outsideWindow) {
-    drag.reorderIntent = null
-    drag.latestStatusDropTarget = null
-    clearWorkspaceKanbanSidebarDropTargetVisual()
-    clearInsertionLine(args, uniqueDraggedKeys(drag.pickedCopies))
-    return
-  }
   if (drag.windowOnly) {
-    clearInsertionLine(args, [])
     return
   }
   if (!ctx.refreshWorktreeDragSession()) {
@@ -187,10 +126,7 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
   if (boardTarget.status || boardTarget.isPinDrop) {
     drag.reorderIntent = null
     drag.latestStatusDropTarget = null
-    clearInsertionLine(
-      args,
-      boardTarget.isPinDrop ? uniqueDraggedKeys(drag.pickedCopies) : drag.reorderDraggedKeys
-    )
+    clearInsertionLine(args)
     return
   }
 
@@ -220,17 +156,8 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     })
     args.setDragOverStatus(null)
     args.setPinDragOver(false)
-    const lifted = uniqueDraggedKeys(drag.pickedCopies)
-    const closed = closedUpOffsetsFor(drag, ctx, lifted)
     args.setWorktreeDragState((prev) =>
-      applyWorktreeLineageDropPreview(
-        prev,
-        lineageParentIdentity,
-        drag.currentY,
-        lifted,
-        closed.offsets,
-        closed.trailingOffset
-      )
+      applyWorktreeLineageDropPreview(prev, lineageParentIdentity, drag.currentY)
     )
     return
   }
@@ -271,8 +198,7 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     args.setWorktreeDragState((prev) =>
       clearWorktreeDropPreview(prev, {
         pointerY: drag.currentY,
-        preserveOffsets: true,
-        liftedWorktreeIds: drag.sourceGroupLiftedKeys
+        preserveOffsets: true
       })
     )
     drag.frameId = window.requestAnimationFrame(() => flushWorktreePointerDragFrame(args))
@@ -283,10 +209,6 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
   args.setDragOverStatus(null)
   args.setPinDragOver(false)
   args.setWorktreeDragState((prev) =>
-    applyWorktreeDropPreview(prev, drop, {
-      pointerY: drag.currentY,
-      matchPointerY: true,
-      liftedWorktreeIds: drag.sourceGroupLiftedKeys
-    })
+    applyWorktreeDropPreview(prev, drop, { pointerY: drag.currentY, matchPointerY: true })
   )
 }

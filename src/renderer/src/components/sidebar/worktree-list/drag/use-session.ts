@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
@@ -22,19 +23,19 @@ import {
   type WorktreeSidebarDropPreview
 } from './worktree-sidebar-drop-preview'
 import {
-  collectWorktreeLineageDragRows,
-  computeWorktreeClosedUpOffsetsForGroups,
-  expandReorderDraggedCopiesForRows,
-  selectReorderUnitDraggedKeys,
-  selectSourceGroupLiftedKeys
-} from './worktree-closed-up-offsets'
-import { EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS } from './row-state'
-import {
   getDragGroupHostHeaderKey,
   getWorktreeDragGroups,
   hasSidebarDragDropTarget,
   hostScopedDragGroupKey
 } from './groups'
+import type { WorktreeItemRow } from '../listing/renderable-rows'
+import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 export type WorktreeStatusDropRequest = {
@@ -74,7 +75,33 @@ export function useWorktreeDragSession(args: {
   const statusDropAnchorsRef = useRef<Map<string, WorktreeSidebarDropAnchor>>(new Map())
 
   const getWorktreeDragGroupsCb = useCallback(() => getCachedWorktreeDragGroups(rows), [rows])
-  const getWorktreeLineageDragRows = useCallback(() => collectWorktreeLineageDragRows(rows), [rows])
+  const getWorktreeLineageDragRows = useCallback(() => {
+    let naturalDragWorktreeKeys: Set<string> | undefined
+    const lineageRows: {
+      worktreeId: string
+      hostId: WorktreeItemRow['worktree']['hostId']
+      depth: number
+    }[] = []
+    for (const row of rows) {
+      if (row.type !== 'item') {
+        continue
+      }
+      if (row.sectionKey === PINNED_GROUP_KEY) {
+        if (!naturalDragWorktreeKeys) {
+          naturalDragWorktreeKeys = getNaturalWorktreeKeys(rows)
+        }
+        if (naturalDragWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))) {
+          continue
+        }
+      }
+      lineageRows.push({
+        worktreeId: row.worktree.id,
+        hostId: row.worktree.hostId,
+        depth: row.depth
+      })
+    }
+    return lineageRows
+  }, [rows])
   const getReorderDraggedIds = useCallback(
     (draggedIds: readonly string[]) =>
       expandDraggedWorktreeIdsForVisibleLineage(getWorktreeLineageDragRows(), draggedIds),
@@ -83,49 +110,31 @@ export function useWorktreeDragSession(args: {
   // Why by identity: by id, a dragged twin would also pull in its other-host copy's children.
   const getReorderDraggedCopies = useCallback(
     (copies: DraggedWorktreeCopies): DraggedWorktreeCopies =>
-      expandReorderDraggedCopiesForRows(rows, copies),
-    [rows]
+      expandDraggedWorktreeIdsForVisibleLineage(
+        getWorktreeLineageDragRows().map((row) => ({
+          worktreeId: composeWorktreeHostIdentity(row.hostId, row.worktreeId),
+          depth: row.depth
+        })),
+        copies.map((copy) => composeWorktreeHostIdentity(copy.hostId, copy.id))
+      ).map((identity) => ({
+        id: getWorktreeIdFromHostIdentity(identity),
+        hostId: getExecutionHostIdFromWorktreeHostIdentity(identity)
+      })),
+    [getWorktreeLineageDragRows]
   )
   const getReorderUnitDraggedKeys = useCallback(
-    (sourceGroupKey: string, reorderDraggedKeys: readonly string[], draggingWorktreeId: string) =>
-      selectReorderUnitDraggedKeys(
-        getUnits(draggingWorktreeId),
-        sourceGroupKey,
-        reorderDraggedKeys
-      ),
-    [getUnits]
-  )
-  const getSourceGroupLiftedKeys = useCallback(
-    (sourceGroupKey: string, reorderDraggedKeys: readonly string[], draggingWorktreeId: string) =>
-      selectSourceGroupLiftedKeys(
-        getWorktreeDragGroupsCb(),
-        sourceGroupKey,
-        reorderDraggedKeys,
-        draggingWorktreeId
-      ),
-    [getWorktreeDragGroupsCb]
-  )
-  const computeWorktreeClosedUpOffsets = useCallback(
-    (
-      liftedKeys: readonly string[],
-      draggingWorktreeId: string | null,
-      grab: WorktreeSidebarDragGrab | null,
-      withSourceGapGroupKey?: string | null
-    ) => {
-      if (!scrollRef.current) {
-        return { offsets: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, trailingOffset: 0 }
+    (sourceGroupKey: string, reorderDraggedKeys: readonly string[], draggingWorktreeId: string) => {
+      const group = getUnits(draggingWorktreeId).find(
+        (candidate) => candidate.key === sourceGroupKey
+      )
+      if (!group) {
+        return reorderDraggedKeys
       }
-      return computeWorktreeClosedUpOffsetsForGroups({
-        unitGroups: getUnits(draggingWorktreeId),
-        getRects,
-        scrollTop: scrollRef.current.scrollTop,
-        liftedKeys,
-        draggingWorktreeId,
-        grab,
-        withSourceGapGroupKey
-      })
+      const unitKeys = new Set(group.worktreeIds)
+      const filtered = reorderDraggedKeys.filter((key) => unitKeys.has(key))
+      return filtered.length > 0 ? filtered : reorderDraggedKeys
     },
-    [getRects, getUnits, scrollRef]
+    [getUnits]
   )
   const { groupKeyByRowKey, groupIndexByRowKey } = geometry.indexes
   const refreshWorktreeDragSession = useCallback((): boolean => {
@@ -280,21 +289,17 @@ export function useWorktreeDragSession(args: {
       getReorderDraggedIds,
       getReorderDraggedCopies,
       getReorderUnitDraggedKeys,
-      getSourceGroupLiftedKeys,
-      computeWorktreeClosedUpOffsets,
       refreshWorktreeDragSession,
       computeWorktreeDrop,
       computeWorktreeStatusDrop
     }),
     [
       getRects,
-      computeWorktreeClosedUpOffsets,
       computeWorktreeDrop,
       computeWorktreeStatusDrop,
       getReorderDraggedCopies,
       getReorderDraggedIds,
       getReorderUnitDraggedKeys,
-      getSourceGroupLiftedKeys,
       groupIndexByRowKey,
       groupKeyByRowKey,
       hasSidebarDropTarget,
