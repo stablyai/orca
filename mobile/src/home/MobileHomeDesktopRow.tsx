@@ -2,7 +2,6 @@ import { Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { CountBadge } from '../components/feedback/CountBadge'
 import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { verdictDisplayLabel } from '../transport/connection/connection-health'
@@ -181,7 +180,6 @@ export function MobileHomeDesktopRow(props: {
           <Text style={[styles.title, ownStyles.name]} numberOfLines={1}>
             {display.title}
           </Text>
-          <CountBadge count={needsYou} />
           {state ? (
             <Text style={[ownStyles.state, { color: statusColor }]} numberOfLines={1}>
               {state}

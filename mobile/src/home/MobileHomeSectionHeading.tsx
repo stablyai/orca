@@ -2,12 +2,10 @@ import type { LucideIcon } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { CountBadge } from '../components/feedback/CountBadge'
 import { SectionHeader } from '../components/list/ListGroup'
-import { pressedStyle, radii, spacing, type } from '../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-// (44 - 30) / 2: the icon button's touch target reaches 44 pt.
-const ICON_HIT_SLOP = { top: 7, bottom: 7, left: 7, right: 7 } as const
 // (44 - 18) / 2: the link's real touch target reaches 44 pt.
 const LINK_HIT_SLOP = { top: 13, bottom: 13, left: 12, right: 12 } as const
 
@@ -29,8 +27,6 @@ export function MobileHomeSectionHeading(props: {
   onToggle?: () => void
   /** The large title the Workspaces list's project headings use. */
   prominent?: boolean
-  /** A round icon button at the heading's end, e.g. Computers' + that pairs one. */
-  iconAction?: { icon: LucideIcon; label: string; onPress: () => void }
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -44,19 +40,6 @@ export function MobileHomeSectionHeading(props: {
         style={({ pressed }) => pressed && pressedStyle}
       >
         <Text style={styles.link}>{props.aside}</Text>
-      </Pressable>
-    ) : undefined
-  const IconAction = props.iconAction?.icon
-  const iconButton =
-    props.iconAction && IconAction ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={props.iconAction.label}
-        hitSlop={ICON_HIT_SLOP}
-        onPress={props.iconAction.onPress}
-        style={({ pressed }) => [styles.iconButton, pressed && pressedStyle]}
-      >
-        <IconAction size={17} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>
     ) : undefined
   const note =
@@ -91,7 +74,7 @@ export function MobileHomeSectionHeading(props: {
           (badge ?? note)
         )
       }
-      action={link ?? iconButton}
+      action={link}
       expanded={props.expanded}
       onToggle={props.onToggle}
       first={props.first}
@@ -104,14 +87,6 @@ export function MobileHomeSectionHeading(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   flush: { marginHorizontal: -spacing.lg },
-  iconButton: {
-    width: 30,
-    height: 30,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
   link: { ...type.sectionHeader, color: colors.accentBlue },
   noteRow: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   note: { ...type.footnote, flexShrink: 1, color: colors.textMuted, fontVariant: ['tabular-nums'] }

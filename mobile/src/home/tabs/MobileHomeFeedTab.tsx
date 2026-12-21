@@ -175,6 +175,8 @@ export function MobileHomeFeedTab(
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
+                bots={data.bots.rows}
+                onOpenBot={props.onOpenBot}
               />
             </FeedSection>
             <FeedSection bleed>

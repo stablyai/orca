@@ -1,5 +1,10 @@
 import { Plus } from 'lucide-react-native'
 import { memo, useCallback, type ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { homeListStylesSheet } from './home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
@@ -31,20 +36,18 @@ type MobileHomeHostListProps = {
   placeholderHidden?: boolean
 }
 
-/** Home's Computers section: one line per paired computer; the heading's + pairs another. */
+/** Home's Computers section: one line per paired computer, then "Pair a computer". */
 export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const homeListStyles = useThemedStyles(homeListStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <MobileHomeSectionHeading
         prominent
         title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
-        iconAction={{
-          icon: Plus,
-          label: t('home.computers.pairComputer', 'Pair a computer'),
-          onPress: props.onPairDesktop
-        }}
       />
       {props.placeholderHidden ? props.placeholder : null}
       {props.hosts.map((host) => (
@@ -63,6 +66,16 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         />
       ))}
       {props.placeholderHidden ? null : props.placeholder}
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onPairDesktop}
+        style={({ pressed }) => [homeListStyles.row, styles.pair, pressed && styles.pressed]}
+      >
+        <View style={homeListStyles.status}>
+          <Plus size={16} color={colors.accentBlue} strokeWidth={2.4} />
+        </View>
+        <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
+      </Pressable>
     </>
   )
 }
@@ -101,3 +114,9 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
     />
   )
 })
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  pair: { alignItems: 'center', minHeight: 46 },
+  pressed: { backgroundColor: colors.translucentFill },
+  pairText: { ...type.rowTitle, color: colors.accentBlue }
+}))
