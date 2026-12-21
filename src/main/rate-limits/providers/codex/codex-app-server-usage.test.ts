@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +36,7 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
   }
 })
 
+import { CodexAccountIdentity } from '../../../codex-accounts/credentials/codex-account-identity'
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
@@ -66,6 +67,90 @@ beforeEach(() => {
   spawn.mockReset()
   httpFetch.mockReset()
 })
+
+function keyringHome(store: string) {
+  const root = homeWithAuth('{}')
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
+  const home = join(root, store === 'auto' ? 'custom-home' : '.codex')
+  mkdirSync(home)
+  writeFileSync(join(home, 'config.toml'), `cli_auth_credentials_store = "${store}"`)
+  vi.stubEnv('CODEX_HOME', home)
+  vi.stubEnv('OPENAI_API_KEY', '')
+  return home
+}
+
+it('never treats a nested Orca managed home as the system keyring', async () => {
+  const home = keyringHome('auto')
+  vi.stubEnv('ORCA_CODEX_HOME', home)
+  spawn.mockImplementation(() => usageRpcChild(37))
+  const identity = new CodexAccountIdentity((path) => path)
+  expect(await identity.resolveSystemDefault(false)).toMatchObject({ authKind: 'none' })
+  expect((await fetchCodexRateLimits({ codexHomePath: home })).status).toBe('unavailable')
+  expect((await fetchCodexRateLimits()).status).toBe('unavailable')
+})
+
+it('does not infer sign-out from a config it cannot read', async () => {
+  const config = join(keyringHome('auto'), 'config.toml')
+  const identity = new CodexAccountIdentity((path) => path)
+  writeFileSync(config, 'cli_auth_credentials_store = "auto')
+  expect(await identity.resolveSystemDefault(false)).toBeUndefined()
+  expect(await fetchCodexRateLimits()).toMatchObject({
+    status: 'error',
+    error: 'Codex sign-in status is unavailable'
+  })
+  unlinkSync(config)
+  expect(await identity.resolveSystemDefault(false)).toMatchObject({ authKind: 'none' })
+  expect((await fetchCodexRateLimits()).status).toBe('unavailable')
+})
+
+it('distinguishes a failed keyring probe from a confirmed sign-out', async () => {
+  keyringHome('keyring')
+  const identity = new CodexAccountIdentity((path) => path)
+  spawn.mockImplementationOnce(() => {
+    throw new Error('Codex unavailable')
+  })
+  expect(await identity.resolveSystemDefault(false)).toBeUndefined()
+  spawn.mockImplementationOnce(() =>
+    createFakeAppServerChild((request, emit) => {
+      if (request.method === 'initialize' || request.method === 'account/read') {
+        emit(
+          JSON.stringify({ id: request.id, result: { account: null, requiresOpenaiAuth: true } })
+        )
+      }
+    })
+  )
+  expect(await identity.resolveSystemDefault(false)).toMatchObject({
+    hasAuth: false,
+    authKind: 'none'
+  })
+})
+
+it.each(['auto', 'keyring'])(
+  'reads a fileless %s login only for the host system default',
+  async (store) => {
+    const home = keyringHome(store)
+    spawn
+      .mockImplementationOnce(() =>
+        createFakeAppServerChild((request, emit) => {
+          if (request.method === 'initialize') {
+            emit(JSON.stringify({ id: request.id, result: {} }))
+          } else if (request.method === 'account/read') {
+            emit(JSON.stringify({ id: request.id, result: { account: { type: 'chatgpt' } } }))
+          }
+        })
+      )
+      .mockImplementation(() => usageRpcChild(37))
+    const identity = new CodexAccountIdentity((path) => path)
+    expect(await identity.resolveSystemDefault(false)).toMatchObject({
+      hasAuth: true,
+      authKind: 'oauth'
+    })
+    expect((await fetchCodexRateLimits({ codexHomePath: home })).session?.usedPercent).toBe(37)
+    vi.stubEnv('CODEX_HOME', join(home, 'other'))
+    expect((await fetchCodexRateLimits({ codexHomePath: home })).status).toBe('unavailable')
+  }
+)
 
 it('reads WSL usage over HTTP with Orca headers without starting app-server', async () => {
   const realPlatform = process.platform

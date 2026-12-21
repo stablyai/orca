@@ -39,7 +39,7 @@ type CodexAccountSelectionDependencies = {
   runtimeHome: CodexRuntimeHomeService
   configMirror: CodexConfigMirror
   lifecycle: CodexAccountServiceLifecycle
-  resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity>
+  resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity | undefined>
   /** Host homes only: `list` reads them synchronously, and never a WSL home. */
   readIdentityFromHostHome: (
     managedHomePath: string,
@@ -51,12 +51,30 @@ type CodexAccountSelectionDependencies = {
 }
 
 export class CodexAccountSelection {
+  private lastSystemStatus?: CodexSystemDefaultIdentity
+
   constructor(private readonly dependencies: CodexAccountSelectionDependencies) {}
 
   async list(): Promise<CodexRateLimitAccountsState> {
     this.normalizeActiveSelection()
     this.adoptManagedHomeIdentities()
     return this.snapshot()
+  }
+
+  private async systemDefaultForDisplay(): Promise<CodexSystemDefaultIdentity | undefined> {
+    const current = await this.dependencies.resolveSystemDefault()
+    if (!current) {
+      return this.lastSystemStatus
+    }
+    // Preserve sign-in status across probe failures without attributing a new login to an old user.
+    this.lastSystemStatus = {
+      hasAuth: current.hasAuth,
+      authKind: current.authKind,
+      email: null,
+      providerAccountId: null,
+      workspaceLabel: null
+    }
+    return current
   }
 
   async snapshot(): Promise<CodexRateLimitAccountsState> {
@@ -69,7 +87,7 @@ export class CodexAccountSelection {
         .sort((a, b) => b.updatedAt - a.updatedAt),
       activeAccountId: normalizeCodexRuntimeSelection(settings).host,
       activeAccountIdsByRuntime: normalizeCodexRuntimeSelection(settings),
-      systemDefault: await this.dependencies.resolveSystemDefault()
+      systemDefault: await this.systemDefaultForDisplay()
     }
   }
 

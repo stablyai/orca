@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { getCodexHomePath } from '../../../codex-cli/codex-home-path'
 import { join } from 'node:path'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
@@ -75,9 +75,7 @@ export async function readCodexBackendFile(
   return result.content
 }
 
-export function getCodexHomePath(codexHomePath?: string | null): string {
-  return codexHomePath ?? process.env.CODEX_HOME ?? join(homedir(), '.codex')
-}
+export { getCodexHomePath }
 
 export type CodexBackendTokens = { accessToken: string; accountId: string | null }
 
