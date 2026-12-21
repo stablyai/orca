@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { connectBrowserNetworkDirectTarget } from '../main/browser/network/execution-routes/browser-network-direct-connect'
+import { connectBrowserNetworkGuestTarget } from '../main/browser/network/execution-routes/browser-network-direct-connect'
 import { BrowserNetworkTunnelSession } from '../main/browser/network/tunnels/browser-network-tunnel-session'
 import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,
@@ -35,7 +35,7 @@ function main(): void {
   const session = new BrowserNetworkTunnelSession({
     tunnelGeneration: 1,
     flowControl: BROWSER_NETWORK_RELAY_FLOW_CONTROL,
-    connect: connectBrowserNetworkDirectTarget,
+    connect: connectBrowserNetworkGuestTarget,
     sendBinary: (frame) => writer.send(frame),
     onClose: shutdown
   })

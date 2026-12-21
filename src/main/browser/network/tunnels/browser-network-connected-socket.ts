@@ -4,6 +4,9 @@ import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/networ
 
 const ATTEMPT_MS = 1_000
 const STAGGER_MS = 250
+// Admission already grants one socket per stream. Bound only the overlapping attempts across tunnels.
+const MAX_EXTRA_SOCKETS = 32
+let extraSockets = 0
 
 // Match Node's preferred family, alternation and duplicate suppression.
 function orderedAddresses(answers: LookupAddress[]): string[] {
@@ -30,21 +33,30 @@ function orderedAddresses(answers: LookupAddress[]): string[] {
 export function openConnectedSocket(
   endpoint: BrowserNetworkTunnelOpen,
   signal: AbortSignal,
-  lookup?: net.LookupFunction
+  lookup?: net.LookupFunction,
+  serialAttemptMs = ATTEMPT_MS
 ): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
     const pending = new Map<net.Socket, NodeJS.Timeout | undefined>()
-    let next: NodeJS.Timeout | undefined
     let latest: net.Socket
+
+    function release(socket: net.Socket): boolean {
+      clearTimeout(pending.get(socket))
+      if (!pending.delete(socket)) {
+        return false
+      }
+      if (pending.size) {
+        extraSockets--
+      }
+      return true
+    }
 
     function stop(): void {
       signal.removeEventListener('abort', abandon)
-      clearTimeout(next)
-      for (const [socket, timer] of pending) {
-        clearTimeout(timer)
+      for (const socket of pending.keys()) {
+        release(socket)
         socket.destroy()
       }
-      pending.clear()
     }
     function abandon(): void {
       stop()
@@ -59,24 +71,31 @@ export function openConnectedSocket(
       })
       latest = socket
       const hasNext = index + 1 < addresses.length
-      // Let slow handshakes finish while trying the next address. The tunnel bounds the last attempt.
-      const deadline = hasNext
-        ? setTimeout(
-            () => socket.destroy(new Error('Browser tunnel connection timed out')),
-            ATTEMPT_MS
-          )
-        : undefined
-      pending.set(socket, deadline)
-      if (hasNext) {
-        next = setTimeout(() => dial(addresses, index + 1), STAGGER_MS)
+      if (pending.size) {
+        extraSockets++
       }
+      function stagger(): void {
+        const overlap = extraSockets < MAX_EXTRA_SOCKETS
+        // At capacity, keep this route's previous per-address timeout.
+        const wait = (overlap ? ATTEMPT_MS : serialAttemptMs) - STAGGER_MS
+        const expire = (): void => {
+          socket.destroy(new Error('Browser tunnel connection timed out'))
+        }
+        if (wait <= 0) {
+          expire()
+          return
+        }
+        pending.set(socket, setTimeout(expire, wait))
+        if (overlap) {
+          dial(addresses, index + 1)
+        }
+      }
+      pending.set(socket, hasNext ? setTimeout(stagger, STAGGER_MS) : undefined)
       socket.on('error', (error) => {
-        clearTimeout(deadline)
-        if (!pending.delete(socket)) {
+        if (!release(socket)) {
           return
         }
         if (hasNext && socket === latest) {
-          clearTimeout(next)
           dial(addresses, index + 1)
         } else if (!pending.size) {
           stop()
@@ -84,8 +103,7 @@ export function openConnectedSocket(
         }
       })
       socket.once('connect', () => {
-        clearTimeout(deadline)
-        if (pending.delete(socket)) {
+        if (release(socket)) {
           stop()
           resolve(socket)
         }

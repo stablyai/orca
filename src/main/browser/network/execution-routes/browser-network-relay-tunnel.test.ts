@@ -11,7 +11,7 @@ import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,
   BROWSER_NETWORK_RELAY_WRITER_LIMITS
 } from '../tunnels/browser-network-tunnel-stream-state'
-import { connectBrowserNetworkDirectTarget } from './browser-network-direct-connect'
+import { connectBrowserNetworkGuestTarget } from './browser-network-direct-connect'
 import type { BrowserNetworkRelayChild } from './browser-network-relay-launch'
 import { attachBrowserNetworkRelayTunnel } from './browser-network-relay-tunnel'
 
@@ -34,7 +34,7 @@ function relayOverPausablePipe() {
   const session = new BrowserNetworkTunnelSession({
     tunnelGeneration: 1,
     flowControl: BROWSER_NETWORK_RELAY_FLOW_CONTROL,
-    connect: connectBrowserNetworkDirectTarget,
+    connect: connectBrowserNetworkGuestTarget,
     sendBinary: (frame) => relayWriter.send(frame),
     onClose: () => {}
   })
