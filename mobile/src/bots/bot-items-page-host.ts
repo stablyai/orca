@@ -121,7 +121,7 @@ export function useBotItemsPagePublished(key: string | null): boolean {
 }
 
 // Pushed pages in front, per key: the session's dictation hears an item's comment while one is.
-const inFront = new Map<string, number>()
+const inFront = new Map<string, { count: number }>()
 
 export function isBotItemsPageInFront(key: string): boolean {
   return inFront.has(key)
@@ -133,18 +133,27 @@ export function useShowBotItemsPage(key: string | null, shown: boolean) {
     if (!key || !shown) {
       return
     }
-    inFront.set(key, (inFront.get(key) ?? 0) + 1)
+    const visit = inFront.get(key) ?? { count: 0 }
+    visit.count += 1
+    inFront.set(key, visit)
     notify(key)
     return () => {
-      const left = (inFront.get(key) ?? 1) - 1
-      if (left > 0) {
-        inFront.set(key, left)
-      } else {
+      visit.count -= 1
+      if (visit.count === 0 && inFront.get(key) === visit) {
         inFront.delete(key)
       }
       notify(key)
     }
   }, [key, shown])
+}
+
+/** Captures a `current()` guard for async work started from a bot page so dismissing it cancels navigation. */
+export function createBotItemsPageGuard(
+  openPageKey: string,
+  isAlive: () => boolean
+): () => boolean {
+  const visit = inFront.get(openPageKey)
+  return () => isAlive() && (!visit || inFront.get(openPageKey) === visit)
 }
 
 /** The session's side: whether its pushed Items page is the screen in front. */

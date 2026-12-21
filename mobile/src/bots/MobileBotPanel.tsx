@@ -29,6 +29,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
@@ -117,13 +118,14 @@ export function MobileBotPanel(props: {
     setTab('items')
   }
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
-  // Whether it is still in front when a worker lookup lands.
-  const shownRef = useRef(props.shown)
-  // What is in front (the page, and the item a walk shows on it), so a file lookup lands only where it was tapped.
+  const shownRef = useRef({ shown: props.shown })
   const frontRef = useRef('')
   useEffect(() => {
-    shownRef.current = props.shown
-  })
+    const visit = (shownRef.current = { shown: props.shown })
+    return () => {
+      visit.shown = false
+    }
+  }, [props.shown, props.open])
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -200,17 +202,22 @@ export function MobileBotPanel(props: {
     return ok
   }
 
-  const openWorker = (worker: BotChatTreeWorker) =>
+  const { getAllClients } = useRpcClientContext()
+  const openWorker = (worker: BotChatTreeWorker) => {
+    const visit = shownRef.current
     openBotItemWorker(worker, {
       client: props.client,
-      loaded:
-        tree.kind === 'tree'
-          ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
-          : [],
+      loaded: tree.kind === 'tree' ? tree.chats.flatMap((c) => [...c.running, ...c.finished]) : [],
       open: props.treeActions.openWorker,
-      current: () => shownRef.current,
-      showToast
+      current: () => visit.shown && shownRef.current === visit,
+      showToast,
+      hostContext: {
+        hostId: props.hostId,
+        executionHost: props.executionHost,
+        getAllClients
+      }
     })
+  }
 
   const switchTab = (next: PanelTab) => {
     setSelected(new Set())
@@ -335,7 +342,7 @@ export function MobileBotPanel(props: {
     frontRef.current = front
   })
   const fileOpener = (path: string) =>
-    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front)
+    props.onOpenFile(path, showToast, () => shownRef.current.shown && frontRef.current === front)
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
