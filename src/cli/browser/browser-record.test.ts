@@ -62,6 +62,24 @@ describe('record start', () => {
     )
   })
 
+  it('keeps an explicit --environment local in the stop, over an ambient remote host', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const dir = mkdtempSync(join(tmpdir(), 'orca-record-'))
+    await runRecord(
+      'record start',
+      [
+        ['page', 'page-1'],
+        ['path', join(dir, 'run.webm')],
+        ['environment', 'local']
+      ],
+      { isRemote: false, environmentSelector: null },
+      dir
+    ).run
+    expect(log.mock.lastCall?.[0]).toMatch(
+      /Run orca record stop --page page-1 --environment local to save it\.$/
+    )
+  })
+
   it.each([
     ['no --page', [['path', '/srv/run.webm']], 'need --page <browserPageId>'],
     [

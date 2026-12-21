@@ -11,6 +11,7 @@ import { printResult } from '../output/command-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
 import { getBrowserCommandTarget, remoteHostFlags } from './browser-command-target'
 
 const MAX_FPS = 60
@@ -24,7 +25,7 @@ export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
     const command = buildRecordStartCommand(flags, cwd, client.isRemote)
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<RecordStartResult>('browser.exec', { command, ...target })
-    const stop = buildRecordStopHint(target.page ?? page, client)
+    const stop = buildRecordStopHint(target.page ?? page, flags, client)
     printResult(
       result,
       json,
@@ -44,7 +45,7 @@ export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
       ...response.result,
       durationSeconds: Number((frames / fps).toFixed(2)),
       // The file is on the host, so only a local caller can measure it.
-      sizeBytes: client.isRemote ? undefined : statSync(path, { throwIfNoEntry: false })?.size
+      sizeBytes: client.isRemote ? undefined : localFileSize(path)
     }
     printResult({ ...response, result }, json, (v) => {
       const size = v.sizeBytes === undefined ? '' : `, ${Math.ceil(v.sizeBytes / 1024)} KB`
@@ -100,7 +101,7 @@ function requireRecordPage(
     'record start and record stop need --page <browserPageId>, so the stop reaches the tab that is recording. Nothing was sent.',
     {
       nextSteps: [
-        `Find the page with \`orca tab list${remoteHostFlags(client)} --json\` and pass its browserPageId as --page to both commands.`
+        `Find the page with \`orca tab list${hostFlags(flags, client)} --json\` and pass its browserPageId as --page to both commands.`
       ]
     }
   )
@@ -108,9 +109,29 @@ function requireRecordPage(
 
 function buildRecordStopHint(
   page: string,
+  flags: Map<string, string | boolean>,
   client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>
 ): string {
-  return `orca record stop --page ${quoteCliCommandArgument(page)}${remoteHostFlags(client)}`
+  return `orca record stop --page ${quoteCliCommandArgument(page)}${hostFlags(flags, client)}`
+}
+
+// An explicit local choice leaves the client no selector, yet must still win over an ambient remote one.
+function hostFlags(
+  flags: Map<string, string | boolean>,
+  client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>
+): string {
+  return isLocalEnvironmentSelector(flags.get('environment'))
+    ? ` --environment ${LOCAL_ENVIRONMENT}`
+    : remoteHostFlags(client)
+}
+
+// The take is already saved, so a failed lookup only drops the size.
+function localFileSize(path: string): number | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.size
+  } catch {
+    return undefined
+  }
 }
 
 // parseShellArgs has no escapes, so an apostrophe has to sit in its own double quotes.
