@@ -10,7 +10,7 @@ import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { createRefusalReporter, handOffRoute, servedHere } from './route-handoff.web'
-import { workspaceExecutionHostsMatch } from './route-param-reader'
+import { paramExecutionHost } from './host-stack-route-match'
 import { isStandaloneSessionHref } from './host-stack-navigation'
 
 type StackState = ReturnType<typeof Navigator.useContext>['state']
@@ -123,10 +123,8 @@ export function useShellOpenTarget(): boolean {
       const params = searchParamsOf(target)
       if (
         decodedPathnameOf(target) === current.pathname &&
-        workspaceExecutionHostsMatch(
-          current.searchParams.get('executionHost') ?? undefined,
-          params.executionHost
-        ) &&
+        paramExecutionHost(current.searchParams.get('executionHost')) ===
+          paramExecutionHost(params.executionHost) &&
         (current.searchParams.get('expectedPeerFingerprint') ?? '') ===
           (params.expectedPeerFingerprint ?? '')
       ) {
