@@ -6365,6 +6365,7 @@
       "creating": "Creating...",
       "runSetupAndCreate": "Run setup and create",
       "skipSetupAndCreate": "Create without setup",
+      "loadApprovalsFailed": "Could not load current orca.yaml approvals.",
       "trustFailed": "Failed to trust setup script."
     },
     "sparsePresetDraft": {

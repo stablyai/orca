@@ -6402,6 +6402,7 @@
       "setupSubtitle": "创建此工作区前，请选择是否运行 {{name}} 的设置脚本",
       "setupTitle": "运行设置脚本？",
       "skipSetupAndCreate": "跳过设置并创建",
+      "loadApprovalsFailed": "无法加载 orca.yaml 当前批准状态",
       "trustFailed": "无法将设置脚本设为可信"
     },
     "worktreeCreateRetry": {
