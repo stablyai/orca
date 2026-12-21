@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type * as Fs from 'node:fs'
 import type * as Promises from 'node:fs/promises'
-import { mkdir, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -21,112 +21,170 @@ import {
   TEST_PROVIDER_SESSION_ID as provider
 } from './antigravity-transcript-reconcile.test-fixture'
 
-const { calls, count, stall, freezeDir, dirStats, wrapDirectoryHandle } = vi.hoisted(() => {
-  const calls: string[] = []
-  const stall = { stat: false }
-  const freezeDir = { active: false }
-  const dirStats = { entriesRead: 0, openDirs: 0, inOpenDirectory: 0 }
-  const wrapDirectoryHandle = (
-    handle: OpenDirectory.DirectoryHandle
-  ): OpenDirectory.DirectoryHandle => {
-    dirStats.openDirs += 1
-    let closed = false
-    const markClosed = () => {
-      if (!closed) {
+const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandle } = vi.hoisted(
+  () => {
+    const calls: string[] = []
+    const stall = { stat: false }
+    const freezeDir = { active: false }
+    const dirStats = { entriesRead: 0, openDirs: 0, inOpenDirectory: 0 }
+    const virtualDir = { path: '', count: 0 }
+    const virtualDirent = (index: number): Fs.Dirent =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Dirent shape used by listChunkNames.
+      ({
+        name: `${String(index).padStart(5, '0')}.jsonl`,
+        isFile: () => true,
+        isDirectory: () => false,
+        isBlockDevice: () => false,
+        isCharacterDevice: () => false,
+        isFIFO: () => false,
+        isSocket: () => false,
+        isSymbolicLink: () => false,
+        parentPath: virtualDir.path,
+        path: virtualDir.path
+      }) as Fs.Dirent
+    const createVirtualDirHandle = (
+      dirPath: string,
+      total: number
+    ): OpenDirectory.DirectoryHandle => {
+      let next = 0
+      let closed = false
+      const readSync = () => (closed || next >= total ? null : virtualDirent(++next))
+      const read = async () => readSync()
+      const closeSync = () => {
         closed = true
-        dirStats.openDirs -= 1
       }
-    }
-    const read = async () => {
-      const entry = await handle.read()
-      if (entry) {
-        dirStats.entriesRead += 1
+      const close = async () => {
+        closeSync()
       }
-      return entry
-    }
-    const readSync = () => {
-      const entry = handle.readSync()
-      if (entry) {
-        dirStats.entriesRead += 1
-      }
-      return entry
-    }
-    const close = async () => {
-      await handle.close()
-      markClosed()
-    }
-    const closeSync = () => {
-      handle.closeSync()
-      markClosed()
-    }
-    return {
-      get path() {
-        return handle.path
-      },
-      read,
-      readSync,
-      close,
-      closeSync,
-      async *[Symbol.asyncIterator]() {
-        try {
-          for (let entry = await read(); entry; entry = await read()) {
-            yield entry
+      return {
+        path: dirPath,
+        read,
+        readSync,
+        close,
+        closeSync,
+        async *[Symbol.asyncIterator]() {
+          try {
+            for (let entry = await read(); entry; entry = await read()) {
+              yield entry
+            }
+          } finally {
+            await close()
           }
-        } finally {
-          await close()
         }
       }
     }
-  }
-  const count =
-    (name: string, fn: (...args: never[]) => unknown) =>
-    (...args: never[]) => {
-      calls.push(name)
-      if (name === 'stat' && stall.stat) {
-        return new Promise(() => {})
+    const wrapDirectoryHandle = (
+      handle: OpenDirectory.DirectoryHandle
+    ): OpenDirectory.DirectoryHandle => {
+      dirStats.openDirs += 1
+      let closed = false
+      const markClosed = () => {
+        if (!closed) {
+          closed = true
+          dirStats.openDirs -= 1
+        }
       }
-      const insideOpenDirectory = dirStats.inOpenDirectory > 0
-      const result = fn(...args)
-      if (name === 'readdir') {
-        return Promise.resolve(result).then((entries) => {
-          if (!insideOpenDirectory && Array.isArray(entries)) {
-            dirStats.entriesRead += entries.length
+      const read = async () => {
+        const entry = await handle.read()
+        if (entry) {
+          dirStats.entriesRead += 1
+        }
+        return entry
+      }
+      const readSync = () => {
+        const entry = handle.readSync()
+        if (entry) {
+          dirStats.entriesRead += 1
+        }
+        return entry
+      }
+      const close = async () => {
+        await handle.close()
+        markClosed()
+      }
+      const closeSync = () => {
+        handle.closeSync()
+        markClosed()
+      }
+      return {
+        get path() {
+          return handle.path
+        },
+        read,
+        readSync,
+        close,
+        closeSync,
+        async *[Symbol.asyncIterator]() {
+          try {
+            for (let entry = await read(); entry; entry = await read()) {
+              yield entry
+            }
+          } finally {
+            await close()
           }
-          return entries
-        })
+        }
       }
-      if (name === 'opendir') {
-        return Promise.resolve(result).then((handle) =>
-          insideOpenDirectory
-            ? handle
-            : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs.opendir resolves to a Dir satisfying DirectoryHandle.
-              wrapDirectoryHandle(handle as OpenDirectory.DirectoryHandle)
-        )
-      }
-      if (name === 'stat' && freezeDir.active) {
-        return Promise.resolve(result).then((info) => {
-          if (
-            !info ||
-            typeof info !== 'object' ||
-            !('isDirectory' in info) ||
-            typeof info.isDirectory !== 'function' ||
-            !info.isDirectory()
-          ) {
-            return info
-          }
-          return Object.assign(Object.create(Object.getPrototypeOf(info)), info, {
-            size: 'size' in info && typeof info.size === 'bigint' ? 0n : 0,
-            mtimeNs: 1n,
-            ctimeNs: 1n,
-            mtimeMs: 1,
-            ctimeMs: 1
-          })
-        })
-      }
-      return result
     }
-  return { calls, count, stall, freezeDir, dirStats, wrapDirectoryHandle }
-})
+    const count =
+      (name: string, fn: (...args: never[]) => unknown) =>
+      (...args: never[]) => {
+        calls.push(name)
+        if (name === 'stat' && stall.stat) {
+          return new Promise(() => {})
+        }
+        const insideOpenDirectory = dirStats.inOpenDirectory > 0
+        const isVirtual =
+          virtualDir.count > 0 &&
+          (name === 'readdir' || name === 'opendir') &&
+          args[0] === virtualDir.path
+        const result = isVirtual
+          ? name === 'readdir'
+            ? Promise.resolve(
+                Array.from({ length: virtualDir.count }, (_, index) => virtualDirent(index + 1))
+              )
+            : Promise.resolve(createVirtualDirHandle(virtualDir.path, virtualDir.count))
+          : fn(...args)
+        if (name === 'readdir') {
+          return Promise.resolve(result).then((entries) => {
+            if (!insideOpenDirectory && Array.isArray(entries)) {
+              dirStats.entriesRead += entries.length
+            }
+            return entries
+          })
+        }
+        if (name === 'opendir') {
+          return Promise.resolve(result).then((handle) =>
+            insideOpenDirectory
+              ? handle
+              : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs.opendir resolves to a Dir satisfying DirectoryHandle.
+                wrapDirectoryHandle(handle as OpenDirectory.DirectoryHandle)
+          )
+        }
+        if (name === 'stat' && freezeDir.active) {
+          return Promise.resolve(result).then((info) => {
+            if (
+              !info ||
+              typeof info !== 'object' ||
+              !('isDirectory' in info) ||
+              typeof info.isDirectory !== 'function' ||
+              !info.isDirectory()
+            ) {
+              return info
+            }
+            return Object.assign(Object.create(Object.getPrototypeOf(info)), info, {
+              size: 'size' in info && typeof info.size === 'bigint' ? 0n : 0,
+              mtimeNs: 1n,
+              ctimeNs: 1n,
+              mtimeMs: 1,
+              ctimeMs: 1
+            })
+          })
+        }
+        return result
+      }
+    return { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandle }
+  }
+)
 vi.mock('../../shared/open-directory', async (importOriginal) => {
   const mod = await importOriginal<typeof OpenDirectory>()
   return {
@@ -166,6 +224,8 @@ afterEach(async () => {
   dirStats.entriesRead = 0
   dirStats.openDirs = 0
   dirStats.inOpenDirectory = 0
+  virtualDir.path = ''
+  virtualDir.count = 0
   vi.useRealTimers()
   vi.restoreAllMocks()
   await cleanupAntigravityReconcileHarnesses()
@@ -565,6 +625,7 @@ it('re-checks skipped oversized chunk directories with frozen stamps when 257 ch
     expect(unchanged).not.toContain('retire')
     expect(unchanged.filter((call) => call === dirListCall)).toHaveLength(1)
     expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
+    expect(dirStats.entriesRead).toBe(257)
     expect(dirStats.openDirs).toBe(0)
 
     await unlink(join(logs, chunk(257)))
@@ -579,33 +640,21 @@ it('re-checks skipped oversized chunk directories with frozen stamps when 257 ch
     expect(steady).not.toContain('journal')
     expect(steady.filter((call) => call === dirListCall)).toHaveLength(1)
     expect(steady.at(-1)).toBe('retire')
+    expect(dirStats.entriesRead).toBe(256)
     expect(dirStats.openDirs).toBe(0)
   } finally {
     close()
   }
 })
 
-// Creating and removing 25,700 chunk files on Windows NTFS runners can exceed the 30s default.
 it('bounds entries read per unchanged focus on oversized chunk folders across 257, 2,570 and 25,700 entries', async () => {
   const { focus, writeAccount, logs, close } = await setup('focus-oversized-scale', true)
   const chunksDir = join(logs, 'chunks', 'transcript_full')
-  let created = 0
-  const growChunksTo = async (target: number) => {
-    const batch = 64
-    for (let start = created + 1; start <= target; start += batch) {
-      const end = Math.min(target, start + batch - 1)
-      const jobs: Promise<void>[] = []
-      for (let i = start; i <= end; i++) {
-        jobs.push(writeFile(join(chunksDir, `${String(i).padStart(5, '0')}.jsonl`), ''))
-      }
-      await Promise.all(jobs)
-    }
-    created = target
-  }
   try {
     freezeDir.active = true
     await writeAccount(mono, base)
-    await growChunksTo(257)
+    virtualDir.path = chunksDir
+    virtualDir.count = 257
 
     const initial = await focus()
     expect(initial).toContain('open')
@@ -615,7 +664,7 @@ it('bounds entries read per unchanged focus on oversized chunk folders across 25
     const entriesBySize: number[] = []
     const unchangedCallsBySize: string[][] = []
     for (const size of [257, 2_570, 25_700]) {
-      await growChunksTo(size)
+      virtualDir.count = size
       const unchanged = await focus()
       entriesBySize.push(dirStats.entriesRead)
       unchangedCallsBySize.push(unchanged)
@@ -631,8 +680,8 @@ it('bounds entries read per unchanged focus on oversized chunk folders across 25
       expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
     }
   } finally {
+    virtualDir.path = ''
+    virtualDir.count = 0
     close()
-    vi.useRealTimers()
-    await rm(logs, { recursive: true, force: true })
   }
-}, 120_000)
+})
