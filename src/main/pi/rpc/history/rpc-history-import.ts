@@ -4,7 +4,8 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { legacyItemBody } from '../../../native-chat/agent-session-journal/history-import/journal-replacement-items'
-import { decodePiSessionEntryLine } from '../../../native-chat/agent-session-journal/history-import/journal-pi-active-branch'
+import { isImportedPiThinking } from '../../../../shared/native-chat/transcript/messages/native-chat-imported-reasoning'
+import { decodePiSessionEntry } from '../../../native-chat/agent-session-journal/history-import/journal-pi-active-branch'
 import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
@@ -13,6 +14,7 @@ import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
   createHistoryCatchUpBatch,
+  HISTORY_CATCH_UP_MAX_OPERATIONS,
   type HistoryCatchUpPlan
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 
@@ -104,7 +106,6 @@ export async function createPiHistoryImportPlan(input: {
   check: () => void
   yieldTurn: () => Promise<void>
 }): Promise<HistoryCatchUpPlan | null> {
-  const batch = createHistoryCatchUpBatch()
   // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
   // Pi key only to itself: its user rows declare `echoOf`, which writes a self-alias. Since
   // canonicalItemId(k) === k through one, a direct visible-row lookup answers as a canonical one
@@ -119,47 +120,68 @@ export async function createPiHistoryImportPlan(input: {
     }
     input.check()
   }
-  const entryIds: string[] = []
-  let turnStartedAt = performance.now()
-  for (const entry of input.path) {
-    // Yield on a time budget: a long import never holds main, and a busy loop adds few turns to open.
-    if (performance.now() - turnStartedAt >= PI_IMPORT_TURN_BUDGET_MS) {
-      await input.yieldTurn()
-      turnStartedAt = performance.now()
-    }
-    input.check()
-    const identity = piHistoryEntryIdentity(input.sessionFile, entry.id)
-    if (saved.has(agentJournalItemKey(identity))) {
-      continue
-    }
-    const message = decodePiSessionEntryLine(JSON.stringify(entry), entry.id)
-    if (!message) {
-      continue
-    }
-    const body = legacyItemBody(message)
-    if (entryIds.length === 0 && input.divider) {
+  let batch = createHistoryCatchUpBatch()
+  let hasNotes = false
+  const stage = async (markReasoning: boolean) => {
+    const entryIds: string[] = []
+    let turnStartedAt = performance.now()
+    for (const entry of input.path) {
+      // Yield on a time budget: a long import never holds main, and a busy loop adds few turns to open.
+      if (performance.now() - turnStartedAt >= PI_IMPORT_TURN_BUDGET_MS) {
+        await input.yieldTurn()
+        turnStartedAt = performance.now()
+      }
+      input.check()
+      const identity = piHistoryEntryIdentity(input.sessionFile, entry.id)
+      if (saved.has(agentJournalItemKey(identity))) {
+        continue
+      }
+      const message = decodePiSessionEntry(entry, entry.id, markReasoning)
+      if (!message) {
+        continue
+      }
+      hasNotes ||= message.blocks.some(isImportedPiThinking)
+      const body = legacyItemBody(message)
+      if (entryIds.length === 0 && input.divider) {
+        batch.push(
+          journalLifecycleItemMutation(
+            { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+            piHistoryEntryIdentity(input.sessionFile, continuedOutsideRecordId(entry.id)),
+            continuedOutsideNotice(input.rewound)
+          )
+        )
+      }
+      // History imports must never become sends eligible for delivery recovery.
       batch.push(
         journalLifecycleItemMutation(
-          { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
-          piHistoryEntryIdentity(input.sessionFile, continuedOutsideRecordId(entry.id)),
-          continuedOutsideNotice(input.rewound)
+          {
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+            ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
+          },
+          identity,
+          body
         )
       )
+      entryIds.push(entry.id)
     }
-    // History imports must never become sends eligible for delivery recovery.
-    batch.push(
-      journalLifecycleItemMutation(
-        {
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-          ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
-        },
-        identity,
-        body
-      )
-    )
-    entryIds.push(entry.id)
+    return batch.size === 0
+      ? null
+      : batch.finish('pi-history-import', [input.epoch, input.sessionFile, entryIds])
   }
-  return batch.size === 0
-    ? null
-    : batch.finish('pi-history-import', [input.epoch, input.sessionFile, entryIds])
+  try {
+    return await stage(true)
+  } catch (error) {
+    // Keep the atomic import if only the new display hints would put it over the byte budget.
+    if (
+      !hasNotes ||
+      batch.size >= HISTORY_CATCH_UP_MAX_OPERATIONS ||
+      !(error instanceof Error) ||
+      error.message !== 'too-large'
+    ) {
+      throw error
+    }
+    batch = createHistoryCatchUpBatch()
+    await input.yieldTurn()
+    return stage(false)
+  }
 }

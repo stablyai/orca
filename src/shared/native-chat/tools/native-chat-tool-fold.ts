@@ -8,6 +8,7 @@ import {
   type NativeChatMessage
 } from '../native-chat-types'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
+import { splitImportedPiReplies } from '../transcript/messages/native-chat-imported-reasoning'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
 import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
@@ -169,7 +170,7 @@ export function foldToolMessages(
       clonedAssistantIndex = -1
     }
   }
-  return sources.project(output)
+  return splitImportedPiReplies(sources.project(output))
 }
 
 export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {

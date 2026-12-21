@@ -1,8 +1,9 @@
 import { agentJournalItemPosition } from '../../../agent-session/journal/agent-session-journal-position'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../native-chat-types'
+import { importedPiSourceId } from '../messages/native-chat-imported-reasoning'
 
-/** A split result row keeps its source's journal position while gaining its own render identity. */
+/** A split result or reasoning row keeps its source's journal position while gaining its own render identity. */
 export function nativeChatTurnRowAttribution<T>(
   messages: readonly Pick<NativeChatMessage, 'id' | 'role' | 'journalPosition'>[],
   items: readonly AgentJournalRenderItem[],
@@ -10,7 +11,7 @@ export function nativeChatTurnRowAttribution<T>(
 ): ReadonlyMap<string, T> {
   const detached = messages.filter(
     (message) =>
-      message.role === 'tool' &&
+      (message.role === 'tool' || importedPiSourceId(message.id) !== message.id) &&
       message.journalPosition !== undefined &&
       !attribution.has(message.id)
   )

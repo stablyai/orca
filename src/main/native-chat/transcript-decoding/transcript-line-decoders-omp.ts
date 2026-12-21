@@ -7,6 +7,7 @@ import {
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import type { AgentSessionTokenUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { PI_REASONING_PRESENTATION } from '../../../shared/native-chat/transcript/messages/native-chat-imported-reasoning'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
@@ -33,8 +34,15 @@ export function decodeOmpChatTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  const record = parseJsonObject(line)
-  const row = decodeOmpRecord(record, fallbackId)
+  return decodeOmpChatRecord(parseJsonObject(line), fallbackId)
+}
+
+export function decodeOmpChatRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string,
+  markReasoning = false
+): NativeChatMessage | null {
+  const row = decodeOmpRecord(record, fallbackId, markReasoning)
   return row &&
     asRecord(record?.message)?.role === 'developer' &&
     isOmpTodoReminderBlocks(row.blocks)
@@ -44,7 +52,8 @@ export function decodeOmpChatTranscriptLine(
 
 function decodeOmpRecord(
   record: Record<string, unknown> | null,
-  fallbackId: string
+  fallbackId: string,
+  markReasoning = false
 ): NativeChatMessage | null {
   if (
     !record ||
@@ -126,7 +135,7 @@ function decodeOmpRecord(
   if ((role === 'custom' || role === 'hookMessage') && message.display !== true) {
     return null
   }
-  const blocks = ompContentBlocks(message.content)
+  const blocks = ompContentBlocks(message.content, markReasoning && role === 'assistant')
   if (blocks.length === 0) {
     // Empty aborted messages still need interruption status; preserve any partial content otherwise.
     return role === 'assistant' && message.stopReason === 'aborted'
@@ -255,7 +264,7 @@ function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBloc
     : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
 }
 
-function ompContentBlocks(content: unknown): NativeChatBlock[] {
+function ompContentBlocks(content: unknown, markReasoning = false): NativeChatBlock[] {
   if (typeof content === 'string') {
     return content.trim() ? [{ type: 'text', text: content }] : []
   }
@@ -264,7 +273,7 @@ function ompContentBlocks(content: unknown): NativeChatBlock[] {
   }
   const blocks: NativeChatBlock[] = []
   for (const item of content) {
-    const block = ompContentBlock(asRecord(item))
+    const block = ompContentBlock(asRecord(item), markReasoning)
     if (block) {
       blocks.push(block)
     }
@@ -272,7 +281,10 @@ function ompContentBlocks(content: unknown): NativeChatBlock[] {
   return blocks
 }
 
-function ompContentBlock(record: Record<string, unknown> | null): NativeChatBlock | null {
+function ompContentBlock(
+  record: Record<string, unknown> | null,
+  markReasoning: boolean
+): NativeChatBlock | null {
   if (!record) {
     return null
   }
@@ -283,7 +295,13 @@ function ompContentBlock(record: Record<string, unknown> | null): NativeChatBloc
     }
     case 'thinking': {
       const text = extractString(record.thinking) ?? extractString(record.text)
-      return text ? { type: 'text', text } : null
+      return text
+        ? {
+            type: 'text',
+            text,
+            ...(markReasoning ? { presentation: PI_REASONING_PRESENTATION } : {})
+          }
+        : null
     }
     case 'toolCall': {
       const name = extractString(record.name) ?? 'tool'

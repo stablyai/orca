@@ -6,7 +6,7 @@ import { timestampMs } from '../../../ai-vault/parsing/session-record-time'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 import Database from '../../../sqlite/sync-database'
-import { decodeOmpChatTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
+import { decodeOmpChatRecord } from '../../transcript-decoding/transcript-line-decoders-omp'
 
 function closePiImportDatabase(db: Database.Database | null): void {
   try {
@@ -167,7 +167,7 @@ export function createPiTranscriptCollector<T>(
           }
           processedRows += 1
           processedBytes += Buffer.byteLength(row.raw_line, 'utf8')
-          const message = decodePiSessionEntryLine(row.raw_line, row.fallback_id)
+          const message = decodePiSessionEntry(parseJsonObject(row.raw_line), row.fallback_id)
           if (message) {
             keep(toItem(message, identify(row.raw_line, row.line_index)))
           }
@@ -207,11 +207,11 @@ export function createPiTranscriptCollector<T>(
 }
 
 /** Preserve branch/compaction summaries; skip system prompts and reuse the OMP decoder otherwise. */
-export function decodePiSessionEntryLine(
-  line: string,
-  fallbackId: string
+export function decodePiSessionEntry(
+  record: Record<string, unknown> | null,
+  fallbackId: string,
+  markReasoning = true
 ): NativeChatMessage | null {
-  const record = parseJsonObject(line)
   if (!record) {
     return null
   }
@@ -220,7 +220,7 @@ export function decodePiSessionEntryLine(
   }
   return asRecord(record.message)?.role === 'system'
     ? null
-    : decodeOmpChatTranscriptLine(line, fallbackId)
+    : decodeOmpChatRecord(record, fallbackId, markReasoning)
 }
 
 function piSummaryMessage(

@@ -5,6 +5,7 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { projectStructuredItemToNativeChat } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { importedPiSourceId } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-imported-reasoning'
 import { readMobileNativeChatItem } from './mobile-native-chat-item-read'
 import type { MobileNativeChatVisualSource } from '../../visual/mobile-native-chat-visual-read'
 
@@ -22,7 +23,7 @@ function indexMessages(messages: readonly NativeChatMessage[]) {
   // With duplicate IDs an earlier row can still own a pending read after a new winner arrives.
   const originals = byId.size === messages.length ? null : new Set(messages)
   return {
-    raw: (id: string) => byId.get(id),
+    raw: (id: string) => byId.get(importedPiSourceId(id)),
     has: (message: NativeChatMessage) => originals?.has(message) ?? byId.get(message.id) === message
   }
 }
@@ -95,9 +96,9 @@ export function useMobileNativeChatMessageDetail(
               if (!original?.shortened || !original.blocks.some(isTextBlock)) {
                 throw new Error('Message unavailable')
               }
-              const item = await readMobileNativeChatItem(source, id)
+              const item = await readMobileNativeChatItem(source, original.id)
               const projected =
-                item?.itemId === id && item.body.kind === 'message'
+                item?.itemId === original.id && item.body.kind === 'message'
                   ? projectStructuredItemToNativeChat(item)
                   : null
               if (!projected?.blocks.some(isTextBlock)) {

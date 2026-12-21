@@ -1,4 +1,5 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
+import { isImportedPiReply } from '../messages/native-chat-imported-reasoning'
 import { foldToolMessages, type NativeChatToolFoldKind } from '../../tools/native-chat-tool-fold'
 import {
   orphanRowId,
@@ -46,9 +47,11 @@ export function buildNativeChatFoldUnit(
   ) {
     return before
   }
-  // A detached result moves blocks out of its run and can drop an emptied head, so those units re-fold.
+  // Split reasoning and detached results move blocks between rows, so those units re-fold.
   const substituted =
     before &&
+    !isImportedPiReply(before.sources[0]!) &&
+    !isImportedPiReply(sources[0]!) &&
     !before.rows.some((row) => row.unpairedToolResults) &&
     (substituteProse(before, sources, kinds) ?? substituteTool(before, sources, kinds))
   if (substituted) {
