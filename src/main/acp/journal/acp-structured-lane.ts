@@ -158,15 +158,19 @@ export class AcpStructuredLane {
     for (const event of events) {
       if (event.type === 'text.delta' && event.channel === 'assistant') {
         const turnId = event.join?.turn ?? this.openTurnId ?? undefined
-        if (
-          this.deps.agent === 'antigravity' &&
-          this.outputLoopGuard.observe(turnId, event.channel, event.text)
-        ) {
-          if (turnId) this.deps.onOutputLoopDetected?.(turnId)
-          continue
+        if (this.deps.agent === 'antigravity') {
+          const loop = this.outputLoopGuard.observe(turnId, event.channel, event.text)
+          if (loop.suppressed) {
+            if (loop.newlyTripped && turnId) {
+              this.deps.onOutputLoopDetected?.(turnId)
+            }
+            continue
+          }
         }
       }
-      if (event.type === 'turn.end' && event.turn) this.outputLoopGuard.end(event.turn)
+      if (event.type === 'turn.end' && event.turn) {
+        this.outputLoopGuard.end(event.turn)
+      }
       this.backlog.push(event)
     }
     this.backlog.push(...acpChildWorkEntries(this.translator.subagents.drainEvidence()))
