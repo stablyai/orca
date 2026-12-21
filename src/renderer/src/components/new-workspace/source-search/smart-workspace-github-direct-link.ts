@@ -28,7 +28,8 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   repos,
   repoSlugCache,
   handledCrossRepoUrlRef,
-  query
+  query,
+  wake
 }: {
   directLink: DirectLink
   crossRepoSwitchTarget: 'project' | 'task-source'
@@ -39,6 +40,8 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   repoSlugCache: Map<string, DirectLink['slug']>
   handledCrossRepoUrlRef: React.RefObject<string | null>
   query: string
+  /** The link's first resolve is the user's paste; a re-run of a settled one is not (E9). */
+  wake: boolean
 }): Promise<{ items: GitHubWorkItem[]; prompt: CrossRepoPrompt | null }> {
   if (crossRepoSwitchTarget === 'task-source') {
     const matchingTarget = await findMatchingRepoForSlug(
@@ -60,7 +63,8 @@ export async function resolveSmartWorkspaceGithubDirectLink({
       repo: directLink.slug.repo,
       ...(directLink.slug.host ? { host: directLink.slug.host } : {}),
       number: directLink.number,
-      type: directLink.type
+      type: directLink.type,
+      wakeWslDistro: wake
     })
     // Why: transient GHES slug failures must remain retryable.
     handledCrossRepoUrlRef.current = query
@@ -72,7 +76,9 @@ export async function resolveSmartWorkspaceGithubDirectLink({
   if (!selectedRepo?.path) {
     return { items: [], prompt: null }
   }
-  const selectedSlug = await getRepoSlugCached(selectedRepo, githubSourceContext, repoSlugCache)
+  const selectedSlug = await getRepoSlugCached(selectedRepo, githubSourceContext, repoSlugCache, {
+    wake
+  })
   if (!selectedSlug || sameSlug(selectedSlug, directLink.slug)) {
     const item = await lookupSmartGitHubSubmitItem({
       repoPath: selectedRepo.path,
@@ -86,6 +92,7 @@ export async function resolveSmartWorkspaceGithubDirectLink({
         number: directLink.number,
         type: directLink.type
       },
+      wakeWslDistro: wake,
       workItem: lookupGitHubWorkItemForSource,
       workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
     })
