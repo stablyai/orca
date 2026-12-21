@@ -22,11 +22,13 @@ describe('getWorkspaceIntentName work item titles', () => {
     expect(nameFor(18, 'issue-18 cleanup')).toBe('issue-18-cleanup')
     expect(nameFor(18, 'Support Issue 18 docs')).toBe('issue-18-support-docs')
     expect(nameFor(18, 'Issue 18')).toBe('issue-18')
+    expect(nameFor(18, 'Fix crash (18)')).toBe('issue-18-fix-crash')
   })
 
   it('keeps references to other numbers', () => {
     expect(nameFor(18, 'Issue 180 crash')).toBe('issue-18-issue-180-crash')
     expect(nameFor(18, 'Upgrade to Python 3.18')).toBe('issue-18-upgrade-python-3.18')
+    expect(nameFor(18, 'Support Node.js (22)')).toBe('issue-18-support-node.js-22')
   })
 
   it('drops the Linear key wherever it appears in the title', () => {
@@ -56,14 +58,16 @@ describe('getLinkedWorkItemWorkspaceName', () => {
     [12, 'Café#12 x', 'Café#12 x'],
     [123, 'Revert #4500', 'Revert #4500'],
     [123, '#123 Revert #4500', 'Revert #4500'],
-    [123, 'Fix login crash (#123)', 'Fix login crash']
+    [123, 'Fix login crash (#123)', 'Fix login crash'],
+    [123, 'Support Node.js (22)', 'Support Node.js (22)'],
+    [123, 'Fix login crash (123)', 'Fix login crash']
   ])('#%i %s -> %s', (number, title, displayName) => {
     expect(getLinkedWorkItemWorkspaceName({ type: 'issue', number, title }).displayName).toBe(
       displayName
     )
   })
 
-  it('falls back to the item identity when the title slugs to empty', () => {
+  it('falls back to the item identity when the title slug has no letters', () => {
     expect(getLinkedWorkItemWorkspaceName({ type: 'pr', number: 11729, title: '测试' })).toEqual({
       displayName: '测试',
       seedName: 'pr-11729'
@@ -72,6 +76,12 @@ describe('getLinkedWorkItemWorkspaceName', () => {
       getLinkedWorkItemWorkspaceName({ type: 'issue', number: 18, title: 'Исправить баг' })
     ).toEqual({
       displayName: 'Исправить баг',
+      seedName: 'issue-18'
+    })
+    expect(
+      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 18, title: '修復 2 個問題' })
+    ).toEqual({
+      displayName: '修復 2 個問題',
       seedName: 'issue-18'
     })
   })
