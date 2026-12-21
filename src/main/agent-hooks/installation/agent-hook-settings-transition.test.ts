@@ -7,6 +7,10 @@ import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/co
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { hermesHookService } from '../../hermes/hook-service'
+import { advanceAgentHookAdmission, startAgentHookBirthProof } from './agent-hook-birth-proof'
+import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 import { kimiHookService } from '../../kimi/hook-service'
 import { profileStateDatabaseFile } from '../../../shared/orca-profiles/profile-state-storage-paths'
 import {
@@ -97,8 +101,7 @@ it('compares inherited preferences only for Chat-capable agents and keeps plugin
   expect(agentHookTransition(saved.result, { nativeChatProviders: { pi: true } }).patch).toEqual({})
 })
 
-function kimiStore() {
-  const store = chatStore()
+function kimiStore(store = chatStore()) {
   const command = join(home.path, process.platform === 'win32' ? 'kimi.cmd' : 'kimi')
   writeFileSync(command, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n', {
     mode: 0o755
@@ -106,6 +109,52 @@ function kimiStore() {
   store.updateSettings({ agentCmdOverrides: { kimi: command, cursor: command } })
   return store
 }
+
+it.each(['row', 'master'])(
+  'installs and selects only Hermes after Chat setup until %s off',
+  async (command) => {
+    vi.stubEnv('HERMES_HOME', join(home.path, '.hermes'))
+    const store = kimiStore(createStore())
+    const commands = store.getSettings().agentCmdOverrides
+    store.updateSettings({
+      agentDefaultSurface: 'chat',
+      agentCmdOverrides: { ...commands, hermes: commands.kimi }
+    })
+    await startAgentHookBirthProof(store, {
+      active: true,
+      rootTrace: 'absent',
+      readFootprint: async () => 'absent'
+    })
+    store.updateOnboarding({ lastCompletedStep: 1 })
+    await advanceAgentHookAdmission(store)
+    const settings = store.getSettings()
+    expect(settings.agentHookAdmission).toEqual({
+      version: 3,
+      phase: 'awaiting_launch',
+      selectedHookIds: ['hermes']
+    })
+    await reconcileStartupManagedAgentHooks({
+      getSettings: () => store.getSettings(),
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    expect(hermesHookService.getStatus().state).toBe('installed')
+    expect(kimiHookService.getStatus().state).toBe('not_installed')
+    expect(
+      AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
+    ).toEqual(['hermes'])
+    const switched = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+    await switched.hookResult
+    expect(isAgentStatusHooksEnabledForAgent(switched.result, 'hermes')).toBe(true)
+    const off =
+      command === 'row'
+        ? await saveAgentHookEdit(store, {}, { agent: 'hermes', enabled: false })
+        : await saveAgentHookEdit(store, { agentStatusHooksEnabled: false })
+    await off.hookResult
+    expect(hermesHookService.getStatus().state).toBe('not_installed')
+    expect(isAgentStatusHooksEnabledForAgent(off.result, 'hermes')).toBe(false)
+  }
+)
 
 it('installs hooks for both agents inheriting a global switch to CLI and skips Chat overrides', async () => {
   const store = kimiStore()

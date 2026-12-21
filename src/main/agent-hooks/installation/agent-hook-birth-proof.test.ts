@@ -639,7 +639,10 @@ it('treats every Orca data root, inherited custom root, SQLite-only entry, and s
 it('uses the saved choice when progress wins, and cannot replay a settled Chat decision', async () => {
   const store = createAsyncTestStore(makeTempDir('orca-birth-chat-'))
   const held = holdProof(store)
-  store.updateSettings({ agentDefaultSurface: 'chat' })
+  store.updateSettings({
+    agentDefaultSurface: 'chat',
+    agentCmdOverrides: { hermes: join(makeTempDir('orca-missing-'), 'hermes') }
+  })
   store.updateOnboarding({ lastCompletedStep: 1 })
   held.release('absent')
   await held.proof
