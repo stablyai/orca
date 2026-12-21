@@ -266,19 +266,18 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     }))
     void pruneWorkspaceCleanupScanSnapshots(snapshotDirectory, targets)
     void pruneWorkspaceSpaceAnalysisSnapshots(snapshotDirectory, targets)
+    for (const worktreeId of removedIds) {
+      agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    }
   }
-  const retiredStructuredIds =
-    missingStructuredTabs.length > 0
-      ? await retireMissingWorktreeStructuredTabs(
-          store,
-          repo.id,
-          missingStructuredTabs,
-          platform,
-          runtime
-        )
-      : []
-  for (const worktreeId of new Set([...removedIds, ...retiredStructuredIds])) {
-    agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, LOCAL_EXECUTION_HOST_ID)
+  if (missingStructuredTabs.length > 0) {
+    await retireMissingWorktreeStructuredTabs(
+      store,
+      repo.id,
+      missingStructuredTabs,
+      platform,
+      runtime
+    )
   }
   return result(removedIds, generationCurrent())
 }

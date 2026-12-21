@@ -129,14 +129,14 @@ export function worktreeCatalogHygienePlan(
     observed: (observation, announceListingChange) => {
       const worktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
       // Changed listings invalidate hygiene conclusions even when native events were lost.
-      // Exclude eligible prunable linked registrations so `rm -rf` invalidates the gate too.
+      // Tag eligible prunable linked rows so both `rm -rf` and later `git worktree prune` change the fingerprint.
       const changed = recordLocalWorktreeListingForPruneGate(
         repo.id,
-        worktrees
-          .filter(
-            (w) => !(w.prunable && !w.isMainWorktree && !w.locked && !w.removalError && !w.removing)
-          )
-          .map((worktree) => worktree.path)
+        worktrees.map((w) =>
+          w.prunable && !w.isMainWorktree && !w.locked && !w.removalError && !w.removing
+            ? `${w.path}\x01prunable`
+            : w.path
+        )
       )
       const witness = observation.witness
       if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {

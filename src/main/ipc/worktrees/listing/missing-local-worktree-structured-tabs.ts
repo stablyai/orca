@@ -85,21 +85,13 @@ export async function retireMissingWorktreeStructuredTabs(
   candidates: readonly Candidate[],
   platform: NodeJS.Platform,
   runtime?: StructuredWorktreeSweepRuntime
-): Promise<string[]> {
+): Promise<void> {
   const eligible = filterEligible(store, repoId, candidates, platform)
   if (eligible.length === 0) {
-    return []
+    return
   }
   await retireStructuredSessionTabsForWorktree(
     eligible.map((c) => c.session),
     runtime ?? registeredRuntime
   )
-  const host = getStructuredAgentSessionHost()
-  return [
-    ...new Set(
-      eligible
-        .filter((c) => !host?.isSessionTabVisible(c.session.sessionId))
-        .map((c) => c.worktreeId)
-    )
-  ]
 }
