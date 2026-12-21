@@ -183,8 +183,16 @@ function resolveSwitchedContinueRoot(
     : null
 }
 
-/** Sibling sweep-only read: direct prediction-denied roots and failed host continues back to the original cut. */
-export function readJournalSqlSignedOutContinue(
+/** Sibling sweep-only read: direct prediction-denied roots and failed host continues back to the
+ *  original cut, naming the account that root turn launched on when the journal pinned it. */
+export function readJournalSqlSignedOutContinue(...args: Parameters<typeof readSignedOutContinue>) {
+  const cut = readSignedOutContinue(...args)
+  const signedOut = cut?.signedOut
+  const root = cut && signedOut && args[0].itemLaunchAccount(cut.turnItemId)
+  return root ? { ...cut, signedOut: { ...signedOut, rootLaunchAccount: root } } : cut
+}
+
+function readSignedOutContinue(
   state: JournalSqlStatusContext,
   floor = 0,
   boundary = latestRequestBoundary(state, floor),

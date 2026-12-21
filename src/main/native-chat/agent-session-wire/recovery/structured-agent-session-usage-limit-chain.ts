@@ -49,6 +49,8 @@ export type HostUsageLimitFailedContinue = {
   resetsAt?: number
   /** Latest failed continuation turn id when the onward failure ended a turn. */
   turnItemId?: string
+  /** The account the limited root turn launched on, when the journal pinned it. */
+  rootLaunchAccount?: AgentSessionLaunchedAccount
 }
 
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
