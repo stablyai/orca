@@ -121,6 +121,10 @@ function appendToOpenFence(
 
   const text = last.start > 0 ? ownRetainedString(raw) : raw
   const end = { ...code.position.end, offset: text.length }
+  // remend can shorten an open code line by one trailing space.
+  if (text.length < last.text.length) {
+    end.column--
+  }
   for (let i = last.text.length; i < text.length; i++) {
     if (text[i] === '\n') {
       end.line++
@@ -160,7 +164,8 @@ export function repairStreamingBlock(
   if (
     !tree ||
     tree.children.length !== 1 ||
-    (type !== 'list' && type !== 'table' && type !== 'paragraph') ||
+    (type !== 'list' && type !== 'table' && type !== 'paragraph' && type !== 'code') ||
+    (type === 'code' && block.text !== `${text} `) ||
     block.literalMath ||
     // A list interrupting a paragraph can have a different first item when parsed alone.
     (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
@@ -171,7 +176,11 @@ export function repairStreamingBlock(
   const previous = { source: block.text, blocks: [{ ...block, start: 0, line: 1 }], whole: false }
   const append =
     type === 'table' ? appendToTable : type === 'paragraph' ? appendToParagraph : appendToTightList
-  const repaired = append(previous, text, block.end !== undefined, parse, 0)?.blocks[0].tree
+  const repaired = (
+    type === 'code'
+      ? appendToOpenFence(previous, text, block.end !== undefined)
+      : append(previous, text, block.end !== undefined, parse, 0)
+  )?.blocks[0].tree
   const position = repaired?.children[0]?.position
   if (!repaired || position?.end.offset !== text.length) {
     return

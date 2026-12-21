@@ -289,16 +289,11 @@ export function syncClaudeProfileSettings(
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
   }
-  if (mode === 'resume' && lastSync.kind === 'present') {
-    writeFileAtomically(
-      record,
-      `${JSON.stringify({ ...lastSync.value, statusLine: digests.statusLine })}\n`,
-      { mode: 0o600 }
-    )
-  } else if (
-    JSON.stringify(digests) !== JSON.stringify(lastSync.kind === 'present' ? lastSync.value : null)
-  ) {
-    writeFileAtomically(record, `${JSON.stringify(digests)}\n`, { mode: 0o600 })
+  const previous = lastSync.kind === 'present' ? lastSync.value : null
+  const next = mode === 'resume' ? { ...previous, statusLine: digests.statusLine } : digests
+  const serialized = JSON.stringify(next)
+  if (serialized !== JSON.stringify(previous)) {
+    writeFileAtomically(record, `${serialized}\n`, { mode: 0o600 })
   }
   return outcome
 }

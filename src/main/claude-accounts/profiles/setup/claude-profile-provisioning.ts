@@ -14,7 +14,11 @@ import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-f
 import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
-import { readClaudeProfileObject, resolveClaudeDefaultHome } from '../claude-profile-paths'
+import {
+  readClaudeProfileObject,
+  resolveClaudeDefaultHome,
+  type ClaudeProfileRead
+} from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   ClaudeProfileSurfaceError,
@@ -183,8 +187,10 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
-function personalKeybindings(source: Buffer, home: string): Buffer {
-  const marker = readClaudeProfileObject(join(home, markerName))
+function personalKeybindings(
+  source: Buffer,
+  marker: ClaudeProfileRead<Record<string, unknown>>
+): Buffer {
   if (marker.kind !== 'present') {
     return source
   }
@@ -231,12 +237,8 @@ export async function provisionClaudeProfile(args: {
     await runClaudeProfileSurface(report, name, () => {
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
-      if (heldName === 'keybindings.json') {
-        return entry?.isFile()
-          ? copyClaudeProfileFile(source, target, (raw) => personalKeybindings(raw, defaultHome))
-          : 'absent'
-      }
-      if (entry?.isDirectory()) {
+      const personalOnly = heldName === 'keybindings.json'
+      if (!personalOnly && entry?.isDirectory()) {
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
@@ -244,12 +246,17 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isUnsharedFile(heldName ?? name.toLowerCase())) {
+      if (!entry?.isFile() || (!personalOnly && isUnsharedFile(heldName ?? name.toLowerCase()))) {
         return 'absent'
       }
-      return name === 'CLAUDE.md' && imported
-        ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
-        : copyClaudeProfileFile(source, target)
+      let render: ((raw: Buffer) => Buffer) | undefined
+      if (personalOnly) {
+        render = (raw) =>
+          personalKeybindings(raw, readClaudeProfileObject(join(defaultHome, markerName)))
+      } else if (name === 'CLAUDE.md' && imported) {
+        render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
+      }
+      return copyClaudeProfileFile(source, target, render)
     })
   }
   await runClaudeProfileSurface(report, 'settings.json', () =>

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
+import { assertNoWslGitMemberUnderWindowsDriveRoot } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
@@ -129,6 +130,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
+  if (anchorMemberPlan?.companions.length) {
+    assertNoWslGitMemberUnderWindowsDriveRoot(anchorMemberPlan, () =>
+      computeWorkspaceRoot(repo.path, pathSettings)
+    )
+  }
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     request.memberBaseBranches

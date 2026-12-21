@@ -306,8 +306,6 @@ export function installDevParentWatchdog(isDev: boolean): void {
         (error as NodeJS.ErrnoException).code === 'ESRCH'
       ) {
         parentMissing = true
-      } else {
-        throw error
       }
     }
 

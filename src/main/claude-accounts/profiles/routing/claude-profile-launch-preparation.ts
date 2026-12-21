@@ -5,7 +5,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
+import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
 import { existsSync } from 'node:fs'
@@ -155,7 +155,9 @@ export class ClaudeProfileSetup {
     if (proof) {
       void proof.then(() => this.resumeDeferredHooks())
     }
-    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
+    const claudeVersion = hooks
+      ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
+      : null
     if (
       resumeHooksOnly &&
       (!hooks ||
