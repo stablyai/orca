@@ -1,3 +1,15 @@
+import { hydrateNativeChatComposerDrafts } from '../../../drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWritesSettled } from '../../../drafts/native-chat-composer-draft-persistence'
+import {
+  stageNativeChatDraftFile,
+  detachNativeChatStagedFiles,
+  isNativeChatStagedFileInScope
+} from '../../../drafts/native-chat-draft-attachment-staging'
+import { updateNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '../../../drafts/native-chat-composer-draft-storage'
 import { nativeChatAttachmentSpans } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 // @vitest-environment happy-dom
 import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -177,4 +189,38 @@ describe('returnMessageToComposer file chip restoration', () => {
       ])
     }
   })
+})
+
+it('restores only staged audio in the saved conversation after a cold reload', async () => {
+  const scope = 'agent-session:reload'
+  const path = '/client/clip.wav'
+  const token = '@/client/clip.wav'
+  const text = `${token} and ${token}`
+  const content = [
+    { type: 'text', text: `${token} and ` },
+    { type: FILE_REFERENCE_NODE, attrs: { token, path, pickedFile: true } }
+  ]
+  const document = { type: 'doc', content: [{ type: 'paragraph', content }] }
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(storage)
+  try {
+    await hydrateNativeChatComposerDrafts()
+    stageNativeChatDraftFile(scope, path)
+    updateNativeChatComposerDraft(scope, { text, document }, 'immediate')
+    await nativeChatComposerDraftWritesSettled()
+    detachNativeChatStagedFiles(scope)
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(storage)
+    const saved = storage.drafts.get(scope)!
+    storage.drafts.set('agent-session:other', structuredClone(saved))
+    await hydrateNativeChatComposerDrafts()
+    const draft = readNativeChatComposerDraft(scope)
+    expect(isNativeChatStagedFileInScope(scope, path)).toBe(true)
+    expect(isNativeChatStagedFileInScope('agent-session:other', path)).toBe(false)
+    expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([22])
+  } finally {
+    detachNativeChatStagedFiles(scope)
+    clearNativeChatComposerDraftsForTests()
+  }
 })

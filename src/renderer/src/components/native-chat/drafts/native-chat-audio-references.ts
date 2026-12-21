@@ -1,5 +1,15 @@
+import {
+  restoredDraftPaths,
+  addRestoredNativeChatDraftImages
+} from './native-chat-staged-upload-queue'
+import {
+  projectAgentReferences,
+  promptHasAgentReferences
+} from '../composer/pickers/native-chat-agent-reference-send'
 import { AGENT_SESSION_AUDIO_UPLOADS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
+  isNativeChatStagedFileInScope,
+  stageNativeChatDraftFile,
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
   captureNativeChatStagedInput
@@ -11,8 +21,14 @@ import {
   FILE_REFERENCE_NODE,
   promptLeafString
 } from '../composer/editor/native-chat-prompt-document-text'
-import { CODEX_AUDIO_FILE } from '../../../../../shared/agent-session/agent-session-attachments'
+import type { StoredNativeChatComposerDraft } from './native-chat-composer-draft-storage'
+import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
 import {
+  CODEX_AUDIO_FILE,
+  isAgentSessionAttachmentStorePath
+} from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  isAbsoluteChatPath,
   nativeChatAttachmentSpans,
   type ChatAttachmentSpan
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -31,11 +47,20 @@ export function pickedAudioFiles(
   }
   const pills = new Map<number, 'picked' | 'restored'>()
   let source = ''
-  for (const [index, paragraph] of (document.content ?? []).entries()) {
+  if (!Array.isArray(document.content)) {
+    return { picked, restored }
+  }
+  for (const [index, paragraph] of document.content.entries()) {
+    if (!Array.isArray(paragraph?.content)) {
+      continue
+    }
     if (index) {
       source += '\n'
     }
-    for (const node of paragraph.content ?? []) {
+    for (const node of paragraph.content) {
+      if (!node) {
+        continue
+      }
       const { path, token, audioSession, pickedFile } = node.attrs ?? {}
       if (
         node.type === FILE_REFERENCE_NODE &&
@@ -43,7 +68,7 @@ export function pickedAudioFiles(
         CODEX_AUDIO_FILE.test(path) &&
         token === formatNativeChatFileReference(path)
       ) {
-        if (pickedFile) {
+        if (pickedFile === true) {
           pills.set(source.length, 'picked')
         } else if (sessionId && audioSession === sessionId) {
           pills.set(source.length, 'restored')
@@ -56,6 +81,14 @@ export function pickedAudioFiles(
     // Reply context can prefix the prompt and image markers can change its offsets.
     const spans = (value: string) =>
       nativeChatAttachmentSpans(value, (path) => CODEX_AUDIO_FILE.test(path))
+    // Agent routing notes repeat the labels, including any paths inside them.
+    if (source !== text && promptHasAgentReferences(document)) {
+      const { notes } = projectAgentReferences(source, document)
+      const suffix = `\n\n${notes.join('\n')}`
+      if (notes.length && text.endsWith(suffix)) {
+        text = text.slice(0, -suffix.length)
+      }
+    }
     const sent = spans(text)
     for (const original of spans(source).toReversed()) {
       const span = sent.pop()
@@ -74,14 +107,84 @@ export function pickedAudioFiles(
   return { picked: picked.toReversed(), restored: restored.toReversed() }
 }
 
+// A saved document alone is not a file grant. Keep the original staging scope separately.
+function savedDraftAudio(
+  scope: string,
+  draft: StoredNativeChatComposerDraft,
+  prior = draft.stagedAudio
+) {
+  if (
+    !structuredAgentSessionIdOfDraftScope(scope) ||
+    !draft.document ||
+    (!prior && !hasNativeChatStagedFiles(scope))
+  ) {
+    return []
+  }
+  const held = new Set(prior?.scope === scope ? prior.paths : [])
+  return pickedAudioFiles(draft.document, draft.text)
+    .picked.map((span) => span.path)
+    .filter(
+      (path) =>
+        isAbsoluteChatPath(path) &&
+        !isAgentSessionAttachmentStorePath(path) &&
+        (held.has(path) || isNativeChatStagedFileInScope(scope, path))
+    )
+}
+
+export function restoreDraftAudio(scope: string, draft: StoredNativeChatComposerDraft) {
+  if (draft.stagedAudio?.scope === scope) {
+    const paths = savedDraftAudio(scope, draft)
+    addRestoredNativeChatDraftImages(scope, paths)
+    for (const path of paths) {
+      stageNativeChatDraftFile(scope, path)
+    }
+  }
+}
+
+export function checkDraftAudio(
+  scope: string,
+  picked: readonly ChatAttachmentSpan[]
+): Promise<boolean> | undefined {
+  const restored = restoredDraftPaths.get(scope)
+  const paths = new Set<string>()
+  for (const { path } of picked) {
+    if (!isNativeChatStagedFileInScope(scope, path)) {
+      return Promise.resolve(false)
+    }
+    if (restored?.has(path)) {
+      paths.add(path)
+    }
+  }
+  if (!paths.size) {
+    return undefined
+  }
+  return import('@/lib/files/access/local-file-access')
+    .then(async ({ userNamedFileAccess }) => {
+      for (const filePath of paths) {
+        const info = await window.api.fs.stat({ filePath, access: userNamedFileAccess() })
+        if (info.isDirectory) {
+          return false
+        }
+      }
+      return true
+    })
+    .catch(() => false)
+}
+
+export function withDraftAudio<T extends StoredNativeChatComposerDraft>(scope: string, record: T) {
+  const { stagedAudio, ...rest } = record
+  const paths = savedDraftAudio(scope, record, stagedAudio)
+  return paths.length ? { ...rest, stagedAudio: { scope, paths } } : rest
+}
+
 export function captureComposerFiles(
   scope: string,
   document: JSONContent | undefined,
   input: NativeChatStagedInput,
   session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
-  codexAudio: boolean
+  codexAudio: boolean,
+  audio = pickedAudioFiles(document, input.text, session.sessionId)
 ) {
-  const audio = pickedAudioFiles(document, input.text, session.sessionId)
   if (
     !audio.restored.length &&
     !hasNativeChatStagedFiles(scope) &&

@@ -1,4 +1,3 @@
-import { captureComposerFiles } from '../../drafts/native-chat-audio-references'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -25,7 +24,7 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import {
   classifyNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
-  nativeChatStructuredPrompt,
+  stageComposerInput,
   nativeChatStructuredSendFailureNotice
 } from './native-chat-structured-composer-dispatch'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
@@ -162,6 +161,18 @@ export function useNativeChatStructuredComposerSend({
         }
         text = withNativeChatReplyContext(body.text, reply, formatAgentTypeLabel(agent))
       }
+      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
+      const files = hostCommand
+        ? undefined
+        : stageComposerInput(
+            draftScopeKey,
+            submitted.document,
+            text,
+            attachments,
+            structuredTransport,
+            (targetSelection?.agent ?? agent) === 'codex'
+          )
+      const stagedInput = files?.stagedInput
       const submission = captureNativeChatComposerSubmission(draftScopeKey)
       let consumed = false
       let replyTakenAt: number | undefined
@@ -174,17 +185,6 @@ export function useNativeChatStructuredComposerSend({
           }
         }
       )
-      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
-      const stagedInput =
-        !hostCommand && !structuredTransport.attachmentStagingScope
-          ? captureComposerFiles(
-              draftScopeKey,
-              submission.draft?.document,
-              { text: nativeChatStructuredPrompt(text, attachments), attachments },
-              structuredTransport,
-              (targetSelection?.agent ?? agent) === 'codex'
-            )
-          : undefined
       let transferred = false
       const consume = () => {
         // A round trip may outlast edits in any composer for this conversation; remove only the submitted content.
@@ -253,6 +253,7 @@ export function useNativeChatStructuredComposerSend({
         promptSkillRefs(submission.draft?.document),
         {
           ...intent,
+          files,
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
           ...(stagedInput && {

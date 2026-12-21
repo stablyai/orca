@@ -42,9 +42,23 @@ export function serializeNativeChatAgentReferences(
   // A goal is one line, so a typed /goal still parses as one; a message puts each note on its own line.
   layout: 'message' | 'goal' = 'message'
 ): string {
+  const { body, notes } = projectAgentReferences(text, document, files)
+  if (!notes.length) {
+    return body
+  }
+  return layout === 'goal'
+    ? `${body.trimEnd()} ${notes.join(' ')}`
+    : `${body}\n\n${notes.join('\n')}`
+}
+
+export function projectAgentReferences(
+  text: string,
+  document?: JSONContent,
+  files: Readonly<Record<string, string>> = {}
+) {
   // Only a panel Mention prints a reference; any other draft keeps the ordinary send text.
   if (!mayHoldAgentReferences(text)) {
-    return projectNativeChatPastedText(text, files)
+    return { body: projectNativeChatPastedText(text, files), notes: [] }
   }
   const selected = new Map<string, SelectedReference>()
   const occurrences: (SelectedReference | string)[] = []
@@ -96,7 +110,7 @@ export function serializeNativeChatAgentReferences(
     return plain
   }
   if (!document || render(document) !== text || selected.size === 0) {
-    return projectNativeChatPastedText(text, files)
+    return { body: projectNativeChatPastedText(text, files), notes: [] }
   }
   const owners = new Map<string, Set<SelectedReference>>()
   const forbidden = new Set<string>()
@@ -154,7 +168,5 @@ export function serializeNativeChatAgentReferences(
   const notes = [...selected.values()].map(({ reference, label }) =>
     agentReferenceNote(label, reference.address)
   )
-  return layout === 'goal'
-    ? `${body.trimEnd()} ${notes.join(' ')}`
-    : `${body}\n\n${notes.join('\n')}`
+  return { body, notes }
 }

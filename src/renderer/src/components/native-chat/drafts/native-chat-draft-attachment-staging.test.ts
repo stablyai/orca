@@ -1,3 +1,5 @@
+import { serializeNativeChatAgentReferences } from '../composer/pickers/native-chat-agent-reference-send'
+import { agentReferenceToken } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { captureComposerFiles, pickedAudioFiles } from './native-chat-audio-references'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -657,4 +659,23 @@ describe('native-chat staged remote uploads', () => {
       window.api.fs.stat = origStat
     }
   })
+})
+
+it('keeps the selected file separate from matching paths in agent labels and routing notes', () => {
+  const path = '/client/a.wav'
+  const token = '@/client/a.wav'
+  const file = { type: FILE_REFERENCE_NODE, attrs: { token, path, pickedFile: true } }
+  const attrs = { label: 'see @/client/a.wav here', address: 'term_abc', hostKey: 'local' }
+  const agent = { type: 'nativeChatAgentReference', attrs }
+  const space = { type: 'text', text: ' ' }
+  for (const first of [true, false]) {
+    const content = first ? [file, space, agent] : [agent, space, file]
+    const document = { type: 'doc', content: [{ type: 'paragraph', content }] }
+    const label = agentReferenceToken(attrs)
+    const raw = first ? `${token} ${label}` : `${label} ${token}`
+    const text = serializeNativeChatAgentReferences(raw, document)
+    expect(pickedAudioFiles(document, text).picked.map((span) => span.start)).toEqual([
+      first ? 0 : 25
+    ])
+  }
 })
