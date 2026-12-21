@@ -7,6 +7,7 @@ import { createTrackedJournalOpener } from '../../../native-chat/agent-session-j
 import { createAtRestHistorySink } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { recordingStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { catchUpPiSession } from './rpc-history-catch-up'
+import { piHistoryAnchor, readPiHistoryJournalView } from './rpc-history-journal-view'
 import { readPiSessionBranch } from './rpc-session-file-tail'
 import { completedPiHistory, piHistoryEntryIdentity } from './rpc-history-import'
 
@@ -62,6 +63,7 @@ it('imports terminal turns after adoption and leaves unfinished prompts pending 
     )
     expect(completedPiHistory(branch?.path ?? []).map((entry) => entry.id)).toEqual(['u1', 'a1'])
 
+    const previousClaim = { entry: 'a0', ...journal.cursor() }
     const result = await catchUpPiSession({
       connection: {
         request: async () => ({
@@ -89,6 +91,9 @@ it('imports terminal turns after adoption and leaves unfinished prompts pending 
     expect(ownWorkSequence).toBe(0)
     expect(result.current).toBe(true)
     expect(result.claim?.entry).toBe('a2')
+    expect(piHistoryAnchor(previousClaim, await readPiHistoryJournalView(journal, lineage))).toBe(
+      'a2'
+    )
   } finally {
     await journals.closeAll()
     await rm(root, { recursive: true, force: true })

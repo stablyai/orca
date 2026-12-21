@@ -12,6 +12,7 @@ import { journalKeyBatches } from '../../../native-chat/agent-session-journal/jo
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
+  type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
@@ -84,19 +85,24 @@ function walkFromLeaf(
   return { path: path.toReversed(), stop: current }
 }
 
-/** A user prompt, assistant tool call or tool result at the tip is still in progress. */
+function piTurnPending(entry: PiSessionEntry, pending: boolean): boolean {
+  const message = entry.type === 'message' ? asRecord(entry.message) : null
+  switch (message?.role) {
+    case 'user':
+    case 'toolResult':
+      return true
+    case 'assistant':
+      return typeof message.stopReason !== 'string' || message.stopReason === 'toolUse'
+    default:
+      return pending
+  }
+}
+
 export function completedPiHistory(path: PiSessionEntry[]): PiSessionEntry[] {
   let complete = 0
   let pending = false
   for (const [index, entry] of path.entries()) {
-    if (entry.type === 'message') {
-      const message = asRecord(entry.message)
-      if (message?.role === 'user' || message?.role === 'toolResult') {
-        pending = true
-      } else if (message?.role === 'assistant') {
-        pending = typeof message.stopReason !== 'string' || message.stopReason === 'toolUse'
-      }
-    }
+    pending = piTurnPending(entry, pending)
     if (!pending) {
       complete = index + 1
     }
@@ -141,6 +147,8 @@ export async function createPiHistoryImportPlan(input: {
     input.check()
   }
   const entryIds: string[] = []
+  const turn: HistoryCatchUpBatchEntry[] = []
+  let pending = false
   let turnStartedAt = performance.now()
   for (const entry of input.path) {
     // Yield on a time budget: a long import never holds main, and a busy loop adds few turns to open.
@@ -149,6 +157,12 @@ export async function createPiHistoryImportPlan(input: {
       turnStartedAt = performance.now()
     }
     input.check()
+    // A stopped multi-commit import must never leave a prompt without its reply.
+    if (!pending && turn.length > 0) {
+      batch.pushGroup(turn)
+      turn.length = 0
+    }
+    pending = piTurnPending(entry, pending)
     const identity = piHistoryEntryIdentity(input.sessionFile, entry.id)
     if (saved.has(agentJournalItemKey(identity))) {
       continue
@@ -159,17 +173,17 @@ export async function createPiHistoryImportPlan(input: {
     }
     const body = legacyItemBody(message)
     if (entryIds.length === 0 && input.divider) {
-      batch.push(
-        journalLifecycleItemMutation(
+      turn.push({
+        mutation: journalLifecycleItemMutation(
           { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
           piHistoryEntryIdentity(input.sessionFile, continuedOutsideRecordId(entry.id)),
           continuedOutsideNotice(input.rewound)
         )
-      )
+      })
     }
     // History imports must never become sends eligible for delivery recovery.
-    batch.push(
-      journalLifecycleItemMutation(
+    turn.push({
+      mutation: journalLifecycleItemMutation(
         {
           turnScope: AGENT_JOURNAL_THREAD_SCOPE,
           ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
@@ -177,9 +191,10 @@ export async function createPiHistoryImportPlan(input: {
         identity,
         body
       )
-    )
+    })
     entryIds.push(entry.id)
   }
+  batch.pushGroup(turn)
   return batch.size === 0
     ? null
     : batch.finish('pi-history-import', [input.epoch, input.sessionFile, entryIds])

@@ -16,6 +16,8 @@ import { readPiSessionHeader, samePiDirectory } from '../launch/pi-session-heade
 import { completedPiHistory, createPiHistoryImportPlan } from './rpc-history-import'
 import {
   decodePiHistoryClaim,
+  canContinuePiImport,
+  type PiHistoryJournalView,
   piHistoryAnchor,
   readPiHistoryJournalView
 } from './rpc-history-journal-view'
@@ -101,7 +103,7 @@ export function createPiAtRestHistory() {
           return latest.kind === 'found' && isAtRestHistoryProofEqual(proof, latest.proof)
         }
         let complete = false
-        const outcome = await runHistoryCatchUp({
+        const outcome = await runHistoryCatchUp<PiHistoryJournalView>({
           agentName: 'Pi',
           scope: 'pi-at-rest-history',
           sessionId,
@@ -110,6 +112,7 @@ export function createPiAtRestHistory() {
           assertCurrent: checkCurrent,
           logger,
           timeoutMs: 10_000,
+          canContinue: canContinuePiImport,
           readView: (history, signal) =>
             readPiHistoryJournalView(history, new Set([sessionFile]), signal),
           prepare: async ({ view, history, check, yieldTurn, signal }) => {

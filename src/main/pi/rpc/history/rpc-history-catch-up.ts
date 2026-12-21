@@ -13,6 +13,8 @@ import {
 } from './rpc-history-import'
 import {
   readPiHistoryJournalView,
+  canContinuePiImport,
+  type PiHistoryJournalView,
   piHistoryAnchor,
   type PiHistoryClaim
 } from './rpc-history-journal-view'
@@ -59,7 +61,7 @@ export async function catchUpPiSession(input: {
     return carried
   }
   let leaf: { entry: string | null } | undefined
-  const outcome = await runHistoryCatchUp({
+  const outcome = await runHistoryCatchUp<PiHistoryJournalView>({
     agentName: 'Pi',
     scope: 'pi-history-catch-up',
     sessionId: input.sessionId,
@@ -68,6 +70,7 @@ export async function catchUpPiSession(input: {
     assertCurrent: input.assertCurrent,
     timeoutMs: input.timeoutMs ?? PI_HISTORY_CATCH_UP_TIMEOUT_MS,
     logger: input.logger,
+    canContinue: canContinuePiImport,
     readView: (history, signal) => readPiHistoryJournalView(history, input.lineage, signal),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
       const view = await readView()
