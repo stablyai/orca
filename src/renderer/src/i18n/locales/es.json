@@ -2168,6 +2168,8 @@
         "notSetUp": "Sin configurar",
         "manage": "Gestionar",
         "setUp": "Configurar",
+        "saveFailed": "No se pudo guardar la configuración del proveedor. Vuelve a intentarlo.",
+        "disconnectFailed": "No se pudo desconectar el proveedor. Vuelve a intentarlo.",
         "cloudSandboxesConnect": "Sandboxes en la nube:"
       },
       "env": {
@@ -2346,6 +2348,7 @@
           "disableTitle": "Reiniciar para restaurar el entorno estándar",
           "readyTitle": "Entorno de ejecución Bun AOT listo",
           "downloadTitle": "Descargando entorno de ejecución Bun AOT",
+          "pausedTitle": "Entorno de ejecución Bun AOT en pausa",
           "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar.",
           "readyDesc": "Reinicia Orca para iniciar los procesos auxiliares en segundo plano con el entorno de ejecución Bun AOT compilado.",
           "downloadDesc": "Descargando el binario auxiliar nativo Bun AOT para tu equipo. Puedes cancelar en cualquier momento para seguir con el entorno estándar."
@@ -2358,6 +2361,10 @@
         "later": "Reiniciar más tarde",
         "escapeHatch": "Cancelar y usar entorno estándar",
         "retry": "Reintentar descarga",
+        "bundledCopy": "Usa el entorno de ejecución nativo de Bun AOT incluido para que los procesos auxiliares en segundo plano se inicien más rápido y usen menos memoria. Reinicia para aplicar los cambios. Desactívalo para volver a Electron.",
+        "killSwitched": "En pausa temporalmente por una política de seguridad remota. Orca usará el entorno de ejecución estándar de Electron.",
+        "disabledAfterFailure": "Se ha puesto en pausa automáticamente para esta versión porque no se pudo iniciar un proceso auxiliar. Vuelve a activarlo para reintentar.",
+        "stayOnStandard": "Seguir con el entorno estándar",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -14917,6 +14924,10 @@
           "plainClickLabel": "clic simple",
           "plainClickDescriptionV2": "Elige qué hace un clic. Cmd/Ctrl+clic siempre abre el enlace directamente.",
           "plainClickAriaLabelV2": "Comportamiento de enlaces con clic simple",
+          "requireCmdClickForFilesLabel": "Exigir ⌘+clic para abrir archivos",
+          "requireCtrlClickForFilesLabel": "Exigir Ctrl+clic para abrir archivos",
+          "plainClickNoneWebLinkHintMac": "Los enlaces web de la terminal también requieren ⌘+clic. En los chats, los enlaces web siguen abriéndose con un clic simple.",
+          "plainClickNoneWebLinkHintNonMac": "Los enlaces web de la terminal también requieren Ctrl+clic. En los chats, los enlaces web siguen abriéndose con un clic simple.",
           "middleClickLabel": "clic medio",
           "middleClickDescription": "Elija lo que hace un clic con la rueda del mouse en una URL de terminal detectada.",
           "middleClickAriaLabel": "clic medio",
@@ -24802,7 +24813,8 @@
           "botWorkActiveBlocker": "Trabajo del bot activo",
           "botWorkspaceSharedBlocker": "Lo necesita un bot",
           "botStorageUnverifiedBlocker": "Estado del bot sin verificar",
-          "openPrBlocker": "Pull request abierto"
+          "openPrBlocker": "Pull request abierto",
+          "wslStoppedBlocker": "Distribución de WSL no disponible"
         },
         "confirm": {
           "title_one": "¿Eliminar {{count}} espacio de trabajo?",
@@ -24839,7 +24851,8 @@
           "uncommittedFiles_other": "{{count}} archivos sin confirmar",
           "uncommittedFiles_many": "{{count}} archivos sin confirmar",
           "couldntCheck": "No se pudieron comprobar los cambios",
-          "unreachableReconnectOnly": "No se puede conectar con {{host}}. Vuelve a conectarlo para eliminar."
+          "unreachableReconnectOnly": "No se puede conectar con {{host}}. Vuelve a conectarlo para eliminar.",
+          "wslStopped": "No se puede comprobar su estado de Git mientras su distribución de WSL no esté disponible."
         },
         "group": {
           "nothingLocal": "Nada local"
@@ -33004,7 +33017,6 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "subWhere": "Elemento {{number}} · {{chat}}",
         "showEarlier": "Mostrar anteriores"
       },
       "activity": {
@@ -36705,5 +36717,9 @@
     "agentIcon": "Icono del agente",
     "timestamp": "Hora de la última actividad",
     "status": "Indicador de estado"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",
+    "startAndRetry": "Iniciar y reintentar"
   }
 }

@@ -113,6 +113,7 @@ export function useBotRowCardPlacement() {
   )
 
   return {
+    close,
     nodes: { trigger: triggerNode, card: cardNode },
     /** Drops the tracking of a pointer on its way from the row to the card. */
     settle,

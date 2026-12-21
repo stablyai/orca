@@ -100,21 +100,23 @@ export function configureLocalPtyProvider(args: {
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
-      agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(ptySettings)
-        : Promise.resolve(undefined),
-      ctx?.isWsl === true && agentStatusHooksEnabled
-        ? loadWslHookRelayManager()
-        : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
-        ? isClaudeSideloadingRefused({
-            configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
-            env: { ...process.env, ...baseEnv },
-            machineOnly: ctx?.isWsl === true
-          })
-        : Promise.resolve(false)
-    ])
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
+      await Promise.all([
+        agentStatusHooksEnabled
+          ? detectBareShellPluginAgentsOnPath(ptySettings)
+          : Promise.resolve(undefined),
+        ctx?.isWsl === true && agentStatusHooksEnabled
+          ? loadWslHookRelayManager()
+          : Promise.resolve(null),
+        agentStatusHooksEnabled && claudeEnabled
+          ? isClaudeSideloadingRefused({
+              configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
+              env: { ...process.env, ...baseEnv },
+              machineOnly: ctx?.isWsl === true
+            })
+          : Promise.resolve(false),
+        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+      ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
@@ -140,7 +142,9 @@ export function configureLocalPtyProvider(args: {
       claudeSideloadRefused,
       disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
+      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      hasPairedRemoteClients,
+      hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE

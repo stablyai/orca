@@ -1,12 +1,14 @@
-// Radix keeps a hover card's controls out of the Tab order. Where a row's card has some (an item's PR
-// and issue chips), Tab from the row goes into them, and Tab or Shift+Tab past either end comes back.
-import { useRef } from 'react'
+// Radix keeps a hover card's controls out of the Tab order. Where a row's card has some (an item's quick
+// replies and its PR and issue chips), Tab from the row goes into them, and Tab or Shift+Tab past either
+// end comes back.
+import { useCallback, useRef } from 'react'
 import { plainTab } from './items/bot-item-row-tab-stops'
 import type { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 const CONTROLS = 'button:not(:disabled), a[href]'
 
 export function useBotRowCardKeyboard({
+  close: closeCard,
   nodes,
   settle,
   root,
@@ -18,15 +20,28 @@ export function useBotRowCardKeyboard({
   const returning = useRef(false)
   const inCard = (node: EventTarget | null): boolean =>
     node instanceof Node && Boolean(nodes.card.current?.contains(node))
-  const controls = (): HTMLElement[] => [
-    ...(nodes.card.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])
-  ]
+  // An inert control (a question step not shown) cannot take focus, so Tab would stall on it.
+  const controls = (): HTMLElement[] =>
+    [...(nodes.card.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])].filter(
+      (control) => !control.closest('[inert]')
+    )
   const toRow = (options?: FocusOptions): void => {
     returning.current = true
     nodes.trigger.current?.focus(options)
     returning.current = false
   }
+  const { trigger: rowNode, card: cardNode } = nodes
+  // The card's own close (an answer sent from it) hands focus back to the row, as Escape does.
+  const close = useCallback((): void => {
+    if (cardNode.current?.contains(document.activeElement)) {
+      returning.current = true
+      rowNode.current?.focus()
+      returning.current = false
+    }
+    closeCard()
+  }, [closeCard, cardNode, rowNode])
   return {
+    close,
     root: {
       open: root.open,
       onOpenChange: (next: boolean): void => {
