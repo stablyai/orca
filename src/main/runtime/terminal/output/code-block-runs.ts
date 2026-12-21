@@ -2,7 +2,7 @@ const MARK = /^__orca_run_[0-9a-f]{32}$/
 // Long enough to hold the end of a mark split across chunks: `<mark>_done_255\r\n`.
 const CARRY_LENGTH = '__orca_run_'.length + 32 + '_done_255\r\n'.length - 1
 
-type CodeBlockRun = { ptyId?: string; startedOn?: string; exitCode?: number }
+type CodeBlockRun = { boundPty?: string; startedOn?: string; exitCode?: number }
 
 /** Code-block runs this host launched, read from the PTY stream as it arrives: their start and done
  *  marks, which a tail read can lose past its buffer. Idle (no run going) it costs one check. */
@@ -17,7 +17,7 @@ export class CodeBlockRuns {
   bind(mark: string, ptyId: string): void {
     const run = this.runs.get(mark)
     if (run) {
-      run.ptyId = ptyId
+      run.boundPty = ptyId
     }
   }
 
@@ -30,7 +30,7 @@ export class CodeBlockRuns {
 
   forgetPty(ptyId: string): void {
     for (const [mark, run] of this.runs) {
-      if (run.ptyId === ptyId || run.startedOn === ptyId) {
+      if (run.boundPty === ptyId || run.startedOn === ptyId) {
         this.runs.delete(mark)
       }
     }
@@ -44,7 +44,7 @@ export class CodeBlockRuns {
     // The previous chunk's end, so a mark split across chunks still matches.
     const text = (this.carryByPty.get(ptyId) ?? '') + data
     for (const [mark, run] of this.runs) {
-      if (run.exitCode !== undefined || (run.ptyId ?? ptyId) !== ptyId) {
+      if (run.exitCode !== undefined || (run.boundPty ?? ptyId) !== ptyId) {
         continue
       }
       let from = 0
@@ -84,7 +84,7 @@ export class CodeBlockRuns {
    *  only to swallow late keys, so a reply sent there would be lost. */
   writeGuard(ptyId: string | undefined): ((ptyId?: string) => void) | undefined {
     const isRun = [...this.runs.values()].some(
-      (run) => ptyId !== undefined && (run.ptyId === ptyId || run.startedOn === ptyId)
+      (run) => ptyId !== undefined && (run.boundPty === ptyId || run.startedOn === ptyId)
     )
     if (!isRun) {
       return undefined
