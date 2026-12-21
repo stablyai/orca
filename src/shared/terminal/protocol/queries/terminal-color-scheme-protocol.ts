@@ -137,7 +137,11 @@ function extractPrivateModeScanTail(input: string): string {
   if (!paramsStart || !isIncompletePrivateModeParams(tail.slice(paramsStart))) {
     return ''
   }
-  return input.length >= 100 * tail.length ? ownRetainedString(tail) : tail
+  // Match the replay tracker's budget, including its normalization of 8-bit CSI to ESC [.
+  const retainedLength = tail.length + (paramsStart === 2 ? 1 : 0)
+  return retainedLength >= 15 && input.length >= 300 * (retainedLength + 80)
+    ? ownRetainedString(tail)
+    : tail
 }
 
 function isIncompletePrivateModeParams(params: string): boolean {
