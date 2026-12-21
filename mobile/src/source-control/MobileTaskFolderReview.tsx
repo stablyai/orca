@@ -57,6 +57,9 @@ type Member = { kind: string; repoId?: string; checkoutPath: string }
 const reviewMembers = new WeakMap<QueryKey, Member[]>()
 
 const taskStatusRefreshKey = (worktreeId: string) => userOpenKey('task-folder-status', worktreeId)
+// Per opened file: a tap that joins that file's in-flight read leaves no open behind for a later one.
+const taskDiffOpenKey = (worktreeId: string, root = '', path = '') =>
+  userOpenKey('task-folder-diff', worktreeId, JSON.stringify([root, path]))
 
 const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   family: 'git.taskFolderStatus',
@@ -174,7 +177,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const change = selected?.changes.find((c) => c.path === open?.path)
   const queryClient = useQueryClient()
   const diffKey = [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt]
-  const diffOpenKey = userOpenKey('task-folder-diff', worktreeId)
+  const diffOpenKey = taskDiffOpenKey(worktreeId, open?.root, open?.path)
   const diffEnabled = !!client && state === 'connected' && !!change
   const diff = useQuery({
     queryKey: diffKey,
@@ -239,6 +242,8 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       ) {
         noteUserOpen(diffOpenKey)
         void queryClient.refetchQueries({ queryKey: diffKey, exact: true, type: 'active' })
+        // A refetch that joined a read already out never ran the queryFn; end the open so a later read stays passive.
+        takeUserOpen(diffOpenKey)
       }
     })
   }
@@ -267,7 +272,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
           }
           onPress={() => {
             if (!active) {
-              noteUserOpen(diffOpenKey)
+              noteUserOpen(taskDiffOpenKey(worktreeId, r.rootPath, c.path))
             }
             setOpen(active ? null : { root: r.rootPath, path: c.path })
           }}
