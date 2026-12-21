@@ -7,8 +7,13 @@ export type WindowsRegistryEnvEntry = {
   expand: boolean
 }
 
+export type WindowsRegistryHiveEntries = {
+  hklm: ReadonlyMap<string, WindowsRegistryEnvEntry>
+  hkcu: ReadonlyMap<string, WindowsRegistryEnvEntry>
+}
+
 export function resolveMergedRegistryValues(
-  merged: ReadonlyMap<string, WindowsRegistryEnvEntry>,
+  hives: WindowsRegistryHiveEntries,
   baseEnv: NodeJS.ProcessEnv,
   effectiveOverrides?: ReadonlyMap<string, string>
 ): Map<string, string> {
@@ -21,49 +26,100 @@ export function resolveMergedRegistryValues(
     }
   }
 
-  const expandedCache = new Map<string, string>()
-  const visiting = new Set<string>()
-  const resolveValue = (
+  const hklmCache = new Map<string, string>()
+  const visitingHklm = new Set<string>()
+  const resolveHklm = (
     upper: string,
     isTarget: boolean
   ): { value: string | undefined; cyclic: boolean } => {
-    // References inside REG_EXPAND_SZ expand against the effective value the PTY receives.
     if (!isTarget && effectiveOverrides?.has(upper)) {
       return { value: effectiveOverrides.get(upper), cyclic: false }
     }
-    const entry = merged.get(upper)
+    const entry = hives.hklm.get(upper)
     if (!entry) {
       return { value: inheritedLookup.get(upper), cyclic: false }
     }
     if (!entry.expand) {
       return { value: entry.value, cyclic: false }
     }
-    const cached = expandedCache.get(upper)
+    const cached = hklmCache.get(upper)
     if (cached !== undefined) {
       return { value: cached, cyclic: false }
     }
-    if (visiting.has(upper)) {
+    if (visitingHklm.has(upper)) {
       return { value: undefined, cyclic: true }
     }
-    visiting.add(upper)
+    visitingHklm.add(upper)
     let cyclic = false
     const expanded = expandWindowsEnvironmentVariablesWithLookup(entry.value, (ref) => {
-      const resolved = resolveValue(ref.toUpperCase(), false)
+      const resolved = resolveHklm(ref.toUpperCase(), false)
       if (resolved.cyclic) {
         cyclic = true
       }
       return resolved.value
     })
-    visiting.delete(upper)
+    visitingHklm.delete(upper)
     if (!cyclic) {
-      expandedCache.set(upper, expanded)
+      hklmCache.set(upper, expanded)
     }
     return { value: expanded, cyclic }
   }
 
-  const resolvedValues = new Map<string, string>()
-  for (const [upper, entry] of merged) {
-    resolvedValues.set(upper, resolveValue(upper, true).value ?? entry.value)
+  const resolvedHklm = new Map<string, string>()
+  for (const [upper, entry] of hives.hklm) {
+    resolvedHklm.set(upper, resolveHklm(upper, true).value ?? entry.value)
+  }
+
+  const hkcuCache = new Map<string, string>()
+  const visitingHkcu = new Set<string>()
+  const resolveHkcu = (
+    upper: string,
+    isTarget: boolean
+  ): { value: string | undefined; cyclic: boolean } => {
+    if (!isTarget && effectiveOverrides?.has(upper)) {
+      return { value: effectiveOverrides.get(upper), cyclic: false }
+    }
+    const entry = hives.hkcu.get(upper)
+    if (!entry) {
+      return {
+        value: resolvedHklm.get(upper) ?? inheritedLookup.get(upper),
+        cyclic: false
+      }
+    }
+    if (!entry.expand) {
+      return { value: entry.value, cyclic: false }
+    }
+    const cached = hkcuCache.get(upper)
+    if (cached !== undefined) {
+      return { value: cached, cyclic: false }
+    }
+    if (visitingHkcu.has(upper)) {
+      return { value: undefined, cyclic: true }
+    }
+    visitingHkcu.add(upper)
+    let cyclic = false
+    const expanded = expandWindowsEnvironmentVariablesWithLookup(entry.value, (ref) => {
+      const refUpper = ref.toUpperCase()
+      // HKCU self-references (e.g. JAVA_OPTS=%JAVA_OPTS% -Dfoo) inherit the machine value.
+      if (refUpper === upper) {
+        return resolvedHklm.get(refUpper)
+      }
+      const resolved = resolveHkcu(refUpper, false)
+      if (resolved.cyclic) {
+        cyclic = true
+      }
+      return resolved.value
+    })
+    visitingHkcu.delete(upper)
+    if (!cyclic) {
+      hkcuCache.set(upper, expanded)
+    }
+    return { value: expanded, cyclic }
+  }
+
+  const resolvedValues = new Map(resolvedHklm)
+  for (const [upper, entry] of hives.hkcu) {
+    resolvedValues.set(upper, resolveHkcu(upper, true).value ?? entry.value)
   }
   return resolvedValues
 }

@@ -236,6 +236,8 @@ async function main(): Promise<void> {
         })
       : null
 
+  // Capture startup registry env before the server accepts spawns so session overrides stay protected.
+  primeWindowsEnvironmentRegistryBaseline()
   daemon = await startDaemon({
     socketPath,
     tokenPath,
@@ -313,7 +315,6 @@ async function main(): Promise<void> {
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {
     daemonLog.log('windows-process-table', { native: isWindowsProcessTableAvailable() })
-    primeWindowsEnvironmentRegistryBaseline()
   }
 }
 

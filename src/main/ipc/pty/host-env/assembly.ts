@@ -22,6 +22,7 @@ import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { getManagedWslCliDir, getWslCliCommandName } from '../../../cli/wsl/wsl-managed-cli'
 import { stripLegacyTerminalShimEnv } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../../../pty/environment/windows-environment-path'
+import { applyWindowsRegistryEnvironmentDelta } from '../../../pty/environment/windows-environment-registry'
 import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-startup/codex-shell-launch-preflight'
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
@@ -50,6 +51,7 @@ export function buildPtyHostEnv(
   opts: BuildPtyHostEnvOptions
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
+  applyWindowsRegistryEnvironmentDelta(baseEnv, process.env)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)

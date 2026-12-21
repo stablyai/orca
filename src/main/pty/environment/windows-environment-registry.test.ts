@@ -13,8 +13,14 @@ import {
 import {
   __setWindowsEnvironmentRegistryLoaderForTests,
   applyWindowsRegistryEnvironment,
+  applyWindowsRegistryEnvironmentDelta,
   primeWindowsEnvironmentRegistryBaseline
 } from './windows-environment-registry'
+import { invalidatePersistedWindowsPathCache } from './windows-environment-path'
+import {
+  readWindowsPathRegistry,
+  WINDOWS_ENVIRONMENT_REGISTRY_CACHE_TTL_MS
+} from './windows-path-registry-reader'
 
 const HK = { CU: 0x80000001, LM: 0x80000002 }
 const MACHINE_KEY = 'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'
@@ -88,6 +94,7 @@ describe('windows-environment-registry', () => {
         USER_NEW: regSz('USER_NEW', 'u-new')
       }
     }
+    invalidatePersistedWindowsPathCache()
 
     const firstEnv: NodeJS.ProcessEnv = {
       USERPROFILE: 'C:\\Users\\alice',
@@ -113,6 +120,7 @@ describe('windows-environment-registry', () => {
       hklm: { MACHINE_KEEP: regSz('MACHINE_KEEP', 'm2') },
       hkcu: { USER_UPDATE: regSz('USER_UPDATE', 'new') }
     }
+    invalidatePersistedWindowsPathCache()
     const secondEnv: NodeJS.ProcessEnv = {
       USERPROFILE: 'C:\\Users\\alice',
       ORCA_CUSTOM: 'keep-me',
@@ -133,17 +141,25 @@ describe('windows-environment-registry', () => {
 
   it('gives HKCU precedence over HKLM and replaces existing keys case-insensitively without duplicates', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    __setWindowsEnvironmentRegistryLoaderForTests(() =>
-      makeRegistry({
-        hklm: {
-          MY_VAR: regSz('MY_VAR', 'machine'),
-          MixedKey: regSz('MixedKey', 'machine-mixed')
-        },
-        hkcu: {
-          my_var: regSz('my_var', 'user')
-        }
-      })
-    )
+    let hives: { hklm?: MockHive; hkcu?: MockHive } = {
+      hklm: {
+        MY_VAR: regSz('MY_VAR', 'stale'),
+        MixedKey: regSz('MixedKey', 'stale-mixed')
+      }
+    }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry(hives))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hives = {
+      hklm: {
+        MY_VAR: regSz('MY_VAR', 'machine'),
+        MixedKey: regSz('MixedKey', 'machine-mixed')
+      },
+      hkcu: {
+        my_var: regSz('my_var', 'user')
+      }
+    }
+    invalidatePersistedWindowsPathCache()
 
     const env: NodeJS.ProcessEnv = {
       My_Var: 'stale',
@@ -158,7 +174,7 @@ describe('windows-environment-registry', () => {
     expect(env.MIXEDKEY).toBe('machine-mixed')
   })
 
-  it('protects USERNAME and HKCU Volatile Environment keys from HKLM and never touches Path', () => {
+  it('protects USERNAME, HKCU Volatile Environment keys, Path, TEMP, and TMP', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     __setWindowsEnvironmentRegistryLoaderForTests(() =>
       makeRegistry({
@@ -166,30 +182,121 @@ describe('windows-environment-registry', () => {
           USERNAME: regSz('USERNAME', 'SYSTEM'),
           APPDATA: regSz('APPDATA', 'C:\\Windows\\System32\\config\\systemprofile\\AppData'),
           Path: regExpandSz('Path', 'C:\\FromMachine'),
+          TEMP: regExpandSz('TEMP', '%SystemRoot%\\TEMP'),
+          TMP: regExpandSz('TMP', '%SystemRoot%\\TEMP'),
           SAFE_VAR: regSz('SAFE_VAR', 'ok')
         },
         hkcu: {
           PATH: regExpandSz('PATH', 'C:\\FromUser'),
-          path: regSz('path', 'C:\\FromUserLower')
+          path: regSz('path', 'C:\\FromUserLower'),
+          TEMP: regExpandSz('TEMP', '%USERPROFILE%\\AppData\\Local\\Temp'),
+          TMP: regExpandSz('TMP', '%USERPROFILE%\\AppData\\Local\\Temp')
         },
         volatile: {
-          APPDATA: regSz('APPDATA', 'C:\\Users\\alice\\AppData\\Roaming')
+          APPDATA: regSz('APPDATA', 'C:\\Users\\John Smith\\AppData\\Roaming')
         }
       })
     )
 
     const env: NodeJS.ProcessEnv = {
+      USERPROFILE: 'C:\\Users\\John Smith',
       USERNAME: 'alice',
-      APPDATA: 'C:\\Users\\alice\\AppData\\Roaming',
-      Path: 'C:\\Orca\\shims;C:\\Existing'
+      APPDATA: 'C:\\Users\\John Smith\\AppData\\Roaming',
+      Path: 'C:\\Orca\\shims;C:\\Existing',
+      TEMP: 'C:\\Users\\JOHNSM~1\\AppData\\Local\\Temp',
+      TMP: 'C:\\Users\\JOHNSM~1\\AppData\\Local\\Temp'
     }
     applyWindowsRegistryEnvironment(env)
 
     expect(env.USERNAME).toBe('alice')
-    expect(env.APPDATA).toBe('C:\\Users\\alice\\AppData\\Roaming')
+    expect(env.APPDATA).toBe('C:\\Users\\John Smith\\AppData\\Roaming')
     expect(env.Path).toBe('C:\\Orca\\shims;C:\\Existing')
+    expect(env.TEMP).toBe('C:\\Users\\JOHNSM~1\\AppData\\Local\\Temp')
+    expect(env.TMP).toBe('C:\\Users\\JOHNSM~1\\AppData\\Local\\Temp')
     expect(Object.keys(env).filter((k) => k.toUpperCase() === 'PATH')).toEqual(['Path'])
     expect(env.SAFE_VAR).toBe('ok')
+  })
+
+  it('expands HKCU self-references against HKLM and leaves unmatched self-references literal', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    __setWindowsEnvironmentRegistryLoaderForTests(() =>
+      makeRegistry({
+        hklm: {
+          JAVA_OPTS: regSz('JAVA_OPTS', '-Xmx2g')
+        },
+        hkcu: {
+          JAVA_OPTS: regExpandSz('JAVA_OPTS', '%JAVA_OPTS% -Dfoo'),
+          ONLY_USER: regExpandSz('ONLY_USER', '%ONLY_USER% -Dbar')
+        }
+      })
+    )
+
+    const env: NodeJS.ProcessEnv = {}
+    applyWindowsRegistryEnvironment(env)
+
+    expect(env.JAVA_OPTS).toBe('-Xmx2g -Dfoo')
+    expect(env.ONLY_USER).toBe('%ONLY_USER% -Dbar')
+  })
+
+  it('preserves session overrides when unprimed and shares the 30s hive cache with WM_SETTINGCHANGE invalidation', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let keyReads = 0
+    let hkcu: Record<string, WindowsNativeRegistryValue | undefined> = {
+      HTTP_PROXY: regSz('HTTP_PROXY', 'http://reg:8080')
+    }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => ({
+      HK,
+      getRegistryKey(root, path) {
+        keyReads += 1
+        if (root === HK.CU && path === USER_KEY) {
+          return hkcu
+        }
+        return {}
+      }
+    }))
+
+    // Unprimed apply must never overwrite an existing session override.
+    const unprimedEnv: NodeJS.ProcessEnv = { HTTP_PROXY: 'http://session:9090' }
+    const start = Date.now()
+    applyWindowsRegistryEnvironment(unprimedEnv, { now: start })
+    expect(unprimedEnv.HTTP_PROXY).toBe('http://session:9090')
+    const readsAfterFirst = keyReads
+
+    // Subsequent path + env reads within 30 s share the cached snapshot (0 extra hive reads).
+    expect(readWindowsPathRegistry()).toEqual([
+      { failed: false, value: '' },
+      { failed: false, value: '' }
+    ])
+    const deltaNoChange: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(deltaNoChange, {}, { now: start + 5_000 })
+    expect(deltaNoChange).toEqual({})
+    expect(keyReads).toBe(readsAfterFirst)
+
+    // After WM_SETTINGCHANGE invalidation, a new registry value propagates immediately.
+    hkcu = {
+      HTTP_PROXY: regSz('HTTP_PROXY', 'http://reg:8080'),
+      FOO: regSz('FOO', 'bar')
+    }
+    invalidatePersistedWindowsPathCache()
+    const deltaAfterSetx: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(deltaAfterSetx, {}, { now: start + 5_000 })
+    expect(deltaAfterSetx).toEqual({ FOO: 'bar' })
+    expect(keyReads).toBeGreaterThan(readsAfterFirst)
+
+    // Advancing past the 30 s TTL refreshes without explicit invalidation.
+    const readsBeforeTtl = keyReads
+    hkcu = {
+      HTTP_PROXY: regSz('HTTP_PROXY', 'http://reg:8080'),
+      FOO: regSz('FOO', 'baz')
+    }
+    const deltaAfterTtl: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(
+      deltaAfterTtl,
+      {},
+      { now: start + 5_000 + WINDOWS_ENVIRONMENT_REGISTRY_CACHE_TTL_MS }
+    )
+    expect(deltaAfterTtl).toEqual({ FOO: 'baz' })
+    expect(keyReads).toBeGreaterThan(readsBeforeTtl)
   })
 
   it('expands REG_EXPAND_SZ order-independently, handles cycles and unmatched tokens, and keeps REG_SZ literal', () => {
@@ -236,6 +343,7 @@ describe('windows-environment-registry', () => {
     // Partial failure: unreadable HKLM must keep HKCU updates and must not delete DROP_LATER.
     hklm = new Error('ERROR_ACCESS_DENIED')
     hkcu = { HEALTHY_USER: regSz('HEALTHY_USER', 'ok') }
+    invalidatePersistedWindowsPathCache()
     const partialEnv: NodeJS.ProcessEnv = { DROP_LATER: 'v1' }
     applyWindowsRegistryEnvironment(partialEnv)
 
@@ -339,6 +447,7 @@ describe('windows-environment-registry', () => {
     primeWindowsEnvironmentRegistryBaseline()
 
     hkcu = {}
+    invalidatePersistedWindowsPathCache()
     const spawn1: NodeJS.ProcessEnv = { USER_DROP: 'old', KEEP: '1' }
     applyWindowsRegistryEnvironment(spawn1)
     expect(spawn1).toEqual({ KEEP: '1' })
@@ -350,6 +459,7 @@ describe('windows-environment-registry', () => {
 
     // Re-adding the variable in the registry restores it on subsequent spawns.
     hkcu = { USER_DROP: regSz('USER_DROP', 'restored') }
+    invalidatePersistedWindowsPathCache()
     const spawn3: NodeJS.ProcessEnv = { USER_DROP: 'old', KEEP: '1' }
     applyWindowsRegistryEnvironment(spawn3)
     expect(spawn3).toEqual({ USER_DROP: 'restored', KEEP: '1' })
@@ -397,6 +507,7 @@ describe('windows-environment-registry', () => {
       BASE: regSz('BASE', 'v2'),
       DERIVED: regExpandSz('DERIVED', '%BASE%\\bin')
     }
+    invalidatePersistedWindowsPathCache()
     const changedSpawn: NodeJS.ProcessEnv = {
       HTTP_PROXY: 'session',
       BASE: 'v1',
@@ -417,6 +528,7 @@ describe('windows-environment-registry', () => {
       FOO: regSz('FOO', 'persistent'),
       BAR: regExpandSz('BAR', '%FOO%\\x')
     }
+    invalidatePersistedWindowsPathCache()
     const inheritedEnv: NodeJS.ProcessEnv = { FOO: 'launch' }
     applyWindowsRegistryEnvironment(inheritedEnv)
     expect(inheritedEnv).toEqual({ FOO: 'launch', BAR: 'launch\\x' })
