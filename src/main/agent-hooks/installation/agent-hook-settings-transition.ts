@@ -10,6 +10,7 @@ import {
   type AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
+  type AgentStatusHooksSettings,
   agentHookMasterPatch,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -74,8 +75,13 @@ export function agentHookTransition(
   if (!admission) {
     return unchanged
   }
+  const automaticTargets = (settings: AgentStatusHooksSettings) =>
+    AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
-    return { patch: agentHookMasterPatch(admission, edit.agentStatusHooksEnabled), targets: [] }
+    const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
+    return before.agentStatusHooksEnabled === false && !edit.agentStatusHooksEnabled
+      ? { patch, targets: automaticTargets(before), remove: true }
+      : { patch, targets: [] }
   }
   const enabled = before.agentStatusHooksEnabled !== false && admission.phase !== 'waiting'
   if (
@@ -86,7 +92,13 @@ export function agentHookTransition(
     return unchanged
   }
 
-  const selected = new Set(enabled ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS) : [])
+  // Temporary agent disablement affects installation, not the saved selection.
+  const { agentHookAdmission, agentStatusHooksEnabled } = before
+  const selected = new Set(
+    enabled
+      ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS)
+      : automaticTargets({ agentHookAdmission, agentStatusHooksEnabled })
+  )
   let targets: AgentHookWriteTarget[]
   if (row) {
     if (row.enabled && selected.has(row.agent)) {
@@ -97,7 +109,9 @@ export function agentHookTransition(
       if (failed.has(row.agent)) {
         return { patch: {}, targets: [row.agent], remove: true }
       }
-      return enabled ? unchanged : { patch: agentHookMasterPatch(admission, false), targets: [] }
+      return enabled || selected.size
+        ? unchanged
+        : { patch: agentHookMasterPatch(admission, false), targets: [] }
     }
     targets = [row.agent]
     if (!row.enabled) {
@@ -135,7 +149,7 @@ export function agentHookTransition(
     admission.phase === 'awaiting_launch' && selected.size ? 'awaiting_launch' : 'settled'
   return {
     patch: {
-      agentStatusHooksEnabled: true,
+      agentStatusHooksEnabled: enabled || !remove,
       agentHookAdmission: {
         version: 3,
         phase,

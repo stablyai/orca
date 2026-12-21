@@ -32,18 +32,22 @@ export function reconcileStartupManagedAgentHooks(host: {
         return
       }
       const settings = host.getSettings()
-      if (!isAgentStatusHooksEnabled(settings)) {
-        if (readAgentHookAdmissionPhase(settings) === null) {
-          await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
-        }
+      const phase = readAgentHookAdmissionPhase(settings)
+      if (!phase && !isAgentStatusHooksEnabled(settings)) {
+        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
         return
       }
       // Desktop Codex has its own startup pass, including the selected account.
+      const agents = phase
+        ? AGENT_HOOK_TARGETS.filter(
+            (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
+          )
+        : undefined
+      if (agents?.length === 0) {
+        return
+      }
       await installHooks(settings, {
-        agents:
-          readAgentHookAdmissionPhase(settings) === null
-            ? undefined
-            : AGENT_HOOK_TARGETS.filter((agent) => agent !== 'codex'),
+        agents,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -127,7 +131,12 @@ export function startDesktopAgentHooks(host: {
       }
       unsubscribe?.()
       // Explicit commands have their own install pass.
-      if (readAgentHookAdmissionPhase(settings) !== 'awaiting_launch' || host.isQuitting()) {
+      const admission = settings.agentHookAdmission
+      if (
+        host.isQuitting() ||
+        admission?.version !== 3 ||
+        (admission.phase !== 'awaiting_launch' && !admission.autoOff)
+      ) {
         return
       }
       if (skippedCodex && isCodexEnabled()) {
