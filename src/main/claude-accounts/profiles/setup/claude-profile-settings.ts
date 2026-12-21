@@ -175,14 +175,17 @@ function syncStatusLine(
   copied: string | undefined,
   held: boolean
 ): StatusLineSync {
-  const owned = account.statusLine !== undefined && digestValue(account.statusLine) !== copied
+  const accountDigest =
+    account.statusLine === undefined ? undefined : digestValue(account.statusLine)
   const slot = getStatusLineSlotState(personal)
   const personalDigest =
     personal.statusLine === undefined ? undefined : digestValue(personal.statusLine)
+  const owned =
+    accountDigest !== undefined && accountDigest !== copied && accountDigest !== personalDigest
   const pending = held && slot === 'managed'
   const keepManaged =
     held && personal.statusLine === undefined && getStatusLineSlotState(account) === 'managed'
-  const keep = owned || pending || keepManaged || (slot === 'user' && personalDigest === copied)
+  const keep = owned || pending || keepManaged || personalDigest === copied
   const value = keep ? account.statusLine : personal.statusLine
   if (value === undefined) {
     delete settings.statusLine
@@ -190,7 +193,7 @@ function syncStatusLine(
     settings.statusLine = value
   }
   return {
-    copied: keep ? copied : personalDigest,
+    copied: keep && accountDigest !== personalDigest ? copied : personalDigest,
     ...(pending && { pending: true })
   }
 }

@@ -450,6 +450,20 @@ for (const name of ['settings.json', 'settings.local.json']) {
       release: userA
     },
     {
+      scenario: 'account deletes inherited managed command',
+      initial: statusLine,
+      deleted: true,
+      held: [statusLine],
+      release: statusLine
+    },
+    {
+      scenario: 'target published before record write failed',
+      initial: statusLine,
+      held: [latest],
+      published: true,
+      release: latest
+    },
+    {
       scenario: 'replace pending with user command',
       initial: statusLine,
       held: [latest, userB],
@@ -470,7 +484,7 @@ for (const name of ['settings.json', 'settings.local.json']) {
       own: edit,
       release: latest
     }
-  ])(`${name} – $scenario`, async ({ initial, held, own, release, deleted }) => {
+  ])(`${name} – $scenario`, async ({ initial, held, own, release, deleted, published }) => {
     const { home, profile, userHome, setup } = accountFixture()
     const source = join(home, name)
     const target = join(profile.home, name)
@@ -497,8 +511,8 @@ for (const name of ['settings.json', 'settings.local.json']) {
         ...((personal === statusLine || personal === latest) && { pending: true })
       })
     }
-    if (own) {
-      writeFileSync(target, JSON.stringify({ statusLine: own }))
+    if (own || published) {
+      writeFileSync(target, JSON.stringify({ statusLine: own ?? release }))
     }
     writeFileSync(source, JSON.stringify({ statusLine: release }))
     await provisionClaudeAccountProfile({
@@ -510,6 +524,11 @@ for (const name of ['settings.json', 'settings.local.json']) {
     })
     expect(read(target)).toEqual(deleted ? undefined : (own ?? release))
     expect(read(record)).toEqual({ copied: own ? copied && digest(copied) : digest(release) })
+    if (published) {
+      writeFileSync(source, JSON.stringify({ statusLine }))
+    }
+    await setup(false)
+    expect(read(target)).toEqual(deleted ? undefined : (own ?? (published ? statusLine : release)))
   })
 }
 
