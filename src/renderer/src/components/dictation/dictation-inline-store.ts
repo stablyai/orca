@@ -19,7 +19,13 @@ export type DictationRecordingClock = {
 
 export const IDLE_DICTATION_CLOCK: DictationRecordingClock = { startedAt: null, stoppedAt: null }
 
-export function startDictationClock(prev: DictationRecordingClock): DictationRecordingClock {
+export function startDictationClock(
+  prev: DictationRecordingClock,
+  phase: DictationState
+): DictationRecordingClock {
+  if (phase !== 'starting' && phase !== 'listening') {
+    return prev
+  }
   return prev.startedAt !== null ? prev : { startedAt: performance.now(), stoppedAt: null }
 }
 
