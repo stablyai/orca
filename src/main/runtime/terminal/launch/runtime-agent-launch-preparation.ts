@@ -3,7 +3,7 @@ import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/hi
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveStartupCwdWithFallback } from '../../../ipc/pty/host-env/spawn-startup-target'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
-import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
+import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { resolvePlainTerminalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { assertTerminalStartAllowed } from './terminal-start-ownership'
@@ -73,10 +73,11 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
           tabId
         )
       const startupCwd = resolveTerminalStartupCwd(workspace.path, cwd) ?? workspace.path
-      // Local spawns use the worktree directly and the daemon reads it from the session ID.
+      // wsl.exe can select its default distro before Orca has discovered the name.
       if (
         getWslContextFromWorktreeId(workspace.id) ||
-        resolveWslSessionContext({ cwd: startupCwd, ...pty })
+        isWslShellName(pty.shellOverride) ||
+        isWslUncPath(startupCwd)
       ) {
         return
       }
@@ -92,7 +93,7 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
             },
             pty
           )
-          if (resolveWslSessionContext({ cwd: startup.cwd, ...pty })) {
+          if (startup.cwd && isWslUncPath(startup.cwd)) {
             return
           }
         }
