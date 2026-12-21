@@ -4,7 +4,7 @@ import { COLUMNS, type ColumnId } from './columns'
 import type { Board, TicketCard } from './protocol'
 import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
-import { openTicket } from './ticket-detail'
+import { openTicket, openTicketId, TicketPage } from './ticket-detail'
 import { OutageBanner, watchOutage } from './outage-banner'
 import {
   filterPipeline,
@@ -192,6 +192,9 @@ export default function Panel() {
   const filter = read(pipelineFilter)
   const rows = filterPipeline(entries, filter)
   const filtered = filter.status !== 'all' || filter.search.trim() !== ''
+  if (openTicketId() !== null) {
+    return <TicketPage />
+  }
   return (
     <Stack gap="md">
       <Row justify="between">
