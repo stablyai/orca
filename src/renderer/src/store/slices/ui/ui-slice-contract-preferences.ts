@@ -1,3 +1,4 @@
+import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -148,9 +149,12 @@ export type UISlicePreferences = {
   setWorkspaceBoardColumnWidth: (width: number) => void
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
+  sidebarThreadsHeight: number | null
   setSidebarBotsHeight: (height: number | null) => void
+  setSidebarThreadsHeight: (height: number | null) => void
   sidebarProjectsFirst: boolean
-  setSidebarProjectsFirst: (projectsFirst: boolean) => void
+  sidebarThreadsPosition: number
+  swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */

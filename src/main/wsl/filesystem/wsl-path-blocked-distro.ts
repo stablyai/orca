@@ -11,7 +11,7 @@ import {
   reverifyWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { holdWslDistroStopped, isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
-import { wslBridgeOfflineDistroOfPath } from '../host-lifecycle/wsl-bridge-offline'
+import { wslBridgeOfflineSubjectOfPath } from '../host-lifecycle/wsl-bridge-offline'
 import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-running'
 
 // Any 9P touch of `\\wsl.localhost\<distro>` boots a stopped distro, so background reads ask first.
@@ -26,6 +26,10 @@ export const WSL_UNC_RUNNING_LEASE_MS = 15_000
 export type BlockedWslDistro = {
   distro: string
   state: Exclude<WslDistroRunningState, 'running'> | 'offline'
+  /** Offline only: a Windows drive seen through the distro. */
+  drive?: boolean
+  /** Offline only: a Windows-drive project's workspace inside the distro. */
+  driveProject?: true
 }
 
 async function blockedDistro(
@@ -72,9 +76,9 @@ export async function blockedWslDistroForPath(
     return null
   }
   // Before the user-act pass and any probe: offline refuses every touch, and asks WSL nothing.
-  const offlineDistro = wslBridgeOfflineDistroOfPath(path)
-  if (offlineDistro) {
-    return { distro: offlineDistro, state: 'offline' }
+  const offline = wslBridgeOfflineSubjectOfPath(path)
+  if (offline) {
+    return { ...offline, state: 'offline' }
   }
   const leaseMs = options.leaseMs ?? WSL_UNC_RUNNING_LEASE_MS
   const fresh = options.fresh === true
