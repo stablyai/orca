@@ -33,15 +33,32 @@ export type ChatAppDescriptor = {
   readonly label: string
   /** Top-level `orca <command>` name once its CLI is registered; null when unavailable or owner-only. */
   readonly command: string | null
+  /** CLI verbs advertised in per-bot rules, look-around reads, and cross-app refusal hints. */
+  readonly verbs?: readonly CoreChatVerb[]
   /** True when the app is strictly paired-owner-only via `orca bot post --to owner`. */
   readonly ownerOnly?: true
 }
 
 export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
-  slack: { source: 'slack', label: CONNECTOR_SOURCE_NAMES.slack, command: 'slack' },
+  slack: {
+    source: 'slack',
+    label: CONNECTOR_SOURCE_NAMES.slack,
+    command: 'slack',
+    verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete']
+  },
   discord: { source: 'discord', label: CONNECTOR_SOURCE_NAMES.discord, command: null },
-  lark: { source: 'lark', label: CONNECTOR_SOURCE_NAMES.lark, command: 'lark' },
-  telegram: { source: 'telegram', label: CONNECTOR_SOURCE_NAMES.telegram, command: null },
+  lark: {
+    source: 'lark',
+    label: CONNECTOR_SOURCE_NAMES.lark,
+    command: 'lark',
+    verbs: ['find', 'read', 'post', 'react']
+  },
+  telegram: {
+    source: 'telegram',
+    label: CONNECTOR_SOURCE_NAMES.telegram,
+    command: 'telegram',
+    verbs: ['find', 'post']
+  },
   imessage: {
     source: 'imessage',
     label: CONNECTOR_SOURCE_NAMES.imessage,
@@ -69,9 +86,9 @@ export function availableChatAppCommands(): ChatAppDescriptor[] {
 }
 
 const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
-  [/^https?:\/\/[\w.-]*slack\.com\//i, 'slack'],
+  [/^https?:\/\/(?:[\w-]+\.)*slack\.com\//i, 'slack'],
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
-  [/^https?:\/\/[\w.-]*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
+  [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
   [/^https?:\/\/github\.com\//i, 'github'],
   [/^https?:\/\/linear\.app\//i, 'linear']
@@ -153,7 +170,9 @@ export function wrongSourceRefusal(
   const article = /^[aeiou]/i.test(detectedLabel) ? 'an' : 'a'
   const detectedApp = isChatAppSource(detected) ? CHAT_APPS[detected] : null
   const nextStep = detectedApp?.command
-    ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
+    ? detectedApp.verbs?.includes('read')
+      ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
+      : ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
     : detectedApp?.ownerOnly
       ? ' Use `orca bot post --to owner` for a paired owner DM.'
       : ' Run `orca bot connectors` to see available commands.'

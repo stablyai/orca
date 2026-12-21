@@ -1563,6 +1563,7 @@
         "neverHeading_one": "Für {{count}} Website nie gespeichert",
         "neverHeading_other": "Für {{count}} Websites nie gespeichert",
         "removeNever": "Entfernen",
+        "importBlockedByTeam": "Der Passwortimport wurde von deinem Team deaktiviert.",
         "importFailed": "Passwörter konnten nicht importiert werden",
         "importDuplicates": "{{count}} bereits gespeichert",
         "importConflicts": "{{count}} beibehalten, weil ein anderes Passwort gespeichert ist",
@@ -2282,6 +2283,14 @@
         "hooksStillPresent": "Orca-Hooks sind noch in dieser Datei vorhanden.",
         "otherBuildUsesHooks": "{{otherBuild}} verwendet diese Hooks noch.",
         "otherBuildUsesScripts": "{{otherBuild}} verwendet sie noch.",
+        "daemonsUnverified": "Es konnte nicht überprüft werden, welche Terminal-Daemons laufen.",
+        "daemonStopUnconfirmed": "Es konnte nicht bestätigt werden, dass der Hintergrundprozess des Terminals beendet wurde.",
+        "daemonReplaced": "Ein anderer Terminal-Daemon wurde gestartet. Prüfe den Deinstallationsplan erneut.",
+        "retiredMacServiceStopUnconfirmed": "Es konnte nicht bestätigt werden, dass der alte macOS-Terminaldienst beendet wurde.",
+        "daemonStillRunning": "Der Hintergrundprozess des Terminals läuft noch.",
+        "macServicePidUnverified": "Die PID des macOS-Terminaldienstes konnte nicht überprüft werden",
+        "macServicesTooMany": "Zu viele macOS-Terminaldienste für eine sichere Wiederherstellung",
+        "macServiceReleaseFailed": "Der macOS-Terminaldienst konnte nicht entladen werden.",
         "stillInstalledUnits": "Noch installiert: {{units}}",
         "stillUsedByAgents": "Noch verwendet von {{names}}.",
         "unverifiedDaemon": "Orca konnte die Prozess-ID nicht überprüfen. Beende den Hintergrundprozess des Terminals manuell."
@@ -24200,7 +24209,22 @@
         "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
-        "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten."
+        "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
+        "categories": {
+          "systemPrompt": "Systemprompt",
+          "systemTools": "Systemtools",
+          "deferredSystemTools": "Systemtools (bei Bedarf)",
+          "mcpTools": "MCP-Tools",
+          "deferredMcpTools": "MCP-Tools (bei Bedarf)",
+          "mcpInstructions": "MCP-Anweisungen",
+          "customAgents": "Eigene Agenten",
+          "memoryFiles": "Gedächtnisdateien",
+          "skills": "Skills",
+          "messages": "Nachrichten",
+          "autocompactBuffer": "Puffer für Autokomprimierung",
+          "compactBuffer": "Komprimierungspuffer",
+          "freeSpace": "Freier Platz"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Orca-Sitzungs-ID kopieren",
@@ -31002,14 +31026,6 @@
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}} zu {{agent}} wechseln?",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",
-      "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
-      "threads": "Slack-Threads mit einem bestehenden Orca-Chat behalten den Agenten dieses Chats",
-      "action": "Zu {{agent}} wechseln"
-    },
     "avatar": {
       "intake": {
         "tooBig": "Dieses Bild ist größer als 10 MB.",
@@ -34895,7 +34911,7 @@
     "homeAgentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "action": "Zu {{agent}} wechseln",
-      "body": "Dieser Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
+      "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
     },
     "followUpsChangeNotice": {
       "title": "Neu: Bots lesen Nachrichten früher",
@@ -36007,6 +36023,10 @@
   },
   "projectSetup": {
     "absolutePath": "Projektpfad muss ein absoluter Pfad sein",
+    "folderDoesNotExist": "Der Ordner existiert nicht: {{path}}. Wähle einen vorhandenen Ordner.",
+    "pathNotFolder": "Der Pfad ist kein Ordner: {{path}}. Wähle stattdessen einen Ordner.",
+    "sourceIdentityUnconfirmed": "Die Projektidentität auf dem Quellhost konnte nicht bestätigt werden.",
+    "folderInaccessible": "Auf den Ordner kann nicht zugegriffen werden: {{path}}. Prüfe die Berechtigungen und versuche es erneut.",
     "folderAlreadyLinked": "Dieser Ordner ist bereits mit einem anderen Projekt verknüpft.",
     "folderRequired": "Ein Ordnerprojekt muss mit einem Ordner auf dem ausgewählten Host verknüpft werden.",
     "ambiguousSourceFolder": "Der Quellordner ist nicht eindeutig. Wähle das Projekt erneut aus.",

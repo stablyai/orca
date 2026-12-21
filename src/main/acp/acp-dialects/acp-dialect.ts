@@ -383,6 +383,8 @@ export type AcpDialect = AcpHiddenCommands & {
   promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
+  /** Loading an external session must not raise its permission level. */
+  keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined

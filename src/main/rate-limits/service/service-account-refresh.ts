@@ -23,9 +23,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
     const active = this.state.claude
     const home = this.usageReadingAccounts.claude?.home
-    // Why idle only: a running refresh keeps the old reading in state until it lands.
-    const settled = active?.status === 'ok' || active?.status === 'error'
-    return new Map(!this.isFetching && home && settled ? [[home, Promise.resolve(active)]] : [])
+    // Why ok + idle only: a running refresh holds old state, and errors must fall through to admission.
+    return new Map(
+      !this.isFetching && home && active?.status === 'ok' ? [[home, Promise.resolve(active)]] : []
+    )
   }
 
   async refresh(
@@ -295,6 +296,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.claudeUsageAbortController = new AbortController()
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
+    void ((outgoingAccountId || !same) && (this.inactiveClaudeCoord.explicitFreshDenial = null))
     this.claudeFetchTarget = nextTarget
     this.inactiveClaudeAccountsGeneration += 1
     this.pruneInactiveClaudeState()
@@ -316,6 +318,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
       this.claudeFetchGeneration += 1
+      this.inactiveClaudeCoord.explicitFreshDenial = null
       // Outgoing target posts must not land on the incoming target during the switch.
       this.clearAccountObservationState('claude')
     }

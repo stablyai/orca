@@ -88,6 +88,27 @@ it('merges overlapping row commands and keeps the master on with an empty select
   expect(store.getSettings().agentStatusHooksEnabled).toBe(true)
 })
 
+it('enables hooks on a switch to CLI only after automatic off, preserving explicit off across surface edits', () => {
+  const store = chatStore()
+  const automatic = store.getSettings()
+  const claudeCli = { nativeChatProviders: { claude: false } }
+  const change = agentHookTransition(automatic, claudeCli)
+  expect(change.patch.agentStatusHooksEnabled).toBe(true)
+  expect(change.targets).toEqual(['claude'])
+
+  store.updateSettings(agentHookTransition(automatic, { agentStatusHooksEnabled: false }).patch)
+  const edits: Partial<typeof automatic>[] = [
+    { agentDefaultSurface: 'terminal' },
+    { agentDefaultSurface: 'chat' },
+    claudeCli
+  ]
+  for (const edit of edits) {
+    expect(agentHookTransition(store.getSettings(), edit)).toEqual({ patch: {}, targets: [] })
+    store.updateSettings(edit)
+  }
+  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+})
+
 it.each(['override', 'global'])(
   'starts local transport when only Hermes switches to CLI (%s)',
   (mode) => {
@@ -330,7 +351,7 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it('queues master removal before a later switch while Agent View is busy', async () => {
+it('queues master removal before a later row enable while Agent View is busy', async () => {
   const store = kimiStore()
   expect(kimiHookService.install().state).toBe('installed')
   store.updateSettings({
@@ -350,7 +371,7 @@ it('queues master removal before a later switch while Agent View is busy', async
       store.getSettings(),
       async () => kimiHookService.getStatus().state
     )
-    const saved = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+    const saved = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
     await saved.hookResult
     expect(await removed).toBe('not_installed')
   } finally {
