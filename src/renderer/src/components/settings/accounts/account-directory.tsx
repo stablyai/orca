@@ -11,7 +11,6 @@ import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
 import { AccountQuery } from './account-filter'
-import { managedAccountSetupStatus } from './account-agent-availability'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
 import { appStoreActions } from '@/store/actions'
@@ -70,14 +69,10 @@ export function AccountDirectory({
   const root = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const narrow = useIsNarrowerThan(root, 576)
-  const codexSetup = managedAccountSetupStatus(model, 'codex')
-  const claudeSetup = managedAccountSetupStatus(model, 'claude')
   const initial =
-    !codexSetup && (model.visibleCodexAccounts.length || !model.visibleClaudeAccounts.length)
+    model.visibleCodexAccounts.length || !model.visibleClaudeAccounts.length
       ? 'accounts-codex'
-      : !claudeSetup
-        ? 'accounts-claude'
-        : null
+      : 'accounts-claude'
   const crowded =
     narrow && Math.max(model.visibleCodexAccounts.length, model.visibleClaudeAccounts.length) > 4
   const expanded = selection === undefined ? (crowded ? null : initial) : selection
@@ -183,12 +178,7 @@ export function AccountDirectory({
               placeholder={narrow ? t('accounts.directory.searchShort', 'Search accounts') : label}
               aria-label={label}
               value={query}
-              onChange={(event) => {
-                if (!filter && event.target.value.trim()) {
-                  model.refreshAgentInventory?.()
-                }
-                setQuery(event.target.value)
-              }}
+              onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && query) {
                   event.preventDefault()
@@ -206,27 +196,15 @@ export function AccountDirectory({
               />
             )}
           </div>
-          {usage && (!codexSetup || !claudeSetup) && (
+          {usage && (
             <AccountRowActionButton
               icon={<RefreshCw className="size-3.5" />}
-              label={
-                codexSetup || claudeSetup
-                  ? t(
-                      'auto.components.status.bar.UsageRosterPanel.refreshProvider',
-                      'Refresh {{provider}} usage',
-                      { provider: codexSetup ? 'Claude' : 'Codex' }
-                    )
-                  : t('accounts.directory.refresh', 'Refresh Claude and Codex usage')
-              }
+              label={t('accounts.directory.refresh', 'Refresh Claude and Codex usage')}
               pending={usage.refreshingClaude || usage.refreshingCodex}
               disabled={model.wslCapabilitiesLoading || model.accountRuntimeUnavailable}
               onClick={() => {
-                if (!codexSetup) {
-                  usage.refreshCodex()
-                }
-                if (!claudeSetup) {
-                  usage.refreshClaude()
-                }
+                usage.refreshCodex()
+                usage.refreshClaude()
               }}
             />
           )}
@@ -248,7 +226,6 @@ export function AccountDirectory({
                   onClick={() => {
                     setAll(!all)
                     if (!all) {
-                      model.refreshAgentInventory?.()
                       revealHeader(
                         body.current?.querySelector<HTMLElement>('[data-provider-setup]') ?? null,
                         true

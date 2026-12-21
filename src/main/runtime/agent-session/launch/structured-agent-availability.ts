@@ -2,10 +2,7 @@
 
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import type {
-  AgentSessionAgentAvailability,
-  AgentSessionChatProgram
-} from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -143,12 +140,12 @@ export async function structuredAgentChatProgramNeedsInstall(
   )
 }
 
-async function chatProgramOnHost(
+async function isChatProgramAvailableOnHost(
   metadata: StructuredAgentRuntimeMetadata,
   runtime: HealthRuntime
-): Promise<AgentSessionChatProgram> {
+): Promise<boolean> {
   if (!metadata.supportsLocation(HOST_LOCATION)) {
-    return 'missing'
+    return false
   }
   if (metadata.chatProgram?.onlyHostAlternative?.()) {
     try {
@@ -158,12 +155,14 @@ async function chatProgramOnHost(
         settings,
         true
       )
-      return (await metadata.chatProgram.hostAlternative?.(env, settings)) ? 'available' : 'missing'
+      return Boolean(await metadata.chatProgram.hostAlternative?.(env, settings))
     } catch {
-      return 'unknown'
+      return false
     }
   }
-  return observeChatProgram(metadata, runtime, true).catch(() => 'unknown' as const)
+  return chatProgramInstalled(
+    await observeChatProgram(metadata, runtime, true).catch(() => 'unknown' as const)
+  )
 }
 
 /** One-shot single-agent check without spawning or starting the shared availability monitor. */
@@ -172,14 +171,14 @@ export async function structuredAgentChatProgramInstalled(
   runtime: HealthRuntime
 ): Promise<boolean> {
   const metadata = structuredAgentRuntimeMetadata(agent)
-  return metadata ? chatProgramInstalled(await chatProgramOnHost(metadata, runtime)) : false
+  return metadata ? isChatProgramAvailableOnHost(metadata, runtime) : false
 }
 
 /** One-shot check of installed structured chat programs without spawning or starting the shared monitor. */
-export async function probeStructuredChatAgents(
+export async function installedStructuredChatAgents(
   runtime: HealthRuntime,
   options?: { onlyAgent?: string; skipAgents?: ReadonlySet<string> }
-): Promise<{ installed: string[]; unknown: string[] }> {
+): Promise<string[]> {
   const candidates = options?.onlyAgent
     ? [structuredAgentRuntimeMetadata(options.onlyAgent)].filter(
         (entry): entry is StructuredAgentRuntimeMetadata =>
@@ -189,25 +188,15 @@ export async function probeStructuredChatAgents(
         (entry) => !options?.skipAgents?.has(entry.definition.agent)
       )
   if (candidates.length === 0) {
-    return { installed: [], unknown: [] }
+    return []
   }
   return withCliCommandLookupPass(async () => {
     const checked = await Promise.all(
-      candidates.map(async (metadata) => ({
-        agent: metadata.definition.agent,
-        program: await chatProgramOnHost(metadata, runtime)
-      }))
+      candidates.map(async (metadata) =>
+        (await isChatProgramAvailableOnHost(metadata, runtime)) ? metadata.definition.agent : null
+      )
     )
-    const installed: string[] = []
-    const unknown: string[] = []
-    for (const { agent, program } of checked) {
-      if (chatProgramInstalled(program)) {
-        installed.push(agent)
-      } else if (program === 'unknown') {
-        unknown.push(agent)
-      }
-    }
-    return { installed, unknown }
+    return checked.filter((agent): agent is string => agent !== null)
   })
 }
 

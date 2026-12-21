@@ -11,7 +11,6 @@ import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
-import { managedAccountSetupStatus } from '../account-agent-availability'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
@@ -90,6 +89,17 @@ function ClaudeAccounts({
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  // An unused host also gets a timestamped 'unavailable' reading when no credentials exist.
+  const configured =
+    !summary.loaded ||
+    visibleClaudeAccounts.length > 0 ||
+    Boolean(
+      systemDefaultEmail ||
+      (accountRuntime.runtime === 'host' && claudeAccounts.systemDefaultNeedsSignIn)
+    ) ||
+    summary.systemUsage?.status === 'ok' ||
+    summary.systemUsage?.status === 'error' ||
+    Boolean(summary.systemUsage?.usageMetadata?.apiKeyBilling)
   const systemDefaultAuthWarning = summary.systemActive
     ? getClaudeSystemDefaultAuthWarning({
         runtime: accountRuntime.runtime,
@@ -113,11 +123,10 @@ function ClaudeAccounts({
     <AccountProvider
       id="accounts-claude"
       name={name}
-      searchTitle={t('auto.components.settings.AccountsPane.89b9a151c3', 'Claude accounts')}
-      setupStatus={managedAccountSetupStatus(model, 'claude')}
       count={summary.count}
-      current={summary.current}
-      limits={systemClaudeNeedsSignIn ? null : summary.limits}
+      configured={configured}
+      current={configured ? summary.current : undefined}
+      limits={configured && !systemClaudeNeedsSignIn ? summary.limits : null}
       matches={showSystem}
       matchedCount={
         query
@@ -131,9 +140,22 @@ function ClaudeAccounts({
         </span>
       }
     >
-      <div className="@container">
+      <div
+        data-settings-search-title={t(
+          'auto.components.settings.AccountsPane.89b9a151c3',
+          'Claude accounts'
+        )}
+        className="@container"
+      >
         {!summary.loaded ? (
           <AccountRosterStatus model={model} />
+        ) : !configured ? (
+          <AccountCardPlaceholder>
+            {t(
+              'auto.components.settings.Settings.21f09426ea',
+              'Orca uses your existing logins. Add accounts here to switch between them.'
+            )}
+          </AccountCardPlaceholder>
         ) : (
           <>
             <SavedAccountList

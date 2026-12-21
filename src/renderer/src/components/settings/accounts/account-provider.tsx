@@ -7,7 +7,6 @@ import { SettingsGroup, SETTINGS_GROUP_BLEED_CLASS } from '../section-layout/Set
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
-import type { AccountSetupStatus } from './account-agent-availability'
 import { AccountUsageSummary } from './account-card-usage'
 import { ProviderName, useAccountFilter } from './account-filter'
 export { useAccountFilter }
@@ -26,14 +25,12 @@ export function AccountProvider({
   id,
   name,
   title,
-  searchTitle,
   current,
   count,
   matchedCount,
   limits,
   usageOnly = false,
   configured = !usageOnly,
-  setupStatus,
   matches,
   description,
   action,
@@ -45,14 +42,12 @@ export function AccountProvider({
   id: string
   name: string
   title: ReactNode
-  searchTitle?: string
   current?: string | null
   count?: number
   matchedCount?: number
   limits?: ProviderRateLimits | null
   usageOnly?: boolean
   configured?: boolean
-  setupStatus?: AccountSetupStatus
   matches?: boolean
   description?: ReactNode
   action?: ReactNode
@@ -75,8 +70,8 @@ export function AccountProvider({
   }
   const searching = Boolean(query || directory.searchingSettings)
   const open = searching || directory.expanded === id
-  const setup = Boolean(setupStatus) || (!configured && !limits?.updatedAt)
-  const visible = !query || (setupStatus ? match() : Boolean(matchedCount) || (matches ?? match()))
+  const setup = !configured && !limits?.updatedAt
+  const visible = !query || Boolean(matchedCount) || (matches ?? match())
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
@@ -103,14 +98,14 @@ export function AccountProvider({
           </span>
         )}
       </span>
-      {!open && !setupStatus && summary && (
+      {!open && summary && (
         <span className="col-start-1 row-start-2 min-w-0 @max-[340px]/providers:col-span-2 line-clamp-2 wrap-anywhere text-settings-detail font-normal @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
           <span className={usageOnly ? 'text-muted-foreground' : 'font-medium text-foreground'}>
             {summary}
           </span>
         </span>
       )}
-      {!open && !setupStatus && limits && (
+      {!open && limits && (
         <span className="col-start-2 row-start-2 flex min-w-0 justify-end @max-[340px]/providers:col-span-2 @max-[340px]/providers:col-start-1 @max-[340px]/providers:row-start-3 @max-[340px]/providers:justify-start font-normal text-muted-foreground @min-[596px]/providers:col-start-3 @min-[596px]/providers:row-start-1">
           <AccountUsageSummary limits={limits} />
         </span>
@@ -159,7 +154,7 @@ export function AccountProvider({
               </div>
             </div>
             <Collapse id={panelId} open={open} keepMounted>
-              <div data-settings-search-title={searchTitle} className="@min-[440px]/providers:pl-6">
+              <div className="@min-[440px]/providers:pl-6">
                 <AccountSignInTransition
                   form={signIn ?? directory.signIn(id)}
                   open={open && visible}
@@ -171,19 +166,7 @@ export function AccountProvider({
                       {action}
                     </div>
                   )}
-                  {setupStatus ? (
-                    <p className="py-2 text-settings-detail text-muted-foreground">
-                      {setupStatus === 'checking'
-                        ? t('accounts.directory.loading', 'Loading accounts…')
-                        : t(
-                            'agentPicker.agentNotInstalledOnHost',
-                            "{{agent}} isn't installed on this host.",
-                            { agent: name }
-                          )}
-                    </p>
-                  ) : (
-                    <ProviderName value={name}>{children}</ProviderName>
-                  )}
+                  <ProviderName value={name}>{children}</ProviderName>
                 </AccountSignInTransition>
               </div>
             </Collapse>

@@ -17,7 +17,6 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AccountsPaneOrder } from './accounts-pane-order'
 
 export type AccountsPanePaused = {
@@ -114,17 +113,12 @@ export type ClaudeAccountActionRunner = (
   actionRuntime?: ProviderAccountRuntimeView
 ) => Promise<void>
 
-/** Include inconclusive probes. Only absence from both lists rules out an installation. */
-export type AccountAgentInventory = ReadonlySet<TuiAgent> | 'checking' | null
-
 export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
   pausedAccounts?: AccountsPanePaused
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
-  agentInventory?: AccountAgentInventory
-  refreshAgentInventory?: () => void
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   onAccountLocationChange?: () => void

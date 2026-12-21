@@ -160,25 +160,26 @@ export type ClaudeSystemDefaultSignInCheckDeps = {
   hasSecureStorageOverride?: () => Promise<boolean>
 }
 
-/** Inspect the host login without touching macOS Keychain or refreshing tokens. */
-async function readClaudeSystemDefaultLogin(
+/** Non-blocking check for an unusable host System default Claude login without touching macOS Keychain or refreshing tokens. */
+export async function readClaudeSystemDefaultSignInIssue(
   configDir: string,
   systemDefaultEmail: string | undefined,
-  deps: ClaudeSystemDefaultSignInCheckDeps
-): Promise<ClaudeSystemDefaultSignInIssue | 'configured' | undefined> {
+  deps: ClaudeSystemDefaultSignInCheckDeps = {}
+): Promise<ClaudeSystemDefaultSignInIssue | undefined> {
   const platform = deps.platform ?? process.platform
   const now = deps.now ?? Date.now
   const catalogNotSignedInAt =
     deps.catalogNotSignedInAt ??
     ((activeOnly: boolean) =>
       agentModelCatalogStore.failures.latestNotSignedInAt('claude', 'system', activeOnly))
+  const isNonSubscriptionAuth = deps.isNonSubscriptionAuth ?? defaultIsNonSubscriptionAuth
   const hasSecureStorageOverride = deps.hasSecureStorageOverride ?? defaultHasSecureStorageOverride
   const credentialsPath = join(configDir, '.credentials.json')
 
   if (platform === 'darwin') {
     // macOS Keychain outranks .credentials.json; rely on a recent CLI verdict instead of spawning security.
     const failedAt = catalogNotSignedInAt(true)
-    if (failedAt === null) {
+    if (failedAt === null || (await isNonSubscriptionAuth(configDir))) {
       return undefined
     }
     return systemDefaultEmail ? 'expired' : 'missing'
@@ -196,6 +197,16 @@ async function readClaudeSystemDefaultLogin(
     if (!isDefinitiveAbsence(error)) {
       return undefined
     }
+    // An absent login only needs attention if Claude was set up on this host.
+    if (!systemDefaultEmail) {
+      const dir = await stat(configDir).catch(() => null)
+      if (!dir?.isDirectory()) {
+        return undefined
+      }
+    }
+    if (await isNonSubscriptionAuth(configDir)) {
+      return undefined
+    }
     return systemDefaultEmail ? 'expired' : 'missing'
   }
 
@@ -211,6 +222,9 @@ async function readClaudeSystemDefaultLogin(
     !creds.hasRefreshableCredentials ||
     (creds.refreshTokenExpiresAt !== undefined && creds.refreshTokenExpiresAt <= nowMs)
   if (accessExpired && refreshExpired) {
+    if (await isNonSubscriptionAuth(configDir)) {
+      return undefined
+    }
     return systemDefaultEmail ||
       creds.token ||
       creds.hasRefreshableCredentials ||
@@ -222,32 +236,28 @@ async function readClaudeSystemDefaultLogin(
   const failedAt = catalogNotSignedInAt(false)
   const fileMtimeMs = Number(stats.mtimeNs / 1_000_000n)
   if (failedAt !== null && fileMtimeMs <= failedAt) {
+    if (await isNonSubscriptionAuth(configDir)) {
+      return undefined
+    }
     return 'expired'
   }
-  return 'configured'
+  return undefined
 }
 
-/** Report only the active host's sign-in status, never its credential values. */
+/** Attach `systemDefaultNeedsSignIn` when System default is the active host Claude lane. */
 export async function withClaudeSystemDefaultSignInStatus(
   state: ClaudeRateLimitAccountsState,
-  systemDefaultHome: () => string,
-  deps: ClaudeSystemDefaultSignInCheckDeps = {}
+  systemDefaultHome: () => string
 ): Promise<ClaudeRateLimitAccountsState> {
   if (state.activeAccountId !== null) {
     return state
   }
   try {
-    const configDir = systemDefaultHome()
-    const login = await readClaudeSystemDefaultLogin(configDir, state.systemDefaultEmail, deps)
-    const hasAlternateAuth = deps.isNonSubscriptionAuth ?? defaultIsNonSubscriptionAuth
-    // With no saved accounts, alternate auth may be the only sign that Claude is configured.
-    if (
-      login === 'configured' ||
-      ((login || !state.accounts.length) && (await hasAlternateAuth(configDir)))
-    ) {
-      return { ...state, systemDefaultHasAuth: true }
-    }
-    return login ? { ...state, systemDefaultNeedsSignIn: login } : state
+    const issue = await readClaudeSystemDefaultSignInIssue(
+      systemDefaultHome(),
+      state.systemDefaultEmail
+    )
+    return issue ? { ...state, systemDefaultNeedsSignIn: issue } : state
   } catch {
     return state
   }

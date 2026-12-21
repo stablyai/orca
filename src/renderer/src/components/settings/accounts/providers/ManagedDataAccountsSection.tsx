@@ -24,8 +24,7 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { AccountCard } from '../account-card'
-import type { AccountAgentInventory, AccountsPanePaused } from '../accounts-pane-types'
-import { accountSetupStatus } from '../account-agent-availability'
+import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 
 type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
@@ -37,12 +36,10 @@ function accountSearchText(account: ManagedDataAccountSummary): string {
 export function ManagedDataAccountsSection({
   provider,
   target,
-  agentInventory,
   pausedAccounts
 }: {
   provider: ManagedDataAccountProvider
   target: RuntimeClientTarget
-  agentInventory?: AccountAgentInventory
   /** Present only while automatic switching is on for this owner. */
   pausedAccounts?: AccountsPanePaused
 }): React.JSX.Element {
@@ -197,11 +194,6 @@ export function ManagedDataAccountsSection({
       }
       current={
         error && !state ? t('accounts.directory.loadError', 'Could not load accounts') : current
-      }
-      setupStatus={
-        state?.activeAccountId === null && !error && !accounts.length
-          ? accountSetupStatus(agentInventory, provider)
-          : undefined
       }
       configured={accounts.length > 0 || Boolean(error)}
       matches={Boolean(showSystem || showSetup)}
