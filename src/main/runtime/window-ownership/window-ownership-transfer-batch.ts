@@ -52,13 +52,17 @@ function resolveBatchClaims(
   ports: WindowOwnershipPorts,
   claims: readonly BatchableClaim[]
 ): { readonly claims: readonly BatchableClaim[]; readonly evicted: readonly BatchableClaim[] } {
-  if (claims[0]?.kind === 'workspace') {
-    const wsClaims = claims.filter((c): c is WorkspaceWindowClaim => c.kind === 'workspace')
-    const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const deduped = deduplicateBatchWorkspaceClaims(wsClaims, membershipInput)
-    return { claims: deduped.claims, evicted: deduped.evictedClaims }
+  const wsClaims = claims.filter((c): c is WorkspaceWindowClaim => c.kind === 'workspace')
+  if (wsClaims.length === 0) {
+    return { claims, evicted: [] }
   }
-  return { claims, evicted: [] }
+  const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+  const deduped = deduplicateBatchWorkspaceClaims(wsClaims, membershipInput)
+  const keptWs = new Set(deduped.claims)
+  return {
+    claims: claims.filter((claim) => claim.kind === 'bot' || keptWs.has(claim)),
+    evicted: deduped.evictedClaims
+  }
 }
 
 function validateWholeClaimBatch(params: {
@@ -71,7 +75,6 @@ function validateWholeClaimBatch(params: {
   | { readonly ok: true; readonly claims: readonly BatchableClaim[] }
   | { readonly ok: false; readonly code: ClaimRefusalCode } {
   const { state, ports, items, target, sourceWindowKey } = params
-  let expectedKind: 'workspace' | 'bot' | null = null
   const validatedClaims: BatchableClaim[] = []
   const findWorkspaceRow = ports.catalog.createWorkspaceRowLookup?.()
   for (const item of items) {
@@ -89,11 +92,6 @@ function validateWholeClaimBatch(params: {
     if (!isBatchableClaim(checked.claim)) {
       return { ok: false, code: 'invalid_target' }
     }
-    if (expectedKind === null) {
-      expectedKind = checked.claim.kind
-    } else if (expectedKind !== checked.claim.kind) {
-      return { ok: false, code: 'invalid_target' }
-    }
     if (
       sourceWindowKey !== undefined &&
       currentOwnerOfClaim(state, checked.claim) !== sourceWindowKey
@@ -102,7 +100,7 @@ function validateWholeClaimBatch(params: {
     }
     validatedClaims.push(checked.claim)
   }
-  if (validatedClaims.length === 0 || expectedKind === null) {
+  if (validatedClaims.length === 0) {
     return { ok: false, code: 'item_not_found' }
   }
   return { ok: true, claims: validatedClaims }

@@ -6,11 +6,10 @@ import { splitWorktreeId } from '../worktree/id'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
-  isBotWindowClaims,
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
+  isSidebarWindowClaims,
   isTabWindowClaims,
-  isWorkspaceWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
@@ -50,7 +49,7 @@ export function closesAfterDrop(
   if (isTabWindowClaims(claims)) {
     return false
   }
-  if (isWorkspaceWindowClaims(claims) || isBotWindowClaims(claims)) {
+  if (isSidebarWindowClaims(claims)) {
     return !kept.some(isNonFloatingWindowClaim)
   }
   return primaryDropped
@@ -109,8 +108,9 @@ export function filterWindowClaims(
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** Group claims go only to tab windows of their workspace (S3); workspace and bot windows hold
- * homogeneous multi-claim sets plus at most the floating terminal (W11); project windows hold one project. */
+/** Group claims go only to tab windows of their workspace (S3); sidebar windows hold
+ * any combination of bot and non-floating workspace claims plus at most the floating terminal (W11);
+ * project windows hold one project. */
 export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
   if (claims.length === 0) {
     return true
@@ -124,14 +124,8 @@ export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim):
   if (isFloatingTerminalWindowClaim(claim)) {
     return true
   }
-  if (claim.kind === 'bot') {
-    return claims[0]?.kind === 'bot'
-  }
-  if (claims[0]?.kind === 'bot') {
-    return false
-  }
-  if (claim.kind === 'workspace') {
-    return claims[0]?.kind === 'workspace' && !isFloatingTerminalWindowClaim(claims[0])
+  if (claim.kind === 'bot' || claim.kind === 'workspace') {
+    return isSidebarWindowClaims(claims)
   }
   return claims[0]?.kind === 'project' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
 }

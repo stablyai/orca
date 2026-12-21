@@ -250,8 +250,11 @@ export function sharedParentWindowKeyOfClaims(
 ): string | undefined {
   let shared: string | undefined
   for (const claim of claims) {
-    if (claim.kind !== 'workspace' || isFloatingTerminalWindowClaim(claim)) {
+    if (isFloatingTerminalWindowClaim(claim)) {
       continue
+    }
+    if (claim.kind !== 'workspace') {
+      return undefined
     }
     const parent = parentWindowKeyOfClaim(claim, windowClaims, membershipRoots, selfWindowKey)
     if (!parent) {
