@@ -67,7 +67,13 @@ run rm -rf "$built_app"
 run pnpm exec electron-builder --config config/electron-builder.config.cjs \
   --mac dir "--$arch" --publish never -c.mac.identity=null
 # arm64 refuses to launch a bundle without at least an ad-hoc signature.
-run codesign --force --deep --sign - "$built_app"
+# QUIBO_SIGN_IDENTITY (see scripts/quibo/setup-local-signing.sh) keeps one stable signer across
+# rebuilds, so macOS Keychain stops asking again for "Quibo Safe Storage" after every build.
+sign_identity="${QUIBO_SIGN_IDENTITY:--}"
+if [[ "$sign_identity" == - ]] && security find-certificate -c "Quibo Local Signing" >/dev/null 2>&1; then
+  sign_identity="Quibo Local Signing"
+fi
+run codesign --force --deep --sign "$sign_identity" "$built_app"
 
 if ((package)); then
   run pnpm exec electron-builder --config config/electron-builder.config.cjs \
