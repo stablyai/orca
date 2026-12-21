@@ -68,9 +68,11 @@ const queued = new Map<
 >()
 const listeners = new Set<() => void>()
 let flushTimer: ReturnType<typeof setTimeout> | undefined
-let version = 0
+const failures = new Map<string, number>()
 
-function scopeKey(pluginKey: string, linkId: string, workspaceId: string | null): string {
+type Scope = { pluginKey: string; linkId: string; workspaceId: string | null }
+
+function scopeKey({ pluginKey, linkId, workspaceId }: Scope): string {
   return `${pluginKey}\u0000${linkId}\u0000${workspaceId ?? ''}`
 }
 
@@ -79,53 +81,59 @@ function settle(scope: string, texts: readonly string[], answer: (text: string) 
   for (const text of texts) {
     known.set(`${scope}\u0000${text}`, { state: answer(text), at })
   }
-  version += 1
   listeners.forEach((listener) => listener())
+}
+
+function ask(scope: Scope, texts: readonly string[]): void {
+  const key = scopeKey(scope)
+  requestPluginChatLink(scope.pluginKey, {
+    link: scope.linkId,
+    kind: 'resolve',
+    texts: [...texts],
+    workspaceId: scope.workspaceId
+  })
+    .then((answer) => {
+      const list = answer.kind === 'resolve' ? answer.known : []
+      const yes = list === null ? null : new Set(list)
+      failures.delete(key)
+      settle(key, texts, (text) => (yes === null || yes.has(text) ? 'yes' : 'no'))
+    })
+    // Why plain on failure: a link that might point nowhere is worse than plain text. A worker
+    // that is still starting fails the first ask, so ask again, backing off to the max age.
+    .catch((error: unknown) => {
+      console.warn(`[orca] chat link ${scope.linkId} resolve failed:`, error)
+      const failed = (failures.get(key) ?? 0) + 1
+      failures.set(key, failed)
+      settle(key, texts, () => 'no')
+      setTimeout(() => ask(scope, texts), Math.min(2_000 * 2 ** failed, RESOLVE_MAX_AGE_MS))
+    })
 }
 
 function flush(): void {
   flushTimer = undefined
-  const batches = [...queued.entries()]
+  const batches = [...queued.values()]
   queued.clear()
-  for (const [scope, batch] of batches) {
+  for (const batch of batches) {
     const texts = [...batch.texts]
     for (let start = 0; start < texts.length; start += PLUGIN_CHAT_LINK_RESOLVE_LIMIT) {
-      const slice = texts.slice(start, start + PLUGIN_CHAT_LINK_RESOLVE_LIMIT)
-      requestPluginChatLink(batch.pluginKey, {
-        link: batch.linkId,
-        kind: 'resolve',
-        texts: slice,
-        workspaceId: batch.workspaceId
-      })
-        .then((answer) => {
-          const list = answer.kind === 'resolve' ? answer.known : []
-          const yes = list === null ? null : new Set(list)
-          settle(scope, slice, (text) => (yes === null || yes.has(text) ? 'yes' : 'no'))
-        })
-        // Why plain on failure: a link that might point nowhere is worse than plain text.
-        .catch(() => settle(scope, slice, () => 'no'))
+      ask(batch, texts.slice(start, start + PLUGIN_CHAT_LINK_RESOLVE_LIMIT))
     }
   }
 }
 
-function lookup(
-  pluginKey: string,
-  linkId: string,
-  workspaceId: string | null,
-  text: string
-): Known {
-  const scope = scopeKey(pluginKey, linkId, workspaceId)
-  const entry = known.get(`${scope}\u0000${text}`)
+/** Queues a resolve for `text` unless a fresh or pending answer exists. */
+function request(scope: Scope, text: string): void {
+  const key = scopeKey(scope)
+  const entry = known.get(`${key}\u0000${text}`)
   if (entry && (entry.state === 'pending' || Date.now() - entry.at < RESOLVE_MAX_AGE_MS)) {
-    return entry.state
+    return
   }
-  known.set(`${scope}\u0000${text}`, { state: entry?.state ?? 'pending', at: Date.now() })
-  const batch = queued.get(scope) ?? { pluginKey, linkId, workspaceId, texts: new Set<string>() }
+  known.set(`${key}\u0000${text}`, { state: entry?.state ?? 'pending', at: Date.now() })
+  const batch = queued.get(key) ?? { ...scope, texts: new Set<string>() }
   batch.texts.add(text)
-  queued.set(scope, batch)
+  queued.set(key, batch)
   // Why a short delay: a message's links (and a streaming reply's next ones) ask together.
   flushTimer ??= setTimeout(flush, 30)
-  return entry?.state ?? 'pending'
 }
 
 function subscribe(listener: () => void): () => void {
@@ -140,6 +148,11 @@ export function usePluginChatLinkKnown(
   workspaceId: string | null,
   text: string
 ): Known {
-  useSyncExternalStore(subscribe, () => version)
-  return lookup(pluginKey, linkId, workspaceId, text)
+  // Why the state is the snapshot: React Compiler memoizes plain calls on unchanged arguments.
+  const key = `${scopeKey({ pluginKey, linkId, workspaceId })}\u0000${text}`
+  const state = useSyncExternalStore(subscribe, () => known.get(key)?.state ?? 'pending')
+  useEffect(() => {
+    request({ pluginKey, linkId, workspaceId }, text)
+  }, [pluginKey, linkId, workspaceId, text])
+  return state
 }

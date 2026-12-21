@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -114,6 +114,8 @@ export function NativeChatPluginLink({
   const onLinkClick = useNativeChatLinkClick()
   const [cardState, setCardState] = useState<CardState>({ status: 'idle' })
   const [busy, setBusy] = useState<string | null>(null)
+  const anchor = useRef<HTMLAnchorElement>(null)
+  const [side, setSide] = useState<'top' | 'bottom'>('bottom')
   if (known !== 'yes') {
     return <>{children}</>
   }
@@ -198,6 +200,11 @@ export function NativeChatPluginLink({
       openDelay={350}
       closeDelay={150}
       onOpenChange={(next) => {
+        // Why measured: a card with buttons needs the taller side, or its answers scroll out of view.
+        const box = next ? anchor.current?.getBoundingClientRect() : undefined
+        if (box) {
+          setSide(box.top > window.innerHeight - box.bottom ? 'top' : 'bottom')
+        }
         if (next && cardState.status !== 'ready' && cardState.status !== 'loading') {
           loadCard()
         }
@@ -205,6 +212,7 @@ export function NativeChatPluginLink({
     >
       <HoverCardTrigger asChild>
         <a
+          ref={anchor}
           role="link"
           tabIndex={0}
           data-plugin-chat-link={`${pluginKey} ${linkId}`}
@@ -221,7 +229,7 @@ export function NativeChatPluginLink({
       </HoverCardTrigger>
       {cardState.status === 'ready' && cardState.card === null ? null : (
         <HoverCardContent
-          side="top"
+          side={side}
           align="start"
           sideOffset={CARD_OFFSET}
           collisionPadding={WINDOW_MARGIN}
