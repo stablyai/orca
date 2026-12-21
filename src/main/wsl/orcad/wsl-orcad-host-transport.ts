@@ -13,6 +13,7 @@ import {
   type SshExecOptions
 } from '../../ssh/connection/ssh-exec-options'
 import { writeStringViaExecStdin } from '../../ssh/file-transfer/ssh-exec-stdin-file-transfer'
+import { POSIX_STDIN_COMMAND_SCRIPT } from '../../ssh/remote-exec/ssh-posix-command-wrapper'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { wrapWslCommandProcess } from '../execution/wsl-command-channel'
 import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
@@ -74,16 +75,7 @@ export type WslOrcadHostTransportOptions = {
   signal?: AbortSignal
 }
 
-/**
- * Reads the whole command from stdin, then runs it with stdin closed like a loop command. `$1` is
- * its byte count: a payload cut short (wsl.exe or the relay died mid-write) exits 99 unrun.
- * Why the trailing `.`: `$(...)` would strip trailing newlines and skew the count.
- */
-export const WSL_STDIN_COMMAND_SCRIPT =
-  'c=$(cat; printf .) || exit 99; c=${c%.}; ' +
-  '[ "$(printf %s "$c" | wc -c | tr -d \' \')" = "$1" ] || exit 99; ' +
-  'exec sh -c "$c" </dev/null'
-export const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
+const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
 
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
@@ -223,7 +215,7 @@ export function createWslOrcadHostTransport(
               [
                 'sh',
                 '-c',
-                WSL_STDIN_COMMAND_SCRIPT,
+                POSIX_STDIN_COMMAND_SCRIPT,
                 WSL_STDIN_COMMAND_ARGV0,
                 String(Buffer.byteLength(line))
               ],
