@@ -28,6 +28,7 @@ export function createCodexSessionJournalTranslator(input: {
   prompts: CodexAcquisitionAttempt['window']['prompts']
   /** The acquisition's app-server once it opens, for the apps its MCP tool calls render. */
   connection: () => CodexAppServerConnection | null | undefined
+  onAuthFailure?: () => void
 }): CodexJournalTranslator | null {
   const { sink, account, sessionId, acquisitionId, deps, dispatchEchoes, prompts } = input
   return sink
@@ -52,6 +53,7 @@ export function createCodexSessionJournalTranslator(input: {
         bindPromptItemId: (journalItemId, threadId, promptKey, turnId) =>
           prompts.bindJournalItemId(journalItemId, threadId, promptKey, turnId),
         clearPromptTurn: (threadId, turnId) => prompts.clearTurn(threadId, turnId),
+        ...(input.onAuthFailure ? { onAuthFailure: input.onAuthFailure } : {}),
         onUserMessageEcho: (clientMessageId, providerIdentity) => {
           // Read before settling: settling forgets how the send was written.
           const via = codexEchoVia(dispatchEchoes, clientMessageId, providerIdentity)

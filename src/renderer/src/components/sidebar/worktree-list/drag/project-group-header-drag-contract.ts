@@ -1,6 +1,6 @@
 import type { DragPointerSession } from './drag-pointer-match'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
-import type { PointerEvent } from 'react'
+import type { PointerEvent, RefObject } from 'react'
 
 import type {
   ProjectGroupHeaderDragBucketKey,
@@ -38,7 +38,11 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
 
 export type ProjectGroupHeaderDragController = {
   state: ProjectGroupDragState
-  onHandlePointerDown: (event: PointerEvent<HTMLElement>, groupId: string) => void
+  sessionRef: RefObject<DragPointerSession | null>
+  onHandlePointerDown: (
+    event: PointerEvent<HTMLElement>,
+    groupId: string
+  ) => ProjectGroupHeaderDragSession | null
 }
 
 export type ProjectGroupHeaderDragSession = DragPointerSession & {

@@ -2,7 +2,7 @@
 // valid, and country routing to the front door.
 import { describe, expect, it } from 'vitest'
 import { directorCellUrl, parseDirectorConfig } from '../src/director-config'
-import { DIRECTOR_HOST, EDGE_URL, FRONT_DOOR_URL } from './director-fixture'
+import { ALIAS_HOST, DIRECTOR_HOST, EDGE_URL, FRONT_DOOR_URL } from './director-fixture'
 
 const VALID = { DIRECTOR_HOSTNAME: DIRECTOR_HOST, DIRECTOR_EDGE_URL: EDGE_URL, DIRECTOR_FRONT_DOOR_URL: FRONT_DOOR_URL }
 
@@ -10,6 +10,7 @@ describe('director config', () => {
   it('parses a valid setup; the front door is optional and defaults to CN', () => {
     expect(parseDirectorConfig({ ...VALID, DIRECTOR_HOSTNAME: 'Director-Next.Relay.Example' }).config).toEqual({
       hostname: DIRECTOR_HOST,
+      aliases: [],
       edgeUrl: EDGE_URL,
       frontDoorUrl: FRONT_DOOR_URL,
       frontDoorCountries: ['CN'],
@@ -22,6 +23,20 @@ describe('director config', () => {
     expect(parseDirectorConfig({ ...VALID, DIRECTOR_TAKE_BACK: '0' }).config?.takeBack).toBe(false)
     expect(parseDirectorConfig({ DIRECTOR_HOSTNAME: DIRECTOR_HOST, DIRECTOR_EDGE_URL: EDGE_URL }).config?.frontDoorUrl).toBeNull()
     expect(parseDirectorConfig({ ...VALID, DIRECTOR_FRONT_DOOR_COUNTRIES: 'cn, hk' }).config?.frontDoorCountries).toEqual(['CN', 'HK'])
+  })
+
+  it('takes alias hostnames; a bad entry is reported and left out, never turning the director off', () => {
+    const aliases = (value: string) => parseDirectorConfig({ ...VALID, DIRECTOR_HOSTNAME_ALIASES: value })
+    expect(aliases(` ${ALIAS_HOST.toUpperCase()} , alias-2.relay.example,`)).toEqual({ config: expect.objectContaining({ hostname: DIRECTOR_HOST, aliases: [ALIAS_HOST, 'alias-2.relay.example'] }), problems: [] })
+    expect(aliases('').config?.aliases).toEqual([])
+    // Repeats, and the primary itself, are dropped quietly.
+    expect(aliases(`${ALIAS_HOST},${ALIAS_HOST},${DIRECTOR_HOST}`)).toEqual({ config: expect.objectContaining({ aliases: [ALIAS_HOST] }), problems: [] })
+    // Not a hostname, or a cell's hostname (it would take that cell's requests): reported, left out.
+    for (const bad of [`https://${ALIAS_HOST}`, 'not a host', '*.relay.example', new URL(EDGE_URL).hostname, new URL(FRONT_DOOR_URL).hostname]) {
+      expect(aliases(`${bad},${ALIAS_HOST}`)).toEqual({ config: expect.objectContaining({ hostname: DIRECTOR_HOST, aliases: [ALIAS_HOST] }), problems: ['hostname_aliases_invalid'] })
+    }
+    // A malformed primary setup stays off, and still names the alias problem.
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_EDGE_URL: '', DIRECTOR_HOSTNAME_ALIASES: 'x y' })).toEqual({ config: null, problems: ['edge_url_invalid', 'hostname_aliases_invalid'] })
   })
 
   it('stays off and names the problem for a malformed setup', () => {
