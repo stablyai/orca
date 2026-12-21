@@ -98,6 +98,8 @@ export type RepositoryApi = {
       agentAccounts?: RepoAgentAccounts | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      importedExternalWorktreePathsBase?: string[]
+      forgottenWorktreePathsRestore?: string[]
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
@@ -161,6 +163,7 @@ export type ProjectsApi = {
     discoverNested?: boolean
     maxDepth?: number
     ignoreRelativePaths?: string[]
+    wakeWslDistro?: boolean
   }) => Promise<MultiRepoWorkspaceStatusSnapshot>
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
@@ -198,6 +201,7 @@ export type ProjectsApi = {
     memberRootPath: string
     filePath: string
     untracked?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>

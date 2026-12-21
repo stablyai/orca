@@ -17,8 +17,6 @@ import {
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
 import { sanitizeRepoAgentAccountsUpdate } from '../../../shared/claude/project-claude-account-preference'
-import type { RepoAgentAccounts } from '../../../shared/claude/project-claude-account-preference'
-
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import {
   normalizeCustomWorktreeVisibilitySources,
@@ -81,8 +79,10 @@ export function registerRepoUpdateHandler(
             | null
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
-          agentAccounts?: RepoAgentAccounts | null
+          agentAccounts?: Repo['agentAccounts'] | null
           browserProfileId?: string | null
+          importedExternalWorktreePathsBase?: string[]
+          forgottenWorktreePathsRestore?: string[]
         }
       }
     ): Promise<Repo | null> => {
@@ -241,13 +241,17 @@ export function registerRepoUpdateHandler(
           delete updates.externalWorktreeInboxBaselinePaths
         }
       }
-      if (
-        'importedExternalWorktreePaths' in updates &&
-        updates.importedExternalWorktreePaths !== undefined
-      ) {
-        const value = updates.importedExternalWorktreePaths as unknown
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-          delete updates.importedExternalWorktreePaths
+      for (const key of [
+        'importedExternalWorktreePaths',
+        'importedExternalWorktreePathsBase',
+        'forgottenWorktreePathsRestore'
+      ] as const) {
+        const value: unknown = updates[key]
+        if (
+          value !== undefined &&
+          (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string'))
+        ) {
+          delete updates[key]
         }
       }
       // Null clears Source Control AI; retain the field as undefined for the store update.

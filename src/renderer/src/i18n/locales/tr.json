@@ -1563,6 +1563,7 @@
         "neverHeading_one": "Parolası hiç kaydedilmeyen {{count}} site",
         "neverHeading_other": "Parolası hiç kaydedilmeyen {{count}} site",
         "removeNever": "Kaldır",
+        "importBlockedByTeam": "Parola içe aktarma ekibiniz tarafından kapatıldı.",
         "importFailed": "Parolalar içe aktarılamadı",
         "importDuplicates": "{{count}} parola zaten kayıtlı",
         "importConflicts": "Farklı bir parola kayıtlı olduğu için {{count}} kayıt değiştirilmedi",
@@ -2080,6 +2081,14 @@
         "hooksStillPresent": "Orca kancaları bu dosyada hâlâ mevcut.",
         "otherBuildUsesHooks": "{{otherBuild}} bu kancaları hâlâ kullanıyor.",
         "otherBuildUsesScripts": "{{otherBuild}} bunları hâlâ kullanıyor.",
+        "daemonsUnverified": "Hangi terminal arka plan süreçlerinin çalıştığı doğrulanamadı.",
+        "daemonStopUnconfirmed": "Terminalin arka plan işleminin durduğu doğrulanamadı.",
+        "daemonReplaced": "Farklı bir terminal arka plan süreci başlatıldı. Kaldırma planını yeniden gözden geçirin.",
+        "retiredMacServiceStopUnconfirmed": "macOS'ta artık kullanılmayan terminal hizmetinin durduğu doğrulanamadı.",
+        "daemonStillRunning": "Terminalin arka plan işlemi hâlâ çalışıyor.",
+        "macServicePidUnverified": "macOS terminal hizmetinin PID'si doğrulanamadı",
+        "macServicesTooMany": "Güvenle kurtarılamayacak kadar çok macOS terminal hizmeti var",
+        "macServiceReleaseFailed": "macOS terminal hizmetinin kaydı kaldırılamadı.",
         "stillInstalledUnits": "Hâlâ kurulu: {{units}}",
         "stillUsedByAgents": "Hâlâ {{names}} tarafından kullanılıyor.",
         "unverifiedDaemon": "Orca işlem kimliğini doğrulayamadı. Terminalin arka plan işlemini elle durdurun."
@@ -25532,6 +25541,9 @@
           "hostUnreachable": "Orca, bu sohbetin ana makinesinin adları kaydedebildiğini doğrulayamadı. Bağlantı kurulduğunda yeniden deneyin.",
           "windowOnly": "Yalnızca bu pencerede yeniden adlandırıldı",
           "windowOnlyUnavailable": "Bu ana makinede sohbet adları kaydedilemiyor veya Orca sürümleri uyumsuz; bu nedenle diğer pencereler ve cihazlar eski adı korur."
+        },
+        "chatTab": {
+          "newChat": "Yeni sohbet"
         }
       }
     },
@@ -26872,7 +26884,8 @@
         "ghostHostLine": "{{host}} artık kayıtlı bir ana makine değil. Dosyalar orada kalır.",
         "disconnectedHostLine": "{{host}} bağlı değil. Dosyalar ana makinede kalır.",
         "filesStayLine": "Dosyalar {{host}} üzerinde kalır.",
-        "removing": "Kaldırılıyor…"
+        "removing": "Kaldırılıyor…",
+        "wslOfflineLine": "{{name}}, Orca'nın artık Windows'tan açmadığı {{distro}} içinde dosyalar içeriyor. Orca terminallerini durdurur ve onu unutur; tüm dosyalar olduğu yerde kalır."
       }
     },
     "terminal": {
@@ -30229,6 +30242,10 @@
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
+      "driveProjectRefusal": "Bu çalışma alanı {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. Onu Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
+      "hostRefusal": "{{distro}} ana bilgisayarda çevrimdışıyken oradaki Orca bu çalışma alanını açamaz. Onu o bilgisayardaki Orca'dan kaldırın.",
+      "workspaceTitle": "Çevrimdışı: {{distro}} içinde",
+      "workspaceWhy": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Onu Orca'dan kaldırın (dosyaları WSL'de kalır) veya bir WSL terminalinden açın.",
       "folderRestartWhy": "WSL ana bilgisayarları kapalı. Bu klasör çalışma alanlarını yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "restartWhy": "WSL ana bilgisayarları kapalı. Bu projeyi yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
@@ -31948,7 +31965,12 @@
         "pick": "Atanan: {{name}}",
         "paused": "Duraklatıldı"
       },
-      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin."
+      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin.",
+      "search": {
+        "label": "Öğelerde ara",
+        "placeholder": "Öğelerde ara…",
+        "noMatches": "“{{query}}” ile eşleşen öğe yok."
+      }
     },
     "hover": {
       "asksQuestion": "Yanıtınızı bekliyor",
@@ -33378,7 +33400,7 @@
         "copyLink": "Bağlantıyı kopyala",
         "linkUntil": "({{time}} saatine kadar yalnızca bir kez kullanılabilir).",
         "linkOnce": "(tek kullanımlıktır).",
-        "tryIt": "Herhangi bir kanalda veya doğrudan mesajda deneyin",
+        "tryIt": "Herhangi bir kanalda veya doğrudan mesajda @{{name}} etiketleyin",
         "preview": {
           "label": "Slack’te soru sormak için @{{name}} yazarak bottan bahsedin.",
           "now": "şimdi",
@@ -33628,14 +33650,6 @@
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",
-      "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
-      "threads": "Orca’da zaten bir sohbeti olan Slack yazışmaları aynı ajanı kullanmaya devam eder",
-      "action": "{{agent}} ajanına geç"
-    },
     "avatar": {
       "intake": {
         "tooBig": "Bu görsel 10 MB'den büyük.",
@@ -34791,7 +34805,7 @@
     "homeAgentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
-      "body": "Bu sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
+      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",
@@ -35727,7 +35741,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
   },
   "orchestration": {
     "progressNote": {
@@ -35996,6 +36011,10 @@
   },
   "projectSetup": {
     "absolutePath": "Proje yolu mutlak bir yol olmalıdır",
+    "folderDoesNotExist": "Klasör mevcut değil: {{path}}. Mevcut bir klasör seçin.",
+    "pathNotFolder": "Yol bir klasör değil: {{path}}. Bunun yerine bir klasör seçin.",
+    "sourceIdentityUnconfirmed": "Kaynak ana bilgisayardaki proje kimliği doğrulanamadı.",
+    "folderInaccessible": "Klasöre erişilemiyor: {{path}}. Klasörün izinlerini kontrol edip yeniden deneyin.",
     "folderAlreadyLinked": "Bu klasör zaten başka bir projeye bağlı.",
     "folderRequired": "Bir klasör projesi, seçili ana bilgisayardaki bir klasöre bağlanmalıdır.",
     "ambiguousSourceFolder": "Tek bir kaynak klasör belirlenemiyor. Projeyi yeniden seçin.",

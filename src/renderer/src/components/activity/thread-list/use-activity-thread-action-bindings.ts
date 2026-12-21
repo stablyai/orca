@@ -8,7 +8,7 @@ type ActivityThreadActionBindings = {
   markThreadUnread: (thread: AgentPaneThread) => void
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void
   markThreadsUnread: (threads: readonly AgentPaneThread[]) => void
-  selectThread: (thread: AgentPaneThread) => void
+  selectThread: ReturnType<typeof createActivityThreadActions>['selectThread']
   jumpToWorkspace: (thread: AgentPaneThread) => void
   markAllThreadsRead: () => void
   hasUnreadThreads: boolean

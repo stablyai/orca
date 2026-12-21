@@ -1557,6 +1557,7 @@
         "delete": "刪除…",
         "neverHeading_other": "{{count}} 個網站設為永不儲存",
         "removeNever": "移除",
+        "importBlockedByTeam": "你的團隊已關閉密碼匯入功能。",
         "importFailed": "無法匯入密碼",
         "importDuplicates": "{{count}} 個已儲存過",
         "importConflicts": "{{count}} 個已存有不同的密碼，因此保留原有密碼",
@@ -2474,6 +2475,14 @@
         "hooksStillPresent": "此檔案中仍有 Orca 鉤子。",
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
+        "daemonsUnverified": "無法確認目前有哪些終端機常駐程式正在執行。",
+        "daemonStopUnconfirmed": "無法確認終端機背景行程是否已停止。",
+        "daemonReplaced": "另一個終端機常駐程式已啟動。請重新檢閱解除安裝計畫。",
+        "retiredMacServiceStopUnconfirmed": "無法確認 macOS 上不再使用的終端機服務是否已停止。",
+        "daemonStillRunning": "終端機背景行程仍在執行。",
+        "macServicePidUnverified": "無法驗證 macOS 終端機服務的行程 ID",
+        "macServicesTooMany": "macOS 終端機服務過多，無法安全復原",
+        "macServiceReleaseFailed": "無法解除載入 macOS 終端機服務。",
         "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
         "stillUsedByAgents": "{{names}} 仍在使用。",
         "unverifiedDaemon": "Orca 無法驗證行程 ID。請手動停止終端機背景行程。"
@@ -25519,6 +25528,9 @@
           "hostUnreachable": "Orca 無法確認此聊天的主機是否能儲存名稱。請在連線後再試一次。",
           "windowOnly": "僅在此視窗中重新命名",
           "windowOnlyUnavailable": "此主機不支援儲存聊天名稱，或 Orca 版本不相容，因此其他視窗與裝置會保留舊名稱。"
+        },
+        "chatTab": {
+          "newChat": "新聊天"
         }
       }
     },
@@ -26923,7 +26935,8 @@
         "ghostHostLine": "{{host}} 已不再是已儲存的主機。檔案會留在該主機上。",
         "disconnectedHostLine": "{{host}} 未連線。檔案會留在主機上。",
         "filesStayLine": "檔案會留在 {{host}} 上。",
-        "removing": "正在移除…"
+        "removing": "正在移除…",
+        "wslOfflineLine": "{{name}} 有檔案位於 {{distro}} 內，Orca 不再從 Windows 開啟它。Orca 會停止其終端機並忘記它，所有檔案都保留在原處。"
       }
     },
     "terminal": {
@@ -30305,6 +30318,10 @@
       "remove": "從 Orca 中移除…",
       "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
       "driveRefusal": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
+      "driveProjectRefusal": "此工作區位於 {{distro}} 內，Orca 不再從 Windows 開啟它。請將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
+      "hostRefusal": "{{distro}} 在主機電腦上離線時，該處的 Orca 無法開啟此工作區。請在那台電腦上將其從 Orca 中移除。",
+      "workspaceTitle": "離線：位於 {{distro}} 中",
+      "workspaceWhy": "Orca 不再從 Windows 開啟 WSL 內的資料夾。請將其從 Orca 中移除（檔案保留在 WSL 中），或從 WSL 終端機開啟。",
       "folderRestartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟這些資料夾工作區，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "restartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此專案，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "folderWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後將這些資料夾工作區移到其主機，或將其從 Orca 中移除。",
@@ -31043,14 +31060,6 @@
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
-    "agentSwitch": {
-      "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
-      "kept": "保留：靈魂、記憶、自動化、連接器",
-      "notKept": "不保留：目前的對話",
-      "threads": "已有 Orca 聊天的 Slack 討論串會繼續使用該聊天的代理程式",
-      "action": "切換到 {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "該圖片超過 10 MB。",
@@ -32469,7 +32478,12 @@
         "pick": "負責人：{{name}}",
         "paused": "已暫停"
       },
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "search": {
+        "label": "搜尋項目",
+        "placeholder": "搜尋項目…",
+        "noMatches": "沒有與「{{query}}」符合的項目。"
+      }
     },
     "search": {
       "open": "搜尋機器人",
@@ -32687,7 +32701,7 @@
         "copyLink": "複製連結",
         "linkUntil": "（僅能使用一次，有效期限至 {{time}}）。",
         "linkOnce": "（僅能使用一次）。",
-        "tryIt": "在任意頻道或私訊中試試",
+        "tryIt": "在任意頻道或私訊中提及 @{{name}}",
         "preview": {
           "label": "在 Slack 中提及 @{{name}} 即可向它提問。",
           "now": "剛剛",
@@ -34877,7 +34891,7 @@
     "homeAgentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "action": "切換到 {{agent}}",
-      "body": "此聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
+      "body": "Home Chat、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：機器人會更早讀取訊息",
@@ -35783,7 +35797,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
   },
   "orchestration": {
     "progressNote": {
@@ -35982,6 +35997,10 @@
   },
   "projectSetup": {
     "absolutePath": "專案路徑必須是絕對路徑",
+    "folderDoesNotExist": "資料夾不存在：{{path}}。請選擇現有的資料夾。",
+    "pathNotFolder": "路徑不是資料夾：{{path}}。請改選資料夾。",
+    "sourceIdentityUnconfirmed": "無法確認來源主機上的專案身分。",
+    "folderInaccessible": "無法存取資料夾：{{path}}。請檢查權限後再試一次。",
     "folderAlreadyLinked": "這個資料夾已連結到其他專案。",
     "folderRequired": "資料夾專案必須連結到所選主機上的資料夾。",
     "ambiguousSourceFolder": "無法確定哪個資料夾是來源。請重新選取專案。",

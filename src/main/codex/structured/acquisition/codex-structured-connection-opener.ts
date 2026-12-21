@@ -52,10 +52,8 @@ export function opensSharedCodexServer(open: CodexConnectionOpen): boolean {
   return sharedOpeners.has(open)
 }
 
-/** Off, a custom Codex command, or Windows: the chat spawns its own app-server, relayed where the
- *  daemon can keep it. On: it leases a thread on a shared one. Windows can't tell one chat's
- *  processes from another's under a shared server, so its Stop couldn't prove the chat's commands
- *  ended. */
+/** Off or a custom Codex command: the chat spawns its own app-server, relayed where the daemon
+ *  can keep it. On: it leases a thread on a shared one. */
 export function codexConnectionOpener(
   deps: Pick<
     CodexStructuredSessionAdapterDeps,
@@ -110,16 +108,12 @@ export function codexConnectionOpener(
       return connection
     }
   // A run kept on a shared server is reattached there whatever the setting says now.
-  const currentPooledRun = () => (platform === 'win32' ? null : codexPooledRunOf(sessionId))
+  const currentPooledRun = () => codexPooledRunOf(sessionId)
   const pooledRun = currentPooledRun()
   // A chat's own app-server runs under the terminal daemon where it can, so it survives a restart.
-  // Windows never shares one (a shared server's Stop can't be attributed to one chat there), and
-  // neither does a chat whose tools were given the daemon's front (a bot's): a shared server has
-  // none, so its tools would end with this app.
+  // A chat whose tools were given the daemon's front (a bot's) never shares one: a shared server
+  // has none, so its tools would end with this app.
   const ineligibleReason = (): CodexServerFallbackReason | undefined => {
-    if (platform === 'win32') {
-      return 'windows'
-    }
     if (launch.customCommand) {
       return 'custom_command'
     }

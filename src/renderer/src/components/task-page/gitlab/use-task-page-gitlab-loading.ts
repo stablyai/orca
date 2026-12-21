@@ -2,6 +2,7 @@ import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-me
 import { useEffect, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { GITLAB_WEB_RPC_METHODS } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import {
@@ -90,6 +91,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   const lastRefreshRef = useRef({ nonce: gitlabRefreshNonce, query: '' })
   // The list a settled read answered; a re-run from background state (a host probe) is no user act.
   const settledIntentRef = useRef<string | null>(null)
+  // The user's entry into GitLab, held until a read for it settles: a re-run before then still wakes.
+  const enteredRef = useRef(false)
+  // Whether the last pass showed GitLab: only leaving it spends an entry, not a pass that never showed it.
+  const shownRef = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
@@ -97,11 +102,29 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     const userRefresh =
       gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
-    if (taskSource !== 'gitlab' || gitlabView === 'todos') {
-      // Coming back to the list is opening it again.
+    if (taskSource !== 'gitlab') {
+      // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
+      // An entry made while GitLab already showed is spent here, so a flap back is no user act.
+      // One into a GitLab the page never showed is left for the source it falls back to.
+      if (shownRef.current) {
+        useAppStore.getState().consumeTaskOpenAct('gitlab')
+      }
+      shownRef.current = false
       settledIntentRef.current = null
+      enteredRef.current = false
       return
     }
+    shownRef.current = true
+    if (gitlabView === 'todos') {
+      // Coming back from todos is the user's tab click: the list it opens is a user act.
+      settledIntentRef.current = ''
+      return
+    }
+    // Spent before any early return, so a later flap back into GitLab is no user act.
+    if (useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab') {
+      enteredRef.current = true
+    }
+    const entered = enteredRef.current
     const activeIssueFilter =
       gitlabView === 'issues' && isGitLabIssueFilter(activeGitlabFilter) ? activeGitlabFilter : null
     const activeMRFilter =
@@ -110,11 +133,14 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       (gitlabView === 'issues' && !activeIssueFilter) ||
       (gitlabView === 'mrs' && !activeMRFilter)
     ) {
+      enteredRef.current = false
       return
     }
     // Exclude folder workspaces without project remotes; read each repo on the host holding its GitLab sign-in.
     const eligibleRepos = selectedRepos
     if (eligibleRepos.length === 0) {
+      // An entry with nothing to read is spent, so a repo arriving later is no user act.
+      enteredRef.current = false
       setGitlabItems([])
       setGitlabListQueryKey(currentListQueryKey)
       setGitlabLoading(false)
@@ -122,12 +148,13 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     let stale = false
-    // A Refresh, or opening or searching one repo's list, may start a stopped WSL distro (E9).
-    // Keyed on repo identity only: a resolved source context rewrites selectedReposKey, not the user's choice.
-    const intent = JSON.stringify([
-      query,
-      eligibleRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo), repo.path])
-    ])
+    // A Refresh, or opening, searching or picking one repo's list, may start a stopped WSL distro (E9).
+    // Keyed on the user's picks: a repo added, removed or rewritten elsewhere is no act here.
+    const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
+    // A list restored at launch or flipped in by a stale preflight shows as it stands.
+    if (settledIntentRef.current === null && !entered) {
+      settledIntentRef.current = intent
+    }
     const userAct = userRefresh || settledIntentRef.current !== intent
     const wake =
       userRefresh || (userAct && eligibleRepos.length === 1) ? { wakeWslDistro: true } : {}
@@ -254,6 +281,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       .finally(() => {
         if (!stale) {
           settledIntentRef.current = intent
+          enteredRef.current = false
           setGitlabLoading(false)
         }
       })

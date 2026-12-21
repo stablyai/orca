@@ -1,8 +1,12 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { escapeRegex } from '../../shared/text/regex-escaping'
+import { resolveLarkCardMentions } from './lark-action-refs'
+import { extractLarkCardText } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
+
+export { extractLarkCardText }
 
 /** A post node's text; an anchor keeps its destination beside a different label (`label (href)`)
  *  so the agent receives the address the label hides, without duplicating an already-visible URL.
@@ -219,4 +223,48 @@ export function extractLarkMessageText(
   }
   const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
+}
+
+/** Renders a listed Feishu message for topic history or CLI `read` (cards, mentions, deleted, attachments). */
+export function formatLarkListedMessage(
+  msg: {
+    msgType: string
+    bodyContent?: string
+    deleted?: boolean
+    mentions?: readonly LarkMessageMention[]
+  },
+  options?: {
+    botOpenId?: string
+    localCardText?: string
+    mentionNames?: ReadonlyMap<string, string>
+    placeholder?: boolean
+  }
+): string | null {
+  if (msg.deleted) {
+    return options?.placeholder ? '[deleted message]' : null
+  }
+  if (msg.msgType === 'interactive') {
+    return resolveLarkCardMentions(
+      options?.localCardText || extractLarkCardText(msg.bodyContent),
+      options?.mentionNames
+    )
+  }
+  if (msg.msgType === 'merge_forward') {
+    return '[Merged and forwarded messages]'
+  }
+  if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
+    return `[${msg.msgType}]`
+  }
+  const mentions = msg.mentions ?? []
+  const extracted = extractLarkMessageText(
+    msg.msgType,
+    msg.bodyContent ?? '',
+    mentions,
+    options?.botOpenId
+  )
+  if (!extracted) {
+    return options?.placeholder ? `[${msg.msgType}]` : null
+  }
+  const text = extracted.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
+  return text || (options?.placeholder ? `[${msg.msgType}]` : null)
 }

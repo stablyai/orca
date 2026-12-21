@@ -1,9 +1,11 @@
 import { appendWorktreeTerminalFailure } from '../../runtime/workspaces/startup/worktree-terminal-start-warning'
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
+import { releaseForgottenWorktreePaths } from './removal/forgotten-worktree-paths'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import {
   broadcastToFullWindowsOrFallback,
@@ -195,7 +197,7 @@ import {
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   getBranchNameOverrideCandidate,
@@ -1042,7 +1044,7 @@ async function performLocalWorktreeCreate(
   const worktreePathSettings = getWorktreePathSettings(
     repo,
     settings,
-    getWorktreeMirrorDistro(store, repo)
+    getWorktreeCreationMirrorDistro(store, repo)
   )
   const localGitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
@@ -1081,6 +1083,17 @@ async function performLocalWorktreeCreate(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
+  const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
+    ? await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+    : undefined
+  if (anchorMemberPlan && taskFolderWorkspaceRoot) {
+    assertTaskFolderGitMembersShareRootFilesystem(
+      anchorMemberPlan,
+      () => taskFolderWorkspaceRoot,
+      localGitExecOptions.wslDistro
+    )
+  }
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     args.memberBaseBranches
@@ -1239,7 +1252,8 @@ async function performLocalWorktreeCreate(
       emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
     }
   }
-  const workspaceRoot = await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+  const workspaceRoot =
+    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, worktreePathSettings))
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
   const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup
@@ -1978,6 +1992,7 @@ async function performLocalWorktreeCreate(
   try {
     const persisted = timing.timeSync('persist_metadata', () => {
       const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
+      releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
       return { worktree: mergeWorktree(repo.id, created, meta) }
     })
     worktree = persisted.worktree

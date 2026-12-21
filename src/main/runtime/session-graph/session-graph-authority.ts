@@ -219,7 +219,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
         if (blocked?.state === 'offline') {
-          throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
+          throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
         }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))

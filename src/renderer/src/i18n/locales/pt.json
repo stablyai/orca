@@ -2493,6 +2493,7 @@
         "neverHeading_other": "Nunca salvo em {{count}} sites",
         "neverHeading_many": "Nunca salvo em {{count}} sites",
         "removeNever": "Remover",
+        "importBlockedByTeam": "A importação de senhas foi desativada pela sua equipe.",
         "importFailed": "Não foi possível importar senhas",
         "importDuplicates": "{{count}} já salvo",
         "importConflicts": "{{count}} mantido porque uma senha diferente foi salva",
@@ -3370,6 +3371,14 @@
         "hooksStillPresent": "Os hooks do Orca ainda estão neste arquivo.",
         "otherBuildUsesHooks": "{{otherBuild}} ainda usa estes hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} ainda os usa.",
+        "daemonsUnverified": "Não foi possível verificar quais daemons do terminal estão em execução.",
+        "daemonStopUnconfirmed": "Não foi possível confirmar que o processo em segundo plano do terminal foi interrompido.",
+        "daemonReplaced": "Outro daemon do terminal foi iniciado. Revise o plano de desinstalação novamente.",
+        "retiredMacServiceStopUnconfirmed": "Não foi possível confirmar se o antigo serviço de terminal do macOS foi encerrado.",
+        "daemonStillRunning": "O processo em segundo plano do terminal ainda está em execução.",
+        "macServicePidUnverified": "Não foi possível verificar o PID do serviço de terminal do macOS",
+        "macServicesTooMany": "O número de serviços de terminal do macOS é alto demais para uma recuperação segura",
+        "macServiceReleaseFailed": "Não foi possível remover o registro do serviço de terminal do macOS.",
         "stillInstalledUnits": "Ainda instalados: {{units}}",
         "stillUsedByAgents": "Ainda usado por {{names}}.",
         "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
@@ -26872,6 +26881,9 @@
           "hostUnreachable": "O Orca não conseguiu confirmar se o host deste chat pode salvar nomes. Tente novamente quando ele estiver conectado.",
           "windowOnly": "Renomeado apenas nesta janela",
           "windowOnlyUnavailable": "Salvar nomes de chat não está disponível neste host ou as versões do Orca são incompatíveis, então outras janelas e dispositivos mantêm o nome antigo."
+        },
+        "chatTab": {
+          "newChat": "Novo chat"
         }
       }
     },
@@ -28305,7 +28317,8 @@
         "ghostHostLine": "{{host}} não é mais um host salvo. Os arquivos continuam nele.",
         "disconnectedHostLine": "{{host}} não está conectado. Os arquivos continuam no host.",
         "filesStayLine": "Os arquivos continuam em {{host}}.",
-        "removing": "Removendo…"
+        "removing": "Removendo…",
+        "wslOfflineLine": "{{name}} tem arquivos em {{distro}}, que o Orca não abre mais pelo Windows. O Orca encerra os terminais dele e o esquece, deixando cada arquivo onde está."
       }
     },
     "terminal": {
@@ -30868,6 +30881,10 @@
       "remove": "Remover do Orca…",
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
       "driveRefusal": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
+      "driveProjectRefusal": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. Remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
+      "hostRefusal": "O Orca no computador host não consegue abrir este workspace enquanto {{distro}} estiver offline lá. Remova-o do Orca nesse computador.",
+      "workspaceTitle": "Offline: em {{distro}}",
+      "workspaceWhy": "O Orca não abre mais pastas dentro do WSL pelo Windows. Remova-o do Orca (os arquivos ficam no WSL) ou abra-o em um terminal WSL.",
       "folderRestartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir estes espaços de trabalho de pasta pelo Windows novamente, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "restartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este projeto pelo Windows novamente, ou remova-o do Orca. Seus arquivos continuam onde estão.",
       "folderWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova estes espaços de trabalho de pasta para o host, ou remova-os do Orca.",
@@ -32975,7 +32992,12 @@
         "pick": "Responsável: {{name}}",
         "paused": "Pausado"
       },
-      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente."
+      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente.",
+      "search": {
+        "label": "Buscar itens",
+        "placeholder": "Buscar itens…",
+        "noMatches": "Nenhum item corresponde a “{{query}}”."
+      }
     },
     "hover": {
       "asksQuestion": "Aguardando sua resposta",
@@ -33359,7 +33381,7 @@
         "copyLink": "Copiar link",
         "linkUntil": "(funciona uma vez, até {{time}}).",
         "linkOnce": "(funciona uma vez).",
-        "tryIt": "Teste em qualquer canal ou DM",
+        "tryIt": "Mencione @{{name}} em qualquer canal ou DM",
         "connectAnother": "Conectar outro workspace do Slack",
         "continue": "Continuar configuração",
         "connect": "Conectar Slack",
@@ -34855,14 +34877,6 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Trocar {{name}} para {{agent}}?",
-      "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",
-      "kept": "Mantido: alma, memória, automações, conectores",
-      "notKept": "Não mantido: a conversa atual",
-      "threads": "Threads do Slack que já têm um chat do Orca mantêm o agente desse chat",
-      "action": "Trocar para {{agent}}"
-    },
     "accessRequest": {
       "toast": "{{person}} pediu acesso a {{name}}",
       "toastMany": "{{count}} pessoas pediram acesso aos seus bots",
@@ -35570,7 +35584,7 @@
     "homeAgentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
       "action": "Trocar para {{agent}}",
-      "body": "Este chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",
@@ -36399,7 +36413,8 @@
       "selected_one": "{{count}} de {{total}}",
       "selected_many": "{{count}} de {{total}}",
       "selected_other": "{{count}} de {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "“{{member}}” está em {{memberPlace}}, mas a pasta deste espaço de trabalho está em {{rootPlace}}, onde o checkout dele não funcionaria. Escolha uma pasta de espaços de trabalho em {{memberPlace}} nas configurações deste projeto ou deixe “{{member}}” de fora e tente novamente."
   },
   "orchestration": {
     "progressNote": {
@@ -36669,6 +36684,10 @@
   },
   "projectSetup": {
     "absolutePath": "O caminho do projeto deve ser um caminho absoluto",
+    "folderDoesNotExist": "A pasta não existe: {{path}}. Escolha uma pasta existente.",
+    "pathNotFolder": "O caminho não é uma pasta: {{path}}. Escolha uma pasta.",
+    "sourceIdentityUnconfirmed": "Não foi possível confirmar a identidade do projeto no host de origem.",
+    "folderInaccessible": "Não é possível acessar a pasta: {{path}}. Verifique as permissões e tente novamente.",
     "folderAlreadyLinked": "Esta pasta já está vinculada a outro projeto.",
     "folderRequired": "Um projeto de pasta deve ser vinculado a uma pasta no host selecionado.",
     "ambiguousSourceFolder": "Não foi possível identificar uma única pasta de origem. Selecione o projeto novamente.",

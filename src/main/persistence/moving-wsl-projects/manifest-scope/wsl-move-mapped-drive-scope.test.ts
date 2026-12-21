@@ -139,3 +139,12 @@ describe('a retained mapped-drive row', () => {
     expect(wslMoveLocalRowIdentity(row, 'Ubuntu')).not.toBe(taken)
   })
 })
+
+it('takes a project whose forgotten checkout is outside the distro', () => {
+  const app = repo('app', '\\\\wsl.localhost\\Ubuntu\\home\\me\\App', {
+    forgottenWorktreePaths: ['C:\\src\\app-wt']
+  })
+  expect(
+    collectWslMoveScope({ repos: [app], folderWorkspaces: [], projectGroups: [] }, 'Ubuntu')
+  ).toEqual({ repoIds: ['app'], folderWorkspaceIds: [], refused: [] })
+})
