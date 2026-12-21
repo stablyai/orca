@@ -1,4 +1,4 @@
-// The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
+// The open item's top: number and title, when it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
@@ -80,21 +80,10 @@ export function BotItemHeader({
             onStatus={onStatus}
             snoozing={snoozing}
           />
-          {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
-              number and the Chat row already say both). */}
-          <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate @max-[360px]:hidden">
-              {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {
-                number: item.number,
-                chat: chatTitle
-              })}
-              {Number.isNaN(new Date(item.createdAt).getTime()) ? null : ' ·'}
-            </span>
-            <NativeChatMessageTimestamp
-              timestamp={item.createdAt}
-              className="shrink-0 text-muted-foreground"
-            />
-          </p>
+          <NativeChatMessageTimestamp
+            timestamp={item.createdAt}
+            className="shrink-0 text-muted-foreground"
+          />
         </div>
         {snoozed && item.snoozedUntil !== null ? (
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

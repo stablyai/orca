@@ -37,9 +37,13 @@ import {
   homeBotsFilterCount,
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
+import { homeBotFolders } from '../bots/home-bot-folders'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { FeedSkeletonRows } from './MobileHomeFeedTab'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+
+const LOADING_ROWS = Array.from({ length: 7 }, () => 64)
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -155,9 +159,11 @@ export function MobileHomeBotsTab(props: {
   )
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
+  const folderSource = useWhileActive(data.bots.folderSource, props.active)
+  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const shown = useMemo(
-    () => filterHomeBotRows(listedRows, query, filter),
-    [listedRows, query, filter]
+    () => filterHomeBotRows(listedRows, query, filter, folders),
+    [listedRows, query, filter, folders]
   )
   const searchable = props.active && rows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
@@ -170,7 +176,14 @@ export function MobileHomeBotsTab(props: {
     return (
       <>
         {header}
-        <MobileStateView loading title={t('home.bots.loading', 'Loading bots…')} />
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t('home.bots.loading', 'Loading bots…')}
+          style={styles.loading}
+        >
+          <FeedSkeletonRows kind="bots" heights={LOADING_ROWS} card plain revealed pulse={false} />
+        </View>
       </>
     )
   }
@@ -322,8 +335,9 @@ export function MobileHomeBotsTab(props: {
             <MobileHomeBotList
               rows={shown}
               listedRows={listedRows}
+              folders={folders}
+              query={query}
               narrowed={narrowed}
-              computers={data.bots.computers}
               onOpen={props.onOpenBot}
             />
             {narrowed ? null : (
@@ -387,5 +401,6 @@ function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) 
 const stylesSheet = themedStyleSheet(() => ({
   // Grouped like the Feed's Bots section: inset groups on the grey page.
   content: { paddingHorizontal: layout.screenInset },
+  loading: { paddingHorizontal: layout.screenInset, paddingTop: spacing.sm },
   empty: { flexGrow: 1 }
 }))
