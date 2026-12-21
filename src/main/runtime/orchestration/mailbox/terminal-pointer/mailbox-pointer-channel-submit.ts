@@ -20,7 +20,7 @@ export type AgentPromptChannel = (
 /** A prompt the agent declined is offered again only after this, so a refusing hook cannot spin. */
 export const REFUSED_PROMPT_RETRY_MS = 5000
 
-type RefusedPointerArgs = {
+type PointerReleaseArgs = {
   ptyId: string
   processIncarnation: string
   mailboxHandle: string
@@ -36,27 +36,33 @@ type RefusedPointerArgs = {
   redrive: (mailboxHandle: string, force?: boolean) => void
 }
 
-/** Settles a pointer proven never to have reached the agent and offers it again after a pause.
- *  Until the release lands a current flight holds (settled first, a working edge or recovery would
- *  mark the mail delivered) and a retired one's mail stays reserved. */
-export function releaseRefusedPointer(
-  args: RefusedPointerArgs,
-  releasePhases: readonly number[]
+/** Releases a pointer's reservation, retrying while that fails; only then does a current flight
+ *  clear its watermark, settle and offer the mail again after `redriveDelayMs` (a refusal pauses
+ *  so a refusing hook cannot spin). Until the release lands the flight holds: settled first, a
+ *  working edge or recovery would mark the mail delivered. A retired flight releases only mail no
+ *  newer flight on its PTY has restaged. */
+export function releasePointerReservation(
+  args: PointerReleaseArgs,
+  releasePhases: readonly number[],
+  redriveDelayMs = REFUSED_PROMPT_RETRY_MS
 ): void {
   const { ptyId, flight, mailboxHandle, newestSequence, state } = args
+  const current = state.isCurrentFlight(ptyId, flight)
+  const restaged = current ? [] : state.stagedMessageIds(ptyId)
   try {
-    args
-      .getDb()
-      ?.releaseMailboxPointerEnter(
-        flight.stagedMessageIds,
-        { ptyId, processIncarnation: args.processIncarnation },
-        releasePhases
-      )
+    args.getDb()?.releaseMailboxPointerEnter(
+      flight.stagedMessageIds.filter((id) => !restaged.includes(id)),
+      { ptyId, processIncarnation: args.processIncarnation },
+      releasePhases
+    )
   } catch {
-    setTimeout(() => releaseRefusedPointer(args, releasePhases), REFUSED_PROMPT_RETRY_MS).unref?.()
+    setTimeout(
+      () => releasePointerReservation(args, releasePhases, redriveDelayMs),
+      REFUSED_PROMPT_RETRY_MS
+    ).unref?.()
     return
   }
-  if (!state.isCurrentFlight(ptyId, flight)) {
+  if (!current) {
     try {
       args.redrive(mailboxHandle, true)
     } catch {
@@ -64,13 +70,19 @@ export function releaseRefusedPointer(
     }
     return
   }
-  // Refused mail waits for its scheduled retry, not the parked delivery this settle drains.
+  // Delayed mail waits for its scheduled retry, not the parked delivery this settle drains.
   let excluded: string | null = null
   try {
     if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
-      excluded = mailboxHandle
-      setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
+      if (redriveDelayMs > 0) {
+        excluded = mailboxHandle
+        setTimeout(() => args.redrive(mailboxHandle, true), redriveDelayMs).unref?.()
+      } else {
+        args.redrive(mailboxHandle)
+      }
     }
+  } catch {
+    // Runtime teardown can close the DB while a submission is settling.
   } finally {
     args.settle(ptyId, flight, excluded)
   }
@@ -79,7 +91,7 @@ export function releaseRefusedPointer(
 /** Sends a staged pointer through the agent's own prompt channel: one submission stands for the
  *  pointer text and its Enter, so the reservation settles as an Enter does. */
 export function submitPointerThroughChannel(
-  args: RefusedPointerArgs & {
+  args: PointerReleaseArgs & {
     channel: AgentPromptChannel
     text: string
     /** The terminal the prompt goes to, which takes its questions as the typed path records. */
@@ -103,25 +115,24 @@ export function submitPointerThroughChannel(
     releasePhases: readonly number[] = [MAILBOX_POINTER_ENTER_ATTEMPTED]
   ): void => {
     if (outcome === 'refused') {
-      releaseRefusedPointer(args, releasePhases)
+      releasePointerReservation(args, releasePhases)
       return
     }
     if (!state.isCurrentFlight(ptyId, flight)) {
       return
     }
+    if (outcome === 'submitted' && !ownsMailboxNow()) {
+      // The mailbox moved after its notice was taken: point its new owner at the mail too, as
+      // repointUnreadRunMail does for mail pointed before the move.
+      releasePointerReservation(args, [MAILBOX_POINTER_ENTER_ATTEMPTED], 0)
+      return
+    }
     try {
       if (outcome === 'submitted') {
-        const db = args.getDb()
-        if (ownsMailboxNow()) {
-          db?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
-            kind: 'terminal',
-            handle: args.terminalHandle
-          })
-        } else {
-          // The mailbox moved after its notice was taken: point its new owner at the mail too, as
-          // repointUnreadRunMail does for mail pointed before the move.
-          db?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
-        }
+        args.getDb()?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
+          kind: 'terminal',
+          handle: args.terminalHandle
+        })
         if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
           args.redrive(mailboxHandle)
         }

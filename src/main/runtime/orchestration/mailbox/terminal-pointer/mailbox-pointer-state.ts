@@ -98,6 +98,8 @@ export class OrchestrationMailboxPointerState {
     return this.flightsByPtyId.get(ptyId) === flight
   }
 
+  stagedMessageIds = (ptyId: string) => this.flightsByPtyId.get(ptyId)?.stagedMessageIds ?? []
+
   deferFlightUntilIdle(ptyId: string): boolean {
     const flight = this.flightsByPtyId.get(ptyId)
     if (!flight) {

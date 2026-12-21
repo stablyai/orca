@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import {
   REFUSED_PROMPT_RETRY_MS,
@@ -115,8 +116,9 @@ it('types no pointer into a held terminal when the admitted channel is gone by s
 })
 
 // A Run moved between the plugin taking its notice and acknowledging it: the old terminal saw the
-// notice, but the new owner must still be pointed at the unread mail.
+// notice, but the new owner must still be pointed at the unread mail, even if a release fails.
 it('leaves mail undelivered when its mailbox moved before the notice was acknowledged', async () => {
+  vi.useFakeTimers()
   const db = new OrchestrationDb(':memory:')
   const message = db.insertMessage({
     from: 'term_worker',
@@ -127,9 +129,19 @@ it('leaves mail undelivered when its mailbox moved before the notice was acknowl
   const target = { ptyId: 'pty-1', processIncarnation: 'inc-1' }
   expect(db.stageMailboxPointerEnter([message.id], target)).toBe(true)
   expect(db.markMailboxPointerWriteAttempted([message.id], target)).toBe(true)
+  const release = db.releaseMailboxPointerEnter.bind(db)
+  let failures = 1
+  vi.spyOn(db, 'releaseMailboxPointerEnter').mockImplementation((...releaseArgs) => {
+    if (failures-- > 0) {
+      throw new Error('database is locked')
+    }
+    return release(...releaseArgs)
+  })
   const state = new OrchestrationMailboxPointerState()
   const flight = state.beginFlight('pty-1')
   flight.stagedMessageIds.push(message.id)
+  state.setWatermark('term-1', message.sequence, 'pty-1', flight)
+  const redrive = vi.fn()
   let owns = true
   submitPointerThroughChannel({
     channel: async (_text, isCurrent) => {
@@ -146,12 +158,62 @@ it('leaves mail undelivered when its mailbox moved before the notice was acknowl
     state,
     getDb: () => db,
     settle: (ptyId, settled) => void state.settleFlight(ptyId, settled),
-    redrive: () => {},
+    redrive,
     ownsMailbox: () => owns
   })
-  await vi.waitFor(() => expect(state.hasFlight('pty-1')).toBe(false))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state.hasFlight('pty-1')).toBe(true)
+  await vi.advanceTimersByTimeAsync(REFUSED_PROMPT_RETRY_MS)
+  expect(state.hasFlight('pty-1')).toBe(false)
+  expect(state.hasActiveWatermark('term-1')).toBe(false)
+  expect(redrive).toHaveBeenCalledWith('term-1')
   const row = db.getMessageById(message.id)!
   expect(row.delivered_at).toBeNull()
   expect(row.pointer_enter_pending).toBe(0)
+  db.close()
+})
+
+// A retired flight's late refusal must not release the reservation a newer flight on the same PTY
+// incarnation took when it restaged the mail.
+it('leaves a newer flight its restaged mail when a retired flight is refused', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const message = db.insertMessage({
+    from: 'term_worker',
+    to: 'term-1',
+    subject: 's',
+    type: 'status'
+  })
+  const target = { ptyId: 'pty-1', processIncarnation: 'inc-1' }
+  const state = new OrchestrationMailboxPointerState()
+  const retired = state.beginFlight('pty-1')
+  retired.stagedMessageIds.push(message.id)
+  expect(db.stageMailboxPointerEnter([message.id], target)).toBe(true)
+  expect(db.markMailboxPointerWriteAttempted([message.id], target)).toBe(true)
+  let refuse: (outcome: 'refused') => void = () => {}
+  submitPointerThroughChannel({
+    channel: () => new Promise((resolve) => (refuse = resolve)),
+    text: 'pointer',
+    ...target,
+    terminalHandle: 'term-1',
+    mailboxHandle: 'term-1',
+    newestSequence: message.sequence,
+    flight: retired,
+    state,
+    getDb: () => db,
+    settle: () => {},
+    redrive: () => {},
+    ownsMailbox: () => true
+  })
+  state.retirePty('pty-1')
+  // Recovery released the retired flight's claim, so a newer flight could restage the mail.
+  db.releaseMailboxPointerEnter([message.id], target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
+  const newer = state.beginFlight('pty-1')
+  newer.stagedMessageIds.push(message.id)
+  expect(db.stageMailboxPointerEnter([message.id], target)).toBe(true)
+  expect(db.markMailboxPointerWriteAttempted([message.id], target)).toBe(true)
+  expect(db.markMailboxPointerEnterAttempted([message.id], target)).toBe(true)
+  refuse('refused')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(db.getMessageById(message.id)!.pointer_enter_pending).toBe(MAILBOX_POINTER_ENTER_ATTEMPTED)
   db.close()
 })

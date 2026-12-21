@@ -14,7 +14,7 @@ import type {
 } from './mailbox-pointer-state'
 import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 import {
-  releaseRefusedPointer,
+  releasePointerReservation,
   submitPointerThroughChannel,
   type AgentPromptChannel
 } from './mailbox-pointer-channel-submit'
@@ -137,7 +137,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   }
   // Nothing has reached the agent yet: release the reservation and retry after a pause.
   const releaseBeforeHandoff = (): void =>
-    releaseRefusedPointer(releaseArgs, [MAILBOX_POINTER_WRITE_ATTEMPTED])
+    releasePointerReservation(releaseArgs, [MAILBOX_POINTER_WRITE_ATTEMPTED])
   try {
     pointer = formatMessagePointer(
       args.messages.length,
