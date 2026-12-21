@@ -1,10 +1,11 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   ensureAgentHookBirthProof,
-  pendingAgentHookBirthProof,
-  runAfterAgentHookBirthProof
+  isHookStartupQuitting,
+  pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -54,10 +55,31 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  // A profile created by this launch has no route yet; its first Agent View pass waits for one.
-  runAfterAgentHookBirthProof(ensureAgentHookBirthProof(store), () => {
-    void agentView.reconcile(store.getSettings())
-  })
+  let deferredAgentViewProof: Promise<void> | null = null
+  const reconcileAgentView = (
+    proof: Promise<void> | null,
+    settings = store.getSettings()
+  ): void => {
+    if (!proof) {
+      void agentView.reconcile(settings)
+    } else if (deferredAgentViewProof !== proof) {
+      deferredAgentViewProof = proof
+      void proof.then(() => {
+        if (deferredAgentViewProof === proof) {
+          deferredAgentViewProof = null
+        }
+        const latest = store.getSettings()
+        if (
+          !isHookStartupQuitting(store) ||
+          latest.claudeSubagentNavigationEnabled === false ||
+          !isAgentStatusHooksEnabledForAgent(latest, 'claude')
+        ) {
+          void agentView.reconcile(latest)
+        }
+      })
+    }
+  }
+  reconcileAgentView(ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
@@ -137,10 +159,7 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    const birthProof = pendingAgentHookBirthProof()
-    runAfterAgentHookBirthProof(birthProof, () => {
-      void agentView.reconcile(birthProof ? store.getSettings() : settings)
-    })
+    reconcileAgentView(pendingAgentHookBirthProof(), settings)
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||

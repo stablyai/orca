@@ -7,10 +7,6 @@ import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { ensureCliAppEnvironment } from '../runtime/profile/cli-app-environment'
-import {
-  AGENT_HOOK_CONSENT_ACTIVE,
-  isAgentHookConsentProfile
-} from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHooksStatusResult } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -143,21 +139,6 @@ function localSuccess<TResult>(result: TResult): RuntimeRpcSuccess<TResult> {
   }
 }
 
-async function readOnlineHooksOnStatuses(
-  client: RuntimeClient,
-  getLiveStatuses: () => Promise<AgentHooksStatusResult['statuses']>
-): Promise<AgentHooksStatusResult['statuses']> {
-  try {
-    const response = await client.call<AgentHooksStatusResult>('agentHooks.status')
-    if (response.result.statuses.some((status) => status.skipReason === 'not_consented')) {
-      return response.result.statuses
-    }
-  } catch {
-    // `settings.update` already succeeded; fall back to local live statuses if reporting fails.
-  }
-  return await getLiveStatuses()
-}
-
 async function setAgentHooksEnabled(
   client: RuntimeClient,
   enabled: boolean
@@ -168,9 +149,7 @@ async function setAgentHooksEnabled(
   const offlineUpdate = updatedRuntime ? null : await updateEnabledOnDisk(enabled)
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime
-    ? enabled && AGENT_HOOK_CONSENT_ACTIVE
-      ? await readOnlineHooksOnStatuses(client, getManagedAgentHookStatuses)
-      : await getManagedAgentHookStatuses()
+    ? await getManagedAgentHookStatuses()
     : await applyAgentStatusHooksEnabled(enabled, offlineUpdate?.settings)
   return {
     enabled,
@@ -254,13 +233,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
       await import('../../main/agent-hooks/installation/managed-agent-hook-controls.js')
     const runtimeEnabled = await readRunningRuntimeHooksEnabled(client)
     const diskSettings = runtimeEnabled === null ? await readHookSettingsFromDisk() : null
-    const liveStatuses = await getManagedAgentHookStatuses()
-    const statuses =
-      diskSettings && isAgentHookConsentProfile(diskSettings)
-        ? (
-            await import('../../main/agent-hooks/installation/managed-agent-hook-status-report.js')
-          ).mergeManagedAgentHookReport(liveStatuses, diskSettings)
-        : liveStatuses
+    const statuses = await getManagedAgentHookStatuses()
     const result: AgentHookCommandResult = {
       enabled: runtimeEnabled ?? diskSettings?.agentStatusHooksEnabled ?? true,
       settingsPath,

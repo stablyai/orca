@@ -186,7 +186,7 @@ it('excludes Orca managed Claude hooks and statusLine when excludeManagedHooks i
   })
 })
 
-it('keeps syncing user hooks and statusLine while declined and leaves out Orca entries', () => {
+it('preserves existing destination managed entries on mode change while still syncing user hooks and statusLine', () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
@@ -209,6 +209,7 @@ it('keeps syncing user hooks and statusLine while declined and leaves out Orca e
     command: '/usr/local/bin/user-statusline.sh'
   }
 
+  // Initial sync in CLI mode copies both user and Orca entries.
   write(source, {
     model: 'opus',
     hooks: { Stop: [userStopHook, orcaStopHook] },
@@ -216,7 +217,8 @@ it('keeps syncing user hooks and statusLine while declined and leaves out Orca e
   })
   expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
-  // Declined: the account mirrors personal settings without Orca's entries; user hooks keep syncing.
+  // Switching CLI -> Chat (excludeManagedHooks: true) never scrubs existing destination managed entries,
+  // while still syncing new user hooks and excluding new Orca entries from source.
   write(source, {
     model: 'opus',
     hooks: {
@@ -232,9 +234,10 @@ it('keeps syncing user hooks and statusLine while declined and leaves out Orca e
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
     hooks: {
-      Stop: [userStopHook],
+      Stop: [userStopHook, orcaStopHook],
       PreToolUse: [userPreToolHook]
-    }
+    },
+    statusLine: orcaStatusLine
   })
 
   // A user statusLine in personal settings still syncs.
@@ -253,7 +256,7 @@ it('keeps syncing user hooks and statusLine while declined and leaves out Orca e
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
     hooks: {
-      Stop: [userStopHook],
+      Stop: [userStopHook, orcaStopHook],
       PreToolUse: [userPreToolHook]
     },
     statusLine: userStatusLine

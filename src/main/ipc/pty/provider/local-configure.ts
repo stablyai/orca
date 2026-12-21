@@ -21,7 +21,6 @@ import {
   stampWslOrchestrationCompatibilityHost
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { buildPtyHostEnv } from '../host-env/assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
@@ -58,11 +57,6 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
-    const birthProof = pendingAgentHookBirthProof()
-    if (birthProof) {
-      // Launch preparation writes agent files (WSL ones too, on the Windows side); wait for a new profile's check.
-      await birthProof
-    }
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx?.launchAgent,

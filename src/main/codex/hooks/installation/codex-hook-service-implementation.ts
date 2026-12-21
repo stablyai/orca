@@ -14,7 +14,12 @@ import { installCodexHooksRemote } from './codex-hook-remote-install'
 import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
-import { reconcileCodexHooks } from '../reconciliation/codex-hook-reconcile'
+import {
+  ensureCodexHookHashLookupReady,
+  isCodexHookReconcileEnabled,
+  reconcileCodexHooks,
+  waitForCodexHookStartupProof
+} from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
@@ -170,6 +175,7 @@ export class CodexHookService {
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
     if (isHooksEnabled()) {
+      ensureCodexHookHashLookupReady()
       // Install hooks into the managed account's launch home, where its Codex reads trust.
       const wslStatus = await this.installForRuntimeHomeSerialized(runtimeHomePath, target)
       // A WSL home skipped for a stopped distro must not fall to the host writer, over UNC.
@@ -209,7 +215,16 @@ export class CodexHookService {
   }
 
   /** App start and explicit enablement may convert older builds' real-home entries. */
-  async reconcileHooks(): Promise<AgentHookInstallStatus> {
+  async reconcileHooks(options?: {
+    shouldContinue?: () => boolean
+  }): Promise<AgentHookInstallStatus> {
+    await waitForCodexHookStartupProof()
+    const allowed = (): boolean =>
+      isCodexHookReconcileEnabled() && (!options?.shouldContinue || options.shouldContinue())
+    if (!allowed()) {
+      return this.getStatus()
+    }
+    ensureCodexHookHashLookupReady()
     this.localLaunchPreparation.clear()
     try {
       writeManagedScript(getManagedScriptPath(), getManagedScript())
@@ -217,7 +232,9 @@ export class CodexHookService {
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
     await reconcileCodexHooks({ convertOlderForms: true })
-    await cleanupLegacyManagedHookRepresentations()
+    if (allowed()) {
+      await cleanupLegacyManagedHookRepresentations()
+    }
     return this.getStatus()
   }
 
@@ -227,6 +244,7 @@ export class CodexHookService {
     launchesCodex = true,
     isHooksEnabled: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
+    ensureCodexHookHashLookupReady()
     this.localLaunchPreparation.clear()
     return this.localLaunchPreparation.install(runtimeHomePath, launchesCodex, isHooksEnabled)
   }
@@ -238,6 +256,7 @@ export class CodexHookService {
     isHooksEnabled: () => boolean,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
+    ensureCodexHookHashLookupReady()
     return this.localLaunchPreparation.installForLaunchPrep(
       runtimeHomePath ?? getOrcaManagedCodexHomePath(),
       launchesCodex,

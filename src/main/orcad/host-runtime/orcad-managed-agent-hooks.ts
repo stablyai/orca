@@ -3,7 +3,6 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -62,13 +61,7 @@ export function startOrcadManagedAgentHooks(
     pathReady: shouldHydrateShellPath ? hydrateAgentCliShellPath() : Promise.resolve(),
     // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
     startAfter: published.promise,
-    isEnabled: () => {
-      const settings = getSettings()
-      return (
-        isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
-        isAgentHookInstallAllowed(settings, 'codex')
-      )
-    },
+    isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
     resolveLaunchHome: () => null
   })
   void adoptLoginShellAgentHomes().then(() =>

@@ -51,6 +51,7 @@ import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { ACP_STRUCTURED_CHAT_AGENT_IDS } from '../../../shared/agent-session/capabilities/local-structured-agent-ids'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { OPENCODE_MINIMUM_VERSIONS, OPENCODE2_MINIMUM_VERSIONS } from './acp-minimum-versions'
 
@@ -201,7 +202,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: OMP_SESSION_HISTORY
 }
 
-export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
+const REGISTERED_ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   GROK_LAUNCH_SPEC,
   OPENCODE_LAUNCH_SPEC,
   OPENCODE2_LAUNCH_SPEC,
@@ -225,6 +226,16 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   DSH_LAUNCH_SPEC,
   QODER_CN_LAUNCH_SPEC
 ]
+
+export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = ACP_STRUCTURED_CHAT_AGENT_IDS.map(
+  (agent) => {
+    const spec = REGISTERED_ACP_LAUNCH_SPECS.find((entry) => entry.agent === agent)
+    if (!spec) {
+      throw new Error(`Missing ACP launch spec for ${agent}`)
+    }
+    return spec
+  }
+)
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null

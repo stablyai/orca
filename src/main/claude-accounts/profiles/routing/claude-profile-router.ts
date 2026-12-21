@@ -59,6 +59,8 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
   | 'disabledTuiAgents'
+  | 'agentDefaultSurface'
+  | 'nativeChatProviders'
 > &
   AgentHookConsentGlobalSettings
 

@@ -29,7 +29,7 @@ import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/termin
 import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
-import { isAgentHookInstallAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookWriteAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -194,7 +194,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
           void ready
             .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) => {
               const currentSettings = birthProof ? state.store?.getSettings() : settings
-              if (!isAgentHookInstallAllowed(currentSettings, 'codex')) {
+              if (!isAgentHookWriteAllowed(currentSettings, 'codex')) {
                 return
               }
               return reconcileRetainedCodexHookHomes({

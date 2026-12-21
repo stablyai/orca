@@ -1,3 +1,7 @@
+import {
+  BUILTIN_STRUCTURED_CHAT_AGENT_IDS,
+  type BuiltinStructuredChatAgentId
+} from '../../../../shared/agent-session/capabilities/local-structured-agent-ids'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
@@ -175,10 +179,12 @@ async function resolveCodexAccountHomePath(
   return codexHome
 }
 
-// One roster supplies both metadata readers and the host's synchronous adapter factories.
-export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
-  { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
-  {
+const BUILTIN_STRUCTURED_AGENT_RUNTIME_ENTRIES: Record<
+  BuiltinStructuredChatAgentId,
+  Extract<StructuredAgentRuntimeCatalogEntry, { kind: BuiltinStructuredChatAgentId }>
+> = {
+  pi: { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
+  codex: {
     kind: 'codex',
     metadata: {
       definition: CODEX_STRUCTURED_AGENT,
@@ -194,7 +200,7 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
         )
     }
   },
-  {
+  claude: {
     kind: 'claude',
     metadata: {
       definition: CLAUDE_STRUCTURED_AGENT,
@@ -215,7 +221,14 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
           })
         )
     }
-  },
+  }
+}
+
+// One roster supplies both metadata readers and the host's synchronous adapter factories.
+export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
+  ...BUILTIN_STRUCTURED_CHAT_AGENT_IDS.map(
+    (agent) => BUILTIN_STRUCTURED_AGENT_RUNTIME_ENTRIES[agent]
+  ),
   ...ACP_LAUNCH_SPECS.map((spec): StructuredAgentRuntimeCatalogEntry => ({
     kind: 'acp',
     metadata: acpMetadata(spec),

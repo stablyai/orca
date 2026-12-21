@@ -1,43 +1,76 @@
 import {
+  AGENT_HOOK_TARGETS,
   isAgentHookTarget,
   type AgentHookInstallStatus,
   type AgentHookTarget
 } from './agent-hook-types'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings
+} from './agent-status-hooks-setting'
+import {
+  nativeChatPreferenceFor,
+  type NativeChatDefaultSettings
+} from '../../agent-launch/choices/structured-native-chat-launch-route'
+import { isLocalStructuredChatAgent } from '../../agent-session/capabilities/local-structured-agent-ids'
 
-const PLUGIN_AGENT_HOOK_CONSENT_TARGETS = [
+export const PLUGIN_AGENT_HOOK_TARGETS = [
   'opencode',
   'opencode2',
   'pi',
   'omp',
-  'prime-agent'
+  'prime-agent',
+  'mimo-code'
 ] as const
+export const AGENT_HOOK_WRITE_TARGETS = [
+  ...AGENT_HOOK_TARGETS,
+  ...PLUGIN_AGENT_HOOK_TARGETS
+] as const
+export type AgentHookWriteTarget = (typeof AGENT_HOOK_WRITE_TARGETS)[number]
 
-export type AgentHookConsentTarget =
-  | AgentHookTarget
-  | (typeof PLUGIN_AGENT_HOOK_CONSENT_TARGETS)[number]
+const WRITE_TARGETS = new Map<string, AgentHookWriteTarget>(
+  AGENT_HOOK_WRITE_TARGETS.map((target) => [target, target])
+)
 
-export function isAgentHookConsentTarget(value: unknown): value is AgentHookConsentTarget {
-  return (
-    isAgentHookTarget(value) ||
-    (typeof value === 'string' &&
-      PLUGIN_AGENT_HOOK_CONSENT_TARGETS.some((agent) => agent === value))
-  )
-}
+export const normalizeAgentHookWriteTarget = (agent: string): AgentHookWriteTarget | null =>
+  WRITE_TARGETS.get(agent === 'claude-agent-teams' ? 'claude' : agent) ?? null
 
 export type AgentHookConsentDecision = 'granted' | 'declined'
 
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
-export type AgentHookConsent = Partial<Record<AgentHookConsentTarget, AgentHookConsentDecision>>
+export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
 
 // Keep the consent surfaces off until all execution hosts can enforce admission.
 export const AGENT_HOOK_CONSENT_ACTIVE = false
 
-/** Version 1 came from builds that still installed by default, so it proves nothing. */
+export type AgentHookAdmissionPhase = 'waiting' | 'awaiting_launch' | 'settled'
+
+/** Versions 1 and 2 came from earlier builds and follow main's automatic behavior. */
 export type AgentHookAdmission =
   | { version: 1; state: 'candidate' | 'new' }
   | { version: 2; state: 'new' }
+  | { version: 3; phase: AgentHookAdmissionPhase }
 
-export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
+export const AGENT_HOOK_BIRTH_ADMISSION = { version: 3, phase: 'waiting' } as const
+
+export function parseAgentHookAdmission(
+  value: unknown
+): { version: 3; phase: AgentHookAdmissionPhase } | undefined {
+  if (value === null || typeof value !== 'object') {
+    return undefined
+  }
+  const phase: unknown = Reflect.get(value, 'phase')
+  return Reflect.get(value, 'version') === 3 &&
+    (phase === 'waiting' || phase === 'awaiting_launch' || phase === 'settled')
+    ? { version: 3, phase }
+    : undefined
+}
+
+export function readAgentHookAdmissionPhase(
+  settings: ConsentSettings
+): AgentHookAdmissionPhase | null {
+  return parseAgentHookAdmission(settings?.agentHookAdmission)?.phase ?? null
+}
 
 /** The whole-computer answer: never ask again, or install for every agent including ones added later. */
 export type AgentHookPrompt = 'never' | 'all'
@@ -50,6 +83,25 @@ export type AgentHookConsentGlobalSettings = {
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
+
+export type AgentHookWriteSettings =
+  | (AgentStatusHooksSettings & AgentHookConsentGlobalSettings & NativeChatDefaultSettings)
+  | null
+  | undefined
+
+/** Shared write gate for native v3 profiles; old, absent, malformed, and other-host records follow main. */
+export function isAgentHookWriteAllowed(settings: AgentHookWriteSettings, agent: string): boolean {
+  const phase = readAgentHookAdmissionPhase(settings)
+  const target = phase === null ? null : normalizeAgentHookWriteTarget(agent)
+  if (phase === null || !target) {
+    return true
+  }
+  return (
+    phase !== 'waiting' &&
+    isAgentStatusHooksEnabledForAgent(settings, target) &&
+    (!isLocalStructuredChatAgent(target) || !nativeChatPreferenceFor(settings, target))
+  )
+}
 
 /** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
 export function isAgentHookConsentProfile(
@@ -65,25 +117,13 @@ export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt 
   return prompt === 'never' || prompt === 'all' ? prompt : null
 }
 
-export type AgentHookInstallPermission = (agent: string) => boolean
-
-/** Reads current settings on each check when consent is active; undefined when off so callers avoid extra reads. */
-export function agentHookInstallPermission(
-  getSettings: (() => ConsentSettings) | undefined,
-  active = AGENT_HOOK_CONSENT_ACTIVE
-): AgentHookInstallPermission | undefined {
-  return active && getSettings
-    ? (agent) => isAgentHookInstallAllowed(getSettings(), agent, active)
-    : undefined
-}
-
 /** Outside a consent profile every agent installs by default; inside one, only after Install or Install for all. */
 export function isAgentHookInstallAllowed(
   settings: ConsentSettings,
   agent: string,
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): boolean {
-  if (!isAgentHookConsentProfile(settings, active) || !isAgentHookConsentTarget(agent)) {
+  if (!isAgentHookConsentProfile(settings, active) || !isAgentHookTarget(agent)) {
     return true
   }
   const decision = readAgentHookConsent(settings, agent)
@@ -106,7 +146,10 @@ export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
   settings: T,
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined }) {
-  if (!settings || !isAgentHookConsentProfile(settings, active)) {
+  if (
+    !settings ||
+    (!isAgentHookConsentProfile(settings, active) && readAgentHookAdmissionPhase(settings) === null)
+  ) {
     return settings
   }
   return { ...settings, agentHookAdmission: undefined }
@@ -124,20 +167,20 @@ export function agentHookConsentPatch(
 
 export function readAgentHookConsent(
   settings: ConsentSettings,
-  agent: AgentHookConsentTarget
+  agent: AgentHookTarget
 ): AgentHookConsentDecision | null {
   const decision = settings?.agentHookConsent?.[agent]
   return decision === 'granted' || decision === 'declined' ? decision : null
 }
 
-/** Only agents whose hooks or plugins edit user config need an answer. */
+/** Only agents whose hooks edit user config need an answer; per-launch plugins (OpenCode, pi) do not. */
 export function isAgentHookConsentGranted(settings: ConsentSettings, agent: string): boolean {
-  return !isAgentHookConsentTarget(agent) || readAgentHookConsent(settings, agent) === 'granted'
+  return !isAgentHookTarget(agent) || readAgentHookConsent(settings, agent) === 'granted'
 }
 
 export function withAgentHookConsent(
   current: AgentHookConsent | undefined,
-  agents: readonly AgentHookConsentTarget[],
+  agents: readonly AgentHookTarget[],
   decision: AgentHookConsentDecision
 ): AgentHookConsent {
   const next: AgentHookConsent = { ...current }
@@ -149,7 +192,7 @@ export function withAgentHookConsent(
 
 export function withoutAgentHookConsent(
   current: AgentHookConsent | undefined,
-  agents: readonly AgentHookConsentTarget[]
+  agents: readonly AgentHookTarget[]
 ): AgentHookConsent {
   const next: AgentHookConsent = { ...current }
   for (const agent of agents) {
@@ -165,7 +208,7 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
     return consent
   }
   for (const [agent, decision] of Object.entries(value)) {
-    if (isAgentHookConsentTarget(agent) && (decision === 'granted' || decision === 'declined')) {
+    if (isAgentHookTarget(agent) && (decision === 'granted' || decision === 'declined')) {
       consent[agent] = decision
     }
   }
@@ -186,11 +229,14 @@ export function parseAgentHookRoute(
 ): Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission' | 'agentHookPrompt'> {
   const settings: ConsentSettings = value !== null && typeof value === 'object' ? value : null
   const admission = settings?.agentHookAdmission
+  const v3Admission = parseAgentHookAdmission(admission)
   const prompt = readAgentHookPrompt(settings)
   return {
-    ...(admission?.version === 2 && admission.state === 'new'
-      ? { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
-      : {}),
+    ...(v3Admission
+      ? { agentHookAdmission: v3Admission }
+      : admission?.version === 2 && admission.state === 'new'
+        ? { agentHookAdmission: { version: 2, state: 'new' } as const }
+        : {}),
     ...(prompt ? { agentHookPrompt: prompt } : {})
   }
 }

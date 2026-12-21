@@ -1,7 +1,7 @@
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   agentHookSettingsForOtherHost,
-  isAgentHookInstallAllowed
+  isAgentHookWriteAllowed
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -68,14 +68,11 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       })
       const launchesCodex = launchContext?.launchesCodex === true
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
-        // Only terminal Codex launches wait for the scheduled hook reconciliation.
         if (launchesCodex) {
-          const birthProof = pendingAgentHookBirthProof()
-          if (birthProof) {
-            // A profile created by this launch has no route yet; never read it as install-by-default or as off.
-            await birthProof
+          await pendingAgentHookBirthProof()
+          if (isAgentHookWriteAllowed(deps.getSettings(), 'codex')) {
+            await reconcileCodexHooksForLaunch()
           }
-          await reconcileCodexHooksForLaunch()
         }
         return null
       }
@@ -87,11 +84,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
             }
           : target
       if (hookTarget?.runtime !== 'wsl') {
-        const birthProof = pendingAgentHookBirthProof()
-        if (birthProof) {
-          // A profile created by this launch has no route yet; never read it as install-by-default or as off.
-          await birthProof
-        }
+        await pendingAgentHookBirthProof()
       }
       // A WSL guest keeps its own default; only this computer's homes follow the new-profile record.
       const resolveHookSettings = () =>
@@ -99,41 +92,47 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           ? agentHookSettingsForOtherHost(deps.getSettings())
           : deps.getSettings()
       const initialHookSettings = resolveHookSettings()
-      if (isAgentHookInstallAllowed(initialHookSettings, 'codex')) {
-        const isHooksEnabled = (): boolean => {
-          const current = resolveHookSettings()
-          return (
-            isAgentStatusHooksEnabledForAgent(current, 'codex') &&
-            isAgentHookInstallAllowed(current, 'codex')
-          )
+      if (!isAgentHookWriteAllowed(initialHookSettings, 'codex')) {
+        if (!configComplete) {
+          configPreparation.run()
         }
-        const hooksEnabled = isAgentStatusHooksEnabledForAgent(initialHookSettings, 'codex')
-        try {
-          // Not a user act here: a passive restore or remount reaches this too (#35813), so a
-          // stopped distro skips the install; the hook relay installs once the distro runs.
-          const status = await codexHookService.prepareRuntimeHomeForLaunch(
-            runtimeHomePath,
-            hookTarget,
-            isHooksEnabled,
-            launchesCodex,
-            mirrorHomes ? configPreparation : undefined
-          )
-          if (status.state === 'error') {
-            console.warn(
-              `[codex-hook-service] failed to ${hooksEnabled ? 'refresh' : 'refresh user'} runtime hooks before launch`,
-              status.detail
-            )
-          }
-        } catch (error) {
-          if (configResult && 'error' in configResult && error === configResult.error) {
-            throw error
-          }
-          // Malformed hooks must not prevent Codex from starting.
+        if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
+          await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
+            pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
+          })
+        }
+        return runtimeHomePath
+      }
+      const isHooksEnabled = (): boolean => {
+        const s = resolveHookSettings()
+        return isAgentStatusHooksEnabledForAgent(s, 'codex') && isAgentHookWriteAllowed(s, 'codex')
+      }
+      const hooksEnabled = isAgentStatusHooksEnabledForAgent(initialHookSettings, 'codex')
+      try {
+        // Not a user act here: a passive restore or remount reaches this too (#35813), so a
+        // stopped distro skips the install; the hook relay installs once the distro runs.
+        const status = await codexHookService.prepareRuntimeHomeForLaunch(
+          runtimeHomePath,
+          hookTarget,
+          isHooksEnabled,
+          launchesCodex,
+          mirrorHomes ? configPreparation : undefined
+        )
+        if (status.state === 'error') {
           console.warn(
             `[codex-hook-service] failed to ${hooksEnabled ? 'refresh' : 'refresh user'} runtime hooks before launch`,
-            error
+            status.detail
           )
         }
+      } catch (error) {
+        if (configResult && 'error' in configResult && error === configResult.error) {
+          throw error
+        }
+        // Malformed hooks must not prevent Codex from starting.
+        console.warn(
+          `[codex-hook-service] failed to ${hooksEnabled ? 'refresh' : 'refresh user'} runtime hooks before launch`,
+          error
+        )
       }
       if (!configComplete) {
         configPreparation.run()

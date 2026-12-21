@@ -78,7 +78,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
   now?: () => number
 }) {
   // Pinned homes bypass the selected-account preparation done by pane spawn.
-  function prepareCodexPinnedLaunchHome(
+  async function prepareCodexPinnedLaunchHome(
     home: string,
     systemHomePath: string = getSystemCodexHomePath()
   ): Promise<void> {

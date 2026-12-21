@@ -101,49 +101,65 @@ export async function adoptLoginShellAgentHomes(
   )
 }
 
-type LoginShellAgentHomeProbe =
+export type LoginShellAgentHomeProbe =
   | { status: 'set'; value: string }
-  | { status: 'unset' }
-  | { status: 'unknown' }
+  | { status: 'unset' | 'unknown' }
+
+export function parseLoginShellAgentHomeProbeResult(result: {
+  code: number | null
+  signal: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+  timedOut: boolean
+  outputTruncated?: boolean
+}): LoginShellAgentHomeProbe {
+  if (
+    result.timedOut ||
+    result.outputTruncated ||
+    result.signal !== null ||
+    result.stderr.length > 0
+  ) {
+    return { status: 'unknown' }
+  }
+  if (result.code === 1) {
+    return result.stdout.length === 0 ? { status: 'unset' } : { status: 'unknown' }
+  }
+  if (result.code !== 0 || !result.stdout.endsWith('\n')) {
+    return { status: 'unknown' }
+  }
+  const record = result.stdout.slice(0, -1)
+  if (record.length === 0) {
+    return { status: 'unset' }
+  }
+  const normalized = normalizeAgentHome(record)
+  return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
+}
 
 async function probeLoginShellAgentHomeForBirthProof(
   envName: AgentHomeEnvName,
   options: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<LoginShellAgentHomeProbe> {
-  const signal = options.signal
-  const timeoutMs = options.timeoutMs ?? AGENT_HOME_PROBE_TIMEOUT_MS
+  const { signal, timeoutMs = AGENT_HOME_PROBE_TIMEOUT_MS } = options
   if (signal?.aborted || timeoutMs <= 0) {
     return { status: 'unknown' }
   }
   try {
     const shell = resolveLoginShell()
-    const shellName = basename(shell)
-    const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
+    const mode = basename(shell) === 'sh' || basename(shell) === 'dash' ? '-c' : '-lc'
     const result = await runProcess({
       program: shell,
-      args: [mode, `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}`],
+      args: [mode, `printenv ${envName}`],
       timeoutMs,
       maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
+      killOnOutputLimit: true,
       ...(signal ? { signal } : {})
     })
-    if (signal?.aborted || result.timedOut || result.code !== 0) {
-      return { status: 'unknown' }
-    }
-    const firstLine = result.stdout.split(/\r?\n/, 1)[0] ?? ''
-    if (firstLine.length === 0) {
-      return { status: 'unset' }
-    }
-    const normalized = normalizeAgentHome(firstLine)
-    return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
+    return signal?.aborted ? { status: 'unknown' } : parseLoginShellAgentHomeProbeResult(result)
   } catch {
     return { status: 'unknown' }
   }
 }
 
-/**
- * Birth-proof variant of `adoptLoginShellAgentHomes`: runs the same probe within the deadline,
- * never mutates `env` after abort, and returns false when any probe outcome is unknown.
- */
 export async function adoptLoginShellAgentHomesForBirthProof(
   env: NodeJS.ProcessEnv = process.env,
   options: { signal?: AbortSignal; timeoutMs?: number } = {}
@@ -151,10 +167,9 @@ export async function adoptLoginShellAgentHomesForBirthProof(
   if (process.platform === 'win32') {
     return true
   }
-  const signal = options.signal
-  const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
+  const { signal } = options
   const results = await Promise.all(
-    names
+    (['GROK_HOME', 'KIRO_HOME'] as const)
       .filter((name) => !env[name])
       .map(async (name) => {
         const probe = await probeLoginShellAgentHomeForBirthProof(name, options)
