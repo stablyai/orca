@@ -328,3 +328,34 @@ it.skipIf(process.platform === 'win32')(
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   }
 )
+
+// Stopped before its hooks named its process, then `fg` and stopped again naming it: one job, whose proven exit
+// ends the stop.
+it.skipIf(process.platform === 'win32')(
+  'ends the stop when an agent first stopped without its process exits after naming it',
+  async () => {
+    const agent = await stoppedAgentProcess()
+    let reported: AgentProcessIdentity | null = null
+    const liveAgentRow: AgentStatusIpcPayload = {
+      paneKey: makePaneKey('tab-1', LEAF),
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      state: 'working',
+      prompt: '',
+      agentType: 'claude',
+      receivedAt: 1,
+      stateStartedAt: 1
+    }
+    const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    await stopAgent(host, handle)
+    reported = agent.identity
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    agent.child.kill('SIGKILL')
+    await once(agent.child, 'exit')
+    host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), agent.identity)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+  }
+)

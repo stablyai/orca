@@ -240,9 +240,10 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
   }
 }
 
-/** Its own process tells a job apart; without one, an agent stopped again is taken for the same job. */
-function isSameJob(a: StoppedAgent, b: StoppedAgent): boolean {
-  return a.process && b.process
-    ? isSameAgentProcess(a.process, b.process)
-    : !a.process && !b.process && a.agent === b.agent
+/** Its own process tells a job apart; an earlier record without one is taken for the same agent stopped again,
+ *  which may now name its process. */
+function isSameJob(earlier: StoppedAgent, later: StoppedAgent): boolean {
+  return earlier.process && later.process
+    ? isSameAgentProcess(earlier.process, later.process)
+    : !earlier.process && earlier.agent === later.agent
 }
