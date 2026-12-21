@@ -49,6 +49,12 @@ it('closes the agent dashboard drawer on page navigation actions including same-
     expect(state.activeView, label).toBe(expectedView)
     expect(state.agentDashboardDrawerOpen, label).toBe(false)
   }
+
+  // Selecting a terminal workspace calls setActiveView('terminal') without leaving the workspace view.
+  useAppStore.setState({ activeView: 'terminal', agentDashboardDrawerOpen: true })
+  useAppStore.getState().setActiveView('terminal')
+  expect(useAppStore.getState().activeView).toBe('terminal')
+  expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(true)
 })
 
 it('keeps the drawer open when showWorkspaceListThen returns from a rail page to Workspaces', () => {
