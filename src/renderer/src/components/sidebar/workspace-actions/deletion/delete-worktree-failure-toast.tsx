@@ -42,6 +42,8 @@ type DeleteWorktreeFailureToastOptions = {
   worktreeName: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   onNestedDeleted?: () => void
+  /** The workspace is inside an offline distro: Orca can only forget it. */
+  onRemoveFromOrca?: () => void
 }
 
 // Qualify toast IDs by host because worktree IDs may repeat across machines.
@@ -66,7 +68,8 @@ function DeleteWorktreeFailureToastBody({
   toastId,
   nestedRemovalTarget,
   worktreeName,
-  onNestedDeleted
+  onNestedDeleted,
+  onRemoveFromOrca
 }: {
   description?: string
   canForceDelete: boolean
@@ -80,6 +83,7 @@ function DeleteWorktreeFailureToastBody({
   nestedRemovalTarget?: WorktreeRemovalTarget
   worktreeName: string
   onNestedDeleted?: () => void
+  onRemoveFromOrca?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const viewChanges = (): void => {
@@ -119,6 +123,19 @@ function DeleteWorktreeFailureToastBody({
             onAlwaysForceDelete={onAlwaysForceDelete}
           />
         ) : null}
+        {onRemoveFromOrca ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              toast.dismiss(toastId)
+              onRemoveFromOrca()
+            }}
+          >
+            {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
+          </Button>
+        ) : null}
         {canWaiveArchiveHook ? (
           <Button type="button" variant="destructive" size="sm" onClick={deleteAnyway}>
             {t('auto.components.sidebar.delete.worktree.failure.archive.waiver', 'Delete Anyway')}
@@ -144,7 +161,8 @@ export function showDeleteWorktreeFailureToast({
   executionHostId,
   worktreeName,
   nestedRemovalTarget,
-  onNestedDeleted
+  onNestedDeleted,
+  onRemoveFromOrca
 }: DeleteWorktreeFailureToastOptions): void {
   const toastCopy = getDeleteWorktreeToastCopy(
     worktreeName,
@@ -184,10 +202,14 @@ export function showDeleteWorktreeFailureToast({
         nestedRemovalTarget={nestedTarget}
         worktreeName={worktreeName}
         onNestedDeleted={onNestedDeleted}
+        onRemoveFromOrca={onRemoveFromOrca}
       />
     ),
     // A toast offering a destructive choice must not expire before the user reads the reason.
-    duration: canForceDelete || canWaiveArchiveHook === true || nestedTarget ? Infinity : 10000,
+    duration:
+      canForceDelete || canWaiveArchiveHook === true || nestedTarget || onRemoveFromOrca
+        ? Infinity
+        : 10000,
     dismissible: true
   })
 }

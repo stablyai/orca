@@ -227,6 +227,23 @@ describe('antigravity keyring fallback window', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
+    'treats an empty token file as absent on a file-store host',
+    async () => {
+      const { userHome, canonical } = await makeRoot('orca-agy-empty-presence-')
+      await mkdir(canonical, { recursive: true })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), '', { mode: 0o600 })
+
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+          trustKeyringFallbackMarker: false,
+          requireConfirmedCredentials: true
+        })
+      ).toBe('absent')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'detects Linux unified token file on null keyring or missing secret-tool, emits one coherent slot, keeps locked keyrings locked, and never mutates stages (#72761)',
     async () => {
       const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-72761-')

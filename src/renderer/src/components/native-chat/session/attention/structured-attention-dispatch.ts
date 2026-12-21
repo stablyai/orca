@@ -54,10 +54,7 @@ import {
   isSlackThreadSession,
   isTablessBotChatNews
 } from './structured-attention-bot-context'
-import {
-  isSharedBotHost,
-  sharedBotHostFor
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -232,11 +229,8 @@ function dispatchStructuredAttention(
           notificationId: attentionKey,
           attentionKey,
           structuredOrigin: origin,
-          // Local hosts already pushed their phones; shared-agent phone pushes are not forwarded here.
-          ...(subscriptionTarget?.kind === 'local' ||
-          (subscriptionTarget !== undefined && sharedBotHostFor(subscriptionTarget) !== null)
-            ? { mobileDeliveredByHost: true }
-            : {}),
+          // Local hosts already pushed their phones; paired servers and shared agents forward from this desktop.
+          ...(subscriptionTarget?.kind === 'local' ? { mobileDeliveredByHost: true } : {}),
           ...(edge.type === 'prompt' &&
           alertsWhileViewed &&
           (readPrompt().viewed ||
