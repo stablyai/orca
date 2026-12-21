@@ -22,12 +22,14 @@ import type {
 } from '../../../../shared/notifications/notification-settings-types'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { botGroupRoomPaneKey } from '../../../../shared/bots/bot-notification-pane-keys'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/bot-group'
+import {
+  createStructuredQuestionAttentionObserver,
+  readBotGroupRoomSafe,
+  readLabels,
+  tapDestination
+} from './structured-agent-session-question-attention'
 import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
@@ -72,12 +74,24 @@ export type StructuredAttentionMobileDeliveryDeps = {
   dispatch: (event: MobileNotificationDispatchEvent) => void
   /** Withdraws a notification this host delivered; a no-op for one it never sent. */
   reconcile: (state: StructuredAttentionState) => void
+  /** Keeps only the question alert for the active question, retiring stale question alerts for this chat. */
+  reconcileQuestion?: (
+    scope: AgentSessionExecutionLocation,
+    sessionId: string,
+    awaitingQuestionId: string | null
+  ) => void
   now?: () => number
 }
 
 export type StructuredAttentionMobileDelivery = {
   deliver: (edge: AgentSessionAttentionEdge, summary: AgentSessionStatusSummary | undefined) => void
   reconcile: (state: StructuredAttentionState) => void
+  /** Independent notification-layer alert for an async question awaiting an answer. */
+  observeStatus: (
+    summary: AgentSessionStatusSummary,
+    scope: AgentSessionExecutionLocation,
+    options: { replay: boolean }
+  ) => void
 }
 
 /** Read display labels from persisted host metadata without disk/Git lookups. */
@@ -114,44 +128,6 @@ export function isStructuredAttentionMuted(
     deps.isWorkspaceMuted(scope.workspaceId) ||
     isBotAttentionSilenced(deps.bots(), scope.workspaceId, news)
   )
-}
-
-function readLabels(
-  deps: StructuredAttentionMobileDeliveryDeps,
-  scope: AgentSessionExecutionLocation
-): StructuredAttentionWorkspaceLabels {
-  try {
-    return deps.readWorkspaceLabels(scope)
-  } catch {
-    // A label is presentation: without one the alert still goes out, worded generically.
-    return {}
-  }
-}
-
-// A member runs in its bot's home but is answered in its room, so a tap opens the room.
-// Phones have no thread rooms yet: a thread member's tap keeps opening its own chat.
-function readBotGroupRoomSafe(
-  deps: StructuredAttentionMobileDeliveryDeps,
-  sessionId: string
-): BotGroupRoomOfSession | null {
-  try {
-    return deps.readBotGroupRoom?.(sessionId) ?? null
-  } catch {
-    return null
-  }
-}
-
-function tapDestination(
-  room: BotGroupRoomOfSession | null,
-  scope: AgentSessionExecutionLocation,
-  paneKey: string
-): { worktreeId: string; paneKey: string } {
-  return room && !room.threadId
-    ? {
-        worktreeId: folderWorkspaceKey(room.group.folderWorkspaceId),
-        paneKey: botGroupRoomPaneKey(room.group.id)
-      }
-    : { worktreeId: scope.workspaceId, paneKey }
 }
 
 export function createStructuredAttentionMobileDelivery(
@@ -250,6 +226,7 @@ export function createStructuredAttentionMobileDelivery(
         agentState: news.agentState
       })
     },
-    reconcile: deps.reconcile
+    reconcile: deps.reconcile,
+    observeStatus: createStructuredQuestionAttentionObserver(deps)
   }
 }

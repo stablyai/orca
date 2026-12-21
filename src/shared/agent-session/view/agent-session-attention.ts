@@ -187,6 +187,22 @@ export function agentSessionPromptAttentionKey(
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}prompt:${encodeURIComponent(promptId)}`
 }
 
+/** A notification-layer alert for one async question; the shared turn-completion feed leaves it out. */
+export function agentSessionQuestionAttentionKey(
+  scope: AgentSessionExecutionLocation,
+  sessionId: string,
+  questionId: string
+): string {
+  return `${agentSessionQuestionAttentionPrefix(scope, sessionId)}${encodeURIComponent(questionId)}`
+}
+
+export function agentSessionQuestionAttentionPrefix(
+  scope: AgentSessionExecutionLocation,
+  sessionId: string
+): string {
+  return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}question:`
+}
+
 /** Share edge wording across surfaces; blocked means needs input, and null carries no news. */
 export function agentSessionAttentionNews(
   edge: AgentSessionAttentionEdge

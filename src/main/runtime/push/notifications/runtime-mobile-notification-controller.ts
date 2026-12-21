@@ -10,10 +10,9 @@ import {
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
-  type StructuredAttentionState
+import type {
+  StructuredAttentionOrigin,
+  StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
@@ -28,7 +27,8 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
-import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
+import * as structuredAttention from './structured-attention-reconcile'
+import type { StructuredQuestionAttentionQuery } from './structured-attention-reconcile'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -266,19 +266,21 @@ export class RuntimeMobileNotificationController {
     }
   }
 
+  /** Retire question alerts for a chat once its open question changes or clears. */
+  reconcileStructuredQuestionAttention(query: StructuredQuestionAttentionQuery): void {
+    structuredAttention.reconcileQuestion(
+      this.dismissalStore?.liveDeliveries() ?? [],
+      query,
+      (delivery) => this.retireDelivery(delivery)
+    )
+  }
+
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
-    const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
-    const next =
-      workspaceId === state.scope.workspaceId
-        ? state
-        : { ...state, scope: { ...state.scope, workspaceId } }
-    for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
-      if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
-      ) {
-        this.retireDelivery(delivery)
-      }
-    }
+    structuredAttention.reconcilePrompt(
+      this.dismissalStore?.liveDeliveries() ?? [],
+      state,
+      (delivery) => this.retireDelivery(delivery)
+    )
   }
 
   async dispatchPlugin(input: {
