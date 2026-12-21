@@ -5,6 +5,7 @@ import { specPaths } from '../discovery/command-spec'
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import type { Automation, AutomationPrecheck } from '../../shared/automations/automation-definition'
+import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
 import { AUTOMATION_HANDLERS } from './automations'
 
 const PRECHECK: AutomationPrecheck = { command: 'gh pr list', timeoutSeconds: 120 }
@@ -46,6 +47,9 @@ type EditResult = { calls: string[]; updates: Record<string, unknown> | undefine
 async function edit(argv: string[], current: Automation, result: EditResult): Promise<void> {
   const call = vi.fn(async (method: string, payload: { updates?: Record<string, unknown> }) => {
     result.calls.push(method)
+    if (method === 'status.get') {
+      return { result: { capabilities: [AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY] } }
+    }
     if (method === 'automation.show') {
       return { result: { automation: current, owner: null } }
     }
@@ -71,7 +75,7 @@ function newResult(): EditResult {
   return { calls: [], updates: undefined }
 }
 
-describe('automations edit --precheck', () => {
+describe('automations edit', () => {
   beforeEach(() => {
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
   })
@@ -155,5 +159,32 @@ describe('automations edit --precheck', () => {
       edit(['automations', 'edit', 'auto_1', ...args], savedAutomation(PRECHECK), result)
     ).rejects.toMatchObject({ code: 'invalid_argument', message: expect.stringContaining(message) })
     expect(result.calls).toEqual([])
+  })
+
+  it('refuses extra agent args for a Chat automation without a modern launch setup', async () => {
+    await expect(
+      edit(
+        ['automations', 'edit', 'auto_1', '--extra-agent-args=--model opus'],
+        { ...savedAutomation(null), launchSetup: { surface: 'chat' } },
+        newResult()
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message:
+        'This automation runs as Chat, where --extra-agent-args has no effect. Use `orca automations create --extra-agent-args ...` to create a Terminal automation.'
+    })
+  })
+
+  it('allows extra agent args for a Chat automation with launch preferences', async () => {
+    const result = newResult()
+    await edit(
+      ['automations', 'edit', 'auto_1', '--extra-agent-args=--model opus'],
+      {
+        ...savedAutomation(null),
+        launchSetup: { surface: 'chat', launchPreferences: { model: 'sonnet' } }
+      },
+      result
+    )
+    expect(result.updates?.extraAgentArgs).toBe('--model opus')
   })
 })

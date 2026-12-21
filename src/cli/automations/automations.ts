@@ -48,7 +48,7 @@ import {
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
-import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
+import { assertArgsEditable, getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
@@ -223,10 +223,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
-    const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
-      client,
-      id
-    )
+    const { owner, automation: current } = await resolveAutomationMutationState(client, id)
+    assertArgsEditable(current, updates.extraAgentArgs)
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,
@@ -242,7 +240,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
       id,
-      ...(expectedOwner ? { expectedOwner } : {}),
+      ...(owner ? { expectedOwner: owner } : {}),
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.
       ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
