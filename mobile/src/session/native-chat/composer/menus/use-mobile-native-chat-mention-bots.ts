@@ -11,7 +11,7 @@ import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useListedHostBots } from '../../../../bots/host-bot-store'
 import { botChatsRead } from '../../../../bots/host-bots-operations'
-import { botListSource, readHostBots } from '../../../../bots/host-bots-read'
+import { botListSource } from '../../../../bots/host-bots-read'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
@@ -106,7 +106,6 @@ export function useMobileNativeChatMentionBots(
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const [warmedKey, setWarmedKey] = useState<string | null>(null)
-  const [activeDone, setActiveDone] = useState('')
   const opened = useCallback(
     (next: boolean) => {
       setOpen(next)
@@ -116,10 +115,6 @@ export function useMobileNativeChatMentionBots(
     },
     [hostKey]
   )
-  const run = open && listsBots && !listing && client && hostKey ? `${hostKey}\0${source}` : ''
-  if (!run && activeDone) {
-    setActiveDone('')
-  }
   const warmed = listsBots && hostKey !== null && (open || warmedKey === hostKey)
   const purposes = useBotPurposes(
     client,
@@ -135,7 +130,7 @@ export function useMobileNativeChatMentionBots(
     hostKey,
     pairedHostId: target?.pairedHostId ?? null,
     executionHost: target?.executionHost,
-    reserveSlot: run !== '' && activeDone !== run
+    readActive: !listing
   })
 
   // Drop stale chat reads when switching hosts or clients.
@@ -179,21 +174,6 @@ export function useMobileNativeChatMentionBots(
     }
     return activeBots.length === 0 ? crossHostBots : [...activeBots, ...crossHostBots]
   }, [activeBots, crossHostBots])
-
-  // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
-  useEffect(() => {
-    if (run && client && hostKey) {
-      let wanted = true
-      void readHostBots(client, hostKey, undefined, () => wanted).then((r) => {
-        if (wanted && r.kind !== 'bots') {
-          setActiveDone(run)
-        }
-      })
-      return () => {
-        wanted = false
-      }
-    }
-  }, [run, client, hostKey])
 
   const readChats = useCallback(
     (botKey: string) => {

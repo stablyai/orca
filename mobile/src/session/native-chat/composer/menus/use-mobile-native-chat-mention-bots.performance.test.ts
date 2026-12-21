@@ -362,15 +362,18 @@ describe('open @ menu operation-count contract (#69245)', () => {
           const hostKey = hostBotsKey(pid)
           const mk = () =>
             createFakeRpcClient({ getLastConnectedAt: () => 1000, getGeneration: () => 1 })
-          const held: (() => void)[] = []
-          let [inFlight, peak, hold, failAct] = [0, 0, false, size === 5]
+          const held: { k: string; run: () => void }[] = []
+          let [inFlight, peak, hold, failAct] = [0, 0, false, true]
           const onSend = (m: string, exec: string | undefined, ok: () => void, err: () => void) => {
             if (!hold || m === MOBILE_RELAY_HOSTS_LIST_METHOD || m === 'bots.roster') {
               return false
             }
-            const done = m === 'bots.list' && !exec && failAct ? ((failAct = false), err) : ok
+            const actList = m === 'bots.list' && !exec
+            const done = actList && failAct ? ((failAct = false), err) : ok
             return (
-              (peak = Math.max(peak, ++inFlight)), held.push(() => (--inFlight, done())), true
+              (peak = Math.max(peak, ++inFlight)),
+              held.push({ k: actList ? 'act' : m, run: () => (--inFlight, done()) }),
+              true
             )
           }
           const client = mk()
@@ -407,29 +410,38 @@ describe('open @ menu operation-count contract (#69245)', () => {
           let renderer!: ReactTestRenderer
           act(() => void (renderer = create(tree(0))))
           const setOpen = async (o: boolean) => (act(() => api?.opened(o)), await flushMicrotasks())
+          const release = async (k?: string) => (
+            act(() => held.splice(k ? held.findIndex((h) => h.k === k) : 0, 1)[0]!.run()),
+            await flushMicrotasks(2)
+          )
           const drain = async () => {
             for (let i = 0; held.length && i < size * 14; i++) {
-              act(() => held.shift()!())
-              await flushMicrotasks(2)
+              await release()
             }
             await flushMicrotasks()
           }
+          const actLists = () =>
+            client.requests.filter((r) => r.method === 'bots.list' && !reqExec(r.args)).length
           await setOpen(true)
-          expect(peak > 0 && peak <= 4).toBe(true)
-          await drain()
-          const nonEmpty = relays.filter((h) => !isEmpty(h.hostId)).length
           if (size === 5) {
-            expect([peak <= 4, api?.bots.length]).toEqual([true, nonEmpty])
-            await setOpen(false)
-            await setOpen(true)
-            await drain()
+            await release()
           }
+          expect([peak, inFlight]).toEqual([4, 4])
+          await release('act')
+          expect([peak, inFlight, actLists()]).toEqual([4, 4, 1])
+          await setOpen(false)
+          await setOpen(true)
+          expect([peak, inFlight, actLists()]).toEqual([4, 4, 1])
+          await release('pairedServerAsks.servers')
+          expect([peak, inFlight, actLists()]).toEqual([4, 4, 2])
+          await drain()
           hold = false
+          const nonEmpty = relays.filter((h) => !isEmpty(h.hostId)).length
           const lists = client.requests.filter((r) => r.method === 'bots.list').length
           const ros = client.requests.filter((r) => r.method === 'bots.roster' && reqExec(r.args))
-          expect([peak <= 4, lists, ros.length, api?.bots.length, api?.bots[0]?.id]).toEqual([
-            true,
-            size + (size === 5 ? 2 : 1),
+          expect([peak, lists, ros.length, api?.bots.length, api?.bots[0]?.id]).toEqual([
+            4,
+            size + 2,
             nonEmpty,
             1 + nonEmpty,
             'bot-1'

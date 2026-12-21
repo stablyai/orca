@@ -1,5 +1,4 @@
-// Event-driven cross-host `@` bot discovery on mobile: zero closed-menu observers, bounded cold queue (<=4),
-// source + installation validated listings, and zero rebuilds/maps/RPCs on unchanged warm `@` reopens.
+// Event-driven cross-host `@` bot discovery on mobile with bounded 4-slot cold queue.
 import {
   useCallback,
   useContext,
@@ -32,6 +31,7 @@ import type { MentionBot } from '../session/native-chat/composer/menus/use-mobil
 
 const EMPTY: readonly never[] = []
 const NO_SUB = () => () => {}
+type Kept = { scope: string; hosts: readonly MobileRelayHost[] | null; ready: boolean }
 
 export function useMobilePairedServerMentions(input: {
   open: boolean
@@ -41,7 +41,7 @@ export function useMobilePairedServerMentions(input: {
   hostKey: string | null
   pairedHostId: string | null
   executionHost?: ExecutionHostId
-  reserveSlot?: boolean
+  readActive?: boolean
 }): readonly MentionBot[] {
   const { open, warmed, enabled, client, hostKey, pairedHostId: pid, executionHost: exec } = input
   const scope = enabled && hostKey && pid ? `${hostKey}\0${pid}\0${exec ?? ''}` : ''
@@ -62,15 +62,7 @@ export function useMobilePairedServerMentions(input: {
     () => (feed ? feed.getAllSnapshot() : null),
     () => null
   )
-  const [kept, setKept] = useState<{
-    scope: string
-    hosts: readonly MobileRelayHost[] | null
-    ready: boolean
-  }>({
-    scope: '',
-    hosts: null,
-    ready: false
-  })
+  const [kept, setKept] = useState<Kept>({ scope: '', hosts: null, ready: false })
   const curHosts = live ? (liveRelays ?? (feed ? feed.getLastReadSnapshot() : null)) : null
   const curReady = live && cli.conn && liveRelays !== null
   if (live && (kept.scope !== scope || kept.hosts !== curHosts || kept.ready !== curReady)) {
@@ -129,27 +121,21 @@ export function useMobilePairedServerMentions(input: {
   }, [hostKey, pid, envId, inst, servers, pairings, snaps, cat])
 
   const lists = useCrossHostBotLists(live, sources)
-  const purposeTargets = useMemo(() => {
+  const pTargets = useMemo(() => {
     const out = sources.filter((_, i) => (lists[i]?.length ?? 0) > 0)
     return out.length ? out : EMPTY
   }, [sources, lists])
-  const purposes = useCrossHostQueryMap(
-    live,
-    purposeTargets,
-    botPurposesQuery,
-    queue.purposeInputOf
-  )
+  const purposes = useCrossHostQueryMap(live, pTargets, botPurposesQuery, queue.purposeInputOf)
 
   const qRef = useRef<queue.BoundedMentionQueue | null>(null)
   useEffect(() => {
-    if (!live) {
-      return
+    if (live) {
+      const q = (qRef.current ??= queue.createBoundedMentionQueue())
+      q.setActive(true)
+      return () => q.setActive(false)
     }
-    const q = (qRef.current ??= queue.createBoundedMentionQueue())
-    q.setActive(true)
-    return () => q.setActive(false)
   }, [live, scope])
-  const cap = input.reserveSlot ? 3 : 4
+  const act = input.readActive ? client : null
   useEffect(() => {
     if (live) {
       queue.syncBoundedMentionQueue(
@@ -159,11 +145,11 @@ export function useMobilePairedServerMentions(input: {
         pairings,
         sources,
         lists,
-        purposeTargets,
-        cap
+        pTargets,
+        act && hostKey ? { client: act, hostKey } : null
       )
     }
-  }, [live, qc, feed, pairings, sources, lists, purposeTargets, snaps, purposes, cap])
+  }, [live, qc, feed, pairings, sources, lists, pTargets, snaps, purposes, act, hostKey])
 
   const bots = useMemo(
     () => queue.projectRemoteMentionBots(sources, lists, purposes, t),
