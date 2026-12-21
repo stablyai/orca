@@ -255,6 +255,10 @@ export const agent = at('panel', 'agent')
 export const permissions = at('panel', 'permissions')
 export const computer = at('panel', 'computer')
 export const lookAround = at('panel', 'look-around')
+export const lookAroundUnsupported = at('panel', 'look-around', 380, {
+  ...builder,
+  agent: 'grok'
+})
 export const tidyUp = at('panel', 'tidy-up')
 export const soul = at('panel', 'soul')
 export const memory = at('panel', 'memory')

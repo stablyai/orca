@@ -31,6 +31,7 @@ import {
 } from '../../../shared/shell/launch/environment-overlay'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
@@ -48,6 +49,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     fullAccess: boolean
     /** False for read-only/tool-free launches that must not inherit host user overrides. */
     allowUserOverrides?: boolean
+    /** How this launch is held to reads, for permission answers and transcript guards. */
+    readOnly?: ReadOnlySessionMode | null
     /** A tool-free run (`StructuredAgentLaunchBasis.toolFree`) and the empty folder it starts in. */
     toolFree?: { cwd: string }
     /** The bot's own tools and `spec.ownMcpServers`, opened with each session; absent: none. */

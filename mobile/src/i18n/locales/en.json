@@ -6918,7 +6918,8 @@
       "save": "Save",
       "back": "Back to Settings",
       "backToLookAround": "Back to Look around",
-      "footer": "Read-only. Each look uses your agent plan."
+      "footer": "Read-only. Each look uses your agent plan.",
+      "openCodeFooter": "OpenCode is asked to investigate without making changes. Code Mode shell calls are not write-protected. Each look uses your agent plan."
     },
     "new": {
       "failed": "Couldn’t create the bot",
