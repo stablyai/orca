@@ -213,6 +213,8 @@ export async function provisionClaudeProfile(args: {
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
   skipManagedHooks?: boolean
+  /** Settings surfaces already handled or blocked by legacy cleanup. */
+  skipSettingsSurfaces?: ReadonlySet<string>
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -275,6 +277,9 @@ export async function provisionClaudeProfile(args: {
     })
   }
   for (const name of SETTINGS_FILES) {
+    if (args.skipSettingsSurfaces?.has(name)) {
+      continue
+    }
     await runClaudeProfileSurface(report, name, () => {
       const source = join(defaultHome, name)
       // Keep separate sync records beside the setup marker, outside the folder Claude reads.

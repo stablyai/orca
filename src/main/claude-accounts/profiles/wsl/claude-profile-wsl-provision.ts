@@ -12,8 +12,10 @@ import { wslClaudeProfile } from './claude-profile-wsl-paths'
 export function provisionWslClaudeAccountProfile(
   userHome: string,
   distro: string,
-  accountId: string
+  accountId: string,
+  program?: string
 ): Promise<ClaudeProfileSetupReport> {
   const { dataRoot, profile } = wslClaudeProfile(userHome, distro, accountId)
-  return provisionClaudeAccountProfile({ dataRoot, profile, userHome, installHooks: null })
+  const cleanup = program ? { program } : undefined
+  return provisionClaudeAccountProfile({ dataRoot, profile, userHome, installHooks: null, cleanup })
 }

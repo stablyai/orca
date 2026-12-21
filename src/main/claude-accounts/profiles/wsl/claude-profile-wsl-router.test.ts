@@ -2,21 +2,43 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
+import { wslClaudeProfile } from './claude-profile-wsl-paths'
 
-const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => ({
+const {
+  getWslHomeAsync,
+  readClaudeFolderLoginAsync,
+  lstat,
+  open,
+  readFile,
+  runWslGuestNodeHelper,
+  ensureWslNativeFileLock
+} = vi.hoisted(() => ({
   getWslHomeAsync: vi.fn(),
   readClaudeFolderLoginAsync: vi.fn(),
-  lstat: vi.fn()
+  lstat: vi.fn(),
+  open: vi.fn(),
+  readFile: vi.fn(),
+  runWslGuestNodeHelper: vi.fn(),
+  ensureWslNativeFileLock: vi.fn()
 }))
 
 vi.mock('node:fs/promises', () => ({
   lstat,
-  readFile: vi.fn()
+  open,
+  readFile
 }))
 
 vi.mock('../../../wsl/discovery/distro-catalog', () => ({
   getWslHomeAsync,
   listRunningWslDistrosAsync: vi.fn(async () => [])
+}))
+
+vi.mock('../../../wsl/execution/wsl-guest-node-helper', () => ({
+  runWslGuestNodeHelper
+}))
+
+vi.mock('../../../wsl/execution/wsl-native-file-lock', () => ({
+  ensureWslNativeFileLock
 }))
 
 vi.mock('../../sign-in/claude-account-folder', async (importOriginal) => {
@@ -64,6 +86,12 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
     getWslHomeAsync.mockReset().mockResolvedValue('\\\\wsl.localhost\\Ubuntu\\home\\alice')
     readClaudeFolderLoginAsync.mockReset()
     lstat.mockReset().mockResolvedValue({ isDirectory: () => true })
+    open.mockReset()
+    readFile
+      .mockReset()
+      .mockResolvedValue(wslClaudeProfile('/home/alice', 'Ubuntu', 'acct-1').profile.home)
+    runWslGuestNodeHelper.mockReset().mockResolvedValue('')
+    ensureWslNativeFileLock.mockReset().mockResolvedValue('/home/alice/.cache/orca/lock-bin')
   })
 
   it('stamps the saved account id when reusing a matching System default login', async () => {
@@ -134,5 +162,63 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
       runtime: 'wsl',
       wslDistro: 'Ubuntu'
     })
+  })
+
+  it('uses one bounded UNC marker read on completed launches and stages lock only when pending', async () => {
+    const mockHandle = (text: string) => {
+      const buf = Buffer.from(text, 'utf8')
+      let sent = false
+      return {
+        stat: async () => ({ isFile: () => true, size: buf.length }),
+        read: async (dst: Buffer, off: number) => {
+          if (sent) {
+            return { bytesRead: 0 }
+          }
+          sent = true
+          buf.copy(dst, off)
+          return { bytesRead: buf.length }
+        },
+        close: async () => {}
+      }
+    }
+    readClaudeFolderLoginAsync.mockResolvedValue(null)
+    const cfg = {
+      claudeManagedAccounts: [SAVED_ACCOUNT],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
+    }
+    // Completed launch on a cold helper cache: 1 UNC lstat+open only, zero lock staging.
+    const completedText = JSON.stringify({ cleanupVersion: 1 })
+    lstat.mockResolvedValue({
+      isFile: () => true,
+      isSymbolicLink: () => false,
+      size: completedText.length
+    })
+    open.mockResolvedValue(mockHandle(completedText))
+    const r1 = makeRouter(cfg)
+    await r1.prepareLaunch('Ubuntu')
+    await Promise.resolve()
+    expect(lstat).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(ensureWslNativeFileLock).not.toHaveBeenCalled()
+    expect(runWslGuestNodeHelper).toHaveBeenCalledWith(
+      expect.objectContaining({ helperArgs: ['/home/alice', 'Ubuntu', 'acct-1'] })
+    )
+
+    // Symlink or oversized marker never opens over UNC and falls back to pending staging.
+    lstat
+      .mockReset()
+      .mockResolvedValue({ isFile: () => true, isSymbolicLink: () => true, size: 10 })
+    open.mockReset()
+    runWslGuestNodeHelper.mockReset().mockResolvedValue('')
+    const r2 = makeRouter(cfg)
+    await r2.prepareLaunch('Ubuntu')
+    expect(open).not.toHaveBeenCalled()
+    expect(ensureWslNativeFileLock).toHaveBeenCalledTimes(1)
+    expect(runWslGuestNodeHelper).toHaveBeenCalledWith(
+      expect.objectContaining({
+        helperArgs: ['/home/alice', 'Ubuntu', 'acct-1', '/home/alice/.cache/orca/lock-bin']
+      })
+    )
   })
 })
