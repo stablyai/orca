@@ -5,7 +5,7 @@ use crate::unix_pty::{
 };
 #[cfg(windows)]
 use crate::startup_vt_filter::{
-    NextWriteAction, StartupVisibleOutputScanner, WindowsStartupWriteQueue,
+    NextWriteAction, StartupVisibleOutputScanner, WindowsStartupWriteQueue, PASTE_OPEN,
 };
 #[cfg(windows)]
 use crate::windows_conpty::{
@@ -892,7 +892,10 @@ impl PtySession {
                                 break None;
                             }
                             match queue.next_action(Instant::now(), MAX_PENDING_WRITE_BYTES) {
-                                NextWriteAction::Write(bytes) => break Some(bytes),
+                                NextWriteAction::Write(bytes) => break Some((bytes, 0)),
+                                NextWriteAction::WritePasteStart(bytes) => {
+                                    break Some((bytes, PASTE_OPEN.len()));
+                                }
                                 NextWriteAction::Wait(wait) => {
                                     let (next_queue, _) = session
                                         .write_queue_condvar
@@ -904,7 +907,7 @@ impl PtySession {
                             }
                         }
                     };
-                    let Some(bytes) = maybe_chunk else {
+                    let Some((bytes, prefix_len)) = maybe_chunk else {
                         return;
                     };
                     let mut guard = session.writer.lock().unwrap_or_else(|e| e.into_inner());
@@ -914,7 +917,11 @@ impl PtySession {
                         session.reset_write_queue();
                         return;
                     };
-                    if let Err(err) = writer.write_all(&bytes) {
+                    let (prefix, rest) = bytes.split_at(prefix_len);
+                    if let Err(err) = writer
+                        .write_all(prefix)
+                        .and_then(|()| writer.write_all(rest))
+                    {
                         drop(guard);
                         session.notify_input_closed(&format!("write_failed: {err}"));
                         session.reset_write_queue();

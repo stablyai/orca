@@ -723,6 +723,8 @@ pub fn is_terminal_query_reply(bytes: &[u8]) -> bool {
 pub enum NextWriteAction {
     /// Write this slice immediately (guaranteed <= `WINDOWS_WRITE_SLICE_BYTES`).
     Write(Vec<u8>),
+    /// Write the opener separately without polling for interrupts in between.
+    WritePasteStart(Vec<u8>),
     /// Only startup-deferred chunks remain; wait up to this duration for readiness or new work.
     Wait(Duration),
     /// All queues are empty; the drainer can mark `draining = false` and exit.
@@ -733,6 +735,29 @@ pub enum NextWriteAction {
 struct SequencedChunk {
     seq: u64,
     bytes: Vec<u8>,
+    split_paste: bool,
+}
+
+pub const PASTE_OPEN: &[u8] = b"\x1b[200~";
+
+// ConPTY can type the closing marker literally if a 4 KiB read ends in ESC or ESC [.
+fn split_conpty_paste(data: &[u8]) -> bool {
+    data.len() <= 16 * 1024
+        && matches!(data.len() % 4096, 4 | 5)
+        && data
+            .strip_prefix(PASTE_OPEN)
+            .and_then(|body| body.strip_suffix(b"\x1b[201~"))
+            .is_some_and(|body| !body.contains(&0x1b))
+}
+
+impl SequencedChunk {
+    fn into_action(self) -> NextWriteAction {
+        if self.split_paste {
+            NextWriteAction::WritePasteStart(self.bytes)
+        } else {
+            NextWriteAction::Write(self.bytes)
+        }
+    }
 }
 
 /// Windows ConPTY startup write queue with separate per-tier FIFOs, monotonic arrival sequence
@@ -829,29 +854,15 @@ impl WindowsStartupWriteQueue {
     }
 
     fn push_back_sequenced(target: &mut VecDeque<SequencedChunk>, seq: u64, mut data: &[u8]) {
-        // ConPTY can type the closing marker literally if a 4 KiB read ends in ESC or ESC [.
-        // Shift the opener only after admitting the entire paste.
-        const OPEN: &[u8] = b"\x1b[200~";
-        const CLOSE: &[u8] = b"\x1b[201~";
-        if data.len() <= 64 * 1024 + OPEN.len()
-            && matches!(data.len() % 4096, 4 | 5)
-            && data
-                .strip_prefix(OPEN)
-                .and_then(|body| body.strip_suffix(CLOSE))
-                .is_some_and(|body| !body.contains(&0x1b))
-        {
-            target.push_back(SequencedChunk {
-                seq,
-                bytes: OPEN.to_vec(),
-            });
-            data = &data[OPEN.len()..];
-        }
+        let mut split_paste = split_conpty_paste(data);
         while !data.is_empty() {
             let split = Self::utf8_safe_split_len(data);
             target.push_back(SequencedChunk {
                 seq,
                 bytes: data[..split].to_vec(),
+                split_paste,
             });
+            split_paste = false;
             data = &data[split..];
         }
     }
@@ -978,7 +989,7 @@ impl WindowsStartupWriteQueue {
                 let chunk = self.query_replies.pop_front().expect("checked Some");
                 self.query_reply_bytes = self.query_reply_bytes.saturating_sub(chunk.bytes.len());
                 self.queued_bytes = self.queued_bytes.saturating_sub(chunk.bytes.len());
-                return NextWriteAction::Write(chunk.bytes);
+                return chunk.into_action();
             }
             if let Some(chunk) = self.immediate.pop_front() {
                 self.ordinary_bytes = self.ordinary_bytes.saturating_sub(chunk.bytes.len());
@@ -986,7 +997,7 @@ impl WindowsStartupWriteQueue {
                 if self.ordinary_bytes <= max_ordinary_bytes / 2 {
                     self.overflow_warned = false;
                 }
-                return NextWriteAction::Write(chunk.bytes);
+                return chunk.into_action();
             }
         } else {
             // When an interrupt is deferred or ready, drain ALL pending startup query replies
@@ -995,7 +1006,7 @@ impl WindowsStartupWriteQueue {
             if let Some(chunk) = self.query_replies.pop_front() {
                 self.query_reply_bytes = self.query_reply_bytes.saturating_sub(chunk.bytes.len());
                 self.queued_bytes = self.queued_bytes.saturating_sub(chunk.bytes.len());
-                return NextWriteAction::Write(chunk.bytes);
+                return chunk.into_action();
             }
             if let Some(bytes) = self.priority_ready.pop_front() {
                 self.control_bytes = self.control_bytes.saturating_sub(bytes.len());
@@ -1008,7 +1019,7 @@ impl WindowsStartupWriteQueue {
                 if self.ordinary_bytes <= max_ordinary_bytes / 2 {
                     self.overflow_warned = false;
                 }
-                return NextWriteAction::Write(chunk.bytes);
+                return chunk.into_action();
             }
         }
 
@@ -1247,29 +1258,33 @@ mod tests {
     }
 
     #[test]
-    fn conpty_paste_is_admitted_whole_before_shifting_the_closing_marker() {
+    fn conpty_paste_keeps_the_opener_with_its_first_slice_under_pressure() {
         let now = Instant::now();
-        let mut queue = WindowsStartupWriteQueue::new(now);
-        let paste = format!("\x1b[200~{}\x1b[201~", "x".repeat(4089));
-        assert_eq!(
-            queue.enqueue(paste.as_bytes(), now, 6, 0, 0, false),
-            Err(())
-        );
-        assert_eq!(queue.next_action(now, 6), NextWriteAction::Idle);
-
-        let cap = paste.len();
-        assert_eq!(
-            queue.enqueue(paste.as_bytes(), now, cap, 0, 0, false),
-            Ok(true)
-        );
-        assert_eq!(
-            queue.next_action(now, cap),
-            NextWriteAction::Write(b"\x1b[200~".to_vec())
-        );
-        assert_eq!(
-            queue.next_action(now, cap),
-            NextWriteAction::Write(paste.as_bytes()[6..].to_vec())
-        );
+        for size in [4100, 4101, 8196, 8197, 12292, 12293] {
+            let mut queue = WindowsStartupWriteQueue::new(now);
+            queue.promote_deferred();
+            let paste = format!("\x1b[200~{}\x1b[201~", "x".repeat(size - 12));
+            let data = paste.as_bytes();
+            assert_eq!(queue.enqueue(data, now, 6, 0, 0, false), Err(()));
+            assert_eq!(queue.next_action(now, 6), NextWriteAction::Idle);
+            assert_eq!(queue.enqueue(data, now, size, 0, 0, false), Ok(true));
+            let end = size.min(8192);
+            assert_eq!(
+                queue.next_action(now, size),
+                NextWriteAction::WritePasteStart(data[..end].to_vec())
+            );
+            assert_eq!(queue.enqueue(b"\x03", now, size, 0, 1, true), Ok(false));
+            assert_eq!(
+                queue.next_action(now, size),
+                NextWriteAction::Write(vec![3])
+            );
+            if end < size {
+                assert_eq!(
+                    queue.next_action(now, size),
+                    NextWriteAction::Write(data[end..].to_vec())
+                );
+            }
+        }
     }
 
     #[test]

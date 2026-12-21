@@ -4,8 +4,10 @@ import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
-import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../shared/terminal/input/terminal-input'
-import { iteratePtyWriteChunks } from '../../../pty/write-native-pty'
+import {
+  isTerminalInputTooLargeWithDeferredMeasurement,
+  iterateTerminalInputChunks
+} from '../../../../shared/terminal/input/terminal-input'
 import { ptyOwnership } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -70,7 +72,7 @@ export function createPtyWriteInput(deps: {
       return false
     }
     noteRendererPtyInput(args)
-    const chunks = iteratePtyWriteChunks(data, id)
+    const chunks = iterateTerminalInputChunks(data)
     const first = chunks.next()
     if (first.done) {
       return writeChunk(provider, id, data, verify)

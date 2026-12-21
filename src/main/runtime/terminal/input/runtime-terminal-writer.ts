@@ -4,7 +4,7 @@ import {
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { iteratePtyWriteChunks } from '../../../pty/write-native-pty'
+import { iterateTerminalInputChunks } from '../../../../shared/terminal/input/terminal-input'
 import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import {
@@ -155,7 +155,7 @@ export class RuntimeTerminalWriter {
     text: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    const chunks = iteratePtyWriteChunks(text, ptyId)
+    const chunks = iterateTerminalInputChunks(text)
     let chunk = chunks.next()
     while (!chunk.done) {
       await options.beforeWrite?.(ptyId, chunk.value)

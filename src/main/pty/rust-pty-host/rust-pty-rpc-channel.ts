@@ -1,5 +1,4 @@
 import type { Writable } from 'node:stream'
-import { conptyPastePrefixLength } from '../write-native-pty'
 import {
   encodeFencedWriteCommandFrame,
   encodeJsonCommandFrame,
@@ -72,15 +71,8 @@ export class RustPtyRpcChannel {
       this.flushQueue()
       return
     }
-    // A framed paste can straddle 64 KiB by a few bytes. The host must admit it as one write.
-    const chunkBytes =
-      bytes.length > MAX_WRITE_CHUNK_BYTES &&
-      expectedFgPgid === undefined &&
-      conptyPastePrefixLength(data, bytes.length) > 0
-        ? bytes.length
-        : MAX_WRITE_CHUNK_BYTES
     for (let offset = 0; offset < bytes.length;) {
-      let end = Math.min(bytes.length, offset + chunkBytes)
+      let end = Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES)
       if (end < bytes.length) {
         // Never split a multi-byte UTF-8 sequence across 64 KiB RPC frames so downstream
         // Windows write slicing/preemption cannot insert control bytes inside a character.
