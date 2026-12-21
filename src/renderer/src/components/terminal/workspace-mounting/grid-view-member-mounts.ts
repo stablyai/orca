@@ -1,8 +1,10 @@
-import type { AppState } from '../../../store/types'
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
 import { applyBackgroundMountTabRestriction } from './background-terminal-worktree-mount'
 import { touchMountedWorktreeRecency } from './mounted-worktree-lru-eviction'
-import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
+import {
+  isUnboundRestoredTerminalTab,
+  type UnboundRestoredTabState
+} from './unbound-restored-terminal-tab'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
 // Restrictions a grid view member owns; anything else came from another mount path, such as a prewarm lease.
@@ -14,8 +16,16 @@ const gridViewOwnedRestrictions = new WeakSet<ReadonlySet<string>>()
  * wait until shown (#39166).
  */
 export function mountVisibleGridViewMembers(
-  controller: TerminalParkingFoundation,
-  storeState: AppState,
+  controller: Pick<
+    TerminalParkingFoundation,
+    | 'visibleWorkspaceIds'
+    | 'renderedActiveWorktreeId'
+    | 'tabsByWorktree'
+    | 'backgroundMountTabIdsByWorktreeRef'
+    | 'mountedWorktreeIdsRef'
+    | 'activationDeferredMountTabIdsByWorktreeRef'
+  >,
+  storeState: UnboundRestoredTabState,
   shownTabIdsFor: (workspaceId: string) => ReadonlySet<string>
 ): void {
   const restrictions = controller.backgroundMountTabIdsByWorktreeRef.current
