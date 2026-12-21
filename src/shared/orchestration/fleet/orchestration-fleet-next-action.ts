@@ -10,14 +10,14 @@ import type {
 export const SETTLED_WORKER_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned'])
 
 export function withFailedDispatchInspection({
-  dispatchId,
+  taskId,
   outcome,
   nextAction
-}: Pick<OrchestrationFleetWorker, 'dispatchId' | 'outcome' | 'nextAction'>): FleetNextAction {
+}: Pick<OrchestrationFleetWorker, 'taskId' | 'outcome' | 'nextAction'>): FleetNextAction {
   if (outcome === 'failed' && nextAction.kind === 'none') {
     return {
       kind: 'inspect',
-      argv: ['orchestration', 'dispatch-show', '--dispatch', dispatchId]
+      argv: ['orchestration', 'dispatch-show', '--task', taskId]
     }
   }
   return nextAction

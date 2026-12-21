@@ -261,7 +261,7 @@ export function projectOrchestrationFleetWorker(
     resource: projectResource(worker),
     ...(worker.resource?.autoReleaseAt ? { autoReleaseAt: worker.resource.autoReleaseAt } : {}),
     nextAction: withFailedDispatchInspection({
-      dispatchId: worker.dispatchId,
+      taskId: worker.taskId,
       outcome,
       nextAction: projectFleetNextAction(worker, liveness, canResume, evictedIdle)
     }),
