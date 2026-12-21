@@ -1,9 +1,11 @@
+import type { AgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -39,7 +41,6 @@ describe('local plugin selection', () => {
   let piDir = ''
   let ompDir = ''
   let primeDir = ''
-  const prevEnv = new Map<string, string | undefined>()
 
   function assertInsideRoot(targetPath: string | undefined): string {
     expect(targetPath).toBeTruthy()
@@ -62,10 +63,8 @@ describe('local plugin selection', () => {
         .map((segment) => join(root, segment))
     ;[tempHome, userData].forEach((dir) => mkdirSync(dir, { recursive: true }))
 
-    prevEnv.clear()
     for (const key of ISOLATED_ENV_KEYS) {
-      prevEnv.set(key, process.env[key])
-      delete process.env[key]
+      vi.stubEnv(key, undefined)
     }
     Object.assign(process.env, {
       HOME: tempHome,
@@ -102,14 +101,7 @@ describe('local plugin selection', () => {
   })
 
   afterEach(() => {
-    prevEnv.forEach((value, key) => {
-      if (value === undefined) {
-        delete process.env[key]
-      } else {
-        process.env[key] = value
-      }
-    })
-    prevEnv.clear()
+    vi.unstubAllEnvs()
     __resetShellStartupEnvCache()
     if (root && resolve(root).startsWith(`${resolve(tmpdir())}${sep}`)) {
       rmSync(root, { recursive: true, force: true })
@@ -117,17 +109,7 @@ describe('local plugin selection', () => {
     root = ''
   })
 
-  function selected(
-    ...selectedHookIds: (
-      | 'claude'
-      | 'opencode'
-      | 'opencode2'
-      | 'pi'
-      | 'omp'
-      | 'prime-agent'
-      | 'mimo-code'
-    )[]
-  ): GlobalSettings {
+  function selected(...selectedHookIds: AgentHookWriteTarget[]): GlobalSettings {
     return {
       ...getDefaultSettings(tempHome),
       agentStatusHooksEnabled: true,
@@ -178,7 +160,7 @@ describe('local plugin selection', () => {
       ...automatic,
       agentHookAdmission: { version: 3, phase: 'settled' }
     }
-    for (const settings of [automatic, structuredClone(automatic), selected('pi')]) {
+    for (const settings of [structuredClone(automatic), selected('pi')]) {
       const guest = agentHookHostSettings(settings, true)
       expect(guest.agentHookAdmission).toBeUndefined()
       expect(isAgentStatusHooksEnabledForAgent(guest, 'codex')).toBe(true)
@@ -351,13 +333,6 @@ describe('local plugin selection', () => {
     const provider = new FixtureProvider()
     const previous = getLocalPtyProvider()
     let settings = selected('pi')
-    const emptyCodexResume = (command: string | undefined) => ({
-      command,
-      codexResumeHome: null,
-      notifyResumeUnavailable: false,
-      droppedResumeArgv: false,
-      providerSession: null
-    })
     const baseSpawnArgs = {
       launchAgent: 'opencode' as const,
       command: 'opencode',
@@ -375,15 +350,7 @@ describe('local plugin selection', () => {
       emptySessionIdSkipsHostEnv: false,
       requestedAgentTeamsPath: undefined,
       provider,
-      deps: {
-        prepareCodexResumeHome: () => null,
-        resolveCodexResumeLaunch: async (command: string | undefined) => emptyCodexResume(command),
-        noCodexResumeLaunch: emptyCodexResume,
-        reconcileSharedRuntimeResumeHome: async () => '',
-        stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(env: T) =>
-          env,
-        getSettings: () => settings
-      }
+      deps: { ...makeRuntimePtySpawnTestDeps(), getSettings: () => settings }
     }
 
     setLocalPtyProvider(provider)
