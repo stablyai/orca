@@ -178,15 +178,19 @@ describe('a child ending wakes a finished subagent it was launched from', () => 
 })
 
 describe('SendMessage resumes under the same task ID', () => {
-  it('keeps the resumed agent alive through a late ending of the original run', () => {
+  it('wakes the launcher without settling its resumed child when the original run ends', () => {
     const decoder = new ClaudeChildWorkDecoder()
-    observe(decoder, start(OWNER, 'launch'))
-    observe(decoder, start(OWNER, 'resume'))
-    observe(decoder, notification(OWNER, 'launch', 'completed'))
-    observe(decoder, notification(OWNER, 'missed-earlier-resume', 'completed'))
-    expect(decoder.live.get(OWNER)?.toolUseId).toBe('resume')
-    observe(decoder, notification(OWNER, 'resume', 'completed'))
-    expect(decoder.live.has(OWNER)).toBe(false)
+    observe(decoder, start(OWNER, PARENT))
+    observe(decoder, start(CHILD, 'toolu_child'))
+    observe(decoder, notification(OWNER, PARENT, 'completed'))
+    observe(decoder, start(CHILD, 'resume'))
+    expect(states(observe(decoder, notification(CHILD, 'toolu_child', 'completed')))).toEqual([
+      [OWNER, 'working']
+    ])
+    observe(decoder, notification(CHILD, 'missed-earlier-resume', 'completed'))
+    expect(decoder.live.get(CHILD)?.toolUseId).toBe('resume')
+    observe(decoder, notification(CHILD, 'resume', 'completed'))
+    expect(decoder.live.has(CHILD)).toBe(false)
   })
 
   it('accepts a missed resume ending after progress but ignores a saved earlier alias', () => {

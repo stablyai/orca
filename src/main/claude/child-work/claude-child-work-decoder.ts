@@ -83,6 +83,10 @@ export class ClaudeChildWorkDecoder {
     }
     const selected = this.taskInvocations.selection(message, id)
     if (selected && (!selected.current || selected.invocation.excluded)) {
+      if (selected.earlierEnding && claudeChildWorkOutcome(message.status) !== 'cancelled') {
+        const { toolUseId, parentTaskId } = selected.invocation
+        this.wake.fromEnding(toolUseId, ownerOf, parentTaskId)
+      }
       return
     }
     // Only a frame the decoder admits proves the provider runs this owner; a historical alias
@@ -226,11 +230,7 @@ export class ClaudeChildWorkDecoder {
     this.upsert(id, { ...tf.claudeTaskSeenAgain(task), name }, claudeTaskProgressFacts(message))
   }
 
-  private updated(
-    id: string,
-    patch: Record<string, unknown> | null,
-    ownerOf: ClaudeToolOwner | undefined
-  ): void {
+  private updated(id: string, patch: Record<string, unknown> | null, ownerOf?: ClaudeToolOwner) {
     if (!patch) {
       return
     }

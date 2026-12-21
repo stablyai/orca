@@ -24,7 +24,12 @@ export type ClaudeTaskInvocation = {
   observed: boolean
 }
 
-type Selection = { invocation: ClaudeTaskInvocation; current: boolean; acceptsStart: boolean }
+type Selection = {
+  invocation: ClaudeTaskInvocation
+  current: boolean
+  acceptsStart: boolean
+  earlierEnding?: true
+}
 type Task = {
   current: ClaudeTaskInvocation
   aliases: Map<string, ClaudeTaskInvocation>
@@ -103,6 +108,14 @@ export class ClaudeTaskInvocations {
         }
       }
       if (message.subtype === 'task_notification') {
+        if (
+          !selection.current &&
+          invocation.observed &&
+          !invocation.ended &&
+          !invocation.excluded
+        ) {
+          selection.earlierEnding = true
+        }
         invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
       }
       if (invocation.toolUseId) {
