@@ -20,11 +20,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
-import {
-  getErrorCode,
-  type RemoveWorktreeOptions,
-  type WorktreeRemovalPreflightOptions
-} from '../worktree-operation-options'
+import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
 
 export function usesNativeWindowsRemoval(path: string, options: { wslDistro?: string }): boolean {
   return process.platform === 'win32' && !options.wslDistro && !parseWslPath(path)
@@ -113,7 +109,7 @@ export async function authorizeUnregisteredWindowsRemoval(
   repo: string,
   root: string,
   force: boolean,
-  options: RemoveWorktreeOptions & Pick<WorktreeRemovalPreflightOptions, 'discardSubmoduleWork'>,
+  options: RemoveWorktreeOptions,
   hasPersistedMetadata = false
 ): Promise<void> {
   if (!registered && usesNativeWindowsRemoval(root, options)) {

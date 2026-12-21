@@ -394,6 +394,16 @@ describe.skipIf(process.platform === 'win32')(
       ).toBe('commit')
     })
 
+    it('refuses a forced preflight with explicit adminDir when a clean parent has an untracked file in a nested submodule', async () => {
+      const file = join(nested, 'wip.txt')
+      await writeFile(file, 'wip\n')
+
+      await expect(assertWorktreeCleanForRemoval(worktree, true, {}, adminDir())).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(existsSync(file)).toBe(true)
+    })
+
     it('propagates ENOENT instead of a submodule refusal when a forced worktree admin dir is missing', async () => {
       const plainRepo = join(scratch, 'plain-repo')
       const orphanWorktree = join(scratch, 'orphan-feature')

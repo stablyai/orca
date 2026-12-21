@@ -122,10 +122,7 @@ export async function executeWorktreeRemoval(
     repo.path,
     worktreePath,
     args.force ?? false,
-    {
-      ...localWorktreeGitOptions,
-      discardSubmoduleWork: args.allowUnverifiedPtyStop === true
-    },
+    localWorktreeGitOptions,
     Boolean(removedMeta)
   )
   if (!registeredWorktree) {

@@ -182,7 +182,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           repo!.path,
           removalTarget.path,
           force,
-          { ...localWorktreeGitOptions, discardSubmoduleWork: allowUnverifiedPtyStop },
+          localWorktreeGitOptions,
           Boolean(removedMeta)
         )
         if (!registeredWorktree) {
