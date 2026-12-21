@@ -54,6 +54,19 @@ export function withClaudeProjectAccount(
 
 /** A chat's stored login was saved before Claude reported its account's organization: `now`,
  *  the same account's login, names the same email with the organization. */
-export function claudeAccountLoginGainedOrganization(stored: string | undefined, now: string) {
+function claudeAccountLoginGainedOrganization(stored: string | undefined, now: string) {
   return stored !== undefined && stored !== now && stored.startsWith(':') && now.endsWith(stored)
+}
+
+type Bound = { claudeAccount?: string; claudeAccountLogin?: string }
+
+/** Whether a bound chat's record follows its login to `next`: the same login saved again under
+ *  a new id, or its own account's login completed. Saved, so later changes start from there. */
+export function claudeChatAccountFollowsLogin(stored: Bound, next: Bound): boolean {
+  if (next.claudeAccountLogin === undefined) {
+    return false
+  }
+  return stored.claudeAccount === next.claudeAccount
+    ? claudeAccountLoginGainedOrganization(stored.claudeAccountLogin, next.claudeAccountLogin)
+    : stored.claudeAccountLogin === next.claudeAccountLogin
 }

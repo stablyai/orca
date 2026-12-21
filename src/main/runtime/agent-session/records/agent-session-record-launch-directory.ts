@@ -1,4 +1,4 @@
-import { claudeAccountLoginGainedOrganization } from '../../../../shared/agent-accounts/claude/claude-chat-account'
+import { claudeChatAccountFollowsLogin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 /** First pin wins: resolving workspace settings again must not silently move an existing conversation. */
@@ -13,40 +13,20 @@ export function pinAgentSessionRecordLaunchDirectory(
   return { ...record, launchDirectory, updatedAt: now }
 }
 
-/** First pin wins: a chat keeps the Claude account it started under. That account's login is
- *  completed once, when its organization becomes known. */
+/** First pin wins: a chat keeps the Claude account it started under, and follows only that
+ *  account's login: completed with its organization, or saved again under a new id. */
 export function pinAgentSessionRecordClaudeAccount(
   record: AgentSessionRecord,
-  { claudeAccount, claudeAccountLogin }: { claudeAccount: string; claudeAccountLogin?: string },
+  next: { claudeAccount: string; claudeAccountLogin?: string },
   now: number
 ): AgentSessionRecord {
-  const first = record.claudeAccount === undefined
-  const completes =
-    record.claudeAccount === claudeAccount &&
-    claudeAccountLogin !== undefined &&
-    claudeAccountLoginGainedOrganization(record.claudeAccountLogin, claudeAccountLogin)
-  return first || completes
+  return record.claudeAccount === undefined || claudeChatAccountFollowsLogin(record, next)
     ? {
         ...record,
-        claudeAccount,
-        ...(claudeAccountLogin ? { claudeAccountLogin } : {}),
+        claudeAccount: next.claudeAccount,
+        ...(next.claudeAccountLogin ? { claudeAccountLogin: next.claudeAccountLogin } : {}),
         updatedAt: now
       }
-    : record
-}
-
-/** A fork keeps its source chat's Claude account, saved here so it survives the source's deletion. */
-export function withForkSourceClaudeAccount(
-  record: AgentSessionRecord,
-  records: ReadonlyMap<string, AgentSessionRecord>
-): AgentSessionRecord {
-  const source = record.forkedFrom && records.get(record.forkedFrom.sessionId)
-  return source?.claudeAccount
-    ? pinAgentSessionRecordClaudeAccount(
-        record,
-        { ...source, claudeAccount: source.claudeAccount },
-        record.updatedAt
-      )
     : record
 }
 
