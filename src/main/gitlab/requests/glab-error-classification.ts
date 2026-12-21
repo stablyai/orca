@@ -14,7 +14,8 @@ export function classifyGlabError(stderr: string): ClassifiedError {
   if (s.includes('http 422') || s.includes('unprocessable')) {
     return classified('validation_error', 'invalidUpdate', trimmed)
   }
-  if (s.includes('rate limit') || s.includes('http 429')) {
+  // `429 Too Many Requests` is the body glab prints with exit 0; a bare 429 may be a port.
+  if (s.includes('rate limit') || s.includes('http 429') || /\b429 too many requests\b/.test(s)) {
     return classified('rate_limited', 'gitlab.rateLimited')
   }
   if (

@@ -38,6 +38,8 @@ type GitHubWorkItemLookupArgs = {
   number: number
   type?: 'issue' | 'pr'
   checkContract?: PRCheckContract
+  /** A user act (submit, pasted link, Refresh) may start a stopped WSL distro (E9). */
+  wakeWslDistro?: boolean
 }
 
 type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
@@ -119,7 +121,8 @@ export async function lookupGitHubWorkItemForSource(
           repoPath: args.repoPath,
           repoId: args.repoId,
           number: args.number,
-          type: args.type
+          type: args.type,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (contract && !(args.checkContract ? contract.current() : contract.sourceCurrent())) {
     return null
@@ -190,7 +193,8 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           ...(args.host ? { host: args.host } : {}),
           number: args.number,
           type: args.type,
-          ...(args.preview ? { preview: true } : {})
+          ...(args.preview ? { preview: true } : {}),
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (args.accepts?.() === false) {
     return null
