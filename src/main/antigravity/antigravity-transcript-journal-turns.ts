@@ -37,6 +37,7 @@ export type CompactRootJournalItem =
       sequenceIndex: number
       role: 'user' | 'assistant'
       text: string
+      approvalPrompt?: AntigravityJournalTurn['agyRecordedPrompt']
       hasNonText: boolean
       command: boolean
       scopedTurnId?: string
@@ -220,6 +221,7 @@ export async function buildAntigravityJournalTurns(input: {
       const entry: JournalTurnBuilder = {
         userItemId: item.itemId,
         userText: item.text,
+        approvalPrompt: item.approvalPrompt,
         hasNonText: item.hasNonText,
         importedOnly: item.ownLegacyStep && !nativeTurn,
         ignoredCompact,

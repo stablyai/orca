@@ -26,7 +26,7 @@ import {
 } from './antigravity-transcript-journal-turns'
 import {
   digestAntigravityText,
-  extractAntigravityMessageText
+  extractAntigravityJournalMessage
 } from './antigravity-transcript-prompt-digests'
 import {
   captureOptimisticJournalSnapshot,
@@ -161,8 +161,8 @@ export async function readAntigravityJournalView(input: {
             if (body.kind !== 'message' || (body.role !== 'user' && body.role !== 'assistant')) {
               return
             }
-            const { text, hasNonText } = extractAntigravityMessageText(body)
-            retainedTextBytes += Buffer.byteLength(text, 'utf8')
+            const message = extractAntigravityJournalMessage(body)
+            retainedTextBytes += Buffer.byteLength(message.text, 'utf8')
             if (retainedTextBytes > MAX_RECONCILE_TEXT_BYTES) {
               tooLarge = true
               stop.abort()
@@ -174,8 +174,7 @@ export async function readAntigravityJournalView(input: {
               sequence: item.sequence,
               sequenceIndex: item.sequenceIndex ?? 0,
               role: body.role,
-              text,
-              hasNonText,
+              ...message,
               command: body.role === 'user' && body.command !== undefined,
               ...(item.turnScope?.kind === 'turn'
                 ? { scopedTurnId: item.turnScope.turnItemId }

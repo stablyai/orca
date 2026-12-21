@@ -24,6 +24,7 @@ import type {
 export type JournalTurnBuilder = {
   userItemId: string | null
   userText: string
+  approvalPrompt?: AntigravityJournalTurn['agyRecordedPrompt']
   hasNonText: boolean
   importedOnly: boolean
   ignoredCompact: boolean
@@ -110,7 +111,8 @@ export function finalizeAntigravityJournalTurn(e: JournalTurnBuilder): Antigravi
     userItemId: e.userItemId,
     userTextDigest: e.userItemId !== null ? digestAntigravityText(user) : null,
     userTextLength: user.length,
-    agyRecordedPrompt: agy ? { digest: digestAntigravityText(agy), length: agy.length } : null,
+    agyRecordedPrompt:
+      e.approvalPrompt ?? (agy ? { digest: digestAntigravityText(agy), length: agy.length } : null),
     userTextEmpty: user.length === 0,
     hasNonText: e.hasNonText,
     importedOnly: e.importedOnly,

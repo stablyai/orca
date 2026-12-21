@@ -66,7 +66,7 @@ export type AntigravityJournalTurn = {
   userItemId: string | null
   userTextDigest: string | null
   userTextLength: number
-  /** The prompt as agy records its leading slash commands, when that differs from what Orca sent. */
+  /** An alternate recording of a slash command or compact worker approval, alongside the original. */
   agyRecordedPrompt: { digest: string; length: number } | null
   userTextEmpty: boolean
   hasNonText: boolean

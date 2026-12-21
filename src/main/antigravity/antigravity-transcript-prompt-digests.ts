@@ -1,9 +1,11 @@
 // Text normalization, SHA-256 prompt matching (with ride-along paragraph tolerance), and message text extraction.
 
 import { createHash } from 'node:crypto'
+import { workerApprovalPrompt } from '../runtime/orchestration/workers/approvals/worker-approval-prompt'
 import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
   type AgentJournalItemBody
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { isAntigravityReconcileContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
@@ -203,6 +205,20 @@ export function matchesAntigravityAttachmentPromptText(
     }
   }
   return false
+}
+
+/** Accept both older full transcripts and the shorter prompts sent for new approvals. */
+export function extractAntigravityJournalMessage(body: AgentJournalMessageItem) {
+  const original = extractAntigravityMessageText(body)
+  const prompt = body.role === 'user' ? workerApprovalPrompt(body) : body
+  if (prompt === body) {
+    return original
+  }
+  const { text } = extractAntigravityMessageText(prompt)
+  return {
+    ...original,
+    approvalPrompt: { digest: digestAntigravityText(text), length: text.length }
+  }
 }
 
 export function extractAntigravityMessageText(

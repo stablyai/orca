@@ -8,6 +8,9 @@ import {
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { acpDispatchPrompt } from '../acp/turns/acp-prompt-content'
+import { orchestrationMailFixture } from '../runtime/orchestration/mailbox/orchestration-mail.test-fixture'
+import { workerApprovalPrompt } from '../runtime/orchestration/workers/approvals/worker-approval-prompt'
+import { approvalReportId } from '../runtime/orchestration/workers/approvals/worker-approval-report'
 import { botIdleItemsNote } from '../bots/bot-active-work'
 import { BOT_FIRST_RUN_RULES } from '../bots/bot-preamble'
 import { TOOK_OVER_TURN_PREFIX } from '../../shared/native-chat/took-over-notice'
@@ -203,6 +206,46 @@ const userItemIds = (items: Awaited<ReturnType<Harness['readItems']>>) =>
   items.flatMap((item) =>
     item.body.kind === 'message' && item.body.role === 'user' ? [item.itemId] : []
   )
+
+it('reopens a compact approval prompt without rewinding the full journal message', async () => {
+  const sessionId = 'session-approval'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const title = 'echo "审批"\ngit status'
+  const approval = {
+    v: 1,
+    approvalId: 'a1',
+    state: 'answered',
+    worker: { handle: 'term_worker', dispatchId: 'd1', taskId: 't1' },
+    summary: { title, detail: null, reason: null },
+    allowedActions: [],
+    outcome: { decision: 'deny', by: 'person', reason: 'Wait for review', reasonDelivered: true }
+  }
+  const { blocks, from } = orchestrationMailFixture({
+    id: approvalReportId('d1', 'a1', 'closed'),
+    type: 'status',
+    subject: 'Worker approval answered',
+    body: `Denied by a person in Orca: approval a1 of worker term_worker (${title}).`,
+    payload: JSON.stringify({ approval })
+  })
+  const prompt: AgentJournalMessageItem = { kind: 'message', role: 'user', blocks, from }
+  const request = await agyRequestText({ body: workerApprovalPrompt(prompt) }, harness.root)
+  expect(request).toContain(title)
+  expect(request).not.toContain(JSON.stringify(title))
+  expect(request).toContain('"reason":"Wait for review"')
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'op-1',
+    prompt,
+    reply: 'OK',
+    turnIndex: 1
+  })
+  const cursor = live.cursor()
+  await live.close()
+  await harness.writeTranscript([userLine(0, request), replyLine(1, 'OK')])
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursor)
+})
 
 it('keeps native turns whose Orca context went to agy as separate blocks', async () => {
   const sessionId = 'session-59497-context-blocks'
