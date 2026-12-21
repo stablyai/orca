@@ -9,7 +9,7 @@ import {
   type StructuredSessionOpenFailure
 } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useRpcClientContext } from '../transport/connection/client-context'
+import { useRpcClientContext } from '../transport/connection/rpc-client-context'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import {

@@ -12,17 +12,13 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
-import {
-  connectionHostStatus,
-  decodeHostStatusReply,
-  sendHostStatusRead
-} from '../../../query/host-status-query'
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-feed'
 import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
 import { openMobileStructuredSession } from './open-mobile-structured-session'
+import { bindMobileRedirectRelay, readMobileRedirectHostStatus } from './mobile-redirect-peer'
 
 export type MobileResolvedSessionHost = { hostId: string; executionHost?: ExecutionHostId }
 
@@ -46,7 +42,6 @@ export type MobileSessionLocateOutcome =
   | { failure: StructuredSessionOpenFailure; resolvedHost?: MobileResolvedSessionHost }
   | { superseded: true }
 
-const FINGERPRINT_PROBE_TIMEOUT_MS = 3_000
 const UNKNOWN_FAILURE: StructuredSessionOpenFailure = { reason: 'unknown', beforeEffects: true }
 
 const isLocalExecutionHost = (executionHost: ExecutionHostId | undefined): boolean =>
@@ -82,38 +77,6 @@ export function selectMobilePairedRedirect(
   return undefined
 }
 
-async function readClientPeerFingerprint(
-  client: RpcClient,
-  current: () => boolean,
-  deadline: number
-): Promise<string | undefined> {
-  if (!current() || client.getState() !== 'connected' || Date.now() >= deadline) {
-    return undefined
-  }
-  const cached = connectionHostStatus(client)?.status.peerFingerprint
-  if (cached) {
-    return cached
-  }
-  const generation = client.getGeneration?.()
-  try {
-    const timeoutMs = Math.min(FINGERPRINT_PROBE_TIMEOUT_MS, deadline - Date.now())
-    const reply = await readWhileBotLinkConnected(
-      client,
-      () =>
-        sendHostStatusRead(client, {
-          timeoutMs,
-          failWhenDisconnected: true
-        }),
-      { timeoutMs }
-    )
-    return current() && client.getGeneration?.() === generation
-      ? decodeHostStatusReply(reply)?.status?.peerFingerprint || undefined
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** Environment IDs belong to the answering desktop. A supplied peer identity must match. */
 export async function resolveMobilePairedRedirectTarget(
   origin: { client: RpcClient } & MobilePairedRedirectContext,
@@ -132,7 +95,9 @@ export async function resolveMobilePairedRedirectTarget(
         return null
       }
       const generation = entry.client.getGeneration?.()
-      const fingerprint = await readClientPeerFingerprint(entry.client, current, options.deadline)
+      const fingerprint = (
+        await readMobileRedirectHostStatus(entry.client, current, options.deadline)
+      )?.peerFingerprint
       return fingerprint === hop.peerFingerprint &&
         current() &&
         entry.client.getGeneration?.() === generation
@@ -159,7 +124,7 @@ export async function resolveMobilePairedRedirectTarget(
       entry.client.getGeneration?.() === generation
     const feed = relayHostsFeed(entry.client)
     const hosts = await readWhileBotLinkConnected(entry.client, () => feed.readAll(), {
-      timeoutMs: Math.min(FINGERPRINT_PROBE_TIMEOUT_MS, options.deadline - Date.now())
+      timeoutMs: Math.min(3_000, options.deadline - Date.now())
     }).catch(() => null)
     if (!sameConnection()) {
       continue
@@ -182,11 +147,14 @@ export async function resolveMobilePairedRedirectTarget(
       }
       const routed = serverRouteRpcClient(entry.client, host.hostId)
       const routedGeneration = routed.getGeneration?.()
-      if (
-        hop.peerFingerprint &&
-        (await readClientPeerFingerprint(routed, sameConnection, options.deadline)) !==
-          hop.peerFingerprint
-      ) {
+      const bound = await bindMobileRedirectRelay(
+        entry.client,
+        routed,
+        hop.peerFingerprint,
+        sameConnection,
+        options.deadline
+      )
+      if (!bound) {
         continue
       }
       if (
@@ -197,7 +165,7 @@ export async function resolveMobilePairedRedirectTarget(
         return {
           hostId: entry.hostId,
           executionHost: host.hostId,
-          client: routed,
+          client: bound,
           generation: routedGeneration
         }
       }
@@ -226,7 +194,12 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   const generation = client.getGeneration?.()
   const originCurrent = () =>
     withinDeadline() && client.getState() === 'connected' && client.getGeneration?.() === generation
-  const first = await openMobileStructuredSession({ client, current: originCurrent, source })
+  const first = await openMobileStructuredSession({
+    client,
+    source,
+    current: originCurrent,
+    deadline
+  })
   if (!originCurrent() || first.kind === 'superseded') {
     return cancelled()
   }
@@ -289,6 +262,7 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   const second = await openMobileStructuredSession({
     client: target.client,
     current: targetCurrent,
+    deadline,
     source: source.kind === 'sender' ? { ...source, fallback: undefined } : source
   })
   if (!targetCurrent() || second.kind === 'superseded') {

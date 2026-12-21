@@ -29,7 +29,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useRpcClientContext } from '../transport/connection/client-context'
+import { useRpcClientContext } from '../transport/connection/rpc-client-context'
 import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
@@ -120,12 +120,6 @@ export function MobileBotPanel(props: {
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
   const shownRef = useRef({ shown: props.shown })
   const frontRef = useRef('')
-  useEffect(() => {
-    const visit = (shownRef.current = { shown: props.shown })
-    return () => {
-      visit.shown = false
-    }
-  }, [props.shown, props.open])
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -339,8 +333,12 @@ export function MobileBotPanel(props: {
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
   const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
   useEffect(() => {
+    const visit = (shownRef.current = { shown: props.shown })
     frontRef.current = front
-  })
+    return () => {
+      visit.shown = false
+    }
+  }, [props.shown, props.open, tab, front])
   const fileOpener = (path: string) =>
     props.onOpenFile(path, showToast, () => shownRef.current.shown && frontRef.current === front)
   const pageNode =

@@ -17,7 +17,7 @@ import { botHomeWorktreeId } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useOpenBotHome } from './use-open-bot-home'
-import { useRpcClientContext } from '../transport/connection/client-context'
+import { useRpcClientContext } from '../transport/connection/rpc-client-context'
 
 export function useMobileBotGroupItemOpeners({
   client,

@@ -10,8 +10,9 @@ import { BackClaimScopeContext, RouteShownContext } from '../../navigation/route
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClientContextValue } from './rpc-client-context-contract'
+import { RpcClientContext as Ctx } from './rpc-client-context'
 
-const Ctx = createContext<RpcClientContextValue | null>(null)
+export { useRpcClientContext } from './rpc-client-context'
 // Keep page session routing separate from the shared screen client contract.
 const PageClientCtx = createContext<BridgeRpcClient | null>(null)
 
@@ -116,12 +117,4 @@ export function usePageBridgeClient(): BridgeRpcClient {
     throw new Error('usePageBridgeClient must be used within RpcClientProvider')
   }
   return client
-}
-
-export function useRpcClientContext(): RpcClientContextValue {
-  const value = useContext(Ctx)
-  if (!value) {
-    throw new Error('useRpcClientContext must be used within RpcClientProvider')
-  }
-  return value
 }

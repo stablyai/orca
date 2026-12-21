@@ -1,13 +1,5 @@
 // Share one host client across screens; see docs/mobile-shared-client-per-host.md.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  type ReactNode
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import { subscribeConnectionRevivalTriggers } from '../../diagnostics/connection/connection-revival-triggers'
@@ -40,10 +32,11 @@ import {
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClientContextValue } from './rpc-client-context-contract'
+import { RpcClientContext as Ctx } from './rpc-client-context'
 
 type StoreEntry = HostClientStoreEntry
 
-const Ctx = createContext<RpcClientContextValue | null>(null)
+export { useRpcClientContext } from './rpc-client-context'
 
 function holdEntry(entry: StoreEntry, acquisitionCount: number): void {
   entry.refCount = acquisitionCount
@@ -405,12 +398,4 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
-}
-
-export function useRpcClientContext(): RpcClientContextValue {
-  const ctx = useContext(Ctx)
-  if (!ctx) {
-    throw new Error('useHostClient must be used inside <RpcClientProvider>')
-  }
-  return ctx
 }

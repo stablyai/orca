@@ -35,7 +35,7 @@ import {
 import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
 import type { MobileResolvedSessionHost } from './native-chat/agent-session/mobile-paired-server-redirect'
-import { useRpcClientContext } from '../transport/connection/client-context'
+import { useRpcClientContext } from '../transport/connection/rpc-client-context'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
@@ -102,7 +102,10 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
     : undefined
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
+  const activePanel = controller.activePanel
+  const panelVisit = useMemo(() => [pageKey, activePanel], [pageKey, activePanel])
   const latest = {
+    panelVisit,
     client,
     hostId,
     worktreeId,
@@ -227,15 +230,12 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
           openResolved(worker, resolvedHost)
           return
         }
-        const openPageKey = cur.pageKey
+        const current = () => mountedRef.current && actionsRef.current.panelVisit === cur.panelVisit
         openBotItemWorker(worker, {
           client: cur.client,
           loaded: [],
           open: openResolved,
-          current: createBotItemsPageGuard(
-            openPageKey,
-            () => mountedRef.current && actionsRef.current.pageKey === openPageKey
-          ),
+          current: createBotItemsPageGuard(cur.pageKey, current),
           showToast: cur.showToast,
           ...(cur.hostId
             ? {

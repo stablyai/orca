@@ -26,6 +26,7 @@ export async function openMobileStructuredSession(args: {
   client: RpcClient
   source: StructuredSessionOpenSource
   current: () => boolean
+  deadline?: number
   signal?: AbortSignal
   inventory?: { worktreeId: string; tabs: readonly StructuredSessionOpenTab[] }
 }) {
@@ -36,7 +37,7 @@ export async function openMobileStructuredSession(args: {
       failure: { reason: 'unsupported', beforeEffects: true }
     } as const
   }
-  const deadline = Date.now() + 15_000
+  const deadline = args.deadline ?? Date.now() + 15_000
   const generation = args.client.getGeneration?.()
   // A bot link's open stops when the desktop reports its server connection reset, rather than
   // letting advisory inventory failures carry it on to activate or reveal through the next one.
