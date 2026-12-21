@@ -39,7 +39,11 @@ if [ -z "$APP_PATH" ]; then
 fi
 
 CONTENTS="$APP_PATH/Contents"
-ELECTRON="$CONTENTS/MacOS/Orca"
+if [ -x "$CONTENTS/MacOS/Quibo" ]; then
+	ELECTRON="$CONTENTS/MacOS/Quibo"
+else
+	ELECTRON="$CONTENTS/MacOS/Orca"
+fi
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"

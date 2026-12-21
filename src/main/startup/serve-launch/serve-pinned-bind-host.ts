@@ -1,3 +1,4 @@
+import { resolveQuiboRuntimeBindHost } from '../../../shared/quibo/runtime-bind-host'
 import { WS_BIND_HOST_LOOPBACK } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import type { ServeOptions } from './serve-options'
 
@@ -10,5 +11,5 @@ export function resolveServePinnedBindHost(input: {
   if (input.orcadSidecar) {
     return WS_BIND_HOST_LOOPBACK
   }
-  return input.serveOptions?.bind
+  return input.serveOptions?.bind ?? resolveQuiboRuntimeBindHost()
 }

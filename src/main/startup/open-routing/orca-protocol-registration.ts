@@ -12,13 +12,13 @@ export function registerOrcaProtocolClient(
   if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
     return false
   }
-  if (app.isDefaultProtocolClient('orca')) {
+  if (app.isDefaultProtocolClient('quibo')) {
     return false
   }
   try {
-    return app.setAsDefaultProtocolClient('orca')
+    return app.setAsDefaultProtocolClient('quibo')
   } catch (error) {
-    console.warn('[protocol] Failed to register orca:// links:', error)
+    console.warn('[protocol] Failed to register quibo:// links:', error)
     return false
   }
 }

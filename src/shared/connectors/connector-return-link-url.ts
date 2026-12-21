@@ -31,7 +31,7 @@ export function parseConnectorLinkUrl(value: string): ConnectorLinkDeepLink | nu
   }
   const source = CONNECTOR_CONNECT_SOURCES.find((known) => known === url.host)
   const token = url.searchParams.get('t')
-  return url.protocol === 'orca:' &&
+  return (url.protocol === 'quibo:' || url.protocol === 'orca:') &&
     source !== undefined &&
     /^\/link\/?$/.test(url.pathname) &&
     token !== null &&

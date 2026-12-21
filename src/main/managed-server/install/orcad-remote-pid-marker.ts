@@ -212,7 +212,7 @@ export function posixSlotLaunchGuardCommands(args: {
       'orcad_rfile_ready || return 1; ' +
       `orcad_rdev=$(head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | orcad_jstr deviceId); ` +
       '[ -n "$orcad_rdev" ] && grep -qF "\\"$orcad_rdev\\"" "$orcad_devices_file" 2>/dev/null && return 0; ' +
-      `orcad_rcode=$(head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"orca:\\/\\/pair?code=\\([^"&]*\\)".*/\\1/p' | head -n 1); ` +
+      `orcad_rcode=$(head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"[a-z]*:\\/\\/pair?code=\\([^"&]*\\)".*/\\1/p' | head -n 1); ` +
       'if [ -n "$orcad_rcode" ]; then ' +
       'case $(( ${#orcad_rcode} % 4 )) in 2) orcad_rcode="$orcad_rcode==" ;; 3) orcad_rcode="$orcad_rcode=" ;; esac; ' +
       'orcad_rdec=$(printf "%s" "$orcad_rcode" | tr "_-" "/+" | { base64 -d 2>/dev/null || base64 -D 2>/dev/null; }); ' +

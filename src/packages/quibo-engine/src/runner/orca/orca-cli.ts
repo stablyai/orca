@@ -23,7 +23,7 @@ export const execProcess: Exec = async (program, args, cwd) => {
 }
 
 export function defaultOrcaCli(platform: NodeJS.Platform = process.platform): string {
-  return platform === 'linux' ? 'orca-ide' : platform === 'win32' ? 'orca.cmd' : 'orca'
+  return platform === 'linux' ? 'orca-ide' : platform === 'win32' ? 'orca.cmd' : 'quibo'
 }
 
 const envelope = z.object({
