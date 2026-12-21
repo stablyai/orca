@@ -44,6 +44,8 @@ export function isCommandToolName(name: string): boolean {
   return COMMAND_TOOL_NAMES.has(name.trim().toLowerCase())
 }
 
+const ACTIVE_TOOL_PLACEHOLDER_PATTERN = /\{\{(preview|toolName)\}\}/g
+
 export type NativeChatActiveToolDescriptor = {
   key: 'runningPreview' | 'runningCommand' | 'runningNamedPreview' | 'runningNamed'
   toolName: string
@@ -69,9 +71,11 @@ export function describeActiveToolCall(
 
 /** Resolve the active-tool label in English. For platforms without i18n (mobile). */
 export function formatActiveToolLabel(descriptor: NativeChatActiveToolDescriptor): string {
-  return NATIVE_CHAT_TOOL_ACTIVITY_COPY[descriptor.key]
-    .replaceAll('{{preview}}', descriptor.preview)
-    .replaceAll('{{toolName}}', descriptor.toolName)
+  // Single pass with a function replacer so `$` patterns and `{{...}}` text in the preview stay literal.
+  return NATIVE_CHAT_TOOL_ACTIVITY_COPY[descriptor.key].replace(
+    ACTIVE_TOOL_PLACEHOLDER_PATTERN,
+    (_match, name: 'preview' | 'toolName') => descriptor[name]
+  )
 }
 
 /** Tense-free command/tool arguments; surrounding activity text carries state so this never claims a just-finished call still runs. */
