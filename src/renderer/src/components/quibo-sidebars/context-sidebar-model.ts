@@ -80,10 +80,11 @@ export const AUTOMATION_GROUPS: SidebarGroup[] = [
   { id: 'webhook', title: 'Webhook', entries: [] }
 ]
 
-export type MoreEntryId = 'artifacts' | 'skills' | 'plugins' | 'mobile'
+export type MoreEntryId = 'artifacts' | 'skills' | 'library' | 'plugins' | 'mobile'
 export const MORE_ENTRIES: { id: MoreEntryId; label: string }[] = [
   { id: 'artifacts', label: 'Artifacts' },
   { id: 'skills', label: 'Skills' },
+  { id: 'library', label: 'Library' },
   { id: 'plugins', label: 'Plugins' },
   { id: 'mobile', label: 'Mobile' }
 ]

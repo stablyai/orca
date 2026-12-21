@@ -99,6 +99,7 @@ function openMoreEntry(id: MoreEntryId): void {
   const actions = {
     artifacts: appStoreActions.openArtifactsPage,
     skills: appStoreActions.openSkillsPage,
+    library: appStoreActions.openLibraryPage,
     plugins: appStoreActions.openPluginsPage,
     mobile: appStoreActions.openMobilePage
   }

@@ -654,6 +654,13 @@
   {
     "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
     "kind": "object-property:label",
+    "text": "Library",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/context-sidebar-model.ts",
+    "kind": "object-property:label",
     "text": "Plugins",
     "dynamic": false,
     "count": 1

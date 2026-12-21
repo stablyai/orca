@@ -112,6 +112,7 @@ export const TopLevelViewSchema = lazyZodSchema(() =>
       'automations',
       'space',
       'skills',
+      'library',
       'factory',
       'plugins',
       // Bot templates was a view before it became a dialog; an older peer can still send it.

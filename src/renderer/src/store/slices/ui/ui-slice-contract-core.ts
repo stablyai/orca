@@ -140,6 +140,7 @@ export type UiViewHistory =
   | 'automations'
   | 'space'
   | 'skills'
+  | 'library'
   | 'factory'
   | 'plugins'
   | 'artifacts'
@@ -190,6 +191,7 @@ export type UISliceCore = {
   previousViewBeforeAutomations: Exclude<UiViewHistory, 'automations'>
   previousViewBeforeSpace: Exclude<UiViewHistory, 'space'>
   previousViewBeforeSkills: Exclude<UiViewHistory, 'skills'>
+  previousViewBeforeLibrary: Exclude<UiViewHistory, 'library'>
   previousViewBeforeFactory: Exclude<UiViewHistory, 'factory'>
   previousViewBeforeMobile: Exclude<UiViewHistory, 'mobile'>
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
@@ -239,6 +241,8 @@ export type UISliceCore = {
   closeFactoryPage: () => void
   openSkillsPage: () => void
   closeSkillsPage: () => void
+  openLibraryPage: () => void
+  closeLibraryPage: () => void
   /** The template Bot templates last showed; it reopens on it. Null shows the first. */
   botTemplateSelected: string | null
   selectBotTemplate: (templateId: string) => void

@@ -35,6 +35,9 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
     case 'factory':
       store.openFactoryPage()
       return
+    case 'library':
+      store.openLibraryPage()
+      return
     case 'skills':
       store.openSkillsPage()
       return

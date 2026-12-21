@@ -12,7 +12,8 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   plugins: true,
   artifacts: true,
   mobile: true,
-  factory: true
+  factory: true,
+  library: true
 }
 
 export function isTopLevelView(value: unknown): value is TopLevelView {

@@ -415,6 +415,17 @@
       "title": "Factory",
       "close": "Close Factory",
       "open": "Open Factory"
+    },
+    "libraryPage": {
+      "title": "Library",
+      "close": "Close Library",
+      "scope": {
+        "all": "All",
+        "org": "Org-wide",
+        "repo": "Per repo"
+      },
+      "search": "Search the library",
+      "empty": "Nothing indexed here yet."
     }
   },
   "browser": {

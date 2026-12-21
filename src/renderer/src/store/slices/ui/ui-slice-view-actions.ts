@@ -115,6 +115,23 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         activeView: state.previousViewBeforeFactory,
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'factory')
       })),
+    openLibraryPage: () => {
+      if (!isMainWindow()) {
+        routeAppViewToMainWindow({ view: 'library' })
+        return
+      }
+      get().recordViewVisit('library')
+      set((state) => ({
+        activeView: 'library',
+        previousViewBeforeLibrary:
+          state.activeView === 'library' ? state.previousViewBeforeLibrary : state.activeView
+      }))
+    },
+    closeLibraryPage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeLibrary,
+        worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'library')
+      })),
     openSkillsPage: () => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'skills' })
