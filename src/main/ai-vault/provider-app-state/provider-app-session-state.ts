@@ -3,6 +3,7 @@ import type {
   AiVaultSession,
   AiVaultSessionProviderApp
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { readClaudeDesktopSessionStates } from './claude-desktop-session-records'
 import { codexHomeOfRollout, readCodexThreadStates } from './codex-thread-state'
 
@@ -51,10 +52,10 @@ export async function withProviderAppStates(
 }
 
 async function readCodexStatesByHome(
-  sessions: readonly AiVaultSession[],
+  sessions: readonly Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath'>[],
   read: ProviderAppStateReaders['codex']
 ): Promise<Map<string, AiVaultSessionProviderApp>> {
-  const byHome = new Map<string, AiVaultSession[]>()
+  const byHome = new Map<string, Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath'>[]>()
   for (const session of sessions) {
     const home = session.agent === 'codex' ? codexHomeOfRollout(session.filePath) : null
     if (home) {
@@ -97,4 +98,46 @@ function withProviderApp(
     return rest
   }
   return { ...session, providerApp }
+}
+
+type ProviderAppSearchHit = {
+  agent: string
+  sessionId: string
+  executionHostId?: string
+  source: { filePath?: string }
+  providerApp?: AiVaultSessionProviderApp
+}
+
+/** Search hits are found by text, not by the loaded history, so they get the same app records here. */
+export async function withProviderAppStatesForHits<T extends ProviderAppSearchHit>(
+  hits: readonly T[],
+  readers: ProviderAppStateReaders = DEFAULT_READERS
+): Promise<T[]> {
+  const local = hits.filter(
+    (hit) => !hit.executionHostId || hit.executionHostId === LOCAL_EXECUTION_HOST_ID
+  )
+  if (local.length === 0) {
+    return [...hits]
+  }
+  const claudeStates = local.some((hit) => hit.agent === 'claude')
+    ? await readers.claude().catch(() => new Map<string, AiVaultSessionProviderApp>())
+    : new Map<string, AiVaultSessionProviderApp>()
+  const codexRows = local.flatMap((hit) =>
+    hit.agent === 'codex' && hit.source.filePath
+      ? [{ agent: 'codex' as const, sessionId: hit.sessionId, filePath: hit.source.filePath }]
+      : []
+  )
+  const codexStates = await readCodexStatesByHome(codexRows, readers.codex)
+  return hits.map((hit) => {
+    if (hit.executionHostId && hit.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+      return hit
+    }
+    const state =
+      hit.agent === 'claude'
+        ? claudeStates.get(hit.sessionId)
+        : hit.agent === 'codex' && hit.source.filePath
+          ? codexStates.get(hit.source.filePath)
+          : undefined
+    return state ? { ...hit, providerApp: state } : hit
+  })
 }

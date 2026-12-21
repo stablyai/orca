@@ -36,6 +36,7 @@ import {
   searchWithStructuredOwners
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { withProviderAppStatesForHits } from '../../ai-vault/provider-app-state/provider-app-session-state'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export type RuntimeSessionSearchCall = (
@@ -72,7 +73,10 @@ export function registerAiVaultSearchHandlers(
       scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE
         ? await searchAllExecutionHosts(request, await allExecutionHostLegs())
         : await searchByExecutionHostScope(request, requestedSearchScope(rawScope))
-    return AiVaultSearchResponseSchema.parse(response)
+    const parsed = AiVaultSearchResponseSchema.parse(response)
+    return parsed.kind === 'results'
+      ? { ...parsed, hits: await withProviderAppStatesForHits(parsed.hits) }
+      : parsed
   })
   ipc.handle('aiVault:searchStatus', async (_event, rawScope?: unknown) => {
     const scope = requestedSearchScope(rawScope)
