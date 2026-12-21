@@ -11,7 +11,8 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionTabTable } from './agent-session-tab-table'
-import type { StoredOwnedConversationRow } from './agent-session-owned-conversation-rows'
+import { decodePersistedAgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isProviderHandoffBoundaryIntact } from './agent-session-record-provider-switch'
 
 export type RetiredAgentSessionClaimKey = { keyId: string; retiredAt: number }
 
@@ -34,6 +35,30 @@ export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
   clearPredecessors: Map<string, Set<string>>
   localFolderWorkspaceIds?: Set<string>
   ownedRows?: StoredOwnedConversationRow[]
+}
+
+/** A displaced provider conversation and the chat that owns it, shared by the SQLite writer and the host index. */
+export type StoredOwnedConversationRow = {
+  provider: string
+  nativeId: string
+  sessionId: string
+}
+
+export const ownedConversationKey = (provider: string, nativeId: string): string =>
+  `${provider}\0${nativeId}`
+
+/** Still-valid previousHandleChain identities from an already loaded reversible handoff. */
+export function intactHandoffOwnedRows(record: AgentSessionRecord): StoredOwnedConversationRow[] {
+  const handoff = record.providerHandoff
+  const chain =
+    handoff?.previousHandleChain && isProviderHandoffBoundaryIntact(record)
+      ? decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain)
+      : null
+  return (chain ?? []).map(({ handle }) => ({
+    provider: handle.agent,
+    nativeId: handle.nativeId,
+    sessionId: record.sessionId
+  }))
 }
 
 // Store commits replace rows, so their views can be shared for the lifetime of each row.

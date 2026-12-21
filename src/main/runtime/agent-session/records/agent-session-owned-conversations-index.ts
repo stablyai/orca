@@ -1,11 +1,5 @@
 // Host-side index of displaced provider conversations keyed by normalized history row ID and owner.
 
-import {
-  agentPinsAccountHome,
-  isAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionStoredAgent } from '../../../../shared/agent-session/lifecycle/records/agent-session-stored-agent'
 import type {
   JournalWriterEffectResult,
   JournalWriterStoreResult
@@ -15,36 +9,13 @@ import { structuredAgentRuntimeMetadata } from '../installation/structured-agent
 import {
   intactHandoffOwnedRows,
   ownedConversationKey,
+  type AgentSessionStoreState,
   type StoredOwnedConversationRow
-} from './agent-session-owned-conversation-rows'
-import type { AgentSessionStoreState } from './agent-session-store-state'
+} from './agent-session-store-state'
 
 export type IndexedOwnedConversation = StoredOwnedConversationRow & {
   /** Row ID as Session History names it; Pi's differs from the raw native ID. */
   readonly providerSessionId: string
-  /** Cached on first use; a replaced row gets a new entry. */
-  parsedAccountHome?: AgentSessionAccountHome | null
-}
-
-function parseJson(json: string | null): unknown {
-  try {
-    return json === null ? null : JSON.parse(json)
-  } catch {
-    return null
-  }
-}
-
-/** Decode and validate the captured account home lazily on first use. */
-export function decodeOwnedConversationAccountHome(
-  entry: IndexedOwnedConversation,
-  definition: AgentSessionStoredAgent
-): AgentSessionAccountHome | null {
-  if (entry.parsedAccountHome === undefined) {
-    const parsed = parseJson(entry.accountHomeJson)
-    entry.parsedAccountHome =
-      isAgentSessionAccountHome(parsed) && agentPinsAccountHome(definition, parsed) ? parsed : null
-  }
-  return entry.parsedAccountHome
 }
 
 const isStoreResult = (result: JournalWriterEffectResult): result is JournalWriterStoreResult =>

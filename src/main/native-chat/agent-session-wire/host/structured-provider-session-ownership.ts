@@ -4,15 +4,9 @@ import type {
   AgentSessionConversationView
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { agentForksThroughChat } from '../../../../shared/agent-launch/startup/agent-resume-argv'
 import { agentSessionOwnerObservationVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import {
-  decodeOwnedConversationAccountHome,
-  type IndexedOwnedConversation
-} from '../../../runtime/agent-session/records/agent-session-owned-conversations-index'
+import type { IndexedOwnedConversation } from '../../../runtime/agent-session/records/agent-session-owned-conversations-index'
 import {
   conversationFamily,
   keysMayMatch,
@@ -39,20 +33,6 @@ export type StructuredProviderSessionOwnership = {
   /** Synthesized from displaced ownership rather than the record's active handle chain. */
   displaced?: true
   key: ConversationKey
-}
-
-/** A chat-adapter copy launches under the chat's live agent and home, so an earlier conversation captured under others cannot be copied. */
-export function ownershipCopyLaunchesElsewhere(
-  ownership: Pick<StructuredProviderSessionOwnership, 'displaced' | 'provider' | 'key'>,
-  live: Pick<AgentSessionRecord, 'provider' | 'accountHome'> | null | undefined
-): boolean {
-  const { home } = ownership.key
-  return (
-    ownership.displaced === true &&
-    agentForksThroughChat(ownership.provider) &&
-    (ownership.provider !== live?.provider ||
-      !(home && agentSessionAccountHomesEqual(home, live.accountHome)))
-  )
 }
 
 /** Use registration-defined History row IDs for both ownership display and duplicate-adoption checks. */
@@ -101,8 +81,7 @@ function displacedConversationOwnership(
   view: AgentSessionConversationView,
   entry: IndexedOwnedConversation
 ): StructuredProviderSessionOwnership | null {
-  const definition = structuredAgentRuntimeMetadata(entry.provider)?.definition
-  return definition
+  return structuredAgentRuntimeMetadata(entry.provider)
     ? {
         ...viewOwnership(view),
         provider: entry.provider,
@@ -113,7 +92,7 @@ function displacedConversationOwnership(
         key: {
           family: conversationFamily(entry.provider),
           id: entry.providerSessionId,
-          home: decodeOwnedConversationAccountHome(entry, definition)
+          home: null
         }
       }
     : null

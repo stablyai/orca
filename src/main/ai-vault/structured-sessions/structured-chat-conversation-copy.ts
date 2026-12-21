@@ -1,10 +1,6 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentForksThroughChat } from '../../../shared/agent-launch/startup/agent-resume-argv'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import {
-  agentSessionProviderHandleChainHead,
-  type StructuredAgentId
-} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -12,17 +8,23 @@ import type {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import { findResumeOwnership } from './structured-session-ownership'
-import { ownershipCopyLaunchesElsewhere } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 
-/** On the chat’s execution host, create an unowned copy for agents whose adapters handle forks. */
+/** On the chat’s execution host, create an unowned copy for agents whose adapters handle forks;
+ *  refuse any agent's copy of an earlier conversation, which only reopens its chat. */
 export async function copyStructuredChatConversation(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult | null> {
-  if (!args.fork || !agentForksThroughChat(args.agent)) {
+  if (!args.fork) {
+    return null
+  }
+  const ownership = findResumeOwnership(args)
+  if (ownership?.displaced) {
+    throw new Error('This earlier conversation reopens its chat and cannot be copied to a new CLI.')
+  }
+  if (!agentForksThroughChat(args.agent)) {
     return null
   }
   const host = getStructuredAgentSessionHost()
-  const ownership = findResumeOwnership(args)
   const record =
     ownership &&
     host &&
@@ -30,21 +32,15 @@ export async function copyStructuredChatConversation(
       ? host.deps.store.requireWritableRecord(ownership.sessionId)
       : undefined
   const copy = host?.deps.adapter.copyConversation
-  const elsewhere = ownership && ownershipCopyLaunchesElsewhere(ownership, record)
-  if (!host || !ownership || !record || !copy || elsewhere) {
+  if (!host || !ownership || !record || !copy) {
     throw new Error('This chat is no longer in Orca, so it cannot be copied to a new CLI.')
   }
-  return copyStructuredChatRecordConversation(
-    record,
-    ownership.providerSessionId,
-    ownership.displaced ? { agent: ownership.provider, accountHome: ownership.key.home } : undefined
-  )
+  return copyStructuredChatRecordConversation(record, ownership.providerSessionId)
 }
 
 export async function copyStructuredChatRecordConversation(
   record: AgentSessionRecord,
-  providerSessionId: string,
-  source?: { agent: StructuredAgentId; accountHome: AgentSessionAccountHome | null }
+  providerSessionId: string
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const copy = host?.deps.adapter.copyConversation
@@ -52,10 +48,7 @@ export async function copyStructuredChatRecordConversation(
     throw new Error('This chat cannot be copied to a new CLI.')
   }
   record = host.deps.store.requireWritableRecord(record.sessionId)
-  const agent = source?.agent ?? record.provider
-  // An earlier conversation copies under its own validated account, never another.
-  const accountHome = source ? source.accountHome : record.accountHome
-  if (!copy || !isAiVaultAgent(agent) || !accountHome) {
+  if (!copy || !isAiVaultAgent(record.provider)) {
     throw new Error('This chat cannot be copied to a new CLI.')
   }
   const forkedSession = await copy.call(host.deps.adapter, {
@@ -63,19 +56,18 @@ export async function copyStructuredChatRecordConversation(
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       hostId: record.location.executionHostId,
-      agent,
-      providerHandle: source
-        ? null
-        : (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle ?? null)
+      agent: record.provider,
+      providerHandle:
+        agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle ?? null
     },
     providerSessionId,
-    accountHome
+    accountHome: record.accountHome
   })
   if (
     !forkedSession.sessionId.trim() ||
     forkedSession.sessionId === providerSessionId ||
     findResumeOwnership({
-      agent,
+      agent: record.provider,
       sessionId: forkedSession.sessionId,
       filePath: ''
     })
@@ -86,8 +78,8 @@ export async function copyStructuredChatRecordConversation(
     useRealCodexHome: false,
     forkedSession: {
       ...forkedSession,
-      // Use the copied conversation’s CLI; an opencode2 history row may run opencode.
-      agent
+      // Use the chat provider’s CLI; an opencode2 history row may run opencode.
+      agent: record.provider
     }
   }
 }

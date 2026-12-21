@@ -40,11 +40,12 @@ import {
   ownershipMatchesResumePath,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
-import { resumeOwnershipCandidates } from './resume-ownership-candidates'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
-  ownershipCopyLaunchesElsewhere,
+  listOwnershipWithDisplaced,
+  listStructuredProviderSessionOwnership,
   terminalResumeBlocked,
+  withDisplacedEntries,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -208,18 +209,14 @@ export async function searchWithStructuredOwners(
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
-  const store = getStructuredAgentSessionHost()?.deps.store
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId
   }
-  const account = {
-    accountHome: projectedAccountHome(ownership),
-    accountWslDistro: ownership.wslDistro,
-    ...(ownershipCopyLaunchesElsewhere(ownership, store?.getRecord(ownership.sessionId))
-      ? { cliCopyUnavailable: true as const }
-      : null)
-  }
+  // An earlier conversation keeps its scanned account and only reopens its chat.
+  const account = ownership.displaced
+    ? { cliCopyUnavailable: true as const }
+    : { accountHome: projectedAccountHome(ownership), accountWslDistro: ownership.wslDistro }
   const title =
     ownership.conversationName ??
     (historyRowFallsBackToChatLabel(rowAgent)
@@ -231,9 +228,7 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
 }
 
 function projectedAccountHome(ownership: StructuredProviderSessionOwnership) {
-  const home = ownership.displaced
-    ? ownership.key.home
-    : (acquiredAccountHome(ownership.sessionId) ?? ownership.key.home)
+  const home = acquiredAccountHome(ownership.sessionId) ?? ownership.key.home
   if (!home) {
     return undefined
   }
@@ -292,12 +287,33 @@ function resumeOwnerships(
   args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'sessionId' | 'filePath'>
 ): StructuredProviderSessionOwnership[] {
   const owners = new Set(historyRowOwners(args.agent))
-  if (owners.size === 0) {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  if (owners.size === 0 || !store) {
     return []
   }
-  const owned = resumeOwnershipCandidates(owners, args.sessionId, args.filePath).filter(
-    (ownership) => owners.has(ownership.provider)
-  )
+  const { sessionId, filePath } = args
+  const views = store.listConversations()
+  // Displaced rows are matched on identity first; an ID-only check reads the exact index.
+  const candidates = filePath
+    ? listOwnershipWithDisplaced(
+        store,
+        views,
+        (entry, view) =>
+          owners.has(entry.provider) &&
+          (entry.providerSessionId === sessionId ||
+            ownershipMatchesResumePath(
+              { providerSessionId: entry.providerSessionId, wslDistro: view.location.wslDistro },
+              filePath
+            ))
+      )
+    : withDisplacedEntries(
+        store,
+        listStructuredProviderSessionOwnership(views),
+        sessionId
+          ? [...owners].flatMap((owner) => store.findOwnedConversations?.(owner, sessionId) ?? [])
+          : []
+      )
+  const owned = candidates.filter((ownership) => owners.has(ownership.provider))
   return [
     ...(args.sessionId ? owned.filter((o) => o.providerSessionId === args.sessionId) : []),
     ...owned.filter((o) => ownershipMatchesResumePath(o, args.filePath))

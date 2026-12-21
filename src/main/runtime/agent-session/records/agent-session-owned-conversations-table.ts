@@ -4,13 +4,13 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import {
   intactHandoffOwnedRows,
   ownedConversationKey,
+  type AgentSessionStoreState,
   type StoredOwnedConversationRow
-} from './agent-session-owned-conversation-rows'
-import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
-import type { AgentSessionStoreState } from './agent-session-store-state'
+} from './agent-session-store-state'
 import { journalDeletedSession } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 
 export type OwnedConversationsDelta = {
@@ -25,7 +25,6 @@ export function ensureAgentSessionOwnedConversationsTable(db: Database.Database)
     provider TEXT NOT NULL,
     native_id TEXT NOT NULL,
     session_id TEXT NOT NULL,
-    account_home_json TEXT,
     PRIMARY KEY (provider, native_id)
   ) WITHOUT ROWID`)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_agent_session_owned_conversations_session_id
@@ -38,25 +37,22 @@ export const TABLE_PRESENT =
 /** Read raw rows once on open; a read-only open of an older build's database retains none. */
 export function ownedConversationRows(db: Database.Database): StoredOwnedConversationRow[] {
   const present = db.prepare(TABLE_PRESENT).get('agent_session_owned_conversations')
-  const select =
-    'SELECT provider, native_id, session_id, account_home_json AS home FROM agent_session_owned_conversations'
+  const select = 'SELECT provider, native_id, session_id FROM agent_session_owned_conversations'
   return (present ? db.prepare(select).all() : []).map((row) => ({
     provider: String(row.provider),
     nativeId: String(row.native_id),
-    sessionId: String(row.session_id),
-    accountHomeJson: typeof row.home === 'string' ? row.home : null
+    sessionId: String(row.session_id)
   }))
 }
 
-const INSERT = `INSERT INTO agent_session_owned_conversations (provider, native_id, session_id, account_home_json)
-  VALUES (?, ?, ?, ?)`
-const UPSERT = `${INSERT} ON CONFLICT(provider, native_id) DO UPDATE SET
-  session_id = excluded.session_id, account_home_json = excluded.account_home_json`
+const INSERT = `INSERT INTO agent_session_owned_conversations (provider, native_id, session_id)
+  VALUES (?, ?, ?)`
+const UPSERT = `${INSERT} ON CONFLICT(provider, native_id) DO UPDATE SET session_id = excluded.session_id`
 
 // Unreadable records still have a row; the prior owner must be unchanged since it was read.
-const REPLACE_ABSENT = `UPDATE agent_session_owned_conversations SET session_id = ?1, account_home_json = ?2
-  WHERE provider = ?3 AND native_id = ?4 AND session_id = ?5
-  AND NOT EXISTS (SELECT 1 FROM agent_session_records WHERE session_id = ?5)`
+const REPLACE_ABSENT = `UPDATE agent_session_owned_conversations SET session_id = ?1
+  WHERE provider = ?2 AND native_id = ?3 AND session_id = ?4
+  AND NOT EXISTS (SELECT 1 FROM agent_session_records WHERE session_id = ?4)`
 
 /** Persist the delta inside the record transaction and return what actually changed. */
 export function writeAgentSessionOwnedConversations(
@@ -65,7 +61,7 @@ export function writeAgentSessionOwnedConversations(
 ): OwnedConversationsDelta {
   if (delta.upsert.length > 0) {
     const stmt = db.prepare(UPSERT)
-    delta.upsert.forEach((r) => stmt.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson))
+    delta.upsert.forEach((r) => stmt.run(r.provider, r.nativeId, r.sessionId))
   }
   const upsertOverAbsent = delta.upsertOverAbsent.length > 0 ? writeOverAbsent(db, delta) : []
   if (delta.removeBySessionIds.length > 0) {
@@ -88,7 +84,7 @@ function writeOverAbsent(db: Database.Database, delta: OwnedConversationsDelta) 
   return delta.upsertOverAbsent.filter((r) => {
     const prior = owner.get(r.provider, r.nativeId)?.session_id
     if (prior === undefined) {
-      return insert.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson).changes > 0
+      return insert.run(r.provider, r.nativeId, r.sessionId).changes > 0
     }
     const previous = String(prior)
     if (previous === r.sessionId) {
@@ -99,10 +95,7 @@ function writeOverAbsent(db: Database.Database, delta: OwnedConversationsDelta) 
       keep = record.get(previous) !== undefined || journalDeletedSession(db, previous)
       kept.set(previous, keep)
     }
-    return (
-      !keep &&
-      replace.run(r.sessionId, r.accountHomeJson, r.provider, r.nativeId, previous).changes > 0
-    )
+    return !keep && replace.run(r.sessionId, r.provider, r.nativeId, previous).changes > 0
   })
 }
 
@@ -150,17 +143,13 @@ export function deriveOwnedConversationsDelta(
     for (const { handle } of after?.providerHandleChain ?? []) {
       active.add(ownedConversationKey(after!.provider, handle.nativeId))
     }
-    let accountHomeJson: string | undefined
     for (const { handle } of before.providerHandleChain) {
       if (!active.has(ownedConversationKey(before.provider, handle.nativeId))) {
-        accountHomeJson ??= JSON.stringify(before.accountHome)
-        const row = {
-          provider: before.provider,
-          nativeId: handle.nativeId,
-          sessionId,
-          accountHomeJson
-        }
-        lost = lose(lost, row, false)
+        lost = lose(
+          lost,
+          { provider: before.provider, nativeId: handle.nativeId, sessionId },
+          false
+        )
       }
     }
     const handoff = after ? intactHandoffOwnedRows(after) : []

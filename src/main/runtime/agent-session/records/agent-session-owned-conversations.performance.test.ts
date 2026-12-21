@@ -29,7 +29,6 @@ import {
   clearChat,
   forgetChat,
   forgetIdle,
-  HOMES,
   NOW,
   openOwnedTestDatabase,
   releasedChat,
@@ -94,43 +93,32 @@ describe('displaced conversation ownership cost', () => {
     }
   })
 
-  it.each([300, 3_000, 30_000])(
-    'decodes no unrelated displaced home on resume with %i rows',
-    (size) => {
-      const view = agentSessionConversationView(releasedChat('chat-live', 'codex', ['codex-head']))
-      const index = new AgentSessionOwnedConversationsIndex(
-        ids(size).map((nativeId) => ({
-          provider: 'claude',
-          nativeId,
-          sessionId: 'chat-live',
-          accountHomeJson: JSON.stringify(HOMES.claude)
-        })),
-        { records: new Map(), unreadableRecords: new Map() }
-      )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume lookups read only these store members.
-      const store = {
-        listConversations: () => [view],
-        getConversation: (id: string) => (id === 'chat-live' ? view : null),
-        deletedChats: new DeletedChats(),
-        findOwnedConversations: (provider: string, id: string) => index.findExact(provider, id),
-        listOwnedConversationsForSession: (id: string) => index.forOwner(id)
-      } as never
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these lookups read only the host's store.
-      setStructuredAgentSessionHost({ deps: { store } } as never)
-      const decoded = () =>
-        index.forOwner('chat-live').filter((entry) => entry.parsedAccountHome !== undefined).length
-      const misses = [
-        { agent: 'opencode', sessionId: 'native-7', filePath: '/s/native-7.json' },
-        { agent: 'claude', sessionId: 'unrelated', filePath: '' },
-        { agent: 'claude', sessionId: 'unrelated', filePath: '/p/unrelated.jsonl' }
-      ] as const
-      expect([...misses.map(findResumeOwnership), decoded()]).toEqual([null, null, null, 0])
-      expect(
-        findResumeOwnership({ agent: 'claude', sessionId: 'native-7', filePath: '' })?.key.home
-      ).toEqual(HOMES.claude)
-      expect(decoded()).toBe(1)
-    }
-  )
+  it.each([300, 3_000, 30_000])('matches only the resumed displaced row with %i rows', (size) => {
+    const view = agentSessionConversationView(releasedChat('chat-live', 'codex', ['codex-head']))
+    const index = new AgentSessionOwnedConversationsIndex(
+      ids(size).map((nativeId) => ({ provider: 'claude', nativeId, sessionId: 'chat-live' })),
+      { records: new Map(), unreadableRecords: new Map() }
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume lookups read only these store members.
+    const store = {
+      listConversations: () => [view],
+      getConversation: (id: string) => (id === 'chat-live' ? view : null),
+      deletedChats: new DeletedChats(),
+      findOwnedConversations: (provider: string, id: string) => index.findExact(provider, id),
+      listOwnedConversationsForSession: (id: string) => index.forOwner(id)
+    } as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these lookups read only the host's store.
+    setStructuredAgentSessionHost({ deps: { store } } as never)
+    const misses = [
+      { agent: 'opencode', sessionId: 'native-7', filePath: '/s/native-7.json' },
+      { agent: 'claude', sessionId: 'unrelated', filePath: '' },
+      { agent: 'claude', sessionId: 'unrelated', filePath: '/p/unrelated.jsonl' }
+    ] as const
+    expect(misses.map(findResumeOwnership)).toEqual([null, null, null])
+    expect(
+      findResumeOwnership({ agent: 'claude', sessionId: 'native-7', filePath: '' })
+    ).toMatchObject({ sessionId: 'chat-live', providerSessionId: 'native-7', displaced: true })
+  })
 
   it('runs the same fs, RPC and SQL per write at N and 10N displaced rows and tombstones', async () => {
     const io = countIo()
@@ -156,16 +144,15 @@ describe('displaced conversation ownership cost', () => {
         // A one-argument json_valid replaces SQLite's, counting each row a tombstone read evaluates.
         opened.db.function('json_valid', (_value) => ((reads.rows += 1), 1))
         const own = opened.db.prepare(
-          'INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?, ?)'
+          'INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?)'
         )
-        const home = JSON.stringify(HOMES.claude)
         runJournalTransaction(opened.db, () => {
           ids(size).forEach((id, i) => {
             writeDeletedChat(opened.db, { chatId: id, sessionIds: [id], conversations: [] })
-            own.run('claude', id, `old-chat-${i}`, home)
+            own.run('claude', id, `old-chat-${i}`)
           })
           for (const { links, owner } of chats) {
-            links.forEach((id) => own.run('claude', id, owner, home))
+            links.forEach((id) => own.run('claude', id, owner))
           }
           saveRecords(opened.db, [
             agentSessionRecordFixture(

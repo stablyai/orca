@@ -79,8 +79,8 @@ describe('displaced conversation ownership', () => {
     })
     await withTestAgentSessionDatabase(dir, (db) => {
       db.exec(`INSERT INTO agent_session_owned_conversations VALUES
-        ('claude', 'adopted-1', 'forgotten-chat', NULL), ('claude', 'deleted-1', 'deleted-chat', NULL),
-        ('claude', 'active-1', 'chat-active', NULL), ('claude', 'unread-1', 'unreadable-chat', NULL);
+        ('claude', 'adopted-1', 'forgotten-chat'), ('claude', 'deleted-1', 'deleted-chat'),
+        ('claude', 'active-1', 'chat-active'), ('claude', 'unread-1', 'unreadable-chat');
         INSERT INTO agent_session_records VALUES ('unreadable-chat', '{}');
         INSERT INTO agent_session_store_meta VALUES ('chat.deleted:deleted-chat',
           '{"chatId":"deleted-chat","sessionIds":["deleted-chat"],"conversations":[]}');
@@ -137,9 +137,6 @@ describe('displaced conversation ownership', () => {
       nativeId: piPath,
       sessionId: 'chat-pi-1'
     })
-    expect(reopened.findOwnedConversations('claude', 'adopted-1')[0]?.accountHomeJson).toBe(
-      JSON.stringify(HOMES.claude)
-    )
     // The live chat's earlier transcript refuses a terminal resume.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these lookups read only the host's store.
     setStructuredAgentSessionHost({ deps: { store: reopened } } as never)
@@ -159,8 +156,7 @@ describe('displaced conversation ownership', () => {
     expect(findResumeOwnership({ ...resume, sessionId: 'adopted-1', filePath: '' })).toMatchObject({
       sessionId: 'chat-handoff',
       ownerProvider: 'codex',
-      displaced: true,
-      key: { home: HOMES.claude }
+      displaced: true
     })
 
     expect(
@@ -174,62 +170,77 @@ describe('displaced conversation ownership', () => {
     expect(reopened.isDeletedConversation('claude', 'adopted-1')).toBe(true)
   })
 
-  it('offers a chat-adapter terminal copy of an earlier conversation only under the chat’s agent and account', async () => {
+  it('offers no terminal copy of an earlier conversation for any agent, while Resume reopens its chat', async () => {
     const opencode = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
-    const omp = (path: string) => ({ variable: 'PI_CODING_AGENT_DIR', path })
-    const homes = { opencode, opencode2: opencode, omp: omp('/a'), claude: HOMES.claude }
-    const chatHomes = { ...homes, 'omp@b': omp('/b'), codex: HOMES.codex }
+    const agents = {
+      claude: HOMES.claude,
+      codex: HOMES.codex,
+      opencode,
+      opencode2: opencode,
+      omp: { variable: 'PI_CODING_AGENT_DIR', path: '/a' }
+    } as const
     const local = 'local' as const
-    const base = releasedChat('chat-1', 'claude', [])
-    const sources = ['opencode', 'opencode2', 'omp', 'claude'] as const
-    const chats = [...sources.slice(0, 3), 'omp@b', 'codex'] as const
     const results: unknown[] = []
-    for (const source of sources) {
-      for (const chat of chats) {
-        const provider = chat === 'omp@b' ? 'omp' : chat
-        const record = { ...base, provider, accountHome: chatHomes[chat] }
+    const kinds = ['claude', 'codex', 'opencode', 'opencode2', 'omp'] as const
+    for (const agent of kinds) {
+      const accountHome = agents[agent]
+      for (const earlier of [true, false]) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture builds a generic handle for non-Claude/Codex agents.
+        const provider = agent as 'claude'
+        const record = releasedChat('chat-1', provider, [earlier ? 'ses_head' : 'ses_1'], {
+          accountHome
+        })
         const view = agentSessionConversationView(record)
-        const row = { sessionId: 'ses_1', agent: source, filePath: '', executionHostId: local }
-        const accountHomeJson = JSON.stringify(homes[source])
-        const owned = new AgentSessionOwnedConversationsIndex(
-          [{ provider: source, sessionId: 'chat-1', nativeId: 'ses_1', accountHomeJson }],
+        const index = new AgentSessionOwnedConversationsIndex(
+          earlier ? [{ provider: agent, sessionId: 'chat-1', nativeId: 'ses_1' }] : [],
           { records: new Map(), unreadableRecords: new Map() }
-        ).forOwner('chat-1')
+        )
         const store = {
           listConversations: () => [view],
-          conversationsKeyedBy: () => [],
+          conversationsKeyedBy: (keys: (v: typeof view) => string[], key: string) =>
+            keys(view).includes(key) ? [view] : [],
           getConversation: () => view,
           getRecord: () => record,
           selectWritableRecord: () => ({ kind: 'writable' }),
           requireWritableRecord: () => record,
-          findOwnedConversations: () => owned,
-          listOwnedConversationsForSession: () => owned
+          findOwnedConversations: (p: string, id: string) => index.findExact(p, id),
+          findOwnedConversationsIgnoreCase: (p: string, id: string) => index.findIgnoreCase(p, id),
+          listOwnedConversationsForSession: (id: string) => index.forOwner(id)
         }
         const adapter = { copyConversation: async () => ({ sessionId: 'ses_copy', filePath: '' }) }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection and copy read only these members.
         setStructuredAgentSessionHost({ deps: { store, adapter } } as never)
+        const row = { sessionId: 'ses_1', agent, filePath: '', executionHostId: local }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection reads only these row fields.
         const listing = { sessions: [row] } as never
         const [listed] = projectStructuredAiVaultSessions(
           listing,
           OPENS_EVERY_STRUCTURED_CHAT
         ).sessions
-        const copy = copyStructuredChatConversation({ ...row, fork: true, codexHome: null })
-        const copied = await copy.then((r) => r?.forkedSession?.agent).catch(() => 'refused')
-        results.push([listed.structuredSession?.sessionId, !listed.cliCopyUnavailable, copied])
+        const args = { ...row, codexHome: null }
+        const copied = await copyStructuredChatConversation({ ...args, fork: true }).then(
+          (r) => (r ? r.forkedSession?.agent : 'terminal'),
+          () => 'refused'
+        )
+        const resumed = await copyStructuredChatConversation(args)
+        results.push([
+          agent,
+          earlier,
+          listed.structuredSession?.sessionId,
+          !listed.cliCopyUnavailable,
+          copied,
+          resumed
+        ])
       }
     }
-    // Claude and Codex fork through their own CLI, so their rows stay offered.
     expect(results).toEqual(
-      sources.flatMap((source) =>
-        chats.map((chat) =>
-          source === 'claude'
-            ? ['chat-1', true, undefined]
-            : source === chat
-              ? ['chat-1', true, source]
-              : ['chat-1', false, 'refused']
-        )
-      )
+      kinds.flatMap((agent) => {
+        const copy = agent === 'claude' || agent === 'codex' ? 'terminal' : agent
+        return [
+          [agent, true, 'chat-1', false, 'refused', null],
+          [agent, false, 'chat-1', true, copy, null]
+        ]
+      })
     )
   })
 
