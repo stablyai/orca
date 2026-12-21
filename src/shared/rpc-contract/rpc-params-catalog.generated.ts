@@ -1184,6 +1184,7 @@ import {
   AgentTeamsTmuxCompat,
   TerminalCloseAll,
   TerminalCreateParams,
+  TerminalDocumentsOpened,
   TerminalSetViewerColors,
   TerminalStopExact
 } from './terminal/terminal-unary-params'
@@ -2543,6 +2544,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.closeTab': TerminalHandle,
   'terminal.create': TerminalCreateParams,
   'terminal.createAgentSession': CreateAgentSessionParams,
+  'terminal.documentsOpened': TerminalDocumentsOpened,
   'terminal.ensureAgentSession': EnsureAgentSessionParams,
   'terminal.focus': TerminalFocus,
   'terminal.getAutoRestoreFit': TerminalGetAutoRestoreFitParams,

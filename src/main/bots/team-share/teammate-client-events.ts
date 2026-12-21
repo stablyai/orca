@@ -103,7 +103,9 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   peerMailReturned: 'drop',
   sidebarInputsChanged: 'drop',
   notificationAttentionAcknowledged: 'drop',
-  nativeChatLaunchDraftResolved: 'drop'
+  nativeChatLaunchDraftResolved: 'drop',
+  // What the owner's own terminals open; it reaches only the owner's phones.
+  terminalDocumentOpened: 'drop'
 }
 
 type AnyDecision =

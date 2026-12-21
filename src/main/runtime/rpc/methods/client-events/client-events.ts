@@ -100,6 +100,16 @@ export const CLIENT_EVENT_METHODS = [
             if (event.type === 'activityMarksChanged' && event.accountId && !tracker) {
               return
             }
+            // Only the owner's phones preview what the owner's terminals open; a teammate's view never learns of it.
+            if (
+              event.type === 'terminalDocumentOpened' &&
+              (clientKind !== 'mobile' ||
+                tracker ||
+                ctx.callerScope?.kind === 'bot-share' ||
+                ctx.callerScope?.kind === 'runtime-paired')
+            ) {
+              return
+            }
             if (event.type === 'botsChanged' && legacyNeedsYou) {
               const { needsYou, ...notice } = event
               const read =

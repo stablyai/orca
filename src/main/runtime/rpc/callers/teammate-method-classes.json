@@ -1313,6 +1313,7 @@
     "ssh.removeTarget",
     "ssh.updateTarget",
     "stats.summary",
+    "terminal.documentsOpened",
     "terminal.getAutoRestoreFit",
     "terminal.setAutoRestoreFit",
     "terminal.subscribeClaudeAgentViews",
