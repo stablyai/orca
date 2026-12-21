@@ -363,29 +363,35 @@ describe('moveClaudeSessionToAccount', () => {
 
   it('refuses a System default without a usable login before the stop, unless the terminal carries its own', async () => {
     const a = managedAccount('account-a')
-    const { runtime, stopped } = setupRuntime({
-      accounts: [a],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+    // A System default pin keeps the terminal's recorded env login or credential header.
+    const recordedLogins: Record<string, string>[] = [
+      { ANTHROPIC_AUTH_TOKEN: 'recorded-token' },
+      { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer recorded-token' }
+    ]
+    for (const recorded of recordedLogins) {
+      const { runtime, stopped } = setupRuntime({
+        accounts: [a],
+        row: {
+          providerSession: {
+            key: 'session_id',
+            id: 's-a',
+            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+          }
         }
-      }
-    })
-    // Signed in at the call, signed out by the last check before the stop.
-    vi.mocked(readClaudeSystemDefaultSignInIssue)
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValue('expired')
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-    ).toEqual({ ok: false, reason: 'needs_sign_in' })
-    expect(stopped).toEqual([])
-    // A System default pin keeps the terminal's recorded env login, which signs it in.
-    runtime.recordAgentEnv('pty-1', { ANTHROPIC_AUTH_TOKEN: 'recorded-token' })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-    ).toEqual({ ok: true })
+      })
+      // Signed in at the call, signed out by the last check before the stop.
+      vi.mocked(readClaudeSystemDefaultSignInIssue)
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValue('expired')
+      expect(
+        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+      ).toEqual({ ok: false, reason: 'needs_sign_in' })
+      expect(stopped).toEqual([])
+      runtime.recordAgentEnv('pty-1', recorded)
+      expect(
+        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+      ).toEqual({ ok: true })
+    }
   })
 
   it('asks to stop a turn that starts while the account is prepared', async () => {

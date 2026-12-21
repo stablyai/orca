@@ -22,6 +22,21 @@ export function isAuthLikeCustomHeaders(value: string | undefined): boolean {
   return !!value && new RegExp(CLAUDE_AUTH_HEADER_WORDS.join('|'), 'i').test(value)
 }
 
+/** Whether `env` signs Claude in by itself, with a login variable or a credential header. Windows
+ *  reads env names in any case. */
+export function carriesClaudeEnvLogin(
+  env: Readonly<Record<string, string>> | undefined,
+  platform: string
+): boolean {
+  const authNames = new Set<string>(CLAUDE_AUTH_ENV_VARS)
+  return Object.entries(env ?? {}).some(([key, value]) => {
+    const name = platform === 'win32' ? key.toUpperCase() : key
+    return name === 'ANTHROPIC_CUSTOM_HEADERS'
+      ? isAuthLikeCustomHeaders(value)
+      : authNames.has(name) && value.trim() !== ''
+  })
+}
+
 export const CLAUDE_PROFILE_MISSING_MESSAGE =
   "The selected Claude account's folder is missing. Sign in to it again or choose another account."
 

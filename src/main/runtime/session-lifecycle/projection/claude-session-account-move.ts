@@ -20,7 +20,7 @@ import {
   encodeClaudeAccountPin,
   type ClaudeAccountPin
 } from '../../../../shared/agent-accounts/claude/claude-account-pin'
-import { CLAUDE_AUTH_ENV_VARS } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { carriesClaudeEnvLogin } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
@@ -50,24 +50,15 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   reason
 })
 
-/** An env login in the terminal's recorded launch env, which a System default pin keeps. */
-function carriesClaudeEnvLogin(launchEnv: Record<string, string> | undefined): boolean {
-  const authNames = new Set<string>(CLAUDE_AUTH_ENV_VARS)
-  return Object.entries(launchEnv ?? {}).some(
-    ([key, value]) =>
-      authNames.has(process.platform === 'win32' ? key.toUpperCase() : key) && value.trim() !== ''
-  )
-}
-
-/** A missing or expired System default login; one Orca cannot read, or a recorded env login, is
- *  not refused. */
+/** A missing or expired System default login; one Orca cannot read, or a login in the terminal's
+ *  recorded launch env, which a System default pin keeps, is not refused. */
 async function claudeSystemDefaultNeedsSignIn(
   home: string | undefined,
   email: string | undefined,
   launchEnv: Record<string, string> | undefined
 ): Promise<boolean> {
   return (
-    !carriesClaudeEnvLogin(launchEnv) &&
+    !carriesClaudeEnvLogin(launchEnv, process.platform) &&
     !!home &&
     !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
   )
@@ -157,7 +148,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     }
     // Read again in the last check and at the stop: a sign-out during the awaits refuses rather
     // than stops.
-    const envLogin = carriesClaudeEnvLogin(pty.launchConfig?.agentEnv)
+    const envLogin = carriesClaudeEnvLogin(pty.launchConfig?.agentEnv, process.platform)
     let checked: SystemDefaultCheck | undefined
     const systemDefaultSignedOut = async (): Promise<boolean> => {
       if (choice.pin.kind !== 'system-default' || envLogin) {
