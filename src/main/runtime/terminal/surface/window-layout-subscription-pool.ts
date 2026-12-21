@@ -3,6 +3,7 @@ import type { WorkspaceIdentity } from '../../../../shared/window-ownership/wind
 import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutClosedTab } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
@@ -12,6 +13,7 @@ import {
   resolveOwnerChangeEntries,
   type WorkspaceLayoutOwnerChangeEntry
 } from './window-layout-editor-drafts'
+import type { WindowCloseChanges } from './shown-workspace-layouts'
 import { WindowGroupShareProjector } from './window-layout-group-share'
 import { createWindowShareFrames } from './window-layout-share-frames'
 import {
@@ -23,7 +25,11 @@ export type { WorkspaceLayoutOwnerChangeEntry } from './window-layout-editor-dra
 
 const NONE: WorkspaceShare = { kind: 'none' }
 
-export type LayoutListener = (event: WorkspaceLayoutStreamEvent) => void
+/** Closes go only to window edge listeners; other listeners ignore them. */
+export type LayoutListener = (
+  event: WorkspaceLayoutStreamEvent,
+  closes?: WindowCloseChanges
+) => void
 
 export type WindowLayoutSubscriptionOptions = {
   readonly windowKey: string
@@ -67,6 +73,7 @@ export class WindowLayoutSubscriptionPool {
     private readonly deps: {
       readonly epoch: string
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
+      readonly getClosedTerminalTabs: (key: string) => Record<string, LayoutClosedTab> | undefined
       readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
       readonly browserHydrationSource?: StreamBrowserHydrationSource
       readonly homeHostId: (key: string) => WorkspaceSessionPartitionId | null
@@ -134,25 +141,20 @@ export class WindowLayoutSubscriptionPool {
       onEvent: options.onEvent
     })
 
-    const { whole, drop, project, ownerChange } = createWindowShareFrames({
+    const { whole, drop, projectAll, ownerChange } = createWindowShareFrames({
       shareOf,
       drawn,
       groups,
       drafts,
+      getClosedTerminalTabs: this.deps.getClosedTerminalTabs,
       getShownLayout: this.deps.getShownLayout
     })
 
-    const edgeListener: LayoutListener = (event) => {
+    const edgeListener: LayoutListener = (event, closes) => {
       if (event.type !== 'records') {
         return
       }
-      const filtered: WorkspaceLayoutRecordChange[] = []
-      for (const change of event.workspaces) {
-        const projected = project(change)
-        if (projected) {
-          filtered.push(projected)
-        }
-      }
+      const filtered = projectAll(event.workspaces, closes)
       if (filtered.length === 0) {
         return
       }

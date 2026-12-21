@@ -88,7 +88,9 @@ export function createGitLabPrActionMutations(
       const fresh = await fetchGitLabMRDetails(client, worktreeId, {
         iid,
         projectRef,
-        includeReviewDetails: true
+        includeReviewDetails: true,
+        // The user's reviewer toggle reads first; it may start the stopped WSL distro.
+        wakeWslDistro: true
       })
       if (!fresh.ok || !fresh.result) {
         return {

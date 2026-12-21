@@ -112,13 +112,22 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const codexDisabled = isBlocked('codex')
     const opencodeSkipped =
       opencodeBlockedBeforeProbe || opencodeMissingCredential || isBlocked('opencode-go')
-    const kimiDisabled = isBlocked('kimi')
-    const miniMaxDisabled = isBlocked('minimax')
+
     const grokDisabled = isBlocked('grok')
     const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
-    const geminiDisabled = isBlocked('gemini')
-    const cursorDisabled = isBlocked('cursor')
+
     const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
+    const siblingGates = {
+      kimiDisabled: isBlocked('kimi'),
+      miniMaxDisabled: isBlocked('minimax'),
+      grokDisabled,
+      geminiDisabled: isBlocked('gemini'),
+      cursorDisabled: isBlocked('cursor'),
+      zcodeSkipped,
+      mistralVibeSkipped:
+        isBlocked('mistral-vibe') ||
+        (!force && this.shouldSkipAutomatedFetch('mistral-vibe', this.state.mistralVibe))
+    }
     const codexFetchGated = codexDisabled || codexHome.skip
     const codexHomePath = codexHome.homePath
     const codexProvenance = codexFetchGated
@@ -139,7 +148,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxConfigChanged = this.advanceConfigHash(
       'lastMiniMaxConfigHash',
       'minimaxFetchGeneration',
-      miniMaxDisabled,
+      siblingGates.miniMaxDisabled,
       () => fetchers.hashMiniMaxConfig(miniMaxConfigResult)
     )
     const zcodeConfigChanged = this.advanceConfigHash(
@@ -155,6 +164,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     this.updateState(
       buildFullCycleStartState({
         previousState,
+        ...siblingGates,
         claude: claudeDisabled
           ? previousState.claude
           : this.claudeStateAtCycleStart(previousState.claude),
@@ -167,13 +177,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           (this.providerUsageGate.isMissingCredentialSkip('opencode-go', this.usageViewers > 0) &&
             !(previousState.opencodeGo && hasUsageData(previousState.opencodeGo))),
         opencodeConfigChanged,
-        kimiDisabled,
-        miniMaxDisabled,
         miniMaxConfigChanged,
-        grokDisabled,
-        geminiDisabled,
-        cursorDisabled,
-        zcodeSkipped,
         zcodeMissingCredential,
         zcodeConfigChanged,
         withFetchingStatus: (limits, provider) => this.withFetchingStatus(limits, provider)
@@ -198,7 +202,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const claudeWatch = {
       gated: claudeFetchGated,
       runtime: claudeTarget.runtime,
-      configDir: this.lastClaudeAuthSnapshot?.configDir,
+      configDir: this.claudeWatchConfigDir(claudeAuthPreparation),
       signal: providerSignals.claude
     }
     const codexWatch = {
@@ -213,6 +217,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
       previousState,
+      ...siblingGates,
       cycleSignal: signal,
       providerSignals,
       claudeFetchSignal: AbortSignal.any([
@@ -249,19 +254,13 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
           openCodeGoConfig.apiKeyError !== null ||
           openCodeGoConfig.apiKeyReadSkipped
       },
-      kimiDisabled,
       fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
-      miniMaxDisabled,
       miniMaxConfigResult,
-      grokDisabled,
       grokAuthReadResult,
-      geminiDisabled,
       geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
-      cursorDisabled,
       onCursorAuthConfigured: (configured) => {
         this.cursorAuthConfigured = configured
       },
-      zcodeSkipped,
       zcodePlanConfigResult,
       zcodePlanCredential
     })
@@ -277,6 +276,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeProvenance,
       codexTarget,
       previousState,
+      ...siblingGates,
       codexFetchGated,
       codexGateAt,
       codexStateBeforeFetch,
@@ -286,16 +286,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeConfigChanged,
       opencodeGeneration,
       opencodeSkipped,
-      kimiDisabled,
       miniMaxConfigChanged,
       miniMaxGeneration,
-      miniMaxDisabled,
-      grokDisabled,
-      geminiDisabled,
-      cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
-      zcodeSkipped,
       claudeFetchGated,
       providerSignals,
       results,

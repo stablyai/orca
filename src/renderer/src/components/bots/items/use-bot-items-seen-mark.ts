@@ -4,10 +4,8 @@ import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { noteBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/bot-items'
-import { KEPT_ITEM_LISTS, type BotItemsRead } from './use-bot-items'
-
-/** Each bot's mark as this window's last open moved it: a kept read from before that open is older. */
-const openedMarks = new Map<string, string>()
+import { openedMarks, openedMarkByRead, sharedBotItemsOpenedMark } from './bot-items-kept-cache'
+import type { BotItemsRead } from './use-bot-items'
 
 function laterMark(read: string | null, opened: string | undefined): string | null {
   if (read === null || opened === undefined) {
@@ -32,7 +30,9 @@ export function useBotItemsSeenMark(
     const known = readBotItemsSeen(bot)
     setAtOpen(laterMark(seen, known > 0 ? botItemEventId(known) : undefined))
   }
-  return atOpen ?? (landed ? null : laterMark(seen, openedMarks.get(botRefKey(bot))))
+  const kept = read ? openedMarkByRead.get(read) : undefined
+  const latest = openedMarks.peek(botRefKey(bot)) ?? kept
+  return atOpen ?? (landed ? null : laterMark(seen, latest?.eventId))
 }
 
 /** Marks the bot's Items list opened once this open's first read has landed and the list itself is shown:
@@ -44,10 +44,16 @@ export function useMarkBotItemsOpened(
   listVisible = true
 ): void {
   const sent = useRef(false)
-  const seen = read?.seenEventId ?? null
   const { hostId, id } = bot
   useEffect(() => {
-    if (!listVisible || seen === null || !landed || sent.current) {
+    if (!read || read.seenEventId == null || !landed || !listVisible) {
+      return
+    }
+    const key = botRefKey({ hostId, id })
+    const mark = sharedBotItemsOpenedMark(key, read)
+    openedMarks.set(key, mark)
+    openedMarkByRead.set(read, mark)
+    if (sent.current) {
       return
     }
     sent.current = true
@@ -57,22 +63,11 @@ export function useMarkBotItemsOpened(
           // The Activity dot reads the same mark: it clears now, not at the bot list's next read.
           noteBotItemsSeen({ hostId, id }, result.seenEventId)
           // Overlapping opens can reply out of order: keep the newest mark.
-          const key = botRefKey({ hostId, id })
-          const later = laterMark(result.seenEventId, openedMarks.get(key))
-          if (later) {
-            // Newest last, bounded like the kept lists the marks go with.
-            openedMarks.delete(key)
-            openedMarks.set(key, later)
-            const oldest =
-              openedMarks.size > KEPT_ITEM_LISTS ? openedMarks.keys().next().value : undefined
-            if (oldest !== undefined) {
-              openedMarks.delete(oldest)
-            }
-          }
+          mark.eventId = laterMark(result.seenEventId, mark.eventId) ?? result.seenEventId
         }
       })
       .catch((error: unknown) => console.warn('[bots] items: marking the tab opened failed', error))
-  }, [hostId, id, seen, landed, listVisible])
+  }, [hostId, id, read, landed, listVisible])
 }
 
 /** The seen mark as the tab opened (`useBotItemsSeenMark`) plus marking the list opened when shown. */

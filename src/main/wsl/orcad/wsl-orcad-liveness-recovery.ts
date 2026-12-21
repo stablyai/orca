@@ -1,5 +1,7 @@
 /** C4 recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one (E9). */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
+import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError
@@ -13,6 +15,11 @@ import type { WslOrcadConnectOptions } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessVerdict } from './wsl-orcad-liveness-verdict'
 import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
+import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import {
+  assertBackgroundStillRunning,
+  holdBackgroundStopFence
+} from './wsl-orcad-background-stop-fences'
 
 export type WslOrcadRecoveryReason = 'orcad-exited' | 'distro-restarted' | 'distro-stopped'
 
@@ -64,11 +71,20 @@ export async function recoverWslOrcad(
     if (!context.current()) {
       return null
     }
-    const gate = backgroundRecoveryGate(await context.readRunning(), context.distro)
-    if (gate || !context.current()) {
-      return gate
+    // Held from the running read through the census and arm: the census dials the listener after
+    // the reconnect's own fence ended, and a stop heard since the read must refuse it (E9).
+    const fence = openWslConnectStopFence(context.distro)
+    holdBackgroundStopFence(context.distro, fence)
+    // A dial `wsl --terminate` killed returns before its stop note: past one, prove the distro runs.
+    const assertRunning = async (): Promise<void> => {
+      fence.assertNotStopped()
+      await assertBackgroundStillRunning(context.distro)
     }
     try {
+      const gate = backgroundRecoveryGate(await context.readRunning(), context.distro)
+      if (gate || !context.current()) {
+        return gate
+      }
       const connection = await context.ensure({
         status: {
           pending: { ...reconnecting, retryInMs: null },
@@ -78,9 +94,14 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
+      await assertRunning()
       // Recount before marking terminals; the daemon may have preserved all sessions across orcad loss.
       const census = await context.collectCensus(connection)
+      // A refused census dial reads as unverifiable; a stop heard during it is no ready host, and
+      // arming (watch, heartbeat, backoff reset) must not run against a stopped distro.
+      await assertRunning()
       await context.arm(connection)
+      await assertRunning()
       if (context.current()) {
         context.publish({ state: 'ready', census })
       }
@@ -93,16 +114,21 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
-      // Provably final (unsupported distro, changed account, sealed refusals); an unclassified `foreign` answer may be a restart, so it backs off.
+      // Provably final (unsupported distro, changed account, sealed refusals, a launch check that
+      // won't clear by itself); an unclassified `foreign` answer may be a restart, so it backs off.
       if (
+        orcadLaunchBlockedCause(error)?.retry === false ||
         error instanceof OrcadHostUnsupportedError ||
         error instanceof OrcadManagedPairingRejectedError ||
         (error instanceof OrcadManagedIdentityError &&
           (error.sealed || error.kind === 'replaced-server'))
       ) {
-        context.publish({ state: 'failed', reason: error.message, terminals })
+        // A deferred update keeps its Update/Force hints.
+        context.publish({ ...wslConnectFailureStatus(error), terminals })
         return null
       }
+    } finally {
+      fence.dispose()
     }
   }
 }

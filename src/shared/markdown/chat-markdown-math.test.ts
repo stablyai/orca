@@ -14,7 +14,7 @@ function inlineMath(source: string): string[] {
   return found
 }
 
-describe('chat inline math beside currency', () => {
+describe('chat inline math dollar delimiters', () => {
   it.each([
     [
       String.raw`Verdict: Clean future process-intensification work (max KKT $4.3 \times 10^{-8}$, Li residual $1.5 \times 10^{-14}$ mol/L, heat $2.3 \times 10^{-9}$ MJ/h) — genuine ~$180/t upside`,
@@ -26,7 +26,18 @@ describe('chat inline math beside currency', () => {
     ],
     [String.raw`$5 \text{a {b {c}} mol}$`, [String.raw`5 \text{a {b {c}} mol}`]],
     ['$5 mol x^2$', []],
-    ['$5 for x_1 and ($y$)', ['y']]
+    ['$5 for x_1 and ($y$)', ['y']],
+    // A number-led body is a price when a bare word follows it or it is no finished expression.
+    ['$2 + 2 = 4$', ['2 + 2 = 4']],
+    ['$5!$', ['5!']],
+    ['It costs $5 ($x$ units).', ['x']],
+    // A closer after `./(` before a name is a route parameter, not the end of math.
+    [
+      'Updated [users.$userId.tsx:42](file:///app/routes/users.$userId.tsx#L42) and routes/$slug.tsx with $x/y$.',
+      ['x/y']
+    ],
+    ['[($locale).products.$handle.tsx](file:///app/routes/($locale).products.$handle.tsx)', []],
+    ['the $n$th root of $z$kg', ['n', 'z']]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)
   })

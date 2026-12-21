@@ -309,9 +309,11 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       setCreatePrError
     ]
   )
+  const clearCreatePrError = useCallback(() => setCreatePrError(null), [setCreatePrError])
   const { handleCreatePullRequest } = useGenerateBeforeCreatePullRequest({
     aiGenerationEnabled: prAiGenerationEnabled,
     canCreate: createComposerOpen,
+    clearCreateError: clearCreatePrError,
     createPullRequest,
     fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
     fieldRevisions: prFieldRevisions,
