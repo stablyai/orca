@@ -306,18 +306,19 @@ export function useBrowserPageChromeFocus({
     worktreeId
   ])
 
-  // Why an effect event: a split focused mid-retry must not re-run the effect and cancel it.
+  // Why an effect event: a split focused mid-retry must not re-run the effect and cancel it. Focus
+  // that reached this page's address bar (e.g. keyboard focus selecting the cell) stays there.
   const isSplitFocused = useEffectEvent(
-    () => chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused'
-  )
-  // Focus that reached this page's address bar (e.g. keyboard focus activating the cell) stays there.
-  const addressBarHasFocus = useEffectEvent(
-    () => document.activeElement === addressBarInputRef.current
+    () =>
+      (chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused') &&
+      document.activeElement !== addressBarInputRef.current
   )
   const dragPassthroughActive = useWebviewDragPassthroughActive(isActive)
   const focusedForActivationRef = useRef(false)
   // Why: a restarted activation keeps the focus it began from, so a user choice made before the restart still wins.
   const activationFocusAtRequestRef = useRef<{ element: Element | null } | null>(null)
+  // Set when the cell lost the keyboard while its page stayed active (an unfocused grid view cell).
+  const handoffAwaitsCellFocusRef = useRef(false)
   // Why: switching to a page hands it the keyboard, as for terminals (#20533); declared after the
   // address-bar effects so a new blank tab's grab has already raised the latch. A grid view cell
   // that gains the keyboard counts as a switch, so losing it resets the handoff like deactivation.
@@ -325,6 +326,7 @@ export function useBrowserPageChromeFocus({
     if (!canClaimFocus) {
       focusedForActivationRef.current = false
       activationFocusAtRequestRef.current = null
+      handoffAwaitsCellFocusRef.current = isActive
       return
     }
     // Why before the drag guard: a page activated mid-drag still yields to focus the user picks during it.
@@ -337,19 +339,21 @@ export function useBrowserPageChromeFocus({
     }
     focusedForActivationRef.current = true
     // Why the focused split only: never pull the keyboard across splits.
+    // Why a frame first when the cell gains the keyboard: a click into its address bar selects the
+    // cell before focus lands there, and the user's focus must win the first attempt.
     const cancelGuestFocus = startGuestFocusRetry({
-      firstAttempt: 'now',
+      firstAttempt: handoffAwaitsCellFocusRef.current ? 'next-frame' : 'now',
       focusAtRequest: activationFocusAtRequestRef.current.element,
-      stillWanted: () =>
-        !inputLocked && isSplitFocused() && !keepAddressBarFocusRef.current && !addressBarHasFocus()
+      stillWanted: () => !inputLocked && isSplitFocused() && !keepAddressBarFocusRef.current
     })
+    handoffAwaitsCellFocusRef.current = false
     return () => {
       // Why: no requeue, since leaving the tab drops an activation; but a re-run that cancels it while waiting for the guest to attach (StrictMode remount as Settings closes) must retry.
       if (!cancelGuestFocus({ requeue: false })) {
         focusedForActivationRef.current = false
       }
     }
-  }, [canClaimFocus, dragPassthroughActive, inputLocked, startGuestFocusRetry])
+  }, [canClaimFocus, dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
 
   return { focusAddressBarNow, focusGuestNow, startAddressBarFocusGrab, keepAddressBarFocusRef }
 }
