@@ -5604,9 +5604,9 @@
               "agent_short": "Agent"
             },
             "TerminalQuickCommandAppendEnterSwitch": {
-              "e4e5fed3b3": "追加を切り替え Enter",
+              "e4e5fed3b3": "「末尾に Enter を追加」を切り替え",
               "c936c2d6d2": "テキストを挿入するだけでなく、すぐに送信してください。",
-              "5fa607d807": "追加 Enter"
+              "5fa607d807": "末尾に Enter を追加"
             },
             "TerminalQuickCommandDialog": {
               "925b8e0f6e": "詳細設定",
@@ -5621,8 +5621,8 @@
               "5b3f634a55": "クイックコマンドを追加",
               "f9b184fc16": "クイックコマンドの編集",
               "command_label": "コマンド",
-              "agent_toolbar_hint": "/目標、スキル、パスをサポートします",
-              "agent_footer_hint": "複数行のプロンプトは問題ありません。焦点を合わせてください。",
+              "agent_toolbar_hint": "/goal、スキル、パスをサポートします",
+              "agent_footer_hint": "複数行のプロンプトも入力できます — 要点を絞って簡潔にしてください。",
               "resize_hint": "角をドラッグしてサイズを変更します",
               "length_over_limit": "長すぎるため保存できません。",
               "length_count": "{{value0}} / {{value1}} 文字",
@@ -5657,11 +5657,11 @@
             "c44659e09f": "スマホ操作中",
             "c7e4a2b8f1": "スマホが操作中です",
             "4b7e1c9a20": "スマートフォンにぴったりのサイズ",
-            "9d2f6a3e58": "電話セッションが終了しました。このウィンドウに合わせて復元します。",
+            "9d2f6a3e58": "スマホのセッションが終了しました。復元してこのウィンドウに合わせてください。",
             "1e5c8b7d43": "復元する",
             "6a3d9f2c71": "すべて復元する",
             "8c1a5e9f36": "デスクトップの入力が一時停止されます。出力はストリーミングを続けます。",
-            "2f7b4d1e95": "全部取り戻せ",
+            "2f7b4d1e95": "すべて取り戻す",
             "3a9c5f7e12": "最小化する"
           },
           "TerminalAgentSessionForkDialog": {
@@ -5674,7 +5674,7 @@
             "2b10412cfc": "作成中…"
           },
           "TerminalContextMenu": {
-            "b4cdd9314e": "クリアスクリーン",
+            "b4cdd9314e": "画面をクリア",
             "resetTerminal": "ターミナルをリセット",
             "8c17d6786d": "ペインを閉じる",
             "copyTerminalId": "ターミナル ID をコピー",
@@ -5692,7 +5692,7 @@
             "0a917b591a": "貼り付け",
             "f3eeb1de13": "コピー",
             "selectAll": "すべて選択",
-            "c2f0b72b8d": "入れる",
+            "c2f0b72b8d": "挿入",
             "925f49f210": "ペインを展開する",
             "df766809e0": "ペインを折りたたむ",
             "cff67afad1": "コンテキストをコピー",
@@ -5737,7 +5737,7 @@
           "TerminalPane": {
             "ac112e9036": "タイトルを削除",
             "f984ab2a30": "ペインのタイトルを削除: {{value0}}",
-            "cc5a2dc706": "編集ペインのタイトル: {{value0}}",
+            "cc5a2dc706": "ペインのタイトルを編集: {{value0}}",
             "7dbbfcbecc": "ペインのタイトル"
           },
           "TerminalSessionStateSaveFailureDialog": {
@@ -5886,7 +5886,7 @@
             "signInTitle": "SSH のサインインを待っています",
             "signInBody": "ホストにサインインすると、このターミナルは自動的に続行します。",
             "signInButton": "サインイン",
-            "serverRestartingTitle": "{{server}} を再起動しています",
+            "serverRestartingTitle": "{{server}} が再起動中です",
             "serverRestartingBody": "サーバーが復帰すると Orca が再接続し、ターミナルも再開します。",
             "streamStalledTitle": "ターミナルが応答していません",
             "streamStalledBody": "{{server}} からこのターミナルの出力が届かなくなりました。Orca が自動的に再接続しています。",
@@ -5913,7 +5913,7 @@
             "openInFinder": "ファインダーで開く",
             "openFolder": "フォルダーを開く",
             "openWithDefaultApp": "デフォルトのアプリで開く",
-            "switchTerminal": "スイッチ端子",
+            "switchTerminal": "ターミナルを切り替え",
             "openTaskTerminal": "タスクターミナルを開く",
             "systemBrowser": "システムブラウザ",
             "orcaBrowser": "Orca ブラウザ",
@@ -18593,7 +18593,7 @@
           "be119cb9d1": "閲覧したファイル",
           "c00020f081": "ファイル拡張子",
           "cd0e0ed79e": "差分ファイルのフィルタリング",
-          "4cc7b83ffe": "ファイルをフィルタリング…",
+          "4cc7b83ffe": "ファイルをフィルター…",
           "21783df79f": "ファイルツリーを折りたたむ",
           "481e63ca52": "ファイル",
           "resizeFileTree": "ファイルツリーのサイズを変更",
@@ -18899,8 +18899,8 @@
         },
         "MonacoGutterContextMenu": {
           "7b57b1b468": "リモート URL をコピー",
-          "2e0b1cdc05": "リリースをコピーします。線へのパス",
-          "4eaa991bde": "パスを線にコピー"
+          "2e0b1cdc05": "行までの相対パスをコピー",
+          "4eaa991bde": "行までのパスをコピー"
         },
         "NotesSendMenu": {
           "44dc5e60a6": "メモを送信する",
@@ -19107,7 +19107,7 @@
                 "ae7d0f3f37": "LaTeX 数式表示を挿入します。",
                 "6993a38ad1": "数学ブロック",
                 "565907cf7a": "インライン LaTeX 数学を挿入します。",
-                "2bf5544faf": "インライン数学",
+                "2bf5544faf": "インライン数式",
                 "0ed9a7b38c": "Mermaid フェンスブロックを挿入します。",
                 "e516d3f6e3": "Mermaid ダイアグラム",
                 "67faab829b": "3x3 の markdown テーブルを挿入します。",
@@ -19133,7 +19133,7 @@
                 "45cf7ceb3f": "中サイズのセクション見出し。",
                 "c209a116b7": "見出し2",
                 "3294a2c0cc": "大きな見出しの概要を含む折りたたみ可能なセクションを作成します。",
-                "41482b15ce": "見出し 1 を切り替えます",
+                "41482b15ce": "トグル見出し 1",
                 "570611864e": "大きなセクション見出し。",
                 "e66e7f04c6": "見出し1",
                 "5f9a0ed7c4": "見出し 4",
@@ -19237,7 +19237,7 @@
         },
         "CheckRunJobs": {
           "5a8e1d4f23": " · ",
-          "copy": "コピージョブ",
+          "copy": "ジョブをコピー",
           "stepsSucceeded_other": "{{count}} 件成功",
           "stepsSkipped_other": "{{count}} 件スキップ済み",
           "stepsPending_other": "{{count}} 件保留中",
@@ -19344,19 +19344,19 @@
           "directoryAccessRequest": "このプレビューは {{path}} 内のファイルを読み取りたいと考えています。",
           "dismissAccessRequest": "閉じる",
           "allowDirectory": "フォルダーを許可する",
-          "directoryAccessRequestOverflow": "{{folders}}、{{count}} 詳細",
+          "directoryAccessRequestOverflow": "{{folders}}、ほか {{count}} 件",
           "directoryAccessRequestMultiple": "このプレビューは {{folders}} 内のファイルを読み取りたいと考えています。",
           "allowDirectories": "{{count}} フォルダーを許可する",
-          "editAddressControl": "住所の編集"
+          "editAddressControl": "アドレスを編集"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "デフォルトでは、大きな差分はレンダリングされません。",
           "c3d9f4a712": "この diff のサイズはまだ不明なので、リクエストに応じてロードされます。",
-          "f7fa7a40d0": "負荷差"
+          "f7fa7a40d0": "差分を読み込む"
         },
         "richMarkdownImageInsertionFeedback": {
           "importedFileKept": "宛先が変更されたため、画像の挿入はキャンセルされました。インポートされたファイルは保持されました。",
-          "destinationChanged": "宛先が変更されたため、画像の挿入はキャンセルされました。再試行。"
+          "destinationChanged": "挿入先が変更されたため、画像の挿入はキャンセルされました。もう一度お試しください。"
         },
         "useMarkdownDocuments": {
           "listFailed": "Markdown ドキュメントを一覧表示できませんでした。"
@@ -28360,7 +28360,7 @@
       "oldTerminalDialogTitle": "この Codex がサーバーを共有する理由",
       "oldTerminalDialogRisk": "サーバーを共有する Codex セッションが同時に終了する可能性があり、Agent のステータスが間違っている可能性があります。",
       "oldTerminalDialogCause": "古いターミナルは依然として Codex サーバーを共有しています。新規ターミナルを開いて、別のサーバーで Codex を実行します。",
-      "fix": "修理",
+      "fix": "修正",
       "copied": "コピーしました",
       "turningOff": "オフにしています…",
       "stopServer": "サーバーを停止する",
@@ -28384,7 +28384,7 @@
     "paneTopBanner": {
       "openNewTerminal": "新規ターミナルを開く",
       "learnMore": "詳しく見る",
-      "dontShowAgain": "二度と表示しないでください",
+      "dontShowAgain": "今後表示しない",
       "dismiss": "閉じる"
     },
     "claudeOldTerminalBanner": {
