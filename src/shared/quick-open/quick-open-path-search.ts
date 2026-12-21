@@ -28,7 +28,7 @@ export type QuickOpenIndexedFile = {
 }
 
 export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexedFile[] {
-  return files.map((path, inputIndex) => prepareQuickOpenFile(path, inputIndex))
+  return files.map((path, inputIndex) => prepareFile(path, inputIndex))
 }
 
 const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
@@ -108,7 +108,8 @@ function narrowsQuickOpenQuery(
 }
 
 export class QuickOpenPathRanker {
-  private readonly normalizedQuery: readonly QuickOpenQueryTerm[] | null
+  private readonly terms: readonly QuickOpenQueryTerm[] | null
+  private readonly scanCamelCase: boolean
   private readonly retained: QuickOpenRankedResult[] = []
   private inputIndex = 0
   private matchCount = 0
@@ -117,19 +118,21 @@ export class QuickOpenPathRanker {
     query: string,
     private readonly limit: number
   ) {
-    this.normalizedQuery =
+    this.terms =
       limit <= 0 || isQuickOpenQueryTooLarge(query) ? null : normalizeQuickOpenQuery(query)
+    this.scanCamelCase = this.terms?.some((term) => term.withoutSeparators !== undefined) ?? false
   }
 
   consider(path: string): void {
-    if (this.normalizedQuery === null) {
+    const terms = this.terms
+    if (!terms) {
       return
     }
     const inputIndex = this.inputIndex++
     const score =
-      this.normalizedQuery.length === 0
+      terms.length === 0
         ? 0
-        : scoreQuickOpenTerms(this.normalizedQuery, prepareQuickOpenFile(path, inputIndex))
+        : scoreQuickOpenTerms(terms, prepareFile(path, inputIndex, this.scanCamelCase))
     if (score === null) {
       return
     }
@@ -240,7 +243,7 @@ function scoreQuickOpenTerms(
   return score
 }
 
-function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexedFile {
+function prepareFile(path: string, inputIndex: number, scanCamelCase = true): QuickOpenIndexedFile {
   // Listings run this per path on every open; ASCII paths (nearly all) skip Unicode work.
   const ascii = !NON_ASCII.test(path)
   const slashed = path.includes('\\') ? path.replace(/\\/g, '/') : path
@@ -254,7 +257,7 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
     lowerFilename: lowerPath.slice(lowerPath.lastIndexOf('/', nameEnd - 1) + 1, nameEnd),
     inputIndex
   }
-  if (/[A-Z]/.test(searchPath)) {
+  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
     const boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
       : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)

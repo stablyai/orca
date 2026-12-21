@@ -239,12 +239,13 @@ export async function handleStructuredAgentSessionCreateSupport(
       return { supported: false, reason: 'hostUnsupported' } as const
     }
     // Validate the handoff before the client closes the terminal or opens the chat.
+    // Check active workers and live writers first so a refusal never reads or caches transcripts.
+    await ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
+      params.agent,
+      params.resumeFrom.providerSessionId,
+      params.resumeFrom.closingPaneKeys
+    )
     await Promise.all([
-      ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
-        params.agent,
-        params.resumeFrom.providerSessionId,
-        params.resumeFrom.closingPaneKeys
-      ),
       ctx.runtime.assertStructuredAdoptionFolder(
         params.worktree,
         params.agent,

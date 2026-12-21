@@ -17,6 +17,7 @@ import { NativeChatCompactionRow } from '../notices/NativeChatCompactionRow'
 import { describeNativeChatRetryStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
   describeNativeChatActiveTurnLabel,
+  formatNativeChatDuration,
   type NativeChatActiveTurnLabel
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
@@ -47,7 +48,9 @@ function retryStatusLabel(
   remainingSeconds: number,
   t: Translate = translate
 ): string {
-  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds)
+  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
+    formatNativeChatDuration(seconds, t)
+  )
   switch (key) {
     case 'rateLimitedRetryingInAttempts':
       return t(

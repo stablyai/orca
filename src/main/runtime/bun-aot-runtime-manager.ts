@@ -95,6 +95,10 @@ export class BunAotRuntimeManager {
     return this.options?.getRolloutState?.() ?? DEFAULT_ROLLOUT_UI_STATE
   }
 
+  isDownloadActive(): boolean {
+    return this.abortController !== null
+  }
+
   subscribe(listener: (status: BunAotRuntimeStatus) => void): () => void {
     this.listeners.add(listener)
     return () => {
