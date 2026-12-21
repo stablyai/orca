@@ -35,6 +35,11 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
+import {
+  NativeChatNetworkAutoNote,
+  NativeChatNetworkContinueButton,
+  nativeChatNetworkContinueOf
+} from './NativeChatNetworkContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
@@ -271,6 +276,10 @@ export function NativeChatNoticeRow({
   const named = orcaStop !== undefined && machine !== null
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
+  // The latest turn ended because the agent could not reach its API.
+  const networkContinue = continueOffered
+    ? null
+    : nativeChatNetworkContinueOf(orcaStopView, messageId)
   const failure = readWholeAgentSessionFailureFact(block.failure)
   const text = named
     ? nativeChatOrcaStopRowText(
@@ -339,8 +348,11 @@ export function NativeChatNoticeRow({
         <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
+        ) : networkContinue ? (
+          <NativeChatNetworkContinueButton onContinue={networkContinue} />
         ) : null}
       </div>
+      {networkContinue ? <NativeChatNetworkAutoNote view={orcaStopView} /> : null}
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
       {details}

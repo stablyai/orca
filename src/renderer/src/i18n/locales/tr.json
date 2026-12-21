@@ -24302,7 +24302,10 @@
         "continue": "Devam et",
         "failed": "Bu sohbete devam edilemedi. Yeniden deneyin veya bir mesaj gönderin.",
         "explanation": "Devam ettiğinizde ajan önce son adımının tamamlanıp tamamlanmadığını kontrol eder.",
-        "usageLimitExplanation": "Ajandan kaldığı yerden devam etmesini ister. Kullanım sınırı sıfırlandıktan sonra kullanın."
+        "usageLimitExplanation": "Ajandan kaldığı yerden devam etmesini ister. Kullanım sınırı sıfırlandıktan sonra kullanın.",
+        "networkExplanation": "Ajandan kaldığı yerden devam etmesini ister.",
+        "networkAutoWaiting": "İnternet geri geldiğinde bu sohbet kendiliğinden devam eder.",
+        "networkAutoCancel": "Devam etme"
       },
       "claudeSignIn": {
         "signingIn": "Oturum açılıyor…"

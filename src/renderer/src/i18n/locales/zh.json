@@ -23056,7 +23056,10 @@
         "continue": "继续",
         "failed": "无法继续此聊天，请重试，或发送一条消息",
         "explanation": "继续后，智能体会先检查其上一步是否已完成",
-        "usageLimitExplanation": "让智能体从中断处继续。请在上限重置后使用"
+        "usageLimitExplanation": "让智能体从中断处继续。请在上限重置后使用",
+        "networkExplanation": "让智能体从中断处继续",
+        "networkAutoWaiting": "网络恢复后，此对话会自动继续",
+        "networkAutoCancel": "不要继续"
       },
       "rewind": {
         "unsupported": "此聊天无法返回到更早的消息",
