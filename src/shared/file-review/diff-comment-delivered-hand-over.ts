@@ -116,7 +116,8 @@ function groupBy(
 
 /**
  * The delivery cleanup each client and the host apply alike, indexed once so whole lists stay linear:
- * `apply` gives the list once the snapshots leave it, `touches` whether a note would change.
+ * `apply` gives the list once the snapshots leave it, `touches` whether a note would change, `cleaned`
+ * what one note becomes.
  */
 export function createDeliveredCleanup(snapshots: readonly DiffCommentDeliverySnapshot[]) {
   const byId = groupBy(snapshots, (snapshot) => snapshot.id)
@@ -146,7 +147,8 @@ export function createDeliveredCleanup(snapshots: readonly DiffCommentDeliverySn
         return left ? [left] : []
       })
     },
-    touches: (note: DiffComment): boolean => cleaned(note, new Set()) !== note
+    touches: (note: DiffComment): boolean => cleaned(note, new Set()) !== note,
+    cleaned
   }
 }
 

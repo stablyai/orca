@@ -139,6 +139,34 @@ describe('removing delivered review notes', () => {
     ])
     expect(host.notes.map((n) => n.body)).toEqual(['Edited mid-send'])
   })
+  it('keeps a note edited while the cleanup of its joined findings waited, without them', async () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't',
+      also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'Joined' }]
+    }
+    const sent = { ...note('a'), aiReview: tag }
+    const store = createStore([sent])
+    const release = Promise.withResolvers<void>()
+    host.gate = async (updates) => {
+      if (updates.deliveredDiffCommentSnapshots) {
+        await release.promise
+      }
+    }
+    const clearing = store.getState().clearDeliveredDiffComments(OWNER, [sent])
+    const editing = store.getState().updateDiffComment(OWNER, 'a', 'Edited after send')
+    release.resolve()
+    await clearing
+    expect(await editing).toBe(true)
+
+    const kept = (notes: typeof host.notes) =>
+      notes.map((n) => [n.id, n.body, n.sentAt, n.aiReview?.also ?? []])
+    expect(kept(shown(store))).toEqual([['a', 'Edited after send', undefined, []]])
+    expect(kept(host.notes)).toEqual(kept(shown(store)))
+  })
   it('shows the finding the host handed over from a note a reviewer joined after capture', async () => {
     const tag: AiReviewNoteTag = {
       runId: 'r',

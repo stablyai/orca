@@ -3,6 +3,7 @@ import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
+  sameNoteText,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
 import { createDeliveredCleanup } from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
@@ -49,8 +50,10 @@ export function enqueueDeliveredDiffCommentCleanup(
     const chainNotes = saved.filter((note) => note.aiReview?.handOver)
     const listedThen = new Set(chainNotes.length > 0 ? askedWith.map((note) => note.id) : [])
     const unlisted = chainNotes.filter((note) => !listedThen.has(note.id))
+    const askedById = new Map(askedWith.map((note) => [note.id, note]))
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
       const listed = new Set(notes.map((note) => note.id))
+      const takenIds = new Set([...listed, ...authoritative.keys()])
       let changed = false
       const next = notes.flatMap((note) => {
         if (!cleanup.touches(note)) {
@@ -66,7 +69,13 @@ export function enqueueDeliveredDiffCommentCleanup(
             other.aiReview.handOver.count > count
         )
         later.forEach((other) => listed.add(other.id))
-        const current = authoritative.get(note.id)
+        const asked = askedById.get(note.id)
+        // An edit made after the cleanup was asked reaches the host after it, so the host's answer is of
+        // an older revision: the delivered findings leave the newer local one instead.
+        const current =
+          asked && !sameNoteText(note, asked)
+            ? cleanup.cleaned(note, takenIds)
+            : authoritative.get(note.id)
         return [...(current ? [current] : []), ...later]
       })
       return changed ? next : null
