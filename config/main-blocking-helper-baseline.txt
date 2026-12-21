@@ -1467,3 +1467,4 @@
 10 src/shared/shell/command-resolution/node-cli-command-resolution.ts
 1 src/shared/shell/command-resolution/nvm-version-directories.ts
 1 src/shared/shell/launch/startup-command-staging.ts
+2 src/main/codex/structured/launch/codex-structured-launch-account.ts # exact auth/config/hooks metadata capture/check helper references at capture and guarded replay boundaries; detects cross-process replacement without reading credentials; no idle work
