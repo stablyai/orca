@@ -44,6 +44,7 @@ import {
 type PushChannel = {
   pluginKey: string
   contributionId: string
+  surface: PluginPanelCaller['surface']
   deliver: (push: PluginPanelPush) => void
 }
 
@@ -90,7 +91,12 @@ export class PluginPanelBridge {
 
   /** A renderer listens to one open panel; the returned function stops it. */
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, contributionId: caller.contributionId, deliver }
+    const channel: PushChannel = {
+      pluginKey,
+      contributionId: caller.contributionId,
+      surface: caller.surface,
+      deliver
+    }
     this.channels.set(caller.id, channel)
     void this.replay(caller.id)
     if (caller.surface === 'panel') {
