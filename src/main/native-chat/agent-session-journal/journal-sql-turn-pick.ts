@@ -2,8 +2,8 @@ import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/re
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
 
-/** Whether a person chose this turn's model or agent in the message that opened it; Orca's own
- *  continues and mail never count. */
+/** Whether a person picked an agent in the message that opened this turn; Orca's own continues
+ *  and mail never count. A client send's model is the chat's saved one, not a pick of its own. */
 export function turnPickedByPerson(
   state: JournalSqlStatusContext,
   turn: JournalStatusItem['item']
@@ -17,8 +17,5 @@ export function turnPickedByPerson(
       WHERE session_id=? AND epoch=? AND provider_item_id=?`)
     .get(...state.scope.prefix, userItemId)
   const input = state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
-  return (
-    input?.origin === 'client' &&
-    (input.options?.model !== undefined || input.targetSelection !== undefined)
-  )
+  return input?.origin === 'client' && input.targetSelection !== undefined
 }

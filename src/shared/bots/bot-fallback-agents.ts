@@ -3,8 +3,9 @@ import { BOT_AGENTS } from './bot-agents'
 
 type BotAgentId = (typeof BOT_AGENTS)[number]
 
-/** The agents a bot may list: every other agent it can run on. */
-export const BOT_FALLBACK_AGENTS_MAX = BOT_AGENTS.length - 1
+/** Matches the usage-limit continue's five-hop cap; a move whose reset is unknown is not on that
+ *  chain, so the list itself bounds the hops. */
+export const BOT_FALLBACK_AGENTS_MAX = 5
 
 /** The list as saved: the primary agent and repeats dropped, first mention kept. */
 export function normalizeBotFallbackAgents(
@@ -14,6 +15,9 @@ export function normalizeBotFallbackAgents(
   const seen = new Set<string>([primary])
   const kept: BotAgentId[] = []
   for (const agent of list ?? []) {
+    if (kept.length >= BOT_FALLBACK_AGENTS_MAX) {
+      break
+    }
     if (!seen.has(agent)) {
       seen.add(agent)
       kept.push(agent)

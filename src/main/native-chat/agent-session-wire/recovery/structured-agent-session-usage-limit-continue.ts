@@ -100,7 +100,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       (id, cut) => {
         this.noteLimitReached(id, cut)
         this.noteLimitedCut(id, cut)
-      }
+      },
+      this.restarts
     )
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
@@ -133,15 +134,17 @@ export class StructuredAgentSessionUsageLimitContinue {
       warn: this.warn,
       retainShown: (visible) => this.retainShown(visible),
       isSessionCachedOrLoaded: this.isSessionCachedOrLoaded,
-      sweep: async (candidates, scopedIds, onSwept) =>
-        runUsageLimitContinueSweep({
+      sweep: async (candidates, scopedIds, onSwept) => {
+        const budget = { sent: 0 }
+        return runUsageLimitContinueSweep({
           deps: this.deps,
           holds: this.holds,
           cold: this.cold,
           attempts: this.attempts,
           restarts: this.restarts,
           selected: this.selected,
-          candidates: await this.fallback.remaining(candidates, onSwept),
+          budget,
+          candidates: await this.fallback.remaining(candidates, onSwept, budget),
           scopedIds,
           onSwept,
           owed: this.owed,
@@ -154,6 +157,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           resetContinue: this.reset,
           publishScheduled: this.publishScheduled
         })
+      }
     })
     deps.accountSwitch?.bind({
       running: () => !this.disposed,

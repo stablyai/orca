@@ -32,6 +32,8 @@ function harness(order: StructuredAgentId[], unavailable: StructuredAgentId[] = 
   const sends: Record<string, unknown>[] = []
   const events: string[] = []
   let current: HostUsageLimitCut | null = limited
+  let currentRecord = record
+  let asleep = false
   const deps = {
     sessions: new Map(),
     readLoadedCut: async () => current,
@@ -43,7 +45,7 @@ function harness(order: StructuredAgentId[], unavailable: StructuredAgentId[] = 
         isEnabled: () => false,
         isAccountSwitchingEnabled: () => false,
         subscribe: () => () => {},
-        isWorkspaceAsleep: () => false,
+        isWorkspaceAsleep: () => asleep,
         isSupersededRun: () => false
       },
       usageLimitProviderFallback: {
@@ -57,7 +59,7 @@ function harness(order: StructuredAgentId[], unavailable: StructuredAgentId[] = 
         listBackgroundSessionIds: () => [],
         isSessionTabVisible: () => true,
         isSessionInBackground: () => false,
-        getRecord: () => record,
+        getRecord: () => currentRecord,
         cancelUsageLimitContinue: async () => record,
         clearUsageLimitContinueCancel: async () => record
       }
@@ -87,7 +89,9 @@ function harness(order: StructuredAgentId[], unavailable: StructuredAgentId[] = 
     sends,
     events,
     move,
-    setCut: (cut: HostUsageLimitCut | null) => (current = cut)
+    setCut: (cut: HostUsageLimitCut | null) => (current = cut),
+    setRecord: (next: AgentSessionRecord) => (currentRecord = next),
+    setAsleep: (next: boolean) => (asleep = next)
   }
 }
 
@@ -133,6 +137,65 @@ describe('usage-limit provider fallback', () => {
     expect(rig.sends).toHaveLength(0)
   })
 
+  it('waits while the chat’s workspace is asleep', async () => {
+    const rig = harness(['codex'])
+    rig.setAsleep(true)
+    expect(await rig.move()).toBe('none')
+    expect(rig.sends).toHaveLength(0)
+  })
+
+  it('refuses the move at admission when the person cancelled it meanwhile', async () => {
+    const rig = harness(['codex'])
+    let ran = false
+    ;(rig.deps as { send: unknown }).send = async (params: { beforeRun: () => Promise<void> }) => {
+      rig.setRecord({
+        ...record,
+        usageLimitContinueCancel: { turnItemId: 'turn-1', resetsAt: RESET_AT }
+      } as AgentSessionRecord)
+      try {
+        await params.beforeRun()
+        ran = true
+        return { ok: true }
+      } catch {
+        return { ok: false, refusal: { details: { reason: 'continuationSuperseded' } } }
+      }
+    }
+    expect(await rig.move()).toBe('waiting')
+    expect(ran).toBe(false)
+    expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+  })
+
+  it('never moves a failed switched-account continue that reads as a plain quota limit', async () => {
+    const rig = harness(['codex'])
+    rig.setCut({ ...limited, signedOut: { at: RESET_AT - 900 } })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read && { ...limited, chain: 1 },
+      () => {},
+      new Map()
+    )
+    expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
+    expect(rig.sends).toHaveLength(0)
+  })
+
+  it('spends the usual continue’s per-pass sends and leaves the rest for a later pass', async () => {
+    const rig = harness(['codex'])
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      () => {},
+      new Map()
+    )
+    const budget = { sent: 0 }
+    expect(await runner.remaining(['a', 'b', 'c'], undefined, budget)).toEqual([])
+    expect(rig.sends).toHaveLength(2)
+    expect(budget.sent).toBe(2)
+    await runner.remaining(['a', 'b', 'c'])
+    expect(rig.sends).toHaveLength(3)
+  })
+
   it('stops after three refused sends and hands the cut back', async () => {
     const rig = harness(['codex'])
     let now = RESET_AT
@@ -158,7 +221,8 @@ describe('usage-limit provider fallback', () => {
       rig.deps,
       rig.cold,
       (_id, read) => read,
-      (id) => moved.push(id)
+      (id) => moved.push(id),
+      new Map()
     )
     expect(await runner.remaining(['chat-1'])).toEqual([])
     expect(moved).toEqual(['chat-1'])

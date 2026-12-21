@@ -5,8 +5,9 @@ import type { StructuredAgentId } from '../../../../shared/agent-session/lifecyc
 export type UsageLimitProviderFallback = {
   /** The agents `record`'s chat may move to on a usage limit, nearest first; none when it has no list. */
   candidates: (record: AgentSessionRecord) => readonly StructuredAgentId[]
-  /** The send that moves the chat to `to` is about to go; the switch it commits is Orca's. */
-  begin: (sessionId: string, to: StructuredAgentId) => void
+  /** The send `clientMessageId` that moves the chat to `to` is about to go; only the switch that
+   *  send commits is Orca's, however late it lands. */
+  begin: (sessionId: string, to: StructuredAgentId, clientMessageId: string) => void
   /** That send did not move the chat. */
   abort: (sessionId: string) => void
 }

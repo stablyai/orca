@@ -92,18 +92,35 @@ it.each([
   expect(await journal.reads.pendingSubmissions()).toEqual([])
 })
 
-it('leaves a turn whose model a person picked for it to wait for its reset', async () => {
-  const { host, store, journal, events } = await limitedChat(async () => {})
-  const id = await rig!.workingSend({ carried: { model: 'claude-opus-4-1' } })
+/** A person's message opens the turn that then hits its limit. */
+async function limitedPersonTurn(send: Parameters<QueuedMessageTestRig['workingSend']>[0]) {
+  const chat = await limitedChat(async () => {})
+  const id = await rig!.workingSend(send)
   await rig!.settleAccepted(id, 'user-item-1')
-  const accepted = await journal.reads.submission(id)
-  await appendUsageLimitedTurn(journal, {
-    fence: store.getRecord(SESSION)!.lease.runtimeFence,
+  const accepted = await chat.journal.reads.submission(id)
+  await appendUsageLimitedTurn(chat.journal, {
+    fence: chat.store.getRecord(SESSION)!.lease.runtimeFence,
     resetsAt: RESET,
     userItemId: accepted!.providerItemId!
+  })
+  return chat
+}
+
+it('leaves a turn whose agent a person picked in its message to wait for its reset', async () => {
+  const { host, store, journal, events } = await limitedPersonTurn({
+    targetSelection: { agent: 'claude' }
   })
   expect(await journal.reads.usageLimitCut()).toMatchObject({ explicitPick: true })
   await host.usageLimitContinue.tick()
   expect(events).toEqual([])
   expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('moves a person’s turn that carried only the chat’s own model', async () => {
+  const { host, journal, events } = await limitedPersonTurn({
+    carried: { model: 'claude-opus-4-1' }
+  })
+  expect(await journal.reads.usageLimitCut()).not.toHaveProperty('explicitPick')
+  await host.usageLimitContinue.tick()
+  expect(events).toEqual([`begin ${SESSION} codex`])
 })

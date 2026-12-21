@@ -8,6 +8,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import { BotController } from './bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { createBotAgentFallback } from './bot-agent-fallback'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -139,11 +140,11 @@ describe('bot agent fallback on a usage limit', () => {
       }
     })
     try {
-      env.wiring.usageLimitProviderFallback!.begin('owner-home', 'codex')
-      const sent = await rig.send('Continue where you left off.', undefined, {
+      const { id, result } = rig.send('Continue where you left off.', undefined, {
         targetSelection: { agent: 'codex' }
-      }).result
-      expect(sent.ok).toBe(true)
+      })
+      env.wiring.usageLimitProviderFallback!.begin('owner-home', 'codex', id)
+      expect((await result).ok).toBe(true)
       await eventually(() => {
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
         expect(env.bot().lastFallback).toMatchObject({
@@ -160,5 +161,28 @@ describe('bot agent fallback on a usage limit', () => {
     } finally {
       await rig.dispose()
     }
+  })
+
+  it('claims only the switch its own send commits, however late it lands', async () => {
+    let now = 0
+    const updates: unknown[] = []
+    const bot = botOf()
+    const agentFallback = createBotAgentFallback({
+      botOfRecord: () => bot,
+      bots: {
+        update: async (_id, patch) => {
+          updates.push(patch)
+          return bot
+        }
+      },
+      now: () => now
+    })
+    agentFallback.fallback.begin('owner-home', 'codex', 'fallback-send')
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'person-send')).toBe(false)
+    now += 60 * 60_000
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'fallback-send')).toBe(true)
+    expect(updates).toEqual([
+      { lastFallback: { from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' } }
+    ])
   })
 })
