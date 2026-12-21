@@ -300,7 +300,10 @@
     },
     "waitingForHost": "Waiting for host…",
     "connectingToHost": "Connecting to host…",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} and {{last}}",
+    "listOr": "{{head}} or {{last}}"
   },
   "host": {
     "edit": {
@@ -1089,7 +1092,9 @@
     "start": {
       "title": "Start",
       "sideChatWith": "Side chat with",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "search": "Search",
+      "noBots": "No bots"
     },
     "more": {
       "tasksNeedsComputer": "Connect a computer to see its tasks",
@@ -1475,6 +1480,10 @@
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
+    },
+    "serverHostHealth": {
+      "startOnComputer": "Start on computer",
+      "openOnComputer": "Open on computer"
     },
     "desktopWslHostNotice": {
       "yourComputer": "your computer",
@@ -2861,7 +2870,6 @@
       "loadFolderFailed": "Unable to load folder",
       "retryLoading": "Retry loading {{path}}",
       "openFolder": "Open folder {{name}}",
-      "fileUnavailable": "{{name}} unavailable on mobile",
       "previewFile": "Preview file {{name}}",
       "openAtLine": "Open {{name}} at line {{line}}",
       "showMore": "Show {{rows}} more",
@@ -3951,7 +3959,8 @@
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
-      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
+      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
     },
     "textSizeSheet": {
       "chatTitle": "Chat text",
@@ -4320,7 +4329,10 @@
       "compactionTokens": "{{before}} → {{after}} tokens",
       "compactionTokensBefore": "from {{before}} tokens",
       "compactionTokensAfter": "now {{after}} tokens",
-      "harnessSwitched": "Switched from {{from}} to {{to}}"
+      "harnessSwitched": "Switched from {{from}} to {{to}}",
+      "changedFromCli": "Changed from the command line · {{when}}",
+      "changedInChat": "Changed in this chat · {{when}}",
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -5252,6 +5264,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Switches to {{agent}} for your next message",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
       "currentAgent": "Current",
       "pillLabelWithModel": "Switches to {{agent}} for your next message, {{model}}",
@@ -6355,6 +6368,7 @@
       "creating": "Creating...",
       "runSetupAndCreate": "Run setup and create",
       "skipSetupAndCreate": "Create without setup",
+      "loadApprovalsFailed": "Could not load current orca.yaml approvals.",
       "trustFailed": "Failed to trust setup script."
     },
     "sparsePresetDraft": {
@@ -9518,6 +9532,7 @@
       },
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
@@ -9718,6 +9733,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
             }
           },
@@ -9927,7 +9948,7 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear",
+      "clearAll": "Clear all",
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",
@@ -10307,6 +10328,33 @@
     "filteredTitle": "No workspaces match these filters",
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",
-    "search": "Search workspaces"
+    "search": "Search workspaces",
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces",
+      "more": "{{count}} more",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Show fewer"
+    }
+  },
+  "crashReport": {
+    "sent": "Crash report sent.",
+    "uiErrorTitle": "Orca hit a recoverable UI error",
+    "closedTitle": "Orca closed unexpectedly",
+    "uiErrorDescription": "Send a privacy-safe diagnostic report to help us understand the failed UI surface.",
+    "closedSummary": "Send a privacy-safe report so we can fix it.",
+    "uiErrorNotesPlaceholder": "Optional: what were you doing before this UI error?",
+    "closedNotesQuestion": "What were you doing? (optional)",
+    "notSent": "Crash report wasn’t sent. Check your connection and try again.",
+    "details": "Details",
+    "sendReport": "Send report",
+    "dontSend": "Don’t send",
+    "test": {
+      "title": "Crash test",
+      "message": "For checking crash reports. Each one breaks the app on purpose.",
+      "screen": "Break this screen",
+      "app": "Crash the app",
+      "native": "Crash native code"
+    }
   }
 }

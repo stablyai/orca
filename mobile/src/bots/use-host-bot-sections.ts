@@ -98,7 +98,6 @@ export function useHostBotSections(args: {
     const timer = setTimeout(() => setNow(Date.now()), wait)
     return () => clearTimeout(timer)
   }, [freshnessAt])
-  // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
     searching &&
     listings.some(
@@ -107,7 +106,12 @@ export function useHostBotSections(args: {
         listing.hostId === LOCAL_EXECUTION_HOST_ID &&
         listing.bots.length > 0
     )
-  const purposes = useBotPurposes(searchesOwnBots && args.connected && !paused ? args.client : null)
+  const purposes = useBotPurposes(
+    args.client,
+    args.hostId,
+    LOCAL_EXECUTION_HOST_ID,
+    searchesOwnBots && args.connected && !paused
+  )
   const sections = useMemo(
     () =>
       buildHostBotSections(

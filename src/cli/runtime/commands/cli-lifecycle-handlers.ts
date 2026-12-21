@@ -73,6 +73,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }>('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
+      argv: rawArgs,
       prepareAuth: true
     })
     for (const key of response.result.launch.envToDelete ?? []) {

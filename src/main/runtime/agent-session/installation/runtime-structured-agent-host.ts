@@ -42,7 +42,7 @@ import {
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
-import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
@@ -266,10 +266,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
-      isWorkspaceAsleep: (workspaceId, hostId) =>
-        hostId === undefined
-          ? this.isWorktreeTerminalSleepHeld(workspaceId)
-          : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
+      isWorkspaceAsleep: this.isWorktreeTerminalSleepHeld.bind(this),
       isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters: rt.adapters,
       ...rt.accountSources
@@ -288,7 +285,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController['refreshPtyWorktreeRecordsFromController']
   >
 
-  protected abstract isWorktreeTerminalSleepHeld(workspaceId: string): boolean
+  protected abstract isWorktreeTerminalSleepHeld(
+    workspaceId: string,
+    host?: ExecutionHostId,
+    awake?: boolean
+  ): boolean
 
   abstract notifyFolderWorkspaceChanged(): void
 

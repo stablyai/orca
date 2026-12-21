@@ -5,7 +5,6 @@ import { useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
-import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   useForgetHostClient,
@@ -180,7 +179,8 @@ export function useHostScreenController({
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
     connState,
     state,
-    hostPlatform
+    hostPlatform,
+    t
   )
   const hostBots = useHostBots({
     client,
@@ -233,11 +233,6 @@ export function useHostScreenController({
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
-  const activeWorktreeScroll = useActiveWorktreeScroll(
-    sectionsResult.sections,
-    collapsedGroups,
-    !hidden
-  )
   // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
   const reconnect =
     hostId && forceReconnectHost
@@ -250,7 +245,6 @@ export function useHostScreenController({
     actions,
     activeFilterCount,
     showClearProjectFilter,
-    activeWorktreeScroll,
     bots,
     botSortBy: hostBotSortBy(
       bots.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID),
