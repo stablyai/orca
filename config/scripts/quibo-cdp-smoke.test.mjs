@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createErrorLog,
+  describeCdpError,
+  listTargets,
+  parseSmokeArgs,
+  pickPageTarget
+} from './quibo-cdp-smoke.mjs'
+
+describe('CDP target discovery', () => {
+  it('picks the app page and skips devtools, workers and targets without a socket', () => {
+    const targets = [
+      { type: 'service_worker', url: 'app://x', webSocketDebuggerUrl: 'ws://sw' },
+      { type: 'page', url: 'devtools://devtools/inspector.html', webSocketDebuggerUrl: 'ws://dt' },
+      { type: 'page', url: 'app://quibo/index.html' },
+      { type: 'page', url: 'app://quibo/index.html', webSocketDebuggerUrl: 'ws://app' }
+    ]
+    expect(pickPageTarget(targets, 9229).webSocketDebuggerUrl).toBe('ws://app')
+  })
+
+  it('names the port when no page target exists', () => {
+    expect(() => pickPageTarget([{ type: 'browser' }], 9333)).toThrow(/CDP port 9333/)
+  })
+
+  it('reports an unreachable port and a non-OK response with the port', async () => {
+    const refused = () => Promise.reject(new Error('ECONNREFUSED'))
+    await expect(listTargets(9229, refused)).rejects.toThrow(
+      /could not reach CDP on port 9229.*--remote-debugging-port=9229/
+    )
+    const notOk = () => Promise.resolve({ ok: false, status: 500 })
+    await expect(listTargets(9229, notOk)).rejects.toThrow(/HTTP 500/)
+  })
+})
+
+describe('CDP error aggregation', () => {
+  it('keeps uncaught exceptions, console.error and error-level log entries, and ignores warnings', () => {
+    const log = createErrorLog()
+    const cases = [
+      [
+        'Runtime.exceptionThrown',
+        { exceptionDetails: { exception: { description: 'TypeError: boom' } } }
+      ],
+      [
+        'Runtime.consoleAPICalled',
+        { type: 'error', args: [{ value: 'failed' }, { value: { id: 3 } }] }
+      ],
+      ['Log.entryAdded', { entry: { level: 'error', text: 'net::ERR_FAILED' } }],
+      ['Runtime.consoleAPICalled', { type: 'warning', args: [{ value: 'ignored' }] }],
+      ['Runtime.consoleAPICalled', { type: 'log', args: [{ value: 'ignored' }] }]
+    ]
+    for (const [method, params] of cases) {
+      const message = describeCdpError(method, params)
+      if (message) {
+        log.add(message, 'Board')
+      }
+    }
+    expect(log.entries).toEqual([
+      { step: 'Board', message: 'uncaught exception: TypeError: boom' },
+      { step: 'Board', message: 'console.error: failed {"id":3}' },
+      { step: 'Board', message: 'log error: net::ERR_FAILED' }
+    ])
+  })
+})
+
+describe('smoke arguments', () => {
+  it('defaults to port 9229 and rejects an out-of-range port', () => {
+    expect(parseSmokeArgs([])).toEqual({ port: 9229, outDir: undefined, settleMs: 800 })
+    expect(() => parseSmokeArgs(['--port', '70000'])).toThrow(/--port/)
+  })
+})

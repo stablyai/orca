@@ -1,0 +1,269 @@
+#!/usr/bin/env node
+// Walks every Factory tab over CDP and fails on any uncaught page or console error.
+// Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+
+export const FACTORY_TABS = [
+  'Needs you',
+  'Pipeline',
+  'Board',
+  'Workers',
+  'Goals',
+  'Insights',
+  'Org'
+]
+
+export const SMOKE_STEPS = [
+  { name: 'Factory', kind: 'button', label: 'Factory' },
+  ...FACTORY_TABS.map((name) => ({ name, kind: 'tab', label: name })),
+  { name: 'Close Factory', kind: 'button', label: 'Close Factory' },
+  { name: 'Library', kind: 'button', label: 'Library' }
+]
+
+export function parseSmokeArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      port: { type: 'string', default: '9229' },
+      'out-dir': { type: 'string' },
+      'settle-ms': { type: 'string', default: '800' }
+    }
+  })
+  const port = Number(values.port)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`--port must be an integer from 1 to 65535, got "${values.port}"`)
+  }
+  const settleMs = Number(values['settle-ms'])
+  if (!Number.isInteger(settleMs) || settleMs < 0) {
+    throw new Error(`--settle-ms must be a non-negative integer, got "${values['settle-ms']}"`)
+  }
+  return { port, outDir: values['out-dir'], settleMs }
+}
+
+export async function listTargets(port, fetchImpl = fetch) {
+  let response
+  try {
+    response = await fetchImpl(`http://127.0.0.1:${port}/json/list`)
+  } catch (error) {
+    throw new Error(
+      `could not reach CDP on port ${port} (${error.message}); start Quibo with --remote-debugging-port=${port}`
+    )
+  }
+  if (!response.ok) {
+    throw new Error(`CDP /json/list on port ${port} returned HTTP ${response.status}`)
+  }
+  return response.json()
+}
+
+export function pickPageTarget(targets, port) {
+  const page = targets.find(
+    (target) =>
+      target.type === 'page' &&
+      typeof target.webSocketDebuggerUrl === 'string' &&
+      !String(target.url ?? '').startsWith('devtools://')
+  )
+  if (!page) {
+    throw new Error(`no app page target on CDP port ${port}; is Quibo running?`)
+  }
+  return page
+}
+
+function remoteText(arg) {
+  if (arg.value !== undefined) {
+    return typeof arg.value === 'string' ? arg.value : JSON.stringify(arg.value)
+  }
+  return arg.description ?? arg.unserializableValue ?? arg.type ?? 'unknown'
+}
+
+export function describeCdpError(method, params = {}) {
+  if (method === 'Runtime.exceptionThrown') {
+    const details = params.exceptionDetails ?? {}
+    const where = details.url ? ` (${details.url}:${details.lineNumber ?? '?'})` : ''
+    return `uncaught exception: ${details.exception?.description ?? details.text ?? 'unknown'}${where}`
+  }
+  if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
+    return `console.error: ${(params.args ?? []).map(remoteText).join(' ')}`
+  }
+  if (method === 'Log.entryAdded' && params.entry?.level === 'error') {
+    const url = params.entry.url ? ` (${params.entry.url})` : ''
+    return `log error: ${params.entry.text}${url}`
+  }
+  return null
+}
+
+export function createErrorLog() {
+  const entries = []
+  return {
+    entries,
+    add(message, step) {
+      entries.push({ step, message })
+    }
+  }
+}
+
+export function buildClickExpression({ kind, label }) {
+  const selector = kind === 'tab' ? '[role="tab"]' : 'button, [role="button"]'
+  return `(() => {
+    const want = ${JSON.stringify(label)}
+    const exact = ${JSON.stringify(kind === 'button')}
+    const hit = [...document.querySelectorAll(${JSON.stringify(selector)})].find((node) => {
+      const text = (node.getAttribute('aria-label') || node.textContent || '').trim()
+      return exact ? text === want : text.startsWith(want)
+    })
+    if (!hit) return false
+    hit.click()
+    return true
+  })()`
+}
+
+export function openCdpSession(url, WebSocketImpl = WebSocket) {
+  const socket = new WebSocketImpl(url)
+  const pending = new Map()
+  const listeners = new Set()
+  let nextId = 1
+
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(String(event.data))
+    if (message.id !== undefined) {
+      const waiter = pending.get(message.id)
+      if (!waiter) {
+        return
+      }
+      pending.delete(message.id)
+      if (message.error) {
+        waiter.reject(new Error(`${waiter.method}: ${message.error.message}`))
+      } else {
+        waiter.resolve(message.result ?? {})
+      }
+      return
+    }
+    for (const listener of listeners) {
+      listener(message.method, message.params ?? {})
+    }
+  })
+  socket.addEventListener('close', () => {
+    for (const waiter of pending.values()) {
+      waiter.reject(new Error('CDP socket closed'))
+    }
+    pending.clear()
+  })
+
+  const opened = new Promise((resolve, reject) => {
+    socket.addEventListener('open', () => resolve(), { once: true })
+    socket.addEventListener('error', () => reject(new Error(`could not open CDP socket ${url}`)), {
+      once: true
+    })
+  })
+
+  return {
+    opened,
+    send(method, params = {}) {
+      const id = nextId++
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject, method })
+        socket.send(JSON.stringify({ id, method, params }))
+      })
+    },
+    onEvent(listener) {
+      listeners.add(listener)
+    },
+    close() {
+      socket.close()
+    }
+  }
+}
+
+async function evaluate(session, expression) {
+  const { result, exceptionDetails } = await session.send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true
+  })
+  if (exceptionDetails) {
+    throw new Error(
+      `evaluate failed: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`
+    )
+  }
+  return result.value
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export async function runSmoke({
+  port,
+  outDir,
+  settleMs,
+  log = console.log,
+  fetchImpl = fetch,
+  connect = openCdpSession
+}) {
+  const target = pickPageTarget(await listTargets(port, fetchImpl), port)
+  const session = connect(target.webSocketDebuggerUrl)
+  const errorLog = createErrorLog()
+  let currentStep = 'attach'
+  session.onEvent((method, params) => {
+    const message = describeCdpError(method, params)
+    if (message) {
+      errorLog.add(message, currentStep)
+    }
+  })
+
+  const steps = []
+  if (outDir) {
+    mkdirSync(outDir, { recursive: true })
+  }
+  try {
+    await session.opened
+    await session.send('Runtime.enable')
+    await session.send('Log.enable')
+    for (const step of SMOKE_STEPS) {
+      currentStep = step.name
+      const clicked = (await evaluate(session, buildClickExpression(step))) === true
+      await sleep(settleMs)
+      steps.push({ name: step.name, ok: clicked })
+      log(`${clicked ? 'PASS' : 'FAIL'} ${step.name}${clicked ? '' : ' (not found)'}`)
+      if (outDir) {
+        const { data } = await session.send('Page.captureScreenshot', { format: 'png' })
+        const file = join(outDir, `${step.name.toLowerCase().replace(/\s+/g, '-')}.png`)
+        writeFileSync(file, Buffer.from(data, 'base64'))
+      }
+    }
+  } finally {
+    session.close()
+  }
+
+  for (const error of errorLog.entries) {
+    log(`ERROR [${error.step}] ${error.message}`)
+  }
+  const failedSteps = steps.filter((step) => !step.ok).map((step) => step.name)
+  return {
+    steps,
+    errors: errorLog.entries,
+    ok: failedSteps.length === 0 && errorLog.entries.length === 0
+  }
+}
+
+async function main(argv) {
+  let options
+  try {
+    options = parseSmokeArgs(argv)
+  } catch (error) {
+    console.error(`quibo-cdp-smoke: ${error.message}`)
+    return 2
+  }
+  try {
+    const result = await runSmoke(options)
+    console.log(result.ok ? 'Smoke passed: all tabs loaded with no errors.' : 'Smoke failed.')
+    return result.ok ? 0 : 1
+  } catch (error) {
+    console.error(`quibo-cdp-smoke: ${error.message}`)
+    return 2
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main(process.argv.slice(2))
+}
