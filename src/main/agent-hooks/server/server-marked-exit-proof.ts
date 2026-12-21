@@ -31,6 +31,14 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
     const stopping = new Set(
       keys.filter((key) => this.preservesStoppingAgent(this.resolvePaneKeyAlias(key)))
     )
+    // Read before cleanup, which deletes a row that keeps no provider session.
+    const local = new Set(
+      keys.filter(
+        (key) =>
+          options?.endedLocally ||
+          this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(key))?.connectionId === null
+      )
+    )
     const result = super.reconcileEndedProcess(keys, options, clearPane)
     // Proof is a probe that found the process gone, the agent's own end hook, or the host finding
     // the shell alone. A mark standing where no host can prove it (SSH, WSL) may be a Ctrl-Z.
@@ -47,8 +55,10 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
         now.ended ||
         (ended?.process && isSameAgentProcess(now.process, ended.process))
       ) {
-        const local = this.state.lastStatusByPaneKey.get(resolved)?.connectionId === null
-        this.terminalPaneLifecycle?.agentExited?.(resolved, local ? ended?.process : undefined)
+        this.terminalPaneLifecycle?.agentExited?.(
+          resolved,
+          local.has(paneKey) ? ended?.process : undefined
+        )
       }
     }
     return result
@@ -154,7 +164,8 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       // Else the row is a successor's that names no presence (OSC 7501), and stays.
       this.reconcileEndedProcessForPaneKeys([resolved], {
         preserveResumeIdentity: true,
-        endedPresence: { ...marked.presence, ended: true }
+        endedPresence: { ...marked.presence, ended: true },
+        endedLocally: true
       })
     }
   }

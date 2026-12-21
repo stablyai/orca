@@ -21,6 +21,8 @@ import { endedPresenceOf } from './agent-exit-evidence'
 
 export type EndedProcessReconciliationOptions = {
   endedPresence?: AgentProcessPresence
+  /** `endedPresence` was read from this host's own row, which may be gone already. */
+  endedLocally?: true
   /** The pane's shell is back: a process-less owner ended. 'proven' when the host's process
    *  table found the shell alone, not only a command mark standing. */
   confirmedExit?: boolean | 'proven'
