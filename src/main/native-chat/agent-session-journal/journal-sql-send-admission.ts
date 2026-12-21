@@ -180,7 +180,8 @@ export function applyJournalSqlSendAdmission(
         automatic: failedTurn,
         steer: false,
         mail: facts.mail,
-        releasedMailTurn: facts.releasedMailTurn
+        // Unclaimed mail must not supersede a continuation of the turn that held it.
+        releasedMailTurn: operation.continuationOfTurnItemId ? undefined : facts.releasedMailTurn
       })
       if (next.kind === 'needs-custody') {
         return empty(next)

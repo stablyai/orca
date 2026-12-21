@@ -220,6 +220,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       onHidden: this.deps.unopenedRoots?.clear,
       told: this.told,
       attempts: this.attempts,
+      hasRecord: (id) => !!this.deps.host.store.getRecord(id),
       retainables: [this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch]
     })
   }

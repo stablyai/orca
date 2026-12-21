@@ -116,6 +116,7 @@ export function retainUsageLimitShown(args: {
   onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, Attempt>
+  hasRecord: (id: string) => boolean
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
   const shown = new Set<string>()
@@ -131,8 +132,9 @@ export function retainUsageLimitShown(args: {
       args.told.forEach((listener) => listener(id))
     }
   }
-  for (const id of args.attempts.keys()) {
-    if (!shown.has(id)) {
+  // Hiding a chat cannot prove an ambiguous continuation was never sent.
+  for (const [id, attempt] of args.attempts) {
+    if (!shown.has(id) && (!attempt.unconfirmed || !args.hasRecord(id))) {
       args.attempts.delete(id)
     }
   }

@@ -14,7 +14,6 @@ import type { UsageLimitAccountHolds } from './structured-agent-session-usage-li
 import {
   usageLimitCutDisposition,
   type UsageLimitContinueAttempt,
-  isUsageLimitCutStillBlocked,
   isUsageLimitChatOpen,
   usageLimitAsleep
 } from './structured-agent-session-usage-limit-disposition'
@@ -149,12 +148,12 @@ export function start(
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
       const binding = holds.attributionBinding(id)
       const key = attemptIdentity(cut)
-      const current = () => {
+      const current = (sweep = false) => {
         const record = store.getRecord(id)
         const live = attempts.get(id)
         const attempt = live?.identity === key ? live : undefined
         // An unconfirmed final send may already have started the continuation.
-        return (
+        const eligible =
           !attempt?.unconfirmed &&
           usageLimitCutDisposition({
             cut,
@@ -167,14 +166,20 @@ export function start(
           isUsageLimitChatOpen(store, id) &&
           !usageLimitAsleep(auto, record) &&
           binding !== undefined &&
-          binding.witness === auto?.accountWitness?.(record.provider) &&
-          !isUsageLimitCutStillBlocked(id, cut, holds, context.now())
-        )
+          binding.witness === auto?.accountWitness?.(record.provider)
+        if (!eligible || cut.resetsAt === undefined) {
+          return false
+        }
+        const now = context.now()
+        if (sweep) {
+          holds.askForRelaunchRoom(id, cut, now)
+        }
+        return holds.ready(id, { ...cut, resetsAt: cut.resetsAt }, now)
       }
       try {
         let session = context.sessions.get(id)
         if (!session) {
-          if (emptyCuts.has(saved) || !current()) {
+          if (emptyCuts.has(saved) || !current(true)) {
             return
           }
           const head = await db.readers.point({ sessionId: id, operation: { kind: 'metadata' } })
@@ -189,7 +194,7 @@ export function start(
         }
         const queue = session.journal.queuedMessages
         const previous = queue.releasedMailTurn
-        queue.mailRelease = current() ? { turnItemId: cut.turnItemId, current } : undefined
+        queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
         if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
           host.wakeQueuedMessages(id)
         }

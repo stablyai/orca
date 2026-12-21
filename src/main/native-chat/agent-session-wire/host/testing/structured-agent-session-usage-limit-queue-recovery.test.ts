@@ -541,13 +541,13 @@ it('releases mail but not a queued draft after a superseded run’s quota resets
   const card = mail.value.queued.messageId
   await tick(RESET - 1)
   expect(await journal.queuedMessages.failureHolds()).toBe(true)
-  await tick(RESET + 1)
+  await tick(RESET + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
   await journal.queuedMessages.insert({
     messageId: 'late',
     body: hostTestMessage('queued before the next turn')
   })
-  await completeContinue({ current, journal, fence }, await current.handoffId(card), RESET + 2)
+  await completeContinue({ current, journal, fence }, await current.handoffId(card), RESET + 20_001)
   await journal.write({ kind: 'queue-resume', fence: fence(), onlyRestarted: true })
   expect(await journal.queuedMessages.pauses()).toMatchObject([{ messageIds: ['draft', 'late'] }])
   for (const id of ['draft', 'late']) {
