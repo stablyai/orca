@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import { hasHideableTests } from './use-hide-test-files'
 import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
-import { isHideableTestPath } from '../../../../../../shared/git/status/hideable-test-path'
+import { withoutHiddenTests } from '#shared/git/status/hideable-test-path'
 import {
   filterSourceControlPathEntries,
   getSourceControlFileFilterState,
@@ -58,7 +59,7 @@ export type SourceControlFileProjection = {
   >
   filteredBranchEntries: GitBranchChangeEntry[]
   hiddenBranchTestCount: number
-  scopedBranchEntries: GitBranchChangeEntry[]
+  hasTestFiles: boolean
   visibleTreeRowsBySection: Partial<
     Record<SourceControlDisplaySectionId, RenderableSourceControlNode[]>
   >
@@ -83,16 +84,6 @@ const EMPTY_BRANCH_TREE_NODES: readonly SourceControlTreeNode<GitBranchChangeEnt
   Object.freeze([])
 const EMPTY_BRANCH_ENTRIES: GitBranchChangeEntry[] = []
 const EMPTY_DISPLAY_SECTIONS: SourceControlProjectedSection[] = []
-
-function withoutHiddenTests<T extends { path: string }>(
-  entries: T[],
-  hideTestFiles: boolean,
-  keepVisiblePath: string | null
-): T[] {
-  return hideTestFiles
-    ? entries.filter((entry) => entry.path === keepVisiblePath || !isHideableTestPath(entry.path))
-    : entries
-}
 
 export function useSourceControlFileProjection({
   entries,
@@ -182,6 +173,11 @@ export function useSourceControlFileProjection({
   const filteredBranchEntries = useMemo(
     () => withoutHiddenTests(nameFilteredBranchEntries, hideTestFiles, keepVisiblePath),
     [hideTestFiles, keepVisiblePath, nameFilteredBranchEntries]
+  )
+
+  const hasTestFiles = useMemo(
+    () => hasHideableTests(changeScopeKind, entries, scopedBranchEntries),
+    [changeScopeKind, entries, scopedBranchEntries]
   )
 
   const treeRootsBySection = useMemo(() => {
@@ -319,7 +315,7 @@ export function useSourceControlFileProjection({
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
     hiddenBranchTestCount: nameFilteredBranchEntries.length - filteredBranchEntries.length,
-    scopedBranchEntries,
+    hasTestFiles,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,

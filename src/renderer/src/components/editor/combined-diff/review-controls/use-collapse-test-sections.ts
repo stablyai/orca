@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import type React from 'react'
-import { isHideableTestPath } from '../../../../../../shared/git/status/hideable-test-path'
+import { isHideableTestPath } from '#shared/git/status/hideable-test-path'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 

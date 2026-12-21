@@ -14,3 +14,13 @@ export function isHideableTestPath(filePath: string): boolean {
     TEST_SUPPORT_BASENAME.test(filePath)
   )
 }
+
+export function withoutHiddenTests<T extends { path: string }>(
+  entries: T[],
+  hideTestFiles: boolean,
+  keepVisiblePath: string | null
+): T[] {
+  return hideTestFiles
+    ? entries.filter((entry) => entry.path === keepVisiblePath || !isHideableTestPath(entry.path))
+    : entries
+}

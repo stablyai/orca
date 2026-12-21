@@ -9,10 +9,8 @@ import type { SourceControlPanelViewState } from '../panel/use-panel-view-state'
 import { useSourceControlGitHistory } from '../sync/use-git-history'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
-import { useActiveOpenFileSignature, useSourceControlRowOpening } from './use-row-opening'
-import { getActiveOpenFilePath } from './active-open-file-keys'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isHideableTestPath } from '../../../../../../shared/git/status/hideable-test-path'
+import { useSourceControlRowOpening } from './use-row-opening'
+import { useHideTestFilesState } from './use-hide-test-files'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
 import {
   changeScopeKey,
@@ -91,12 +89,8 @@ export function useSourceControlFileListing({
       activeRepoTarget,
       entries
     })
-  const hideTestFiles = useAppStoreKey(
-    'settings',
-    (settings) => settings?.sourceControlHideTestFiles === true
-  )
   const scopeCommitOid = changeScope.kind === 'commit' ? changeScope.commit.id : null
-  const activeOpenFileSignature = useActiveOpenFileSignature(
+  const { hide, activeOpenFileSignature } = useHideTestFilesState(
     activeWorktreeId,
     branchSummary,
     scopeCommitOid
@@ -110,7 +104,7 @@ export function useSourceControlFileListing({
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
     hiddenBranchTestCount,
-    scopedBranchEntries,
+    hasTestFiles,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
@@ -126,8 +120,7 @@ export function useSourceControlFileListing({
         ? commitScopeFiles.entries
         : null,
     filterQuery,
-    hideTestFiles,
-    keepVisiblePath: hideTestFiles ? getActiveOpenFilePath(activeOpenFileSignature) : null,
+    ...hide,
     sourceControlGroupOrder,
     activeWorktreeId,
     worktreePath,
@@ -138,13 +131,6 @@ export function useSourceControlFileListing({
     sourceControlViewMode,
     collapsedSections
   })
-  // Only what the current scope lists: commit view shows no uncommitted entries, uncommitted scope no branch ones.
-  const hasTestFiles = useMemo(
-    () =>
-      (changeScope.kind !== 'commit' && entries.some((entry) => isHideableTestPath(entry.path))) ||
-      scopedBranchEntries.some((entry) => isHideableTestPath(entry.path)),
-    [changeScope.kind, entries, scopedBranchEntries]
-  )
   const { gitHistoryContextKey, gitHistoryState, refreshGitHistory, refreshGitHistoryRef } =
     useSourceControlGitHistory({
       activeRepoTarget,
