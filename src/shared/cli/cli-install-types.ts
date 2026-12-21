@@ -16,6 +16,8 @@ export type CliInstallStatus = {
   pathDirectory: string | null
   /** Null means the persisted PATH could not be read, so callers must not offer a mutation. */
   pathConfigured: boolean | null
+  /** First orca.exe on the Windows process PATH, when it differs from the bundled file. */
+  shadowingCommandPath?: string
   launcherPath: string | null
   installMethod: CliInstallMethod | null
   supported: boolean

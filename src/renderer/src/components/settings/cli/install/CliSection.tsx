@@ -126,7 +126,7 @@ export function CliSection({
     setLoading(true)
     clearInstallFailure()
     try {
-      handleStatusChange(await window.api.cli.getInstallStatus())
+      handleStatusChange(await window.api.cli.getInstallStatus({ checkPathPrecedence: true }))
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
@@ -229,6 +229,33 @@ export function CliSection({
               ) : null}
             </div>
           </div>
+
+          {!loading && status?.shadowingCommandPath && status.commandPath ? (
+            <div role="status" className="space-y-1 text-xs text-muted-foreground">
+              <p className="font-medium text-status-warning-text">
+                {t(
+                  'settings.general.cli.pathPrecedence',
+                  'Orca finds another orca.exe first on PATH.'
+                )}
+              </p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <dt>{t('settings.general.cli.firstOnPath', 'First on PATH')}</dt>
+                <dd className="select-text break-all">
+                  <code>{status.shadowingCommandPath}</code>
+                </dd>
+                <dt>{t('settings.general.cli.bundledCli', 'Bundled CLI')}</dt>
+                <dd className="select-text break-all">
+                  <code>{status.commandPath}</code>
+                </dd>
+              </dl>
+              <p>
+                {t(
+                  'settings.general.cli.pathRemedy',
+                  'To use the bundled CLI, move its directory up in PATH and open a new terminal.'
+                )}
+              </p>
+            </div>
+          ) : null}
 
           {showDiagnostics && status?.commandPath ? (
             <p className="text-xs text-muted-foreground">

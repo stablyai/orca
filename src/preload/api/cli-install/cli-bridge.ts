@@ -3,7 +3,8 @@ import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import type { PreloadApi } from '../../api-types'
 
 export const cliApi = {
-  getInstallStatus: (): Promise<CliInstallStatus> => ipcRenderer.invoke('cli:getInstallStatus'),
+  getInstallStatus: (options): Promise<CliInstallStatus> =>
+    ipcRenderer.invoke('cli:getInstallStatus', options?.checkPathPrecedence),
   install: (): Promise<CliInstallStatus> => ipcRenderer.invoke('cli:install'),
   remove: (): Promise<CliInstallStatus> => ipcRenderer.invoke('cli:remove'),
   getWslInstallStatus: (args?: {
