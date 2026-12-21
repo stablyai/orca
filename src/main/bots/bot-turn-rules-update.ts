@@ -3,9 +3,10 @@
 // turn under that build, and a rename on the next turn of each chat.
 
 import type { BotAgent } from '../../shared/bot-types'
+import { botConnectedChatApps, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
-import { botNameLine } from './bot-preamble'
+import { botNameLine, botRulesBlock, type BotRulesOwner } from './bot-preamble'
 
 // Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
 const KEY_VERSION = 'v2'
@@ -25,7 +26,7 @@ const COPY =
 export type BotLaunchedRules = {
   /** The Tools and Rules this host renders for the session's agent. */
   block: string
-  /** Session provider so dynamic host-setting rules refresh on the next turn of running chats. */
+  /** Session provider so dynamic host-setting and per-bot chat app rules refresh on later turns. */
   agent?: BotAgent
   /** The bot's name the launch prompt states. */
   name: string
@@ -64,6 +65,22 @@ export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
 /** What a confirmed open records: the key, and whether any context it opens was given it. */
 export function botLaunchedInstructions(rules: BotTurnRules): { key: string; rebuilt: boolean } {
   return { key: botRulesKey(rules), rebuilt: rules.rebuilt }
+}
+
+/** Refreshes a running chat's rules block and name from live bot and chat-app state. */
+export function resolvedBotTurnRules(
+  orcaRules: BotTurnRules,
+  botId: string,
+  bot: BotRulesOwner | null,
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+): BotTurnRules {
+  const { agent, block, name } = orcaRules
+  const nextChatApps = currentBotChatApps && agent ? currentBotChatApps(botId, agent) : null
+  const nextBlock =
+    agent && (nextChatApps !== null || bot !== null)
+      ? botRulesBlock(agent, bot, nextChatApps ?? (bot ? botConnectedChatApps(bot) : undefined))
+      : block
+  return { ...orcaRules, block: nextBlock, name: bot?.name ?? name }
 }
 
 /** `plan` with the block put first when the agent may not hold it, or only its receipt owed when the
