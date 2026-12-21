@@ -5,10 +5,11 @@ import { botEffectivePermissionMode, findReusableEmptyBotChat } from './bot-star
 describe('findReusableEmptyBotChat permissionMode matching', () => {
   it('never reuses a broader-access empty chat, only the expected mode or Ask after the Auto fallback', () => {
     const store = {
-      getRecord: (id: string) =>
-        id === 'empty-ask'
-          ? { provider: 'claude', permissionMode: 'ask' }
-          : { provider: 'claude', permissionMode: 'full-access' }
+      getRecord: (id: string) => ({
+        provider: 'claude',
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/test/claude' },
+        permissionMode: id === 'empty-ask' ? 'ask' : 'full-access'
+      })
     }
     const tabbed = new Set(['empty-ask', 'empty-full'])
     const reuse = (

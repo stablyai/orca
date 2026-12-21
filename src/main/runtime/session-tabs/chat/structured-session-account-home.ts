@@ -40,7 +40,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    hermesProfile?: string
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
@@ -52,6 +53,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           launchEnv,
           location: location ?? null,
           purpose,
+          hermesProfile,
           ...(permissionMode ? { permissionMode } : {}),
           workspacePath:
             purpose === 'launch'
@@ -290,13 +292,15 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
       launchDirectory?: string
       /** ACP agents pick their backend by it, as chat creation does. */
       permissionMode?: string
+      hermesProfile?: string
     }
   ): Promise<AgentSessionAccountHome> {
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
       agent,
       scope?.worktree ?? '',
       purpose,
-      scope?.launchDirectory
+      scope?.launchDirectory,
+      scope?.hermesProfile
     )
     if (!resolveAccountHome) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {

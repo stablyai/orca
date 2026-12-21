@@ -26,6 +26,7 @@ import type { AgentModelCatalogReadOperation } from './agent-model-catalog-opera
 export type AgentModelCatalogLaunch = {
   agent: string
   records: AgentModelCatalogReadRecords
+  accountHome?: AgentModelCatalogReadParams['accountHome']
   workspacePath?: string | null
   inSessionWorkspace?: true
   legacy?: boolean
@@ -246,7 +247,6 @@ export function createAgentModelCatalogRefreshes(context: {
         await bounded(seeded)
       }
     }
-    const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
       hold: (reader) => {
@@ -285,7 +285,7 @@ export function createAgentModelCatalogRefreshes(context: {
         }
       },
       workspaceId: launch.records.record?.location.workspaceId,
-      end
+      end: () => ended.abort()
     }
     refreshes.set(key, held)
     held.done = run()

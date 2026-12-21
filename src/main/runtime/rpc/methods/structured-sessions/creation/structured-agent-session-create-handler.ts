@@ -1,3 +1,7 @@
+import {
+  hermesProfileForBotWorkspace,
+  withoutHostModelSeed
+} from '../../../../../bots/bot-hermes-profile'
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
@@ -264,11 +268,17 @@ export async function handleStructuredAgentSessionCreateSupport(
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
     void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
   }
-  const seedOptions = support.supported
+  const seed = support.supported
     ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
         params.agent,
         params.resumeFrom ? 'configured' : 'chat'
       )
     : undefined
+  const seedOptions =
+    seed &&
+    !params.resumeFrom &&
+    hermesProfileForBotWorkspace(ctx.runtime, params.agent, params.worktree) !== undefined
+      ? withoutHostModelSeed(seed)
+      : seed
   return seedOptions ? { ...support, seedOptions } : support
 }

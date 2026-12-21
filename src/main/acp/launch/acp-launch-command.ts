@@ -3,6 +3,7 @@
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { homedir } from 'node:os'
+import { accountLaunchCommand } from './acp-account-binding'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -56,6 +57,7 @@ const acpSearchPath = (
     .join(delimiter)
 
 type AcpCommandOptions<R> = {
+  accountHome?: AgentSessionAccountHome
   commandSettings?: StructuredAgentCommandSettings
   resolveCommand?: R
   homePath?: string
@@ -81,8 +83,9 @@ export function resolveAcpLaunchCommand(
       resolveStructuredAgentCommand(spec.agent, settings, { pathEnv: searchPath, homePath }, stock)
     )
   const { managedRuntime } = spec
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
-    return resolve(pathEnv)
+  const explicit = hasExplicitTuiLaunchCommand(settings, spec.agent)
+  if (!managedRuntime || explicit) {
+    return accountLaunchCommand(spec.account, options.accountHome, resolve(pathEnv), explicit)
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
@@ -220,18 +223,15 @@ export async function findHostProgram(
   const guestMounts = options?.guestWindowsDriveMounts ?? (await readGuestWindowsDriveMountsAsync())
   const isWslGuest =
     options?.isWslGuest ?? (guestMounts.length > 0 || (await isWslGuestProcessAsync(env)))
-  const resolve = options?.resolveCommand ?? resolveCliCommandAsync
-  const resolved = await resolve(command, {
+  const resolved = await (options?.resolveCommand ?? resolveCliCommandAsync)(command, {
     pathEnv: stripWslDriveMountDirs(combinedPath, guestMounts, isWslGuest),
     ...(homePath ? { homePath } : {})
   })
-  if (!isAbsolute(resolved)) {
-    return null
-  }
-  if (guestMounts.length > 0) {
-    return isUnderWindowsDriveMount(resolved, guestMounts) ? null : resolved
-  }
-  return isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved) ? null : resolved
+  const onWindowsDrive =
+    guestMounts.length > 0
+      ? isUnderWindowsDriveMount(resolved, guestMounts)
+      : isWslGuest && WINDOWS_DRIVE_MOUNT.test(resolved)
+  return isAbsolute(resolved) && !onWindowsDrive ? resolved : null
 }
 
 /** `startsProgram`: someone is using the agent, so answering may start its program. */

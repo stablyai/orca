@@ -27,6 +27,7 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   permissionMode: 'other',
   homePermissionFollowed: 'other',
   launch: 'other',
+  hermesProfile: 'other',
   notifications: 'other',
   members: 'other',
   shares: 'other',

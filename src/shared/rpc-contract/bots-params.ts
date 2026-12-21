@@ -216,6 +216,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    hermesProfile,
     projectId,
     removeMember,
     removeMembers,
@@ -229,6 +230,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (hermesProfile === null || next.agent !== 'hermes') {
+    delete next.hermesProfile
+  } else if (hermesProfile !== undefined) {
+    next.hermesProfile = hermesProfile
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {
@@ -322,7 +328,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (launch) {
     next.launch = launch
-  } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
+  } else if (
+    launch === null ||
+    next.agent !== bot.agent ||
+    next.hermesProfile !== bot.hermesProfile
+  ) {
     delete next.launch
   }
   return rest.agent !== undefined && rest.agent !== bot.agent

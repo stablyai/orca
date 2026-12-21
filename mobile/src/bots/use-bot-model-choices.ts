@@ -195,7 +195,7 @@ export function useHostTargetModelChoices(
 export function useBotModelChoices(
   client: RpcClient | null,
   online: boolean,
-  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
+  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch; hermesProfile?: string }
 ): BotModelChoices | null {
   const { agent, folderWorkspaceId } = bot
   const canDiscoverEfforts = useOptionalRouteCapability(
@@ -204,7 +204,7 @@ export function useBotModelChoices(
   const host = useHostTargetModelChoices(client, online, {
     agent,
     worktree: `id:${folderWorkspaceKey(folderWorkspaceId)}`,
-    scopeKey: `${agent}\n${folderWorkspaceId}`,
+    scopeKey: JSON.stringify([agent, folderWorkspaceId, bot.hermesProfile]),
     pickedModel: bot.launch?.model,
     supportsEffortDiscovery: canDiscoverEfforts
   })
