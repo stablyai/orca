@@ -45,16 +45,65 @@ function handedOnPair(releaseState: string) {
   return { predecessor, followUp }
 }
 
-function project(dispatchId: string) {
+function project(
+  dispatchId: string,
+  observeSession?: Parameters<typeof projectWorkerFleet>[0]['observeSession']
+) {
   const rows = db.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 })
   return projectWorkerFleet({
     rows,
     attentionFacts: db.getWorkerAttentionFactsForDispatches([dispatchId], NOW),
     statuses: [],
+    observeSession,
     limit: 1,
     now: NOW
   }).workers[0]
 }
+
+it('keeps a failed dispatch actionable until the task has a durable completion', () => {
+  const dispatchId = settledWorker()
+  const taskId = db.getDispatchContextById(dispatchId)!.task_id
+  db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(dispatchId)
+  db.db
+    .prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?")
+    .run(dispatchId)
+  db.updateTaskStatus(taskId, 'failed', 'The worker reported a failure')
+
+  const readLiveChat = () => ({ status: 'live' as const })
+  expect(project(dispatchId, readLiveChat)).toMatchObject({
+    outcome: 'failed',
+    attention: { categories: ['failure'], requiresAction: true },
+    nextAction: { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
+  })
+
+  db.updateTaskStatus(taskId, 'completed', 'The coordinator verified the recovered work')
+  expect(project(dispatchId)).toMatchObject({
+    outcome: 'failed',
+    attention: { categories: ['historical_failure'], requiresAction: false },
+    nextAction: { kind: 'none', argv: [] }
+  })
+  expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+})
+
+it('keeps the prior failure as history when a linked follow-up fails in turn', () => {
+  const predecessor = settledWorker()
+  const followUp = settledWorker(predecessor)
+  for (const dispatchId of [predecessor, followUp]) {
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(dispatchId)
+    db.db
+      .prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?")
+      .run(dispatchId)
+  }
+
+  expect(project(predecessor)).toMatchObject({
+    outcome: 'failed',
+    attention: { categories: ['historical_failure'], requiresAction: false }
+  })
+  expect(project(followUp)).toMatchObject({
+    outcome: 'failed',
+    attention: { requiresAction: true }
+  })
+})
 
 describe('a settled worker whose terminal went to its follow-up', () => {
   it('reads as handed on to that follow-up, needing no action', () => {

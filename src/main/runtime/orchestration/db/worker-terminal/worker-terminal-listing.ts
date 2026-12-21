@@ -10,6 +10,7 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
+import { dispatchFailureIsHistoricalSql } from '../worker-dock-eligibility'
 import {
   getWorkerAttentionFacts,
   getWorkerAttentionFactsForDispatches
@@ -110,6 +111,7 @@ export function listWorkerTerminalResources(
   terminalState: WorkerTerminalListState | null
   pendingInput: boolean
   pendingApproval: boolean
+  failureIsHistorical: boolean
   terminationReason: TerminalExitCause['kind'] | null
   resource: WorkerTerminalResourceRow | null
   /** The follow-up its terminal went to, and the shared row it last held (null when none names it). */
@@ -186,6 +188,7 @@ export function listWorkerTerminalResources(
               t.parent_id AS parent_task_id,
               d.task_id, d.run_id, d.status AS dispatch_status,
               d.termination_reason,
+              ${dispatchFailureIsHistoricalSql} AS failure_is_historical,
               (SELECT home_label FROM peer_runs WHERE run_id = d.run_id) AS coordinated_from,
               EXISTS (
                 SELECT 1 FROM question_threads q
@@ -217,6 +220,7 @@ export function listWorkerTerminalResources(
     termination_reason: TerminalExitCause['kind'] | null
     pending_input: number
     pending_approval: number
+    failure_is_historical: number
     coordinated_from: string | null
     created_at: string
     database_id: number
@@ -251,6 +255,7 @@ export function listWorkerTerminalResources(
       }),
       pendingInput: row.pending_input === 1,
       pendingApproval: row.pending_approval === 1,
+      failureIsHistorical: row.failure_is_historical === 1,
       terminationReason: row.termination_reason,
       resource,
       handedOn: row.handed_on_to

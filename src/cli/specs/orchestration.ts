@@ -212,7 +212,12 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'orca orchestration dispatch-show --task <task_id> [--preamble] [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'task', 'preamble', 'from'],
     booleanFlags: ['preamble'],
-    identityFlagRoles: { from: 'target' }
+    identityFlagRoles: { from: 'target' },
+    notes: [
+      'After a failure, check the dispatch history and verify what work remains before sending anything again.',
+      'If the work already finished outside its Dispatch, the coordinator can record the verified result with task-update --id <task_id> --status completed --result <text>. The failed Dispatch remains in history.',
+      'If work is still needed, use the follow-up action in the worker report. If a send result was lost, use its --retry-request receipt before making another request.'
+    ]
   },
   {
     path: ['orchestration', 'brief'],

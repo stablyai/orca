@@ -5,6 +5,7 @@ export const ORCHESTRATION_FLEET_ATTENTION_CATEGORIES = [
   'input',
   'approval',
   'failure',
+  'historical_failure',
   'interruption',
   'stale',
   'unverifiable',
@@ -22,6 +23,7 @@ export type OrchestrationFleetAttention = {
 export type OrchestrationFleetAttentionFacts = {
   isRoot: boolean
   outcome?: FleetWorkerOutcome
+  failureIsHistorical?: boolean
   pendingInput?: boolean
   pendingGuidance?: boolean
   pendingApproval?: boolean
@@ -59,7 +61,7 @@ export function projectOrchestrationFleetAttention(
     categories.push('approval')
   }
   if (facts.outcome === 'failed') {
-    categories.push('failure')
+    categories.push(facts.failureIsHistorical ? 'historical_failure' : 'failure')
   }
   if (facts.interrupted) {
     categories.push('interruption')
@@ -67,6 +69,7 @@ export function projectOrchestrationFleetAttention(
   // Unsupervised settled and handed-on dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
   if (
     facts.liveness.verdict === 'unverifiable' &&
+    !categories.includes('historical_failure') &&
     facts.liveness.reason !== 'unsupervised_settled' &&
     facts.liveness.reason !== 'handed_on'
   ) {

@@ -260,6 +260,7 @@ export function projectOrchestrationFleetWorker(
     attention: projectOrchestrationFleetAttention({
       isRoot: worker.parentTaskId === null,
       outcome,
+      failureIsHistorical: worker.failureIsHistorical,
       pendingInput: worker.pendingInput,
       pendingApproval: worker.pendingApproval,
       interrupted:

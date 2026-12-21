@@ -35,6 +35,7 @@ export type FleetDurableWorker = {
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
   outcome?: FleetWorkerOutcome
+  failureIsHistorical?: boolean
   resource: {
     id: string
     ownerDispatchId: string
@@ -165,6 +166,7 @@ export function refreshOrchestrationFleetLivenessAttention(worker: Orchestration
   worker.attention = projectOrchestrationFleetAttention({
     isRoot: worker.parent === null,
     outcome: worker.outcome,
+    failureIsHistorical: had('historical_failure'),
     pendingInput: had('input'),
     pendingGuidance: had('guidance'),
     pendingApproval: had('approval'),

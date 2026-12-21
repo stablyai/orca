@@ -1,4 +1,7 @@
-import { isUnsupervisedSettledDispatch } from './orchestration-fleet-outcome-resolution'
+import {
+  isUnsupervisedSettledDispatch,
+  resolveFleetWorkerOutcome
+} from './orchestration-fleet-outcome-resolution'
 import type {
   FleetDurableWorker,
   FleetLiveness,
@@ -14,6 +17,27 @@ export function projectFleetNextAction(
   liveness: FleetLiveness,
   canResume = false,
   evictedIdle = false
+): FleetNextAction {
+  const action = projectWorkerLifecycleAction(worker, liveness, canResume, evictedIdle)
+  const outcome = resolveFleetWorkerOutcome({
+    attemptOutcome: worker.outcome,
+    workerState: worker.workerState,
+    dispatchStatus: worker.dispatchStatus
+  })
+  if (action.kind === 'none' && outcome === 'failed' && !worker.failureIsHistorical) {
+    return {
+      kind: 'inspect',
+      argv: ['orchestration', 'dispatch-show', '--task', worker.taskId]
+    }
+  }
+  return action
+}
+
+function projectWorkerLifecycleAction(
+  worker: FleetDurableWorker,
+  liveness: FleetLiveness,
+  canResume: boolean,
+  evictedIdle: boolean
 ): FleetNextAction {
   if (worker.workerStage === 'released') {
     return { kind: 'none', argv: [] }
