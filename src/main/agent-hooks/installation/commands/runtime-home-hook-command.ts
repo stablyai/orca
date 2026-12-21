@@ -84,3 +84,53 @@ export function wrapRuntimeHomeHookCommand(
   // Shell-owned OSTYPE avoids spawning a process for each platform check.
   return `if [ -z "\${HOME-}" ]; then ${missingScriptFallback}; else case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${windowsBranch} ;; *) ${posixBranch} ;; esac; fi`
 }
+
+const WINDOWS_BRANCH_MARKERS = [
+  ' ]; then case "${HOME-}" in ',
+  ') if [ -f "${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then ',
+  '; else ',
+  '; fi ;; *) ',
+  ' ;; esac; else '
+] as const
+const WINDOWS_SCRIPT_OPERAND = /^"\$\{HOME-\}\/\.orca\/agent-hooks\/[A-Za-z0-9_-]+\.cmd"$/
+
+/** Monotonic O(N) parser for Orca's runtime-home shell wrapper; avoids backtracking on malformed input. */
+export function parseOrcaRuntimeHomeCommand(
+  command: string
+): [string, string, string, string, string, string] | null {
+  const pre = 'if [ -z "${HOME-}" ]; then '
+  const mid = '; else case "${OSTYPE-}" in msys*|cygwin*|win32*) '
+  const suf = ' ;; esac; fi'
+  if (!command.startsWith(pre) || !command.endsWith(suf)) {
+    return null
+  }
+  const ostypeIdx = command.indexOf(mid, pre.length)
+  const end = command.length - suf.length
+  const posixIdx = ostypeIdx === -1 ? -1 : command.lastIndexOf(' ;; *) ', end)
+  if (ostypeIdx === -1 || posixIdx <= ostypeIdx + mid.length) {
+    return null
+  }
+  const win = command.slice(ostypeIdx + mid.length, posixIdx).trim()
+  const guard = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && '
+  let pos = 3 + (win.startsWith(guard, 3) ? guard.length : 0)
+  if (!win.startsWith('if ') || !win.endsWith('; fi') || !win.startsWith('[ -f ', pos)) {
+    return null
+  }
+  pos += 5
+  const body = win.slice(0, -4)
+  const parts: string[] = []
+  for (const marker of WINDOWS_BRANCH_MARKERS) {
+    const idx = body.indexOf(marker, pos)
+    if (idx === -1) {
+      return null
+    }
+    parts.push(body.slice(pos, idx))
+    pos = idx + marker.length
+  }
+  parts.push(body.slice(pos))
+  if (parts[0] !== parts[4] || !parts[3].trim() || !WINDOWS_SCRIPT_OPERAND.test(parts[0])) {
+    return null
+  }
+  const missing = command.slice(pre.length, ostypeIdx)
+  return [missing, parts[0], parts[2], parts[3], parts[5], command.slice(posixIdx + 7, end)]
+}
