@@ -126,7 +126,7 @@ export async function admitStructuredAgentSessionSend(
   )
   const pickRefusal =
     switchesAgent && !inheritedFromStaged && record && targetSelection
-      ? refuseUnsupportedTargetPick(context.deps, record, targetSelection.agent)
+      ? refuseUnsupportedTargetPick(context.deps, record, targetSelection)
       : null
   if (pickRefusal) {
     return { ok: false as const, refusal: pickRefusal }

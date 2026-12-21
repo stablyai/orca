@@ -187,7 +187,7 @@ export function createHostSwitchHandoverHooks(
       if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
         return 'stop'
       }
-      const initialRefusal = refusalFor(ctx, record, target.agent)
+      const initialRefusal = refusalFor(ctx, record, target.agent, target.permissionMode)
       if (initialRefusal) {
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
@@ -259,7 +259,7 @@ export function createHostSwitchHandoverHooks(
         await flushPendingModelChange(input, sessionId, session, latest)
         return 'ready'
       }
-      const latestRefusal = refusalFor(ctx, latest, target.agent)
+      const latestRefusal = refusalFor(ctx, latest, target.agent, target.permissionMode)
       if (latestRefusal) {
         lookups.delete(sessionId)
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)

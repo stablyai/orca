@@ -131,7 +131,8 @@ export async function recordStructuredAgentSessionOptionIntent(
       record.stagedTargetSelection &&
       queuedPickApprovalRefusal(record.stagedTargetSelection.agent, {
         provider: record.provider,
-        permissionMode
+        permissionMode,
+        pickedPermissionMode: record.stagedTargetSelection.permissionMode
       })
     ) {
       await deps.store.updateRecord(sessionId, {

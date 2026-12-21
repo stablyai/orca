@@ -69,12 +69,11 @@ export function resolveAdmittedTargetSelection(
 
 export function refuseUnsupportedTargetPick(
   deps: Pick<StructuredAgentSessionMutationContext['deps'], 'agents' | 'adapter'>,
-  record: NonNullable<
-    ReturnType<StructuredAgentSessionMutationContext['deps']['store']['getRecord']>
-  >,
-  targetAgentId: StructuredAgentSessionTargetSelection['agent']
+  record: AgentSessionRecord,
+  target: StructuredAgentSessionTargetSelection
 ) {
-  const approvalRefusal = queuedPickApprovalRefusal(targetAgentId, record)
+  const current = { ...record, pickedPermissionMode: target.permissionMode }
+  const approvalRefusal = queuedPickApprovalRefusal(target.agent, current)
   if (approvalRefusal) {
     return refuse(
       'agent_session_operation_invalid',
@@ -82,9 +81,9 @@ export function refuseUnsupportedTargetPick(
       approvalRefusal
     )
   }
-  if (!hostSupportsTargetAgent(deps, record, targetAgentId)) {
+  if (!hostSupportsTargetAgent(deps, record, target.agent)) {
     const agent = isTuiAgent(record.provider) ? record.provider : undefined
-    const targetAgent = isTuiAgent(targetAgentId) ? targetAgentId : undefined
+    const targetAgent = isTuiAgent(target.agent) ? target.agent : undefined
     const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
     return refuse(
       'agent_session_operation_invalid',
@@ -95,7 +94,7 @@ export function refuseUnsupportedTargetPick(
       },
       agentSessionFailureSentence(
         agentSessionFailureFact('agentSwitchFailed', {
-          agentSwitch: { toAgent: targetAgentId, cause: 'unavailable' }
+          agentSwitch: { toAgent: target.agent, cause: 'unavailable' }
         }),
         'rejection',
         { agentName }
@@ -172,7 +171,7 @@ export async function stageTargetOnRecord(
     const dim = opts?.botSync ? botDim : ps.isExternalStagedTarget(ex) ? now : undefined
     return !ex && dim === undefined ? ok(null) : commit(null, dim)
   }
-  const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
+  const refusal = refuseUnsupportedTargetPick(deps, rec, target)
   if (refusal) {
     if (opts?.botSync && (ex || clearDim)) {
       await commit(null, null)

@@ -146,9 +146,10 @@ export async function isIndependentTargetlessTurn(
 export function refusalFor(
   ctx: ProviderSwitchHostContext,
   record: AgentSessionRecord,
-  agent: StructuredAgentId
+  agent: StructuredAgentId,
+  pickedPermissionMode?: string
 ): AgentSessionAgentSwitchFailureCause | undefined {
-  if (queuedPickApprovalRefusal(agent, record)) {
+  if (queuedPickApprovalRefusal(agent, { ...record, pickedPermissionMode })) {
     return 'approvals'
   }
   return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'

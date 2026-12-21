@@ -147,18 +147,18 @@ export function resolveCompatiblePermissionMode(
     : undefined
 }
 
-/** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
- *  chat asks for. Undefined when it can. */
+/** Undefined unless a no-approval agent would drop this chat's approvals, Full-access pick aside. */
 export function queuedPickApprovalRefusal(
   agent: StructuredAgentId,
-  current: { provider: StructuredAgentId; permissionMode?: string }
+  current: { provider: StructuredAgentId; permissionMode?: string; pickedPermissionMode?: string }
 ): string | undefined {
   // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
   const support = agentChatPermissionModes(current.provider)
   const mode = support
     ? savedChatPermissionMode(support, current.permissionMode)
     : current.permissionMode
-  if (agentChatPermissionModes(agent) || !mode || mode === 'own' || mode === 'full-access') {
+  const allowed = agentChatPermissionModes(agent) || current.pickedPermissionMode === 'full-access'
+  if (allowed || !mode || mode === 'own' || mode === 'full-access') {
     return undefined
   }
   const name = (id: StructuredAgentId) => tuiAgentDisplayName(id) ?? providerDisplayName(id)

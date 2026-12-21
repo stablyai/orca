@@ -219,6 +219,37 @@ it('refuses a pick that would drop the approvals the chat asks for, in words the
   expect(current.dispatch.mock.calls).toHaveLength(0)
 })
 
+it('allows a pick to Pi when the pick itself chooses Full access', async () => {
+  const base = claudeAndCodexDeclared()
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      isProviderSwitchReleased: () => gate.released,
+      resolveSwitchAccountHome: async () => codexHome,
+      agents: structuredAgentsDeclaringNothing([
+        base.definition('claude')!,
+        base.definition('codex')!,
+        { ...base.definition('codex')!, agent: 'pi' }
+      ])
+    }
+  })
+  await rig.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: rig.store.getConversation(SESSION)!.currentFence,
+    permissionMode: 'ask',
+    now: 1_700_000_000_000
+  })
+  const running = await rig.workingSend()
+  const queued = rig.send('On Pi, full access', 'queue-if-active', {
+    targetSelection: { agent: 'pi', permissionMode: 'full-access' }
+  })
+  expect(await queued.result).toMatchObject({ ok: true })
+  await rig.settleAccepted(running, 'running')
+  await eventually(() => expect(rig!.dispatch.mock.calls).toHaveLength(2))
+  expect(rig.store.getRecord(SESSION)).toMatchObject({ provider: 'pi' })
+})
+
 it('refuses a pick to an agent that never asks from a chat with no saved mode, which asks', async () => {
   const current = await switchingRig()
   expect(current.store.getRecord(SESSION)?.permissionMode).toBeUndefined()
