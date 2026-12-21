@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatKeybindingList } from '../../../../../../../shared/keybindings/formatting'
 import {
   markdownFormatEdit,
@@ -98,7 +98,10 @@ export function NativeChatComposerFormatToolbar({
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const enabled = useAppStore((s) => s.settings?.nativeChatComposerMarkdown !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatComposerMarkdown !== false
+  )
   if (!enabled) {
     return null
   }

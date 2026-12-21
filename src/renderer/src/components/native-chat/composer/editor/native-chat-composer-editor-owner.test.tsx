@@ -3,7 +3,7 @@ import { createRef, useLayoutEffect } from 'react'
 import { act, cleanup, render, within } from '@testing-library/react'
 import { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { NativeChatComposerEditorOwner } from './native-chat-composer-editor-owner'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
@@ -17,9 +17,12 @@ import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
 import { closeNativeChatEditDraft } from '../../drafts/native-chat-composer-draft-memory'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 
+beforeEach(() => vi.stubGlobal('api', { ui: { setMarkdownEditorFocused: vi.fn() } }))
+
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
+  vi.unstubAllGlobals()
 })
 
 function writeDraft(scope: string, text: string): void {
