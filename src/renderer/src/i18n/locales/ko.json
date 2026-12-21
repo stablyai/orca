@@ -23084,7 +23084,22 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다."
+        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "categories": {
+          "systemPrompt": "시스템 프롬프트",
+          "systemTools": "시스템 도구",
+          "deferredSystemTools": "시스템 도구(필요 시 로드)",
+          "mcpTools": "MCP 도구",
+          "deferredMcpTools": "MCP 도구(필요 시 로드)",
+          "mcpInstructions": "MCP 지침",
+          "customAgents": "사용자 지정 에이전트",
+          "memoryFiles": "메모리 파일",
+          "skills": "스킬",
+          "messages": "메시지",
+          "autocompactBuffer": "자동 압축 버퍼",
+          "compactBuffer": "압축 버퍼",
+          "freeSpace": "남은 공간"
+        }
       },
       "dismissDeliveryNotice": "닫기",
       "editDeliveryNotice": "편집",
