@@ -70,6 +70,26 @@ function recordSettlement(
     VALUES(?,?,?)`).run(...prefix, settlementId)
 }
 
+export function pendingHistorySettlementId(key: string): string {
+  return `unfinished-history:${key}`
+}
+
+export function setHistoryImportPending(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  key: string,
+  pending: boolean
+): void {
+  const id = pendingHistorySettlementId(key)
+  if (pending) {
+    recordSettlement(db, target, id)
+  } else {
+    db.prepare(
+      'DELETE FROM journal_settlements WHERE session_id=? AND epoch=? AND settlement_id=?'
+    ).run(target.sessionId, target.epoch, id)
+  }
+}
+
 /** Current dispatches precede the atomic mutation groups, exactly at this writer position. */
 export function applyJournalDomainLifecycle(
   db: Database.Database,

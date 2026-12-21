@@ -2,6 +2,7 @@ import type {
   ClaudeSession,
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
+import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { settleClaudeTurnEndWaiters } from './claude-request-end-wait'
 import { isRootClaudeFrame } from './claude-turn-opening'
 
@@ -91,6 +92,18 @@ function persistClaudeTurnResumePoint(
       })
   }
   session.resumePointWrite = write
+}
+
+/** An open imported the transcript through `leafUuid`: later opens read on from it, as from a turn end. */
+export function adoptClaudeImportedResumePoint(session: ClaudeSession, leafUuid: string): void {
+  // Both move, so this reads as no turn work.
+  session.initialization.history.leafUuid = leafUuid
+  session.turnEndLeafUuid = leafUuid
+  // The start records the opened link at this fence, so the leaf is saved with it.
+  session.link = {
+    ...session.link,
+    handle: claudeProviderHandle(session.providerSessionId, leafUuid)
+  }
 }
 
 /** A dispatch or a turn end since launch; without either, acquisition's saved cursor is still current. */

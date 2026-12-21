@@ -467,6 +467,8 @@
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
       "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+      "continuedOutsidePartial": "Yalnızca bu sohbetin dışındaki son mesajlar gösteriliyor.",
+      "continuedOutsideRewoundPartial": "Yalnızca bu sohbetin dışındaki son mesajlar gösteriliyor. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
       "continuedInNewHome": "Yeni bir ana sohbette devam edildi.",
       "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",

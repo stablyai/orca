@@ -18,6 +18,8 @@ import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
 import {
   applyJournalDomainLifecycle,
   hasJournalDomainSettlement,
+  setHistoryImportPending,
+  pendingHistorySettlementId,
   journalDomainLifecycleCommit,
   type JournalDomainLifecycleCommit
 } from './journal-domain-lifecycle'
@@ -127,10 +129,12 @@ function writeStep(
     step.kind === 'settlement' ? undefined : step.options.fence
   )
   if (step.kind === 'settlement') {
-    if (hasJournalDomainSettlement(db, target, step.settlementId)) {
+    const resolution = step.resolution
+    const continuity = resolution.kind === 'history-catch-up' ? resolution.continuity : undefined
+    const settled = hasJournalDomainSettlement(db, target, step.settlementId)
+    if (settled && continuity?.action !== 'window') {
       return { outcome: { kind: 'committed', wrote: false } }
     }
-    const resolution = step.resolution
     let mutations
     if (resolution.kind === 'history-catch-up') {
       const cursor = journalDomainContextHead(db, target)
@@ -138,9 +142,17 @@ function writeStep(
         Atomics.load(resolution.permit, 0) !== 1 ||
         Date.now() >= resolution.deadline ||
         target.epoch !== resolution.expectedCursor.epoch ||
-        cursor.sequence !== resolution.expectedCursor.sequence
+        cursor.sequence !== resolution.expectedCursor.sequence ||
+        (continuity?.action === 'window' &&
+          hasJournalDomainSettlement(db, target, pendingHistorySettlementId(continuity.key)))
       ) {
         return { outcome: { kind: 'dropped' } }
+      }
+      if (
+        settled ||
+        (continuity?.action === 'window' && resolution.serializedMutations.length === 0)
+      ) {
+        return { outcome: { kind: 'committed', wrote: false } }
       }
       const bytes =
         journalHistoryResolutionBytes(
@@ -199,6 +211,9 @@ function writeStep(
       savedAt,
       command.facts?.stopSettle
     )
+    if (continuity && continuity.action !== 'window') {
+      setHistoryImportPending(db, target, continuity.key, continuity.action === 'begin')
+    }
     return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
   }
   let identity

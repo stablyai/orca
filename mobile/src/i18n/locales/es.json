@@ -475,6 +475,8 @@
     "hostStatus": {
       "continuedOutside": "Continuado fuera de este chat.",
       "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
+      "continuedOutsidePartial": "Solo se muestran los mensajes recientes de fuera de este chat.",
+      "continuedOutsideRewoundPartial": "Solo se muestran los mensajes recientes de fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
       "continuedInNewHome": "Continuado en un nuevo chat principal.",
       "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
       "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",

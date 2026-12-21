@@ -22803,6 +22803,8 @@
         "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
         "continuedOutside": "このチャットの外で続けられました。",
         "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+        "continuedOutsidePartial": "直近のメッセージのみ表示しています（このチャット外でのやり取り）。",
+        "continuedOutsideRewoundPartial": "このチャット外での直近のメッセージのみ表示しています。上にある以前の返信は、この会話の履歴にはもうありません。",
         "continuedInNewHome": "新しいホームチャットで続けられました。",
         "stoppedBeforeStart": "手動で停止しました",
         "dismiss": "閉じる",

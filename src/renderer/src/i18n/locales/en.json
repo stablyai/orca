@@ -23426,6 +23426,8 @@
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "continuedOutsidePartial": "Only recent messages from outside this chat are shown.",
+        "continuedOutsideRewoundPartial": "Only recent outside messages are shown. Earlier replies above are no longer in this conversation's history.",
         "continuedInNewHome": "Continued in a new Home Chat.",
         "stoppedBeforeStart": "Stopped manually",
         "dismiss": "Dismiss",

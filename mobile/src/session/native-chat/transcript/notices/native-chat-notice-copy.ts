@@ -49,6 +49,14 @@ export function nativeChatHostStatusCopy(t: Translate) {
       'chat.hostStatus.continuedOutsideRewound',
       "Continued outside this chat. Earlier replies above are no longer in this conversation's history."
     ),
+    'continued-outside-partial': t(
+      'chat.hostStatus.continuedOutsidePartial',
+      'Only recent messages from outside this chat are shown.'
+    ),
+    'continued-outside-rewound-partial': t(
+      'chat.hostStatus.continuedOutsideRewoundPartial',
+      "Only recent outside messages are shown. Earlier replies above are no longer in this conversation's history."
+    ),
     'continued-in-new-home': t(
       'chat.hostStatus.continuedInNewHome',
       'Continued in a new Home Chat.'

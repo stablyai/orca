@@ -20,19 +20,18 @@ import {
   type AtRestHistorySourceCache
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
-import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-resolve'
-import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
-import { isLocalCommandCaveatRow } from './claude-rewind-fork'
+import { isCompleteClaudeTranscriptTail } from './claude-transcript-newest-window'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import type { ClaudeTranscriptTail } from './claude-transcript-tail'
-import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
+import { CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES } from './claude-transcript-tail'
+import { HISTORY_CATCH_UP_MAX_IMPORT_ROWS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 
 export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
-export const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
-export const CLAUDE_AT_REST_MAX_RECORDS = 2_000
+// Idle and live imports must start at the same byte boundary so neither backfills behind the other.
+export const CLAUDE_AT_REST_MAX_BYTES = CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
+// Leave room for transcript bookkeeping alongside the rows an import can write.
+export const CLAUDE_AT_REST_MAX_RECORDS = 2 * HISTORY_CATCH_UP_MAX_IMPORT_ROWS
 
 export type ClaudeAtRestHistoryReconciler = {
   reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
@@ -46,31 +45,6 @@ const isSafeClaudeSessionId = (id: string): boolean =>
 
 const cursorBoundaryKey = (cursor: { epoch: string; sequence: number }): string =>
   `${cursor.epoch}:${cursor.sequence}`
-
-/** At-rest catch-up stages only complete turns; an in-progress external turn stays dirty to retry. */
-export function isCompleteClaudeAtRestTail(tail: ClaudeTranscriptTail): boolean {
-  let complete = true
-  for (const row of tail.rows) {
-    if (row.type === 'system') {
-      if (row.subtype === 'turn_duration' || row.subtype === 'local_command') {
-        complete = true
-      }
-    } else if (row.type === 'user') {
-      const content = claudeRecord(row.message)?.content
-      complete =
-        isLocalCommandCaveatRow(row) ||
-        (typeof content === 'string' && isLocalCommandOutputText(content))
-    } else if (
-      row.type === 'attachment' &&
-      decodeClaudeTranscriptLine(JSON.stringify(row), String(row.uuid))?.role === 'user'
-    ) {
-      complete = false
-    } else if (row.type === 'assistant') {
-      complete = isClaudeTranscriptFinalReply(row)
-    }
-  }
-  return complete
-}
 
 export function createClaudeAtRestHistoryReconciler(options?: {
   cache?: AtRestHistorySourceCache
@@ -218,6 +192,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           ...(assertCurrent ? { assertCurrent } : {}),
           timeoutMs: Math.max(1, deadline - Date.now()),
           logger,
+          ...(maxBytes === CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES ? { newestWindow: 'display' } : {}),
           maxBytes,
           maxRecords,
           strictSuffix: true,
@@ -227,7 +202,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           validateTail: (tail) =>
             tail.rows.every(
               (row) => row.sessionId === undefined || row.sessionId === providerSessionId
-            ) && isCompleteClaudeAtRestTail(tail),
+            ) && isCompleteClaudeTranscriptTail(tail),
           onDeterministicDecline: () => {
             deterministicDecline = true
           }

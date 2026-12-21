@@ -28,6 +28,16 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
         'components.native-chat.notices.continuedOutsideRewound',
         HOST_STATUS_COPY[presentation]
       )
+    case 'continued-outside-partial':
+      return t(
+        'components.native-chat.notices.continuedOutsidePartial',
+        HOST_STATUS_COPY[presentation]
+      )
+    case 'continued-outside-rewound-partial':
+      return t(
+        'components.native-chat.notices.continuedOutsideRewoundPartial',
+        HOST_STATUS_COPY[presentation]
+      )
     case 'continued-in-new-home':
       return t('components.native-chat.notices.continuedInNewHome', HOST_STATUS_COPY[presentation])
     case 'antigravity-outdated':

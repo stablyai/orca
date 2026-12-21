@@ -51,6 +51,11 @@ export const claudeReply = (
       stop_reason: stop
     }
   })
+export const claudeRepeatedReply = (uuid: string, parent: string, time: number, text: string) => ({
+  ...claudeReply('a0', parent, time, text),
+  uuid,
+  apiBlockIndex: 0
+})
 export const claudeTurn = (id: string, p: string | null, s: number, u: string, a: string) => [
   claudePrompt(`u${id}`, p, s, u),
   claudeReply(`a${id}`, `u${id}`, s + 1, a),

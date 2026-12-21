@@ -52,9 +52,12 @@ export function createClaudeTranscriptImportPlan(input: {
   sessionId: string
   providerSessionId: string
   epoch: string
+  savedLeaf?: string
   items: ClaudeTranscriptItemReader
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
+  /** Rows before these were skipped: the divider says earlier turns are not shown. */
+  partial?: true
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
   runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
@@ -73,6 +76,7 @@ export function createClaudeTranscriptImportPlan(input: {
   if (running?.prompted) {
     saved(running.itemId)
   }
+  let verifyBlocks = input.partial === true
   let historicalScope: AgentJournalTurnScope | null =
     running?.prompted === true ? { kind: 'turn', turnItemId: running.itemId } : null
   const matchSource = (identities: AgentJournalItemIdentity[]) => {
@@ -174,13 +178,9 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const { source, frame: own } = claudeTranscriptAssistantIdentities(
-            envelope,
-            row,
-            reusedIds
-          )
-          // A saved frame row is this reply's alone; its id's source block can be another reply's.
-          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
+          const ids = claudeTranscriptAssistantIdentities(envelope, row, reusedIds)
+          const turn = verifyBlocks ? { scope: historicalScope, partial: input.partial } : undefined
+          matchSource(input.items.assistantSources(ids, turn))
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -243,6 +243,7 @@ export function createClaudeTranscriptImportPlan(input: {
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
         const scope = existing ? promptScope(existing, queued) : undefined
         if (!queued && mainChain) {
+          verifyBlocks = true
           tracker.setInTurn(
             !!running &&
               !!existing &&
@@ -287,8 +288,10 @@ export function createClaudeTranscriptImportPlan(input: {
         saved,
         dependencies,
         rewound: input.rewound,
+        ...(input.partial ? { partial: true } : {}),
         sessionId: input.sessionId,
         epoch: input.epoch,
+        savedLeaf: input.savedLeaf,
         providerSessionId: input.providerSessionId,
         uuids,
         check: input.check

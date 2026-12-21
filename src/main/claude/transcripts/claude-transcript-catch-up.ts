@@ -1,22 +1,15 @@
-import {
-  nativeCopyIds,
-  usableJournalHistoryOrigin,
-  type JournalHistoryOrigin
-} from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import { recoverClaudeTranscript } from './claude-transcript-recovery'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import {
-  captureHistoryCatchUpView,
-  runHistoryCatchUp
-} from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { runHistoryCatchUp } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { readClaudeHistoryView, type ClaudeHistoryView } from './claude-transcript-catch-up-view'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+import { newestClaudeTranscriptWindows } from './claude-transcript-newest-window'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
@@ -41,17 +34,6 @@ async function transcriptKey(filePath: string): Promise<string | undefined> {
 async function firstTurnSettled(sessionId: string): Promise<boolean> {
   const settled = settledFirstTurns.get(sessionId)
   return settled === null || (!!settled && (await transcriptKey(settled.filePath)) === settled.key)
-}
-
-type ClaudeHistoryView = {
-  physicalCursor: AgentJournalCursor
-  origin: JournalHistoryOrigin | null
-  covered?: ReadonlySet<string>
-  hasRows: boolean
-  hasRunningTurn?: boolean
-  /** Root turns the chat holds, bounded to 2 when only first-turn eligibility is needed. */
-  turns: number
-  newest?: string
 }
 
 // Rows after the saved turn-end leaf come from an external resume or interrupted local turn; skip items already held.
@@ -92,12 +74,15 @@ export async function catchUpClaudeTranscript(input: {
   /** Called only when catch-up declines deterministically (not on transient/stale/abort skips). */
   onDeterministicDecline?: () => void
   rethrowError?: (error: unknown) => boolean
+  /** Import only the newest complete turns if needed. Only a live open can save their leaf. */
+  newestWindow?: 'display' | ((leafUuid: string) => void)
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
   }
   let complete = false
   let runningTurnEnd: ClaudeTranscriptTurnEnd | null = null
+  let windowLeaf: unknown
   let settle: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Claude',
@@ -109,39 +94,11 @@ export async function catchUpClaudeTranscript(input: {
     ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
     timeoutMs: input.timeoutMs ?? DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
-    readView: (history, signal): Promise<ClaudeHistoryView> =>
-      captureHistoryCatchUpView(
-        history,
-        async () => {
-          const hasRows = await history.reads.hasItems(signal)
-          signal.throwIfAborted()
-          const hasRunningTurn = input.skipIfRunningTurn
-            ? (await history.reads.runningTurn({ signal })) !== null
-            : false
-          signal.throwIfAborted()
-          const origin = await history.reads.historyOrigin(signal)
-          const copy = usableJournalHistoryOrigin(origin)
-          const covered =
-            copy?.kind === 'native_copy' &&
-            copy.unit === 'claude-entry' &&
-            copy.agent === 'claude' &&
-            copy.providerHandle.kind === 'claude' &&
-            copy.providerHandle.sessionId === input.providerSessionId
-              ? nativeCopyIds(copy)
-              : undefined
-          // Only first-turn catch-up without a saved leaf needs to know whether 1 or >1 root turn exists.
-          const head =
-            input.leafUuid === '' && !covered && input.fromFirstPrompt
-              ? await history.reads.claudeHistoryHead(input.providerSessionId, signal)
-              : { turns: 0 }
-          return { hasRows, hasRunningTurn, origin, covered, ...head }
-        },
-        signal
-      ),
+    readView: (history, signal) => readClaudeHistoryView(history, signal, input),
     // An import over the caps leaves nothing behind; settled, so an unchanged chat doesn't retry it.
     prepare: (context) =>
       prepare(context).catch((error: unknown) => {
-        if (error instanceof Error && OVER_CAPS.has(error.message)) {
+        if (isOverCaps(error)) {
           settle?.()
           input.onDeterministicDecline?.()
         }
@@ -157,6 +114,9 @@ export async function catchUpClaudeTranscript(input: {
     // Only a whole import may end the turn: a reply cut short by the caps stays the death's to settle.
     if (runningTurnEnd) {
       input.runningTurn?.ended(runningTurnEnd)
+    }
+    if (typeof windowLeaf === 'string' && typeof input.newestWindow === 'function') {
+      input.newestWindow(windowLeaf)
     }
   }
   return caughtUp
@@ -207,9 +167,10 @@ export async function catchUpClaudeTranscript(input: {
     }
     settle = settleHere
     // A first turn imported before reads on from its newest row, so a later open repeats nothing.
-    const leaf = afterFirstPrompt ? (planned.newest ?? '') : input.leafUuid
+    const leaf = planned.leaf
     check()
     let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
+    const allowWindow = !!input.newestWindow && !!input.leafUuid && !input.runningTurn
     let invalidSuffix = false
     const tail = leafAbsent
       ? null
@@ -221,6 +182,8 @@ export async function catchUpClaudeTranscript(input: {
           ...(input.maxRecords === undefined ? {} : { maxRecords: input.maxRecords }),
           ...(input.strictSuffix ? { strictSuffix: true } : {}),
           ...claudeTranscriptLeaf(leaf),
+          throughPrompt: planned.streamPrompt,
+          newestWindow: allowWindow,
           check,
           onLeafAbsent: () => {
             leafAbsent = true
@@ -245,85 +208,122 @@ export async function catchUpClaudeTranscript(input: {
     if (tail && input.validateTail && !input.validateTail(tail)) {
       return null
     }
-    const items = await createClaudeTranscriptItemReader(
-      history.reads,
-      input.sessionId,
-      (tail?.rows ?? []).flatMap(claudeTranscriptPromptUuids),
-      [
-        ...(tail?.rows ?? []).flatMap((row) =>
-          claudeTranscriptItemKeys(row, input.providerSessionId)
-        ),
-        ...(input.runningTurn ? [input.runningTurn.itemId] : [])
-      ],
-      input.runningTurn?.itemId,
-      signal
-    )
-    const staging = createClaudeTranscriptImportPlan({
-      sessionId: input.sessionId,
-      providerSessionId: input.providerSessionId,
-      epoch: history.cursor().epoch,
-      items,
-      rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
-      check,
-      ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
-      ...(input.runningTurn
-        ? {
-            runningTurn: {
-              itemId: input.runningTurn.itemId,
-              ...(input.runningTurn.userItemId ? { userItemId: input.runningTurn.userItemId } : {}),
-              prompted: afterFirstPrompt
+    let hasOwnItem: ((key: string) => boolean) | undefined
+    /** Stages `rows`, or with none the whole chain through the worker; `partial` past skipped rows. */
+    const stage = async (rows: Record<string, unknown>[] | null, partial: boolean) => {
+      const items = await createClaudeTranscriptItemReader(
+        history.reads,
+        input.sessionId,
+        (rows ?? []).flatMap(claudeTranscriptPromptUuids),
+        [
+          ...(rows ?? []).flatMap((row) => claudeTranscriptItemKeys(row, input.providerSessionId)),
+          ...(input.runningTurn ? [input.runningTurn.itemId] : [])
+        ],
+        input.runningTurn?.itemId,
+        signal
+      )
+      hasOwnItem = items.hasOwnItem
+      const staging = createClaudeTranscriptImportPlan({
+        sessionId: input.sessionId,
+        providerSessionId: input.providerSessionId,
+        epoch: history.cursor().epoch,
+        ...(allowWindow ? { savedLeaf: leaf } : {}),
+        items,
+        rewound: planned.hasRows || partial ? (tail?.rewound ?? !afterFirstPrompt) : null,
+        ...(partial ? { partial: true } : {}),
+        check,
+        ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
+        ...(input.runningTurn
+          ? {
+              runningTurn: {
+                itemId: input.runningTurn.itemId,
+                ...(input.runningTurn.userItemId
+                  ? { userItemId: input.runningTurn.userItemId }
+                  : {}),
+                prompted: afterFirstPrompt
+              }
             }
+          : {})
+      })
+      try {
+        // A tail starts after the first prompt; a whole-chain scan finds it first.
+        let prompted = !afterFirstPrompt || rows !== null
+        const restore = async (row: Record<string, unknown>) => {
+          check()
+          if (!prompted) {
+            // The chat already shows its first prompt; the active chain after it is what's missing.
+            prompted = isClaudeTranscriptRootPrompt(row)
+          } else if (!planned.covered?.has(String(row.uuid))) {
+            await items.loadRow(row, input.providerSessionId)
+            await staging.restore(row)
           }
-        : {})
-    })
+        }
+        if (rows) {
+          for (const row of rows) {
+            await restore(row)
+            await yieldTurn()
+          }
+        } else {
+          await recoverClaudeTranscript({
+            filePath,
+            signal,
+            beforeChunk: async (chunk) => {
+              check()
+              const uncovered = chunk.filter((row) => !planned.covered?.has(String(row.uuid)))
+              if (uncovered.length) {
+                await items.loadRows(uncovered, input.providerSessionId)
+              }
+            },
+            restore,
+            yieldTurn
+          })
+        }
+        const plans = await staging.finish()
+        complete = true
+        runningTurnEnd = staging.runningTurnEnd()
+        windowLeaf = partial ? rows?.at(-1)?.uuid : undefined
+        if (
+          input.skipEmptyCommit &&
+          !(partial && typeof input.newestWindow === 'function') &&
+          (!plans || plans.every((p) => p.serializedMutations.length === 0))
+        ) {
+          return []
+        }
+        return plans
+      } finally {
+        staging.dispose()
+      }
+    }
+    const stageNewest = async (suffix: ClaudeTranscriptTail) => {
+      const windows = newestClaudeTranscriptWindows(suffix, input.providerSessionId, hasOwnItem)
+      for (const rows of windows) {
+        try {
+          return await stage(rows, true)
+        } catch (error) {
+          if (!isOverCaps(error)) {
+            throw error
+          }
+        }
+      }
+      warn('leaf-not-in-tail')
+      return null
+    }
+    if (tail?.partial) {
+      return stageNewest(tail)
+    }
     try {
-      // A tail starts after the first prompt; a whole-chain scan finds it first.
-      let prompted = !afterFirstPrompt || tail !== null
-      const restore = async (row: Record<string, unknown>) => {
-        check()
-        if (!prompted) {
-          // The chat already shows its first prompt; the active chain after it is what's missing.
-          prompted = isClaudeTranscriptRootPrompt(row)
-        } else if (!planned.covered?.has(String(row.uuid))) {
-          await items.loadRow(row, input.providerSessionId)
-          await staging.restore(row)
-        }
+      return await stage(tail?.rows ?? null, false)
+    } catch (error) {
+      if (!allowWindow || !tail || !isOverCaps(error)) {
+        throw error
       }
-      if (tail) {
-        for (const row of tail.rows) {
-          await restore(row)
-          await yieldTurn()
-        }
-      } else {
-        await recoverClaudeTranscript({
-          filePath,
-          signal,
-          beforeChunk: async (rows) => {
-            check()
-            const uncovered = rows.filter((row) => !planned.covered?.has(String(row.uuid)))
-            if (uncovered.length) {
-              await items.loadRows(uncovered, input.providerSessionId)
-            }
-          },
-          restore,
-          yieldTurn
-        })
-      }
-      complete = true
-      const plans = await staging.finish()
-      runningTurnEnd = staging.runningTurnEnd()
-      if (
-        input.skipEmptyCommit &&
-        (!plans || plans.every((p) => p.serializedMutations.length === 0))
-      ) {
-        return []
-      }
-      return plans
-    } finally {
-      staging.dispose()
+      return stageNewest(tail)
     }
   }
 }
+
+const isOverCaps = (error: unknown): boolean =>
+  error instanceof Error && OVER_CAPS.has(error.message)
 
 /** A saved streamed block's message may have been cut short: its rows are read again. */
 function claudeTranscriptLeaf(key: string): { throughMessage?: string } {

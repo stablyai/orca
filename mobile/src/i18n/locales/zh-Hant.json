@@ -467,6 +467,8 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
+      "continuedOutsidePartial": "僅顯示此聊天以外的近期訊息。",
+      "continuedOutsideRewoundPartial": "僅顯示此聊天以外的近期訊息。上方較早的回覆已不在此對話的歷史記錄中。",
       "continuedInNewHome": "已在新的主聊天中繼續對話。",
       "antigravityOutdated": "你的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理程式可能會被停止；已完成的背景命令可能要在你傳送下一則訊息後才會顯示。請執行「agy update」，然後開始新的對話。",
       "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",

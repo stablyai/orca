@@ -22798,6 +22798,8 @@
         "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
         "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
         "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
+        "continuedOutsidePartial": "최근 메시지만 표시됩니다. 이 채팅 밖에서 이어진 대화입니다.",
+        "continuedOutsideRewoundPartial": "이 채팅 밖에서 주고받은 최근 메시지만 표시됩니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
         "continuedInNewHome": "새 홈 채팅에서 이어졌습니다.",
         "stoppedBeforeStart": "수동으로 중지됨",
         "dismiss": "닫기",

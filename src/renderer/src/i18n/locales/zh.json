@@ -22705,6 +22705,8 @@
         "historyItemTooLarge": "聊天的这一部分过大，无法显示",
         "continuedOutside": "已在此聊天之外继续",
         "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+        "continuedOutsidePartial": "仅显示此聊天之外的最近消息",
+        "continuedOutsideRewoundPartial": "仅显示此聊天之外的最近消息。上方较早的回复已不在此对话的历史记录中",
         "continuedInNewHome": "已在新的主聊天中继续",
         "stoppedBeforeStart": "已手动停止",
         "dismiss": "关闭",
