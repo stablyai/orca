@@ -81,6 +81,33 @@ function PullRequests({ prs }: { prs: TicketDetail['prs'] }) {
   )
 }
 
+const CI = {
+  passing: { label: 'Checks passing', tone: 'success' },
+  failing: { label: 'Checks failing', tone: 'danger' },
+  pending: { label: 'Checks running', tone: 'warning' }
+} as const
+
+const REVIEW = {
+  approved: { label: 'Review approved', tone: 'success' },
+  changes: { label: 'Changes requested', tone: 'danger' },
+  pending: { label: 'Review pending', tone: 'warning' }
+} as const
+
+// Per-PR states are listed under Pull request; this is their summary.
+function Checks({ ticket }: { ticket: TicketDetail }) {
+  const { ci = null, review = null, merged = false } = ticket.pipeline ?? {}
+  if (!ci && !review && !merged) {
+    return <Text muted>No CI or test results recorded</Text>
+  }
+  return (
+    <Row justify="start" wrap gap="xs">
+      {ci ? <Badge tone={CI[ci].tone}>{CI[ci].label}</Badge> : <Text size="xs" muted>CI status not recorded</Text>}
+      {review ? <Badge tone={REVIEW[review].tone}>{REVIEW[review].label}</Badge> : null}
+      {merged ? <Badge tone="success">Merged</Badge> : null}
+    </Row>
+  )
+}
+
 function Events({ ticket }: { ticket: TicketDetail }) {
   if (ticket.events.length === 0) {
     return <Text muted>No agent activity recorded</Text>
@@ -261,7 +288,7 @@ function Body({ ticket }: { ticket: TicketDetail }) {
       </Stack>
       <Stack gap="xs">
         <Heading level={3}>CI and tests</Heading>
-        <Text muted>No CI or test results recorded</Text>
+        <Checks ticket={ticket} />
       </Stack>
     </Stack>
   )

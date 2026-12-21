@@ -4,7 +4,9 @@ export type InboxMessage = {
   sender: string
   recipient: string
   ticket: string
+  /** At most 2000 characters; `clipped` says the stored body is longer. */
   text: string
+  clipped?: boolean
   urgent: boolean
   unread: boolean
   /** Addressed to the human, so theirs to ack. */
@@ -21,6 +23,7 @@ declare module 'orca' {
     messages: { input: null; output: Inbox }
     'messages-revision': { input: null; output: number }
     send: { input: { to: string; text: string; ticket: string }; output: { error: string | null } }
+    message: { input: { id: number }; output: { text: string | null; error: string | null } }
     ack: { input: { id: number }; output: { error: string | null } }
     reply: { input: { id: number; text: string }; output: { error: string | null } }
   }

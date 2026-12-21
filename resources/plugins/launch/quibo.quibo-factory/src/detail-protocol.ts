@@ -30,6 +30,13 @@ export type TicketSyncConflict = {
   at: number
 }
 
+/** The engine's top-level ci/review/merged, else what the PR entries' own states say. */
+export type TicketPipeline = {
+  ci: 'passing' | 'failing' | 'pending' | null
+  review: 'approved' | 'changes' | 'pending' | null
+  merged: boolean
+}
+
 export type TicketDetail = {
   id: string
   title: string
@@ -40,6 +47,8 @@ export type TicketDetail = {
   reason: string
   spec: string
   prs: TicketPr[]
+  /** Absent from workers older than this panel. */
+  pipeline?: TicketPipeline
   runs: TicketRun[]
   /** The Herdr runner's branch, `quibo/ticket-<N>-<id8>`; empty when no run recorded one. */
   branch: string

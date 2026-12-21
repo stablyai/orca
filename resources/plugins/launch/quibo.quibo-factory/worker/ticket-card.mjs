@@ -31,7 +31,7 @@ const oneOf = (value, allowed) => (allowed.includes(text(value)) ? text(value) :
 const prState = (entry) => (isRecord(entry) ? text(entry.status) || text(entry.state) : '').toLowerCase()
 
 /** Falls back to the PR entries' own state when the engine writes no top-level ci/review/merged. */
-function pipelineState(body, entries) {
+export function pipelineState(body, entries) {
   const states = entries.map(prState)
   const any = (pattern) => states.some((state) => pattern.test(state))
   const ci = oneOf(body.ci, ['passing', 'failing', 'pending'])

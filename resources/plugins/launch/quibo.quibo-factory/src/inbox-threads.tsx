@@ -23,6 +23,8 @@ import { openTicket } from './ticket-detail'
 import type { FocusAgentResult } from './workers-protocol'
 
 const openKey = atom('')
+// Full bodies of clipped messages, loaded when asked for.
+const bodies = atom<Record<number, { text: string | null; error: string | null; loading: boolean }>>({})
 const focusError = atom<string | null>(null)
 
 const STATUS = {
@@ -47,6 +49,37 @@ async function focusAgent(name: string): Promise<void> {
   }
 }
 
+async function loadBody(id: number): Promise<void> {
+  set(bodies, { ...read(bodies), [id]: { text: null, error: null, loading: true } })
+  let result: { text: string | null; error: string | null }
+  try {
+    result = await plugin.request('message', { id })
+  } catch {
+    result = { text: null, error: 'The plugin worker did not answer' }
+  }
+  set(bodies, { ...read(bodies), [id]: { ...result, loading: false } })
+}
+
+function MessageBody({ message }: { message: InboxMessage }) {
+  const full = read(bodies)[message.id]
+  if (full?.text) {
+    return <Markdown content={full.text} />
+  }
+  return (
+    <Stack gap="xs">
+      <Markdown content={message.text} />
+      {message.clipped ? (
+        <Row justify="start" gap="xs">
+          <Button variant="ghost" disabled={full?.loading} onPress={() => void loadBody(message.id)}>
+            {full?.loading ? 'Loading message' : 'Show full message'}
+          </Button>
+          {full?.error ? <Text size="xs" muted>{full.error}</Text> : null}
+        </Row>
+      ) : null}
+    </Stack>
+  )
+}
+
 function Message({ message, onSent }: { message: InboxMessage; onSent: () => Promise<void> }) {
   return (
     <Stack gap="xs">
@@ -66,7 +99,7 @@ function Message({ message, onSent }: { message: InboxMessage; onSent: () => Pro
           <Button variant="ghost" onPress={() => void openTicket(message.ticket)}>{message.ticket}</Button>
         ) : null}
       </Row>
-      <Markdown content={message.text} />
+      <MessageBody message={message} />
       {message.unread && message.mine ? <AckButton id={message.id} onSent={onSent} /> : null}
       <Separator />
     </Stack>

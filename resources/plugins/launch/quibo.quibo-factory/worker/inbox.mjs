@@ -11,8 +11,9 @@ import {
 } from './unread.mjs'
 
 const MESSAGE_LIMIT = 100
-// A panel refuses text over 16 KiB.
+// The list stays small; an opened message loads its body up to the panel's Markdown limit (64 KiB).
 const TEXT_LIMIT = 2000
+const BODY_LIMIT = 60_000
 
 /**
  * @param {import('orca/worker').OrcaWorker} orca
@@ -39,7 +40,8 @@ export function registerInbox(orca, engine) {
           sender: row.sender ?? '',
           recipient: row.recipient ?? '',
           ticket: row.ticket ?? '',
-          text: clip(row.text ?? ''),
+          text: clip(row.text ?? '', TEXT_LIMIT),
+          clipped: (row.text ?? '').length > TEXT_LIMIT,
           urgent: row.urgent === true,
           unread: isUnread(row),
           mine: isFor(row, names),
@@ -54,6 +56,26 @@ export function registerInbox(orca, engine) {
     } catch (error) {
       await showUnread(orca, 0)
       return { messages: [], error: mailError(error, await engine.configured()) }
+    }
+  })
+
+  // The reader has no lookup by id; an openable message is one the list showed, so it is in the latest page.
+  orca.panels.handle('message', async (input) => {
+    const id = Number(input?.id)
+    const envFile = String((await orca.settings.get('envFile')) ?? '').trim()
+    try {
+      const reader = await openReader(envFile, await sampleMode(orca))
+      try {
+        const rows = await reader.messages({ limit: MESSAGE_LIMIT })
+        const row = rows.find((each) => Number(each.id) === id)
+        return row
+          ? { text: clip(row.text ?? '', BODY_LIMIT), error: null }
+          : { text: null, error: 'This message is no longer in the latest 100' }
+      } finally {
+        await reader.close()
+      }
+    } catch (error) {
+      return { text: null, error: mailError(error, true) ?? 'Cannot load the message' }
     }
   })
 }
@@ -84,7 +106,7 @@ export function deliveryStatus(row, repliedIds) {
   return row.notified_at ? 'notified' : 'queued'
 }
 
-/** @param {string} text */
-function clip(text) {
-  return text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}…` : text
+/** @param {string} text @param {number} limit */
+function clip(text, limit) {
+  return text.length > limit ? `${text.slice(0, limit)}…` : text
 }

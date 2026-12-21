@@ -2,7 +2,7 @@ import { PgReaderError } from './quibo-core.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 import { isEngineError } from './engine.mjs'
 import { sampleMode } from './sample-mode.mjs'
-import { isRecord, pullRequest, text } from './ticket-card.mjs'
+import { isRecord, pipelineState, pullRequest, text } from './ticket-card.mjs'
 
 // Matches the board's window, so every card it shows can be opened.
 const TICKET_LIMIT = 500
@@ -121,6 +121,7 @@ function toDetail(row, rows) {
     reason: clip(text(body.reason), LABEL_LIMIT),
     spec: clip(specSummary(body), SPEC_LIMIT),
     prs: uniqueByLink(prs.map(toPr).filter(Boolean)).slice(0, PR_LIMIT),
+    pipeline: pipelineState(body, prs),
     runs: runsFromRows(rows.slice(0, EVENT_LIMIT)),
     branch: branchName(body, rows.slice(0, EVENT_LIMIT)),
     events: rows

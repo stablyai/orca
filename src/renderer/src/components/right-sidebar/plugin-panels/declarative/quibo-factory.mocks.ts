@@ -9,7 +9,8 @@ export const reviewTicket = (ticket: object): object => ({
   prs: [
     { label: 'PR #38', href: 'https://example.com/pull/38', status: 'checks passed' },
     { label: 'PR #42', href: 'https://example.com/pull/42', status: 'checks failing' }
-  ]
+  ],
+  pipeline: { ci: 'failing', review: 'pending', merged: false }
 })
 
 export const PANELS = {
@@ -52,10 +53,24 @@ export const PANEL_CONTENT: Record<string, unknown> = {
   }
 }
 
+const SCROLL_FIX = [
+  'Scroll fix is ready; can you review the approach?',
+  '',
+  'The list now saves its offset before a refresh and restores it after the rows render.',
+  'Restoring in a layout effect avoids the one-frame jump at the top.'
+].join('\n')
+
+const MESSAGE_BODIES: Record<number, string> = { 1: SCROLL_FIX }
+
+export function messageBody(input: unknown): { text: string | null; error: string | null } {
+  const id = typeof input === 'object' && input !== null && 'id' in input ? Number(input.id) : 0
+  return { text: MESSAGE_BODIES[id] ?? null, error: MESSAGE_BODIES[id] ? null : 'Not found' }
+}
+
 export const MAIL = {
   error: null,
   messages: [
-    ['builder-2', 'omar', 'DEMO-108', 'Scroll fix is ready; can you review the approach?', true],
+    ['builder-2', 'omar', 'DEMO-108', SCROLL_FIX.split('\n')[0], true],
     ['review-1', 'omar', 'DEMO-110', 'Checks passed on PR #38, waiting for your merge.', false],
     ['omar', 'builder-1', 'DEMO-107', 'Archive only notes older than 90 days.', false]
   ].map(([sender, recipient, ticket, text, urgent], index) => ({
@@ -64,6 +79,7 @@ export const MAIL = {
     recipient,
     ticket,
     text,
+    clipped: index === 0,
     urgent,
     unread: recipient === 'omar',
     mine: recipient === 'omar',
@@ -103,3 +119,39 @@ const INSIGHTS = {
 }
 
 export const SAMPLES: Record<string, unknown> = { members: MEMBERS, insights: INSIGHTS }
+
+// Claimed or pinned cards; the rest are unclaimed, or claimed by a worker on this machine.
+export const MACHINES = {
+  here: 'MacBook',
+  labels: {
+    'DEMO-101': 'mini',
+    'DEMO-102': 'cloud',
+    'DEMO-104': 'mini',
+    'DEMO-105': 'cloud',
+    'DEMO-110': 'mini',
+    'DEMO-113': 'cloud'
+  }
+}
+
+export const TICKET = {
+  id: 'DEMO-104',
+  title: 'Export reports as CSV',
+  phase: 'spec',
+  workflow: 'feature',
+  worker: 'spec-1',
+  spec: 'Add an **Export CSV** button to the reports page.\n\n- Columns match the table\n- Dates use ISO 8601',
+  prs: [],
+  reason: '',
+  events: [
+    { id: 1, at: 1_767_000_000_000, kind: 'claimed', cmd: '', by: 'spec-1', text: '' },
+    {
+      id: 2,
+      at: 1_767_000_600_000,
+      kind: 'comment',
+      cmd: '',
+      by: 'spec-1',
+      text: 'Spec ready for review.'
+    }
+  ],
+  truncated: false
+}

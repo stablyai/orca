@@ -8,7 +8,17 @@ import {
 import { useFactoryDefaultLanding } from '@/components/factory-page/use-factory-default-landing'
 import { Button } from '@/components/ui/button'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
-import { MAIL, PANELS, PANEL_CONTENT, PIPELINE, reviewTicket, SAMPLES } from './quibo-factory.mocks'
+import {
+  MACHINES,
+  MAIL,
+  messageBody,
+  PANELS,
+  PANEL_CONTENT,
+  PIPELINE,
+  reviewTicket,
+  SAMPLES,
+  TICKET
+} from './quibo-factory.mocks'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -75,42 +85,6 @@ const columns = Object.fromEntries(
   ])
 )
 
-// Claimed or pinned cards; the rest are unclaimed, or claimed by a worker on this machine.
-const MACHINES = {
-  here: 'MacBook',
-  labels: {
-    'DEMO-101': 'mini',
-    'DEMO-102': 'cloud',
-    'DEMO-104': 'mini',
-    'DEMO-105': 'cloud',
-    'DEMO-110': 'mini',
-    'DEMO-113': 'cloud'
-  }
-}
-
-const TICKET = {
-  id: 'DEMO-104',
-  title: 'Export reports as CSV',
-  phase: 'spec',
-  workflow: 'feature',
-  worker: 'spec-1',
-  spec: 'Add an **Export CSV** button to the reports page.\n\n- Columns match the table\n- Dates use ISO 8601',
-  prs: [],
-  reason: '',
-  events: [
-    { id: 1, at: 1_767_000_000_000, kind: 'claimed', cmd: '', by: 'spec-1', text: '' },
-    {
-      id: 2,
-      at: 1_767_000_600_000,
-      kind: 'comment',
-      cmd: '',
-      by: 'spec-1',
-      text: 'Spec ready for review.'
-    }
-  ],
-  truncated: false
-}
-
 function inputField(input: unknown, key: string): string {
   if (typeof input !== 'object' || input === null) {
     return ''
@@ -129,6 +103,9 @@ async function answer(name: string, input?: unknown): Promise<unknown> {
   }
   if (name === 'messages') {
     return MAIL
+  }
+  if (name === 'message') {
+    return messageBody(input)
   }
   if (name === 'machine-labels') {
     return MACHINES
@@ -370,6 +347,27 @@ export const mail = defineFixture({
   }
 })
 
+export const mailThread = defineFixture({
+  width: 1280,
+  render: () => <FactoryScreen />,
+  interact: async (frame) => {
+    await openTab(frame, 'Needs you', 'Needs you')
+    const thread = () =>
+      [...frame.querySelectorAll<HTMLElement>('li button')].find((element) =>
+        element.textContent?.includes('last from builder-2')
+      )
+    await until(() => Boolean(thread()))
+    thread()?.click()
+    const more = () =>
+      [...frame.querySelectorAll<HTMLElement>('button')].find(
+        (element) => element.textContent === 'Show full message'
+      )
+    await until(() => Boolean(more()))
+    more()?.click()
+    await until(() => Boolean(frame.textContent?.includes('layout effect')))
+  }
+})
+
 export const pullRequest = defineFixture({
   width: 1280,
   render: () => <FactoryScreen />,
@@ -380,7 +378,7 @@ export const pullRequest = defineFixture({
       )
     await until(() => Boolean(card()))
     card()?.click()
-    await until(() => Boolean(frame.textContent?.includes('checks failing')))
+    await until(() => Boolean(frame.textContent?.includes('Checks failing')))
   }
 })
 
