@@ -41,6 +41,8 @@ export type StructuredAgentResolutionOperation = {
   deadline?: number
   current?: () => boolean
   signal?: AbortSignal
+  /** A model probe can be interrupted until it starts closing. */
+  probeStarted?: () => () => void
 }
 
 export function resolutionSignal(

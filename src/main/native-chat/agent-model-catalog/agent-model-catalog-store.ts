@@ -1,3 +1,4 @@
+import type { AgentModelCatalogRestart } from './agent-model-catalog-attempts'
 import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
@@ -65,6 +66,7 @@ export class AgentModelCatalogStore {
   private readonly entries = new Map<string, AgentModelCatalogEntry>()
   readonly failures: AgentModelCatalogFailures
   private readonly refreshes = new Map<string, InFlightListing>()
+  private readonly stopping = new Map<string, AgentModelCatalogRestart>()
   private readonly listingWaiters = new AgentModelCatalogListingWaiters(
     (fingerprint) => this.get(fingerprint),
     (fingerprint) => this.refreshes.has(fingerprint)
@@ -195,8 +197,9 @@ export class AgentModelCatalogStore {
 
   expireScopes = (agent?: string): void => this.inputs.expireScopes(agent)
 
-  /** A user's Refresh of one catalog: a listing already running for it stands, else its next read
-   *  lists again past any failure hold. Its agent's other catalogs and chats are untouched. */
+  /** A user's Refresh of one catalog: a listing already running for it stands, started over
+   *  once slow, else its next read lists again past any failure hold. Its agent's other catalogs
+   *  and chats are untouched. */
   relistScope = (fingerprint: string): void => this.inputs.relistScope(fingerprint)
 
   /** These catalogs' login now holds another account: the rows seen under it go, they list again. */
@@ -280,6 +283,7 @@ export class AgentModelCatalogStore {
       budget,
       refreshes: this.refreshes,
       listingWaiters: this.listingWaiters,
+      stopping: this.stopping,
       failed: (error) => {
         if (this.entries.has(fingerprint)) {
           this.dueEntries.add(fingerprint)
@@ -323,24 +327,20 @@ export class AgentModelCatalogStore {
     return this.listingWaiters.wait(...wait)
   }
 
-  shouldRefresh(fingerprint: string): boolean {
-    if (this.isListing(fingerprint) || this.hasActiveFailure(fingerprint)) {
+  shouldRefresh(key: string): boolean {
+    const stopping = this.stopping.get(key)?.waitingForExit
+    if (this.isListing(key) || stopping || this.hasActiveFailure(key)) {
       return false
     }
-    const entry = this.entries.get(fingerprint)
-    return !this.partialAttempts.has(fingerprint) && (!entry || this.isStale(entry))
+    const entry = this.entries.get(key)
+    return !this.partialAttempts.has(key) && (!entry || this.isStale(entry))
   }
 
   /** Only probes can refresh expired unavailability, even beside a fresh live catalog. */
-  heldReasonDue(fingerprint: string): boolean {
-    return this.failures.unavailableDue(fingerprint)
-  }
+  heldReasonDue = (key: string): boolean => this.failures.unavailableDue(key)
 
-  probeDue(fingerprint: string): boolean {
-    return (
-      this.shouldRefresh(fingerprint) ||
-      (!this.isListing(fingerprint) && this.heldReasonDue(fingerprint))
-    )
+  probeDue(key: string): boolean {
+    return this.shouldRefresh(key) || (!this.isListing(key) && this.heldReasonDue(key))
   }
 
   private evictOverCap(): boolean {

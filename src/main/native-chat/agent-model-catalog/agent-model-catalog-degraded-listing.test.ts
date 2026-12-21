@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { runAgentModelCatalogSession } from './agent-model-catalog-probe-runner'
 import { AgentModelCatalogStore } from './agent-model-catalog-store'
 import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
 
@@ -132,4 +133,98 @@ it('a Refresh lists its own catalog again past a failure hold and leaves sibling
   expect(store.shouldRefresh('fp')).toBe(true)
   expect(store.isListing('other-fp')).toBe(true)
   expect(store.retirementRevision('antigravity')).toBe(revision)
+})
+
+it('a retry drops unpublished rows of the stopped probe and keeps both readers', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const { store, ids } = catalog()
+    const started = Promise.withResolvers<void>()
+    const stopped = Promise.withResolvers<{ models: typeof FULL; origin: 'probe' }>()
+    let retrying = false
+    const read = () =>
+      store.refresh('fp', 'antigravity', (_models, owner, progress) => {
+        if (retrying) {
+          return Promise.resolve({ models: FULL, origin: 'probe' })
+        }
+        progress?.defer?.(
+          () => ({ models: DEGRADED, origin: 'probe' }),
+          () => true
+        )
+        return runAgentModelCatalogSession(
+          () => ({ close: async () => ({ root: 'exited', tree: 'exited' }) }),
+          async () => {
+            started.resolve()
+            return stopped.promise
+          },
+          {
+            label: 'antigravity',
+            signal: owner.signal,
+            probeStarted: owner.probeStarted,
+            timeoutMs: null
+          }
+        )
+      })
+    const first = read()
+    await started.promise
+    const second = read()
+    vi.setSystemTime(Date.now() + MINUTE)
+    retrying = true
+    store.relistScope('fp')
+    store.flushProgress('fp')
+    expect(ids()).toEqual([])
+    stopped.resolve({ models: DEGRADED, origin: 'probe' })
+    for (const entry of await Promise.all([first, second])) {
+      expect(entry?.models.map((model) => model.id)).toContain('gemini-4-neon')
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not replace a killed listing on root exit alone', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const { store } = catalog()
+    const opened = Promise.withResolvers<void>()
+    let retrying = false
+    let exited: (() => void) | undefined
+    const read = () =>
+      store.refresh('fp', 'antigravity', async (_models, owner) => {
+        if (retrying) {
+          return { models: FULL, origin: 'probe' }
+        }
+        return runAgentModelCatalogSession(
+          () => ({
+            lastCloseResult: { root: 'unverifiable', tree: null, killDelivered: true },
+            onExit: (listener) => {
+              exited = listener
+            },
+            close: async () => true
+          }),
+          async () => {
+            opened.resolve()
+            return new Promise<never>(() => {})
+          },
+          {
+            label: 'antigravity',
+            signal: owner.signal,
+            probeStarted: owner.probeStarted,
+            timeoutMs: null
+          }
+        )
+      })
+    const listing = read()
+    await opened.promise
+    vi.setSystemTime(Date.now() + MINUTE)
+    retrying = true
+    store.relistScope('fp')
+    expect(await listing).toBeNull()
+    store.relistScope('fp')
+    expect(await read()).toBeNull()
+    exited?.()
+    expect(await read()).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })

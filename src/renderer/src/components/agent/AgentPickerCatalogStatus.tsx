@@ -26,7 +26,12 @@ export function AgentPickerCatalogStatus({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
+          onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent, entry.catalog.waitExpired)}
         >
           {t('agentPicker.retryModels', 'Retry')}
         </Button>

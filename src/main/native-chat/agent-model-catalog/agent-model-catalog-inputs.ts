@@ -67,7 +67,10 @@ export class AgentModelCatalogInputs {
   }
 
   relistScope(fingerprint: string): void {
-    if (!this.state.refreshes.get(fingerprint)?.current()) {
+    const flight = this.state.refreshes.get(fingerprint)
+    if (flight?.current()) {
+      flight.restartIfSlow()
+    } else {
       this.expireScope(fingerprint)
     }
   }

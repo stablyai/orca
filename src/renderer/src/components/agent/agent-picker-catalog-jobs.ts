@@ -21,6 +21,36 @@ export type AgentPickerCatalogJob = {
   pendingModels?: string[]
   demandedModels?: Set<string>
 }
+export type AgentPickerReadKind = 'catalog' | 'refresh' | 'support'
+type ReadSlot = AgentPickerReadKind | 'relist'
+
+/** A relist waits on the CLI. Bound these waits separately so ordinary reads can still start. */
+export function nextAgentPickerRead(
+  kind: AgentPickerReadKind,
+  queued: ReadonlySet<number>,
+  outstanding: Readonly<Record<ReadSlot, number>>,
+  view: {
+    jobs: readonly AgentPickerCatalogJob[]
+    entries: readonly AgentPickerEntry[]
+    selected: readonly (AgentPickerEntry['agent'] | undefined)[]
+  }
+): { index: number; slot: ReadSlot } | undefined {
+  const { jobs, entries, selected } = view
+  let first: { index: number; slot: ReadSlot } | undefined
+  for (const index of queued) {
+    const slot = kind === 'catalog' && jobs[index].relist ? 'relist' : kind
+    if (outstanding[slot] >= 2) {
+      continue
+    }
+    const entry = entries[kind === 'support' ? index : jobs[index].index]
+    if (selected.includes(entry.agent)) {
+      return { index, slot }
+    }
+    first ??= { index, slot }
+  }
+  return first
+}
+
 export function resetAgentPickerJob(job: AgentPickerCatalogJob): AgentPickerCatalogJob {
   return { index: job.index, ...(job.relist ? { relist: job.relist } : {}) }
 }
@@ -50,6 +80,9 @@ export function requeueAgentPickerCatalogs(
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
       ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'relist' && view.catalog.waitExpired
+        ? { catalog: { ...view.catalog, waitExpired: undefined } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)

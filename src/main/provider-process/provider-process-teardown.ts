@@ -1,6 +1,8 @@
 import type { ProviderChild } from './provider-child'
 import {
   captureDescendantSnapshot,
+  readProcessTable,
+  readProcessTableBeforeDeadline,
   sendDescendantSignal,
   type DescendantSnapshot
 } from '../pty/process-retirement/pty-descendant-termination'
@@ -8,15 +10,23 @@ import {
   terminateDescendantSnapshotWithVerdict,
   type DescendantTreeVerdict
 } from '../pty/process-retirement/pty-descendant-exit-verification'
+import { DESCENDANT_SNAPSHOT_TIMEOUT_MS } from '../pty/process-retirement/pty-descendant-fresh-table'
 import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
+
+/** Local proof only. Never send captured process identities across the provider relay. */
+export const recheckProviderDescendants = Symbol('recheckProviderDescendants')
+
+export type ProviderDescendantCheck = {
+  [recheckProviderDescendants]?: () => Promise<boolean>
+}
 
 /** What the teardown observed of the descendants; null when it signalled but observed nothing. */
 export type ProviderProcessTeardownVerdict =
   | DescendantTreeVerdict
   | null
-  | { tree: DescendantTreeVerdict | null; killDelivered: true }
+  | ({ tree: DescendantTreeVerdict | null; killDelivered?: true } & ProviderDescendantCheck)
 
 const activeTeardowns = new WeakMap<object, Promise<ProviderProcessTeardownVerdict>>()
 
@@ -83,6 +93,28 @@ export function killProviderWriter(
     }
   }
   return delivered
+}
+
+/** After root exit require two fresh absences without ever signalling a retained PID. */
+export async function providerDescendantsGone(snapshot: DescendantSnapshot): Promise<boolean> {
+  const pids = new Set(snapshot.descendants.map((row) => row.pid))
+  let boundary = Date.now()
+  for (let i = 0; i < 2; i++) {
+    const table = await readProcessTableBeforeDeadline(
+      readProcessTable,
+      DESCENDANT_SNAPSHOT_TIMEOUT_MS
+    )
+    if (
+      !table ||
+      table.capturedAtMs < boundary ||
+      !table.rows.some((row) => row.pid === process.pid) ||
+      table.rows.some((row) => pids.has(row.pid) && !row.zombie)
+    ) {
+      return false
+    }
+    boundary = table.capturedAtMs + 1
+  }
+  return true
 }
 
 async function terminatePosixTree(
@@ -170,6 +202,13 @@ async function terminatePosixTree(
       }
     } catch {
       // A wrapper failure cannot undo termination of its writer.
+    }
+  }
+  if (verdict !== 'exited' && snapshot.root && snapshot.descendants.length > 0) {
+    return {
+      tree: verdict,
+      ...(killDelivered ? { killDelivered: true } : {}),
+      [recheckProviderDescendants]: () => providerDescendantsGone(snapshot)
     }
   }
   return killDelivered ? { tree: verdict, killDelivered: true } : verdict

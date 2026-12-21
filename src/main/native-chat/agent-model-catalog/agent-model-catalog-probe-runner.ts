@@ -1,3 +1,7 @@
+import {
+  closeCatalogProbe,
+  type AgentModelCatalogProbeConnection
+} from './agent-model-catalog-attempts'
 import type { ClaudeBackgroundFailedExit } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { StringDecoder } from 'node:string_decoder'
@@ -58,6 +62,7 @@ export type AgentModelCatalogRunnerOptions = {
   timeoutMs?: number | null
   maxOutputBytes?: number
   signal?: AbortSignal
+  probeStarted?: () => () => void
   spawnImpl?: ProviderProcessSpawner
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
@@ -105,6 +110,7 @@ async function runAgentModelCatalogListingOnce(
     ...(options.platform ? { platform: options.platform } : {}),
     ...(options.inheritedEnv ? { inheritedEnv: options.inheritedEnv } : {})
   })
+  const finished = options.probeStarted?.()
   const progressDecoder = options.onOutput ? new StringDecoder('utf8') : undefined
   const { child } = managed
   const output = createOutputSink(
@@ -215,10 +221,11 @@ async function runAgentModelCatalogListingOnce(
   } catch (error) {
     return { ok: false, error, spawnError }
   } finally {
+    finished?.()
     clearTimeout(timer)
     clearTimeout(partialTimer)
     options.signal?.removeEventListener('abort', onAbort)
-    await managed.close()
+    await closeCatalogProbe(managed, options.signal, child.pid)
   }
 }
 
@@ -238,17 +245,21 @@ export function isAgentModelCatalogWorkTimeout(signal?: AbortSignal): boolean {
 
 export type AgentModelCatalogReady<T> = (cleanup: () => Promise<unknown>, partial?: () => T) => void
 
-export type AgentModelCatalogProbeConnection = { close(): Promise<unknown> }
-
 export async function runAgentModelCatalogSession<C extends AgentModelCatalogProbeConnection, T>(
   open: () => C,
   body: (connection: C, ready: AgentModelCatalogReady<T>) => Promise<T>,
-  options: { label: string; timeoutMs?: number | null; signal?: AbortSignal }
+  options: {
+    label: string
+    timeoutMs?: number | null
+    signal?: AbortSignal
+    probeStarted?: () => () => void
+  }
 ): Promise<T> {
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, options.label)
   const connection = open()
+  const finished = options.probeStarted?.()
   let timer: ReturnType<typeof setTimeout> | undefined
   let cleanup: (() => Promise<unknown>) | undefined
   let partial: (() => T) | undefined
@@ -282,12 +293,16 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
   try {
     return await Promise.race([body(connection, ready), deadline])
   } finally {
+    finished?.()
     settled = true
     clearTimeout(timer)
     options.signal?.removeEventListener('abort', onAbort)
-    if (cleanup) {
-      await withTimeout(cleanup(), 1_000, undefined)
+    try {
+      if (cleanup) {
+        await withTimeout(cleanup(), 1_000, undefined)
+      }
+    } finally {
+      await closeCatalogProbe(connection, options.signal).catch(() => undefined)
     }
-    await connection.close().catch(() => undefined)
   }
 }
