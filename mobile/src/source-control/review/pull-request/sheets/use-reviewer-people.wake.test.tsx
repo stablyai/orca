@@ -5,10 +5,13 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { hostQueryKey } from '../../../../query/host-query-key'
+import { gitlabAssignableUsersQuery } from '../mobile-gitlab-mr-queries'
 import { useReviewerPeople } from './use-reviewer-people'
 
 type Client = ReturnType<typeof createFakeRpcClient>
 const request = {}
+const worktreeId = 'repo-1::C:\\src\\app'
 let renderer: ReactTestRenderer | null = null
 
 afterEach(() => {
@@ -33,7 +36,7 @@ function Sheet({ client, search }: { client: Client; search: boolean }) {
     hostId: 'h',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements the request surface the query uses.
     client: client as never,
-    worktreeId: 'repo-1::C:\\src\\app',
+    worktreeId,
     prRepo: null,
     request,
     search
@@ -67,4 +70,33 @@ it('wakes for the read a search starts, and not for a later re-read', async () =
   await act(async () => void queryClient.refetchQueries())
   await vi.waitFor(() => expect(client.requests[1]).toBeDefined())
   expect(sentWake(client.requests[1]!.args[1])).toBe(false)
+})
+
+it("ends a search's open that read nothing, so an immediate re-read stays passive", async () => {
+  const client = createFakeRpcClient()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(
+    hostQueryKey(
+      'h',
+      gitlabAssignableUsersQuery.family,
+      { exec: 'local', worktree: worktreeId },
+      {}
+    ),
+    []
+  )
+  const render = (search: boolean) =>
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Sheet, { client, search })
+    )
+  await act(async () => {
+    renderer = create(render(false))
+  })
+  await act(async () => renderer!.update(render(true)))
+  expect(client.requests).toEqual([])
+
+  await act(async () => void queryClient.refetchQueries())
+  await vi.waitFor(() => expect(client.requests[0]).toBeDefined())
+  expect(sentWake(client.requests[0]!.args[1])).toBe(false)
 })
