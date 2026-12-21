@@ -67,5 +67,40 @@ export class CatalogImagePrefix {
       state.files.set(image.path, { size: bytes.byteLength, bytes: null, released: true })
     }
     this.pending.clear()
+    if (cached.size > 0 && this.cachedSizes.size < state.files.size) {
+      detachSparseCatalogBatches(state, cached)
+    }
+  }
+}
+
+// Git returns one buffer per batch. A failed write or a rejected image can pin all its siblings.
+function detachSparseCatalogBatches(state: CatalogFetchState, cached: ReadonlySet<Buffer>): void {
+  const retained = new Map<ArrayBufferLike, number>()
+  for (const { buffer } of cached) {
+    if (buffer.byteLength > Buffer.poolSize) {
+      retained.set(buffer, 0)
+    }
+  }
+  if (retained.size === 0) {
+    return
+  }
+  for (const file of state.files.values()) {
+    if (file?.bytes) {
+      const { buffer, byteLength } = file.bytes
+      const size = retained.get(buffer)
+      if (size !== undefined) {
+        retained.set(buffer, size + byteLength)
+      }
+    }
+  }
+  for (const file of state.files.values()) {
+    if (!file?.bytes || state.reusedImages?.has(file.bytes)) {
+      continue
+    }
+    const { buffer } = file.bytes
+    const size = retained.get(buffer)
+    if (size !== undefined && size < buffer.byteLength / 2) {
+      file.bytes = Buffer.from(file.bytes)
+    }
   }
 }
