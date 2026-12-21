@@ -85,8 +85,11 @@ export function registerEngineActions(orca, engine) {
       if (!ticketId) {
         return { ok: false, error: 'The engine has no such ticket' }
       }
-      await run(client, ticketId)
-      return { ok: true, error: null }
+      // A launch that starts nothing says why, as the CLI shows it.
+      const notStarted = await run(client, ticketId)
+      return typeof notStarted === 'string'
+        ? { ok: false, error: notStarted }
+        : { ok: true, error: null }
     } catch (error) {
       return { ok: false, error: describe(error) }
     }
