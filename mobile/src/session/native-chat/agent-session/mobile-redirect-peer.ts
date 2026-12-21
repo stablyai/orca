@@ -1,4 +1,3 @@
-import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import {
   connectionHostStatus,
   decodeHostStatusReply,
@@ -7,7 +6,6 @@ import {
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { peerBoundRpcClient } from '../../../worktree/execution-hosts/peer-bound-rpc-client'
 
 export async function readMobileRedirectHostStatus(
   client: RpcClient,
@@ -40,31 +38,4 @@ export async function readMobileRedirectHostStatus(
   } catch {
     return undefined
   }
-}
-
-export async function supportsMobileRedirectRelay(
-  desktop: RpcClient,
-  current: () => boolean,
-  deadline: number
-): Promise<boolean> {
-  if (desktop.carriesRpcEnvelope?.() === false) {
-    return false
-  }
-  const desktopStatus = await readMobileRedirectHostStatus(desktop, current, deadline)
-  return (
-    desktopStatus?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY) === true
-  )
-}
-
-export async function bindMobileRedirectRelay(
-  routed: RpcClient,
-  expectedPeer: string,
-  current: () => boolean,
-  deadline: number
-): Promise<RpcClient | null> {
-  const peer = (await readMobileRedirectHostStatus(routed, current, deadline))?.peerFingerprint
-  if (!peer || peer !== expectedPeer || !current() || Date.now() >= deadline) {
-    return null
-  }
-  return peerBoundRpcClient(routed, peer)
 }

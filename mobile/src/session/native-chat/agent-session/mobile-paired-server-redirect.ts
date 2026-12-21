@@ -3,6 +3,9 @@ import type {
   StructuredSessionOpenResult,
   StructuredSessionOpenSource
 } from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
+import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
+import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { peerBoundRpcClient } from '../../../worktree/execution-hosts/peer-bound-rpc-client'
 import { mapWithConcurrency } from '../../../../../src/shared/concurrency/map-with-concurrency'
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -16,11 +19,7 @@ import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-fe
 import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
 import { openMobileStructuredSession } from './open-mobile-structured-session'
-import {
-  bindMobileRedirectRelay,
-  readMobileRedirectHostStatus,
-  supportsMobileRedirectRelay
-} from './mobile-redirect-peer'
+import { readMobileRedirectHostStatus } from './mobile-redirect-peer'
 
 export type MobileResolvedSessionHost = {
   hostId: string
@@ -117,11 +116,15 @@ export async function resolveMobilePairedRedirectTarget(
         choose({ ...entry, generation })
       }
     })
-    const relayed = (async () => {
-      for (const entry of direct.toSorted(
+    const permits = new PrioritySemaphore(4)
+    const relayProbes: Promise<unknown>[] = []
+    const relayed = mapWithConcurrency(
+      [...direct].sort(
         (a, b) => Number(b.hostId === origin.hostId) - Number(a.hostId === origin.hostId)
-      )) {
-        if (found || !current()) {
+      ),
+      4,
+      async (entry) => {
+        if (found || !current() || entry.client.carriesRpcEnvelope?.() === false) {
           return
         }
         const generation = entry.client.getGeneration?.()
@@ -140,44 +143,56 @@ export async function resolveMobilePairedRedirectTarget(
         if (
           !hosts?.length ||
           !sameConnection() ||
-          !(await supportsMobileRedirectRelay(entry.client, sameConnection, options.deadline))
+          !(
+            await readMobileRedirectHostStatus(entry.client, sameConnection, options.deadline)
+          )?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)
         ) {
-          continue
+          return
         }
-        await mapWithConcurrency(hosts, 4, async (host) => {
-          if (
-            !sameConnection() ||
-            host.relay !== 'ready' ||
-            (entry.hostId === origin.hostId && host.hostId === origin.executionHost)
-          ) {
-            return
-          }
-          const routed = serverRouteRpcClient(entry.client, host.hostId)
-          const routedGeneration = routed.getGeneration?.()
-          const bound = await bindMobileRedirectRelay(
-            routed,
-            expectedPeer,
-            sameConnection,
-            options.deadline
-          )
-          if (
-            bound &&
-            sameConnection() &&
-            routed.getState() === 'connected' &&
-            routed.getGeneration?.() === routedGeneration
-          ) {
-            choose({
-              hostId: entry.hostId,
-              executionHost: host.hostId,
-              expectedPeerFingerprint: expectedPeer,
-              client: bound,
-              generation: routedGeneration
-            })
-          }
-        })
+        relayProbes.push(
+          mapWithConcurrency(hosts, 4, async (host, index) => {
+            if (!sameConnection()) {
+              return
+            }
+            const release = await permits.acquire(index)
+            try {
+              if (
+                !sameConnection() ||
+                host.relay !== 'ready' ||
+                (entry.hostId === origin.hostId && host.hostId === origin.executionHost)
+              ) {
+                return
+              }
+              const routed = serverRouteRpcClient(entry.client, host.hostId)
+              const routedGeneration = routed.getGeneration?.()
+              const fingerprint = (
+                await readMobileRedirectHostStatus(routed, sameConnection, options.deadline)
+              )?.peerFingerprint
+              if (
+                fingerprint === expectedPeer &&
+                sameConnection() &&
+                routed.getState() === 'connected' &&
+                routed.getGeneration?.() === routedGeneration
+              ) {
+                choose({
+                  hostId: entry.hostId,
+                  executionHost: host.hostId,
+                  expectedPeerFingerprint: expectedPeer,
+                  client: peerBoundRpcClient(routed, expectedPeer),
+                  generation: routedGeneration
+                })
+              }
+            } finally {
+              release()
+            }
+          }).catch(() => {})
+        )
       }
-    })()
-    void Promise.allSettled([directWork, relayed]).then(() => resolve(found))
+    )
+    void Promise.allSettled([directWork, relayed]).then(async () => {
+      await Promise.allSettled(relayProbes)
+      resolve(found)
+    })
   })
 }
 
