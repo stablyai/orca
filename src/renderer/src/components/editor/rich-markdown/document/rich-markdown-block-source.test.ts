@@ -100,6 +100,27 @@ it('changes only the second checklist marker in one row of a large table', () =>
   }
 })
 
+it('keeps existing row spacing when widening a header and editing, inserting and deleting rows', () => {
+  const rows = Array.from({ length: 1500 }, (_, i) => `| ${i} | Export my_file -> Settings | [ ] |`)
+  const source = ['| Key | Step | Done |', '|:---|:---:|---:|', ...rows, ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = createCommitRefs(editor, source)
+    const edited = source
+      .replace('Key', 'Reference')
+      .replace(`${rows[250]}\n`, '')
+      .replace(rows[750], rows[750].replace('[ ]', '[x]'))
+      .replace(rows[1250], `| new | extra | done |\n${rows[1250]}`)
+    editor.commands.setContent(edited, { contentType: 'markdown' })
+
+    const { markdown } = commitRichMarkdownSerialization(editor, refs, roundTrip)
+    expect(markdown).toBe(edited.replace('| new |', '| new       |'))
+    expect(roundTrip(markdown)).toBe(editor.getMarkdown())
+  } finally {
+    editor.destroy()
+  }
+})
+
 const MULTILINE_HTML = ['<div align="center">', '  <strong>Centered</strong>', '</div>', '']
 
 it('parses and serializes CRLF multi-line HTML like LF', () => {

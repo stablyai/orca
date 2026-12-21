@@ -7,11 +7,15 @@ const MAX_CHANGED_ROWS = 64
 const TABLE_DELIMITER =
   /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 
-function hasSimpleRows(table: ProseMirrorNode, columns: number): boolean {
+function hasSimpleRows(table: ProseMirrorNode, header: ProseMirrorNode): boolean {
   return table.children.every(
     (row) =>
-      row.childCount === columns &&
-      row.children.every((cell) => !(cell.attrs.colspan > 1 || cell.attrs.rowspan > 1))
+      row.childCount === header.childCount &&
+      row.children.every(
+        (cell, i) =>
+          cell.attrs.align === header.child(i).attrs.align &&
+          !(cell.attrs.colspan > 1 || cell.attrs.rowspan > 1)
+      )
   )
 }
 
@@ -21,9 +25,10 @@ type SerializeTable = (document: ProseMirrorNode) => string
 function renderRow(
   table: ProseMirrorNode,
   index: number,
+  header: ProseMirrorNode,
   serialize: SerializeTable
 ): string | null {
-  const rows = [table.child(0)]
+  const rows = [header]
   if (index > 0) {
     rows.push(table.child(index))
   }
@@ -47,9 +52,8 @@ export function reconcileTableBlockSource(
     !header ||
     !nextHeader ||
     !header.childCount ||
-    !hasSimpleRows(before, header.childCount) ||
-    !hasSimpleRows(after, header.childCount) ||
-    header.children.some((cell, i) => cell.attrs.align !== nextHeader.child(i).attrs.align)
+    !hasSimpleRows(before, header) ||
+    !hasSimpleRows(after, header)
   ) {
     return null
   }
@@ -60,18 +64,20 @@ export function reconcileTableBlockSource(
   }
   const changes = diffArrays(before.children.slice(1), after.children.slice(1), {
     comparator: (a, b) => a.eq(b),
-    maxEditLength: MAX_CHANGED_ROWS
+    maxEditLength: MAX_CHANGED_ROWS * 2
   })
   if (!changes) {
     return null
   }
 
-  function mergeRow(oldIndex: number | null, newIndex: number): string | null {
-    const edited = renderRow(after, newIndex, serializeTable)
+  const mergeRow = (oldIndex: number | null, newIndex: number): string | null => {
+    // Use the same header for paired body rows so a wider heading cannot introduce padding edits.
+    const editedHeader = oldIndex !== null && newIndex > 0 ? header : nextHeader
+    const edited = renderRow(after, newIndex, editedHeader, serializeTable)
     if (edited === null || oldIndex === null) {
       return edited
     }
-    const base = renderRow(before, oldIndex, serializeTable)
+    const base = renderRow(before, oldIndex, header, serializeTable)
     if (base === null) {
       return null
     }
