@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { cursorHookService } from '../../cursor/hook-service'
+import { geminiHookService } from '../../gemini/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import { profileStateDatabaseFile } from '../../../shared/orca-profiles/profile-state-storage-paths'
 import {
@@ -104,6 +106,25 @@ function kimiStore() {
   store.updateSettings({ agentCmdOverrides: { kimi: command, cursor: command } })
   return store
 }
+
+it('installs hooks for both agents inheriting a global switch to CLI and skips Chat overrides', async () => {
+  const store = kimiStore()
+  const commands = store.getSettings().agentCmdOverrides
+  store.updateSettings({
+    agentCmdOverrides: { ...commands, gemini: commands.kimi },
+    nativeChatProviders: Object.fromEntries(
+      AGENT_HOOK_WRITE_TARGETS.filter((id) => id !== 'kimi' && id !== 'cursor').map((id) => [
+        id,
+        true
+      ])
+    )
+  })
+  await new RuntimeClientSettingsController(store).update({ agentDefaultSurface: 'terminal' })
+  await serializeManagedAgentHookWork(store.getSettings(), async () => {})
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  expect(cursorHookService.getStatus().state).toBe('installed')
+  expect(geminiHookService.getStatus().state).toBe('not_installed')
+})
 
 function installedKimiStore() {
   const store = kimiStore()
