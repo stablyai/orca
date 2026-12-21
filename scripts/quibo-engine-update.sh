@@ -34,13 +34,17 @@ db_setting() {
   ' "$PWD/$engine/dist/service/env-file.js" "$env_file" "$1" "$2"
 }
 
+discard_backup() {
+  rm -rf "$backup"
+  backup=""
+  die "$1"
+}
+
 dump() {
   local name="$1" dsn="$2" password="$3"
   PGPASSWORD="$password" pg_dump --no-password -Fc -f "$backup/$name.dump" -d "$dsn" &&
     pg_restore --list "$backup/$name.dump" >/dev/null && return 0
-  rm -rf "$backup"
-  backup=""
-  die "could not back up the $name database. Nothing was changed."
+  discard_backup "could not back up the $name database. Nothing was changed."
 }
 
 back_up() {
@@ -59,7 +63,7 @@ back_up() {
     # The engine only migrates a central database it owns, and only an owner can dump it.
     owned="$(PGPASSWORD="$central_password" psql -X -At --no-password -d "$central" -c \
       "SELECT coalesce((SELECT pg_has_role(relowner, 'USAGE') FROM pg_class WHERE oid = to_regclass('schema_migrations')), true)")" ||
-      die "cannot reach the central database. Nothing was changed."
+      discard_backup "cannot reach the central database. Nothing was changed."
     if [[ "$owned" == t ]]; then
       dump central "$central" "$central_password"
     else
