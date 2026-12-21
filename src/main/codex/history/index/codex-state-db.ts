@@ -52,7 +52,10 @@ function findNewestCodexStateDbPath(codexHomePath: string): string | null {
 
 // Codex's own order: the home's config, then CODEX_SQLITE_HOME, then the home itself. A shared
 // account home keeps its databases in the history store.
-function resolveCodexSqliteHome(codexHomePath: string, sqliteHomeEnv: string | null): string {
+export function resolveCodexSqliteHome(
+  codexHomePath: string,
+  sqliteHomeEnv: string | null
+): string {
   let config = ''
   try {
     config = readAgentStateFileSync(join(codexHomePath, 'config.toml'))
@@ -82,7 +85,7 @@ export function readCodexStateDbBackfillStatus(
   }
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true })
+    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const table = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()
@@ -186,7 +189,7 @@ export function readCodexStateDbIndexedThreads(
   const stateDbPath = stateDbPaths[0].path
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(stateDbPath, { readonly: true, fileMustExist: true, timeout: 250 })
+    db = new SyncDatabase(stateDbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const backfillTable = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'backfill_state'")
       .get()

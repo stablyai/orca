@@ -19,9 +19,9 @@ import type {
 import { getRepoSlugCached, sameSlug } from '../source-search/smart-workspace-repo-slug'
 import type { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import type { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
-import { useAppStore } from '@/store/index'
 import type { useWorkItemSourcePresentation } from '../source-search/use-work-item-source-presentation'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
 
 type Foundation = ReturnType<typeof useWorkItemSourceSearch> &
   SmartWorkspaceNameFieldProps &
@@ -71,7 +71,7 @@ export function useSmartWorkspaceNameFieldActions(
     allowCrossRepoProjectAdd,
     repoSlugCacheRef
   } = foundation
-  const addRepo = useAppStore((s) => s.addRepo)
+  const addRepo = appStoreActions.addRepo
   const { selectJiraAccount, activeEmojiShortcode } = presentation
 
   const handleSelect = useCallback(
@@ -168,7 +168,8 @@ export function useSmartWorkspaceNameFieldActions(
           repo: crossRepoPrompt.link.slug.repo,
           ...(crossRepoPrompt.link.slug.host ? { host: crossRepoPrompt.link.slug.host } : {}),
           number: crossRepoPrompt.link.number,
-          type: crossRepoPrompt.link.type
+          type: crossRepoPrompt.link.type,
+          wakeWslDistro: true
         })
         if (!item) {
           return
@@ -212,7 +213,9 @@ export function useSmartWorkspaceNameFieldActions(
       projectId: added.id,
       repo: added
     })
-    const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current)
+    const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current, {
+      wake: true
+    })
     if (slug && sameSlug(slug, crossRepoPrompt.link.slug)) {
       await acceptGitHubLink(added)
     }

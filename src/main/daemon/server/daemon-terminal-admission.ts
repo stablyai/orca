@@ -28,6 +28,7 @@ import {
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
+import { getLastRustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
@@ -118,6 +119,7 @@ export class DaemonTerminalAdmission {
         sessionId: payload.sessionId,
         cols: payload.cols,
         rows: payload.rows,
+        cell: payload.cell,
         cwd: payload.cwd,
         env: payload.env,
         envToDelete: payload.envToDelete,
@@ -185,8 +187,10 @@ export class DaemonTerminalAdmission {
       sessionId: routedSessionId,
       pid: result.pid
     })
+    const rustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
     return {
       isNew: result.isNew,
+      appliedCell: result.appliedCell,
       snapshot: result.snapshot,
       pid: result.pid,
       shellState: result.shellState,
@@ -203,6 +207,7 @@ export class DaemonTerminalAdmission {
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
         : {}),
       ...(result.inputClosed ? { inputClosed: true as const } : {}),
+      ...(rustPtyHostLaunch ? { rustPtyHostLaunch } : {}),
       // The gate's count as this spawn left it, so a start can report it with no request of its own.
       ...(result.isNew
         ? {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Animated, Easing, Platform, type LayoutChangeEvent } from 'react-native'
 import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
-import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
@@ -160,7 +160,7 @@ const REDUCED_ARRIVAL_MS = 200
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
 function usePromptCardArrival(arrivalKey: string | null) {
   const shown = arrivalKey !== null
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const [progress] = useState(() => new Animated.Value(shown ? 0 : 1))
   const [prevKey, setPrevKey] = useState(arrivalKey)
   // Snapshot animation mode on show so a late reduced-motion query resolution never restarts a settled card.

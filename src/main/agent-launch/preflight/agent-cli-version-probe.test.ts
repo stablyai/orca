@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkAgentCliVersion, readAgentCliVersion } from './agent-cli-version-probe'
+import { parseCliVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { OPENCODE_MINIMUM_VERSIONS } from '../../acp/launch/acp-minimum-versions'
+import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 
 // Root and Windows ignore POSIX mode bits.
 const modeBitsEnforced = process.platform !== 'win32' && process.getuid?.() !== 0
@@ -99,5 +102,71 @@ describe.runIf(process.platform !== 'win32')('readAgentCliVersion for an agent o
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining(`${program} --version: did not start`)
     )
+  })
+})
+
+describe('checkAgentCliVersion release-line policies', () => {
+  it('enforces Cursor unified 2.x+ and legacy calendar floors independently', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      const probe = (
+        rawOutput: string,
+        minimumVersions = CURSOR_LAUNCH_SPEC.minimumVersions ?? []
+      ) =>
+        checkAgentCliVersion({ program: 'cursor-agent' }, minimumVersions, async () => ({
+          version: parseCliVersion(rawOutput)
+        }))
+
+      expect(await probe('2025.12.31-abc123')).toEqual({
+        status: 'tooOld',
+        version: '2025.12.31-abc123',
+        minimumVersion: '2026.10.21'
+      })
+      expect(await probe('2026.10.20-abc123')).toEqual({
+        status: 'tooOld',
+        version: '2026.10.20-abc123',
+        minimumVersion: '2026.10.21'
+      })
+      expect(await probe('grok 0.1.7567 (abc123) [unified]')).toEqual({
+        status: 'tooOld',
+        version: '0.1.7567',
+        minimumVersion: '2026.10.21'
+      })
+      expect(await probe('grok 2.0.12 (abc123, public 1.0.103) [unified]')).toEqual({
+        status: 'tooOld',
+        version: '2.0.12',
+        minimumVersion: '2.0.13'
+      })
+      expect(await probe('grok 2.0.13 (c886b8920efa, public 1.0.104) [unified]')).toEqual({
+        status: 'ready',
+        version: '2.0.13'
+      })
+      expect(await probe('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toEqual({
+        status: 'ready',
+        version: '2.0.15'
+      })
+      expect(await probe('grok 3.0.0 (abc123) [unified]')).toEqual({
+        status: 'ready',
+        version: '3.0.0'
+      })
+      expect(await probe('2026.10.22-27dcf5f')).toEqual({
+        status: 'ready',
+        version: '2026.10.22-27dcf5f'
+      })
+
+      for (const [version, status] of [
+        ['1.18.30', 'tooOld'],
+        ['1.18.31', 'ready'],
+        ['2.0.13', 'tooOld'],
+        ['2.0.14', 'ready'],
+        ['3.0.0', 'ready']
+      ]) {
+        expect(await probe(version, OPENCODE_MINIMUM_VERSIONS)).toMatchObject({ status })
+      }
+    } finally {
+      warn.mockRestore()
+      info.mockRestore()
+    }
   })
 })

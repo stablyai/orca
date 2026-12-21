@@ -1,27 +1,59 @@
 import type { PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
+import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentSessionPromptResponse,
   AgentSessionQuestionAnswer
 } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionAdapterStop } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
+import type { ClaudeSession } from '../claude-structured-session-state'
+import { optionAnswerWithDescription } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-option-answer'
 import {
+  CLAUDE_MCP_ELICITATION_PROMPT_PREFIX,
   claudePromptQuestions,
+  isClaudeElicitationReply,
   isClaudePromptRecord,
   readClaudePromptString,
-  type ClaudePendingPrompt
+  type ClaudePendingPrompt,
+  type ClaudePromptReply
 } from '../permissions/claude-prompt-registry'
 
 /** Keep `cancel` for older cards; it now means dismissal. */
 export const CLAUDE_APPROVAL_DECISIONS = ['allow', 'allowForSession', 'deny', 'cancel'] as const
 export type ClaudeApprovalDecision = (typeof CLAUDE_APPROVAL_DECISIONS)[number]
 
-/** Questions require Stop; approvals can be dismissed without interrupting the session. */
-export const claudePromptCancelRoute: NonNullable<
-  StructuredAgentSessionAdapterStop['routePromptCancel']
-> = ({ prompt }) => (prompt.kind === 'question' ? { kind: 'stop' } : { kind: 'dismiss' })
+function isClaudeMcpElicitationItemId(sessionId: string, itemId: string): boolean {
+  const identity = parseAgentJournalItemKey(itemId)
+  return (
+    identity?.provider === 'orca' &&
+    identity.clientMessageId.startsWith(
+      `claude-prompt:${sessionId}:${CLAUDE_MCP_ELICITATION_PROMPT_PREFIX}`
+    )
+  )
+}
 
-/** Dismissed plans and questions ask Claude to wait rather than revise or ask again. */
-export function claudePromptDismissal(prompt: ClaudePendingPrompt): PermissionResult {
+/** Questions require Stop; approvals and MCP forms can be dismissed without interrupting the
+ *  session. A dismissed form tells its MCP server the person cancelled, and Claude carries on. */
+export function claudePromptCancelRoute(
+  sessions: ReadonlyMap<string, Pick<ClaudeSession, 'prompts'>>
+): NonNullable<StructuredAgentSessionAdapterStop['routePromptCancel']> {
+  return ({ sessionId, itemId, prompt }) => {
+    if (prompt.kind !== 'question') {
+      return { kind: 'dismiss' }
+    }
+    const found = sessions.get(sessionId)?.prompts.find(itemId)
+    const isElicitation = found
+      ? Boolean(found.prompt.elicitation)
+      : isClaudeMcpElicitationItemId(sessionId, itemId)
+    return isElicitation ? { kind: 'dismiss' } : { kind: 'stop' }
+  }
+}
+
+/** Dismissed plans and questions ask Claude to wait rather than revise or ask again; a dismissed
+ *  MCP form tells its server the person cancelled. */
+export function claudePromptDismissal(prompt: ClaudePendingPrompt): ClaudePromptReply {
+  if (prompt.elicitation) {
+    return prompt.elicitation.reply(null)
+  }
   return {
     behavior: 'deny',
     message:
@@ -32,6 +64,14 @@ export function claudePromptDismissal(prompt: ClaudePendingPrompt): PermissionRe
           : 'User denied this action.',
     toolUseID: prompt.toolUseId
   }
+}
+
+function toolDismissal(prompt: ClaudePendingPrompt): PermissionResult {
+  const reply = claudePromptDismissal(prompt)
+  if (isClaudeElicitationReply(reply)) {
+    throw new Error(`Claude prompt ${prompt.promptKey} is an MCP form, not a tool call`)
+  }
+  return reply
 }
 
 function isClaudeApprovalDecision(optionId: string): optionId is ClaudeApprovalDecision {
@@ -52,9 +92,10 @@ function questionAnswer(prompt: ClaudePendingPrompt, questionId: string, optionI
   const question = claudePromptQuestions(prompt.input)[questionIndex]
   const options = Array.isArray(question?.options) ? question.options : []
   const option = options[optionIndex]
-  const label = isClaudePromptRecord(option) ? readClaudePromptString(option.label) : null
+  const record = isClaudePromptRecord(option) ? option : null
+  const label = record ? readClaudePromptString(record.label) : null
   if (decoded.questionId === `q${questionIndex + 1}` && label) {
-    return label
+    return optionAnswerWithDescription(label, record?.description)
   }
   if (decoded.questionId === `q${questionIndex + 1}`) {
     return decoded.answer
@@ -116,7 +157,7 @@ function approvalResponse(
     }
   }
   if (decision === 'cancel') {
-    return claudePromptDismissal(prompt)
+    return toolDismissal(prompt)
   }
   const plan = prompt.subject?.kind === 'plan'
   return {
@@ -181,7 +222,10 @@ function questionResponse(
 export function buildClaudePromptReply(
   prompt: ClaudePendingPrompt,
   response: AgentSessionPromptResponse
-): PermissionResult {
+): ClaudePromptReply {
+  if (prompt.elicitation) {
+    return prompt.elicitation.reply(response)
+  }
   if (prompt.kind === 'approval') {
     if (response.kind !== 'option') {
       throw new Error(`Claude prompt ${prompt.promptKey} takes a decision, not answers`)
