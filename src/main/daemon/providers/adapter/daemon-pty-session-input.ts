@@ -7,6 +7,11 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
+  async prepareInput(id: string): Promise<void> {
+    this.prepareWrite(id)
+    await this.client.request('write', { sessionId: id, data: '', claimFocus: true })
+  }
+
   getPtyAvailability(id: string): boolean | null {
     if (
       !this.client.isConnected() ||

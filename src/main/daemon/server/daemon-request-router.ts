@@ -111,7 +111,12 @@ export class DaemonRequestRouter {
         setPtyOwnerHostColors(request.payload.colors)
         return {}
       case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+        return this.write(
+          client,
+          request.payload.sessionId,
+          request.payload.data,
+          request.payload.claimFocus
+        )
       case 'resize':
         return this.resize(
           client,
@@ -220,16 +225,21 @@ export class DaemonRequestRouter {
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)
   }
 
-  private write(
+  private async write(
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
-    data: string
-  ): Record<string, never> {
+    data: string,
+    claimFocus?: boolean
+  ): Promise<Record<string, never>> {
     try {
-      this.options.attachments.recordInput(sessionId)
-      this.options.host.write(sessionId, data)
+      if (data) {
+        this.options.attachments.recordInput(sessionId)
+      }
+      await this.options.host.write(sessionId, data, claimFocus)
     } catch (error) {
-      this.options.attachments.clearInput(sessionId)
+      if (data) {
+        this.options.attachments.clearInput(sessionId)
+      }
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)
       }

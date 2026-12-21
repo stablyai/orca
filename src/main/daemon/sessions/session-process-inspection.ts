@@ -5,6 +5,7 @@ import type {
   SubprocessHandle
 } from './session-subprocess-handle'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { SessionFocusReport } from './session-focus-report'
 import { SessionLaunchNote } from './session-launch-note'
 import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
@@ -17,6 +18,7 @@ export abstract class SessionProcessInspection {
   readonly processNameIsSpawnFile: boolean
   readonly shellIsRootChild: boolean
 
+  protected readonly focusReport = new SessionFocusReport()
   protected readonly repaintNudge = new SessionRepaintNudge()
   protected abstract readonly recoveryBarrier: TerminalShellRecoveryBarrier
   /** PTY output chunks seen, so idle-shell proofs can tell whether the pane printed since. */
@@ -112,7 +114,16 @@ export abstract class SessionProcessInspection {
     return this._lastActivityAt
   }
 
+  prepareInput(): Promise<void> | undefined {
+    return this.isAlive
+      ? this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) =>
+          this.subprocess.write(data)
+        )
+      : undefined
+  }
+
   protected noteOutput(): void {
+    this.focusReport.finishGain()
     this._outputChunks += 1
     this._lastActivityAt = Date.now()
   }

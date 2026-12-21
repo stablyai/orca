@@ -5,6 +5,43 @@ const FOCUS_OUT = '\x1b[O'
 export class SessionFocusReport {
   // The arming that last heard ESC [ O; null once ESC [ I follows or nothing was reported to it.
   private focusOutArming: number | null = null
+  private gain: {
+    promise: Promise<void>
+    resolve: () => void
+    timer: ReturnType<typeof setTimeout>
+  } | null = null
+
+  /** Wait for the focus redraw before the runtime checks and dispatches its still-unwritten input. */
+  prepareInput(arming: number | null, write: (data: string) => void): Promise<void> | undefined {
+    if (this.gain) {
+      return this.gain.promise
+    }
+    if (arming === null || this.focusOutArming !== arming) {
+      return
+    }
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const timer = setTimeout(() => this.finishGain(), 500)
+    timer.unref?.()
+    this.gain = { promise, resolve, timer }
+    this.focusOutArming = null
+    try {
+      write(FOCUS_IN)
+    } catch (error) {
+      this.focusOutArming = arming
+      this.finishGain()
+      throw error
+    }
+    return promise
+  }
+
+  finishGain(): void {
+    const gain = this.gain
+    this.gain = null
+    if (gain) {
+      clearTimeout(gain.timer)
+      gain.resolve()
+    }
+  }
 
   observeInput(data: string, arming: number | null): void {
     const focusOutAt = data.lastIndexOf(FOCUS_OUT)
