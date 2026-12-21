@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createClaimService } from '../claims'
 import {
   TEST_DSN_ENV,
@@ -131,5 +131,89 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('recovery', () => {
 
     const history = await context.tickets.history(owner, ticket.id)
     expect(history.filter((event) => event.type === 'ticket.deleted')).toHaveLength(1)
+  })
+
+  describe('after a restart with an expired lease', () => {
+    const claimRows = async (ticketId: string) =>
+      context.db.query(`SELECT 1 FROM claims WHERE ticket_id = $1`, [ticketId])
+
+    /** Makes every session of the fake runner report `state`, as the real runner would. */
+    const reportState = (state: 'live' | 'dead' | 'cannot-tell') => {
+      const runner = context.runner
+      context.runner = { ...runner, state: async () => state }
+    }
+
+    it('adopts a live session without starting a second agent', async () => {
+      const { ticket } = await running(true)
+      reportState('live')
+      const start = vi.spyOn(context.runner, 'start')
+      const adopt = vi.spyOn(context.dispatcher, 'adopt')
+      now = new Date(START.getTime() + 2 * HOUR_MS)
+
+      await recovery.reconcile()
+
+      expect(await statusOf(ticket)).toBe('running')
+      expect(start).not.toHaveBeenCalled()
+      expect(adopt).toHaveBeenCalledWith(expect.objectContaining({ id: ticket.id }))
+    })
+
+    it('requeues a dead session with a reason and drops the lapsed claim', async () => {
+      const { ticket } = await running(true)
+      reportState('dead')
+      now = new Date(START.getTime() + 2 * HOUR_MS)
+
+      await recovery.reconcile()
+
+      const current = await context.tickets.get(owner, ticket.id)
+      expect(current.status).toBe('open')
+      expect(current.reason).toBe('Queued again after its lease expired')
+      expect(await claimRows(ticket.id)).toHaveLength(0)
+    })
+
+    it('moves a cannot-tell session to needs-owner and keeps the claim', async () => {
+      const { ticket } = await running(true)
+      reportState('cannot-tell')
+      now = new Date(START.getTime() + 2 * HOUR_MS)
+
+      await recovery.reconcile()
+
+      const current = await context.tickets.get(owner, ticket.id)
+      expect(current.status).toBe('needs-owner')
+      expect(current.reason).toBe('Cannot tell whether the earlier agent is still running')
+      expect(await claimRows(ticket.id)).toHaveLength(1)
+      expect(await context.claims.get(engine, ticket.id)).not.toBeNull()
+    })
+
+    it('cancels a stopping ticket only after its live agent is confirmed dead', async () => {
+      const { ticket } = await running(true)
+      const current = await context.tickets.get(engine, ticket.id)
+      await context.tickets.update(engine, ticket.id, current.version, {
+        status: 'stopping',
+        reason: 'Cancelled: waiting for the agent to stop'
+      })
+      const stop = vi.spyOn(context.runner, 'stop')
+      now = new Date(START.getTime() + 2 * HOUR_MS)
+
+      await recovery.reconcile()
+
+      expect(stop).toHaveBeenCalledTimes(1)
+      expect(await statusOf(ticket)).toBe('cancelled')
+    })
+
+    it('keeps a stopping ticket stopping while its agent refuses to die', async () => {
+      const { ticket } = await running(true)
+      const current = await context.tickets.get(engine, ticket.id)
+      await context.tickets.update(engine, ticket.id, current.version, {
+        status: 'stopping',
+        reason: 'Cancelled: waiting for the agent to stop'
+      })
+      const runner = context.runner
+      context.runner = { ...runner, state: async () => 'live', stop: async () => {} }
+      now = new Date(START.getTime() + 2 * HOUR_MS)
+
+      await recovery.reconcile()
+
+      expect(await statusOf(ticket)).toBe('stopping')
+    })
   })
 })
