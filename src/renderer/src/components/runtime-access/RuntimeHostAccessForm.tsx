@@ -18,7 +18,8 @@ import {
 } from './RuntimeHostAccessFailureAlert'
 
 // Why untranslated: a literal shell command.
-const HEADLESS_SERVE_COMMAND = 'orca serve --pairing-address <address>'
+const HEADLESS_SERVE_COMMAND = 'quibo serve --pairing-address <address>'
+const PAIR_LINK_COMMAND = 'quibo pair --address <address>'
 
 const NO_TAKEN_NAMES: readonly { name: string }[] = []
 
@@ -92,7 +93,7 @@ export function RuntimeHostAccessForm({
           }}
           placeholder={t(
             'auto.components.settings.RuntimeHostAccessForm.accessLinkPlaceholder',
-            'orca://pair?code=...'
+            'quibo://pair?code=...'
           )}
           className="min-w-0 font-mono"
           autoFocus
@@ -205,6 +206,16 @@ export function RuntimeHostAccessForm({
           endpoint={parsed.ok ? parsed.value.displayEndpoint : null}
         />
       ) : null}
+
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'auto.components.settings.RuntimeHostAccessForm.createLinkHelp',
+          'To get a link, open Quibo on the other computer, go to Share this computer and click Create link, or run'
+        )}{' '}
+        <code className="whitespace-nowrap rounded bg-muted px-1 py-0.5 font-mono text-2xs text-foreground">
+          {PAIR_LINK_COMMAND}
+        </code>
+      </p>
 
       <p className="text-xs text-muted-foreground">
         {t(
