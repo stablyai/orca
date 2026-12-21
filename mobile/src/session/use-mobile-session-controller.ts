@@ -1,3 +1,4 @@
+import { useReportedTrailPane } from '../navigation/restore/session-trail-pane'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { hostReadClient } from '../query/host-read-client'
 import { readHostSettingsReply } from '../query/host-settings-query'
@@ -124,6 +125,10 @@ export function useMobileSessionController() {
     awaitingInitialRouteOpenRef: tabSwitching.awaitingInitialRouteOpenRef
   })
   useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
+  useReportedTrailPane(
+    tabSwitching.activeSessionTab,
+    tabSwitching.terminalsLoaded && tabSwitching.connState === 'connected'
+  )
   // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
   const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
   useEffect(() => {

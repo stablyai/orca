@@ -287,8 +287,8 @@ export function MobileWebShellScreen({
     onPagePainted: reportPagePainted,
     onPageBackClaim: reportPageBackClaim,
     // A caller that tracks the location takes it; pages from #34484 desktops report it only for a fold to reopen.
-    onPageLocation: (href) => {
-      openTarget.recordLocation(href)
+    onPageLocation: (href, trail) => {
+      openTarget.recordLocation(href, trail)
       return onPageLocation === undefined
         ? holdPageLocation(stripOpenIntentParam(href), ownsHostArea)
         : onPageLocation(href)

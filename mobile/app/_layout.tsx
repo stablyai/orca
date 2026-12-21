@@ -37,6 +37,12 @@ import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
 import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
+import {
+  LaunchRouteRestore,
+  launchRouteRestoreSettled,
+  startLaunchRouteRestore
+} from '../src/navigation/restore/LaunchRouteRestore'
+import { LAUNCH_ROUTE_SNAPSHOT_KEY } from '../src/navigation/restore/launch-route-snapshot'
 import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
@@ -70,8 +76,9 @@ const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
   UI_LANGUAGE_STORAGE_KEY,
   FEED_PREVIEW_LAYOUT_KEY,
-  HOME_TAB_ORDER_KEY
-]).catch((): readonly (string | null)[] => [null, null, null, null])
+  HOME_TAB_ORDER_KEY,
+  LAUNCH_ROUTE_SNAPSHOT_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
@@ -81,6 +88,8 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 // Feed's last shape rides the same read, so its first frame keeps each section's room.
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
+// The screens the app was closed on reopen under the splash.
+startLaunchRouteRestore(bootPreferences.then(([, , , , launchRoute = null]) => launchRoute))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -251,7 +260,7 @@ export default function RootLayout() {
       return
     }
     splashHiddenRef.current = true
-    await Promise.all([appearanceReady, languageReady])
+    await Promise.all([appearanceReady, languageReady, launchRouteRestoreSettled()])
     // Let the language switch commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
     // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
@@ -268,6 +277,7 @@ export default function RootLayout() {
     <RpcClientProvider>
       <OrcaQueryProvider>
         <NotificationViewingTracker />
+        <LaunchRouteRestore />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <NativeScreenErrorBoundary>

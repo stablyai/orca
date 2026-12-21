@@ -8,8 +8,9 @@ import { stringifyRouteHref } from './route-href'
 import { STANDALONE_SESSION_PARAM } from './host-stack-navigation'
 import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support.web'
 
-// Tell the shell which session this document shows, so it can treat a notification for it as already seen.
-export function useReportedPageLocation(): void {
+// Tell the shell which session this document shows, so it can treat a notification for it as already seen,
+// and the stack that led there, so a document that replaces this one can rebuild it. `trail` is null while it is unknown.
+export function useReportedPageLocation(trail: readonly string[] | null): void {
   const client = usePageBridgeClient()
   const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   const segments = useSegments()
@@ -38,9 +39,11 @@ export function useReportedPageLocation(): void {
       expectedPeerFingerprint: firstParam(params.expectedPeerFingerprint)
     })
   )
+  const trailKey = trail === null ? null : JSON.stringify(trail)
   useEffect(() => {
     client.notifyPageLocation(
-      !supportsPeerRoutes && firstParam(params.expectedPeerFingerprint) ? host : pinned
+      !supportsPeerRoutes && firstParam(params.expectedPeerFingerprint) ? host : pinned,
+      trailKey === null ? undefined : (JSON.parse(trailKey) as string[])
     )
-  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host])
+  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host, trailKey])
 }

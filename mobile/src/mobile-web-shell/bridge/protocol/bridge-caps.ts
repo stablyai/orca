@@ -37,6 +37,8 @@ export const BRIDGE_ROUTE_HREF_PATTERN = new RegExp(
   String.raw`^${ROUTE_PATH_SOURCE}(?:\?[^#\s]*)?$`
 )
 export const BRIDGE_MAX_ROUTE_HREF_CHARS = 2048
+// A deeper page stack is not reported, so it is not restored.
+export const BRIDGE_MAX_ROUTE_TRAIL_ENTRIES = 12
 
 // Allow only http/https provider links and mailto review links; arbitrary hosts remain valid, but other schemes exceed the external-link grant.
 export const BRIDGE_EXTERNAL_LINK_SCHEMES: readonly string[] = ['https:', 'http:', 'mailto:']

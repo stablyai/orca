@@ -322,9 +322,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
-    notifyPageLocation: (href) => {
+    notifyPageLocation: (href, trail) => {
       appPresence.navigated()
-      notifications.notifyPageLocation(href)
+      notifications.notifyPageLocation(href, trail)
     },
     claimBack: back.claim,
     claimConnectorReturns: connectorReturnClaims.set,

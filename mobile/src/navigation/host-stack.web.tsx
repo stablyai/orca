@@ -10,6 +10,8 @@ import { runStackMotion } from './host-stack-motion.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
+import { trailOf } from './restore/route-trail'
+import { useTrailPanes } from './restore/session-trail-pane'
 import { BackClaimScopeContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
@@ -21,7 +23,6 @@ import {
 // Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
 export const HostStack = memo(function HostStack({ animation }: { animation: HostStackAnimation }) {
   const t = useMobileTranslation()
-  useReportedPageLocation()
   return (
     <Navigator>
       {HOST_STACK_SCREENS.map(({ name, title }) => (
@@ -34,7 +35,12 @@ export const HostStack = memo(function HostStack({ animation }: { animation: Hos
 
 // Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
-  return useShellOpenTarget() ? null : <HostStackView animation={animation} />
+  const opening = useShellOpenTarget()
+  const { state } = Navigator.useContext()
+  const paneOf = useTrailPanes()
+  // The stack is not this document's own until the shell's target or the stack to rebuild is in.
+  useReportedPageLocation(opening ? null : trailOf(state.routes, paneOf))
+  return opening ? null : <HostStackView animation={animation} />
 }
 
 type NavigatorContext = ReturnType<typeof Navigator.useContext>
