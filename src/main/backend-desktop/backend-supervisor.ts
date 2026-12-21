@@ -14,7 +14,6 @@ import {
   backendDocumentRole,
   BackendIdleStopTimer,
   listBackendWindows,
-  stopBackendUtilityChild,
   terminateBackendChild
 } from './backend-desktop-capabilities'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
@@ -40,7 +39,7 @@ export class BackendSupervisor {
   private ready: Promise<void> | null = null
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
-  private exited: Promise<void> = Promise.resolve()
+  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -158,7 +157,7 @@ export class BackendSupervisor {
   }
 
   private clearChildState(): void {
-    this.child = this.control = this.ready = null
+    this.child = this.control = this.ready = this.stopChild = null
     this.incarnation = this.disposeFailedStartup = undefined
   }
 
@@ -193,20 +192,14 @@ export class BackendSupervisor {
       app.off('render-process-gone', this.retireRenderer)
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
-      const child = this.child
+      const stopChild = this.stopChild
       this.connectionTracker.dispose()
       this.documents.retireAll()
       if (this.role === 'runtime') {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopBackendUtilityChild({
-        child,
-        control: this.control,
-        exited: this.exited,
-        isCurrentChild: (candidate) => this.child === candidate,
-        deadlineMs: ORCAD_SHUTDOWN_DEADLINE_MS + 1_000
-      })
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
     })()
     return this.stopping
   }
@@ -280,7 +273,7 @@ export class BackendSupervisor {
     this.child = spawned.child
     this.control = spawned.control
     this.ready = spawned.ready
-    this.exited = spawned.exited
+    this.stopChild = spawned.stop
     const phase = this.connectionTracker.current.phase
     if (phase === 'stopped' || phase === 'unavailable') {
       this.connectionTracker.update(

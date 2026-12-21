@@ -29,10 +29,8 @@ import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/termin
 import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -128,9 +126,10 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
-  if (process.platform === 'linux' && !state.isServeMode) {
-    // Isolate direct app-launched providers on capable systemd hosts even while `orcad` is deferred.
-    void initializeAppProviderOwnerScope(null)
+  const initializeProviderScope = (): void => {
+    if (process.platform === 'linux' && !state.isServeMode) {
+      void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+    }
   }
   // One inventory read serves hook acquisition and tmux status.
   agentHookServer.setTmuxManagedPtyResolver(
@@ -145,20 +144,22 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       ...(lazy ? { lazy: true } : {})
     })
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
-    await initDaemonPtyProvider(signal, {
-      macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
-      // Desktop and serve share one per-machine restore budget (D1 Q1).
-      spawnAdmission: resolveTerminalSpawnAdmissionMode(),
-      manualRestart: options.manualRestart,
-      shouldInstall: options.shouldInstall,
-      shouldKillOnAbort: options.shouldKillOnAbort,
-      onCommitted: lazy ? options.onCommitted : undefined
-    })
+    try {
+      await initDaemonPtyProvider(signal, {
+        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
+        // Desktop and serve share one per-machine restore budget (D1 Q1).
+        spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+        manualRestart: options.manualRestart,
+        shouldInstall: options.shouldInstall,
+        shouldKillOnAbort: options.shouldKillOnAbort,
+        onCommitted: lazy ? options.onCommitted : undefined
+      })
+    } finally {
+      // Failed and unscoped launches still need standalone provider isolation.
+      initializeProviderScope()
+    }
     if (!getDaemonProvider()) {
       return
-    }
-    if (process.platform === 'linux' && !state.isServeMode) {
-      void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
     }
     if (!lazy) {
       const { restartLocalTerminalsAfterElevation } =
@@ -178,14 +179,20 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         if (hasRetainedManagedHostPane) {
           const runtimeHomePaths =
             state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
-          void Promise.all([
+          const birthProof = pendingAgentHookBirthProof()
+          const imports = Promise.all([
             import('../../codex/hooks/installation/retained-codex-hook-state'),
             import('../../codex/hooks/installation/hook-service')
           ])
+          const ready = birthProof
+            ? Promise.all([imports, birthProof]).then(([mods]) => mods)
+            : imports
+          void ready
             .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
               reconcileRetainedCodexHookHomes({
                 hookService: codexHookService,
-                hooksEnabled: isAgentStatusHooksEnabledForAgent(settings, 'codex'),
+                settings: birthProof ? state.store?.getSettings() : settings,
+                getSettings: () => state.store?.getSettings(),
                 runtimeHomePaths
               })
             )
@@ -240,6 +247,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         return
       }
       if (deferStartup) {
+        initializeProviderScope()
         void repairExistingDaemonHistoryDirPermissions()
         armDeferredStartup()
         return

@@ -93,6 +93,7 @@ async function turnText(
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('none')
@@ -118,7 +119,6 @@ async function turnText(
       ),
     activeWork: (botId, scope, sessionAgent) =>
       readBotActiveWork(runtime(), botId, scope, sessionAgent),
-    endedTurns: async () => 0,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId

@@ -16,6 +16,8 @@ import {
 } from '../../../../../shared/bots/bot-item-activity'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
+import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import {
@@ -121,14 +123,21 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
   const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
   const reason = botItemWorkerStopReason(entry.link)
   return (
-    <>
-      {failed
-        ? t('bots.items.activity.workerFailed', 'Worker stopped:')
-        : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
-      {title}
-      {reason ? ` - ${reason}` : null}
-      {entry.link.report ? <span className="block">{entry.link.report.subject}</span> : null}
-    </>
+    <div className="flex items-start gap-1.5">
+      <span aria-hidden className="flex h-5 w-3.5 shrink-0 items-center justify-center">
+        <WorkerStateIcon state={botItemWorkerState(entry.link.state)} />
+      </span>
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-pretty">
+          {failed
+            ? t('bots.items.activity.workerFailed', 'Worker stopped:')
+            : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
+          {title}
+        </p>
+        {reason ? <p className="text-pretty">{reason}</p> : null}
+        {entry.link.report ? <p>{entry.link.report.subject}</p> : null}
+      </div>
+    </div>
   )
 }
 
@@ -145,7 +154,8 @@ export function BotItemActivityList({
   item,
   events,
   pending,
-  quickReplies
+  quickReplies,
+  onWindowDrawn
 }: {
   bot: Bot
   item: BotItem
@@ -154,6 +164,8 @@ export function BotItemActivityList({
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
   quickReplies?: BotItemQuickReplyActions
+  /** Called after windowed slots commit so a following scroller can recover from transient child shrink-clamps. */
+  onWindowDrawn?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const entries = botItemActivity(item, events)
@@ -184,7 +196,12 @@ export function BotItemActivityList({
         entry.event.id === liveAskId ||
         entry.event.id === quickReplies?.steps?.askId)
   }))
-  const { listRef: list, isDrawn, gapHeight, keepTouched } = useBotItemActivityWindow(rows)
+  const {
+    listRef: list,
+    isDrawn,
+    gapHeight,
+    keepTouched
+  } = useBotItemActivityWindow(rows, onWindowDrawn)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),

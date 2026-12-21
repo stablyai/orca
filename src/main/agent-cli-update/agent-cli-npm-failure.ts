@@ -1,15 +1,27 @@
 // What npm itself reported while an agent CLI updated: updaters run npm and often keep its error to themselves.
 
-import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
+import { readdir, readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { relativePathInsideRoot } from '../../shared/file-access/cross-platform-path'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { resolveWindowsCommand } from '../windows/windows-command-paths'
-import { npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
+import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { resolveWindowsCommandAsync } from '../windows/windows-command-paths'
+import { ageGateRefusals, npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
+import {
+  cleanupNpmRunLogs,
+  probeNpmEnv,
+  stripNpmTempLogPointers,
+  stripTempLogPointerLines,
+  watchNpmRuns,
+  withTempProbeDir,
+  type NpmRunLogs
+} from './agent-cli-npm-logs'
+import { isNpmInstall } from './agent-cli-update-agents'
+
+export { cleanupNpmRunLogs, stripNpmTempLogPointers, watchNpmRuns, type NpmRunLogs }
 
 const SHOWN_LINES = 24
 const SHOWN_LINE_CHARS = 400
@@ -19,35 +31,6 @@ const DRY_RUN_MS = 15_000
 const NPM_PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/
 
 type NpmFailure = { command: string; errors: string[] }
-
-/** Where one update's npm runs log and the environment that sends them there; empty until its updater starts. */
-export type NpmRunLogs = { dir?: string; env?: Record<string, string> }
-
-/** The updater's `env`, its npm (8.19 and later) logging to a folder kept until this agent's next manual update. */
-export async function watchNpmRuns(
-  logs: NpmRunLogs | null,
-  agent: AgentCliUpdateAgent,
-  env: Record<string, string>
-): Promise<Record<string, string>> {
-  if (!logs) {
-    return env
-  }
-  try {
-    const dir = join(getProfileUserDataPath(), 'agent-cli-update-npm-logs', agent)
-    await rm(dir, { recursive: true, force: true })
-    await mkdir(dir, { recursive: true })
-    // npm reads the variable in any case, so a copy the user set in another case would compete.
-    const rest = Object.entries(env).filter(
-      ([key]) => !/^npm_config_logs[-_](?:dir|max)$/i.test(key)
-    )
-    logs.dir = dir
-    // A user's `logs-max=0` would leave nothing to read.
-    logs.env = { ...Object.fromEntries(rest), npm_config_logs_dir: dir, npm_config_logs_max: '10' }
-    return logs.env
-  } catch {
-    return env
-  }
-}
 
 /** The command of one run in npm's debug log, and its error lines when it failed. */
 function parseNpmDebugLog(text: string): NpmFailure {
@@ -76,10 +59,36 @@ function parseNpmDebugLog(text: string): NpmFailure {
   return { command, errors: failed ? errors : [] }
 }
 
+function parseNpmStderr(command: string, stderr: string): NpmFailure | null {
+  const errors: string[] = []
+  for (const rawLine of stripAnsiEscapeSequences(stderr).split(/\r?\n/)) {
+    const match = /^npm (?:error|ERR!)(?: (.*))?$/.exec(rawLine)
+    if (!match) {
+      continue
+    }
+    const message = (match[1] ?? '').trimEnd()
+    if (
+      !/^\s+(?:at \S|\.\.\. \d+ lines matching )/.test(message) &&
+      message !== 'Log files were not written due to the config logs-max=0'
+    ) {
+      errors.push(message)
+    }
+  }
+  while (errors.at(-1) === '') {
+    errors.pop()
+  }
+  return errors.length > 0 ? { command, errors } : null
+}
+
 /** Whether npm ran at all during the update, and each command of it that failed and did not later succeed. */
-async function readNpmRuns(dir: string): Promise<{ ran: boolean; failures: NpmFailure[] }> {
+async function readNpmRuns(
+  dir: string,
+  ignoreNames?: ReadonlySet<string>
+): Promise<{ ran: boolean; failures: NpmFailure[] }> {
   // npm names each log by its start time, so name order is run order.
-  const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.log')).sort()
+  const names = (await readdir(dir).catch(() => []))
+    .filter((name) => name.endsWith('.log') && !ignoreNames?.has(name))
+    .sort()
   const failures = new Map<string, NpmFailure>()
   for (const name of names) {
     const run = parseNpmDebugLog(await readFile(join(dir, name), 'utf8').catch(() => ''))
@@ -92,18 +101,26 @@ async function readNpmRuns(dir: string): Promise<{ ran: boolean; failures: NpmFa
   return { ran: names.length > 0, failures: [...failures.values()] }
 }
 
-function runNpm(args: string[], env: Record<string, string>, timeoutMs: number) {
-  return runProcess({
-    // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
-    program: resolveWindowsCommand('npm', env),
-    args,
-    // Where the updater ran, so npm reads the same config.
-    cwd: homedir(),
-    env,
-    timeoutMs,
-    maxOutputBytes: 4096,
-    terminationBarrier: true
-  })
+async function runNpm(
+  args: string[],
+  env: Record<string, string>,
+  timeoutMs: number,
+  options?: { maxOutputBytes?: number; outputCapture?: 'head' | 'tail' }
+) {
+  return runProcess(
+    {
+      // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
+      program: await resolveWindowsCommandAsync('npm', env),
+      args,
+      // Where the updater ran, so npm reads the same config.
+      cwd: homedir(),
+      env,
+      timeoutMs,
+      maxOutputBytes: options?.maxOutputBytes ?? 4096,
+      terminationBarrier: true
+    },
+    options?.outputCapture
+  )
 }
 
 /** The package npm's own global install put at `realPath`; null for a copy bun, Homebrew or another npm owns. */
@@ -111,8 +128,8 @@ async function npmGlobalPackageAt(
   realPath: string,
   env: Record<string, string>
 ): Promise<string | null> {
-  const asked = await runNpm(['root', '--global'], env, NPM_ROOT_MS)
-  const root = asked.code === 0 ? asked.stdout.trim() : ''
+  const asked = await runNpm(['root', '--global'], env, NPM_ROOT_MS).catch(() => null)
+  const root = asked?.code === 0 ? asked.stdout.trim() : ''
   if (!root) {
     return null
   }
@@ -121,20 +138,49 @@ async function npmGlobalPackageAt(
   return name && NPM_PACKAGE.test(name) ? name : null
 }
 
+function npmPackageFromPath(realPath: string): string | null {
+  const normalized = realPath.replaceAll('\\', '/')
+  let afterNodeModules: string | null = null
+  for (const match of normalized.matchAll(/(?:^|\/)node_modules\//g)) {
+    afterNodeModules = normalized.slice(match.index + match[0].length)
+  }
+  if (!afterNodeModules) {
+    return null
+  }
+  const [, name] = /^((?:@[^/]+\/)?[^/]+)\//.exec(afterNodeModules) ?? []
+  return name && NPM_PACKAGE.test(name) ? name : null
+}
+
 // npm changes nothing on a dry run; it only says whether it would install that exact release.
 async function dryRunFailures(
   spec: string,
   env: Record<string, string>,
-  dir: string
+  logDir?: string
 ): Promise<NpmFailure[]> {
   // npm's default retries outlast the time limit, which would leave an unreachable registry unexplained.
   const args = ['install', '--global', '--dry-run', '--fetch-retries=0', spec]
-  await runNpm(args, env, DRY_RUN_MS)
-  return (await readNpmRuns(dir)).failures
+  const asked = await runNpm(args, env, DRY_RUN_MS, {
+    maxOutputBytes: 16_384,
+    outputCapture: 'tail'
+  }).catch(() => null)
+  if (logDir) {
+    const logged = (await readNpmRuns(logDir)).failures
+    if (logged.length > 0) {
+      const realLogDir = await realpath(logDir).catch(() => logDir)
+      return logged
+        .map((failure) => ({
+          command: failure.command,
+          errors: stripTempLogPointerLines(failure.errors, logDir, realLogDir)
+        }))
+        .filter((failure) => failure.errors.length > 0)
+    }
+  }
+  if (!asked || asked.code === 0 || asked.timedOut) {
+    return []
+  }
+  const parsed = parseNpmStderr(`npm ${args.join(' ')}`, asked.stderr)
+  return parsed ? [parsed] : []
 }
-
-const blockedByAge = (failure: NpmFailure): boolean =>
-  failure.errors.some((line) => /^notarget .* with a date before /.test(line))
 
 /** Why npm did not install the release: the age setting behind a refusal, then its errors the updater did not print. */
 export async function npmFailureReason(update: {
@@ -150,24 +196,76 @@ export async function npmFailureReason(update: {
   endedOnItsOwn: boolean
 }): Promise<string> {
   const { installed, latest } = update
-  const { dir, env } = update.npm
-  if (!dir || !env) {
+  const { dir, userDir, existingLogs, env } = update.npm
+  if (!env) {
     return ''
   }
-  let { ran, failures } = await readNpmRuns(dir)
-  // An age setting or a lagging mirror makes npm answer with an older release instead of an error.
-  const silent = ran && failures.length === 0 && update.endedOnItsOwn
-  if (silent && installed && latest && isValidAppVersion(latest)) {
-    // Logged apart from the updater's own runs.
-    const checkEnv = { ...env, npm_config_logs_dir: join(dir, 'check') }
-    const pkg = await npmGlobalPackageAt(update.realPath, checkEnv)
-    failures = pkg ? await dryRunFailures(`${pkg}@${latest}`, checkEnv, join(dir, 'check')) : []
+  let ran = false
+  let failures: NpmFailure[] = []
+  if (dir) {
+    ;({ ran, failures } = await readNpmRuns(dir))
+  } else if (userDir) {
+    ;({ ran, failures } = await readNpmRuns(userDir, existingLogs))
   }
-  const ageNote = failures.some(blockedByAge)
-    ? npmAgeGateNote(update.agent, await readNpmAgeGate(env, homedir()))
-    : ''
+
+  let targetPkg: string | null | undefined
+  // An age setting or a lagging mirror makes npm answer with an older release instead of an error.
+  const canProbeWithoutLogs =
+    !ran && isNpmInstall(update.realPath) && !/(?:^|\n)npm (?:error|ERR!) /.test(update.output)
+  const shouldDryRun =
+    (ran || canProbeWithoutLogs) &&
+    failures.length === 0 &&
+    update.endedOnItsOwn &&
+    Boolean(installed && latest && isValidAppVersion(latest))
+
+  const initialRefusals = shouldDryRun
+    ? []
+    : ageGateRefusals(failures, update.output, failures.length === 0 && !ran)
+
+  let ageNote = ''
+  if (shouldDryRun || initialRefusals.length > 0) {
+    await withTempProbeDir(dir, async (probeDir) => {
+      const quietProbeEnv = probeNpmEnv(env, probeDir, { disableLogs: true })
+      if (shouldDryRun && latest) {
+        targetPkg = await npmGlobalPackageAt(update.realPath, quietProbeEnv)
+        if (targetPkg) {
+          const checkDir = dir ? join(probeDir, 'check') : undefined
+          const checkEnv = checkDir
+            ? probeNpmEnv(env, checkDir, { stderrMode: true })
+            : probeNpmEnv(env, probeDir, { disableLogs: true, stderrMode: true })
+          failures = await dryRunFailures(`${targetPkg}@${latest}`, checkEnv, checkDir)
+        }
+      }
+      const refusals = shouldDryRun ? ageGateRefusals(failures, '', false) : initialRefusals
+      if (refusals.length === 0) {
+        return
+      }
+      const [gate, resolvedPkg] = await Promise.all([
+        readNpmAgeGate(quietProbeEnv, homedir()),
+        targetPkg !== undefined ? targetPkg : npmGlobalPackageAt(update.realPath, quietProbeEnv)
+      ])
+      const pathPkg = resolvedPkg ? null : npmPackageFromPath(update.realPath)
+      const isTargetRefusal = refusals.some(({ pkg, requested }) => {
+        if (resolvedPkg) {
+          return pkg === resolvedPkg
+        }
+        return requested.length > 0 ? requested.includes(pkg) : pkg === pathPkg
+      })
+      const dependency = isTargetRefusal ? undefined : refusals[0].pkg
+      ageNote = npmAgeGateNote(update.agent, gate, dependency)
+    })
+  }
+
+  const realDir = dir ? await realpath(dir).catch(() => dir) : ''
   const lines = failures
-    .filter((failure) => !failure.errors.every((line) => update.output.includes(line)))
+    .map((failure) => ({
+      command: failure.command,
+      errors: dir ? stripTempLogPointerLines(failure.errors, dir, realDir) : failure.errors
+    }))
+    .filter(
+      (failure) =>
+        failure.errors.length > 0 && !failure.errors.every((line) => update.output.includes(line))
+    )
     .flatMap(({ command, errors }) => [command, ...errors.map((line) => `npm error ${line}`)])
     .map((line) => line.slice(0, SHOWN_LINE_CHARS).trimEnd())
   const shown = lines.length > SHOWN_LINES ? [...lines.slice(0, SHOWN_LINES), '…'] : lines

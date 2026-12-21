@@ -9,6 +9,7 @@ import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-s
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  resolveAotDaemonExecutablePath,
   resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
   usesBunAotForDaemonChild,
@@ -20,7 +21,7 @@ import {
 } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
-import { watchLaunchedDaemonExit } from './daemon-exit-record'
+import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
 
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
 export { terminateLaunchedDaemonChild }
@@ -48,7 +49,13 @@ export function launchedDaemonHandle({
   child,
   identity
 }: LaunchedDaemonChild): DaemonProcessHandle {
-  return { launchNonce: identity.launchNonce, shutdown: () => terminateLaunchedDaemonChild(child) }
+  return {
+    launchNonce: identity.launchNonce,
+    observedIdentity: identity,
+    shutdown: async () => {
+      await terminateLaunchedDaemonChild(child)
+    }
+  }
 }
 
 export async function launchDaemonChild(
@@ -68,7 +75,9 @@ export async function launchDaemonChild(
       : [])
   ]
   const isTerminal = (e: unknown): boolean =>
-    e instanceof DaemonEndpointUnavailableError || e instanceof DaemonStartupCleanupError
+    e instanceof DaemonEndpointUnavailableError ||
+    e instanceof DaemonStartupCleanupError ||
+    e instanceof DaemonEndpointOwnershipError
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
     try {
@@ -89,16 +98,22 @@ export async function launchDaemonChild(
       )
     }
   }
-  let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
+  let directOptions = {
+    ...options,
+    relocatedAotRuntimePath: await resolveAotDaemonExecutablePath(options),
+    appImage: undefined,
+    extractedGeneration: undefined
+  }
   for (;;) {
     signal?.throwIfAborted()
+    const attemptedBunAot = usesBunAotForDaemonChild(directOptions)
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
       if (
         signal?.aborted ||
         directOptions.disableDesktopBunAot ||
-        !usesBunAotForDaemonChild(directOptions) ||
+        !attemptedBunAot ||
         isTerminal(error)
       ) {
         throw error
@@ -125,7 +140,11 @@ async function launchDaemonChildInEitherScope(
   try {
     return await launchDaemonChildAttempt(options, true, signal)
   } catch (error) {
-    if (signal?.aborted || error instanceof DaemonEndpointUnavailableError) {
+    if (
+      signal?.aborted ||
+      error instanceof DaemonEndpointUnavailableError ||
+      error instanceof DaemonEndpointOwnershipError
+    ) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
     }
@@ -143,6 +162,7 @@ async function launchDaemonChildAttempt(
   signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
   signal?.throwIfAborted()
+  options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
   const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
@@ -245,7 +265,7 @@ async function launchDaemonChildAttempt(
         releaseStderr()
         child.disconnect()
         child.unref()
-        watchLaunchedDaemonExit(child, readyIdentity.pid)
+        watchLaunchedDaemonExit(child, launchedIdentity)
         healthProbe.markReady(readyIdentity.pid)
         resolve()
       }
@@ -290,17 +310,22 @@ export async function cleanupFailedChildLease(
   launched: LaunchedDaemonChild,
   pidPath: string,
   error: unknown
-): Promise<void> {
+): Promise<boolean> {
   const removeExitedPidRecord = () =>
     claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
       const owner = parseDaemonPidOwner(contents)
       return !!owner && sameEndpointIdentity(owner, launched.identity)
     })
+  let terminatedBySignal = false
   if (error instanceof DaemonEndpointOwnershipError) {
-    await terminateLaunchedDaemonChild(launched.child)
+    terminatedBySignal = await terminateLaunchedDaemonChild(launched.child)
+    if (terminatedBySignal) {
+      takeLastDaemonExit(undefined, launched.identity)
+    }
   } else if (!childProcessHasExited(launched.child)) {
     launched.child.once('exit', () => void removeExitedPidRecord())
-    return
+    return false
   }
   await removeExitedPidRecord()
+  return terminatedBySignal
 }

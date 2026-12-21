@@ -8,6 +8,7 @@ import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonFileLog } from '../../observability/daemon-file-log'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 
+type AdapterOptions = { socketPath: string; tokenPath: string; historyPath: string }
 type MockSubprocess = SubprocessHandle & { emitData: (data: string) => void }
 
 function createMockSubprocess(): MockSubprocess {
@@ -37,20 +38,27 @@ function createMockSubprocess(): MockSubprocess {
 
 // Callers import pty-subprocess/testing/mock-descendant-sweep first so mock PIDs never get signaled.
 export function registerDaemonPtyAdapterHarness(tmpPrefix: string): {
+  readonly options: AdapterOptions
   readonly adapter: DaemonPtyAdapter
   readonly subprocess: MockSubprocess
 } {
   let dir: string | undefined
   let server: DaemonServer | undefined
+  let options: AdapterOptions
   let adapter: DaemonPtyAdapter | undefined
   let subprocess: MockSubprocess | undefined
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), tmpPrefix))
     const log: DaemonFileLog = { log: () => {}, close: () => {} }
-    server = new DaemonServer({
+    options = {
       socketPath: getDaemonSocketPath(dir),
       tokenPath: join(dir, 'test.token'),
+      historyPath: join(dir, 'history')
+    }
+    server = new DaemonServer({
+      socketPath: options.socketPath,
+      tokenPath: options.tokenPath,
       log,
       spawnSubprocess: () => {
         subprocess = createMockSubprocess()
@@ -58,11 +66,7 @@ export function registerDaemonPtyAdapterHarness(tmpPrefix: string): {
       }
     })
     await server.start()
-    adapter = new DaemonPtyAdapter({
-      socketPath: getDaemonSocketPath(dir),
-      tokenPath: join(dir, 'test.token'),
-      historyPath: join(dir, 'history')
-    })
+    adapter = new DaemonPtyAdapter(options)
   })
 
   afterEach(async () => {
@@ -74,6 +78,9 @@ export function registerDaemonPtyAdapterHarness(tmpPrefix: string): {
   })
 
   return {
+    get options() {
+      return options
+    },
     get adapter() {
       if (!adapter) {
         throw new Error('daemon adapter harness used outside a test')

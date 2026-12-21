@@ -501,6 +501,30 @@ describe('layout command effects', () => {
     expect(entities).not.toContain('/w/b.ts')
   })
 
+  it('keeps a pinned preview tab when another preview opens', () => {
+    const { model, ctx } = setup()
+    const open = (fileId: string): LayoutCommand => ({
+      type: 'openEditorTab',
+      workspace: WS,
+      fileId,
+      contentType: 'editor',
+      preview: true
+    })
+    const pinned = build(ctx, [open('/w/b.ts')], model)
+    const tabId = pinned.model.workspaces[WS]!.tabs.find((tab) => tab.entityId === '/w/b.ts')!.id
+    const next = build(
+      ctx,
+      [{ type: 'setTabProps', workspace: WS, tabId, isPinned: true }, open('/w/c.ts')],
+      pinned.model
+    )
+    const tabs = next.model.workspaces[WS]!.tabs
+    expect(tabs.find((tab) => tab.id === tabId)).toMatchObject({
+      entityId: '/w/b.ts',
+      isPinned: true
+    })
+    expect(tabs.map((tab) => tab.entityId)).toContain('/w/c.ts')
+  })
+
   it('refuses viewMode on non-terminal tabs with invalid_params and accepts it on terminal tabs', () => {
     const { model, tabA, editor, ctx } = setup()
     const withMore = build(

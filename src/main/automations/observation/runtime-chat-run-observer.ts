@@ -1,6 +1,7 @@
 import {
   automationRunResultNotRecorded,
-  resolveChatAutomationRun
+  resolveChatAutomationRun,
+  withProviderDetail
 } from './automation-chat-run-observation'
 
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
@@ -19,7 +20,7 @@ import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
-import { runtimeNoticeDeps } from './automation-run-owner-notice'
+import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
 export type ObserveAutomationChatRunOptions = {
   automation?: Automation
@@ -68,12 +69,11 @@ export async function observeAutomationChatRun(
   const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
-    (typeof runtime.requireStore === 'function'
-      ? runtime
-          .requireStore()
-          .listAutomations?.()
-          .find((entry) => entry.id === run.automationId)
-      : undefined)
+    runtime
+      .requireStore?.()
+      .listAutomations?.()
+      .find((entry) => entry.id === run.automationId)
+  await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
@@ -210,7 +210,7 @@ export async function observeAutomationChatRun(
           observed = recorded.catch(() => {})
           await recorded
           if (observation) {
-            finish(observation)
+            finish(await withProviderDetail(observation, turnItem, host, sessionId))
             return
           }
         } while (dirty && !settled)

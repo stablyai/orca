@@ -1,3 +1,8 @@
+import {
+  cutRefForMovedCheck,
+  followMove
+} from './structured-agent-session-usage-limit-account-cache'
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
@@ -152,13 +157,47 @@ export async function sendUsageLimitContinue(args: {
   deps.publish(id)
 }
 
-/** Sends the oldest due continues, a few per pass. A chat with no live agent takes one of the
- *  restart slots and keeps it until it has finished or held it too long. */
-export async function sendDueUsageLimitContinues(args: {
-  due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
+export type UsageLimitDueEntry =
+  | { kind: 'continue'; id: string; cut: UsageLimitContinueSendCut; at: number }
+  | {
+      kind: 'mail'
+      id: string
+      cut: { resetsAt: number }
+      at: number
+      wake: () => Promise<boolean>
+    }
+
+export function sendSwitchedUsageLimitContinue(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  attempts: Map<string, UsageLimitTrackedAttempt>
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
+  id: string
+  cut: UsageLimitContinueSendCut & { resetFromSwitch?: true }
+}): Promise<void> {
+  const { deps, holds, id, cut } = args
+  const switchCut = cutRefForMovedCheck(cut)
+  return sendUsageLimitContinue({
+    ...args,
+    switched:
+      deps.host.store.getRecord(id)?.provider === 'antigravity' &&
+      holds.isSwitchedMove(id, cut) &&
+      (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
+    onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
+    onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
+  })
+}
+
+/** Sends the oldest due continues and mail wakes, a few per pass. A chat with no live agent takes
+ *  one of the restart slots and keeps it until it has finished or held it too long. */
+export async function sendDueUsageLimitContinues<
+  T extends { id: string; at: number; cut: { resetsAt: number } }
+>(args: {
+  due: T[]
   deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
   restarts: Map<string, UsageLimitRestart>
-  send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+  send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
 }): Promise<void> {
   const { due, deps, restarts, send } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
@@ -179,14 +218,27 @@ export async function sendDueUsageLimitContinues(args: {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
       break
     }
+    let reservedRestart = false
     if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
       if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
         continue
       }
       // Taken before the send: acceptance can precede delivery.
       restarts.set(next.id, { at: now })
+      reservedRestart = true
     }
-    await send(next.id, next.cut)
-    sent += 1
+    try {
+      const acted = (await send(next.id, next.cut, next)) !== false
+      if (acted) {
+        sent += 1
+      } else if (reservedRestart) {
+        restarts.delete(next.id)
+      }
+    } catch (error) {
+      if (reservedRestart) {
+        restarts.delete(next.id)
+      }
+      throw error
+    }
   }
 }

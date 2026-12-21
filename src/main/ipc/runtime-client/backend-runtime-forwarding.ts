@@ -1,4 +1,5 @@
 import { worktreeSenderWindow } from './backend-worktree-visibility'
+import { windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 import {
@@ -117,7 +118,7 @@ export function createBackendRuntimeForwarder(
         'runtime:call',
         async (
           event,
-          args: Omit<BackendRuntimeCallParams, 'connectionId'>
+          args: Omit<BackendRuntimeCallParams, 'connectionId' | 'windowKey'>
         ): Promise<RuntimeRpcResponse<unknown>> => {
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
@@ -128,6 +129,7 @@ export function createBackendRuntimeForwarder(
               method: args.method,
               params: args.params,
               connectionId: senders.connectionIdFor(event.sender),
+              windowKey: windowOfSender(event.sender)?.windowKey,
               ...(args.orchestration ? { orchestration: args.orchestration } : {})
             })) as RuntimeRpcResponse<unknown>
           } catch {

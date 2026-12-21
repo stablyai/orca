@@ -1,4 +1,5 @@
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { isTabCreateMenuOpen } from '@/components/tab-bar/create-menu/use-tab-create-menu-body-flag'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { insertUnifiedTabAfterAnchor } from '../../../lib/workspace/tabs/unified-tab-anchor-insertion'
@@ -65,7 +66,9 @@ function focusCreatedTerminalIfActive(
         return (
           latest.activeWorktreeId === worktreeId &&
           activeGroup?.id === groupId &&
-          activeGroup.activeTabId === tabId
+          activeGroup.activeTabId === tabId &&
+          // A remote terminal can finish opening after the user opens the new-tab menu.
+          !isTabCreateMenuOpen()
         )
       }
     })

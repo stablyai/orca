@@ -228,4 +228,37 @@ describe('botAgentsNotRunnable', () => {
     expect(missing.grok).toBe('not-installed')
     expect(missing.codex).toBe('off')
   })
+
+  it('offers an installed chat-only agent under terminal default only when opted in', () => {
+    const args: Parameters<typeof buildNewTabAgentMenuRows>[0] = {
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: [],
+      chatAgents: ['claude', 'dsh'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: (agent) => (agent === 'dsh' ? 'available' : 'missing'),
+      offerAgentSetup: true,
+      hostPlatform: 'linux'
+    }
+    expect(buildNewTabAgentMenuRows(args)).toContainEqual({
+      kind: 'chat',
+      agent: 'claude',
+      setup: true
+    })
+    expect(buildNewTabAgentMenuRows(args).map((row) => row.agent)).not.toContain('dsh')
+    // The chat-only install is the host's agent: no install-first fallback joins it.
+    const rows = buildNewTabAgentMenuRows({ ...args, includeChatOnlyInstalled: true })
+    expect(rows).toEqual([{ kind: 'chat', agent: 'dsh' }])
+    expect(readyBotDefaultAgent(settled(rows, []), undefined)).toBe('dsh')
+    // A refused chat-only install still leaves the host the chats that set up a first agent.
+    const refused = buildNewTabAgentMenuRows({
+      ...args,
+      chatAgents: ['claude', 'codex', 'dsh'],
+      includeChatOnlyInstalled: true,
+      hostChatAnswer: (agent) => (agent === 'dsh' ? 'too-old' : 'yes')
+    })
+    expect(refused).toEqual([
+      { kind: 'chat', agent: 'claude', setup: true },
+      { kind: 'chat', agent: 'codex', setup: true }
+    ])
+  })
 })

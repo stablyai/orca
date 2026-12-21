@@ -126,6 +126,7 @@ export type WatchdogEnrichDeps = {
 }
 
 export function createHangObservationEnricher(options: {
+  workerEntry: string
   tracePath: string | undefined
   isStopped: () => boolean
   hasRecord: (id: string) => boolean
@@ -133,6 +134,13 @@ export function createHangObservationEnricher(options: {
   deps?: WatchdogEnrichDeps
 }): { enrich: (record: HangObservation) => void; abort: () => void } {
   let collector: AbortController | null = null
+  const collectMachine =
+    options.deps?.collectMachineSnapshot ??
+    (async (signal: AbortSignal) => {
+      const { collectHangMachineSnapshot, readMacPressure } =
+        await import('./hang-incident-snapshot')
+      return collectHangMachineSnapshot(signal, () => readMacPressure(options.workerEntry, signal))
+    })
   return {
     enrich: (record) => {
       if (options.isStopped() || !options.hasRecord(record.id)) {
@@ -157,12 +165,6 @@ export function createHangObservationEnricher(options: {
             options.update(record.id, { completedSpans })
           }
         }
-        if (controller.signal.aborted || options.isStopped()) {
-          return
-        }
-        const collectMachine =
-          options.deps?.collectMachineSnapshot ??
-          (await import('./hang-incident-snapshot')).collectHangMachineSnapshot
         if (controller.signal.aborted || options.isStopped()) {
           return
         }
