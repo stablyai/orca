@@ -1,6 +1,13 @@
+import { COPILOT_EVENTS } from '../../../copilot/copilot-managed-hook-definitions'
 import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
 import { parseWindowsGuardedCmdHookCommandDetails } from './windows-guarded-cmd-hook-command'
+import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 
+const COPILOT_EVENT_SET: ReadonlySet<string> = new Set(COPILOT_EVENTS)
+const STRICT_ORCA_NATIVE_EXE = new RegExp(
+  `^(?:[A-Za-z]:\\/+|\\/+)(?:[^/\\r\\n]+\\/+)*\\.orca\\/agent-hooks\\/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME.replaceAll('.', '\\.')}$`,
+  'i'
+)
 const POWERSHELL_ENCODED_COMMAND =
   /^(?:if\s+defined\s+ORCA_PANE_KEY\s+)?(?:"(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)(?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
 const POWERSHELL_PROGRESS_PREFIX = /^\$ProgressPreference\s*=\s*'SilentlyContinue';\s*/i
@@ -27,6 +34,21 @@ export type ManagedPathOwnershipContext = {
   isManagedScriptPathValue: (pathValue: string, scriptNames: ReadonlySet<string>) => boolean
 }
 
+function isStrictOrcaManagedPath(pathValue: string, scriptNames: ReadonlySet<string>): boolean {
+  const normalized = pathValue.replaceAll('\\', '/')
+  const match = normalized.match(
+    /^(?:[A-Za-z]:\/+|\/+)(?:[^/\r\n]+\/+)*\.orca\/agent-hooks\/([^/]+)$/i
+  )
+  return match !== null && scriptNames.has(match[1])
+}
+
+function isAllowedBatchArg(agentName: string, arg: string | undefined): boolean {
+  if (arg === undefined) {
+    return true
+  }
+  return agentName === 'copilot' && COPILOT_EVENT_SET.has(arg)
+}
+
 function isOrcaPowerShellTail(tail: string): boolean {
   let rest = tail.trim()
   if (rest.startsWith(';')) {
@@ -50,24 +72,29 @@ function isOrcaPowerShellTail(tail: string): boolean {
 
 export function isManagedPowerShellScript(
   script: string,
-  ctx: ManagedPathOwnershipContext
+  ctx: ManagedPathOwnershipContext,
+  options: { requireStrictRoot?: boolean } = {}
 ): boolean {
-  const trimmed = script.trim().replace(POWERSHELL_PANE_GUARD_PREFIX, '')
+  const raw = script.trim()
+  const hasPaneGuard = POWERSHELL_PANE_GUARD_PREFIX.test(raw)
+  const trimmed = hasPaneGuard ? raw.replace(POWERSHELL_PANE_GUARD_PREFIX, '') : raw
+  const strictRoot = hasPaneGuard || options.requireStrictRoot === true
   const literalMatch = trimmed.match(POWERSHELL_TEST_PATH_BRANCH)
   if (literalMatch) {
     const firstPath = literalMatch[1].replaceAll("''", "'")
     const secondPath = literalMatch[2].replaceAll("''", "'")
     const arg = literalMatch[3]
-    if (!isOrcaPowerShellTail(literalMatch[4])) {
+    if (firstPath !== secondPath || !isOrcaPowerShellTail(literalMatch[4])) {
       return false
     }
-    if (ctx.nativeExeSuffix.test(firstPath.replaceAll('\\', '/'))) {
-      return firstPath === secondPath && arg === ctx.agentName
+    const normalized = firstPath.replaceAll('\\', '/')
+    if (ctx.nativeExeSuffix.test(normalized)) {
+      return arg === ctx.agentName && (!strictRoot || STRICT_ORCA_NATIVE_EXE.test(normalized))
     }
-    return (
-      ctx.isManagedScriptPathValue(firstPath, ctx.scriptNames) &&
-      ctx.isManagedScriptPathValue(secondPath, ctx.scriptNames)
-    )
+    const pathValid = strictRoot
+      ? isStrictOrcaManagedPath(firstPath, ctx.scriptNames)
+      : ctx.isManagedScriptPathValue(firstPath, ctx.scriptNames)
+    return pathValid && isAllowedBatchArg(ctx.agentName, arg)
   }
 
   const homeMatch = trimmed.match(POWERSHELL_HOME_BRANCH)
@@ -90,17 +117,21 @@ export function isManagedPowerShellEncodedCommand(
   } catch {
     return false
   }
-  let rest = decoded
-    .replace(POWERSHELL_PROGRESS_PREFIX, '')
-    .replace(POWERSHELL_PANE_GUARD_PREFIX, '')
-    .replace(POWERSHELL_POLICY_PREFIX, '')
-    .replace(POWERSHELL_PANE_GUARD_PREFIX, '')
-    .replace(POWERSHELL_UTF8_PREFIX, '')
-    .replace(POWERSHELL_PANE_GUARD_PREFIX, '')
+  let hasPaneGuard = false
+  const stripPaneGuard = (value: string): string => {
+    if (POWERSHELL_PANE_GUARD_PREFIX.test(value)) {
+      hasPaneGuard = true
+      return value.replace(POWERSHELL_PANE_GUARD_PREFIX, '')
+    }
+    return value
+  }
+  let rest = stripPaneGuard(decoded.replace(POWERSHELL_PROGRESS_PREFIX, ''))
+  rest = stripPaneGuard(rest.replace(POWERSHELL_POLICY_PREFIX, ''))
+  rest = stripPaneGuard(rest.replace(POWERSHELL_UTF8_PREFIX, ''))
   while (POWERSHELL_ENV_ASSIGNMENT.test(rest)) {
     rest = rest.replace(POWERSHELL_ENV_ASSIGNMENT, '')
   }
-  return isManagedPowerShellScript(rest, ctx)
+  return isManagedPowerShellScript(rest, ctx, { requireStrictRoot: hasPaneGuard })
 }
 
 export function isManagedWindowsCmdCommand(
@@ -110,11 +141,14 @@ export function isManagedWindowsCmdCommand(
   const trimmed = command.trim()
   const guarded = parseWindowsGuardedCmdHookCommandDetails(trimmed)
   if (guarded !== null) {
-    if (ctx.nativeExeSuffix.test(guarded.scriptPath.replaceAll('\\', '/'))) {
+    const normalized = guarded.scriptPath.replaceAll('\\', '/')
+    if (STRICT_ORCA_NATIVE_EXE.test(normalized)) {
       return guarded.args.length === 1 && guarded.args[0] === ctx.agentName
     }
     return (
-      ctx.isManagedScriptPathValue(guarded.scriptPath, ctx.scriptNames) && guarded.args.length <= 1
+      ctx.isManagedScriptPathValue(guarded.scriptPath, ctx.scriptNames) &&
+      guarded.args.length <= 1 &&
+      isAllowedBatchArg(ctx.agentName, guarded.args[0])
     )
   }
   const codexMatch = trimmed.match(WINDOWS_CMD_CODEX_LAUNCHER)
@@ -122,5 +156,9 @@ export function isManagedWindowsCmdCommand(
     return ctx.isManagedScriptPathValue(codexMatch[1], ctx.scriptNames)
   }
   const directMatch = trimmed.match(WINDOWS_CMD_DIRECT_LAUNCHER)
-  return directMatch !== null && ctx.isManagedScriptPathValue(directMatch[1], ctx.scriptNames)
+  return (
+    directMatch !== null &&
+    ctx.isManagedScriptPathValue(directMatch[1], ctx.scriptNames) &&
+    isAllowedBatchArg(ctx.agentName, directMatch[2])
+  )
 }

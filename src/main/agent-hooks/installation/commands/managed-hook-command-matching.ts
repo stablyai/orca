@@ -5,6 +5,12 @@ import {
   isOwnedManagedHookCommand,
   NATIVE_EXE_SUFFIX
 } from './managed-hook-command-ownership'
+import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
+
+const STRICT_ORCA_NATIVE_EXE = new RegExp(
+  `^(?:[A-Za-z]:\\/+|\\/+)(?:[^/\\r\\n]+\\/+)*\\.orca\\/agent-hooks\\/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME.replaceAll('.', '\\.')}$`,
+  'i'
+)
 
 import type { HookCommandConfig, HookDefinition } from '../configuration/hook-config-schema'
 import { isPlainObject } from '../configuration/hooks-json-read'
@@ -53,7 +59,9 @@ export function removeManagedCommands(
       return [definition]
     }
     const directCommandKeys = ['command', 'bash', 'powershell'] as const
-    const directManagedKeys = directCommandKeys.filter((key) => isManagedCommand(definition[key]))
+    const directManagedKeys = directCommandKeys.filter((key) =>
+      directDefinitionKeyIsManaged(definition, key, isManagedCommand)
+    )
     const hasNestedHooks = Array.isArray(definition.hooks)
     const hasManagedNestedHook =
       hasNestedHooks &&
@@ -66,6 +74,9 @@ export function removeManagedCommands(
     const nextDefinition: HookDefinition = { ...definition }
     for (const key of directManagedKeys) {
       delete nextDefinition[key]
+      if (key === 'command' && Array.isArray(nextDefinition.args)) {
+        delete nextDefinition.args
+      }
     }
 
     if (hasManagedNestedHook) {
@@ -104,7 +115,7 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
   const guard = parseWindowsNativeHookGuard(hook.command, args)
   if (guard) {
     return (
-      NATIVE_EXE_SUFFIX.test(guard.exePath.replaceAll('\\', '/')) &&
+      STRICT_ORCA_NATIVE_EXE.test(guard.exePath.replaceAll('\\', '/')) &&
       matches.execForm?.([guard.agent]) === true
     )
   }
@@ -146,15 +157,40 @@ export function withPreviousManagedAsync(
   return async === undefined ? hook : { ...hook, async }
 }
 
+function directDefinitionKeyIsManaged(
+  definition: HookDefinition,
+  key: 'command' | 'bash' | 'powershell',
+  isManagedCommand: ManagedCommandPredicate
+): boolean {
+  const value = definition[key]
+  if (typeof value !== 'string') {
+    return false
+  }
+  if (key === 'command' && Array.isArray(definition.args) && definition.args.length > 0) {
+    const stringArgs: string[] = []
+    for (const arg of definition.args) {
+      if (typeof arg !== 'string') {
+        return false
+      }
+      stringArgs.push(arg)
+    }
+    return hookHasManagedCommand(
+      { type: 'command', command: value, args: stringArgs },
+      isManagedCommand
+    )
+  }
+  return isManagedCommand(value)
+}
+
 export function hookDefinitionHasManagedCommand(
   definition: HookDefinition,
   isManagedCommand: ManagedCommandPredicate
 ): boolean {
   return (
     isPlainObject(definition) &&
-    (isManagedCommand(definition.command) ||
-      isManagedCommand(definition.bash) ||
-      isManagedCommand(definition.powershell) ||
+    (directDefinitionKeyIsManaged(definition, 'command', isManagedCommand) ||
+      directDefinitionKeyIsManaged(definition, 'bash', isManagedCommand) ||
+      directDefinitionKeyIsManaged(definition, 'powershell', isManagedCommand) ||
       (Array.isArray(definition.hooks) &&
         definition.hooks.some((hook) => hookHasManagedCommand(hook, isManagedCommand))))
   )

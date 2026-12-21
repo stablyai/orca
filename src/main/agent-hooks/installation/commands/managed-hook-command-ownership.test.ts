@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createManagedCommandMatcher } from './managed-hook-command-matching'
+import { createManagedCommandMatcher, removeManagedCommands } from './managed-hook-command-matching'
 import { POSIX_HOOK_ASYNC_FLAG, wrapPosixHookCommand } from './posix-hook-command'
 import {
   wrapRuntimeHomeHookCommand,
@@ -250,5 +250,39 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         )}; echo user`
       )
     ).toBe(false)
+
+    // Edited extra arguments on non-Copilot batch hooks and unknown Copilot events must never be removed.
+    const matchesGrok = createManagedCommandMatcher('grok-hook.cmd')
+    const grokPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\grok-hook.cmd'
+    const editedCmds = [
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& if exist ${grokPath} (call ${grokPath} mine 2^>nul ^|^| exit /b 0)`,
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
+      `C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
+      `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist '${grokPath}' (call '${grokPath}' mine 2>nul || exit /b 0)`,
+      `C:\\Windows\\System32\\cmd.exe /d /c ${grokPath} mine`,
+      wrapWindowsHookCommand(grokPath, {}, { args: ['mine'] })
+    ]
+    for (const edited of editedCmds) {
+      expect(matchesGrok(edited), edited).toBe(false)
+      expect(removeManagedCommands([{ command: edited }], matchesGrok), edited).toEqual([
+        { command: edited }
+      ])
+    }
+    const copilotPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd'
+    expect(
+      matchesCopilot(
+        `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} mine 2>nul || exit /b 0) else (echo {})"`
+      )
+    ).toBe(false)
+    // PowerShell commands with mismatched Test-Path vs invocation targets or non-.orca pane-guarded roots must stay user-owned.
+    const psDiffPaths = `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath '${grokPath}' -PathType Leaf) { & 'C:\\Users\\dev\\.orca\\agent-hooks\\other.cmd'; exit $LASTEXITCODE }`
+    const psNonOrcaPaneGuarded = `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
+    expect(matchesGrok(psDiffPaths)).toBe(false)
+    expect(matchesGrok(psNonOrcaPaneGuarded)).toBe(false)
+    // Direct definitions carrying custom sibling args must not be stripped.
+    const directWithCustomArgs = { command: grokPath, args: ['--custom'] }
+    expect(removeManagedCommands([directWithCustomArgs], matchesGrok)).toEqual([
+      directWithCustomArgs
+    ])
   })
 })

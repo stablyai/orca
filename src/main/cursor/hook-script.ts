@@ -1,7 +1,11 @@
 import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { buildWindowsGuardedCmdHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  isSafeUnicodeWindowsBatchHookPath,
+  wrapWindowsHookCommand
+} from '../agent-hooks/installation/commands/windows-hook-command'
 import {
   createManagedCommandMatcher,
   removeManagedCommands,
@@ -119,13 +123,23 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 
 export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   const response = getCursorHookResponse(eventName)
-  // Quoted non-{} replies (beforeSubmitPrompt's {"continue":true}) use the UTF-8 encoded guard.
-  return wrapWindowsGuardedBatchHookCommand(scriptPath, {
+  const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
+  const guarded = buildWindowsGuardedCmdHookCommand(entryPath, {
     quoting: 'quoted',
-    fallbackStdout: response,
-    hookEnv: { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    utf8: true
+    fallbackStdout: response
   })
+  if (guarded) {
+    return guarded
+  }
+  return wrapWindowsHookCommand(
+    scriptPath,
+    { [CURSOR_HOOK_RESPONSE_ENV]: response },
+    {
+      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath),
+      fallbackStdout: response,
+      utf8: true
+    }
+  )
 }
 
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {

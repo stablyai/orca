@@ -35,13 +35,10 @@ function buildPosixBranch(
   return `if ${paneGuard}${homeGuard}[ -f ${posixScript} ] && [ -r ${posixScript} ] && [ -x ${posixScript} ]; then ${parentCapture}/bin/sh ${posixScript}; else ${missingScriptFallback}; fi`
 }
 
-// Claude echoes this command after /compact; keep it short while still gating on pane presence.
+// Claude echoes this command after /compact and the event is rare, so it stays short and unguarded.
 export function wrapRuntimeHomePosixHookCommand(scriptBaseName: string): string {
   assertManagedScriptBaseName(scriptBaseName)
-  return buildPosixBranch(scriptBaseName, POSIX_HOOK_STDIN_DRAIN_COMMAND, {
-    requireHome: true,
-    requirePane: true
-  })
+  return buildPosixBranch(scriptBaseName, POSIX_HOOK_STDIN_DRAIN_COMMAND, { requireHome: true })
 }
 
 export function usesPosixExecHookDrain(scriptBaseName: string): boolean {

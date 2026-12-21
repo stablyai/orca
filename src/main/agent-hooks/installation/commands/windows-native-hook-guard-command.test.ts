@@ -40,6 +40,7 @@ describe('Windows native hook guard', () => {
     const guard = buildWindowsNativeHookGuard(exePath, 'claude', ENV)!
     expect(guard.args).toContain('ORCA_PANE_KEY')
     expect(guard.args).toContain('ORCA_AGENT_PANE')
+    expect(guard.args).toContain('exist')
     const legacyGuard = {
       type: 'command' as const,
       command: 'C:\\Windows\\System32\\cmd.exe',
@@ -50,11 +51,39 @@ describe('Windows native hook guard', () => {
       exePath,
       agent: 'claude'
     })
+    const nonSystem32 = { ...guard, command: 'X:\\Tools\\cmd.exe' }
+    const nonOrcaRoot = buildWindowsNativeHookGuard(
+      'C:\\User\\agent-hooks\\orca-agent-hook.exe',
+      'claude',
+      ENV
+    )!
+    const mismatchedPaths = {
+      ...guard,
+      args: guard.args!.map((token, idx) =>
+        idx === guard.args!.indexOf(exePath)
+          ? 'C:\\Users\\Jo Smith\\.orca\\agent-hooks\\other.exe'
+          : token
+      )
+    }
+    expect(parseWindowsNativeHookGuard(nonSystem32.command, nonSystem32.args!)).toBeNull()
+    expect(parseWindowsNativeHookGuard(mismatchedPaths.command, mismatchedPaths.args)).toBeNull()
     const userEntry = { ...guard, args: [...guard.args!, '&', 'echo', 'user'] }
     const cleaned = removeManagedCommands(
-      [{ hooks: [guard] }, { hooks: [legacyGuard] }, { hooks: [userEntry] }],
+      [
+        { hooks: [guard] },
+        { hooks: [legacyGuard] },
+        { hooks: [userEntry] },
+        { hooks: [nonSystem32] },
+        { hooks: [nonOrcaRoot] },
+        { hooks: [mismatchedPaths] }
+      ],
       createManagedCommandMatcher('claude-hook.cmd')
     )
-    expect(cleaned).toEqual([{ hooks: [userEntry] }])
+    expect(cleaned).toEqual([
+      { hooks: [userEntry] },
+      { hooks: [nonSystem32] },
+      { hooks: [nonOrcaRoot] },
+      { hooks: [mismatchedPaths] }
+    ])
   })
 })

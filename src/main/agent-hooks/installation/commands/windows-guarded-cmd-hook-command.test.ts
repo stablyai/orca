@@ -65,7 +65,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     })
     expect(createManagedCommandMatcher('copilot-hook.cmd')(quotedWithArg!)).toBe(true)
 
-    // Non-`{}` exact replies (e.g. Cursor beforeSubmitPrompt) refuse cmd fast path unless allowJsonObjectFallback is set.
+    // Non-`{}` exact replies: refused in unquoted/shell-neutral/argv, carried verbatim in quoted mode (Cursor beforeSubmitPrompt).
     expect(
       buildWindowsGuardedCmdHookCommand(stopPath, {
         fallbackStdout: '{"continue":true}',
@@ -74,16 +74,51 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     ).toBeNull()
     expect(
       buildWindowsGuardedCmdHookCommand(stopPath, {
+        quoting: 'shell-neutral',
+        fallbackStdout: '{"continue":true}',
+        env: ENV
+      })
+    ).toBeNull()
+    const cursorPromptPath =
+      'C:\\Users\\Alice_1\\.orca\\agent-hooks\\cursor-before-submit-prompt-hook.cmd'
+    const quotedContinue = buildWindowsGuardedCmdHookCommand(cursorPromptPath, {
+      quoting: 'quoted',
+      fallbackStdout: '{"continue":true}',
+      env: ENV
+    })
+    expect(quotedContinue).toBe(
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {"continue":true}& exit 0)) & if exist ${cursorPromptPath} (call ${cursorPromptPath} 2>nul || exit /b 0) else (echo {"continue":true})"`
+    )
+    expect(parseWindowsGuardedCmdHookCommand(quotedContinue!)).toBe(cursorPromptPath)
+    expect(
+      buildWindowsGuardedCmdHookCommand(stopPath, {
         fallbackStdout: '{"decision":""}',
         allowJsonObjectFallback: true,
         env: ENV
       })
     ).toBe(withFallback)
 
-    // Argv-tokenized form for JCode (forward-slash exe + single-quoted /c argument).
+    // Shell-neutral form (forward-slash exe + /d/v:off/c) for Git Bash + PowerShell hosts (Grok, Claude statusLine/fallback).
+    const grokPath = 'C:\\Users\\Alice_1\\.orca\\agent-hooks\\grok-hook.cmd'
+    const shellNeutralCmd = buildWindowsGuardedCmdHookCommand(grokPath, {
+      quoting: 'shell-neutral',
+      env: ENV
+    })
+    expect(shellNeutralCmd).toBe(
+      `C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} 2>nul || exit /b 0)"`
+    )
+    expect(parseWindowsGuardedCmdHookCommandDetails(shellNeutralCmd!)).toEqual({
+      scriptPath: grokPath,
+      args: [],
+      quoting: 'shell-neutral',
+      hasPaneGuard: true
+    })
+    expect(createManagedCommandMatcher('grok-hook.cmd')(shellNeutralCmd!)).toBe(true)
+
+    // Argv-tokenized form for JCode (single-quoted paths + separate tokens for Python shlex.split).
     const argvCmd = buildWindowsGuardedCmdHookCommand(jcodePath, { quoting: 'argv', env: ENV })
     expect(argvCmd).toBe(
-      `C:/Windows/System32/cmd.exe /d /v:off /c '(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${jcodePath} (call ${jcodePath} 2>nul || exit /b 0)'`
+      `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist '${jcodePath}' (call '${jcodePath}' 2>nul || exit /b 0)`
     )
     expect(parseWindowsGuardedCmdHookCommandDetails(argvCmd!)).toEqual({
       scriptPath: jcodePath,
