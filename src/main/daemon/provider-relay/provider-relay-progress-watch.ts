@@ -32,9 +32,8 @@ export function watchRelayProgress(
   ) {
     throw new Error('Invalid relay progress watch')
   }
-  const control = client.controlSocket
-  const stream = client.streamSocket
-  let group = clients.get(control)
+  const { controlSocket: control, streamSocket: stream } = client
+  let group = stream && clients.get(stream)
   if (cursor === null) {
     if (group?.watches.get(watchId)?.relayId === relayId) {
       group.watches.get(watchId)?.stop()
@@ -45,7 +44,7 @@ export function watchRelayProgress(
     throw new Error('Relay stream unavailable')
   }
   group?.watches.get(watchId)?.stop()
-  group = clients.get(control)
+  group = clients.get(stream)
   if (watchCount >= 1024) {
     throw new Error('Relay progress watch limit reached')
   }
@@ -71,7 +70,7 @@ export function watchRelayProgress(
       stream.off('drain', drain)
     }
     group = { watches, pending, detach }
-    clients.set(control, group)
+    clients.set(stream, group)
     stream.once('close', clear)
     control.once('close', clear)
     stream.on('drain', drain)
@@ -99,7 +98,7 @@ export function watchRelayProgress(
     owned.watches.delete(watchId)
     if (owned.watches.size === 0) {
       owned.detach()
-      clients.delete(control)
+      clients.delete(stream)
     }
   }
   const send = (): void => {
