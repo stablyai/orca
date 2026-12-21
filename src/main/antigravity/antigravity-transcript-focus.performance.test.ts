@@ -42,6 +42,18 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
         parentPath: virtualDir.path,
         path: virtualDir.path
       }) as Fs.Dirent
+    async function* iterateDir(
+      read: () => Promise<Fs.Dirent | null>,
+      close: () => Promise<void>
+    ): AsyncGenerator<Fs.Dirent> {
+      try {
+        for (let entry = await read(); entry; entry = await read()) {
+          yield entry
+        }
+      } finally {
+        await close()
+      }
+    }
     const createVirtualDirHandle = (
       dirPath: string,
       total: number
@@ -53,24 +65,14 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
       const closeSync = () => {
         closed = true
       }
-      const close = async () => {
-        closeSync()
-      }
+      const close = async () => closeSync()
       return {
         path: dirPath,
         read,
         readSync,
         close,
         closeSync,
-        async *[Symbol.asyncIterator]() {
-          try {
-            for (let entry = await read(); entry; entry = await read()) {
-              yield entry
-            }
-          } finally {
-            await close()
-          }
-        }
+        [Symbol.asyncIterator]: () => iterateDir(read, close)
       }
     }
     const wrapDirectoryHandle = (
@@ -117,15 +119,7 @@ const { calls, count, stall, freezeDir, dirStats, virtualDir, wrapDirectoryHandl
         readSync,
         close,
         closeSync,
-        async *[Symbol.asyncIterator]() {
-          try {
-            for (let entry = await read(); entry; entry = await read()) {
-              yield entry
-            }
-          } finally {
-            await close()
-          }
-        }
+        [Symbol.asyncIterator]: () => iterateDir(read, close)
       }
     }
     const count =
@@ -541,43 +535,44 @@ it('reuses a proven advance while dispatch holds the child, then retries retirem
   }
 })
 
-it('requires the final assistant of each new exchange after step replacement', async () => {
+it('requires the final assistant of each new exchange and settled tail after step replacement', async () => {
   const { focus, write, close } = await setup('focus-replay', true)
   try {
-    const tool = JSON.stringify({
-      step_index: 3,
-      source: 'MODEL',
-      type: 'PLANNER_RESPONSE',
-      status: 'DONE',
-      content: 'Working',
-      tool_calls: [{ name: 'inspect' }]
-    })
-    await write(mono, [...base, outside[0]!, tool, base[1]!])
-    expect(await focus()).not.toContain('retire')
-    await write(mono, [
-      ...base,
-      outside[0]!,
-      reply(3, 'Failed', 'ERROR'),
-      prompt(4, 'Again'),
-      reply(5, 'Done')
-    ])
-    expect(await focus()).not.toContain('retire')
-    const toolOnly = JSON.stringify({
+    const plannerTool = (step_index: number, content?: string) =>
+      JSON.stringify({
+        step_index,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        ...(content ? { content } : {}),
+        tool_calls: [{ name: 'inspect' }]
+      })
+    const tool = plannerTool(3, 'Working')
+    const unfinished = [...base, ...outside, plannerTool(4), base[1]!]
+    const paddedSystem = JSON.stringify({
       step_index: 4,
-      source: 'MODEL',
-      type: 'PLANNER_RESPONSE',
+      source: 'SYSTEM',
+      type: ' SYSTEM_MESSAGE ',
       status: 'DONE',
-      tool_calls: [{ name: 'inspect' }]
+      content: 'Pending follow-up'
     })
-    const unfinished = [...base, ...outside, toolOnly, base[1]!]
-    await write(mono, unfinished)
-    expect(await focus()).not.toContain('retire')
-    await write(mono, [...unfinished, outside[1]!, prompt(5, 'Next'), reply(6, 'Done')])
-    expect(await focus()).not.toContain('retire')
-    await write(mono, [...unfinished, reply(4, 'Finished')])
-    expect(await focus()).toContain('retire')
-    await write(mono, [...base, outside[0]!, tool, base[1]!, reply(3, 'Done')])
-    expect(await focus()).toContain('retire')
+    const cases: [string[], boolean][] = [
+      [[...base, outside[0]!, tool, base[1]!], false],
+      [
+        [...base, outside[0]!, reply(3, 'Failed', 'ERROR'), prompt(4, 'Again'), reply(5, 'Done')],
+        false
+      ],
+      [unfinished, false],
+      [[...unfinished, outside[1]!, prompt(5, 'Next'), reply(6, 'Done')], false],
+      [[...base, ...outside, paddedSystem], false],
+      [[...base, ...outside, paddedSystem, reply(5, 'Follow-up complete')], true],
+      [[...unfinished, reply(4, 'Finished')], true],
+      [[...base, outside[0]!, tool, base[1]!, reply(3, 'Done')], true]
+    ]
+    for (const [rows, shouldRetire] of cases) {
+      await write(mono, rows)
+      expect((await focus()).includes('retire')).toBe(shouldRetire)
+    }
   } finally {
     close()
   }
@@ -605,11 +600,44 @@ it('frees the live proof flight at the existing deadline when a transcript stat 
   }
 })
 
-it('re-checks skipped oversized chunk directories with frozen stamps when 257 chunks drop to 256', async () => {
+it('bounds oversized chunk-folder reads across 257, 2,570 and 25,700 entries and promotes with frozen stamps at 256', async () => {
   const { focus, write, writeAccount, logs, close } = await setup('focus-oversized', true)
+  const chunksDir = join(logs, 'chunks', 'transcript_full')
+  const expectSingleDirList = (observed: string[], retired = false) => {
+    expect(observed.filter((call) => call === dirListCall)).toHaveLength(1)
+    expect(
+      observed.every(
+        (call) => call === 'stat' || call === dirListCall || (retired && call === 'retire')
+      )
+    ).toBe(true)
+    expect(observed.at(-1) === 'retire').toBe(retired)
+    expect(dirStats).toMatchObject({ openDirs: 0, openFsDirs: 0 })
+  }
   try {
     freezeDir.active = true
     await writeAccount(mono, base)
+    virtualDir.path = chunksDir
+    virtualDir.count = 257
+
+    const initial = await focus()
+    expect(initial).toContain('open')
+    expect(initial).not.toContain('retire')
+    expect(dirStats).toMatchObject({ openDirs: 0, openFsDirs: 0 })
+
+    const enumeratedBySize: number[] = []
+    const handleReadsBySize: number[] = []
+    for (const size of [257, 2_570, 25_700]) {
+      virtualDir.count = size
+      expectSingleDirList(await focus())
+      enumeratedBySize.push(dirStats.entriesEnumerated)
+      handleReadsBySize.push(dirStats.handleReads)
+    }
+    expect(handleReadsBySize).toEqual([257, 257, 257])
+    // openDirectory deliberately uses readdir on Windows (src/shared/open-directory.ts).
+    expect(enumeratedBySize).toEqual(streamsDirectories ? [257, 257, 257] : [257, 2_570, 25_700])
+
+    virtualDir.path = ''
+    virtualDir.count = 0
     await write(chunk(1), base)
     for (let i = 2; i <= 255; i++) {
       await write(chunk(i), [
@@ -621,86 +649,17 @@ it('re-checks skipped oversized chunk directories with frozen stamps when 257 ch
       JSON.stringify({ step_index: 258, type: 'GENERIC', source: 'MODEL', status: 'DONE' })
     ])
 
-    const fallback = await focus()
-    expect(fallback).toContain('open')
-    expect(fallback).not.toContain('retire')
-
-    const unchanged = await focus()
-    expect(unchanged).not.toContain('open')
-    expect(unchanged).not.toContain('readFile')
-    expect(unchanged).not.toContain('journal')
-    expect(unchanged).not.toContain('retire')
-    expect(unchanged.filter((call) => call === dirListCall)).toHaveLength(1)
-    expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
-    expect(dirStats.entriesEnumerated).toBe(257)
-    expect(dirStats.handleReads).toBe(257)
-    expect(dirStats.openDirs).toBe(0)
-    expect(dirStats.openFsDirs).toBe(0)
+    expectSingleDirList(await focus())
+    expect(dirStats).toMatchObject({ entriesEnumerated: 257, handleReads: 257 })
 
     await unlink(join(logs, chunk(257)))
     const promoted = await focus()
     expect(promoted).toContain('open')
     expect(promoted).toContain('retire')
-    expect(dirStats.openDirs).toBe(0)
-    expect(dirStats.openFsDirs).toBe(0)
+    expect(dirStats).toMatchObject({ openDirs: 0, openFsDirs: 0 })
 
-    const steady = await focus()
-    expect(steady).not.toContain('open')
-    expect(steady).not.toContain('readFile')
-    expect(steady).not.toContain('journal')
-    expect(steady.filter((call) => call === dirListCall)).toHaveLength(1)
-    expect(steady.at(-1)).toBe('retire')
-    expect(dirStats.entriesEnumerated).toBe(256)
-    expect(dirStats.handleReads).toBe(256)
-    expect(dirStats.openDirs).toBe(0)
-    expect(dirStats.openFsDirs).toBe(0)
-  } finally {
-    close()
-  }
-})
-
-it('bounds chunk-folder enumeration on streaming platforms across 257, 2,570 and 25,700 entries', async () => {
-  const { focus, writeAccount, logs, close } = await setup('focus-oversized-scale', true)
-  const chunksDir = join(logs, 'chunks', 'transcript_full')
-  try {
-    freezeDir.active = true
-    await writeAccount(mono, base)
-    virtualDir.path = chunksDir
-    virtualDir.count = 257
-
-    const initial = await focus()
-    expect(initial).toContain('open')
-    expect(initial).not.toContain('retire')
-    expect(dirStats.openDirs).toBe(0)
-    expect(dirStats.openFsDirs).toBe(0)
-
-    const enumeratedBySize: number[] = []
-    const handleReadsBySize: number[] = []
-    const unchangedCallsBySize: string[][] = []
-    for (const size of [257, 2_570, 25_700]) {
-      virtualDir.count = size
-      const unchanged = await focus()
-      enumeratedBySize.push(dirStats.entriesEnumerated)
-      handleReadsBySize.push(dirStats.handleReads)
-      unchangedCallsBySize.push(unchanged)
-      expect(dirStats.openDirs).toBe(0)
-      expect(dirStats.openFsDirs).toBe(0)
-    }
-    expect(handleReadsBySize).toEqual([257, 257, 257])
-    if (streamsDirectories) {
-      expect(enumeratedBySize).toEqual([257, 257, 257])
-    } else {
-      // openDirectory deliberately uses readdir on Windows (src/shared/open-directory.ts).
-      expect(enumeratedBySize).toEqual([257, 2_570, 25_700])
-    }
-    for (const unchanged of unchangedCallsBySize) {
-      expect(unchanged).not.toContain('open')
-      expect(unchanged).not.toContain('readFile')
-      expect(unchanged).not.toContain('journal')
-      expect(unchanged).not.toContain('retire')
-      expect(unchanged.filter((call) => call === dirListCall)).toHaveLength(1)
-      expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
-    }
+    expectSingleDirList(await focus(), true)
+    expect(dirStats).toMatchObject({ entriesEnumerated: 256, handleReads: 256 })
   } finally {
     virtualDir.path = ''
     virtualDir.count = 0
