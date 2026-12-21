@@ -19,7 +19,8 @@ const SKILLS_FORCE_FLAG_HELP =
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
-    for: '--for bot:<name>       Make the item for another bot'
+    for: '--for bot:<name>       Make the item for another bot',
+    chat: '--chat <id|home>       With --for, target that chat or home for Home Chat (otherwise follows default chat routing); alone, target another chat of your own'
   },
   'bot item set': {
     title: BOT_ITEM_TITLE_HELP,
@@ -180,7 +181,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'orchestration send': {
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
-    chat: '--chat <id|new>        With --to bot:<name>, land in that chat, or new to start one, which needs --type handoff or --type question (default: Home Chat)',
+    chat: "--chat <id|new|home>   With --to bot:<name>, land in that chat, new for an unbound side chat (--type handoff|question), or home for Home Chat; omitted follows the bot's Default chat routing setting (default: Home Chat)",
     item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',
     for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
     file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',

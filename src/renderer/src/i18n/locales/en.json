@@ -31797,7 +31797,9 @@
       "mentionChatUnverifiable": "Orca can't confirm this chat can take messages.",
       "mentionLabelChatUnavailable": "Mentioned bot: {{name}}, chat unavailable",
       "mentionOwnChats": "Your other chats",
-      "mentionLabelChat": "Mentioned bot: {{name}}, chat"
+      "mentionLabelChat": "Mentioned bot: {{name}}, chat",
+      "mentionDefaultSessionChat": "Session chat (default)",
+      "mentionDefaultSessionChatDetail": "Creates and reuses one side chat for this session"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {
@@ -34213,7 +34215,14 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "defaultChatRouting": {
+        "title": "Default chat routing",
+        "home": "Home Chat",
+        "perSourceSession": "One chat per source session",
+        "homeDetail": "Workspace @mentions and requests go to Home Chat unless a chat is picked.",
+        "perSourceSessionDetail": "Each source session gets its own side chat and reuses it unless a chat is picked."
+      }
     },
     "items": {
       "activity": {

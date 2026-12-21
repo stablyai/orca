@@ -174,7 +174,7 @@ export function mentionedClientBots(text: string): { id: string; name: string; c
 }
 
 /** This host's unpaused bots `text` names, by the id each token is bound to, once per bot and chat, in order;
- *  `chatId` is null for the bot alone (its Home Chat). */
+ *  `chatId` is null for the bot alone (follows the bot's default chat routing). */
 export function mentionedBots<B extends Pick<Bot, 'id' | 'paused'>>(
   text: string,
   bots: readonly B[]

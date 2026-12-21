@@ -19,7 +19,7 @@ import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../bots/bot-item-slack-origin'
 import { keptAskers } from './bots-items-close-acts-for'
-import { botChatAddress } from './orchestration/messaging/bot-chat-address'
+import { BOT_HOME_CHAT, botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
   botNamed,
@@ -69,12 +69,15 @@ export async function addItem(
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
-  const to = params.chat
-    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
-    : `bot:${target.name}`
+  const explicitHome = params.chat === BOT_HOME_CHAT
+  const to =
+    params.chat && !explicitHome
+      ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
+      : `bot:${target.name}`
   const sent = await sendItemRequest(context, {
     type: 'handoff',
     to,
+    ...(explicitHome ? { explicitHome: true } : {}),
     messageId: `msg_item_${uid.replaceAll('-', '')}`,
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
@@ -160,6 +163,7 @@ export async function sendItemRequest(
     messageId: string
     subject: string
     body: string
+    explicitHome?: boolean
     chatPicked?: boolean
   }
 ): Promise<{ landed: string; nudge: () => void }> {
@@ -179,6 +183,7 @@ export async function sendItemRequest(
       routing: { run: undefined },
       messageId: mail.messageId,
       holdNudge: true,
+      explicitHome: mail.explicitHome,
       chatPicked: mail.chatPicked
     }
   )

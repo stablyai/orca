@@ -150,6 +150,13 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+/** Default chat routing choices in Settings display order. Future modes append here. */
+export const BOT_DEFAULT_CHAT_ROUTING_MODES = ['home', 'per_source_session'] as const
+export const BotDefaultChatRoutingSchema = lazyZodSchema(() =>
+  z.enum(BOT_DEFAULT_CHAT_ROUTING_MODES)
+)
+export type BotDefaultChatRouting = z.infer<typeof BotDefaultChatRoutingSchema>
+
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -254,6 +261,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Where workspace @mentions and question/handoff requests land without an explicit chat;
+     *  absent is 'home'. Unknown future values degrade to undefined instead of voiding the bot. */
+    defaultChatRouting: BotDefaultChatRoutingSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
