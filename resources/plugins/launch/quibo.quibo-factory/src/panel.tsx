@@ -190,9 +190,10 @@ type ColumnProps = Omit<CardProps, 'card' | 'draggable'> & {
   cards: TicketCard[]
   dropAccepts?: string[]
   onDrop?: (ticketId: string) => void
+  emptyText?: string
 }
 
-function Column({ id, title, cards, dropAccepts, onDrop, ...card }: ColumnProps) {
+function Column({ id, title, cards, dropAccepts, onDrop, emptyText, ...card }: ColumnProps) {
   return (
     <Box
       gap="xs"
@@ -209,7 +210,7 @@ function Column({ id, title, cards, dropAccepts, onDrop, ...card }: ColumnProps)
         <Text weight="semibold">{title}</Text>
         <Badge>{cards.length}</Badge>
       </Row>
-      {cards.length === 0 ? <Text muted>No tickets</Text> : null}
+      {cards.length === 0 ? <Text muted>{emptyText ?? 'No tickets'}</Text> : null}
       {cards.slice(0, VISIBLE_CARDS).map((ticket) => (
         <Card
           key={ticket.id}
@@ -277,6 +278,9 @@ function FilterBar({ cards, labels }: { cards: TicketCard[]; labels: Board['stat
         options={statuses}
         onChange={(status) => narrow({ status: STATUSES.find((s) => s === status) ?? 'all' })}
       />
+      <Button variant="ghost" onPress={() => narrow({ hideDone: !current.hideDone })}>
+        {current.hideDone ? 'Show done' : 'Hide done'}
+      </Button>
     </Row>
   )
 }
@@ -316,6 +320,7 @@ function Columns({ columns, unmapped, labels, organisation }: ColumnsProps) {
             title={column.title}
             organisation={organisation}
             cards={columns[column.id].filter(matches)}
+            emptyText={column.id === 'done' && current.hideDone ? 'Hidden' : undefined}
             review={column.id === 'review'}
             dropAccepts={column.id === 'in-progress' ? movable : undefined}
             onDrop={

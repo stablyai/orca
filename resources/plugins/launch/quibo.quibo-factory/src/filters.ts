@@ -6,9 +6,15 @@ export const STATUSES = ['all', 'active', 'needs-human', 'canary'] as const
 
 export type Status = (typeof STATUSES)[number]
 
-export type Filters = { search: string; workflow: string; owner: string; status: Status }
+export type Filters = {
+  search: string
+  workflow: string
+  owner: string
+  status: Status
+  hideDone: boolean
+}
 
-export const NO_FILTERS: Filters = { search: '', workflow: ALL, owner: ALL, status: 'all' }
+export const NO_FILTERS: Filters = { search: '', workflow: ALL, owner: ALL, status: 'all', hideDone: false }
 
 // A prefix keeps a workflow or worker literally named "all" distinct from the All option.
 export const optionValue = (name: string): string => `=${name}`
@@ -26,6 +32,7 @@ export function createMatcher(filters: Filters, done: Set<TicketCard>) {
   return (card: TicketCard): boolean =>
     (filters.workflow === ALL || filters.workflow === optionValue(card.workflow)) &&
     (filters.owner === ALL || filters.owner === optionValue(card.worker)) &&
+    (!filters.hideDone || !done.has(card)) &&
     (filters.status !== 'active' || !done.has(card)) &&
     (filters.status !== 'needs-human' || card.needsHuman) &&
     (filters.status !== 'canary' || card.canary) &&
