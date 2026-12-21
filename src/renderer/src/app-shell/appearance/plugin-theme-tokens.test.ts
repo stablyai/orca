@@ -8,8 +8,14 @@ import { safePluginThemeTokens } from './plugin-theme-tokens'
 const whiteOnlyProbe = (value: string): Rgba | null =>
   value === '#ffffff' ? [255, 255, 255, 1] : null
 
-const hexProbe = (value: string): Rgba | null =>
-  /^#[0-9a-f]{6}$/i.test(value.trim()) ? hexToRgb(value.trim()) : null
+const hexProbe = (value: string): Rgba | null => {
+  const match = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(value.trim())
+  if (!match) {
+    return null
+  }
+  const [r, g, b] = hexToRgb(`#${match[1]}`)
+  return [r, g, b, match[2] ? Number.parseInt(match[2], 16) / 255 : 1]
+}
 
 const mainCss = readFileSync(
   fileURLToPath(new URL('../../assets/main.css', import.meta.url)),
@@ -75,5 +81,60 @@ describe('safePluginThemeTokens', () => {
       '--background': '#000000',
       '--foreground': '#ffffff'
     })
+  })
+
+  it('drops a word highlight that only hides text on top of the line highlight', () => {
+    const base = {
+      '--background': '#000000',
+      '--editor-surface': '#000000',
+      '--foreground': '#ffffff'
+    }
+    // Readable over the surface alone (10.4:1), unreadable over the line highlight (~3.2:1).
+    const failing = {
+      ...base,
+      '--editor-line-highlight': '#6b6b6b',
+      '--editor-word-highlight': '#ffffff40'
+    }
+    expect(safePluginThemeTokens(failing, 'dark', {}, hexProbe)).toEqual({
+      ...base,
+      '--editor-line-highlight': '#6b6b6b'
+    })
+
+    const passing = {
+      ...base,
+      '--editor-line-highlight': '#3f3f3f',
+      '--editor-word-highlight': '#ffffff40'
+    }
+    expect(safePluginThemeTokens(passing, 'dark', {}, hexProbe)).toEqual(passing)
+  })
+
+  it('checks a word highlight over --accent when the line token is omitted', () => {
+    const base = {
+      '--background': '#000000',
+      '--editor-surface': '#000000',
+      '--foreground': '#ffffff',
+      '--accent-foreground': '#ffffff'
+    }
+    const word = { '--editor-word-highlight': '#ffffff40' }
+    const unreadableOverAccent = { ...base, ...word, '--accent': '#6b6b6b' }
+    expect(safePluginThemeTokens(unreadableOverAccent, 'dark', {}, hexProbe)).toEqual({
+      ...base,
+      '--accent': '#6b6b6b'
+    })
+
+    const readableOverAccent = { ...base, ...word, '--accent': '#1a1a1a' }
+    expect(safePluginThemeTokens(readableOverAccent, 'dark', {}, hexProbe)).toEqual(
+      readableOverAccent
+    )
+  })
+
+  it('keeps a readable translucent word highlight when no line highlight is painted', () => {
+    const tokens = {
+      '--background': '#000000',
+      '--editor-surface': '#000000',
+      '--foreground': '#ffffff',
+      '--editor-word-highlight': '#ffffff40'
+    }
+    expect(safePluginThemeTokens(tokens, 'dark', {}, hexProbe)).toEqual(tokens)
   })
 })

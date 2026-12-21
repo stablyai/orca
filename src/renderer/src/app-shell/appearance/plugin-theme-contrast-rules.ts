@@ -129,7 +129,12 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
   { ...textPair('--text-link', '--theme-accent-foreground'), drop: ['--theme-accent-foreground'] },
   editorHighlight('--editor-selection'),
   editorHighlight('--editor-line-highlight'),
-  editorHighlight('--editor-word-highlight'),
+  // Why the line layer: Monaco paints word highlights above the current-line highlight, and an
+  // omitted line token is derived from --accent (plugin-theme-css-fallbacks.ts), as in the editor.
+  {
+    ...editorHighlight('--editor-word-highlight'),
+    over: ['--editor-line-highlight', '--editor-surface']
+  },
   chatPair('--chat-user-message', '--chat-link', ['--chat-user-message']),
   ...GIT_DECORATIONS.map((status): ContrastRule => ({
     surface: '--sidebar',
