@@ -32,6 +32,10 @@ function stripGraphQlCommentsAndStrings(query: string): string {
   return query.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\r\n])*"|#[^\r\n]*/g, ' ')
 }
 
+export function graphqlQueryIsMutation(query: string): boolean {
+  return GRAPHQL_MUTATION_KEYWORD.test(stripGraphQlCommentsAndStrings(query).toLowerCase())
+}
+
 function extractLongApiFieldValue(arg: string): { value: string; typed: boolean } | null {
   if (arg.startsWith('--raw-field=')) {
     return { value: arg.slice('--raw-field='.length), typed: false }
@@ -60,8 +64,7 @@ export function argsLookIdempotent(args: string[]): boolean {
       return false
     }
     hasGraphQlQuery = true
-    const operation = stripGraphQlCommentsAndStrings(rawQuery).toLowerCase()
-    return !GRAPHQL_MUTATION_KEYWORD.test(operation)
+    return !graphqlQueryIsMutation(rawQuery)
   }
 
   for (let i = 0; i < args.length; i++) {

@@ -66,7 +66,15 @@ export class CdpDebuggerChannel {
       // Electron uses an empty root session ID; agent-browser expects its attachToTarget ID.
       const msg: Record<string, unknown> = { method, params }
       msg.sessionId = sessionId || this.sessions.rootEventSessionId(method)
-      this.responder.send(msg, client)
+      try {
+        this.responder.send(msg, client)
+      } catch (error) {
+        // JSON.stringify throws RangeError past the engine string limit, and that quits the app.
+        if (!(error instanceof RangeError)) {
+          throw error
+        }
+        console.warn('[cdp] dropped an oversized debugger event:', method)
+      }
     }
     this.debuggerDetachHandler = () => {
       this.detachDebugger()

@@ -136,8 +136,8 @@ export function claudeContextDetailsFromControl(
   // The CLI can repeat a category name; only its first row lists the items.
   const listed = new Set<string>()
   const categories = claudeContextCategories(value).map(
-    ({ id, category }): AgentSessionContextCategoryDetails => {
-      const key = categoryId(id, category.name)
+    (category): AgentSessionContextCategoryDetails => {
+      const key = categoryId(category.id ?? null, category.name)
       const read = Object.hasOwn(ITEMS_BY_CATEGORY, key) ? ITEMS_BY_CATEGORY[key] : undefined
       if (!read || listed.has(key)) {
         return category

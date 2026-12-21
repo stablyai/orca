@@ -39,22 +39,26 @@ const REPORT = {
 
 const EXPECTED = [
   {
+    id: 'mcp_tools',
     name: 'MCP tools',
     tokens: 300,
     items: [{ name: 'search', tokens: 300, group: 'tracker' }]
   },
   {
+    id: 'mcp_tools_deferred',
     name: 'MCP tools (deferred)',
     tokens: 500,
     deferred: true,
     items: [{ name: 'create', tokens: 500, group: 'tracker' }]
   },
   {
+    id: 'custom_agents',
     name: 'Custom agents',
     tokens: 100,
     items: [{ name: 'reviewer', tokens: 100, source: 'userSettings' }]
   },
   {
+    id: 'skills',
     name: 'Skills',
     tokens: 700,
     items: [
@@ -63,6 +67,7 @@ const EXPECTED = [
     ]
   },
   {
+    id: 'messages',
     name: 'Messages',
     tokens: 1_900,
     itemsEstimated: true,
@@ -72,7 +77,7 @@ const EXPECTED = [
       { name: 'Read', tokens: 100, group: 'Tool calls', groupLabel: 'toolCalls' }
     ]
   },
-  { name: 'Free space', tokens: 191_000 }
+  { id: 'free_space', name: 'Free space', tokens: 191_000 }
 ]
 
 it('lists each token once, under its own category', () => {
@@ -82,6 +87,6 @@ it('lists each token once, under its own category', () => {
 it('lists the same items for a CLI that sends no category ids', () => {
   const categories = REPORT.categories.map(({ id: _id, ...category }) => category)
   expect(claudeContextDetailsFromControl({ ...REPORT, categories }, 1)?.categories).toEqual(
-    EXPECTED
+    EXPECTED.map(({ id: _id, ...category }) => category)
   )
 })

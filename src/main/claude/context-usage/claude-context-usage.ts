@@ -1,5 +1,6 @@
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextReport,
@@ -134,19 +135,30 @@ function categoryName(value: unknown): string | null {
   return name.length > 0 && name.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS ? name : null
 }
 
-/** The answer's rows as Orca records them, with the CLI's own id where it gives one. */
+function categoryId(value: unknown): string | null {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CONTEXT_CATEGORY_ID_CHARS
+    ? value
+    : null
+}
+
+/** The answer's rows as Orca records them, with the CLI's stable id where it gives one. */
 export function claudeContextCategories(
   value: Record<string, unknown>
-): { id: string | null; category: AgentSessionContextUsageCategory }[] {
+): AgentSessionContextUsageCategory[] {
   const rows = Array.isArray(value.categories) ? value.categories.filter(isRecord) : []
   return rows.slice(0, MAX_CONTEXT_CATEGORIES).flatMap((entry) => {
     const name = categoryName(entry.name)
     const tokens = count(entry.tokens)
+    const id = categoryId(entry.id)
     return name && tokens !== null
       ? [
           {
-            id: typeof entry.id === 'string' ? entry.id : null,
-            category: { name, tokens, ...(entry.isDeferred === true ? { deferred: true } : {}) }
+            ...(id ? { id } : {}),
+            name,
+            tokens,
+            ...(entry.isDeferred === true ? { deferred: true } : {})
           }
         ]
       : []
@@ -174,7 +186,7 @@ export function claudeContextReportFromControl(
     windowTokens,
     percentage: count(value.percentage) ?? Math.round((usedTokens / windowTokens) * 100),
     ...(autoCompactAtTokens !== null ? { autoCompactAtTokens } : {}),
-    categories: claudeContextCategories(value).map(({ category }) => category),
+    categories: claudeContextCategories(value),
     capturedAt
   }
 }
