@@ -13,6 +13,7 @@ import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-matc
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -96,7 +97,8 @@ export function runWorktreeDeleteWithToast(
           worktreeName,
           nestedRemovalTarget: route ? target : undefined,
           onNestedDeleted: () => options.onForceDeleted?.(target),
-          ...(state?.wslOfflineDistro
+          // A paired web client cannot forget a workspace, so it gets no Remove from Orca.
+          ...(state?.wslOfflineDistro && !isPairedWebClientWindow()
             ? { onRemoveFromOrca: () => openOfflineForget(state.wslOfflineDistro) }
             : {})
         })
