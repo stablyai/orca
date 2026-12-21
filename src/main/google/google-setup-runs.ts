@@ -15,7 +15,8 @@ import {
   type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
-import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import { reserveGoogleSetupCards, confirmGoogleSetupCard } from './google-setup-card-delivery'
+import type { GoogleSetupCardRef } from '../../shared/google/google-setup-card'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
@@ -101,42 +102,31 @@ export class GoogleSetupRuns {
     return Object.values(this.all())
   }
 
-  /** Reserve numbers before append, but keep the last delivered copy active until it succeeds. */
-  stampCards(botId: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
-    const current = this.get(botId)
-    if (!current || refs.some((ref) => ref.runId !== current.id)) {
+  stampCards(botId: string, chat: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
+    const run = this.get(botId)
+    if (!run || refs.some((ref) => ref.runId !== run.id)) {
       return []
     }
-    const copies = { ...current.cardCopies }
-    const revision = current.revision + 1
-    const stamped = refs.map((ref) => {
-      const key = googleSetupCardKey(ref)
-      copies[key] ??= 0
-      return current.cardCopies?.[key] === undefined ? ref : { ...ref, copy: revision }
-    })
-    this.save({ ...current, cardCopies: copies, revision })
-    return stamped
+    const { next, cards } = reserveGoogleSetupCards(run, chat, refs)
+    this.save(next)
+    return cards
   }
 
   rememberCardChat(ref: GoogleSetupCardRef, chat: string): void {
     const run = this.get(ref.botId)
-    const key = googleSetupCardKey(ref)
-    const copy = ref.copy ?? 0
-    if (run?.id !== ref.runId || (run.cardCopies?.[key] ?? 0) > copy) {
+    const delivered = run?.id === ref.runId && confirmGoogleSetupCard(run, chat, ref)
+    if (!delivered) {
       return
     }
-    const delivered = {
-      ...run,
-      cardCopies: { ...run.cardCopies, [key]: copy },
-      cardChats: { ...run.cardChats, [key]: chat },
-      revision: run.revision + (copy ? 1 : 0)
+    // The journal commit survives a failed receipt write.
+    this.runs = { ...this.all(), [ref.botId]: delivered }
+    try {
+      this.storeRuns(this.runs)
+    } finally {
+      if (ref.copy) {
+        this.notify(delivered)
+      }
     }
-    // The append succeeded even if the receipt cannot be persisted.
-    this.runs = { ...this.all(), [run.botId]: delivered }
-    if (copy) {
-      this.notify(delivered)
-    }
-    this.storeRuns(this.runs)
   }
 
   /** Stamps a run started before its Home was kept; a stamped run keeps its own. */

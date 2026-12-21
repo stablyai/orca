@@ -129,7 +129,9 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
 
 // A replacement Home needs its own copy even when the setup has not advanced.
 type Delivery = { chat: string; runId: string; rewrittenAt?: number }
-const pending = new Map<string, Delivery>()
+const pending = new Map<string, GoogleSetupCardRef>()
+const deliveryKey = (chat: string, card: GoogleSetupCardRef): string =>
+  JSON.stringify([chat, card.runId, googleSetupCardKey(card)])
 const latest = new Map<string, Delivery>()
 
 function postCards(
@@ -142,7 +144,17 @@ function postCards(
   if (!host) {
     return
   }
-  const copies = googleSetupRuns().stampCards(run.botId, cards)
+  const copies = googleSetupRuns().stampCards(
+    run.botId,
+    chat,
+    cards.map((card) => {
+      const writing = pending.get(deliveryKey(chat, card))
+      return writing ? { ...writing, copy: writing.copy ?? 0 } : card
+    })
+  )
+  if (!copies.length) {
+    return
+  }
   const delivery = {
     chat,
     runId: run.id,
@@ -150,16 +162,19 @@ function postCards(
   }
   latest.set(run.botId, delivery)
   for (const card of copies) {
-    const key = `${run.id}:${googleSetupCardKey(card)}`
-    pending.set(key, delivery)
-    void writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:').then(
+    const key = deliveryKey(chat, card)
+    if (pending.has(key)) {
+      continue
+    }
+    pending.set(key, card)
+    const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
+    void writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:', id).then(
       (written) => {
-        if (pending.get(key) === delivery) {
-          pending.delete(key)
-        }
+        pending.delete(key)
         if (!written) {
-          if (latest.get(run.botId) === delivery) {
-            latest.delete(run.botId)
+          const last = latest.get(run.botId)
+          if (last?.runId === run.id && last.chat === chat) {
+            last.rewrittenAt = undefined
           }
           return
         }
@@ -178,6 +193,25 @@ function postCards(
         }
       }
     )
+  }
+}
+
+// Replay an interrupted write on the first read after restart. A refusal waits for Continue.
+export function recoverGoogleSetupCards(
+  chat: string | undefined,
+  run: GoogleSetupRun | null
+): void {
+  if (
+    run?.cardWrites &&
+    chat &&
+    latest.get(run.botId)?.runId !== run.id &&
+    Object.values(run.cardWrites).some((write) => write.chat === chat)
+  ) {
+    try {
+      restoreGoogleSetupCard(chat, run)
+    } catch (error) {
+      console.warn('[bots] could not recover Google setup delivery', error)
+    }
   }
 }
 
@@ -203,8 +237,11 @@ export function restoreGoogleSetupCard(
   }
   const missing = cards.filter((card) => {
     const key = googleSetupCardKey(card)
-    const writing = pending.get(`${run.id}:${key}`)?.chat
-    return writing !== chat && ((bringForward && card === waiting) || run.cardChats?.[key] !== chat)
+    const reserved = run.cardWrites?.[key]
+    if (reserved) {
+      return reserved.chat !== chat || !pending.has(deliveryKey(chat, card))
+    }
+    return (bringForward && card === waiting) || run.cardChats?.[key] !== chat
   })
   if (missing.length) {
     postCards(chat, run, missing, true)

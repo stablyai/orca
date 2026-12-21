@@ -20,6 +20,7 @@ import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
+  recoverGoogleSetupCards,
   restoreGoogleSetupCard,
   rewriteGoogleSetupWaitingCard,
   writeGoogleSetupCards
@@ -135,6 +136,7 @@ export async function withBlocker(context: RpcContext, botId: string, read: Goog
   const google = await hostGoogle()
   const chat = chatOf(context.runtime, botId)
   const current = googleSetupRuns().get(botId)
+  recoverGoogleSetupCards(chat, current)
   const run = reconcileGoogleSetupFinishedOutside(
     current?.id === read?.id ? current : read,
     google,

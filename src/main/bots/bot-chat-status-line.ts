@@ -31,12 +31,13 @@ export async function writeInChatThrough(
   host: ChatStatusLineHost,
   sessionId: string,
   body: AgentJournalPlainStatusItem,
-  messageIdPrefix: string
+  messageIdPrefix: string,
+  id: string = randomUUID()
 ): Promise<boolean> {
   try {
     const destination = await host.captureAgentStartDestination(sessionId)
     if (destination) {
-      const line = { body, messageId: `${messageIdPrefix}${randomUUID()}` }
+      const line = { body, messageId: `${messageIdPrefix}${id}` }
       return await host.appendAgentStart(destination, line, Date.now())
     }
   } catch (error) {
