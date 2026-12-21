@@ -1,7 +1,7 @@
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const stalled = vi.hoisted(() => {
@@ -9,11 +9,17 @@ const stalled = vi.hoisted(() => {
   return { releases }
 })
 
-// Links whose name starts with `offline-` sit on a network mount that never answers.
+// Links whose name starts with `offline-` sit on a network mount that never answers, and
+// transcripts in a folder whose name ends in `-denied` can't be read.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
+    lstat: vi.fn((path: string) =>
+      basename(dirname(path)).endsWith('-denied') && path.endsWith('.jsonl')
+        ? Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
+        : actual.lstat(path)
+    ),
     realpath: vi.fn((path: string) =>
       basename(path).startsWith('offline-')
         ? new Promise<string>((_resolve, reject) => {
@@ -96,6 +102,24 @@ describe('resuming a Claude session from a project folder linked into the projec
         cwdBucketOnly: true
       })
     ).toBe(join(projectsDir, '-Users-ada-shared-project', `${sessionId}.jsonl`))
+  })
+
+  it("keeps looking past a linked cwd folder it can't read, even with strictErrors", async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-claude-linked-resume-')))
+    const projectsDir = join(root, '.claude', 'projects')
+    const store = join(root, 'nas', 'shared-project-sessions')
+    const plain = join(projectsDir, 'plain-project')
+    await mkdir(store, { recursive: true })
+    await mkdir(plain, { recursive: true })
+    await writeFile(join(plain, `${sessionId}.jsonl`), '{}\n')
+    await symlink(store, join(projectsDir, '-Users-ada-shared-project-denied'), dirLinkType)
+
+    expect(
+      await findClaudeSessionFile(projectsDir, sessionId, {
+        cwd: '/Users/ada/shared-project-denied',
+        strictErrors: true
+      })
+    ).toBe(join(plain, `${sessionId}.jsonl`))
   })
 
   it('checks plain project folders before any linked one', async () => {

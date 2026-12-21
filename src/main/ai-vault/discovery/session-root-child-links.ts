@@ -30,7 +30,7 @@ const pendingProbes = new Map<string, { probe: Promise<LinkedSessionFolder>; sta
 // bounded by its own deadline. Two, not one, so one dead mount leaves a slot for healthy links.
 const MAX_TARGET_CALLS = 2
 let targetCalls = 0
-const queuedTargetCalls: (() => void)[] = []
+const queuedTargetCalls: { run: () => void; drop: () => void; queuedAt: number }[] = []
 
 function callTarget<T>(call: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -40,15 +40,32 @@ function callTarget<T>(call: () => Promise<T>): Promise<T> {
         .then(resolve, reject)
         .finally(() => {
           targetCalls--
-          queuedTargetCalls.shift()?.()
+          startNextTargetCall()
         })
     }
     if (targetCalls < MAX_TARGET_CALLS) {
       run()
     } else {
-      queuedTargetCalls.push(run)
+      const drop = (): void =>
+        reject(
+          Object.assign(new Error('Linked folder call expired in the queue'), { code: 'ETIMEDOUT' })
+        )
+      queuedTargetCalls.push({ run, drop, queuedAt: performance.now() })
     }
   })
+}
+
+// A queued call whose callers stopped waiting is dropped, not started late on a mount that may still
+// be dead.
+function startNextTargetCall(): void {
+  const expired = performance.now() - LINKED_SESSION_FOLDER_TIMEOUT_MS
+  for (let next = queuedTargetCalls.shift(); next; next = queuedTargetCalls.shift()) {
+    if (next.queuedAt > expired) {
+      next.run()
+      return
+    }
+    next.drop()
+  }
 }
 
 /** Real path `linkPath` points at; dangling links are skipped. */

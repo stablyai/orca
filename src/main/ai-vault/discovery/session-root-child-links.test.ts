@@ -105,4 +105,18 @@ describe('resolveLinkedSessionFolder', () => {
       expect(result).toMatchObject({ kind: 'unreadable', error: { code: 'ETIMEDOUT' } })
     }
   })
+
+  it('does not start queued calls after their callers have stopped waiting', async () => {
+    vi.useFakeTimers()
+    const links = Array.from({ length: 4 }, (_, index) => `${DEAD_LINK}${index}`)
+    const pending = links.map((link) => resolveLinkedSessionFolder(link))
+    await vi.advanceTimersByTimeAsync(5_000)
+    await Promise.all(pending)
+
+    // The mount answers the two calls that ran; the two still queued must not start now.
+    deadMount.release.splice(0).forEach((release) => release())
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(deadMount.inFlight).toBe(0)
+  })
 })

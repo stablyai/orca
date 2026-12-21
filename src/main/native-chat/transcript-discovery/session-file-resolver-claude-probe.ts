@@ -143,10 +143,12 @@ export async function findClaudeCwdSessionFile(
   for (const bucket of preferred) {
     const bucketDir = joinClaudeProjectsPath(projectsDir, bucket)
     const kind = await entryKind(bucketDir, hintOptions)
+    const linked = kind === 'link' && (await isLinkedBucket(bucketDir, linkOptions))
+    // Like the fallback pass, a linked folder is read without strictErrors.
+    const fileOptions = linked ? linkOptions : hintOptions
     if (
-      (kind === 'directory' ||
-        (kind === 'link' && (await isLinkedBucket(bucketDir, linkOptions)))) &&
-      (await entryKind(joinClaudeProjectsPath(bucketDir, fileName), hintOptions)) === 'file'
+      (kind === 'directory' || linked) &&
+      (await entryKind(joinClaudeProjectsPath(bucketDir, fileName), fileOptions)) === 'file'
     ) {
       return joinClaudeProjectsPath(bucketDir, fileName)
     }
