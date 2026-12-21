@@ -68,9 +68,15 @@ export function useBotSidebarSelection(args: {
     }
   }, [activeEntryId, selectedEntries, setAllSelected])
 
-  const clear = useCallback(() => {
-    clearSelection()
-  }, [clearSelection])
+  const latestKeys = useRef(selectedKeys)
+  useLayoutEffect(() => {
+    latestKeys.current = selectedKeys
+  }, [selectedKeys])
+  const clearIfUnchanged = useCallback(() => {
+    if (latestKeys.current === selectedKeys) {
+      clearSelection()
+    }
+  }, [clearSelection, selectedKeys])
 
   const selectionForEntry = useCallback(
     (entry: BotSidebarSelectionEntry): BotSidebarRowSelection => ({
@@ -78,18 +84,9 @@ export function useBotSidebarSelection(args: {
       isBatchSelection: selectedKeys.size > 1,
       onSelectionGesture: (event) => updateSelectionForGesture(event, entry),
       onContextMenuSelect: () => selectForContextMenu(entry),
-      onClearSelection: clear
+      onClearSelection: clearIfUnchanged
     }),
-    [selectedKeys, updateSelectionForGesture, selectForContextMenu, clear]
+    [selectedKeys, updateSelectionForGesture, selectForContextMenu, clearIfUnchanged]
   )
-  const latestKeys = useRef(selectedKeys)
-  useLayoutEffect(() => {
-    latestKeys.current = selectedKeys
-  }, [selectedKeys])
-  const clearAfterDrop = useCallback(() => {
-    if (latestKeys.current === selectedKeys) {
-      clearSelection()
-    }
-  }, [clearSelection, selectedKeys])
-  return { selectionForEntry, selectedEntries, clearSelection: clearAfterDrop }
+  return { selectionForEntry, selectedEntries, clearSelection: clearIfUnchanged }
 }
