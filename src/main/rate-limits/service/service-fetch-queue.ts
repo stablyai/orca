@@ -249,6 +249,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
 
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
+    this.inactiveClaudeCoord.explicitRunId += 1
     try {
       let cycle: FetchCycle | null = first
       while (cycle) {
