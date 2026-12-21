@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: one factory wires explorer roots, status-bar compat, and pending quota writes for the single web UI surface. */
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
@@ -40,6 +39,7 @@ import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-rea
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
+type UiResult = { ui: PairedUiState }
 export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   setPersistedUIWithAck: (
     updates: UIUpdates,
@@ -102,7 +102,7 @@ export function createWebUiApi(): WebUiApi {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const reconcile = captureQuotaState(environmentId, readLocalWebUIState())
         const hostKey = activeHostKey()
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
+        const result = await callRuntimeResult<UiResult>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
@@ -154,24 +154,19 @@ export function createWebUiApi(): WebUiApi {
       const current = readLocalWebUIState()
       const reconcile = captureQuotaState(environmentId, current)
       const featureInteractions = normalizeFeatureInteractions(current.featureInteractions)
-      const existing = featureInteractions[id]
       const optimistic = mergeWebUIState(current, {
         featureInteractions: {
           ...featureInteractions,
           [id]: {
-            firstInteractedAt: existing?.firstInteractedAt ?? Date.now(),
-            interactionCount: (existing?.interactionCount ?? 0) + 1
+            firstInteractedAt: featureInteractions[id]?.firstInteractedAt ?? Date.now(),
+            interactionCount: (featureInteractions[id]?.interactionCount ?? 0) + 1
           }
         }
       })
       writeJson(UI_STORAGE_KEY, optimistic)
       try {
-        const result = await callRuntimeResult<{ ui: PairedUiState }>(
-          'ui.recordFeatureInteraction',
-          id,
-          15_000
-        )
-        return persistHostState(result.ui, environmentId, reconcile)
+        const res = await callRuntimeResult<UiResult>('ui.recordFeatureInteraction', id, 15_000)
+        return persistHostState(res.ui, environmentId, reconcile)
       } catch {
         return optimistic
       }
