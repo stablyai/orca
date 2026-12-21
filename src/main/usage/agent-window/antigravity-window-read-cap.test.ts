@@ -11,7 +11,7 @@ vi.mock('./antigravity-transcript-usage', () => ({ readAntigravityWindowUsage: v
 
 afterEach(() => vi.useRealTimers())
 
-it('ends before the second the transcript read starts in, despite the tail', async () => {
+it('waits out the open second so its steps count, then ends before the next one', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's chain.
   vi.mocked(readAgentSessionRecordStore).mockReturnValue({
     getRecord: () => ({
@@ -23,7 +23,7 @@ it('ends before the second the transcript read starts in, despite the tail', asy
   vi.mocked(readAntigravityWindowUsage).mockResolvedValue(null)
   const before = Date.UTC(2026, 0, 1, 0, 0, 10, 600)
   vi.useFakeTimers({ now: before })
-  await collectAgentWindowUsage(
+  const collected = collectAgentWindowUsage(
     'antigravity',
     {
       worktreeId: null,
@@ -34,6 +34,8 @@ it('ends before the second the transcript read starts in, despite the tail', asy
     },
     { claudeUsage: null, codexUsage: null }
   )
+  await vi.advanceTimersByTimeAsync(400)
+  await collected
   const to = vi.mocked(readAntigravityWindowUsage).mock.calls[0]?.[3] ?? Infinity
-  expect(to).toBe(Date.UTC(2026, 0, 1, 0, 0, 10, 0) - 1)
+  expect(to).toBe(Date.UTC(2026, 0, 1, 0, 0, 11, 0) - 1)
 })
