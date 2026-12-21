@@ -65,6 +65,7 @@ export function SidebarBotsSectionContent({
   sidebarOpen = true,
   onOpenBot,
   reorderable = false,
+  standalone = false,
   windowScoped = false,
   tabScoped = false,
   scopedClaims
@@ -112,7 +113,7 @@ export function SidebarBotsSectionContent({
   const knownNoBot = useKnownNoBot(!windowScoped && !hasEntries)
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
-  const collapsed = !tabScoped && savedCollapsed && !searchOpen
+  const collapsed = !standalone && !tabScoped && savedCollapsed && !searchOpen
   const list = useBotSidebarList(
     savedEntries,
     botWorkspaceId,
@@ -186,9 +187,6 @@ export function SidebarBotsSectionContent({
       appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
     }
   }
-  const collapseLabel = collapsed
-    ? t('bots.section.expand', 'Expand Bots')
-    : t('bots.section.collapse', 'Collapse Bots')
 
   return (
     // The sidebar's SidebarBotsSplit owns this section's height cap.
@@ -221,9 +219,9 @@ export function SidebarBotsSectionContent({
         {!tabScoped ? (
           <BotSidebarSectionHeader
             windowScoped={windowScoped}
+            standalone={standalone}
             reorderable={reorderable}
             collapsed={collapsed}
-            collapseLabel={collapseLabel}
             preview={summarizeBotPreview(facts)}
             toggleBots={toggleBots}
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
