@@ -20,8 +20,8 @@ import {
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
+import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -104,9 +104,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   force?: boolean
 }): Promise<void> {
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
-  for (const member of args.members) {
-    assertWslBridgePathOnline(member.checkoutPath)
-  }
+  assertTaskFolderMembersOnlineForRemoval(args.members)
   if (args.force) {
     return
   }

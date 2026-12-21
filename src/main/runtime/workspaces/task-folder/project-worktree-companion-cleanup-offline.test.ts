@@ -17,12 +17,14 @@ const member: TaskFolderMemberCheckout = {
   sourcePath: '\\\\wsl.localhost\\Ubuntu\\home\\me\\api',
   checkoutPath: `${ROOT}\\api`
 }
+const DOCS = '\\\\wsl.localhost\\Ubuntu\\home\\me\\docs'
+const DRIVE_ROOT = 'C:\\Users\\me\\orca\\workspaces\\task'
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
 describe('removing an offline Task Folder', () => {
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
-    setWslBridgeOfflineProjectRoots(() => [ROOT])
+    setWslBridgeOfflineProjectRoots(() => [ROOT, DOCS, member.sourcePath])
     noteWslBridgeOffline(true)
   })
   afterEach(() => {
@@ -35,6 +37,33 @@ describe('removing an offline Task Folder', () => {
     async (force) => {
       await expect(
         assertCompanionMembersCleanForRemoval({ members: [member], anchorCheckoutPath: '', force })
+      ).rejects.toBeInstanceOf(WslBridgeOfflineError)
+    }
+  )
+
+  it.each([false, true])(
+    'removes a drive Task Folder that only references an offline WSL folder in place (force: %s)',
+    async (force) => {
+      const docs: TaskFolderMemberCheckout = {
+        memberId: 'docs',
+        kind: 'folder',
+        displayName: 'docs',
+        relativePath: 'docs',
+        sourcePath: DOCS,
+        checkoutPath: DOCS
+      }
+      await expect(
+        assertCompanionMembersCleanForRemoval({ members: [docs], anchorCheckoutPath: '', force })
+      ).resolves.toBeUndefined()
+    }
+  )
+
+  it.each([false, true])(
+    'refuses a drive checkout whose source repo is offline, before any terminal is stopped (force: %s)',
+    async (force) => {
+      const api = { ...member, checkoutPath: `${DRIVE_ROOT}\\api` }
+      await expect(
+        assertCompanionMembersCleanForRemoval({ members: [api], anchorCheckoutPath: '', force })
       ).rejects.toBeInstanceOf(WslBridgeOfflineError)
     }
   )
