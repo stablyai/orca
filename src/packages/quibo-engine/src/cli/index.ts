@@ -7,10 +7,12 @@ import { machineCommands } from './machine-commands'
 import { memberCommands } from './member-commands'
 import { printable } from './output'
 import { setupCommands } from './setup-commands'
+import { statusCommands } from './status-commands'
 import { ticketCommands } from './ticket-commands'
 
 const COMMANDS: Command[] = [
   ...setupCommands,
+  ...statusCommands,
   ...ticketCommands,
   ...machineCommands,
   ...memberCommands,
@@ -34,7 +36,6 @@ const HELP = [
 /** Words people try that are named differently here. */
 const SAME_AS: Record<string, string> = {
   run: 'launch <ticket>',
-  status: 'list, or show <ticket>',
   task: 'create <title>',
   ticket: 'create <title>, or list',
   org: 'init, or members',
