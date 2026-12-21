@@ -5,6 +5,8 @@ import { claudeProfileMarkerPath, describeClaudeProfile } from './profiles/claud
 import type { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
+const PINNED_REFRESH_WAIT_MS = 5_000
+
 /**
  * A `--account` launch on an account that is not the selected one: Claude runs from that account's
  * folder with no pointer, so a later switch never moves it. While the account has no login of its
@@ -48,6 +50,15 @@ export async function prepareClaudePinnedAccountLaunch(
     await router.prepareAccount(accountId).catch(() => {
       throw claudeProfileSetupFailed()
     })
+  } else {
+    // Why: setup re-filters shared settings, so a profile prepared under older rules must refresh like the selected one.
+    const refresh = router.prepareAccount(accountId).catch((error: unknown) => {
+      console.warn('[claude-profile] Pinned account refresh failed:', error)
+    })
+    await Promise.race([
+      refresh,
+      new Promise((resolve) => setTimeout(resolve, PINNED_REFRESH_WAIT_MS).unref())
+    ])
   }
   return {
     ...pinned,
