@@ -6,9 +6,6 @@ import {
 import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
-/** How deep a worker's own workers are followed back to the chat that started the first. */
-const WORKER_CHAIN_MAX_DEPTH = 8
-
 type Creators = { orcaSessionIds: string[]; paneKeys: string[] }
 
 /** Every Dispatch the bot's chats started, and the ones their workers started in turn, each with its
@@ -81,7 +78,8 @@ export class BotDispatchPlacement {
     rejectCollisions = false
   ): boolean {
     let frontier = creators
-    for (let depth = fromDepth; depth < WORKER_CHAIN_MAX_DEPTH; depth += 1) {
+    let depth = fromDepth
+    while (frontier.orcaSessionIds.length || frontier.paneKeys.length) {
       const next: Creators = { orcaSessionIds: [], paneKeys: [] }
       for (const link of db.listDispatchLinksCreatedByAny(frontier)) {
         if (rejectCollisions && this.collides(link)) {
@@ -93,9 +91,7 @@ export class BotDispatchPlacement {
         this.place(link, depth, this.creditedChat(link, depth), next)
         added?.(link.id)
       }
-      if (next.orcaSessionIds.length === 0 && next.paneKeys.length === 0) {
-        break
-      }
+      depth += 1
       frontier = next
     }
     return true
@@ -136,7 +132,7 @@ export class BotDispatchPlacement {
     const worker =
       (session ? this.workerSessions.get(session) : undefined) ??
       (pane ? this.workerPanes.get(pane) : undefined)
-    return worker && worker.depth < WORKER_CHAIN_MAX_DEPTH ? worker.depth : null
+    return worker?.depth ?? null
   }
 
   has(dispatchId: string): boolean {

@@ -41,8 +41,6 @@ type BotLineageDeps = LineageDeps & {
   resolveOriginChatSessionId?: (sessionId: string) => string | undefined
 }
 
-const MAX_ORIGIN_CHAT_HOPS = 8
-
 function chatClearChainSessionIds(rootId: string, extraSessionId?: string): string[] {
   const store = readAgentSessionRecordStore()
   const ids = new Set<string>([rootId])
@@ -101,10 +99,10 @@ function resolveVisibleOriginChatSessionId(
   }
   const seen = new Set<string>([current])
   let pendingPaneKey: string | null = null
-  for (let hop = 0; hop < MAX_ORIGIN_CHAT_HOPS; hop += 1) {
+  while (true) {
     let row: unknown
     if (pendingPaneKey === null) {
-      const sessions = chatClearChainSessionIds(current, hop === 0 ? sessionId : undefined)
+      const sessions = chatClearChainSessionIds(current, seen.size === 1 ? sessionId : undefined)
       const panes = sessions.map(chatPaneKey)
       // A structured worker stays under its parent even when it starts a nested dispatch.
       if (
@@ -166,7 +164,6 @@ function resolveVisibleOriginChatSessionId(
     seen.add(`pane:${creatorPane}`)
     pendingPaneKey = creatorPane
   }
-  return undefined
 }
 
 /** Lineage + durable `botOwner` stamping from the actor issuing a create. */
