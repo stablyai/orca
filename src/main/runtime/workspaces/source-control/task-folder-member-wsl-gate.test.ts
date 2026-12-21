@@ -89,6 +89,7 @@ import {
   commitCompanionMember,
   pushCompanionMember
 } from '../task-folder/project-worktree-companion-actions'
+import { GIT_TASK_FOLDER_METHODS } from '../../rpc/methods/source-control/git/git-task-folder-methods'
 
 const platform = process.platform
 const member = '\\\\wsl.localhost\\Ubuntu\\home\\me\\api'
@@ -212,4 +213,30 @@ it("lets the user's push start the member's distro, so the next poll reads it", 
   ).resolves.toMatchObject({ branch: 'main' })
   await poll(debianMember)
   expect(fake.spawned.filter((cwd) => cwd === debianMember)).toEqual([debianMember])
+})
+
+it("refuses a phone's diff re-read in a stopped distro; its open or Retry may start the distro", async () => {
+  // Its own distro: earlier tests woke theirs, and a just-woken distro's stop is not held.
+  const alpineMember = '\\\\wsl.localhost\\Alpine\\home\\me\\api'
+  const method = GIT_TASK_FOLDER_METHODS.find((entry) => entry.name === 'git.taskFolderMemberDiff')!
+  const runtime = {
+    showManagedWorktree: async () => ({ id: 'folder::fix', hostId: 'local' }),
+    requireStore: () => storeWith(alpineMember)
+  }
+  const diff = (raw: Record<string, unknown>) =>
+    method.handler(
+      method.params.parse({
+        worktree: 'id:folder::fix',
+        memberRootPath: alpineMember,
+        filePath: 'a.txt',
+        ...raw
+      }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the diff handler reads only these two runtime members.
+      { runtime } as unknown as Parameters<typeof method.handler>[1]
+    )
+  await expect(diff({})).rejects.toThrow(/is not running/)
+  expect(shareTouches()).toEqual([])
+  expect(fake.spawned).toEqual([])
+  await expect(diff({ wakeWslDistro: true })).resolves.toHaveProperty('diff')
+  expect(fake.running).toBe(true)
 })

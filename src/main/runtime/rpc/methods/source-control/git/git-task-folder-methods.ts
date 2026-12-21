@@ -89,7 +89,8 @@ export const GIT_TASK_FOLDER_METHODS = [
         memberRootPath: params.memberRootPath,
         filePath: params.filePath,
         oldPath: params.oldPath,
-        ...(params.untracked === undefined ? {} : { untracked: params.untracked })
+        ...(params.untracked === undefined ? {} : { untracked: params.untracked }),
+        wakeWslDistro: params.wakeWslDistro
       })
   })
 ]
