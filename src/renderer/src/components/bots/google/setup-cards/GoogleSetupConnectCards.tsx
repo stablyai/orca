@@ -171,7 +171,7 @@ function GoogleSetupAccountsStep({
   const add = async (): Promise<void> => {
     if (await choice.save()) {
       // Picks end only once setup took the answer; a failed answer keeps them for the next Add.
-      await answerGoogleSetup(bot, 'step', ['done', 'connect'], run).then(
+      await answerGoogleSetup(bot, 'step', ['done', 'connect'], run.id).then(
         choice.reset,
         (error: unknown) => toast.error(botErrorMessage(error))
       )

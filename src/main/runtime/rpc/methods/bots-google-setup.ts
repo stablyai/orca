@@ -323,10 +323,12 @@ export const GOOGLE_SETUP_METHODS = [
         run.id
       )
       const latest = googleSetupRuns().get(botId)
-      if (latest?.id === run.id) {
-        restoreGoogleSetupCard(chatOf(context.runtime, botId), latest)
+      // An import chained to this start must never use a replacement run's ID.
+      if (latest?.id !== run.id) {
+        return { run }
       }
-      return { run: googleSetupRuns().get(botId) ?? run }
+      restoreGoogleSetupCard(chatOf(context.runtime, botId), latest)
+      return { run: googleSetupRuns().get(botId) ?? latest }
     }
   })
 ]

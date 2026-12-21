@@ -3,6 +3,7 @@
 import {
   googleSetupRunActive,
   googleSetupAnswerCopy,
+  googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
 } from '../../../../shared/google/google-setup-run'
@@ -182,11 +183,15 @@ export function requireCurrentAnswer(
   values: string[],
   copy?: number
 ): void {
-  // Older clients cannot distinguish a replacement step from the one they handed back.
-  const expected = copy ?? (card === 'step' && values[0] === 'take-over' ? 0 : undefined)
+  const latest = run && googleSetupAnswerCopy(run, card, values)
+  if (copy === undefined && latest && card === 'step' && values[0] === 'take-over') {
+    throw new InvalidArgumentError('Update Orca to hand this replacement step back to the bot.')
+  }
+  const connected = card === 'step' && values[0] === 'done' && values[1] === 'connect'
   if (
     (runId && runId !== run?.id) ||
-    (expected !== undefined && run && expected !== googleSetupAnswerCopy(run, card, values))
+    (copy !== undefined && copy !== latest) ||
+    (connected && run && googleSetupAwaitsKey(run))
   ) {
     throw new InvalidArgumentError('This Google setup card changed. Use the latest card in Home.')
   }

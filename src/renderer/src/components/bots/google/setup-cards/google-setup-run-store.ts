@@ -190,7 +190,7 @@ export async function answerGoogleSetup(
   bot: BotRef,
   card: GoogleSetupCard,
   values: string[],
-  run: GoogleSetupRun
+  source: GoogleSetupRun | string
 ): Promise<void> {
   await call(bot, {
     method: 'bots.googleSetup.answer',
@@ -198,8 +198,8 @@ export async function answerGoogleSetup(
       botId: bot.id,
       card,
       values,
-      runId: run.id,
-      copy: googleSetupAnswerCopy(run, card, values)
+      runId: typeof source === 'string' ? source : source.id,
+      copy: typeof source === 'string' ? undefined : googleSetupAnswerCopy(source, card, values)
     }
   })
 }
