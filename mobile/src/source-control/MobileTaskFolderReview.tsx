@@ -56,6 +56,8 @@ type Member = { kind: string; repoId?: string; checkoutPath: string }
 // The cache entry's key is shared by the fetch and event router, even across observers.
 const reviewMembers = new WeakMap<QueryKey, Member[]>()
 
+const taskStatusRefreshKey = (worktreeId: string) => userOpenKey('task-folder-status', worktreeId)
+
 const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   family: 'git.taskFolderStatus',
   staleTime: 3000,
@@ -86,6 +88,8 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   gcTime: 0,
   fetch: async (client, target, _input, _previous, { queryKey }) => {
     const worktree = `id:${target.worktree}`
+    // Only the user's Refresh or Retry may start a member's stopped WSL distro (E9).
+    const wake = takeUserOpen(taskStatusRefreshKey(target.worktree ?? ''))
     const info = await client.sendRequest('worktree.show', { worktree })
     if (!info.ok) {
       throw new Error(info.error.message)
@@ -116,7 +120,10 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
     if (queryKey) {
       reviewMembers.set(queryKey, row.taskFolderMembers ?? [])
     }
-    const reply = await client.sendRequest('git.taskFolderStatus', { worktree })
+    const reply = await client.sendRequest('git.taskFolderStatus', {
+      worktree,
+      ...(wake ? { wakeWslDistro: true } : {})
+    })
     if (!reply.ok) {
       throw new Error(reply.error.message)
     }
@@ -221,6 +228,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   }
   const rows = query.isError ? undefined : query.data?.repositories
   const refresh = () => {
+    noteUserOpen(taskStatusRefreshKey(worktreeId))
     void query.refetch().then(({ data }) => {
       if (
         diff.isError &&
