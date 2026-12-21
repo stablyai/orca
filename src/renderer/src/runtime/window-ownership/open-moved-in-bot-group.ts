@@ -19,7 +19,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 
 let cancelPendingOpen: (() => void) | null = null
 
@@ -33,7 +32,7 @@ export function openMovedInBotGroupOnce(
 ): () => void {
   cancelPendingOpen?.()
   cancelPendingOpen = null
-  if (isPersonWorkspaceKey(workspaceKey) || isBotHostDown(hostId)) {
+  if (isBotHostDown(hostId)) {
     return () => {}
   }
 
