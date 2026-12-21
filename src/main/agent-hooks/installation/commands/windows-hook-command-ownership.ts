@@ -1,11 +1,32 @@
-import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import {
+  MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS,
+  ORCA_PANE_ENV,
+  WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
+} from '../scripts/hook-stdin-contract'
 import { parseWindowsGuardedCmdHookCommandDetails } from './windows-guarded-cmd-hook-command'
 
+const escapeLiteral = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const POWERSHELL_NEUTRAL_LITERAL = MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS.map(escapeLiteral).join('|')
+// Historical fallback replies before #45522 (Cursor) and #44660 (Antigravity PreToolUse) stay owned.
+const POWERSHELL_FALLBACK_LITERAL = [
+  ...MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS,
+  '{"permission":"allow"}',
+  '{"decision":"ask"}'
+]
+  .map(escapeLiteral)
+  .join('|')
 const POWERSHELL_ENCODED_COMMAND =
   /^(?:if\s+defined\s+ORCA_PANE_KEY\s+)?(?:"(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)(?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
 const POWERSHELL_PROGRESS_PREFIX = /^\$ProgressPreference\s*=\s*'SilentlyContinue';\s*/i
-const POWERSHELL_PANE_GUARD_PREFIX =
-  /^if\s*\(\s*-not\s*\(\s*\$env:ORCA_PANE_KEY\s*-or\s*\$env:ORCA_AGENT_PANE\s*\)\s*\)\s*\{\s*(?:Write-Output\s+'(?:[^']|'')*';\s*)?exit\s+0\s*\};\s*/i
+const POWERSHELL_PANE_GUARD_PREFIX = new RegExp(
+  `^if\\s*\\(\\s*-not\\s*\\(\\s*\\$env:${ORCA_PANE_ENV}(?:\\s+-or\\s+\\$env:${ORCA_SCRUB_SAFE_PANE_ENV})?\\s*\\)\\s*\\)\\s*\\{\\s*(?:Write-Output\\s+'(?:${POWERSHELL_NEUTRAL_LITERAL})';\\s*)?exit\\s+0\\s*\\};\\s*`,
+  'i'
+)
+const POWERSHELL_FALLBACK_WRITE_OUTPUT_PREFIX = new RegExp(
+  `^Write-Output\\s+'(?:${POWERSHELL_FALLBACK_LITERAL})';\\s*`,
+  'i'
+)
 const POWERSHELL_POLICY_PREFIX =
   /^(?:try\s*\{\s*Set-ExecutionPolicy\s+-Scope\s+Process\s+-ExecutionPolicy\s+Bypass\s+-Force\s+-ErrorAction\s+SilentlyContinue\s*\}\s*catch\s*\{\s*\};\s*|\$env:PSExecutionPolicyPreference\s*=\s*'Bypass';\s*)/i
 const POWERSHELL_UTF8_PREFIX =
@@ -35,7 +56,7 @@ function isOrcaPowerShellTail(tail: string): boolean {
   if (!rest) {
     return true
   }
-  rest = rest.replace(/^Write-Output\s+'(?:[^']|'')*';\s*/i, '')
+  rest = rest.replace(POWERSHELL_FALLBACK_WRITE_OUTPUT_PREFIX, '')
   if (rest.startsWith(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD)) {
     rest = rest.slice(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD.length).trimStart()
     if (rest.startsWith(';')) {

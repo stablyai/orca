@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
-import { HOOK_PARENT_CAPTURE } from '../agent-hooks/installation/scripts/hook-process-capture'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { getAntigravityNoOpStdout, type AntigravityEvent } from './hook-events'
 
@@ -27,10 +26,14 @@ export function getAntigravityPosixManagedCommand(
   const command = wrapPosixHookCommand(
     scriptPath,
     { ORCA_ANTIGRAVITY_EVENT: event.eventName },
-    { fallbackStdout: getAntigravityNoOpStdout(event.eventName), stdinMayStayOpen: true }
+    {
+      fallbackStdout: getAntigravityNoOpStdout(event.eventName),
+      stdinMayStayOpen: true,
+      captureParent: true
+    }
   )
   // ACP hosts tokenize the command into argv; the shell must be the executable, not `if`.
-  return `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${command}`)}`
+  return `/bin/sh -c ${quotePosixShell(command)}`
 }
 
 export function getAntigravityManagedCommand(scriptPath: string, event: AntigravityEvent): string {

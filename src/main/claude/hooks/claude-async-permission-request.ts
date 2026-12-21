@@ -2,7 +2,10 @@ import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookCommandConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { POSIX_HOOK_ASYNC_FLAG } from '../../agent-hooks/installation/commands/posix-hook-command'
+import {
+  insertAfterPosixPaneEarlyExit,
+  POSIX_HOOK_ASYNC_FLAG
+} from '../../agent-hooks/installation/commands/posix-hook-command'
 
 /** A managed PermissionRequest entry the user made async prints `{}` first, never waits for an
  *  answer, and keeps the shared timeout. Only POSIX commands can carry the flag. */
@@ -27,7 +30,7 @@ export function claudeManagedHookForms(
 function asyncForm(hook: HookCommandConfig): HookCommandConfig {
   return {
     ...hook,
-    command: `${POSIX_HOOK_ASYNC_FLAG}${hook.command}`,
+    command: insertAfterPosixPaneEarlyExit(hook.command, POSIX_HOOK_ASYNC_FLAG),
     timeout: MANAGED_HOOK_TIMEOUT_SECONDS
   }
 }

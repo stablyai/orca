@@ -4,15 +4,29 @@ import type {
   HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { getManagedEventHook, getPosixManagedEventHook } from './claude-managed-event-hook'
+import {
+  getInstalledManagedEventHookForms,
+  getManagedEventHook,
+  getPosixManagedEventHook
+} from './claude-managed-event-hook'
 import { getClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
+  findManagedEventHookForms,
   OPENCLAUDE_HOOK_SETTINGS,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
+import {
+  POSIX_HOOK_ASYNC_FLAG,
+  POSIX_PANE_EARLY_EXIT_PREFIXES
+} from '../../agent-hooks/installation/commands/posix-hook-command'
+import {
+  POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
+  POSIX_HOOK_STDIN_DRAIN_COMMAND
+} from '../../agent-hooks/installation/scripts/hook-stdin-contract'
+import { HOOK_PARENT_CAPTURE } from '../../agent-hooks/installation/scripts/hook-process-capture'
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const plan = getClaudeManagedHookPlan('2.1.139')
@@ -106,17 +120,92 @@ describe('POSIX Claude-compatible async PermissionRequest ownership', () => {
       )
 
       const hooks = installed.hooks?.PermissionRequest?.flatMap((d) => d.hooks ?? [])
+      const installedAsync = hooks?.[1]
       expect(hooks).toEqual([
         userDefinition.hooks[0],
         expect.objectContaining({
-          command: expect.stringMatching(/^export ORCA_HOOK_ASYNC=1; /),
           async: true,
           timeout: 10
         })
       ])
+      // Pane guard must precede the async export so outside-Orca runs exit before exporting.
+      const exitPrefix = POSIX_PANE_EARLY_EXIT_PREFIXES.find((p) =>
+        installedAsync?.command.startsWith(p)
+      )
+      expect(exitPrefix).toBeDefined()
+      expect(
+        installedAsync?.command.slice(exitPrefix!.length).startsWith(POSIX_HOOK_ASYNC_FLAG)
+      ).toBe(true)
       expect(removeManagedHooks(installed, scriptFileName).config.hooks).toEqual({
         PermissionRequest: [userDefinition]
       })
     }
   )
+
+  it('migrates historical pre-early-exit Claude POSIX entries (old -> current -> no-op -> uninstall)', () => {
+    const scriptFileName = 'claude-hook.sh'
+    const scriptPath = `/home/dev/.orca/agent-hooks/${scriptFileName}`
+    const hookFor = (eventName: string): HookCommandConfig =>
+      getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS)
+    const currentStop = hookFor('Stop').command
+    const exitPrefix = POSIX_PANE_EARLY_EXIT_PREFIXES.find((p) => currentStop.startsWith(p))!
+    const oldExecDrain = currentStop.slice(exitPrefix.length)
+    const oldNonExecDrain = oldExecDrain.replaceAll(
+      POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
+      `${POSIX_HOOK_STDIN_DRAIN_COMMAND}; printf '{}\\n'`
+    )
+    const oldPostCompact = `if [ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] && [ -n "\${HOME-}" ] && [ -f "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -r "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -x "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ]; then ${HOOK_PARENT_CAPTURE}/bin/sh "\${HOME-}/.orca/agent-hooks/claude-hook.sh"; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+    const oldAsyncPerm = `${POSIX_HOOK_ASYNC_FLAG}${oldExecDrain}`
+    const userHook = { type: 'command' as const, command: '/home/dev/bin/user-guard.sh' }
+
+    const legacyConfig: HooksConfig = {
+      hooks: {
+        Stop: [{ hooks: [userHook, { type: 'command', command: oldNonExecDrain }] }],
+        PreToolUse: [
+          { hooks: [{ type: 'command', command: oldExecDrain }] },
+          { hooks: [{ type: 'command', command: currentStop }] }
+        ],
+        PermissionRequest: [
+          { hooks: [{ type: 'command', command: oldAsyncPerm, async: true, timeout: 10 }] }
+        ],
+        PostCompact: [{ hooks: [{ type: 'command', command: oldPostCompact }] }]
+      }
+    }
+
+    // Historical forms are not accepted as current installed forms.
+    const beforeCheck = findManagedEventHookForms(
+      legacyConfig,
+      ['Stop', 'PermissionRequest', 'PostCompact'],
+      (eventName) =>
+        getInstalledManagedEventHookForms(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, null)
+    )
+    expect(beforeCheck.missing).toEqual(['Stop', 'PermissionRequest', 'PostCompact'])
+
+    // Migrate old -> current; duplicates collapse, user hooks and async opt-in survive.
+    const migrated = applyManagedHooks(legacyConfig, hookFor, scriptFileName, plan, true)
+    const afterCheck = findManagedEventHookForms(
+      migrated,
+      plan.install.map((e) => e.eventName),
+      (eventName) =>
+        getInstalledManagedEventHookForms(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, null)
+    )
+    expect(afterCheck.missing).toEqual([])
+    expect(migrated.hooks?.Stop?.flatMap((d) => d.hooks ?? [])).toEqual([
+      userHook,
+      expect.objectContaining({ command: currentStop })
+    ])
+    expect(migrated.hooks?.PreToolUse?.flatMap((d) => d.hooks ?? [])).toHaveLength(1)
+    expect(migrated.hooks?.PermissionRequest?.flatMap((d) => d.hooks ?? [])).toEqual([
+      expect.objectContaining({ async: true, timeout: 10 })
+    ])
+
+    // Reinstall is a byte-identical no-op.
+    const reinstalled = applyManagedHooks(migrated, hookFor, scriptFileName, plan, true)
+    expect(reinstalled).toEqual(migrated)
+
+    // Uninstall removes every managed entry and preserves user hooks.
+    const removed = removeManagedHooks(reinstalled, scriptFileName)
+    expect(removed.changed).toBe(true)
+    expect(removed.config.hooks).toEqual({ Stop: [{ hooks: [userHook] }] })
+  })
 })

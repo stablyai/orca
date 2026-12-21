@@ -1,8 +1,10 @@
+import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
-import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
+import { POSIX_HOOK_ASYNC_FLAG, POSIX_PANE_EARLY_EXIT_PREFIXES } from './posix-hook-command'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS,
   POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
@@ -19,12 +21,18 @@ const SHELL_METACHAR_PATTERN = /[;&|<>\r\n`]|(?:\$\()/
 const DIRECT_POSIX_SHELL_PREFIX = /^(?:\/bin\/sh|sh|bash)[ \t]+/
 const SIMPLE_ENV_ASSIGNMENT =
   /^[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'(?:\\''[^']*')*|"[^"\r\n`$]*"|[^\s;&|<>\r\n`"'$]+)[ \t]+/
-const POSIX_WRAPPER_LEADING_PREFIXES = [
-  new RegExp(`^${escapeRegExp(POSIX_HOOK_ASYNC_FLAG)}`),
-  /^:\s+orca-agent-hook-form=\d+;\s*/,
-  new RegExp(`^${escapeRegExp(HOOK_PARENT_CAPTURE)}`),
-  /^\[ -n "\$\{ORCA_PANE_KEY-[^"\r\n]*" \]\s*\|\|\s*exit 0;\s*/
+const CODEX_FORM_MARKER_PREFIX = /^:\s+orca-agent-hook-form=\d+;\s*/
+// Historical fallbacks Orca previously wrote before #45522 (Cursor) and #44660 (Antigravity PreToolUse).
+const HISTORICAL_FALLBACK_STDOUT_LITERALS = [
+  '{"permission":"allow"}',
+  '{"decision":"ask"}'
+] as const
+const POSIX_FALLBACK_PRINTF_PREFIXES: readonly string[] = [
+  ...MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS,
+  ...HISTORICAL_FALLBACK_STDOUT_LITERALS
 ]
+  .map((literal) => `printf '%s\\n' ${quotePosixShell(literal)};`)
+  .concat("printf '{}\\n';")
 
 export const NATIVE_EXE_SUFFIX = new RegExp(
   `(?:^|/)agent-hooks/${escapeRegExp(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)}$`
@@ -98,8 +106,12 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
 
 function isOrcaPosixFallback(fallback: string): boolean {
   let rest = fallback.trim()
-  rest = rest.replace(/^printf[ \t]+'%s\\n'[ \t]+'[^']*'(?:\\''[^']*')*;\s*/, '')
-  rest = rest.replace(/^printf[ \t]+'\{\}\\n';\s*/, '')
+  for (const prefix of POSIX_FALLBACK_PRINTF_PREFIXES) {
+    if (rest.startsWith(prefix)) {
+      rest = rest.slice(prefix.length).trimStart()
+      break
+    }
+  }
   if (rest.startsWith(WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD)) {
     rest = rest.slice(WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD.length).trimStart()
     if (rest.startsWith(';')) {
@@ -187,6 +199,43 @@ function isManagedPosixIfWrapper(command: string, scriptNames: ReadonlySet<strin
   return hasManagedBranch
 }
 
+function stripLeadingPosixWrapperPrefixes(command: string): string {
+  let rest = command
+  const hadFormMarker = CODEX_FORM_MARKER_PREFIX.test(rest)
+  if (hadFormMarker) {
+    rest = rest.replace(CODEX_FORM_MARKER_PREFIX, '')
+  }
+  const hadParentCapture = !hadFormMarker && rest.startsWith(HOOK_PARENT_CAPTURE)
+  if (hadParentCapture) {
+    rest = rest.slice(HOOK_PARENT_CAPTURE.length)
+  }
+  // Historical async entries exported before the wrapper; current ones export after the pane exit.
+  const hadLegacyAsync =
+    !hadFormMarker && !hadParentCapture && rest.startsWith(POSIX_HOOK_ASYNC_FLAG)
+  if (hadLegacyAsync) {
+    rest = rest.slice(POSIX_HOOK_ASYNC_FLAG.length)
+  }
+  let hadPaneExit = false
+  if (!hadLegacyAsync) {
+    for (const exitPrefix of POSIX_PANE_EARLY_EXIT_PREFIXES) {
+      if (rest.startsWith(exitPrefix)) {
+        rest = rest.slice(exitPrefix.length)
+        hadPaneExit = true
+        break
+      }
+    }
+  }
+  if (
+    hadPaneExit &&
+    !hadFormMarker &&
+    !hadParentCapture &&
+    rest.startsWith(POSIX_HOOK_ASYNC_FLAG)
+  ) {
+    rest = rest.slice(POSIX_HOOK_ASYNC_FLAG.length)
+  }
+  return rest
+}
+
 function isManagedPosixWrapperCommand(command: string, ctx: ManagedPathOwnershipContext): boolean {
   let rest = command.trim()
   if (rest.startsWith('/bin/sh -c ')) {
@@ -196,9 +245,7 @@ function isManagedPosixWrapperCommand(command: string, ctx: ManagedPathOwnership
     }
     rest = unwrapped.trim()
   }
-  for (const prefix of POSIX_WRAPPER_LEADING_PREFIXES) {
-    rest = rest.replace(prefix, '')
-  }
+  rest = stripLeadingPosixWrapperPrefixes(rest)
 
   const runtimeHomeMatch = rest.match(
     /^if\s+\[\s+-z\s+"\$\{HOME-\}"\s+\];\s+then\s+([\s\S]+?);\s+else\s+case\s+"\$\{OSTYPE-\}"\s+in\s+msys\*\|cygwin\*\|win32\*\)\s+([\s\S]+?)\s+;;\s+\*\)\s+(if\s+[\s\S]+?)\s+;;\s+esac;\s+fi$/

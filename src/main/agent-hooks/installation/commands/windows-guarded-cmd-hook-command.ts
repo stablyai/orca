@@ -1,5 +1,6 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
+import { buildWindowsCmdPaneGuardCondition } from '../scripts/hook-stdin-contract'
 import { isSafeUnicodeWindowsBatchHookPath, wrapWindowsHookCommand } from './windows-hook-command'
 
 // Strict ASCII drive-letter file path with no spaces, quotes, wildcards, double backslashes,
@@ -12,7 +13,7 @@ const SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH =
 const SAFE_WINDOWS_CMD_ARG = /^[A-Za-z0-9_.-]+$/
 const ORCA_AGENT_HOOKS_SEGMENT = /(?:^|[\\/])\.orca[\\/]agent-hooks[\\/][^\\/\s"']+$/i
 
-const PANE_CHECK_SOURCE = `if not defined ORCA_PANE_KEY if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
+const PANE_CHECK_SOURCE = buildWindowsCmdPaneGuardCondition({ acceptScrubSafeAlias: true })
 const PATH_TOKEN = '([^\\s;&|<>\\r\\n"\'()^%!]+)'
 const OPT_ARG_TOKEN = '(?:\\s+([A-Za-z0-9_.-]+))?'
 

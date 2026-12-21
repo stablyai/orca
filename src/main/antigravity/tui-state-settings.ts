@@ -20,7 +20,6 @@ import {
   withHooksJsonPathLock,
   writeHooksJsonAsync
 } from '../agent-hooks/installation/configuration/hooks-json-write-async'
-import { HOOK_PARENT_CAPTURE } from '../agent-hooks/installation/scripts/hook-process-capture'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { restoreManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
@@ -39,7 +38,7 @@ export const getAntigravityTuiStateScriptPath = (): string =>
   getSharedManagedScriptPath(process.platform === 'win32' ? WINDOWS_SCRIPT : POSIX_SCRIPT)
 
 export const getAntigravityTuiStatePosixCommand = (scriptPath: string): string =>
-  `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${wrapPosixHookCommand(scriptPath, {}, { stdinMayStayOpen: true, exitOutsideOrca: true })}`)}`
+  `/bin/sh -c ${quotePosixShell(wrapPosixHookCommand(scriptPath, {}, { stdinMayStayOpen: true, captureParent: true }))}`
 
 export const isManagedAntigravityTuiStateCommand = (command: string): boolean =>
   createManagedCommandMatcher(POSIX_SCRIPT)(command) ||

@@ -1,4 +1,60 @@
+import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+
 export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
+
+/** Canonical Orca pane identity environment variable. */
+export const ORCA_PANE_ENV = 'ORCA_PANE_KEY' as const
+
+/** Exact neutral stdout replies Orca emits when skipping or no-oping gate/lifecycle hooks. */
+export const MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS = [
+  '{}',
+  '{"continue":true}',
+  '{"decision":""}'
+] as const
+
+export type PaneGuardOptions = {
+  /** Also admit `ORCA_AGENT_PANE` for callers/hosts that restore the scrub-safe alias. */
+  acceptScrubSafeAlias?: boolean
+  /** Exact neutral stdout line emitted via shell builtins before exiting 0 outside Orca. */
+  fallbackStdout?: string
+}
+
+/** Default-form POSIX test expression for Orca pane presence (safe under Grok static prechecks). */
+export function buildPosixPaneGuardTest(
+  options: Pick<PaneGuardOptions, 'acceptScrubSafeAlias'> = {}
+): string {
+  return options.acceptScrubSafeAlias
+    ? `[ -n "\${${ORCA_PANE_ENV}-}\${${ORCA_SCRUB_SAFE_PANE_ENV}-}" ]`
+    : `[ -n "\${${ORCA_PANE_ENV}-}" ]`
+}
+
+/** One-line POSIX early exit outside Orca: builtin neutral reply (if any) + `exit 0`, no stdin read. */
+export function buildPosixPaneEarlyExitCommand(options: PaneGuardOptions = {}): string {
+  const test = buildPosixPaneGuardTest(options)
+  if (options.fallbackStdout === undefined) {
+    return `${test} || exit 0`
+  }
+  return `${test} || { printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; exit 0; }`
+}
+
+/** Windows `cmd.exe` condition checking pane identity without expanding values. */
+export function buildWindowsCmdPaneGuardCondition(
+  options: Pick<PaneGuardOptions, 'acceptScrubSafeAlias'> = {}
+): string {
+  return options.acceptScrubSafeAlias
+    ? `if not defined ${ORCA_PANE_ENV} if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
+    : `if not defined ${ORCA_PANE_ENV}`
+}
+
+/** Windows `.cmd` early exit outside Orca, placed before endpoint load or stdin reads. */
+export function buildWindowsCmdPaneEarlyExitLine(options: PaneGuardOptions = {}): string {
+  const check = buildWindowsCmdPaneGuardCondition(options)
+  if (options.fallbackStdout === undefined) {
+    return `${check} exit /b 0`
+  }
+  return `${check} (echo ${options.fallbackStdout}& exit /b 0)`
+}
 
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
@@ -187,7 +243,7 @@ export const WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND =
 const WINDOWS_HOOK_ENVIRONMENT_VARS = [
   'ORCA_AGENT_HOOK_PORT',
   'ORCA_AGENT_HOOK_TOKEN',
-  'ORCA_PANE_KEY'
+  ORCA_PANE_ENV
 ] as const
 
 // Windows callers may leave stdin open outside Orca: guard first; POSIX must capture first to avoid EPIPE.
