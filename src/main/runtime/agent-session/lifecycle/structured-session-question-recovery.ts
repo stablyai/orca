@@ -31,8 +31,8 @@ export function recoverStructuredSessionQuestions(
       return undefined
     }
     const record = store.getConversation(sessionId)
-    if (!record) {
-      return null
+    if (!record || store.isSessionUnreadable(sessionId)) {
+      return store.isSessionUnreadable(sessionId) ? undefined : null
     }
     const result = await journalDatabase.readers
       .point(
@@ -51,8 +51,8 @@ export function recoverStructuredSessionQuestions(
       return undefined
     }
     const current = store.getConversation(sessionId)
-    if (!current) {
-      return null
+    if (!current || store.isSessionUnreadable(sessionId)) {
+      return store.isSessionUnreadable(sessionId) ? undefined : null
     }
     const question = result.status.summary.openAsyncQuestion
     return {
