@@ -27,6 +27,7 @@ it('skips storage for pinned bots and reads group records once for Default bots'
         runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
       )
     io.spy('sql', db.db, 'prepare')
+    // STA-31710 (#75711, fixed in #75763) probed pinned bots and decoded every group twice.
     await expectIoAtScale(
       (size) => {
         for (let i = 0; i < size; i++) {
