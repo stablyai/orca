@@ -1,11 +1,7 @@
 // Opening a one-repo GitHub Tasks list may start a stopped WSL distro; a background re-run must not (E9).
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-
-vi.mock('@/store/index', () => ({
-  useAppStore: { getState: () => ({ taskListPosition: undefined, patchWorkItem: () => {} }) }
-}))
-
+import { useAppStore } from '@/store/index'
 import { runTaskPageGitHubLandingRefresh } from './task-page-github-landing-refresh-run'
 import type { TaskPageGitHubLandingRefreshModel } from './task-page-github-landing-refresh-model'
 
@@ -33,12 +29,32 @@ const refs = {
   lastFetchedInvalidationNonceRef: { current: 0 }
 }
 
+beforeEach(() => {
+  settled.current = null
+  fetchWorkItemsAcrossRepos.mockClear()
+  useAppStore.setState({
+    taskOpenAct: { nonce: 0, source: 'github' },
+    consumedTaskOpenActNonce: 0
+  })
+})
+
+// The user entered Tasks showing this source.
+const enterTasks = (source: 'github' | 'gitlab') =>
+  useAppStore.setState((state) => ({
+    taskOpenAct: { nonce: state.taskOpenAct.nonce + 1, source }
+  }))
+
+const wakes = () => fetchWorkItemsAcrossRepos.mock.calls.map((call) => call[4].wakeWslDistro)
+
 // Every setter and callback the run calls is a no-op; refs and reads carry the state.
-function model(selectedReposKey: string): TaskPageGitHubLandingRefreshModel {
+function model(
+  selectedReposKey: string,
+  taskSource: 'github' | 'gitlab' = 'github'
+): TaskPageGitHubLandingRefreshModel {
   const values: Record<string, unknown> = {
     ...refs,
     taskResumeApplied: true,
-    taskSource: 'github',
+    taskSource,
     githubMode: 'items',
     selectedRepos: [repoRow()],
     selectedReposKey,
@@ -71,14 +87,41 @@ function model(selectedReposKey: string): TaskPageGitHubLandingRefreshModel {
 }
 
 it('wakes on opening a one-repo list and not when a background re-run rewrites its row', async () => {
+  enterTasks('github')
   runTaskPageGitHubLandingRefresh(model('repo-a'))
   // The run settles in the handler it chained first, before this await resumes.
   await fetchWorkItemsAcrossRepos.mock.results[0]?.value
 
   // A host probe or a resolved source context re-runs the effect with the same repo identity.
   runTaskPageGitHubLandingRefresh(model('repo-a:host-probed'))
-  expect(fetchWorkItemsAcrossRepos.mock.calls.map((call) => call[4].wakeWslDistro)).toEqual([
-    true,
-    undefined
-  ])
+  expect(wakes()).toEqual([true, undefined])
+})
+
+it('reads a list restored at launch passively', () => {
+  runTaskPageGitHubLandingRefresh(model('repo-a'))
+  expect(wakes()).toEqual([undefined])
+})
+
+it('reads passively when a stale preflight flips the source from the GitLab the user opened', () => {
+  enterTasks('gitlab')
+  runTaskPageGitHubLandingRefresh(model('repo-a'))
+  expect(wakes()).toEqual([undefined])
+})
+
+it('reads passively when another source spent the entry before a flip into GitHub', () => {
+  enterTasks('github')
+  runTaskPageGitHubLandingRefresh(model('repo-a', 'gitlab'))
+  runTaskPageGitHubLandingRefresh(model('repo-a'))
+  expect(wakes()).toEqual([undefined])
+})
+
+it('reads passively on a GitLab and back flap after re-entering a settled GitHub list', async () => {
+  enterTasks('github')
+  runTaskPageGitHubLandingRefresh(model('repo-a'))
+  await fetchWorkItemsAcrossRepos.mock.results[0]?.value
+  // The user re-entered Tasks while the list was settled; no pass ran for it.
+  enterTasks('github')
+  runTaskPageGitHubLandingRefresh(model('repo-a', 'gitlab'))
+  runTaskPageGitHubLandingRefresh(model('repo-a'))
+  expect(wakes()).toEqual([true, undefined])
 })
