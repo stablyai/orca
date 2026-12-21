@@ -60,7 +60,7 @@ export function clearHostRename(
 export function resolveHostDisplayLabelIdentity(
   hostId: ExecutionHostId,
   state: HostDisplayLabelIdentityState,
-  fallback?: PublicKnownRuntimeEnvironment
+  fallback?: Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>
 ): HostDisplayLabelIdentity {
   const parsed = parseExecutionHostId(hostId)
   if (parsed?.kind === 'runtime') {
@@ -108,7 +108,7 @@ export const resolveHostDisplayLabelOverride = (
 /** Saved override (including managed SSH twin), falling back to the environment's own name when absent from the store. */
 export const resolveRuntimeEnvironmentDisplayLabel = (
   state: { settings: OverridesSlice | null | undefined } & HostDisplayLabelIdentityState,
-  environment: PublicKnownRuntimeEnvironment
+  environment: Pick<PublicKnownRuntimeEnvironment, 'id' | 'name' | 'orcadDeployment'>
 ): string =>
   resolveHostDisplayLabelOverride(
     state.settings,
