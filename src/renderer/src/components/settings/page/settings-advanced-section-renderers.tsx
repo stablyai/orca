@@ -143,7 +143,6 @@ export function renderExperimentalSettingsSection(
           settings={model.settings}
           updateSettings={model.updateSettings}
           hostScope={model.settingsHostScope}
-          hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
           optInOnlyExperimentRows={model.optInOnlyExperimentRows}
         />
       ) : null}

@@ -11266,11 +11266,6 @@
           "prAutoRefreshUnsupportedHost": "請更新 {{host}} 上的 Orca 才能變更此設定",
           "prAutoRefreshUnknownHost": "所選伺服器"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "在本機上啟用粗體顯示異常的擷取手勢：{{samplingShortcut}} 啟動密集取樣；{{captureShortcut}} 將窗格診斷資料擷取至磁碟。",
-          "b09f24a51d": "終端機呈現診斷",
-          "f2c81d904a": "隱藏的實驗設定"
-        },
         "InputPane": {
           "db15068196": "使用 Linux 選取剪貼簿，其他平台則使用私有緩衝區。Linux 與 macOS 預設開啟。",
           "dc26974909": "按一下滑鼠中鍵從所選內容貼上"

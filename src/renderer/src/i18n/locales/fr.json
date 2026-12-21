@@ -15461,11 +15461,6 @@
           "missionControlConflict": "Bloqué par Mission Control. Remappez ici ou changez-le dans Réglages Système.",
           "bindingConflict": "{{binding}} est en conflit avec {{actions}}."
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Arme les gestes de capture audacieux sur cette machine : {{samplingShortcut}} démarre une rafale d'échantillonnage ; {{captureShortcut}} capture les preuves du volet sur le disque.",
-          "b09f24a51d": "Diagnostic de rendu du terminal",
-          "f2c81d904a": "Paramètres expérimentaux cachés"
-        },
         "RepositoryGitHubAccountSection": {
           "unsupported": "La CLI GitHub de ce runtime est trop ancienne pour la liaison de compte (nécessite gh ≥ 2,40).",
           "capabilityUnknown": "Impossible de déterminer si la CLI GitHub de ce runtime prend en charge la liaison de compte. Réessayez.",

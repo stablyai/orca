@@ -11280,11 +11280,6 @@
           "prAutoRefreshUnsupportedHost": "Bu ayarı değiştirmek için {{host}} üzerindeki Orca’yı güncelleyin",
           "prAutoRefreshUnknownHost": "seçili sunucu"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Bu makinede bold-glitch yakalama hareketlerini etkinleştirir: {{samplingShortcut}} bir örnekleme patlaması başlatır; {{captureShortcut}} bölme kanıtını diske kaydeder.",
-          "b09f24a51d": "Terminal render tanılaması",
-          "f2c81d904a": "Gizli deneysel ayarlar"
-        },
         "InputPane": {
           "db15068196": "Linux'ta seçim panosunu, diğer sistemlerde özel bir arabelleği kullanır. Linux ve macOS'ta varsayılan olarak açıktır.",
           "dc26974909": "Orta Tıkla Seçimden Yapıştır"
