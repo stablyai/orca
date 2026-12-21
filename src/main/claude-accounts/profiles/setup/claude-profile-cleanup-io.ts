@@ -169,7 +169,7 @@ async function stageSlot<T>(b: string, d: Buffer, fn: StageFn<T>, c?: MvCtx) {
   }
   const { fileId, snap } = await writeExclusiveFile(tmp, d, c).catch(retry)
   const go = async () => (!isWin && (await fsp.chmod(tmp, 0o600)), fn(tmp, fileId, snap))
-  return go().finally(() => unlinkOwn(tmp, fileId, c))
+  return go().finally(() => isoUnlink(tmp, fileId, c, slotEq(snap)).catch(swallow))
 }
 export async function writePrivateJsonAtomic(c: TxId, p: string, val: unknown) {
   const ok = () => verifyOwnedTxPaths(c).then((v) => req(dirname(p) === c.dir && v, RC, 'Tx'))
@@ -229,9 +229,11 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
       const [rbId, rbSnap] = [g ? g.c.fileId : st0 && idOf(st0), g?.c.raw ? g.c.snap : null]
       const ok = Boolean(rbId) && (await mv(s, mp, src).catch(F))
       const [mSt, m] = ok ? await Promise.all([statNull(src).catch(nil), readTry(src)]) : []
-      const diff = ok && (!mSt || idOf(mSt) !== rbId || (rbSnap !== null && m?.c.snap !== rbSnap))
-      const r = diff && (await mv(s, src, mp).catch(F)) ? verDone(m?.l?.cleanupVersion, cv) : null
-      const fin = (await (hId && recover(mc)), r ? await verOf().catch(nil) : null)
+      const mOut = m?.c.snap === sSnap ? ('written' as const) : verDone(m?.l?.cleanupVersion, cv)
+      const chg = !mSt || idOf(mSt) !== rbId || (rbSnap !== null && m?.c.snap !== rbSnap)
+      const r = ok && (Boolean(mOut) || chg) && (await mv(s, src, mp).catch(F)) ? mOut : null
+      const finOf = async () => (r === 'written' && (await slotEq(sSnap)(mp)) ? r : verOf())
+      const fin = (await (hId && recover(mc)), r ? await finOf().catch(nil) : null)
       return (req(Boolean(fin), RC, 'Staged marker changed'), fin!)
     }
     for (let i = 0; ; i++) {

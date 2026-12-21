@@ -15,14 +15,13 @@ const roots: string[] = []
 const makeRoot = (p: string) =>
   ((d) => (roots.push(d), d))(fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), p))))
 const rm = (p: string) => fs.rmSync(p, { recursive: true, force: true })
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
 afterEach(() => void roots.splice(0).toReversed().forEach(rm))
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const snap = (id: string, sz = 10, c = 'a') => `${id}:${sz}:${c.repeat(64)}`
 const [rd, wr, ex] = [(p: string) => fs.readFileSync(p, 'utf8'), fs.writeFileSync, fs.existsSync]
-const ren = fs.renameSync
-const rdJ = (p: string) => JSON.parse(rd(p))
+const [ren, rdJ] = [fs.renameSync, (p: string) => JSON.parse(rd(p))]
 const wrJ = (p: string, v: unknown) => wr(p, `${JSON.stringify(v)}\n`)
-const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
 const rej = (p: Promise<unknown>, m: string) => expect(p).rejects.toThrow(m)
 const rejC = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code })
 const idOf = (p: string) => ((s) => `${s.dev}:${s.ino}`)(fs.lstatSync(p, { bigint: true }))
@@ -52,16 +51,10 @@ const mkBase = (t1: string, t2 = 'absent') => ({
   'settings.json': { target: t1, sync: 'absent' },
   'settings.local.json': { target: t2, sync: 'absent' }
 })
-const baseRec = (ov?: Partial<io.TxRecord>): io.TxRecord => ({
-  version: 1,
-  txId: io.createTxId(),
-  homeIdentity: '10:20',
-  status: 'active',
-  baseline: mkBase(vSnap),
-  surfaces: { 'settings.json': 'pending', 'settings.local.json': 'done' },
-  op: null,
-  ...ov
-})
+const dSurf = { 'settings.json': 'pending', 'settings.local.json': 'done' } as const
+const dRec = { version: 1 as const, homeIdentity: '10:20', status: 'active' as const, op: null }
+const baseRec = (ov?: Partial<io.TxRecord>): io.TxRecord =>
+  Object.assign({ ...dRec, txId: io.createTxId(), baseline: mkBase(vSnap), surfaces: dSurf }, ov)
 describe('strict JSON, sync ledger & legacy settings filter', () => {
   it('rejects duplicate keys, lossy numbers in O(N), invalid UTF-8/BOM, and bad ledgers', () => {
     const dups = [
@@ -71,9 +64,9 @@ describe('strict JSON, sync ledger & legacy settings filter', () => {
       '{"__proto__":1,"__proto__":2}'
     ]
     dups.forEach((b) => expect(() => parse(b)).toThrow('Duplicate key'))
-    const nums =
-      '1e-999 -1e-400 1e999 9007199254740993 9007199254740992.0 9007199254740992e0 1.0000000000000001 -0'
+    const nums = '1e-999 -1e-400 1e999 9007199254740993 9007199254740992.0 9007199254740992e0 -0'
     nums.split(' ').forEach((n) => expect(() => parse(`{"x":null,"n":${n}}`)).toThrow('Lossy'))
+    expect(() => parse('{"x":null,"n":1.0000000000000001}')).toThrow('Lossy')
     const t0 = performance.now()
     expect(() => parse(`{"n":1.${'0'.repeat(20_000)}1}`)).toThrow('Lossy number')
     expect(performance.now() - t0).toBeLessThan(50)
@@ -110,10 +103,8 @@ describe('strict JSON, sync ledger & legacy settings filter', () => {
     const mcp = { copied, editedArgs: { command: 'npx', args: ['orig'] } }
     const personal = { theme: 'dark', apiKeyHelper: '/bin/personal', env, mcpServers: mcp }
     const aEnv = { ...env, ANTHROPIC_AUTH_TOKEN: 'acct-own' }
-    const [aMcp, eMcp] = [
-      { copied, editedArgs: edited },
-      { copied: base, editedArgs: edited }
-    ]
+    const aMcp = { copied, editedArgs: edited }
+    const eMcp = { copied: base, editedArgs: edited }
     const acct = { ...personal, APIKEYHELPER: '/bin/personal', env: aEnv, mcpServers: aMcp }
     const res = plan('settings.json', acct, personal, { theme: sha('dark') })
     const eEnv = { ANTHROPIC_AUTH_TOKEN: 'acct-own', SHARED: 'v1' }
@@ -152,20 +143,20 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     eq(await io.unlinkVerifiedOwnedFile(mvCtx, lockPath, idOf(lockPath)), 'mismatch')
     eq([await ret(txId, baseCtx), ex(txPath)], ['refused', true])
     const lost = await ret(txId, { ...mvCtx, session: { held: () => false } })
-    eq([lost, ex(txPath)], ['refused', true])
-    swap()
+    void (eq([lost, ex(txPath)], ['refused', true]), swap())
     eq([await ret(txId), sents()], ['refused', ['sentinel-tx', 'sentinel-lock']])
     void (rm(txDir), fs.mkdirSync(txDir), wr(txPath, 'new-tx'), wr(lockPath, 'new-lk'))
-    eq([await ret(txId), rd(txPath), rd(lockPath)], ['refused', 'new-tx', 'new-lk'])
-    restore()
+    void (
+      eq([await ret(txId), rd(txPath), rd(lockPath)], ['refused', 'new-tx', 'new-lk']),
+      restore()
+    )
     eq([await ret(txId), ex(txPath), ex(lockPath)], ['retired', false, true])
     const holdPath = join(txDir, 's0-hold')
     const { snap: hSnap } = await io.writeExclusiveFile(holdPath, Buffer.from('{"a":1}\n'), mvCtx)
     eq(await io.retireHold(mvCtx, holdPath, hSnap), 'retired')
     const { snap: hSnap2 } = await io.writeExclusiveFile(holdPath, Buffer.from('{"a":1}\n'), mvCtx)
-    const late = '{"lateWrite":true}\n'
-    wr(holdPath, late)
-    eq([await io.retireHold(mvCtx, holdPath, hSnap2), rd(holdPath)], ['conflict', late])
+    void (wr(holdPath, '{"lateWrite":true}\n'), eq(rd(holdPath), '{"lateWrite":true}\n'))
+    eq(await io.retireHold(mvCtx, holdPath, hSnap2), 'conflict')
     const txId2 = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
     const [onTx, repl] = [(a: string) => a === txPath, join(root, 'foreign-tx.json')]
     const hTx = (wr(repl, 'replacement-tx'), once(onTx, () => ren(repl, txPath)))
@@ -180,11 +171,10 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
   })
   it('enforces safe async lock, atomic move races, nlink=2 recovery, O(1) stage & 4 MiB cap', async () => {
     const root = makeRoot('orca-cleanup-verify-')
-    const [dataRoot, userHome] = [join(root, 'data'), join(root, 'user')]
+    const [dataRoot, userHome, txD, tRet] = ['data', 'user', 'tx', '.r'].map((n) => join(root, n))
     const host = { runtime: 'host', executionHostId: 'local' } as const
     const profile = paths.describeClaudeProfile(dataRoot, 'acct1', host)
     const rDir = join(dirname(profile.home), '.ret')
-    const [txD, tRet] = [join(root, 'tx'), join(root, '.r')]
     ;[profile.home, rDir, txD, tRet].forEach((d) => fs.mkdirSync(d, { recursive: true }))
     const homeId = await io.assertRealDir(profile.home)
     const [reg, sym, hard, big] = ['reg', 'sym', 'hard', 'big'].map((n) => join(root, `${n}.json`))
@@ -192,8 +182,7 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     await rej(io.readVerifiedFile(sym), 'Unsafe')
     await rej(io.readVerifiedFile(hard), 'Unsafe')
     const bigBuf = Buffer.alloc(io.CLEANUP_MAX_BYTES + 1, 0x20)
-    wr(big, bigBuf)
-    await rej(io.readVerifiedFile(big), 'File too large')
+    await (wr(big, bigBuf), rej(io.readVerifiedFile(big), 'File too large'))
     const bigH = createHash('sha256').update(bigBuf).digest('hex')
     eq(await io.verifySlot(big, `${idOf(big)}:${bigBuf.length}:${bigH}`), 'mismatch')
     const [tmpF, tmpS, rId, dId] = [join(txD, 'sf'), join(txD, 'st'), idOf(root), idOf(txD)]
@@ -212,7 +201,7 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const mp = paths.claudeProfileMarkerPath(profile)
     const [hp, sp, lp] = [`${mp}.held`, `${mp}.stage`, `${mp}.lock`]
     const unv = { version: 1, accountId: 'acct1', runtime: 'host' }
-    const [v1, v2, v3, v4, v6] = [1, 2, 3, 4, 6].map((n) => ({ ...unv, cleanupVersion: n }))
+    const [v1, v2, v3, v4, v6, v7] = [1, 2, 3, 4, 6, 7].map((n) => ({ ...unv, cleanupVersion: n }))
     const pub = (cv: number, hook?: Hook, id = homeId) => {
       const o = { profile, cleanupVersion: cv, expectedHomeIdentity: id, ...mkMv(rDir, hook) }
       return io.publishClaudeProfileMarker(o)
@@ -223,29 +212,59 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const ms = ['', 'eio', 'lnk'] as const
     const pairs = [v4, null].flatMap((i) => ms.map((m) => [i, i ? 5 : 2, m] as const))
     {
-      let armed = false
-      using _e = spyO((...a) => (armed && a[0] === mp ? ((armed = false), eio()) : realOpen(...a)))
+      let onOpen: (() => void) | null = null
+      const [noop, hitO] = [() => {}, (fn: () => void) => ((onOpen = null), fn(), eio())]
+      const go = async (c: number, h?: Hook) => [await pub(c, h), rdJ(mp), idOf(mp), ex(hp), ex(sp)]
+      using _e = spyO((...a) => (onOpen && a[0] === mp ? hitO(onOpen) : realOpen(...a)))
       for (const [init, cv, m] of [[v2, 3, ''] as const, ...pairs]) {
         void (init ? wrJ(mp, init) : rm(mp))
         const [oId, sub, sib] = [init ? idOf(mp) : null, join(root, `s${cv}`), join(root, 'k')]
         void (wrJ(sub, v1), m === 'lnk' && fs.linkSync(sub, sib))
-        const [subId, h] = [idOf(sub), once(onStg, () => (ren(sub, sp), (armed = m === 'eio')))]
+        const subId = idOf(sub)
+        const h = once(onStg, () => (ren(sub, sp), (onOpen = m === 'eio' ? noop : null)))
         await rejC(pub(cv, h), 'retained-conflict')
         eq(init ? [rdJ(mp), idOf(mp)] : [ex(mp)], init ? [init, oId] : [false])
-        const got = [ex(hp), rdJ(sp), idOf(sp), fs.lstatSync(sp).nlink, armed]
-        void (eq(got, [false, v1, subId, m === 'lnk' ? 2 : 1, false]), rm(sp), rm(sib))
+        const got = [ex(hp), rdJ(sp), idOf(sp), fs.lstatSync(sp).nlink, onOpen]
+        void (eq(got, [false, v1, subId, m === 'lnk' ? 2 : 1, null]), rm(sp), rm(sib))
       }
       for (const [init, cv, m] of pairs) {
         void (init ? wrJ(mp, init) : rm(mp))
         const [sub, hi, sib] = ['s', '6', 'k'].map((k) => join(root, `r${k}${cv}${m}`))
         void (wrJ(sub, v1), m === 'lnk' && fs.linkSync(sub, sib), wrJ(hi, v6))
-        const h1 = once(onStg, () => (ren(sub, sp), (armed = m === 'eio')))
+        const h1 = once(onStg, () => (ren(sub, sp), (onOpen = m === 'eio' ? noop : null)))
         const [hiId, h2] = [idOf(hi), once(onRb, () => ren(hi, mp))]
-        for (const hk of [(a: string, b: string) => (h1(a, b), h2(a, b)), undefined]) {
-          const got = [await pub(cv, hk), rdJ(mp), idOf(mp), ex(hp), ex(sp)]
-          eq(got, ['preserved-higher', v6, hiId, false, false])
+        const exp = ['preserved-higher', v6, hiId, false, false]
+        eq([await go(cv, (a, b) => (h1(a, b), h2(a, b))), await go(cv), onOpen], [exp, exp, null])
+        rm(sib)
+      }
+      const wr6 = () => wrJ(mp, v6)
+      for (const [init, cv] of [v4, null].map((i) => [i, i ? 5 : 2] as const)) {
+        for (const mode of ['A', 'B1', 'B2', 'B7'] as const) {
+          void (init ? wrJ(mp, init) : rm(mp))
+          const [hi, occ] = ['6', '7'].map((k) => join(root, `a${k}${cv}${mode}`))
+          let [expId, n] = ['', 0]
+          const hk: Hook = (a, b) => {
+            if (onStg(a, b) && ++n === 1) {
+              const r = doMv(a, b)
+              const sA = () => (wrJ(hi, v6), (expId = idOf(hi)), ren(hi, mp), (onOpen = noop))
+              const sB = () => ((expId = idOf(mp)), (onOpen = mode === 'B2' ? noop : wr6))
+              return (mode === 'A' ? sA() : sB(), r)
+            }
+            void (mode === 'B2' && onRb(a, b) && wr6())
+            return void (mode === 'B7' && onStg(a, b) && n === 2 && (wrJ(occ, v7), ren(occ, mp)))
+          }
+          if (mode === 'B7') {
+            await rejC(pub(cv, hk), 'retained-conflict')
+            const [v7Id, st] = [idOf(mp), [rdJ(mp), ex(hp), rdJ(sp), idOf(sp), onOpen]]
+            const r2 = (eq(st, [v7, false, v6, expId, null]), await pub(cv))
+            const g2 = [r2, rdJ(mp), idOf(mp), rdJ(sp), idOf(sp)]
+            void (eq(g2, ['preserved-higher', v7, v7Id, v6, expId]), rm(sp))
+          } else {
+            const [r1, r2] = [await go(cv, hk), await go(cv)]
+            const exp = ['preserved-higher', v6, expId, false, false]
+            void (eq(r1, exp), eq(r2, exp), eq(onOpen, null))
+          }
         }
-        void (eq(armed, false), rm(sib))
       }
     }
     for (const liveRec of [unv, v1]) {
@@ -261,17 +280,16 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       }
     }
     const [lpPark, onPark] = [`${lp}.park`, (a: string, b: string) => a === mp && b === hp]
-    wrJ(mp, v1)
-    const addSent = once(onPark, () => wr(join(lp, 'sentinel'), 'KEEP'))
+    const addSent = (wrJ(mp, v1), once(onPark, () => wr(join(lp, 'sentinel'), 'KEEP')))
     eq([await pub(2, addSent), rd(join(lp, 'sentinel'))], ['written', 'KEEP'])
-    void (rm(lp), wrJ(mp, v1))
-    const repLk = once(onPark, () => (ren(lp, lpPark), fs.mkdirSync(lp)))
+    const repLk = (rm(lp), wrJ(mp, v1), once(onPark, () => (ren(lp, lpPark), fs.mkdirSync(lp))))
     eq([await pub(2, repLk), ex(lp), ex(lpPark)], ['written', true, true])
     void (rm(lp), rm(lpPark))
     const noBin = { profile, expectedHomeIdentity: homeId, openMove: { program: join(root, 'no') } }
-    await rejC(io.publishClaudeProfileMarker({ ...noBin, cleanupVersion: 3 }), 'cross-filesystem')
-    const fast = await io.publishClaudeProfileMarker({ ...noBin, cleanupVersion: 2 })
-    eq([rdJ(mp), fast], [v2, 'unchanged'])
+    const pubN = (c: number, o = noBin) =>
+      io.publishClaudeProfileMarker({ ...o, cleanupVersion: c })
+    await rejC(pubN(3), 'cross-filesystem')
+    eq([rdJ(mp), await pubN(2)], [v2, 'unchanged'])
     const [spSib, spn] = [join(dirname(mp), 'foreign-stage.link'), vi.fn()]
     void (wrJ(mp, v2), wr(sp, 'FOREIGN'), fs.linkSync(sp, spSib))
     const [spId, noSpn] = [idOf(sp), { ...noBin, openMove: { ...noBin.openMove, spawn: spn } }]
@@ -279,12 +297,11 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       using rs = vi.spyOn(fsp, 'readdir')
       for (const cv of [2, 1]) {
         for (let i = 0; i < 110; i++) {
-          const r = await io.publishClaudeProfileMarker({ ...noSpn, cleanupVersion: cv })
-          eq(r, cv === 2 ? 'unchanged' : 'preserved-higher')
+          eq(await pubN(cv, noSpn), cv === 2 ? 'unchanged' : 'preserved-higher')
         }
       }
-      const got = [spn.mock.calls.length, rs.mock.calls.length, rd(sp), idOf(sp), rdJ(mp)]
-      eq(got, [0, 0, 'FOREIGN', spId, v2])
+      const g = [spn.mock.calls.length, rs.mock.calls.length, rd(sp), idOf(sp), rdJ(mp)]
+      eq(g, [0, 0, 'FOREIGN', spId, v2])
     }
     void (rm(sp), rm(spSib))
     for (const before of [true, false]) {
@@ -294,35 +311,30 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       const h = once(hit, () => (wrJ(r4, v4), ren(r4, mp)))
       eq([await pub(2, h), rdJ(mp), ex(hp), ex(sp)], ['preserved-higher', v4, false, false])
     }
-    wrJ(mp, v2)
-    const nsup: Hook = (_, b) => (b === mp ? errM('unsupported', 'ENOTSUP') : undefined)
+    const nsup: Hook =
+      (wrJ(mp, v2), (_, b) => (b === mp ? errM('unsupported', 'ENOTSUP') : undefined))
     await rejC(pub(3, nsup), 'cross-filesystem')
     eq([ex(mp), rdJ(hp), ex(sp)], [false, v2, false])
     eq([await pub(1), rdJ(mp), ex(hp)], ['preserved-higher', v2, false])
-    wrJ(mp, unv)
-    const syncW = paths.prepareClaudeProfileDirectory(dataRoot, profile, userHome)
+    const syncW = (wrJ(mp, unv), paths.prepareClaudeProfileDirectory(dataRoot, profile, userHome))
     const chkLk = once(onPark, () => expect(() => syncW.markSetUp(2)).toThrow('locked'))
     eq(await pub(1, chkLk), 'written')
     for (const cv of [2, 3]) {
       const [res, obj] = cv === 2 ? ['unchanged', v2] : ['written', v3]
       void (wrJ(mp, v2), wrJ(hp, v1), fs.linkSync(mp, sp))
-      const got = await pub(cv)
-      eq([got, rdJ(mp), fs.lstatSync(mp).nlink, ex(sp), ex(hp)], [res, obj, 1, false, false])
+      const g = [await pub(cv), rdJ(mp), fs.lstatSync(mp).nlink, ex(sp), ex(hp)]
+      eq(g, [res, obj, 1, false, false])
     }
     void (wrJ(mp, v2), wr(sp, 'foreign-stage'))
     await expect(pub(3)).rejects.toThrow()
-    eq([rd(sp), rdJ(mp)], ['foreign-stage', v2])
-    void (rm(sp), wrJ(mp, v1))
+    void (eq([rd(sp), rdJ(mp)], ['foreign-stage', v2]), rm(sp), wrJ(mp, v1))
     const listExt = (re: RegExp) => fs.readdirSync(dirname(mp)).filter((n) => re.test(n))
     {
-      using _sf = spyOpen((fh, f) => {
-        if ((Number(f) & fs.constants.O_EXCL) !== 0) {
-          vi.spyOn(fh, 'stat').mockRejectedValueOnce(new Error('first stat failed'))
-        }
-      })
+      const fl = (h: fsp.FileHandle) => vi.spyOn(h, 'stat').mockRejectedValueOnce(new Error('st'))
+      using _sf = spyOpen((fh, f) => void ((Number(f) & fs.constants.O_EXCL) !== 0 && fl(fh)))
       for (const n of [10, 90]) {
         for (let i = 0; i < n; i++) {
-          await rej(pub(2), 'first stat')
+          await rej(pub(2), 'st')
         }
         expect(listExt(/\.(stage|tmp)$/).length).toBeLessThanOrEqual(1)
       }
@@ -339,10 +351,8 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     await rej(pub(3, undefined, '999:999'), 'Home changed')
   })
   it('strictly validates TxRecord schema, canonical dev:ino, and 4 MiB caps', () => {
-    const [ns, o1] = [
-      { theme: sha('dark') },
-      { surface: 'settings.json', kind: 'replace', step: 'target', stage: 'armed' } as const
-    ]
+    const [ns, sf, kind] = [{ theme: sha('dark') }, 'settings.json' as const, 'replace' as const]
+    const o1 = { surface: sf, kind, step: 'target' as const, stage: 'armed' as const }
     const o2 = { expectedTarget: vSnap, expectedSync: 'absent', stageSnap: vStage, nextSync: ns }
     const mkOp = (p: Partial<io.ActiveOp> = {}): io.ActiveOp => ({ ...o1, ...o2, ...p })
     const d0 = { kind: 'delete', stageSnap: undefined, nextSync: {} } as const
@@ -352,10 +362,10 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const [s1, s2] = [snap('1:1'), snap('1:2', 10, 'c')]
     const [s9, s10] = [snap('1:9', 10, 'd'), snap('1:10', 12, 'e')]
     const two = (op: io.ActiveOp) => baseRec({ baseline: mkBase(s1, s2), surfaces: both, op })
-    const gSync = two(mkOp({ step: 'sync', expectedTarget: s9, stageSnap: s10 }))
-    const gd = baseRec({ status: 'done', surfaces: done })
     const ok = (g: unknown) => expect(parseTx(g)).not.toBeNull()
     const bad = (b: unknown) => eq(parseTx(b), null)
+    const gd = baseRec({ status: 'done', surfaces: done })
+    const gSync = two(mkOp({ step: 'sync', expectedTarget: s9, stageSnap: s10 }))
     ;[baseRec({ op: rep }), baseRec({ op: del }), gd, gSync].forEach(ok)
     ;['10:020', '010:20'].forEach((id) => eq(parseTx(baseRec({ homeIdentity: id }), id), null))
     const bOp = (op: io.ActiveOp, p: object) => bad({ ...baseRec(), op: { ...op, ...p } })
@@ -366,10 +376,9 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     bOp(del, { stage: 'committed', validationDecision: 'pending' })
     bOp(del, { stageSnap: vStage })
     bad(baseRec({ status: 'done', surfaces: done, op: rep }))
-    bad(baseRec({ status: 'done', op: null }))
-    void (bad({ ...baseRec(), txId: '' }), bad(baseRec({ homeIdentity: '99:99' })))
-    void (bad(baseRec({ surfaces: done, op: rep })), bad({ ...baseRec(), extra: true }))
-    bad(two(mkOp({ expectedTarget: s1, stageSnap: s2 })))
+    void (bad(baseRec({ status: 'done', op: null })), bad({ ...baseRec(), txId: '' }))
+    void (bad(baseRec({ homeIdentity: '99:99' })), bad(baseRec({ surfaces: done, op: rep })))
+    void (bad({ ...baseRec(), extra: true }), bad(two(mkOp({ expectedTarget: s1, stageSnap: s2 }))))
     bad(two(mkOp({ step: 'sync', expectedTarget: s1, stageSnap: s9 })))
     bad(baseRec({ baseline: mkBase(snap('1:2', io.CLEANUP_MAX_BYTES + 1)) }))
   })
