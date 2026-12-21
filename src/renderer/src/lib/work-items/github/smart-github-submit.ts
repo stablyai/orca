@@ -46,6 +46,7 @@ export type SmartGitHubSubmitLookup = {
   intent: SmartGitHubSubmitIntent
   /** A submit or pasted link may start a stopped WSL distro; typing never does (E9). */
   wakeWslDistro?: boolean
+  isCancelled?: () => boolean
   workItem: (args: {
     repoPath: string
     repoId: string
@@ -171,7 +172,7 @@ export function lookupSmartGitHubSubmitItem(
         return cached.promise
       }
       return cached.promise.catch((error) => {
-        if (!isWslDistroNotRunningRefusal(error)) {
+        if (!isWslDistroNotRunningRefusal(error) || lookup.isCancelled?.()) {
           throw error
         }
         return lookupSmartGitHubSubmitItem(lookup)

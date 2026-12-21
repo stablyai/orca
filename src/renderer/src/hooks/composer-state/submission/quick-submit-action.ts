@@ -220,7 +220,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
-          resolvePendingSmartGitHubSubmit(),
+          resolvePendingSmartGitHubSubmit(handoff.isCancelled),
           isSubmissionCancelled
         )
         if (smartGitHubSettlement.status === 'cancelled') {

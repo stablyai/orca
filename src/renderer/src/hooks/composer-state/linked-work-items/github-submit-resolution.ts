@@ -85,8 +85,8 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
     smartSourceSelectionRef
   } = input
 
-  const resolvePendingSmartGitHubSubmit =
-    useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
+  const resolvePendingSmartGitHubSubmit = useCallback(
+    async (isCancelled: () => boolean): Promise<PendingSmartGitHubSubmitResolution> => {
       if (linkedWorkItem) {
         const reviewSelection = smartSourceSelectionRef.current
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
@@ -176,6 +176,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
                   }),
                   intent,
                   wakeWslDistro: true,
+                  isCancelled,
                   workItem: lookupGitHubWorkItemForSource,
                   workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
                 }).catch(() => null)
@@ -191,6 +192,7 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
               sourceContext: selectedRepoGitHubSourceContext,
               intent,
               wakeWslDistro: true,
+              isCancelled,
               workItem: lookupGitHubWorkItemForSource,
               workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
             })
@@ -268,7 +270,8 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
       branchAutoNameRef.current = ''
       setStartFromResetHint(null)
       return resolution
-    }, [
+    },
+    [
       folderSourceRepos,
       isProjectGroupTarget,
       linkedWorkItem,
@@ -294,7 +297,8 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
       setPushTarget,
       setStartFromResetHint,
       smartSourceSelectionRef
-    ])
+    ]
+  )
 
   return {
     resolvePendingSmartGitHubSubmit

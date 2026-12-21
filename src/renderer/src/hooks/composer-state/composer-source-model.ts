@@ -62,7 +62,9 @@ export type ComposerSourceModel = {
   onConnectSelectedProjectGroup: () => Promise<void>
   onConnectSelectedRepo: () => Promise<void>
   prefetchSshConnectedGeneration: number
-  resolvePendingSmartGitHubSubmit: () => Promise<PendingSmartGitHubSubmitResolution>
+  resolvePendingSmartGitHubSubmit: (
+    isCancelled: () => boolean
+  ) => Promise<PendingSmartGitHubSubmitResolution>
   selectAddedProjectGroup: (groupId: string) => boolean
   selectAddedProjectRepo: (nextRepoId: string) => void
   showProjectRequiredError: () => void

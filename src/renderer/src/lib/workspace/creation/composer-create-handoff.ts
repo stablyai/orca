@@ -22,6 +22,7 @@ export type ComposerCreateHandoff = {
   start: (request: WorktreeCreationRequest) => void
   /** True once a staged sidebar row owns the submit. */
   isHandedOff: () => boolean
+  isCancelled: () => boolean
   /** Reports a handed-off failure; returns false when the composer still owns it. */
   fail: (message: string) => boolean
   /** Ends the handoff window, reporting a handed-off submit that never started. */
@@ -97,6 +98,11 @@ export function scheduleComposerCreateHandoff({
   }, delayMs)
 
   return {
+    isCancelled: () =>
+      finished ||
+      (stagedCreationId === null
+        ? isCancelled()
+        : !useAppStore.getState().pendingWorktreeCreations[stagedCreationId]),
     start: (request) => {
       if (finished) {
         return
