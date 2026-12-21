@@ -48,7 +48,9 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
       ) {
         payload.content = blocks.map((block) =>
           block.type === 'text'
-            ? { type: 'text', text: block.text }
+            ? block.audioPath
+              ? { type: 'localAudio', path: block.audioPath }
+              : { type: 'text', text: block.text }
             : block.type === 'image-ref'
               ? block.path
                 ? { type: 'localImage', path: block.path }

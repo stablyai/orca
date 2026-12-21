@@ -4,7 +4,10 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  CODEX_AUDIO_FILE,
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   addIntakeRefusals,
   type IntakeRefusalInput
@@ -170,9 +173,12 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
                   : undefined
             const uploads = new Map<string, string[]>()
             for (const { path, chipId } of readable) {
-              const scope = stagingScope
-                ? nativeChatPendingAttachmentScope(stagingScope, chipId)
-                : null
+              const scopeKey =
+                stagingScope ??
+                (owner.kind === 'local' && owner.structuredSessionId && CODEX_AUDIO_FILE.test(path)
+                  ? draftScopeKey
+                  : undefined)
+              const scope = scopeKey ? nativeChatPendingAttachmentScope(scopeKey, chipId) : null
               const retained = isAgentInlineImagePath(path)
                 ? chips.resolve(chipId, path, undefined, completion)
                 : chips.attachReferences([{ id: chipId, path }], completion)

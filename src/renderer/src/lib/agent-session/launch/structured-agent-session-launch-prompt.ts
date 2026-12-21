@@ -38,6 +38,7 @@ function sendStagedPrompt(
         prompt.text = input.text
         prompt.attachments = input.attachments
         prompt.skills = input.skills
+        prompt.audioRefs = input.audioRefs
         if (prompt.slot && !prompt.slot.prepare(input)) {
           unstageStructuredLaunchPrompt(prompt)
           const outcome = await prompt.slot.outcome
@@ -75,7 +76,8 @@ function sendStagedPrompt(
           target,
           text: prompt.text,
           attachments: prompt.attachments,
-          skills: prompt.skills
+          skills: prompt.skills,
+          audioRefs: prompt.audioRefs
         })
     if (!sent) {
       // Another send of the chat holds its slot: the launch text waits in the composer instead.

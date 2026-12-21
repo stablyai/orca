@@ -3,7 +3,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
@@ -26,6 +26,7 @@ export async function steerCodexTurn(
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+    audio?: CodexTurnInput['audio']
     mcpAppContext?: string
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
@@ -52,7 +53,16 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body, input.mcpAppContext)
+            input: turnInputFor(
+              host,
+              input.body,
+              input.mcpAppContext,
+              input.audio?.models.has(
+                host.appliedTurnOptions?.model ?? host.reportedOptions?.model ?? ''
+              )
+                ? input.audio.paths
+                : undefined
+            )
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )

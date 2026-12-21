@@ -1,9 +1,14 @@
+import type { ChatAttachmentSpan } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../shared/agent-session/agent-session-attachments'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
-import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
+import {
+  type StagedInput,
+  abortStagedUploadRequests,
+  runWithUploadSlot
+} from './native-chat-staged-upload-queue'
 import * as failure from './native-chat-staged-upload-failure'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
@@ -169,7 +174,7 @@ async function startUploadsForOwner(
       )
     })
   }
-  return { ok: true as const, key, uploads }
+  return { ok: true as const, key, uploads, audio: prepared.audio }
 }
 
 const failPaths = (
@@ -202,17 +207,17 @@ export async function runStagedUploadsForOwner(
   }
 }
 
-export type StagedUploadPrepareControls = { onProgress?: () => void; signal?: AbortSignal }
+export type StagedUploadPrepareControls = {
+  pickedAudio?: readonly ChatAttachmentSpan[]
+  codexAudio?: boolean
+  onProgress?: () => void
+  signal?: AbortSignal
+}
 
 const abortError = (reason: unknown): Error =>
   new Error(reason === 'stalled' ? 'Upload stalled.' : 'Upload cancelled.')
 
-export async function prepareStagedInputUploads<
-  T extends {
-    text: string
-    attachments?: readonly { path: string; connectionId?: string | null }[]
-  }
->(
+export async function prepareStagedInputUploads<T extends StagedInput>(
   current: () => StagedUploadStore,
   input: T,
   paths: readonly string[],
@@ -296,7 +301,12 @@ export async function prepareStagedInputUploads<
     ).catch((err) => {
       throw failure.enrichPrepareFailure(err, uploadStates, current().scope, owner, paths)
     })
-    return failure.rewriteUploadedStagedInput(input, new Map(entries))
+    return failure.rewriteUploadedStagedInput(
+      input,
+      new Map(entries),
+      controls?.pickedAudio,
+      controls?.codexAudio && started.audio
+    )
   } finally {
     ended = true
     unsubscribe()

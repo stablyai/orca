@@ -1,3 +1,5 @@
+import { nativeChatAttachmentSpans } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { CODEX_AUDIO_FILE } from '../../../../../shared/agent-session/agent-session-attachments'
 import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionFirstMessage } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { handBackStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
@@ -13,7 +15,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { StructuredAgentSessionSendInput } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
 import type { StructuredPromptDeliveryResult } from './structured-agent-session-launch-callers'
 
-type LaunchMessage = Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+type LaunchMessage = Pick<
+  StructuredAgentSessionSendInput,
+  'text' | 'attachments' | 'skills' | 'audioRefs'
+>
 
 export type StagedDelivery = Omit<
   StructuredPromptDeliveryResult,
@@ -38,6 +43,7 @@ export type StagedStructuredLaunchPrompt = {
   text: string
   attachments?: LaunchMessage['attachments']
   skills?: LaunchMessage['skills']
+  audioRefs?: LaunchMessage['audioRefs']
   prepare?: StructuredLaunchPromptOptions['preparePrompt']
   slot: StructuredAgentSessionReservedSend | null
   /** Its sender keeps the text if it comes back (notes), instead of the chat's composer. */
@@ -166,7 +172,11 @@ export function prepareStructuredLaunchPromptForCreate(
   if (!prompt) {
     return {}
   }
-  if (prompt.prepare && target.kind === 'environment') {
+  if (
+    prompt.prepare &&
+    (target.kind === 'environment' ||
+      nativeChatAttachmentSpans(prompt.text, (path) => CODEX_AUDIO_FILE.test(path)).length)
+  ) {
     prompt.slot?.legacy()
     return { deferred: true }
   }
@@ -213,7 +223,12 @@ export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt)
     return handBackStructuredAgentSessionMessage(
       prompt.sessionId,
       `launch-${prompt.sessionId}`,
-      structuredAgentSessionSendBody(prompt.text, prompt.attachments ?? [], prompt.skills)
+      structuredAgentSessionSendBody(
+        prompt.text,
+        prompt.attachments ?? [],
+        prompt.skills,
+        prompt.audioRefs
+      )
     )
   } catch (error) {
     console.error(

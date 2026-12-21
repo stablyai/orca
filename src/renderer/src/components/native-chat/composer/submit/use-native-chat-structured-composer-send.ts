@@ -1,3 +1,4 @@
+import { captureComposerFiles } from '../../drafts/native-chat-audio-references'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -7,11 +8,6 @@ import {
 } from '../reply/native-chat-reply-target'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-state'
-import {
-  hasNativeChatStagedFiles,
-  hasRestoredNativeChatDraftPaths,
-  captureNativeChatStagedInput
-} from '../../drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import {
@@ -29,6 +25,7 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import {
   classifyNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
+  nativeChatStructuredPrompt,
   nativeChatStructuredSendFailureNotice
 } from './native-chat-structured-composer-dispatch'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
@@ -177,13 +174,16 @@ export function useNativeChatStructuredComposerSend({
           }
         }
       )
+      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
       const stagedInput =
-        !hostCommand &&
-        !structuredTransport.attachmentStagingScope &&
-        (hasNativeChatStagedFiles(draftScopeKey) ||
-          (structuredTransport.runtimeEnvironmentId !== null &&
-            hasRestoredNativeChatDraftPaths(draftScopeKey)))
-          ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
+        !hostCommand && !structuredTransport.attachmentStagingScope
+          ? captureComposerFiles(
+              draftScopeKey,
+              submission.draft?.document,
+              { text: nativeChatStructuredPrompt(text, attachments), attachments },
+              structuredTransport,
+              (targetSelection?.agent ?? agent) === 'codex'
+            )
           : undefined
       let transferred = false
       const consume = () => {
@@ -243,7 +243,6 @@ export function useNativeChatStructuredComposerSend({
           restoreNativeChatReplyTarget(draftScopeKey, reply, replyTakenAt)
         }
       }
-      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
       if (interactionPrefix) {
         pendingModeScopeRef.current = draftScopeKey
       }
@@ -257,8 +256,7 @@ export function useNativeChatStructuredComposerSend({
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),
           ...(targetSelection ? { targetSelection } : {}),
           ...(stagedInput && {
-            prepareAttachments: (input, _, controls) =>
-              stagedInput.prepare(input, structuredTransport, controls),
+            prepareAttachments: stagedInput.prepare,
             onSettled: () => stagedInput.release()
           }),
           // Read if the message comes back: only a reply this send took, still undecided since, returns.

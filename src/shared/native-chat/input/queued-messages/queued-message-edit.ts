@@ -1,3 +1,4 @@
+import { nativeChatAttachmentSpans } from '../../attachments/native-chat-text-attachment-references'
 import type {
   AgentJournalMessageItem,
   AgentJournalSkillRef,
@@ -5,7 +6,9 @@ import type {
 } from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../agent-session/requests/agent-session-queued-message-wire'
 import {
+  agentSessionDraftText,
   pickedSkillsInText,
+  structuredAgentSessionSendBody,
   agentSessionSendBodyFingerprint
 } from '../../../agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -51,7 +54,7 @@ export function queuedMessageEditableText(body: AgentJournalMessageItem): string
   ) {
     return null
   }
-  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  return agentSessionDraftText(body)
 }
 
 function byteLength(value: string): number {
@@ -231,10 +234,22 @@ export function queuedMessageWithEdit(
     ...withoutSkills
   } = body
   const plainBody = { ...withoutSkills, ...(skills?.length ? { skills } : {}) }
-  if (images) {
+  const audioPaths = body.blocks.flatMap((block) =>
+    block.type === 'text' && block.audioPath ? [block.audioPath] : []
+  )
+  if (images || audioPaths.length) {
+    // A plain-text edit cannot disambiguate repeated copies of one attachment.
+    const selected = (path: string) => audioPaths.includes(path)
+    const original = nativeChatAttachmentSpans(editable, selected)
+    const edited = nativeChatAttachmentSpans(text, selected)
+    const audioRefs = edited.filter(
+      ({ path }) =>
+        original.filter((span) => span.path === path).length === 1 &&
+        edited.filter((span) => span.path === path).length === 1
+    )
     const blocks: AgentJournalMessageItem['blocks'] = [
-      ...(text.trim() ? [{ type: 'text' as const, text: text.trimEnd() }] : []),
-      ...images
+      ...structuredAgentSessionSendBody(text, [], [], audioRefs).blocks,
+      ...(images ?? imageBlocks(body))
     ]
     if (blocks.length > MAX_BLOCKS) {
       return { ok: false, reason: 'too-many-blocks' }

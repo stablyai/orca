@@ -156,7 +156,8 @@ function returnToComposer(
       entry.body,
       entry.imageConnectionIds,
       expiredUploadIds,
-      entry.replyCustody?.()
+      entry.replyCustody?.(),
+      entry.pickedAudio
     )
     return true
   } catch (error) {

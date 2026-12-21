@@ -1,3 +1,4 @@
+import { captureComposerFiles, pickedAudioFiles } from './native-chat-audio-references'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionAttachmentPathUploadResult,
@@ -485,6 +486,55 @@ describe('native-chat staged remote uploads', () => {
     const readsFor5 = await measureReadsForBatch(5)
     const readsFor40 = await measureReadsForBatch(40)
     expect(readsFor40).toBe(readsFor5)
+  })
+
+  it('retains only the selected occurrence when a pending upload returns before commit', async () => {
+    const path = '/client/clip.wav'
+    const text = '@/client/clip.wav and @/client/clip.wav'
+    const prefix = '@/client/clip.wav and '
+    const session = { sessionId: 'pending-audio', runtimeEnvironmentId: 'env-1' }
+    const key = structuredAgentSessionDraftScopeKey(session.sessionId)
+    const doc = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: prefix },
+            {
+              type: FILE_REFERENCE_NODE,
+              attrs: { token: '@/client/clip.wav', path, pickedFile: true }
+            }
+          ]
+        }
+      ]
+    }
+    const upload = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(upload.promise)
+    stageNativeChatDraftFile(key, path)
+    await startNativeChatStagedUploads(key, OWNER, [path])
+    const selected = captureComposerFiles(key, doc, { text }, session, true)!
+    try {
+      const sent = sendStructuredAgentSessionMessage({
+        sessionId: session.sessionId,
+        target: { kind: 'environment', environmentId: 'env-1' },
+        text,
+        prepareAttachments: selected.prepare
+      })!
+      reconcileNativeChatStagedDraft(key, { text: '', images: [] })
+      dismissStructuredAgentSessionPendingSend(sent.clientMessageId)
+      expect(await sent.outcome).toBe('returned')
+      selected.release()
+      const draft = readNativeChatComposerDraft(key)
+      const { picked } = pickedAudioFiles(draft.document, draft.text)
+      expect(picked.map((span) => span.start)).toEqual([prefix.length])
+      expect(isNativeChatStagedFileInScope(key, path)).toBe(true)
+    } finally {
+      upload.reject(new Error('Aborted'))
+      updateNativeChatComposerDraft(key, { text: '', images: [], document: undefined }, 'immediate')
+      releaseNativeChatStagedFiles(key)
+      resetStructuredAgentSessionSendsForTests()
+    }
   })
 
   it('restores a file-reference chip (not raw @path text) and clean staged state when dismissing an uploading .mov send', async () => {

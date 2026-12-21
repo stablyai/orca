@@ -87,10 +87,15 @@ export async function launchStructuredWorktreeSession(
   )
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
   const promptAttachments = queued.heldAttachments
-  const prepareInput = captureNativeChatStagedInput(sourceScope, {
-    text: request.launchDraftPrompt ?? request.quickPrompt,
-    attachments: promptAttachments
-  })
+  const audio = handoff?.heldChatAudio ?? pending?.heldChatAudio ?? []
+  const prepareInput = captureNativeChatStagedInput(
+    sourceScope,
+    {
+      text: request.launchDraftPrompt ?? request.quickPrompt,
+      attachments: promptAttachments
+    },
+    audio
+  )
   const needsChat = (): boolean =>
     Boolean(
       handoff?.hasPendingChatInput ||
@@ -141,7 +146,8 @@ export async function launchStructuredWorktreeSession(
               {
                 sessionId,
                 runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
-              }
+              },
+              { codexAudio: agent === 'codex' }
             )
         }
       : {}),

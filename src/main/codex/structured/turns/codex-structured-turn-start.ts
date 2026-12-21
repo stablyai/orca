@@ -161,7 +161,14 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext),
+            input: turnInputFor(
+              host,
+              body,
+              input.mcpAppContext,
+              input.audio?.models.has(collaborationMode.settings.model ?? '')
+                ? input.audio.paths
+                : undefined
+            ),
             ...permission,
             ...nativeOptions,
             collaborationMode

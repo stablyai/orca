@@ -5,7 +5,10 @@ import {
   structuredAgentSessionSendOut,
   updateStructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
-import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
+import type {
+  StructuredAgentSessionSendInput,
+  StructuredAgentSessionReservedSend
+} from './structured-agent-session-send-slot'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 
 /** Fail an upload attempt if zero byte progress arrives for this long. */
@@ -48,9 +51,7 @@ export type ChainedSendReservation = {
   outcome: Promise<StructuredAgentSessionSendOutcome>
   legacy: () => void
   active: () => boolean
-  prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
-  ) => boolean
+  prepare: StructuredAgentSessionReservedSend['prepare']
   send: (target: RuntimeClientTarget) => unknown
 }
 
