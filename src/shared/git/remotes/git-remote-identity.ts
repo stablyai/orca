@@ -63,7 +63,10 @@ export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
 
-/** `keepHttpPort` keeps HTTP(S) ports, which name the endpoint; SSH/git ports stay transport-only. */
+// Persisted canonical keys omit HTTP ports, but different ports can serve different repos.
+export function cloneKey(url: string): string | null {
+  return normalizeGitRemoteUrl(url, { keepHttpPort: true })
+}
 export function normalizeGitRemoteUrl(
   remoteUrl: string,
   { keepHttpPort = false }: { keepHttpPort?: boolean } = {}

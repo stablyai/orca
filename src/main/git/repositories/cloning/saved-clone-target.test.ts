@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,6 +52,7 @@ const decide = (project: Repo, requested = url) =>
   reuseSavedCloneTarget(() => project, requested, LOCAL_EXECUTION_HOST_ID)
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -116,20 +117,30 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(project)).rejects.toThrow('"orca" is already an Orca project')
   })
 
-  it('distinguishes HTTP ports even after the clone folder is deleted', async () => {
+  it('compares rewritten HTTP ports before and after the clone folder is deleted', async () => {
     const remoteUrl = 'https://git.example.com:8443/acme/orca.git'
     const otherPort = 'https://git.example.com:9443/acme/orca.git'
-    const project = saved(checkout(remoteUrl), {
+    const original = 'https://git.example.com/acme/orca.git'
+    const path = checkout(original)
+    const config = join(path, '..', 'gitconfig')
+    writeFileSync(
+      config,
+      '[url "https://git.example.com:8443/"]\n  insteadOf = https://git.example.com/\n'
+    )
+    vi.stubEnv('GIT_CONFIG_GLOBAL', config)
+    const project = saved(path, {
       gitRemoteIdentity: {
         canonicalKey: 'git.example.com/acme/orca',
         remoteName: 'origin',
         remoteUrl
       }
     })
+    await expect(decide(project, original)).resolves.toBe(project)
     await expect(decide(project, remoteUrl)).resolves.toBe(project)
     await expect(decide(project, otherPort)).rejects.toThrow('already an Orca project')
 
     rmSync(project.path, { recursive: true })
+    await expect(decide(project, original)).resolves.toBeNull()
     await expect(decide(project, remoteUrl)).resolves.toBeNull()
     await expect(decide(project, otherPort)).rejects.toThrow('recorded as a different repository')
   })

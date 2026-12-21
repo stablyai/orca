@@ -1,16 +1,12 @@
+import { dirname } from 'node:path'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
+import { cloneKey } from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { runGitProbeOnHost } from '../../../workspaces/catalog/repo-git-remote-identity'
 
 type GitProbe = (args: string[]) => Promise<string>
-
-// Persisted canonical keys omit HTTP ports, but different ports can serve different repos.
-function cloneKey(url: string): string | null {
-  return normalizeGitRemoteUrl(url, { keepHttpPort: true })
-}
 
 /** Read failures stay distinct from Git proving an unborn HEAD. */
 function probeIn(repoPath: string, hostId: ExecutionHostId, signal?: AbortSignal): GitProbe {
@@ -50,64 +46,29 @@ async function isFinishedCheckout(
   return head.startsWith('refs/heads/') ? { unbornBranch: head.slice('refs/heads/'.length) } : null
 }
 
-async function readCloneOrigin(
-  probe: GitProbe,
-  unbornBranch: string | null
-): Promise<string | null> {
-  if (unbornBranch === null) {
-    return (await probe(['config', '--get-all', 'remote.origin.url'])).trim()
-  }
+async function hasTrackingPair(probe: GitProbe, unbornBranch: string): Promise<boolean> {
   const branchKey = `branch.${unbornBranch}`
   const escapedKey = branchKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const config = await probe([
-    'config',
-    '--get-regexp',
-    `^(remote\\.origin\\.url|${escapedKey}\\.(remote|merge))$`
-  ])
-  const values = new Map<string, string>()
-  for (const line of config.trim().split('\n')) {
-    const separator = line.indexOf(' ')
-    if (separator === -1) {
-      return null
-    }
-    const key = line.slice(0, separator)
-    if (values.has(key)) {
-      return null
-    }
-    values.set(key, line.slice(separator + 1))
-  }
+  const config = await probe(['config', '--get-regexp', `^${escapedKey}\\.(remote|merge)$`])
+  const entries = config.trimEnd().split(/\r?\n/)
   // Git 2.25 writes this tracking pair only after an empty clone is known to have finished.
+  return (
+    entries.length === 2 &&
+    entries.includes(`${branchKey}.remote origin`) &&
+    entries.includes(`${branchKey}.merge refs/heads/${unbornBranch}`)
+  )
+}
+
+async function finishedOrigin(probe: GitProbe): Promise<string | null> {
+  const checkout = await isFinishedCheckout(probe)
   if (
-    values.get(`${branchKey}.remote`) !== 'origin' ||
-    values.get(`${branchKey}.merge`) !== `refs/heads/${unbornBranch}`
+    !checkout ||
+    (checkout.unbornBranch !== null && !(await hasTrackingPair(probe, checkout.unbornBranch)))
   ) {
     return null
   }
-  return values.get('remote.origin.url') ?? null
-}
-
-/** Require a finished top-level checkout with exactly one origin URL matching the requested repository. */
-async function isFinishedCloneOf(
-  repoPath: string,
-  url: string,
-  hostId: ExecutionHostId,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const probe = probeIn(repoPath, hostId, signal)
-  try {
-    const checkout = await isFinishedCheckout(probe)
-    if (!checkout) {
-      return false
-    }
-    const originUrl = await readCloneOrigin(probe, checkout.unbornBranch)
-    if (!originUrl || originUrl.includes('\n')) {
-      return false
-    }
-    const requestedKey = cloneKey(url)
-    return requestedKey ? cloneKey(originUrl) === requestedKey : originUrl === url
-  } catch {
-    return false
-  }
+  const url = (await probe(['remote', 'get-url', '--all', 'origin'])).trim()
+  return url && !url.includes('\n') ? url : null
 }
 
 /** Reuse finished saved clones, allow same-repo reclones, and reject mismatches; findSaved must match host and path. */
@@ -121,11 +82,16 @@ export async function reuseSavedCloneTarget(
   if (!saved || isFolderRepo(saved)) {
     return null
   }
-  const isClone = await isFinishedCloneOf(saved.path, url, hostId, signal)
+  const probe = probeIn(saved.path, hostId, signal)
+  const origin = await finishedOrigin(probe).catch(() => null)
+  // Git expands insteadOf without contacting the server. Saved origins already come from remote -v.
+  const resolve = origin ? probe : probeIn(dirname(saved.path), hostId, signal)
+  const requested = (await resolve(['ls-remote', '--get-url', '--', url]).catch(() => '')).trim()
   if (signal?.aborted) {
     throw new Error('Clone aborted')
   }
-  if (isClone) {
+  const requestedKey = cloneKey(requested)
+  if (origin && (requestedKey ? cloneKey(origin) === requestedKey : origin === requested)) {
     const current = findSaved()
     // Recheck identity after Git I/O; clone itself refuses any remaining nonempty folder.
     return current?.id === saved.id ? current : null
@@ -133,7 +99,6 @@ export async function reuseSavedCloneTarget(
   // Only origin names this project's own repo; upstream metadata and avatars may identify its source fork.
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
-  const requestedKey = cloneKey(url)
   // Keep settings when the same repository needs its missing folder recreated.
   if (requestedKey && storedOrigin && cloneKey(storedOrigin.remoteUrl) === requestedKey) {
     return null
