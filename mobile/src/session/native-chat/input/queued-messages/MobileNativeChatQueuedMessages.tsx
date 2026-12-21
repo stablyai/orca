@@ -383,7 +383,7 @@ export function MobileNativeChatQueuedMessages({
                 }
               ]
             : []),
-          ...(unsent || menuCard?.command
+          ...(menuCard?.command
             ? []
             : [
                 {

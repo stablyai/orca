@@ -231,11 +231,11 @@ export function MobileNativeChatComposer({
   }
 
   const modes = mobileNativeChatComposerModes({
-    options: sessionOptions?.controller,
+    options: readOnly ? undefined : sessionOptions?.controller,
     structured: structured !== null,
     editing: editSession !== undefined,
     offline,
-    goalMenu: goal.menu,
+    goalMenu: readOnly ? undefined : goal.menu,
     goalActive: goal.chip !== null,
     commands: menu.commands,
     contextUsage,

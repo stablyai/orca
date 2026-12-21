@@ -97,10 +97,10 @@ export function MobileNativeChatOfflineQueue({
       onDelete={(id) => queue.remove([id])}
       onClearAll={queue.remove}
       clearable
+      onEdit={queue.edit}
+      editor={queue.editor && { ...queue.editor, sessionId }}
       {...(!member && {
         onSend: queue.sendNow,
-        onEdit: queue.edit,
-        editor: queue.editor && { ...queue.editor, sessionId },
         pause: cards.some((card) => card.hold === 'paused') ? PAUSED : null,
         onResume: queue.resume
       })}
