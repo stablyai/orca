@@ -2,7 +2,12 @@ import type {
   AgentMessageSource,
   OrchestrationMailMessage
 } from '../../journal/agent-session-message-source'
-import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
+import {
+  fallbackOrchestrationMailDisplayText,
+  orchestrationMailContentDisplayText,
+  orchestrationMailDisplayText,
+  singleMailTextBlock
+} from './orchestration-mail-display-text'
 import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { nativeChatProseToMarkdown } from '../../../native-chat/transcript/row-content/native-chat-prose'
 import { orcaDispatchTaskBodyOffset } from '../../../orchestration/workers/orca-dispatch-status-prompt'
@@ -21,7 +26,8 @@ export function agentMessageDisplayText(
 ): string | undefined {
   if (from?.orchestration?.message === 'mail-notice') {
     const mail = from.orchestration.messages
-    if (mail.length === 0 || blocks.length !== 1 || blocks[0].type !== 'text') {
+    const rawText = singleMailTextBlock(blocks)
+    if (rawText === undefined) {
       return undefined
     }
     const key = JSON.stringify([
@@ -32,7 +38,10 @@ export function agentMessageDisplayText(
     if (cached?.key === key) {
       return cached.text
     }
-    const text = foldedMailDisplayText(blocks[0].text, mail, from.senders, shortened)
+    const text =
+      mail.length === 0
+        ? fallbackOrchestrationMailDisplayText(rawText, shortened)
+        : foldedMailDisplayText(rawText, mail, from.senders, shortened)
     mailBodies.set(blocks, { key, text })
     return text
   }
@@ -71,14 +80,18 @@ function foldedMailDisplayText(
     senders.find((sender) => sender.party.address === address)?.name ?? address
   const parts: string[] = []
   for (const member of mail) {
-    const body = orchestrationMailDisplayText(text, member, false)
+    const body = orchestrationMailContentDisplayText(text, member, false)
     const part = body === undefined || !named ? body : `**${label(member.from)}**\n\n${body}`
     if (part === undefined) {
       if (!shortened) {
-        return undefined
+        return fallbackOrchestrationMailDisplayText(text, false)
       }
       parts.push(
-        parts.length === 0 ? (orchestrationMailDisplayText(text, member, true) ?? '…') : '…'
+        parts.length === 0
+          ? (orchestrationMailContentDisplayText(text, member, true) ??
+              fallbackOrchestrationMailDisplayText(text, true) ??
+              '…')
+          : '…'
       )
       break
     }

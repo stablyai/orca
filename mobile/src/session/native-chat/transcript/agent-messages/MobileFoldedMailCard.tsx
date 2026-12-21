@@ -119,7 +119,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
               onLongPress={onLongPress}
             />
           ))}
-          {!folded.hasSubjects ? (
+          {!folded.hasSubjects && text.trim() ? (
             <MobileNativeChatMarkdown
               content={text}
               rangeSelectable

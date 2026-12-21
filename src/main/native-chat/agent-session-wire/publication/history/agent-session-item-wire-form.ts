@@ -11,6 +11,7 @@ import {
   JOURNAL_RUNNING_PREVIEW_LIMITS,
   utf8Head
 } from '../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { withoutInternalMailPayloads } from '../../../../../shared/agent-session/view/messages/strip-internal-mail-payloads'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   type HistoryItemForm,
@@ -58,11 +59,16 @@ export function shortenedAgentJournalItem(
   if (bytes <= maxBytes) {
     return item
   }
+  const candidateBody =
+    item.body.kind === 'message' ? withoutInternalMailPayloads(item.body) : item.body
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
-  let body = shortenJsonStringsToFit(item.body, budget)
-  if (body === null && item.body.kind === 'tool-call') {
+  let body = shortenJsonStringsToFit(candidateBody, budget)
+  if (body === null && candidateBody.kind === 'tool-call') {
     body = shortenJsonStringsToFit(
-      { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },
+      {
+        ...candidateBody,
+        input: boundToolInput(candidateBody.input, JOURNAL_RUNNING_PREVIEW_LIMITS)
+      },
       budget
     )
   }

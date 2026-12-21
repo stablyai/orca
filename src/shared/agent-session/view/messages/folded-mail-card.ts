@@ -11,6 +11,7 @@ import { BACKGROUND_WAKE_SENDER } from '../../../orchestration/mailbox/backgroun
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { agentMessageSavedKind } from './agent-message-presentation'
 import { mailPayloadDisplayText } from './mail-payload-display-text'
+import { singleMailTextBlock } from './orchestration-mail-display-text'
 
 export const FOLDED_MAIL_ICON_LIMIT = 5
 
@@ -149,8 +150,12 @@ function extractMailItemFields(
   if (rawBody?.trim()) {
     bodyParts.push(rawBody)
   }
-  const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
-  const payload = rawPayload?.trim() ? mailPayloadDisplayText(rawPayload) : null
+  const payloadRange = member.content.payload
+  const rawPayload = sliceRange(text, payloadRange, limit, shortened)
+  const payloadTruncated = Boolean(payloadRange && shortened && payloadRange[1] > limit)
+  const payload = rawPayload?.trim()
+    ? mailPayloadDisplayText(rawPayload, { truncated: payloadTruncated })
+    : null
   if (payload) {
     bodyParts.push(payload)
   }
@@ -186,7 +191,7 @@ export function foldedMailCard(
   if (mail.length <= 1) {
     return null
   }
-  const rawText = blocks.length === 1 && blocks[0]?.type === 'text' ? blocks[0].text : null
+  const rawText = singleMailTextBlock(blocks) ?? null
   const senderByAddress = new Map<string, AgentMessageSender>()
   for (const sender of from.senders) {
     if (!senderByAddress.has(sender.party.address)) {
