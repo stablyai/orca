@@ -8,6 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import type { QuiboComputerConnection, QuiboComputerOption } from './quibo-shell-types'
 
@@ -49,6 +51,8 @@ export function QuiboTopBar({
   onToggleSidebar,
   health
 }: QuiboTopBarProps): React.JSX.Element {
+  const t = useTranslate()
+  const modifier = getShortcutPlatform() === 'darwin' ? '⌘' : 'Ctrl+'
   const displayLabel = activeComputer.isAllMachines
     ? activeComputer.label
     : formatComputerName(health?.hostname || activeComputer.label)
@@ -60,15 +64,29 @@ export function QuiboTopBar({
   return (
     <header
       data-quibo-topbar=""
-      className="titlebar-drag flex h-10 shrink-0 items-center justify-between border-b border-[#232327] bg-[#101012] pl-[78px] pr-3.5 text-[#ececef] select-none"
+      className="[-webkit-app-region:drag] flex h-10 shrink-0 items-center justify-between border-b border-[#232327] bg-[#101012] pl-[78px] pr-3.5 text-[#ececef] select-none"
     >
       <div className="titlebar-no-drag flex items-center gap-2.5">
-        <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#ececef]">Quibo</span>
+        <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#ececef]">
+          {t('quibo.shell.topBar.brand', 'Quibo')}
+        </span>
         <button
           type="button"
           onClick={onToggleSidebar}
-          title={sidebarCollapsed ? 'Show sidebar (⌘B)' : 'Hide sidebar (⌘B)'}
-          aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+          title={
+            sidebarCollapsed
+              ? t('quibo.shell.topBar.showSidebarShortcut', 'Show sidebar ({{shortcut}})', {
+                  shortcut: `${modifier}B`
+                })
+              : t('quibo.shell.topBar.hideSidebarShortcut', 'Hide sidebar ({{shortcut}})', {
+                  shortcut: `${modifier}B`
+                })
+          }
+          aria-label={
+            sidebarCollapsed
+              ? t('quibo.shell.topBar.showSidebar', 'Show sidebar')
+              : t('quibo.shell.topBar.hideSidebar', 'Hide sidebar')
+          }
           className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md text-[#6e6e77] transition-colors hover:bg-[#1c1c20] hover:text-[#ececef]"
         >
           {sidebarCollapsed ? (
@@ -93,7 +111,7 @@ export function QuiboTopBar({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-64">
-            <DropdownMenuLabel>Computers</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('quibo.shell.topBar.computers', 'Computers')}</DropdownMenuLabel>
             {computers.map((computer) => (
               <DropdownMenuItem key={computer.id} onSelect={() => onSelectComputer(computer.id)}>
                 <span
@@ -109,7 +127,9 @@ export function QuiboTopBar({
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onOpenSettings}>Manage remote servers…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenSettings}>
+              {t('quibo.shell.topBar.manageServers', 'Manage remote servers…')}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -121,14 +141,17 @@ export function QuiboTopBar({
           className="flex w-44 items-center gap-2 rounded-md border border-[#232327] bg-[#141417] px-2.5 py-1 text-[12px] text-[#6e6e77] transition-colors hover:border-[#2f2f36] hover:text-[#a1a1aa]"
         >
           <Search className="size-3 shrink-0" />
-          <span className="flex-1 text-left">Jump to…</span>
+          <span className="flex-1 text-left">{t('quibo.shell.topBar.jumpTo', 'Jump to…')}</span>
           <span className="rounded border border-[#232327] bg-[#1c1c20] px-1 py-0.5 font-mono text-[10px] text-[#6e6e77]">
-            ⌘K
+            {`${modifier}K`}
           </span>
         </button>
         {health ? (
           <span className="font-mono text-[11.5px] text-[#a1a1aa]">
-            CPU {health.cpuPercent}% · {health.memoryFreeGb.toFixed(1)} GB free
+            {t('quibo.shell.topBar.health', 'CPU {{cpu}}% · {{free}} GB free', {
+              cpu: health.cpuPercent,
+              free: health.memoryFreeGb.toFixed(1)
+            })}
           </span>
         ) : null}
       </div>

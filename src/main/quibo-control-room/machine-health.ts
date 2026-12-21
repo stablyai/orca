@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process'
 import { cpus, freemem, hostname, loadavg, totalmem, uptime } from 'node:os'
-import { promisify } from 'node:util'
+import { runProcess } from '@orca/process-host'
 import type {
   QuiboMachineHealth,
   QuiboOrgSummary,
@@ -8,7 +7,13 @@ import type {
 } from '../../shared/quibo/control-room-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
-const execFileAsync = promisify(execFile)
+async function readCommandStdout(program: string, args: readonly string[]): Promise<string> {
+  const { code, stdout } = await runProcess({ program, args, timeoutMs: 2000 })
+  if (code !== 0) {
+    throw new Error(`${program} exited with ${code}`)
+  }
+  return stdout
+}
 
 const DARWIN_AVAILABLE_KEYS = [
   'Pages free',
@@ -129,7 +134,7 @@ function sampleCpuPercent(load1m: number, coreCount: number): number {
 async function readAvailableMemoryBytes(totalBytes: number): Promise<number> {
   if (process.platform === 'darwin') {
     try {
-      const { stdout } = await execFileAsync('vm_stat', [], { timeout: 2000 })
+      const stdout = await readCommandStdout('vm_stat', [])
       const parsed = parseDarwinVmStatAvailableBytes(stdout)
       if (parsed !== null) {
         return Math.min(totalBytes, Math.max(0, parsed))
@@ -146,7 +151,7 @@ async function readSwapUsageGb(): Promise<{ usedGb: number; totalGb: number } | 
     return null
   }
   try {
-    const { stdout } = await execFileAsync('sysctl', ['vm.swapusage'], { timeout: 2000 })
+    const stdout = await readCommandStdout('sysctl', ['vm.swapusage'])
     return parseDarwinSwapUsageGb(stdout)
   } catch {
     return null
@@ -159,7 +164,7 @@ async function readDiskRootGb(): Promise<{
   freeGb: number
 } | null> {
   try {
-    const { stdout } = await execFileAsync('df', ['-k', '/'], { timeout: 2000 })
+    const stdout = await readCommandStdout('df', ['-k', '/'])
     return parseDfRootGb(stdout)
   } catch {
     return null
@@ -172,7 +177,7 @@ async function readTopProcesses(): Promise<QuiboTopProcess[]> {
       process.platform === 'darwin'
         ? ['-Arcwwwxo', 'pid,pcpu,pmem,comm']
         : ['-eo', 'pid,pcpu,pmem,comm', '--sort=-pcpu']
-    const { stdout } = await execFileAsync('ps', args, { timeout: 2000 })
+    const stdout = await readCommandStdout('ps', args)
     return parseTopCpuProcesses(stdout, 3)
   } catch {
     return []

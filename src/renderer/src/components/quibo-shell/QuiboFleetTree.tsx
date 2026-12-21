@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import { ALL_MACHINES_ID, type QuiboMachineOverview } from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
 
@@ -46,6 +47,7 @@ export function QuiboFleetTree({
   onSelectOrg,
   onSelectSession
 }: QuiboFleetTreeProps): React.JSX.Element {
+  const t = useTranslate()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const toggle = (key: string): void => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }))
 
@@ -56,10 +58,13 @@ export function QuiboFleetTree({
     >
       <div className="flex h-[38px] shrink-0 items-center justify-between border-b border-[#232327] px-3">
         <span className="text-[11px] font-semibold tracking-[0.06em] text-[#a1a1aa] uppercase">
-          Fleet tree
+          {t('quibo.shell.fleet.title', 'Fleet tree')}
         </span>
         <span className="text-[10.5px] text-[#6e6e77]">
-          {fleet.length} {fleet.length === 1 ? 'host' : 'hosts'}
+          {t('quibo.shell.fleet.hosts', '{{count}} hosts', {
+            count: fleet.length,
+            defaultValue_one: '{{count}} host'
+          })}
         </span>
       </div>
 
@@ -68,11 +73,13 @@ export function QuiboFleetTree({
           const machineKey = `m:${entry.computer.id}`
           const isOpen = !collapsed[machineKey]
           const machineLabel = entry.computer.isLocal
-            ? `Local (${formatComputerName(entry.health?.hostname || entry.computer.label)})`
+            ? t('quibo.shell.fleet.localMachine', 'Local ({{machine}})', {
+                machine: formatComputerName(entry.health?.hostname || entry.computer.label)
+              })
             : formatComputerName(entry.health?.hostname || entry.computer.label)
           const isSelectedMachine = activeHostId === entry.computer.id
           const visibleTickets = (entry.snapshot?.tickets ?? [])
-            .filter((t) => t.status !== 'cancelled')
+            .filter((ticket) => ticket.status !== 'cancelled')
             .slice(0, 10)
           const claims = entry.snapshot?.claims ?? []
 
@@ -82,7 +89,9 @@ export function QuiboFleetTree({
                 <button
                   type="button"
                   onClick={() => toggle(machineKey)}
-                  aria-label={`Toggle ${machineLabel}`}
+                  aria-label={t('quibo.shell.fleet.toggle', 'Toggle {{name}}', {
+                    name: machineLabel
+                  })}
                   className="text-[#6e6e77] hover:text-[#ececef]"
                 >
                   {isOpen ? (
@@ -147,7 +156,9 @@ export function QuiboFleetTree({
                           <button
                             type="button"
                             onClick={() => toggle(orgKey)}
-                            aria-label={`Toggle ${org.name}`}
+                            aria-label={t('quibo.shell.fleet.toggle', 'Toggle {{name}}', {
+                              name: org.name
+                            })}
                             className="text-[#6e6e77] hover:text-[#ececef]"
                           >
                             {orgOpen ? (
@@ -200,7 +211,9 @@ export function QuiboFleetTree({
                               )
                             })}
                             {claims.length === 0 && visibleTickets.length === 0 ? (
-                              <div className="px-1 py-0.5 text-[11px] text-[#52525b]">· idle</div>
+                              <div className="px-1 py-0.5 text-[11px] text-[#52525b]">
+                                {t('quibo.shell.fleet.idle', '· idle')}
+                              </div>
                             ) : null}
                           </div>
                         ) : null}
@@ -214,7 +227,9 @@ export function QuiboFleetTree({
                     (activeHostId === ALL_MACHINES_ID && entry.computer.isLocal)
                   ) ||
                     sessionTabs.length === 0) ? (
-                    <div className="px-1.5 py-0.5 text-[11px] text-[#52525b]">· no orgs</div>
+                    <div className="px-1.5 py-0.5 text-[11px] text-[#52525b]">
+                      {t('quibo.shell.fleet.noOrgs', '· no orgs')}
+                    </div>
                   ) : null}
                 </div>
               ) : null}

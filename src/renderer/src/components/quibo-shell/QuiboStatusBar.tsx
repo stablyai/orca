@@ -1,4 +1,7 @@
 import type React from 'react'
+import { Trans } from 'react-i18next'
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboClaudeLimits, QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
@@ -22,6 +25,8 @@ export function QuiboStatusBar({
   onOpenAccounts,
   onRefresh
 }: QuiboStatusBarProps): React.JSX.Element {
+  const t = useTranslate()
+  const strong = <strong className="font-medium text-[#a1a1aa]" />
   const hostName = formatComputerName(health?.hostname || activeComputer.label)
   const hostAddr = health?.address || activeComputer.address
   const hostText = hostAddr && hostAddr !== hostName ? `${hostName} · ${hostAddr}` : hostName
@@ -39,34 +44,54 @@ export function QuiboStatusBar({
             onNavigate('home')
             onRefresh()
           }}
-          title="Open machine health & refresh"
+          title={t('quibo.shell.statusBar.openHealth', 'Open machine health & refresh')}
           className={btnCls}
         >
           <span>
-            Used <strong className="font-medium text-[#a1a1aa]">{health?.cpuPercent ?? 0}%</strong>{' '}
-            CPU
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'quibo.shell.statusBar.cpuUsed',
+                'Used <strong>{{percent}}%</strong> CPU'
+              )}
+              values={{ percent: health?.cpuPercent ?? 0 }}
+              components={{ strong }}
+            />
           </span>
         </button>
         {claudeLimits.fiveHourPercent !== null ? (
           <button
             type="button"
             onClick={onOpenAccounts}
-            title="Open AI Provider Accounts"
+            title={t('quibo.shell.statusBar.openAccounts', 'Open AI Provider Accounts')}
             className={btnCls}
           >
             <span className="size-1.5 rounded-full bg-[#34d399]" />
-            <strong className="font-medium text-[#a1a1aa]">
-              {claudeLimits.fiveHourPercent}%
-            </strong>{' '}
-            5h
-            {claudeLimits.weeklyPercent !== null ? ` · ${claudeLimits.weeklyPercent}% 7d` : ''}
+            <span>
+              <Trans
+                i18n={i18n}
+                defaults={
+                  claudeLimits.weeklyPercent === null
+                    ? t('quibo.shell.statusBar.claudeFiveHour', '<strong>{{fiveHour}}%</strong> 5h')
+                    : t(
+                        'quibo.shell.statusBar.claudeFiveHourAndWeek',
+                        '<strong>{{fiveHour}}%</strong> 5h · {{week}}% 7d'
+                      )
+                }
+                values={{
+                  fiveHour: claudeLimits.fiveHourPercent,
+                  week: claudeLimits.weeklyPercent
+                }}
+                components={{ strong }}
+              />
+            </span>
           </button>
         ) : null}
         <span className="text-[#232327]">|</span>
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          title="View host overview"
+          title={t('quibo.shell.statusBar.viewHost', 'View host overview')}
           className={btnCls}
         >
           {hostText}
@@ -79,31 +104,38 @@ export function QuiboStatusBar({
             onNavigate('home')
             onRefresh()
           }}
-          title="Refresh engine status"
+          title={t('quibo.shell.statusBar.refreshEngine', 'Refresh engine status')}
           className={btnCls}
         >
           <span
             className={`size-1.5 rounded-full ${health?.engineOnline ? 'bg-[#34d399]' : 'bg-[#6e6e77]'}`}
           />
-          {health?.engineOnline ? 'Engine' : 'Engine offline'}
+          {health?.engineOnline
+            ? t('quibo.shell.engine.label', 'Engine')
+            : t('quibo.shell.engine.offline', 'Engine offline')}
         </button>
         <span className="text-[#232327]">|</span>
         <button
           type="button"
           onClick={() => onNavigate('tasks')}
-          title="Open Tasks board"
+          title={t('quibo.shell.statusBar.openTasks', 'Open Tasks board')}
           className={btnCls}
         >
-          {health?.notionConnected ? 'Notion synced' : 'Notion off'}
+          {health?.notionConnected
+            ? t('quibo.shell.statusBar.notionSynced', 'Notion synced')
+            : t('quibo.shell.statusBar.notionOff', 'Notion off')}
         </button>
         <span className="text-[#232327]">|</span>
         <button
           type="button"
           onClick={() => onNavigate('agents')}
-          title="Open Agents terminal"
+          title={t('quibo.shell.statusBar.openAgents', 'Open Agents terminal')}
           className={btnCls}
         >
-          {runningAgentsCount} agents
+          {t('quibo.shell.statusBar.agents', '{{count}} agents', {
+            count: runningAgentsCount,
+            defaultValue_one: '{{count}} agent'
+          })}
         </button>
       </div>
     </footer>

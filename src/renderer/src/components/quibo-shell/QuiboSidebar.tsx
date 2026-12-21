@@ -1,5 +1,6 @@
 import type React from 'react'
 import { Bot, CheckSquare, GitBranch, Home, Inbox, Zap } from 'lucide-react'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   QuiboMachineHealth,
   QuiboOrgSnapshot,
@@ -21,15 +22,17 @@ type QuiboSidebarProps = {
   openTasksCount: number
 }
 
-function syncedLabel(lastSyncedAt: number | null): string {
+function syncedLabel(t: Translate, lastSyncedAt: number | null): string {
   if (!lastSyncedAt) {
-    return 'Syncing…'
+    return t('quibo.shell.sidebar.syncing', 'Syncing…')
   }
   const sec = Math.max(1, Math.round((Date.now() - lastSyncedAt) / 1000))
   if (sec < 60) {
-    return `Synced ${sec}s`
+    return t('quibo.shell.sidebar.syncedSeconds', 'Synced {{value}}s', { value: sec })
   }
-  return `Synced ${Math.round(sec / 60)}m`
+  return t('quibo.shell.sidebar.syncedMinutes', 'Synced {{value}}m', {
+    value: Math.round(sec / 60)
+  })
 }
 
 export function QuiboSidebar({
@@ -44,19 +47,25 @@ export function QuiboSidebar({
   runningSessionsCount,
   openTasksCount
 }: QuiboSidebarProps): React.JSX.Element {
+  const t = useTranslate()
   const needsYouCount = activeOrg?.needsYouCount ?? 0
   const agentsCount = Math.max(activeOrg?.runningAgentsCount ?? 0, runningSessionsCount)
   const tasksCount = Math.max(activeOrg?.openTasksCount ?? 0, openTasksCount)
   const subtitleParts: string[] = []
   if (activeOrg && !activeOrg.online) {
-    subtitleParts.push('Engine offline')
+    subtitleParts.push(t('quibo.shell.engine.offline', 'Engine offline'))
   } else if (snapshot?.notionConnected) {
-    subtitleParts.push('Notion connected')
+    subtitleParts.push(t('quibo.shell.sidebar.notionConnected', 'Notion connected'))
   } else if (activeOrg) {
-    subtitleParts.push('Engine connected')
+    subtitleParts.push(t('quibo.shell.engine.connected', 'Engine connected'))
   }
   if (projects.length > 0) {
-    subtitleParts.push(`${projects.length} repos`)
+    subtitleParts.push(
+      t('quibo.shell.sidebar.repos', '{{count}} repos', {
+        count: projects.length,
+        defaultValue_one: '{{count}} repo'
+      })
+    )
   }
 
   const navItems: {
@@ -67,12 +76,12 @@ export function QuiboSidebar({
   }[] = [
     {
       id: 'home',
-      label: 'Home',
+      label: t('quibo.shell.nav.home', 'Home'),
       icon: <Home className="size-3.5 shrink-0" />
     },
     {
       id: 'needs-you',
-      label: 'Needs you',
+      label: t('quibo.shell.nav.needsYou', 'Needs you'),
       icon: <Inbox className="size-3.5 shrink-0" />,
       badge:
         needsYouCount > 0 ? (
@@ -83,7 +92,7 @@ export function QuiboSidebar({
     },
     {
       id: 'tasks',
-      label: 'Tasks',
+      label: t('quibo.shell.nav.tasks', 'Tasks'),
       icon: <CheckSquare className="size-3.5 shrink-0" />,
       badge:
         tasksCount > 0 ? (
@@ -94,7 +103,7 @@ export function QuiboSidebar({
     },
     {
       id: 'agents',
-      label: 'Agents',
+      label: t('quibo.shell.nav.agents', 'Agents'),
       icon: <Bot className="size-3.5 shrink-0" />,
       badge:
         agentsCount > 0 ? (
@@ -106,7 +115,7 @@ export function QuiboSidebar({
     },
     {
       id: 'automations',
-      label: 'Automations',
+      label: t('quibo.shell.nav.automations', 'Automations'),
       icon: <Zap className="size-3.5 shrink-0" />
     }
   ]
@@ -118,10 +127,11 @@ export function QuiboSidebar({
     >
       <div className="border-b border-[#1c1c20] px-3.5 py-3">
         <div className="truncate text-[13.5px] font-semibold text-[#ececef]">
-          {activeOrg?.name ?? 'No organisation'}
+          {activeOrg?.name ?? t('quibo.shell.sidebar.noOrganisation', 'No organisation')}
         </div>
         <div className="mt-0.5 truncate text-[11px] text-[#6e6e77]">
-          {subtitleParts.join(' · ') || 'Select a computer or add an org'}
+          {subtitleParts.join(' · ') ||
+            t('quibo.shell.sidebar.selectComputer', 'Select a computer or add an org')}
         </div>
       </div>
 
@@ -151,12 +161,12 @@ export function QuiboSidebar({
 
       <div className="mt-2 flex min-h-0 flex-1 flex-col border-t border-[#1c1c20] px-2 pt-3">
         <div className="mb-1.5 px-2 text-[10.5px] font-semibold tracking-[0.06em] text-[#6e6e77] uppercase">
-          Projects
+          {t('quibo.shell.sidebar.projects', 'Projects')}
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto scrollbar-sleek">
           {projects.length === 0 ? (
             <div className="px-2 py-1.5 text-[11.5px] text-[#52525b]">
-              No repositories linked yet
+              {t('quibo.shell.sidebar.noRepositories', 'No repositories linked yet')}
             </div>
           ) : (
             projects.map((project) => (
@@ -170,7 +180,9 @@ export function QuiboSidebar({
                 <span className="min-w-0 flex-1 truncate">{project.name}</span>
                 {project.liveSessions > 0 ? (
                   <span className="font-mono text-[11px] text-[#34d399]">
-                    {project.liveSessions} live
+                    {t('quibo.shell.sidebar.liveSessions', '{{count}} live', {
+                      count: project.liveSessions
+                    })}
                   </span>
                 ) : project.branch ? (
                   <span className="font-mono text-[11px] text-[#52525b]">{project.branch}</span>
@@ -183,9 +195,12 @@ export function QuiboSidebar({
 
       <div className="flex items-center justify-between border-t border-[#1c1c20] px-3.5 py-2.5 font-mono text-[11px] text-[#6e6e77]">
         <span>
-          Workers: {health?.workerSlotsActive ?? agentsCount} / {health?.workerSlotsMax ?? 5}
+          {t('quibo.shell.sidebar.workers', 'Workers: {{active}} / {{max}}', {
+            active: health?.workerSlotsActive ?? agentsCount,
+            max: health?.workerSlotsMax ?? 5
+          })}
         </span>
-        <span>{syncedLabel(lastSyncedAt)}</span>
+        <span>{syncedLabel(t, lastSyncedAt)}</span>
       </div>
     </aside>
   )

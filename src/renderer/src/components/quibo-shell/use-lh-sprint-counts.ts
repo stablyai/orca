@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
 import type { QuiboSprintCounts } from './quibo-shell-types'
@@ -12,13 +12,12 @@ export function useLhSprintCounts(
   const isLearningHeroes = Boolean(orgName?.toLowerCase().includes('learning heroes'))
   const homeNotion = useNotionTaskList(target, null, '')
   const { loadMore } = homeNotion
-  const reloadRef = useRef(homeNotion.reload)
-  reloadRef.current = homeNotion.reload
+  const reload = useEffectEvent(() => homeNotion.reload())
   const empty = homeNotion.tasks.length === 0 && !homeNotion.loading
 
   useEffect(() => {
     if (notionConnected && isLearningHeroes && empty) {
-      reloadRef.current()
+      reload()
     }
   }, [notionConnected, isLearningHeroes, empty, lastSyncedAt])
 

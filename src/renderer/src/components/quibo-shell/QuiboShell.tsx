@@ -1,5 +1,7 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
@@ -49,6 +51,7 @@ export function QuiboShell({
   automationsSlot,
   settingsSlot
 }: QuiboShellProps): React.JSX.Element {
+  const t = useTranslate()
   const state = useQuiboShellState()
   const { setSection } = state
   const repos = useAppStoreKey('repos')
@@ -134,7 +137,9 @@ export function QuiboShell({
         tabs.push({
           id: wt.id,
           label: wt.displayName || repo.displayName,
-          subtitle: isHomeFolderRepo(repo.displayName) ? 'Home' : repo.displayName,
+          subtitle: isHomeFolderRepo(repo.displayName)
+            ? t('quibo.shell.nav.home', 'Home')
+            : repo.displayName,
           active: wt.id === activeWorktreeId,
           live: true,
           ticketSlug: sessionTicketSlug(wt)
@@ -142,7 +147,7 @@ export function QuiboShell({
       }
     }
     return tabs.slice(0, 8)
-  }, [hostRepos, worktreesByRepo, activeWorktreeId])
+  }, [hostRepos, worktreesByRepo, activeWorktreeId, t])
 
   const projects = useMemo<QuiboProjectSummary[]>(() => {
     const byName = new Map<string, QuiboProjectSummary>()
@@ -167,14 +172,8 @@ export function QuiboShell({
   }, [hostRepos, worktreesByRepo, state.snapshot?.projects])
 
   const handleOpenExternal = useCallback((url: string) => {
-    if (!url) {
-      return
-    }
-    if (window.api?.shell?.openUrl) {
-      void window.api.shell.openUrl(url)
-    } else {
-      window.open(url, '_blank', 'noopener,noreferrer')
-    }
+    // The workspace browser is hidden while Tasks is open, so a link opened there would not be seen.
+    openAppHttpLink(url, { destination: 'system' })
   }, [])
 
   const handleSelectSession = useCallback(
@@ -209,8 +208,8 @@ export function QuiboShell({
     const claimItems = (state.snapshot?.claims ?? []).map((claim) => ({
       id: `claim:${claim.ticketId}`,
       title: `${claim.cardId} · ${claim.ticketTitle}`,
-      subtitle: `${claim.role || 'Agent'} · ${claim.machineName}`,
-      detail: `Status: ${claim.status}`,
+      subtitle: `${claim.role || t('quibo.shell.session.agent', 'Agent')} · ${claim.machineName}`,
+      detail: t('quibo.shell.session.status', 'Status: {{status}}', { status: claim.status }),
       onOpen: () => setSection('agents')
     }))
     if (claimItems.length > 0) {
@@ -220,7 +219,7 @@ export function QuiboShell({
       id: tab.id,
       title: tab.label,
       subtitle: `${tab.subtitle} · ${state.activeComputer.label}`,
-      detail: 'Active terminal session',
+      detail: t('quibo.shell.session.activeTerminal', 'Active terminal session'),
       onOpen: () => handleSelectSession(tab.id)
     }))
   }, [
@@ -228,7 +227,8 @@ export function QuiboShell({
     sessionTabs,
     state.activeComputer.label,
     setSection,
-    handleSelectSession
+    handleSelectSession,
+    t
   ])
 
   const agentsVisible = !state.orgsError && state.section === 'agents'
@@ -333,7 +333,9 @@ export function QuiboShell({
               className="m-6 rounded-[10px] border border-[#232327] bg-[#131316] p-6"
             >
               <div className="text-[14px] font-semibold text-[#ececef]">
-                Could not reach {state.activeComputer.label}
+                {t('quibo.shell.couldNotReach', 'Could not reach {{computer}}', {
+                  computer: state.activeComputer.label
+                })}
               </div>
               <p className="mt-1.5 text-[12.5px] text-[#a1a1aa]">{state.orgsError}</p>
               <button
@@ -341,7 +343,7 @@ export function QuiboShell({
                 onClick={() => void state.refreshAll()}
                 className="mt-4 rounded-md bg-[#ececef] px-3 py-1.5 text-[12px] font-semibold text-[#0b0b0c]"
               >
-                Retry
+                {t('quibo.shell.retry', 'Retry')}
               </button>
             </div>
           ) : state.section === 'home' ? (

@@ -132,7 +132,7 @@ describe('a leftover bridge project', () => {
       repos: [repo, sshTwin]
     })
     await openMenu()
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Orca…' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Quibo…' }))
     expect(openModal).toHaveBeenCalledWith(
       'confirm-remove-folder',
       expect.objectContaining({ repoId: 'repo-1', hostId: 'local' })

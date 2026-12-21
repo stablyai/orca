@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
@@ -54,12 +55,16 @@ export function MachineHealthCard({
   claudeLimits,
   onSelectMachine
 }: MachineHealthCardProps): React.JSX.Element {
+  const t = useTranslate()
   const cpuPct = health?.cpuPercent ?? 0
   const memPct = health
     ? Math.round((health.memoryUsedGb / Math.max(1, health.memoryTotalGb)) * 100)
     : 0
   const machineName = formatComputerName(health?.hostname || computer.label)
-  const addressLabel = health?.address ?? computer.address ?? (computer.isLocal ? 'Local' : '')
+  const addressLabel =
+    health?.address ??
+    computer.address ??
+    (computer.isLocal ? t('quibo.shell.computers.local', 'Local') : '')
 
   return (
     <section
@@ -81,11 +86,15 @@ export function MachineHealthCard({
               onClick={onSelectMachine}
               className="truncate text-left text-[13px] font-semibold text-[#ececef] transition-colors hover:text-white"
             >
-              Machine health · {machineName}
+              {t('quibo.shell.health.title', 'Machine health · {{machine}}', {
+                machine: machineName
+              })}
             </button>
           ) : (
             <h2 className="truncate text-[13px] font-semibold text-[#ececef]">
-              Machine health · {machineName}
+              {t('quibo.shell.health.title', 'Machine health · {{machine}}', {
+                machine: machineName
+              })}
             </h2>
           )}
         </div>
@@ -94,21 +103,38 @@ export function MachineHealthCard({
 
       <div className="flex flex-col gap-3">
         <HealthBar
-          label="CPU"
+          label={t('quibo.shell.health.cpu', 'CPU')}
           value={
             health
               ? health.loadAvg1m !== undefined
-                ? `${cpuPct}% · load ${health.loadAvg1m.toFixed(2)} / ${(health.loadAvg5m ?? 0).toFixed(2)} / ${(health.loadAvg15m ?? 0).toFixed(2)}`
+                ? t(
+                    'quibo.shell.health.cpuLoad',
+                    '{{percent}}% · load {{load1m}} / {{load5m}} / {{load15m}}',
+                    {
+                      percent: cpuPct,
+                      load1m: health.loadAvg1m.toFixed(2),
+                      load5m: (health.loadAvg5m ?? 0).toFixed(2),
+                      load15m: (health.loadAvg15m ?? 0).toFixed(2)
+                    }
+                  )
                 : `${cpuPct}%`
               : '—'
           }
           percent={cpuPct}
         />
         <HealthBar
-          label="Memory"
+          label={t('quibo.shell.health.memory', 'Memory')}
           value={
             health
-              ? `${health.memoryUsedGb} / ${health.memoryTotalGb} GB · ${health.memoryFreePercent}% free`
+              ? t(
+                  'quibo.shell.health.memoryUsage',
+                  '{{used}} / {{total}} GB · {{freePercent}}% free',
+                  {
+                    used: health.memoryUsedGb,
+                    total: health.memoryTotalGb,
+                    freePercent: health.memoryFreePercent
+                  }
+                )
               : '—'
           }
           percent={memPct}
@@ -119,21 +145,34 @@ export function MachineHealthCard({
           health.uptimeSeconds !== undefined) ? (
           <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-[11px]">
             <div className="rounded-md border border-[#1c1c20] bg-[#0f0f12] px-2.5 py-1.5">
-              <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">Disk</div>
-              <div className="mt-0.5 text-[#ececef]">
-                {health.diskFreeGb !== undefined ? `${health.diskFreeGb} GB free` : '—'}
+              <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">
+                {t('quibo.shell.health.disk', 'Disk')}
               </div>
-            </div>
-            <div className="rounded-md border border-[#1c1c20] bg-[#0f0f12] px-2.5 py-1.5">
-              <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">Swap</div>
               <div className="mt-0.5 text-[#ececef]">
-                {health.swapUsedGb !== undefined && health.swapTotalGb !== undefined
-                  ? `${health.swapUsedGb} / ${health.swapTotalGb} GB`
+                {health.diskFreeGb !== undefined
+                  ? t('quibo.shell.health.gbFree', '{{value}} GB free', {
+                      value: health.diskFreeGb
+                    })
                   : '—'}
               </div>
             </div>
             <div className="rounded-md border border-[#1c1c20] bg-[#0f0f12] px-2.5 py-1.5">
-              <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">Uptime</div>
+              <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">
+                {t('quibo.shell.health.swap', 'Swap')}
+              </div>
+              <div className="mt-0.5 text-[#ececef]">
+                {health.swapUsedGb !== undefined && health.swapTotalGb !== undefined
+                  ? t('quibo.shell.health.swapUsage', '{{used}} / {{total}} GB', {
+                      used: health.swapUsedGb,
+                      total: health.swapTotalGb
+                    })
+                  : '—'}
+              </div>
+            </div>
+            <div className="rounded-md border border-[#1c1c20] bg-[#0f0f12] px-2.5 py-1.5">
+              <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">
+                {t('quibo.shell.health.uptime', 'Uptime')}
+              </div>
               <div className="mt-0.5 text-[#ececef]">
                 {health.uptimeSeconds !== undefined ? formatUptime(health.uptimeSeconds) : '—'}
               </div>
@@ -143,7 +182,7 @@ export function MachineHealthCard({
         {health?.topProcesses && health.topProcesses.length > 0 ? (
           <div className="border-t border-[#1c1c20] pt-2.5 font-mono text-[11px]">
             <div className="mb-1 text-[10px] tracking-[0.05em] text-[#6e6e77] uppercase">
-              Top CPU
+              {t('quibo.shell.health.topCpu', 'Top CPU')}
             </div>
             <div className="flex flex-col gap-1">
               {health.topProcesses.slice(0, 3).map((proc) => (
@@ -157,7 +196,7 @@ export function MachineHealthCard({
         ) : null}
         {claudeLimits && claudeLimits.fiveHourPercent !== null ? (
           <HealthBar
-            label="Claude 5h limit"
+            label={t('quibo.shell.health.claudeFiveHour', 'Claude 5h limit')}
             value={
               claudeLimits.fiveHourReset
                 ? `${claudeLimits.fiveHourPercent}% · ${claudeLimits.fiveHourReset}`
@@ -168,7 +207,7 @@ export function MachineHealthCard({
         ) : null}
         {claudeLimits && claudeLimits.weeklyPercent !== null ? (
           <HealthBar
-            label="Claude weekly limit"
+            label={t('quibo.shell.health.claudeWeekly', 'Claude weekly limit')}
             value={
               claudeLimits.weeklyReset
                 ? `${claudeLimits.weeklyPercent}% · ${claudeLimits.weeklyReset}`
@@ -181,9 +220,16 @@ export function MachineHealthCard({
 
       <div className="mt-auto flex items-center justify-between border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
         <span>
-          Workers: {health?.workerSlotsActive ?? 0} / {health?.workerSlotsMax ?? 5} slots
+          {t('quibo.shell.health.workerSlots', 'Workers: {{active}} / {{max}} slots', {
+            active: health?.workerSlotsActive ?? 0,
+            max: health?.workerSlotsMax ?? 5
+          })}
         </span>
-        <span>{health?.engineOnline ? 'Engine online' : 'Engine offline'}</span>
+        <span>
+          {health?.engineOnline
+            ? t('quibo.shell.engine.online', 'Engine online')
+            : t('quibo.shell.engine.offline', 'Engine offline')}
+        </span>
       </div>
     </section>
   )

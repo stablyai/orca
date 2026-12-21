@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { Translate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   getQuiboClaudeLimitsRpc,
@@ -74,15 +75,19 @@ export function useQuiboFleet(
 }
 
 export function buildAllMachinesOption(
-  physicalComputers: readonly QuiboComputerOption[]
+  physicalComputers: readonly QuiboComputerOption[],
+  t: Translate
 ): QuiboComputerOption {
   const primary = physicalComputers.length > 1 ? physicalComputers[1] : physicalComputers[0]
   const anyOnline = physicalComputers.some((c) => c.online)
   const count = physicalComputers.length
   return {
     id: ALL_MACHINES_ID,
-    label: 'All Machines',
-    subtitle: `${count} ${count === 1 ? 'computer' : 'computers'}`,
+    label: t('quibo.shell.computers.allMachines', 'All Machines'),
+    subtitle: t('quibo.shell.computers.count', '{{count}} computers', {
+      count,
+      defaultValue_one: '{{count}} computer'
+    }),
     target: primary.target,
     online: anyOnline,
     connection: anyOnline ? 'connected' : 'offline',

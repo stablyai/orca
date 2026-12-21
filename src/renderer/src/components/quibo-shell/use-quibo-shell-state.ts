@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type {
-  QuiboActionResult,
-  QuiboOrgSnapshot,
-  QuiboOrgSummary
-} from '../../../../shared/quibo/control-room-types'
+import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   computerConnectionSignature,
@@ -13,15 +10,11 @@ import {
   computerTransport,
   parseComputerConnectionSignature
 } from './quibo-computer-connection'
-import {
-  decideQuiboApprovalRpc,
-  getQuiboOrgSnapshotRpc,
-  launchQuiboTicketRpc,
-  listQuiboOrgsRpc
-} from './quibo-runtime-client'
+import { getQuiboOrgSnapshotRpc, listQuiboOrgsRpc } from './quibo-runtime-client'
 import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 import { buildAllMachinesOption, mergeFleetOrgs, useQuiboFleet } from './use-quibo-fleet'
 import { useQuiboMachineDetails } from './use-quibo-machine-details'
+import { useQuiboShellActions } from './use-quibo-shell-actions'
 
 const POLL_MS = 10_000
 const LOCAL_ID = 'local'
@@ -36,28 +29,20 @@ function pickDefaultOrg(orgs: readonly QuiboOrgSummary[], current: string | null
 
 async function listOrgsWithLocalFallback(
   target: RuntimeClientTarget
-): Promise<{ controlTarget: RuntimeClientTarget; nextOrgs: QuiboOrgSummary[] }> {
+): Promise<{ controlTarget: RuntimeClientTarget; orgs: QuiboOrgSummary[] }> {
   try {
-    return { controlTarget: target, nextOrgs: await listQuiboOrgsRpc(target) }
+    return { controlTarget: target, orgs: await listQuiboOrgsRpc(target) }
   } catch (err) {
     if (target.kind !== 'environment') {
       throw err
     }
     const controlTarget: RuntimeClientTarget = { kind: 'local' }
-    return { controlTarget, nextOrgs: await listQuiboOrgsRpc(controlTarget) }
-  }
-}
-
-// Why: React Compiler skips hooks that contain try/finally.
-async function withCleanup<T>(run: () => Promise<T>, cleanup: () => void): Promise<T> {
-  try {
-    return await run()
-  } finally {
-    cleanup()
+    return { controlTarget, orgs: await listQuiboOrgsRpc(controlTarget) }
   }
 }
 
 export function useQuiboShellState() {
+  const t = useTranslate()
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Why: select a primitive signature so unrelated host-status churn does not re-render the shell.
   const connectionSignature = useAppStoreKey(
@@ -69,10 +54,8 @@ export function useQuiboShellState() {
   const [section, setSection] = useState<QuiboSectionId>('home')
   const [orgs, setOrgs] = useState<QuiboOrgSummary[]>([])
   const [orgsLoading, setOrgsLoading] = useState(true)
-  const [orgsError, setOrgsError] = useState<string | null>(null)
+  const [orgsFailed, setOrgsFailed] = useState(false)
   const [snapshot, setSnapshot] = useState<QuiboOrgSnapshot | null>(null)
-  const [busyActionId, setBusyActionId] = useState<string | null>(null)
-  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
   const autoSwitchedRemoteRef = useRef(false)
 
@@ -80,8 +63,8 @@ export function useQuiboShellState() {
     const list: QuiboComputerOption[] = [
       {
         id: LOCAL_ID,
-        label: 'This computer',
-        subtitle: 'Local',
+        label: t('quibo.shell.computers.thisComputer', 'This computer'),
+        subtitle: t('quibo.shell.computers.local', 'Local'),
         target: { kind: 'local' },
         online: true,
         connection: 'connected',
@@ -111,11 +94,11 @@ export function useQuiboShellState() {
       })
     }
     return list
-  }, [runtimeEnvironments, connectionSignature])
+  }, [runtimeEnvironments, connectionSignature, t])
 
   const computers = useMemo<QuiboComputerOption[]>(
-    () => [buildAllMachinesOption(physicalComputers), ...physicalComputers],
-    [physicalComputers]
+    () => [buildAllMachinesOption(physicalComputers, t), ...physicalComputers],
+    [physicalComputers, t]
   )
 
   const { fleet, refreshFleet } = useQuiboFleet(physicalComputers, selectedOrgName)
@@ -144,9 +127,9 @@ export function useQuiboShellState() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const { controlTarget, nextOrgs } = await listOrgsWithLocalFallback(target)
+      const { controlTarget, orgs: nextOrgs } = await listOrgsWithLocalFallback(target)
       setOrgs(nextOrgs)
-      setOrgsError(null)
+      setOrgsFailed(false)
       setOrgsLoading(false)
       setLastSyncedAt(Date.now())
 
@@ -177,9 +160,7 @@ export function useQuiboShellState() {
       }
     } catch {
       setOrgsLoading(false)
-      setOrgsError(
-        'Could not reach the selected computer. Make sure Quibo is running there and try again.'
-      )
+      setOrgsFailed(true)
     }
   }, [target, selectedHostId, selectedOrgName, refreshMachineDetails])
 
@@ -201,7 +182,7 @@ export function useQuiboShellState() {
       setSelectedOrgName(null)
       setSnapshot(null)
       setOrgs([])
-      setOrgsError(null)
+      setOrgsFailed(false)
       resetMachineDetails()
     },
     [resetMachineDetails]
@@ -217,59 +198,10 @@ export function useQuiboShellState() {
     [target]
   )
 
-  const decideApproval = useCallback(
-    async (approvalId: string, decision: 'approved' | 'rejected'): Promise<QuiboActionResult> => {
-      if (!selectedOrgName) {
-        return { ok: false, error: 'Select an organisation first.' }
-      }
-      setBusyActionId(approvalId)
-      setActionNotice(null)
-      return withCleanup(
-        async () => {
-          const result = await decideQuiboApprovalRpc(target, {
-            orgName: selectedOrgName,
-            approvalId,
-            decision
-          })
-          if (result.ok) {
-            setActionNotice(decision === 'approved' ? 'Approved.' : 'Rejected.')
-            await refreshAll()
-          } else if (result.error) {
-            setActionNotice(result.error)
-          }
-          return result
-        },
-        () => setBusyActionId(null)
-      )
-    },
-    [target, selectedOrgName, refreshAll]
-  )
-
-  const launchTicket = useCallback(
-    async (ticketId: string): Promise<QuiboActionResult> => {
-      if (!selectedOrgName) {
-        return { ok: false, error: 'Select an organisation first.' }
-      }
-      setBusyActionId(ticketId)
-      setActionNotice(null)
-      return withCleanup(
-        async () => {
-          const result = await launchQuiboTicketRpc(target, {
-            orgName: selectedOrgName,
-            ticketId
-          })
-          if (result.ok) {
-            setActionNotice('Launched ticket.')
-            await refreshAll()
-          } else if (result.error) {
-            setActionNotice(result.error)
-          }
-          return result
-        },
-        () => setBusyActionId(null)
-      )
-    },
-    [target, selectedOrgName, refreshAll]
+  const { busyActionId, actionNotice, decideApproval, launchTicket } = useQuiboShellActions(
+    target,
+    selectedOrgName,
+    refreshAll
   )
 
   const effectiveOrgs = useMemo<QuiboOrgSummary[]>(
@@ -289,7 +221,12 @@ export function useQuiboShellState() {
     selectComputer,
     orgs: effectiveOrgs,
     orgsLoading,
-    orgsError,
+    orgsError: orgsFailed
+      ? t(
+          'quibo.shell.orgsError',
+          'Could not reach the selected computer. Make sure Quibo is running there and try again.'
+        )
+      : null,
     activeOrg,
     selectOrg,
     section,

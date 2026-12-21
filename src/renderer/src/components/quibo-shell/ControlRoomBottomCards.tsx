@@ -1,5 +1,6 @@
 import type React from 'react'
 import { CheckSquare, Zap } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   QuiboEngineTicket,
   QuiboMachineHealth
@@ -37,6 +38,7 @@ export function ControlRoomBottomCards({
   onSelectComputer?: (hostId: string) => void
   onNavigate: (section: QuiboSectionId) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const inProgressCount =
     sprintCounts?.inProgress ??
     tickets.filter((t) => t.status === 'running' || t.status === 'stopping').length
@@ -66,9 +68,9 @@ export function ControlRoomBottomCards({
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
               <CheckSquare className="size-3.5 text-[#a1a1aa]" />
-              <span>Sprint tasks</span>
+              <span>{t('quibo.shell.home.sprintTasks', 'Sprint tasks')}</span>
               <span className="rounded-full border border-[#232327] bg-[#1c1c20] px-2 py-0.5 font-mono text-[11px] font-normal text-[#a1a1aa]">
-                {totalTasks} total
+                {t('quibo.shell.home.totalTasks', '{{count}} total', { count: totalTasks })}
               </span>
             </div>
             <button
@@ -76,7 +78,7 @@ export function ControlRoomBottomCards({
               onClick={() => onNavigate('tasks')}
               className="text-[11.5px] text-[#a1a1aa] transition-colors hover:text-[#ececef]"
             >
-              Open board →
+              {t('quibo.shell.home.openBoard', 'Open board →')}
             </button>
           </div>
 
@@ -91,36 +93,42 @@ export function ControlRoomBottomCards({
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-[#a1a1aa]">
                 <span className="size-1.5 rounded-full bg-[#fbbf24]" />
-                In progress
+                {t('quibo.shell.home.inProgress', 'In progress')}
               </span>
               <span className="font-mono text-[12px] text-[#ececef]">{inProgressCount}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-[#a1a1aa]">
                 <span className="size-1.5 rounded-full bg-[#60a5fa]" />
-                Needs review
+                {t('quibo.shell.home.needsReview', 'Needs review')}
               </span>
               <span className="font-mono text-[12px] text-[#ececef]">{reviewCount}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-[#a1a1aa]">
                 <span className="size-1.5 rounded-full bg-[#6e6e77]" />
-                Not started
+                {t('quibo.shell.home.notStarted', 'Not started')}
               </span>
               <span className="font-mono text-[12px] text-[#ececef]">{notStartedCount}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-[#a1a1aa]">
                 <span className="size-1.5 rounded-full bg-[#34d399]" />
-                Done
+                {t('quibo.shell.home.done', 'Done')}
               </span>
               <span className="font-mono text-[12px] text-[#ececef]">{doneCount}</span>
             </div>
           </div>
 
           <div className="mt-auto flex items-center justify-between border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
-            <span>Source: {notionConnected ? 'Notion' : 'Quibo Engine'}</span>
-            <span>{totalTasks - doneCount} open</span>
+            <span>
+              {notionConnected
+                ? t('quibo.shell.home.sourceNotion', 'Source: Notion')
+                : t('quibo.shell.home.sourceEngine', 'Source: Quibo Engine')}
+            </span>
+            <span>
+              {t('quibo.shell.home.openTasks', '{{count}} open', { count: totalTasks - doneCount })}
+            </span>
           </div>
         </section>
 
@@ -128,19 +136,22 @@ export function ControlRoomBottomCards({
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
               <Zap className="size-3.5 text-[#a1a1aa]" />
-              <span>Recent automations</span>
+              <span>{t('quibo.shell.home.recentAutomations', 'Recent automations')}</span>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('automations')}
               className="text-[11.5px] text-[#a1a1aa] transition-colors hover:text-[#ececef]"
             >
-              Configure →
+              {t('quibo.shell.home.configure', 'Configure →')}
             </button>
           </div>
           {automations.length === 0 ? (
             <div className="flex flex-1 items-center justify-center rounded-md border border-[#1c1c20] bg-[#101012] p-5 text-center text-[12px] text-[#6e6e77]">
-              No scheduled automations on this computer yet.
+              {t(
+                'quibo.shell.home.noAutomations',
+                'No scheduled automations on this computer yet.'
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-2">

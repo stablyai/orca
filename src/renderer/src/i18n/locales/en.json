@@ -36348,6 +36348,193 @@
         "factoryLayout": "factory layout",
         "threePanel": "three panel layout"
       }
+    },
+    "shell": {
+      "home": {
+        "sprintTasks": "Sprint tasks",
+        "totalTasks": "{{count}} total",
+        "openBoard": "Open board →",
+        "inProgress": "In progress",
+        "needsReview": "Needs review",
+        "notStarted": "Not started",
+        "done": "Done",
+        "sourceNotion": "Source: Notion",
+        "sourceEngine": "Source: Quibo Engine",
+        "openTasks": "{{count}} open",
+        "recentAutomations": "Recent automations",
+        "configure": "Configure →",
+        "noAutomations": "No scheduled automations on this computer yet.",
+        "title": "Control room",
+        "selectOrganisation": "Select an organisation",
+        "openQueue": "Open queue →",
+        "allClear": "All clear — nothing is waiting for your approval right now.",
+        "agentsRunning": "Agents running",
+        "activeSessions": "{{count}} active",
+        "allSessions": "All sessions →",
+        "noAgents": "No agents running right now. Launch a task or open Agents to start a session.",
+        "openTerminal": "Open terminal"
+      },
+      "computers": {
+        "local": "Local",
+        "allMachinesCount": "All Machines ({{value}})",
+        "allMachines": "All Machines",
+        "count_one": "{{count}} computer",
+        "count_other": "{{count}} computers",
+        "thisComputer": "This computer"
+      },
+      "health": {
+        "title": "Machine health · {{machine}}",
+        "cpu": "CPU",
+        "cpuLoad": "{{percent}}% · load {{load1m}} / {{load5m}} / {{load15m}}",
+        "memory": "Memory",
+        "memoryUsage": "{{used}} / {{total}} GB · {{freePercent}}% free",
+        "disk": "Disk",
+        "gbFree": "{{value}} GB free",
+        "swap": "Swap",
+        "swapUsage": "{{used}} / {{total}} GB",
+        "uptime": "Uptime",
+        "topCpu": "Top CPU",
+        "claudeFiveHour": "Claude 5h limit",
+        "claudeWeekly": "Claude weekly limit",
+        "workerSlots": "Workers: {{active}} / {{max}} slots"
+      },
+      "engine": {
+        "online": "Engine online",
+        "offline": "Engine offline",
+        "synced": "Engine synced",
+        "waiting": "Waiting for engine",
+        "connected": "Engine connected",
+        "label": "Engine"
+      },
+      "agents": {
+        "stageSpec": "Spec",
+        "stageImplement": "Implement",
+        "stageReview": "Review",
+        "stageMerge": "Merge",
+        "hideTree": "Hide fleet tree",
+        "showTree": "Show fleet tree",
+        "tree": "Tree",
+        "newSession": "New session",
+        "noSessions": "No active agent sessions on {{computer}}",
+        "noSessionsHint": "Start a new workspace session or pick a project in the sidebar to open a live Claude terminal.",
+        "startSession": "Start Claude session",
+        "ticketContext": "Ticket context",
+        "openTasks": "Tasks ↗",
+        "pipelineStage": "Pipeline stage",
+        "status": "Status",
+        "organisation": "Organisation",
+        "host": "Host",
+        "workflow": "Workflow",
+        "noTicketForSession": "{{session}} ({{project}}) is not working on a ticket.",
+        "noTicketHint": "Select a session tab or launch a ticket from Tasks to see its context here.",
+        "otherSessions": "Other sessions",
+        "openNeedsYou": "Open Needs you"
+      },
+      "nav": {
+        "home": "Home",
+        "needsYou": "Needs you",
+        "settings": "Settings",
+        "tasks": "Tasks",
+        "agents": "Agents",
+        "automations": "Automations"
+      },
+      "age": {
+        "justNow": "just now",
+        "minutes": "{{value}}m ago",
+        "hours": "{{value}}h ago",
+        "days": "{{value}}d ago"
+      },
+      "refresh": "Refresh",
+      "review": "Review",
+      "saving": "Saving…",
+      "approve": "Approve",
+      "fleet": {
+        "title": "Fleet tree",
+        "hosts_one": "{{count}} host",
+        "hosts_other": "{{count}} hosts",
+        "localMachine": "Local ({{machine}})",
+        "toggle": "Toggle {{name}}",
+        "idle": "· idle",
+        "noOrgs": "· no orgs"
+      },
+      "needsYou": {
+        "subtitle": "Approvals, spec reviews, and agent questions for {{organisation}}",
+        "subtitleNoOrg": "Approvals, spec reviews, and agent questions for this organisation",
+        "empty": "Nothing needs you right now",
+        "emptyHint": "When an agent asks a question, opens a spec for approval, or waits for a merge gate, it will appear here.",
+        "hideDetails": "Hide details",
+        "reject": "Reject",
+        "waitingOnGate": "Waiting on human gate ({{status}})",
+        "hideSpec": "Hide spec",
+        "viewSpec": "View spec",
+        "launching": "Launching…",
+        "resume": "Resume"
+      },
+      "orgRail": {
+        "organisation": "Organisation: {{name}}",
+        "offline": "{{name}} (offline)",
+        "add": "Add organisation"
+      },
+      "session": {
+        "agent": "Agent",
+        "status": "Status: {{status}}",
+        "activeTerminal": "Active terminal session"
+      },
+      "couldNotReach": "Could not reach {{computer}}",
+      "retry": "Retry",
+      "sidebar": {
+        "syncing": "Syncing…",
+        "syncedSeconds": "Synced {{value}}s",
+        "syncedMinutes": "Synced {{value}}m",
+        "notionConnected": "Notion connected",
+        "repos_one": "{{count}} repo",
+        "repos_other": "{{count}} repos",
+        "noOrganisation": "No organisation",
+        "selectComputer": "Select a computer or add an org",
+        "projects": "Projects",
+        "noRepositories": "No repositories linked yet",
+        "liveSessions": "{{count}} live",
+        "workers": "Workers: {{active}} / {{max}}"
+      },
+      "statusBar": {
+        "openHealth": "Open machine health & refresh",
+        "cpuUsed": "Used <strong>{{percent}}%</strong> CPU",
+        "openAccounts": "Open AI Provider Accounts",
+        "claudeFiveHour": "<strong>{{fiveHour}}%</strong> 5h",
+        "claudeFiveHourAndWeek": "<strong>{{fiveHour}}%</strong> 5h · {{week}}% 7d",
+        "viewHost": "View host overview",
+        "refreshEngine": "Refresh engine status",
+        "openTasks": "Open Tasks board",
+        "notionSynced": "Notion synced",
+        "notionOff": "Notion off",
+        "openAgents": "Open Agents terminal",
+        "agents_one": "{{count}} agent",
+        "agents_other": "{{count}} agents"
+      },
+      "tasks": {
+        "previewError": "Could not load this ticket preview right now. Try refreshing.",
+        "noDescription": "No description yet.",
+        "statusNote": "Status note:",
+        "noTicketDescription": "No description written for this ticket yet."
+      },
+      "topBar": {
+        "brand": "Quibo",
+        "showSidebarShortcut": "Show sidebar ({{shortcut}})",
+        "hideSidebarShortcut": "Hide sidebar ({{shortcut}})",
+        "showSidebar": "Show sidebar",
+        "hideSidebar": "Hide sidebar",
+        "computers": "Computers",
+        "manageServers": "Manage remote servers…",
+        "jumpTo": "Jump to…",
+        "health": "CPU {{cpu}}% · {{free}} GB free"
+      },
+      "selectOrganisationFirst": "Select an organisation first.",
+      "notice": {
+        "approved": "Approved.",
+        "rejected": "Rejected.",
+        "launchedTicket": "Launched ticket."
+      },
+      "orgsError": "Could not reach the selected computer. Make sure Quibo is running there and try again."
     }
   }
 }

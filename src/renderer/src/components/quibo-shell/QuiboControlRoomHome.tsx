@@ -1,6 +1,7 @@
 import { formatComputerName } from './QuiboTopBar'
 import type React from 'react'
 import { RefreshCw } from 'lucide-react'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   QuiboMachineHealth,
   QuiboOrgSnapshot,
@@ -42,20 +43,20 @@ type QuiboControlRoomHomeProps = {
   onRefresh: () => void
 }
 
-function relativeAge(iso: string): string {
+function relativeAge(t: Translate, iso: string): string {
   const ms = Date.now() - Date.parse(iso)
   if (!Number.isFinite(ms) || ms < 60_000) {
-    return 'just now'
+    return t('quibo.shell.age.justNow', 'just now')
   }
   const mins = Math.round(ms / 60_000)
   if (mins < 60) {
-    return `${mins}m ago`
+    return t('quibo.shell.age.minutes', '{{value}}m ago', { value: mins })
   }
   const hrs = Math.round(mins / 60)
   if (hrs < 24) {
-    return `${hrs}h ago`
+    return t('quibo.shell.age.hours', '{{value}}h ago', { value: hrs })
   }
-  return `${Math.round(hrs / 24)}d ago`
+  return t('quibo.shell.age.days', '{{value}}d ago', { value: Math.round(hrs / 24) })
 }
 
 export function QuiboControlRoomHome({
@@ -75,6 +76,7 @@ export function QuiboControlRoomHome({
   onApprove,
   onRefresh
 }: QuiboControlRoomHomeProps): React.JSX.Element {
+  const t = useTranslate()
   const aggregatedTickets =
     activeComputer.isAllMachines && fleet && fleet.length > 0
       ? fleet.flatMap((entry) => entry.snapshot?.tickets ?? [])
@@ -91,16 +93,18 @@ export function QuiboControlRoomHome({
   const tickets = aggregatedTickets
   const approvals = aggregatedApprovals
   const needsHumanTickets = tickets.filter(
-    (t) => t.status === 'needs-approval' || t.status === 'needs-owner'
+    (ticket) => ticket.status === 'needs-approval' || ticket.status === 'needs-owner'
   )
   const needsYouCount = Math.max(approvals.length, needsHumanTickets.length)
   const approvalTicketIds = new Set(approvals.map((a) => a.ticketId))
   const shownApprovals = approvals.slice(0, 3)
   const shownGateTickets = needsHumanTickets
-    .filter((t) => !approvalTicketIds.has(t.id))
+    .filter((ticket) => !approvalTicketIds.has(ticket.id))
     .slice(0, 3 - shownApprovals.length)
   const hostDisplay = activeComputer.isAllMachines
-    ? `All Machines (${fleet?.length ?? 1})`
+    ? t('quibo.shell.computers.allMachinesCount', 'All Machines ({{value}})', {
+        value: fleet?.length ?? 1
+      })
     : health?.address
       ? `${formatComputerName(health.hostname) || activeComputer.label} (${health.address})`
       : health?.hostname
@@ -115,10 +119,10 @@ export function QuiboControlRoomHome({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-2.5">
           <h1 className="text-[18px] font-semibold tracking-[-0.02em] text-[#ececef]">
-            Control room
+            {t('quibo.shell.home.title', 'Control room')}
           </h1>
           <span className="text-[12.5px] text-[#6e6e77]">
-            {activeOrg?.name ?? 'Select an organisation'}
+            {activeOrg?.name ?? t('quibo.shell.home.selectOrganisation', 'Select an organisation')}
           </span>
         </div>
         <div className="flex items-center gap-3 text-[11.5px] text-[#6e6e77]">
@@ -131,7 +135,10 @@ export function QuiboControlRoomHome({
               }
             />
             <span>
-              {hostDisplay} · {snapshot?.online ? 'Engine synced' : 'Waiting for engine'}
+              {hostDisplay} ·{' '}
+              {snapshot?.online
+                ? t('quibo.shell.engine.synced', 'Engine synced')
+                : t('quibo.shell.engine.waiting', 'Waiting for engine')}
             </span>
           </span>
           <button
@@ -140,7 +147,7 @@ export function QuiboControlRoomHome({
             className="inline-flex items-center gap-1 rounded border border-[#232327] bg-[#131316] px-2 py-1 text-[11px] text-[#a1a1aa] transition-colors hover:border-[#2f2f36] hover:text-[#ececef]"
           >
             <RefreshCw className="size-3" />
-            Refresh
+            {t('quibo.shell.refresh', 'Refresh')}
           </button>
         </div>
       </div>
@@ -162,7 +169,7 @@ export function QuiboControlRoomHome({
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
               <span className="size-[7px] rounded-full bg-[#f59e0b]" />
-              <span>Needs you</span>
+              <span>{t('quibo.shell.nav.needsYou', 'Needs you')}</span>
               <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full border border-[#f59e0b]/30 bg-[#f59e0b]/15 px-1.5 font-mono text-[11px] font-medium text-[#f59e0b]">
                 {needsYouCount}
               </span>
@@ -172,14 +179,17 @@ export function QuiboControlRoomHome({
               onClick={() => onNavigate('needs-you')}
               className="text-[11.5px] text-[#6e6e77] transition-colors hover:text-[#ececef]"
             >
-              Open queue →
+              {t('quibo.shell.home.openQueue', 'Open queue →')}
             </button>
           </div>
 
           <div className="flex flex-1 flex-col gap-2">
             {approvals.length === 0 && needsHumanTickets.length === 0 ? (
               <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1c1c20] bg-[#101012] p-6 text-center text-[12.5px] text-[#6e6e77]">
-                All clear — nothing is waiting for your approval right now.
+                {t(
+                  'quibo.shell.home.allClear',
+                  'All clear — nothing is waiting for your approval right now.'
+                )}
               </div>
             ) : (
               <>
@@ -201,7 +211,7 @@ export function QuiboControlRoomHome({
                         ) : null}
                       </div>
                       <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
-                        {item.summary} · {relativeAge(item.createdAt)}
+                        {item.summary} · {relativeAge(t, item.createdAt)}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -210,7 +220,7 @@ export function QuiboControlRoomHome({
                         onClick={() => onNavigate('needs-you')}
                         className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
                       >
-                        Review
+                        {t('quibo.shell.review', 'Review')}
                       </button>
                       {item.canDecide ? (
                         <button
@@ -219,7 +229,9 @@ export function QuiboControlRoomHome({
                           onClick={() => onApprove(item.id)}
                           className="rounded-md bg-[#ececef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b0b0c] transition-opacity hover:opacity-90 disabled:opacity-50"
                         >
-                          {busyActionId === item.id ? 'Saving…' : 'Approve'}
+                          {busyActionId === item.id
+                            ? t('quibo.shell.saving', 'Saving…')
+                            : t('quibo.shell.approve', 'Approve')}
                         </button>
                       ) : null}
                     </div>
@@ -238,7 +250,7 @@ export function QuiboControlRoomHome({
                         <span className="truncate">{ticket.title}</span>
                       </div>
                       <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
-                        {ticket.reason || ticket.status} · {relativeAge(ticket.updatedAt)}
+                        {ticket.reason || ticket.status} · {relativeAge(t, ticket.updatedAt)}
                       </div>
                     </div>
                     <button
@@ -246,7 +258,7 @@ export function QuiboControlRoomHome({
                       onClick={() => onNavigate('needs-you')}
                       className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
                     >
-                      Review
+                      {t('quibo.shell.review', 'Review')}
                     </button>
                   </div>
                 ))}
@@ -259,10 +271,12 @@ export function QuiboControlRoomHome({
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
               <span className="size-[7px] rounded-full bg-[#34d399]" />
-              <span>Agents running</span>
+              <span>{t('quibo.shell.home.agentsRunning', 'Agents running')}</span>
               <span className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-2 font-mono text-[11px] font-medium text-[#34d399]">
                 <span className="size-1.5 rounded-full bg-[#34d399]" />
-                {runningSessions.length} active
+                {t('quibo.shell.home.activeSessions', '{{count}} active', {
+                  count: runningSessions.length
+                })}
               </span>
             </div>
             <button
@@ -270,14 +284,17 @@ export function QuiboControlRoomHome({
               onClick={() => onNavigate('agents')}
               className="text-[11.5px] text-[#6e6e77] transition-colors hover:text-[#ececef]"
             >
-              All sessions →
+              {t('quibo.shell.home.allSessions', 'All sessions →')}
             </button>
           </div>
 
           <div className="flex flex-1 flex-col gap-2.5">
             {runningSessions.length === 0 ? (
               <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1c1c20] bg-[#101012] p-6 text-center text-[12.5px] text-[#6e6e77]">
-                No agents running right now. Launch a task or open Agents to start a session.
+                {t(
+                  'quibo.shell.home.noAgents',
+                  'No agents running right now. Launch a task or open Agents to start a session.'
+                )}
               </div>
             ) : (
               runningSessions.slice(0, 3).map((session) => (
@@ -295,12 +312,12 @@ export function QuiboControlRoomHome({
                       onClick={session.onOpen}
                       className="shrink-0 rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
                     >
-                      Open terminal
+                      {t('quibo.shell.home.openTerminal', 'Open terminal')}
                     </button>
                   </div>
                   <div className="text-[11.5px] text-[#6e6e77]">{session.subtitle}</div>
                   <div className="truncate rounded border border-[#1c1c20] bg-[#141416] px-2.5 py-1.5 font-mono text-[11px] text-[#a1a1aa]">
-                    &gt; {session.detail}
+                    {`> ${session.detail}`}
                   </div>
                 </div>
               ))

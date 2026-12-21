@@ -3586,6 +3586,26 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Quibo. Narrow the view's filter on GitHub."
     }
   },
+  "quibo": {
+    "shell": {
+      "computers": {
+        "count_one": "{{count}} computer",
+        "count_other": "{{count}} computers"
+      },
+      "fleet": {
+        "hosts_one": "{{count}} host",
+        "hosts_other": "{{count}} hosts"
+      },
+      "sidebar": {
+        "repos_one": "{{count}} repo",
+        "repos_other": "{{count}} repos"
+      },
+      "statusBar": {
+        "agents_one": "{{count}} agent",
+        "agents_other": "{{count}} agents"
+      }
+    }
+  },
   "resourceManager": {
     "cleanup": {
       "orphanCount_one": "{{count}} orphan terminal",
