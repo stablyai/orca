@@ -23,12 +23,6 @@ export function isHookStartupQuitting(store?: Pick<BirthProofStore, 'isWritesFro
   )
 }
 
-export function runSyncOrAfterAgentHookBirthProof<T>(run: () => Promise<T>): Promise<T>
-export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T): T | Promise<T>
-export function runSyncOrAfterAgentHookBirthProof<T>(run: () => T | Promise<T>): T | Promise<T> {
-  return pendingProof ? pendingProof.then(run) : run()
-}
-
 function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
   const tracked = proof
     .catch((error: unknown) => console.warn('[agent-hooks] new-profile check failed:', error))
@@ -142,7 +136,10 @@ export function startAgentHookBirthProof(
       if (footprint === 'absent' && !isHookStartupQuitting(store)) {
         await store.updateSettingsAndFlush(
           { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION },
-          { shouldUpdate: (current) => current.agentHookAdmission === undefined }
+          {
+            shouldUpdate: (current) =>
+              current.agentHookAdmission === undefined && !isHookStartupQuitting(store)
+          }
         )
       }
     })

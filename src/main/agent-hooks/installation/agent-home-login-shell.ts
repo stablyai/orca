@@ -101,6 +101,8 @@ export async function adoptLoginShellAgentHomes(
   )
 }
 
+export const AGENT_HOME_PROBE_DONE_MARKER = '__ORCA_AGENT_HOME_DONE__'
+
 export type LoginShellAgentHomeProbe =
   | { status: 'set'; value: string }
   | { status: 'unset' | 'unknown' }
@@ -117,17 +119,19 @@ export function parseLoginShellAgentHomeProbeResult(result: {
     result.timedOut ||
     result.outputTruncated ||
     result.signal !== null ||
-    result.stderr.length > 0
+    result.stderr.length > 0 ||
+    !result.stdout.endsWith(AGENT_HOME_PROBE_DONE_MARKER)
   ) {
     return { status: 'unknown' }
   }
+  const body = result.stdout.slice(0, -AGENT_HOME_PROBE_DONE_MARKER.length)
   if (result.code === 1) {
-    return result.stdout.length === 0 ? { status: 'unset' } : { status: 'unknown' }
+    return body.length === 0 ? { status: 'unset' } : { status: 'unknown' }
   }
-  if (result.code !== 0 || !result.stdout.endsWith('\n')) {
+  if (result.code !== 0 || !body.endsWith('\n')) {
     return { status: 'unknown' }
   }
-  const record = result.stdout.slice(0, -1)
+  const record = body.slice(0, -1)
   if (record.length === 0) {
     return { status: 'unset' }
   }
@@ -145,10 +149,16 @@ async function probeLoginShellAgentHomeForBirthProof(
   }
   try {
     const shell = resolveLoginShell()
-    const mode = basename(shell) === 'sh' || basename(shell) === 'dash' ? '-c' : '-lc'
+    const shellName = basename(shell)
+    const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
+    // Print a completion marker after printenv so failed shell startup is never misread as unset.
+    const command =
+      shellName === 'fish'
+        ? `printenv ${envName}; set -l _orca_s $status; printf '${AGENT_HOME_PROBE_DONE_MARKER}'; exit $_orca_s`
+        : `_orca_s=0; printenv ${envName} || _orca_s=$?; printf '${AGENT_HOME_PROBE_DONE_MARKER}'; exit $_orca_s`
     const result = await runProcess({
       program: shell,
-      args: [mode, `printenv ${envName}`],
+      args: [mode, command],
       timeoutMs,
       maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
       killOnOutputLimit: true,

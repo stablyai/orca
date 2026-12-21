@@ -203,21 +203,23 @@ export class CodexHookLaunchPreparation {
   async mirrorConfigForLaunchPrep(config?: CodexLaunchConfigPreparation): Promise<HookStatus> {
     const home = config?.pendingMirror()?.runtimeHomePath
     if (config && home) {
-      const result = await this.reuseCompletedPreparation(
-        launchPrepKey('mirror', home),
-        home,
-        'mirror',
-        () => 'mirror',
-        async (done) => {
-          const effects = await runCodexHookPassEffectsOffMain(
-            { mode: 'mirror', runtimeHomePath: home },
-            config
-          )
-          if (effects.kind === 'written' && config.run()) {
-            done?.()
+      const result = await runExclusivelyForRuntimeAndSystemTrustConfig(home, () =>
+        this.reuseCompletedPreparation(
+          launchPrepKey('mirror', home),
+          home,
+          'mirror',
+          () => 'mirror',
+          async (done) => {
+            const effects = await runCodexHookPassEffectsOffMain(
+              { mode: 'mirror', runtimeHomePath: home },
+              config
+            )
+            if (effects.kind === 'written' && config.run()) {
+              done?.()
+            }
+            return skippedLaunchHooks()
           }
-          return skippedLaunchHooks()
-        }
+        )
       )
       config.complete()
       return result
