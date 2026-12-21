@@ -257,10 +257,8 @@ export function readUsageLimitChain(
       input.usageLimitContinuation.turnItemId === previous.item.itemId
         ? input.usageLimitContinuation.resetsAt
         : undefined)
-    if (
-      reset === undefined ||
-      usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
-    ) {
+    // A limit with no reset still chains: only a fallback move tags its continue without one.
+    if (usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag) {
       break
     }
     if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {

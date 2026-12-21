@@ -134,6 +134,19 @@ describe('usage-limit provider fallback', () => {
     expect(rig.sends).toHaveLength(1)
   })
 
+  it('resumes the goal the limit stopped once the move is accepted', async () => {
+    const rig = harness(['codex'])
+    const resumed: [string, string][] = []
+    Object.assign(rig.deps, {
+      resumeStoppedGoal: async (id: string, clientMessageId: string) => {
+        resumed.push([id, clientMessageId])
+      }
+    })
+    expect(await rig.move()).toBe('sent')
+    const sent = rig.sends[0] as { envelope: { clientOperationId: string } }
+    expect(resumed).toEqual([['chat-1', sent.envelope.clientOperationId]])
+  })
+
   it('skips an agent the host cannot run', async () => {
     const rig = harness(['codex', 'gemini'], ['codex'])
     await rig.move()
