@@ -33391,7 +33391,7 @@
         "copyLink": "Bağlantıyı kopyala",
         "linkUntil": "({{time}} saatine kadar yalnızca bir kez kullanılabilir).",
         "linkOnce": "(tek kullanımlıktır).",
-        "tryIt": "Herhangi bir kanalda veya doğrudan mesajda deneyin",
+        "tryIt": "Herhangi bir kanalda veya doğrudan mesajda @{{name}} etiketleyin",
         "preview": {
           "label": "Slack’te soru sormak için @{{name}} yazarak bottan bahsedin.",
           "now": "şimdi",

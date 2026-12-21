@@ -34109,7 +34109,7 @@
         "copyLink": "复制链接",
         "linkUntil": "（仅可使用一次，{{time}} 前有效）",
         "linkOnce": "（仅可使用一次）",
-        "tryIt": "在任意频道或私信中试试",
+        "tryIt": "在任意频道或私信中提及 @{{name}}",
         "preview": {
           "label": "在 Slack 中提及 @{{name}} 即可向它提问",
           "now": "刚刚",

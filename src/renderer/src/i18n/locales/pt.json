@@ -33372,7 +33372,7 @@
         "copyLink": "Copiar link",
         "linkUntil": "(funciona uma vez, até {{time}}).",
         "linkOnce": "(funciona uma vez).",
-        "tryIt": "Teste em qualquer canal ou DM",
+        "tryIt": "Mencione @{{name}} em qualquer canal ou DM",
         "connectAnother": "Conectar outro workspace do Slack",
         "continue": "Continuar configuração",
         "connect": "Conectar Slack",

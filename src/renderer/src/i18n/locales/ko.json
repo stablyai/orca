@@ -32884,7 +32884,7 @@
         "copyLink": "링크 복사",
         "linkUntil": "({{time}}까지 한 번만 사용 가능).",
         "linkOnce": "(한 번만 사용 가능).",
-        "tryIt": "아무 채널이나 DM에서 사용해 보세요",
+        "tryIt": "아무 채널이나 DM에서 @{{name}}을(를) 멘션하세요",
         "preview": {
           "label": "Slack에서 @{{name}}을(를) 멘션해 요청하세요.",
           "now": "방금",
