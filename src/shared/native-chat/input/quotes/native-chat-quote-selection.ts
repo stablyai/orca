@@ -4,6 +4,7 @@ import {
   serializeVisibleRangeText,
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
+import { rangeTouchesBlockMarkers } from '../../../markdown/markdown-selection-block-markers'
 import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
@@ -97,18 +98,9 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   if (math !== null) {
     return math
   }
-  const formulaTrim = trimZeroOverlapFormulaEndpoints(range)
+  const formulaTrim = trimFormulaEndpointsInRoot(range, root)
   if (formulaTrim) {
-    if (formulaTrim.empty) {
-      return ''
-    }
-    const trimmed = range.cloneRange()
-    trimmed.setStart(formulaTrim.startNode, formulaTrim.startOffset)
-    trimmed.setEnd(formulaTrim.endNode, formulaTrim.endOffset)
-    const bounded = root.contains(trimmed.commonAncestorContainer)
-      ? trimmed
-      : (boundedRangeInRoot(trimmed, root) ?? trimmed)
-    return serializeVisibleRangeText(bounded, root)
+    return formulaTrim.empty ? '' : serializeVisibleRangeText(formulaTrim.range, root)
   }
   const raw = selection.toString()
   return trimmedOvershootSelectionText(selection, root, raw) ?? raw
@@ -224,8 +216,59 @@ export function readNativeChatQuotableSelection(
   if (!edges || !source || !source.contains(edges.last)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root).trim()
+  const text = nativeChatQuoteSelectionText(selection, root, source).trim()
   return text === '' ? null : { text, range }
+}
+
+function nativeChatQuoteSelectionText(
+  selection: Selection,
+  root: Element,
+  source: Element
+): string {
+  const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+  if (!range) {
+    return ''
+  }
+  const common = range.commonAncestorContainer
+  const commonElement = common instanceof Element ? common : (common.parentElement ?? null)
+  if (commonElement?.closest(SECRET_SELECTOR)) {
+    return ''
+  }
+  const bounded = source.contains(range.commonAncestorContainer)
+    ? range
+    : (boundedRangeInRoot(range, source) ?? range)
+  if (!rangeTouchesBlockMarkers(bounded, source)) {
+    return nativeChatSelectionText(selection, root)
+  }
+  const formulaTrim = trimFormulaEndpointsInRoot(bounded, source)
+  if (formulaTrim?.empty) {
+    return ''
+  }
+  return serializeVisibleRangeText(formulaTrim ? formulaTrim.range : bounded, source, {
+    preserveBlockMarkers: true
+  })
+}
+
+function trimFormulaEndpointsInRoot(
+  range: Range,
+  root: Element
+): { empty: true } | { empty: false; range: Range } | null {
+  const trim = trimZeroOverlapFormulaEndpoints(range)
+  if (!trim) {
+    return null
+  }
+  if (trim.empty) {
+    return { empty: true }
+  }
+  const trimmed = range.cloneRange()
+  trimmed.setStart(trim.startNode, trim.startOffset)
+  trimmed.setEnd(trim.endNode, trim.endOffset)
+  return {
+    empty: false,
+    range: root.contains(trimmed.commonAncestorContainer)
+      ? trimmed
+      : (boundedRangeInRoot(trimmed, root) ?? trimmed)
+  }
 }
 
 export function formatNativeChatQuote(text: string): string {
