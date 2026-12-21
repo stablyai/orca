@@ -30,6 +30,10 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '../../../store/types'
+import {
+  GRID_VIEW_CATALOG_FIELDS,
+  type GridViewCatalogState
+} from '@/store/slices/workspace-grid-view/workspace-grid-view'
 
 type UnlistedWorkspaceSurface = { id: string; path: string }
 
@@ -37,7 +41,13 @@ type UnlistedWorkspaceSurface = { id: string; path: string }
  * Activation admits detected rows the sidebar hides; without a surface such a workspace renders blank.
  * While the grid view is up its members count too, so moving focus between cells keeps every cell.
  */
-function selectUnlistedSurfacesKey(state: AppState): string {
+function selectUnlistedSurfacesKey(
+  state: GridViewCatalogState &
+    Pick<
+      AppState,
+      'activeWorktreeId' | 'activeWorkspaceExecutionHostId' | 'workspaceGridViewMemberIds'
+    >
+): string {
   const activeId = state.activeWorktreeId
   if (!activeId) {
     return ''
@@ -87,7 +97,15 @@ export function useTerminalWorkspaceFoundation() {
   const activeFolderSurfaceId = activeFolderSurfaceHostId ? renderedActiveWorktreeId : null
   const wslMovedSurfacesKey = useAppStore(selectWslMovedSurfacesKey)
   // Empty while only listed workspaces are shown, so ordinary switches keep the projection.
-  const unlistedSurfacesKey = useAppStore(selectUnlistedSurfacesKey)
+  const unlistedSurfacesKey = useAppStoreFields(
+    [
+      ...GRID_VIEW_CATALOG_FIELDS,
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'workspaceGridViewMemberIds'
+    ],
+    selectUnlistedSurfacesKey
+  )
   // Grid view folder members keep their own host instead of falling back to another's path.
   const gridViewFolderHostsKey = useAppStoreFields(
     ['activeWorktreeId', 'workspaceGridViewMemberIds', 'workspaceGridViewHostIdById'],
