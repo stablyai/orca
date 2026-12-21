@@ -1,6 +1,8 @@
+import { CodexAccountRegistration } from '../../account-management/codex-account-registration'
+import { codexAuthEpochForHome } from '../../../codex/structured/launch/codex-auth-epoch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { chmodSync, rmSync } from 'node:fs'
+import { chmodSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -43,6 +45,77 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     teardownRuntimeHomeTest()
+  })
+
+  it('refreshes only a fenced home and invalidates its generation before replacing credentials', async () => {
+    const a = createManagedAuth(
+      testState.userDataDir,
+      'A',
+      createCodexAuthJson('a@synthetic.test', 'A', 'a')
+    )
+    const b = createManagedAuth(
+      testState.userDataDir,
+      'B',
+      createCodexAuthJson('b@synthetic.test', 'B', 'b')
+    )
+    writeFileSync(join(b, 'config.toml'), 'model = "synthetic-b"\n')
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [
+          createCodexAccountRecord('A', 'a@synthetic.test', 'A', a),
+          createCodexAccountRecord('B', 'b@synthetic.test', 'B', b)
+        ],
+        activeCodexManagedAccountId: 'A',
+        activeCodexManagedAccountIdsByRuntime: { host: 'A', wsl: {} }
+      })
+    )
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+    const systemRules = join(testState.fakeHomeDir, '.codex', 'rules')
+    mkdirSync(systemRules, { recursive: true })
+    mkdirSync(join(a, 'rules'), { recursive: true })
+    writeFileSync(join(a, 'rules', 'default.rules'), 'synthetic-local')
+    writeFileSync(join(systemRules, 'global.rules'), 'synthetic-restriction')
+    const epoch = codexAuthEpochForHome(a)
+    const assertHome = (home: string | null) => {
+      if (home !== a || codexAuthEpochForHome(a) !== epoch) {
+        throw new Error('synthetic identity fence')
+      }
+    }
+    expect(await service.prepareForCodexLaunchAsync(undefined, {}, { assertHome })).toBe(a)
+    expect(readFileSync(join(a, 'rules', '_orca-global-global.rules'), 'utf8')).toBe(
+      'synthetic-restriction'
+    )
+    expect(readFileSync(join(a, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
+    store.updateSettings({
+      activeCodexManagedAccountId: 'B',
+      activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
+    })
+    const beforeB = readFileSync(join(b, 'config.toml'), 'utf8')
+    await expect(service.prepareForCodexLaunchAsync(undefined, {}, { assertHome })).rejects.toThrow(
+      'synthetic identity fence'
+    )
+    expect(readFileSync(join(b, 'config.toml'), 'utf8')).toBe(beforeB)
+    await Reflect.apply(
+      Reflect.get(CodexAccountRegistration.prototype, 'loginThroughStagingHome'),
+      {
+        dependencies: {
+          managedHomes: {
+            importAuthFromHome: async () => {
+              expect(codexAuthEpochForHome(a)).toBe(1)
+              expect(() => assertHome(a)).toThrow('synthetic identity fence')
+            }
+          }
+        }
+      },
+      [
+        a,
+        'A',
+        async (staging: string) => {
+          writeFileSync(join(staging, 'auth.json'), 'synthetic-replacement')
+        }
+      ]
+    )
   })
 
   it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {

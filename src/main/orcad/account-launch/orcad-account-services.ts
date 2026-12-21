@@ -21,6 +21,7 @@ import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-dr
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
 type StructuredLaunchInput = {
+  assertHome?: (home: string | null) => void
   launchEnv: NodeJS.ProcessEnv
   pollWindowsSandboxMarker?: boolean
 }
@@ -101,13 +102,9 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(
-          undefined,
-          launchEnv,
-          pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
-        ),
+      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker, assertHome }) =>
+        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, { assertHome })) ??
+        prepareCodexHome(undefined, launchEnv, { pollWindowsSandboxMarker, assertHome }),
       resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
         clientCodexHomes.readLaunchHome(launchEnv) ??
         codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),
