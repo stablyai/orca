@@ -16,7 +16,7 @@ export const BOT_SHARE_ERRORS = {
   signIn: 'bot_share_sign_in',
   /** The Orca sign-in needs renewing. */
   reconnect: 'bot_share_reconnect',
-  /** Orca Cloud couldn't be reached while opening a shared link. */
+  /** Orca Cloud couldn't be reached while sharing or opening a shared link. */
   unreachable: 'bot_share_unreachable',
   /** The shared bot package requires a newer Orca schema. */
   newerSchema: 'bot-package-newer-schema',
