@@ -13,6 +13,13 @@ export const RepoSelector = lazyZodSchema(() =>
   })
 )
 
+export const RepoReadWithWslWake = lazyZodSchema(() =>
+  RepoSelector.extend({
+    /** Set only by a user act (phones: todos Refresh or Retry, a picker tap); may start a stopped WSL distro. Older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
+  })
+)
+
 export const EmptyParams = lazyZodSchema(() => z.object({}).optional().default({}))
 
 export const GitLabRateLimit = lazyZodSchema(() =>
@@ -41,7 +48,9 @@ export const WorkItemsList = lazyZodSchema(() =>
     state: z.enum(['opened', 'merged', 'closed', 'all']).optional(),
     page: OptionalFiniteNumber,
     perPage: OptionalFiniteNumber,
-    query: OptionalString
+    query: OptionalString,
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -57,7 +66,9 @@ export const IssuesList = lazyZodSchema(() =>
     assignee: OptionalString,
     limit: OptionalFiniteNumber,
     page: OptionalFiniteNumber,
-    query: OptionalString
+    query: OptionalString,
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
