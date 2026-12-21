@@ -15,6 +15,7 @@ import {
   canDiscoverAgentsMd,
   readBoundedProjectInstructions
 } from './bot-project-agents-md'
+import { projectEnvironmentDefaults } from '../runtime/project-context/project-runtime-context-resolver'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 export type BotSessionStore = BotProjectRuntimeEnvStore & {
@@ -244,6 +245,7 @@ function projectContext(bot: Bot, store: BotSessionStore) {
   const [primary] = repos
   return {
     projectId: project.id,
+    env: store.getRepo && store.getProjectHostSetups ? projectEnvironmentDefaults(project) : {},
     guidance: projectGuidance(project, repos),
     root: primary?.path ?? project.members?.find(isLocalMemberSource)?.sourcePath,
     repoId: primary?.id,
@@ -257,7 +259,8 @@ export async function appendBotBoundProjectInstructions(
   snapshot: Bot | null,
   getStore: () => BotSessionStore,
   record: HomeLaunch,
-  rootOfSession?: (id: string) => string
+  rootOfSession?: (id: string) => string,
+  pinSessionEnv?: (env: Record<string, string>) => void
 ): Promise<string | null> {
   if (!base || !snapshot) {
     return base
@@ -267,6 +270,11 @@ export async function appendBotBoundProjectInstructions(
   let context = bot && projectContext(bot, store)
   if (!bot || !context) {
     return base
+  }
+  // Pin even an empty environment. A later rebind must not supply another project's defaults.
+  const finish = (selected: NonNullable<ReturnType<typeof projectContext>>, section = '') => {
+    pinSessionEnv?.(selected.env)
+    return `${base}\n\n${selected.guidance}${section}`
   }
   const checkoutId = bot.loadProjectAgentsMd ? bot.loadProjectAgentsMd.checkoutId : undefined
   const source =
@@ -306,10 +314,10 @@ export async function appendBotBoundProjectInstructions(
       const section = content
         ? `\n\n### Project Instructions (\`${file}\`)\n<project-instructions>\n${content}\n</project-instructions>`
         : ''
-      return `${base}\n\n${next.guidance}${section}`
+      return finish(next, section)
     }
     context = next
     file = next.explicit
   }
-  return `${base}\n\n${context.guidance}`
+  return finish(context)
 }

@@ -6,6 +6,7 @@ import { BotCheckoutStatus } from '../../../../shared/rpc-contract/bots-params'
 import { createCheckoutAdvisory } from '../../../bots/bot-project-agents-md'
 import { currentAgentsMdBinding } from '../../../bots/bot-project-session-context'
 import { defineMethod, notShared } from '../core'
+import { isBotOwnerDesktop } from './bots-caller-gates'
 
 const inspectCheckout = createCheckoutAdvisory()
 
@@ -15,13 +16,7 @@ export const BOT_CHECKOUT_STATUS_METHOD = defineMethod({
   ...notShared('workspace'),
   params: BotCheckoutStatus,
   handler: async ({ botId, binding }, context): Promise<AgentsMdCheckoutStatus> => {
-    if (
-      !binding ||
-      context.caller?.kind !== 'desktop' ||
-      context.pairedDeviceId !== undefined ||
-      context.plugin ||
-      (context.callerScope && context.callerScope.kind !== 'owner')
-    ) {
+    if (!binding || !isBotOwnerDesktop(context)) {
       return 'unavailable'
     }
     const { runtime } = context

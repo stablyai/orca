@@ -4,9 +4,26 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { projectHostSetupProjectionFromRepos } from '../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../shared/repository/repo-types'
+import { filesystemTypeIsLocalDisk } from '../orcad/instance-lock/orcad-data-root-locality'
 import { projectCheckoutIdentity, readBoundedProjectInstructions } from './bot-project-agents-md'
 import { makeTestBot } from './bot.test-fixture'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
+
+// Linux containers can place tmpdir on a layered mount. Determine support independently
+// so a regression returning null on supported local storage still fails the positive test.
+async function unsupportedLinuxFixture(root: string): Promise<boolean> {
+  if (process.platform !== 'linux') {
+    return false
+  }
+  const { type } = await fs.statfs(root)
+  return (
+    type === 0x794c7630 ||
+    type === 0xf15f ||
+    !filesystemTypeIsLocalDisk('linux', type, () => null) ||
+    (await fs.stat(root, { bigint: true })).birthtimeNs <= 0n ||
+    (await fs.statfs('/proc/self/fd').catch(() => null))?.type !== 0x9fa0
+  )
+}
 
 it('only delivers discovered AGENTS.md while the same local repository remains trusted and unambiguous', async ({
   onTestFinished
@@ -60,12 +77,14 @@ it('only delivers discovered AGENTS.md while the same local repository remains t
     )
 
   if (
+    (await unsupportedLinuxFixture(path)) ||
     !['linux', 'darwin', 'win32'].includes(process.platform) ||
     (process.platform === 'darwin' &&
       !(await (
         await import('../git/worktrees/creation/worktree-cow-clone-helper')
       ).resolveWorktreeCowHelperPath()))
   ) {
+    expect(checkoutId).toBeNull()
     expect(await instructions()).not.toContain('local-only guidance')
     return
   }
@@ -125,10 +144,17 @@ it('revalidates a configured path once after a file identity change and never ac
 it.runIf(process.platform === 'linux')(
   'fails closed when Linux cannot verify the descriptor filesystem',
   async ({ onTestFinished }) => {
-    const root = await mkdtemp(join(tmpdir(), 'orca-bot-descriptors-'))
+    const root = await fs.realpath(await mkdtemp(join(tmpdir(), 'orca-bot-descriptors-')))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     await writeFile(join(root, 'AGENTS.md'), 'configured guidance')
     const checkoutId = await projectCheckoutIdentity(root)
+    if (await unsupportedLinuxFixture(root)) {
+      expect(checkoutId).toBeNull()
+      expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe(
+        'configured guidance'
+      )
+      return
+    }
     expect(checkoutId).toBeTruthy()
     const statfs = fs.statfs
     const probe = vi.spyOn(fs, 'statfs').mockRejectedValueOnce(new Error('unavailable'))

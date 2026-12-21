@@ -47,6 +47,7 @@ type InstallOptions = {
 }
 
 type ApplyOptions = InstallOptions & {
+  cleanupOnly?: boolean
   /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
   keepSharedEntries?: boolean
 }
@@ -281,7 +282,7 @@ export async function applyAgentStatusHooksEnabled(
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
-  const installed = await installManagedAgentHooks(settings, options)
+  const installed = options.cleanupOnly ? [] : await installManagedAgentHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled

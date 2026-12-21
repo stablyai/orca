@@ -51,7 +51,9 @@ export type StructuredAgentLaunchSources = {
     /** How to use the linked projects' skills, as `linkedSkillsSection` writes it; null for none. */
     linkedSkills: string | null,
     /** See `StructuredAgentDefinition.instructionsEachStart`. */
-    eachStart: boolean
+    eachStart: boolean,
+    /** Pin the same binding's defaults when supplying project guidance for a spawn. */
+    pinSessionEnv?: (env: Record<string, string>) => void
   ) => Promise<string | null>
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
@@ -171,7 +173,8 @@ async function composedPart<L>(
   part: StructuredAgentLaunchPartResolver<L>,
   input: Pick<StructuredLaunchRequest, 'identity' | 'permissionMode' | 'start'> & {
     spawnToken?: string
-  }
+  },
+  pinSessionEnv?: (env: Record<string, string>) => void
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
@@ -204,19 +207,17 @@ async function composedPart<L>(
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
     // A launch asks once; the section is the first call's.
-    instructions: (() => {
-      let read: Promise<string | null> | null = null
-      return (linkedSkills: string | null = null) =>
-        (read ??= (async () =>
-          sources.resolveInstructions
-            ? sources.resolveInstructions(
-                record,
-                await launchDirectory(),
-                linkedSkills,
-                definition.instructionsEachStart
-              )
-            : linkedSkills)())
-    })(),
+    instructions: once(async (linkedSkills: string | null = null) =>
+      sources.resolveInstructions
+        ? sources.resolveInstructions(
+            record,
+            await launchDirectory(),
+            linkedSkills,
+            definition.instructionsEachStart,
+            pinSessionEnv
+          )
+        : linkedSkills
+    ),
     // A read-only session gets none: Look around keeps every tool off.
     toolServers: once(async (relays: boolean = false) => {
       const cwd = await launchDirectory()
@@ -272,9 +273,14 @@ export function composeStructuredLaunch<L>(
 ): StructuredAgentLaunchResolver<L> {
   return async (input) => {
     const { identity, spawnToken } = input
-    const resolved = await composedPart(definition, sources, part, input)
+    // Scope the snapshot to this spawn, including concurrent launches of the same session.
+    let pinnedEnv: Record<string, string> | undefined
+    const resolved = await composedPart(definition, sources, part, input, (env) => {
+      pinnedEnv = env
+    })
     const record = admittedRecord(definition, sources.store, identity.sessionId)
-    const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+    const sessionEnv =
+      pinnedEnv ?? (sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null)
     const child = await sealStructuredLaunchChildAsync({
       agent: definition.agent,
       sessionId: identity.sessionId,

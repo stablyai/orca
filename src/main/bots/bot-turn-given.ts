@@ -231,3 +231,22 @@ export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 
     }
   }
 }
+
+export function mergeBotTurnContextKeys(
+  homeKeys: AgentSessionBotContextKeys | undefined,
+  note: { idleKey?: string; turns?: string } | null,
+  listKeys?: AgentSessionBotContextKeys
+): {
+  noteKeys: Pick<AgentSessionBotContextKeys, 'idleItems' | 'personTurns'>
+  botContextKeys: AgentSessionBotContextKeys | undefined
+} {
+  const noteKeys = {
+    ...(note?.idleKey ? { idleItems: note.idleKey } : {}),
+    ...(note?.turns ? { personTurns: note.turns } : {})
+  }
+  const botContextKeys =
+    homeKeys || listKeys || Object.keys(noteKeys).length > 0
+      ? { ...homeKeys, ...listKeys, ...noteKeys }
+      : undefined
+  return { noteKeys, botContextKeys }
+}

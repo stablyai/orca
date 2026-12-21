@@ -35,16 +35,17 @@ const STANDALONE_VALUE = '__standalone__'
 function useCheckoutStatus(
   botId: string,
   binding: ReturnType<typeof agentsMdBinding> | undefined,
-  saved: boolean
+  saved: string | false | undefined
 ) {
   const [result, setResult] = useState<{
     botId: string
     binding: typeof binding
-    saved: boolean
+    saved: string | false | undefined
     status: AgentsMdCheckoutStatus
   }>()
   useEffect(() => {
-    if (!binding) {
+    // The optimistic choice has no host identity yet. Wait for confirmation before probing.
+    if (!binding || saved === undefined) {
       return
     }
     let generation = 0
@@ -105,7 +106,11 @@ export function BotProjectBindingGroup({
     () => (boundProject && repo ? agentsMdBinding(boundProject.id, repo) : undefined),
     [boundProject, repo]
   )
-  const status = useCheckoutStatus(bot.id, candidate, !!bot.loadProjectAgentsMd)
+  const status = useCheckoutStatus(
+    bot.id,
+    candidate,
+    bot.loadProjectAgentsMd ? bot.loadProjectAgentsMd.checkoutId : false
+  )
   const binding =
     status === 'available' || status === 'approved' || status === 'stale' ? candidate : undefined
   const stale =

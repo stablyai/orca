@@ -7,7 +7,7 @@ import {
   commitAgentSessionPublicationFence,
   holdAgentSessionPublicationFence
 } from '../../agent-session/agent-session-publication-fence'
-import { ownerOnly } from './bots-caller-gates'
+import { isBotOwnerDesktop, ownerOnly } from './bots-caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/bot-agent-setup-validation'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -78,6 +78,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     )
   }
   if (u.loadProjectAgentsMd) {
+    if (!isBotOwnerDesktop(context)) {
+      throw new InvalidArgumentError('Enable AGENTS.md on the computer hosting this bot.')
+    }
     // Settings sends a standalone grant. Reject combined edits before preparing or writing the Home.
     if (Object.keys(u).some((key) => key !== 'loadProjectAgentsMd')) {
       throw new InvalidArgumentError('Enable AGENTS.md separately from other bot changes.')
