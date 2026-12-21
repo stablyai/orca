@@ -221,4 +221,9 @@ it('a lost ledger beside restored observations is not started again from zero', 
   // The restored number is kept, but no new one is issued from a ledger that cannot vouch for it.
   expect(later.store.observation(SCOPE)?.observationSeq).toBe(before)
   expect(later.store.issuedObservationSeq()).toBeUndefined()
+  await later.persistence.close()
+  // The next process trusts the new ledger again; the restored scope still never goes backwards.
+  const third = await run(dir)
+  const after = await third.observe()
+  expect(after).toBeGreaterThan(before!)
 })
