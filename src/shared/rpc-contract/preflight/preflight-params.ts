@@ -66,7 +66,10 @@ export const PreflightAgentModels = lazyZodSchema(() =>
       .refine((id) => id !== FLOATING_TERMINAL_WORKTREE_ID),
     worktreeHostId: OptionalExecutionHostId.unwrap().refine(
       (id) => parseRoutableExecutionHostId(id) !== null
-    )
+    ),
+    // Lists the agent's catalog again first; a client that predates it sends nothing.
+    relist: z.literal(true).optional(),
+    requestId: z.string().min(1).max(128).optional()
   })
 )
 

@@ -1,0 +1,108 @@
+import { expect, it, onTestFinished } from 'vitest'
+import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
+import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
+import { createAgentModelCatalogService } from './agent-model-catalog-service'
+import {
+  AgentModelCatalogStore,
+  type AgentModelCatalogProbe,
+  type AgentModelCatalogSuccess
+} from './agent-model-catalog-store'
+
+const HOME = { variable: 'CODEX_HOME', path: '/account' }
+
+// The observation rides the answer variants that carry a listing; an unknown answer has none.
+const observationOf = (result: AgentSessionModelCatalogResult) =>
+  'observation' in result ? result.observation : undefined
+
+const models = (ids: readonly string[]): AgentModelCatalogSuccess['models'] =>
+  ids.map((id, index) => ({ id, label: id, isDefault: index === 0, efforts: [] }))
+
+const complete = (ids: readonly string[]): AgentModelCatalogSuccess => ({
+  origin: 'probe',
+  models: models(ids),
+  complete: true
+})
+
+// A codex harness whose listing is controlled per test; the probe is independent, so complete is honoured.
+function createCodexHarness(listing: () => AgentModelCatalogSuccess) {
+  const store = new AgentModelCatalogStore()
+  const probe: AgentModelCatalogProbe = Object.assign(async () => listing(), {
+    resolve: async (_home: unknown, cwd: string) => ({
+      identity: { command: 'codex', cwd },
+      inputStamp: 'stamp-1',
+      run: async () => listing()
+    })
+  })
+  const record = agentSessionRecordFixture({
+    sessionId: 'chat-1',
+    provider: 'codex',
+    accountHome: HOME,
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'ws-1',
+      workspaceKind: 'folder'
+    }
+  })
+  const service = createAgentModelCatalogService({
+    store,
+    getConversation: () => agentSessionConversationView(record),
+    getRecord: (id): AgentSessionRecord | undefined => (id === 'chat-1' ? record : undefined),
+    drivesRecord: () => true,
+    resolveAccountHome: async () => HOME,
+    workspaceMayOverrideDefaultModel: async () => false,
+    hasChatRecords: (candidate) => candidate === 'codex',
+    probes: { codex: probe }
+  })
+  onTestFinished(() => service.stop())
+  return { store, service }
+}
+
+it('a relist read proves its refresh with the echoed requestId and an advanced observationSeq', async () => {
+  const { service } = createCodexHarness(() => complete(['model-a']))
+  const first = observationOf(
+    await service.read({ agent: 'codex', waitForListing: true, relist: true, requestId: 'req-1' })
+  )
+  expect(first).toMatchObject({ requestId: 'req-1', refreshed: true, observationSeq: 1 })
+
+  const second = observationOf(
+    await service.read({ agent: 'codex', waitForListing: true, relist: true, requestId: 'req-2' })
+  )
+  expect(second).toMatchObject({ requestId: 'req-2', refreshed: true, observationSeq: 2 })
+  expect(second?.scope).toBe(first?.scope)
+})
+
+it('a cache-only read reports the observation without claiming a refresh', async () => {
+  const { service } = createCodexHarness(() => complete(['model-a']))
+  await service.read({ agent: 'codex', waitForListing: true, relist: true, requestId: 'req-1' })
+  const cached = observationOf(await service.read({ agent: 'codex', waitForListing: true }))
+  expect(cached).toBeDefined()
+  expect(cached?.refreshed).toBeUndefined()
+  expect(cached?.requestId).toBeUndefined()
+})
+
+it('an incomplete relist with no confirmed observation reports no observation, so nothing is proven', async () => {
+  const { service } = createCodexHarness(() => ({ ...complete(['model-a']), complete: false }))
+  const read = await service.read({
+    agent: 'codex',
+    waitForListing: true,
+    relist: true,
+    requestId: 'req-x'
+  })
+  expect(observationOf(read)).toBeUndefined()
+})
+
+it('an incomplete relist after a confirmed listing keeps the old observation without refreshed', async () => {
+  let listing: AgentModelCatalogSuccess = complete(['model-a'])
+  const { service } = createCodexHarness(() => listing)
+  await service.read({ agent: 'codex', waitForListing: true, relist: true, requestId: 'req-1' })
+  listing = { ...complete(['model-a']), complete: false }
+  const read = observationOf(
+    await service.read({ agent: 'codex', waitForListing: true, relist: true, requestId: 'req-2' })
+  )
+  expect(read).toMatchObject({ observationSeq: 1 })
+  expect(read?.refreshed).toBeUndefined()
+  expect(read?.requestId).toBe('req-2')
+})

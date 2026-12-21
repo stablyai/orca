@@ -1,3 +1,4 @@
+import { confirmedObservationEntry, withObservationFrom } from './agent-model-catalog-observation'
 import {
   isPersistedAgentModelCatalogEntryFresh,
   withAgentModelCatalogVerification
@@ -215,6 +216,20 @@ function writeAgentModelCatalogSuccess(
       entry = withAgentModelCatalogVerification(observed)
     }
   }
+  // The observation belongs to the scope: a retired or rebuilt listing keeps the scope's history.
+  entry = withObservationFrom(entry, previous) ?? entry
+  // Only a complete, settled, non-fallback discovery probe is an observation. A cached read,
+  // an incomplete listing, a failure or an offline fallback never reaches this point as one.
+  const confirmed =
+    source === 'discovery' &&
+    settled &&
+    accountKnown &&
+    !offlineFallback &&
+    !success.unavailable &&
+    (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
+  if (confirmed) {
+    entry = confirmedObservationEntry(entry, previous, state.now())
+  }
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
@@ -241,7 +256,8 @@ function writeAgentModelCatalogSuccess(
     previous !== entry &&
     (factsChanged ||
       previous?.inputStamp !== entry.inputStamp ||
-      previous?.verifiedAt !== entry.verifiedAt)
+      previous?.verifiedAt !== entry.verifiedAt ||
+      previous?.observationSeq !== entry.observationSeq)
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }

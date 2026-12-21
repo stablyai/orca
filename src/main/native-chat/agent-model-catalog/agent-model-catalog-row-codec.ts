@@ -212,7 +212,26 @@ export function parseCatalogEntry(
     unavailable,
     verifiedAt
   )
-  return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
+  // Older rows carry no observation; a row with only one of the pair is treated as carrying none.
+  const confirmedAt =
+    typeof row.confirmedAt === 'number' && Number.isFinite(row.confirmedAt) && row.confirmedAt >= 0
+      ? row.confirmedAt
+      : undefined
+  const observationSeq =
+    typeof row.observationSeq === 'number' &&
+    Number.isSafeInteger(row.observationSeq) &&
+    row.observationSeq >= 1
+      ? row.observationSeq
+      : undefined
+  return entry
+    ? {
+        ...entry,
+        models: pool.internModelList(entry.models),
+        ...(confirmedAt !== undefined && observationSeq !== undefined
+          ? { confirmedAt, observationSeq }
+          : {})
+      }
+    : null
 }
 
 // Persist source listings/default facts; derive the merged view on load.
@@ -225,7 +244,10 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
     ...(entry.configured ? { configured: entry.configured } : {}),
     ...(entry.inputStamp !== undefined ? { inputStamp: entry.inputStamp } : {}),
     ...(entry.verifiedAt !== undefined ? { verifiedAt: entry.verifiedAt } : {}),
-    ...(entry.unavailable ? { unavailable: true } : {})
+    ...(entry.unavailable ? { unavailable: true } : {}),
+    ...(entry.confirmedAt !== undefined && entry.observationSeq !== undefined
+      ? { confirmedAt: entry.confirmedAt, observationSeq: entry.observationSeq }
+      : {})
   }
 }
 

@@ -47,10 +47,11 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'models'],
     summary: 'List the provider model IDs an agent can use at launch',
-    usage: 'orca agent models --agent <id> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
+    usage: 'orca agent models --agent <id> [--worktree <selector>] [--refresh] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree', 'refresh'],
     notes: [
       'Use a listed model ID with --model in `orca agent launch` or `orca orchestration worker-start`. Find agent IDs with `orca agent installed`.',
+      '--refresh lists the provider again and fails unless Orca confirms a listing completed after the request began (JSON result.observation.refreshed is true).',
       'Pass --worktree to read the catalog where that workspace runs agents. An Orca terminal uses its caller workspace by default. Other shells and explicitly selected remote servers use the connected host catalog.',
       'On the first query, Orca waits for the provider to list models. Some providers open a temporary discovery session. JSON includes result.models[].id, the catalog origin and its timestamp.'
     ],

@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session/agent-session-wire'
 import { readAgentSessionUnavailable } from '../../shared/agent-session/failures/agent-session-availability'
 import { installedAgentRefusal } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+  AGENT_SESSION_MODEL_CATALOG_OBSERVATION_CAPABILITY
+} from '../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { finishedListingIds } from '../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
@@ -81,13 +85,21 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   return response
 }
 
-async function modelCatalogRequest(ctx: HandlerContext, agent: TuiAgent) {
+/** Set only by --refresh: the host must echo this ID on a listing it finished after the request began. */
+type RefreshRequest = { requestId: string }
+
+async function modelCatalogRequest(
+  ctx: HandlerContext,
+  agent: TuiAgent,
+  refresh: RefreshRequest | undefined
+) {
+  const refreshParams = refresh ? { relist: true as const, requestId: refresh.requestId } : {}
   const workspace = await modelWorkspace(ctx)
   if (workspace) {
     const { worktree } = workspace.result
     return {
       method: 'preflight.agentModels',
-      params: { agent, worktreeId: worktree.id, worktreeHostId: worktree.hostId },
+      params: { agent, worktreeId: worktree.id, worktreeHostId: worktree.hostId, ...refreshParams },
       runtimeId: workspace._meta.runtimeId
     }
   }
@@ -98,7 +110,7 @@ async function modelCatalogRequest(ctx: HandlerContext, agent: TuiAgent) {
   }
   return {
     method: 'agentSession.modelCatalog',
-    params: { agent, waitForListing: true },
+    params: { agent, waitForListing: true, ...refreshParams },
     runtimeId: _meta.runtimeId
   }
 }
@@ -138,7 +150,8 @@ async function readModelCatalogResponse(
   client: HandlerContext['client'],
   method: string,
   params: Record<string, unknown>,
-  runtimeId: string
+  runtimeId: string,
+  refresh: RefreshRequest | undefined
 ) {
   const deadline = Date.now() + AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
   const callOnce = (timeoutMs: number) =>
@@ -149,11 +162,17 @@ async function readModelCatalogResponse(
           const status = CatalogHostStatus.safeParse(raw)
           if (
             !status.success ||
-            !status.data.capabilities?.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY)
+            !status.data.capabilities?.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY) ||
+            (refresh &&
+              !status.data.capabilities?.includes(
+                AGENT_SESSION_MODEL_CATALOG_OBSERVATION_CAPABILITY
+              ))
           ) {
             throw new RuntimeClientError(
               'incompatible_runtime',
-              'Update Orca on the connected host to discover provider model IDs.'
+              refresh
+                ? 'Update Orca on the connected host to refresh provider model IDs.'
+                : 'Update Orca on the connected host to discover provider model IDs.'
             )
           }
           if (status.data.runtimeId !== runtimeId) {
@@ -196,6 +215,9 @@ export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
   'agent models': async (ctx) => {
     const { flags, client, json } = ctx
     const agent = parseCliAgent(getRequiredStringFlag(flags, 'agent'))
+    const refresh: RefreshRequest | undefined = flags.has('refresh')
+      ? { requestId: randomUUID() }
+      : undefined
     if (!getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences) {
       throw new RuntimeClientError(
         'capability_unsupported',
@@ -209,9 +231,20 @@ export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     try {
-      const { method, params, runtimeId } = await modelCatalogRequest(ctx, agent)
-      const response = await readModelCatalogResponse(client, method, params, runtimeId)
+      const { method, params, runtimeId } = await modelCatalogRequest(ctx, agent, refresh)
+      const response = await readModelCatalogResponse(client, method, params, runtimeId, refresh)
       const result = listedCatalog(agent, response.result)
+      // A refresh counts only when the host reports a listing completed after this request began.
+      if (
+        refresh &&
+        (result.observation?.requestId !== refresh.requestId || !result.observation.refreshed)
+      ) {
+        throw new RuntimeClientError(
+          'model_catalog_refresh_unproven',
+          `${agent}: Orca did not confirm a fresh model listing. Try again.`,
+          { agent, observation: result.observation ?? null }
+        )
+      }
       printResult({ ...response, result }, json, ({ models }) =>
         models
           .map((row) => `${row.id}\t${row.label}${row.isDefault ? ' (default)' : ''}`)

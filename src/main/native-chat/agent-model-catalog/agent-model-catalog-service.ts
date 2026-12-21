@@ -2,6 +2,7 @@ import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-hos
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { readAccountList } from './agent-model-catalog-account-list'
 import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
@@ -97,6 +98,80 @@ export function createAgentModelCatalogService(
       deps.store.flushProgress(bound.fingerprint)
     }
   }
+  // The scope's confirmed observation, or none for a scope with no bound listing or a retired one.
+  const observedScope = (binding: AgentModelCatalogBinding | undefined) =>
+    binding ? deps.store.observation(binding.fingerprint) : null
+  const observationSeqOf = (binding: AgentModelCatalogBinding | undefined): number | undefined =>
+    observedScope(binding)?.observationSeq
+  const withObservation = (
+    answer: AgentSessionModelCatalogResult,
+    params: AgentModelCatalogReadParams,
+    started: { at: number; seq: number | undefined } | undefined
+  ): AgentSessionModelCatalogResult => {
+    const binding = memoryBinding(params)
+    const entry = observedScope(binding)
+    if (
+      answer.origin === 'unknown' ||
+      !binding ||
+      !entry ||
+      entry.observationSeq === undefined ||
+      entry.confirmedAt === undefined
+    ) {
+      return answer
+    }
+    // Strictly later than the standing observation, and completed after this request began.
+    const refreshed =
+      started !== undefined &&
+      (started.seq ?? 0) < entry.observationSeq &&
+      entry.confirmedAt >= started.at
+    return {
+      ...answer,
+      observation: {
+        scope: binding.fingerprint,
+        observationSeq: entry.observationSeq,
+        confirmedAt: entry.confirmedAt,
+        ...(params.requestId !== undefined ? { requestId: params.requestId } : {}),
+        ...(refreshed ? { refreshed: true as const } : {})
+      }
+    }
+  }
+  const readCatalogAnswer = async (
+    params: AgentModelCatalogReadParams
+  ): Promise<AgentSessionModelCatalogResult> => {
+    const waits = !params.savedOnly && params.waitForListing
+    const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+    if (waits) {
+      const operation = params.operation ?? captureRead({ ...params, deadline })
+      await waitForAgentModelCatalogRead({
+        params,
+        reader: { deadline, signal: operation.signal },
+        store: deps.store,
+        refresh: () => lookup.request(params, operation),
+        binding: () => bindings.get(requestKey(params))
+      })
+    }
+    const expired = waits && Date.now() >= deadline
+    // Expiry ends the wait, but a still-current scope can describe the listing left behind.
+    const answerParams =
+      expired && params.operation?.current({ ignoreDeadline: true })
+        ? { ...params, operation: undefined }
+        : params
+    flush(answerParams)
+    const result = snapshot(answerParams)
+    const answer = lifetime.signal.aborted
+      ? result
+      : readAccountList(
+          deps,
+          answerParams,
+          result,
+          () => memoryBinding({ agent: params.agent })?.base
+        )
+    if (!expired || !answer.listingInProgress) {
+      return answer
+    }
+    // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
+    return { ...answer, waitExpired: true }
+  }
   return {
     captureRead,
     snapshot: (params) => {
@@ -122,39 +197,11 @@ export function createAgentModelCatalogService(
       live.providerStarted(record, source)
     },
     async read(params) {
-      const waits = !params.savedOnly && params.waitForListing
-      const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-      if (waits) {
-        const operation = params.operation ?? captureRead({ ...params, deadline })
-        await waitForAgentModelCatalogRead({
-          params,
-          reader: { deadline, signal: operation.signal },
-          store: deps.store,
-          refresh: () => lookup.request(params, operation),
-          binding: () => bindings.get(requestKey(params))
-        })
-      }
-      const expired = waits && Date.now() >= deadline
-      // Expiry ends the wait, but a still-current scope can describe the listing left behind.
-      const answerParams =
-        expired && params.operation?.current({ ignoreDeadline: true })
-          ? { ...params, operation: undefined }
-          : params
-      flush(answerParams)
-      const result = snapshot(answerParams)
-      const answer = lifetime.signal.aborted
-        ? result
-        : readAccountList(
-            deps,
-            answerParams,
-            result,
-            () => memoryBinding({ agent: params.agent })?.base
-          )
-      if (!expired || !answer.listingInProgress) {
-        return answer
-      }
-      // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
-      return { ...answer, waitExpired: true }
+      // A refresh proves itself only with an observation completed after this request started.
+      const started = params.relist
+        ? { at: Date.now(), seq: observationSeqOf(memoryBinding(params)) }
+        : undefined
+      return withObservation(await readCatalogAnswer(params), params, started)
     },
     async demandAndRead(params) {
       const operation = params.operation ?? captureRead(params)
