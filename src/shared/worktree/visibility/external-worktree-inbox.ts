@@ -44,12 +44,14 @@ export function subtractExternalWorktreeInboxPaths(
 /** Importing a checkout removed from Orca brings it back. */
 export function forgottenPathsReleasedByImport(
   repo: Pick<Repo, 'forgottenWorktreePaths'>,
-  updates: Pick<Repo, 'importedExternalWorktreePaths'>
+  updates: Pick<Repo, 'importedExternalWorktreePaths' | 'forgottenWorktreePaths'>
 ): Pick<Repo, 'forgottenWorktreePaths'> {
-  return updates.importedExternalWorktreePaths && repo.forgottenWorktreePaths?.length
+  // A forget writes both lists at once; its own forgotten list is the one to trim.
+  const forgotten = updates.forgottenWorktreePaths ?? repo.forgottenWorktreePaths
+  return updates.importedExternalWorktreePaths && forgotten?.length
     ? {
         forgottenWorktreePaths: subtractExternalWorktreeInboxPaths(
-          repo.forgottenWorktreePaths,
+          forgotten,
           updates.importedExternalWorktreePaths
         )
       }
