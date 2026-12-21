@@ -59,7 +59,7 @@ export function useFloatingProjectGroupHeaderDrag(
       ...floating.pointer,
       draggedCount: floating.draggedCount
     })
-    if (floating.draggedCount > 1 && floating.hideBadgeInLocalWindow) {
+    if (floating.hideBadgeInLocalWindow) {
       floating.badge = floating.shown.preview.querySelector<HTMLElement>(
         '[data-worktree-sidebar-drag-count]'
       )
