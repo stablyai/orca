@@ -179,6 +179,10 @@ it('persists an empty sparse batch without losing its remaining occurrences or d
       throw new Error('precheck must prevent agent launch')
     }
   }
+  const currentOccurrence = Date.now()
+  vi.setSystemTime(
+    currentOccurrence + store.getAutomationScheduleSpreadMs(automation, currentOccurrence)
+  )
   service = new AutomationService(store, { terminalLauncher: launcher })
   service.start()
   await vi.waitFor(() =>

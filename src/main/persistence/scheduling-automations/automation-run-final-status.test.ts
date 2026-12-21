@@ -73,6 +73,7 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
 
 it("keeps a failed run's provider detail through rewrites of its error, and drops it with a new error", () => {
   const operations: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: { automations: [], automationRuns: [terminalRunMidTurn()] } as unknown as PersistedState,
     flush: () => {},

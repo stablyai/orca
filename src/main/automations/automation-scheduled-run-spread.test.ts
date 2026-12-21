@@ -121,6 +121,7 @@ function stubTriggerContext({
     once: null,
     ...overrides,
     runs: {
+      recoverMissed: async () => true,
       repeatSkip: async () => null,
       foldEvent: async () => null,
       updateRun: async () => {
@@ -154,6 +155,7 @@ describe('due pass after a missed tick', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => [],
+        listRecoveringAutomationIds: () => new Set<string>(),
         getLatestAutomationOccurrence: (entry, now) => {
           if (now === undefined) {
             throw new Error('the due pass passes its own now')
