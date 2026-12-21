@@ -1,6 +1,4 @@
-// The AppImage runtime unmounts once every holder of its keepalive pipe exits, so on-mount helpers
-// still exiting after main SIGBUS. Kill Crashpad; lend the pipe to an off-mount watcher that waits.
-// Main-process crashes bypass exit hooks, so the handler may still fault after writing the dump.
+// The FUSE mount must outlive helpers still executing from it, even after a crash.
 
 import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { readdir, readFile, readlink, realpath, stat } from 'node:fs/promises'
@@ -186,6 +184,7 @@ export function installAppImageMountExit(): Promise<void> {
   let keepaliveFd: number | null = null
   let sessionId: string | null = null
   let fdClosingExec: string | undefined
+  let guarded = false
 
   const onExit = (): void => {
     if (ownMount === false) {
@@ -214,6 +213,7 @@ export function installAppImageMountExit(): Promise<void> {
           // The handler may already have exited.
         }
       } else if (
+        !guarded &&
         keepaliveFd !== null &&
         sessionId !== null &&
         pid !== process.pid &&
@@ -271,5 +271,26 @@ export function installAppImageMountExit(): Promise<void> {
       readSelfSessionId(),
       resolveLinuxFdClosingExec().catch(() => undefined)
     ])
+    if (keepaliveFd !== null && sessionId && fdClosingExec) {
+      try {
+        const guard = spawnProcess({
+          program: fdClosingExec,
+          args: ['--hold-appimage-mount', String(process.pid), sessionId, handlerPath],
+          cwd: '/',
+          env: { PATH: '/usr/bin:/bin' },
+          detached: true,
+          stdio: [keepaliveFd, 'ignore', 'ignore']
+        })
+        guarded = true
+        const fallback = (): void => {
+          guarded = false
+        }
+        guard.once('error', fallback)
+        guard.once('exit', fallback)
+        guard.unref()
+      } catch {
+        // The exit hook still covers clean shutdown.
+      }
+    }
   })()
 }
