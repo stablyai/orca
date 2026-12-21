@@ -30,13 +30,12 @@ export type FirstCliLaunchStore = {
   isWritesFrozen?: () => boolean
 }
 
-/** Sends the notice; true once its window got it. */
-type Send = (notice: AgentHookNotice) => boolean
+type Send = (notice: AgentHookNotice) => unknown
 
 let desktop:
   | {
       store: FirstCliLaunchStore
-      sendToPty: (ptyId: string, notice: AgentHookNotice) => boolean
+      sendToPty: (ptyId: string, notice: AgentHookNotice) => unknown
     }
   | undefined
 let settling = false
@@ -50,13 +49,9 @@ export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
 const isAwaitingLaunch = (settings: AgentStatusHooksSettings): boolean =>
   settings ? readAgentHookAdmission(settings)?.phase === 'awaiting_launch' : false
 
-/**
- * Claims the one-time notice as the write lands, sending it then; true only for the committed winner.
- * A window gone by then leaves the claim open for a later hook.
- */
-async function claimAwaitingLaunch(
+/** Writes only the phase, against the record as the write lands; true only for the committed winner. */
+async function settleAwaitingLaunch(
   store: FirstCliLaunchStore,
-  deliver: () => boolean,
   accept: (current: NoticeSettings) => boolean = () => true
 ): Promise<boolean> {
   let won = false
@@ -66,7 +61,7 @@ async function claimAwaitingLaunch(
       // Listeners re-read the phase, so the hook server drops its listener once this commits.
       notifyListeners: true,
       shouldUpdate: (current) =>
-        isAwaitingLaunch(current) && accept(current) && !isHookStartupQuitting(store) && deliver(),
+        isAwaitingLaunch(current) && accept(current) && !isHookStartupQuitting(store),
       deriveUpdates: (current) => {
         won = true
         return { agentHookAdmission: { ...readAgentHookAdmission(current)!, phase: 'settled' } }
@@ -84,7 +79,8 @@ function noteFirstLocalCliHook(paneKey: string): void {
     return
   }
   settling = true
-  void claimAwaitingLaunch(bound.store, () => bound.sendToPty(ptyId, { kind: 'on' }))
+  void settleAwaitingLaunch(bound.store)
+    .then((won) => won && bound.sendToPty(ptyId, { kind: 'on' }))
     .catch((error: unknown) => console.warn('[agent-hooks] CLI hooks notice failed:', error))
     .finally(() => {
       settling = false
@@ -127,26 +123,28 @@ export function noteAgentHookSettingsEdit(
       (status) => isAgentHookInstallFailure(status) || status.state === 'not_installed'
     )
     if (failed.length) {
-      return (toCli || hooksOn) && stillOn(store.getSettings(), failed)
-        ? send({ kind: 'failed', statuses: failed })
-        : false
+      if (!(toCli || hooksOn) || !stillOn(store.getSettings(), failed)) {
+        return false
+      }
+      send({ kind: 'failed', statuses: failed })
+      return true
     }
     if (
       !toCli ||
       statuses.length === 0 ||
       statuses.some((status) => status.state !== 'installed') ||
-      !stillCli(store.getSettings())
+      !stillCli(store.getSettings()) ||
+      // This edit kept the first-launch claim, so it shows the notice only if it settles it.
+      (claimsFirstLaunch &&
+        !(await settleAwaitingLaunch(store, stillCli).catch((error: unknown) => {
+          console.warn('[agent-hooks] CLI hooks notice failed:', error)
+          return false
+        })))
     ) {
       return false
     }
-    const deliver = () => send({ kind: 'on' })
-    // This edit kept the first-launch claim, so it shows the notice only as it claims it.
-    return claimsFirstLaunch
-      ? claimAwaitingLaunch(store, deliver, stillCli).catch((error: unknown) => {
-          console.warn('[agent-hooks] CLI hooks notice failed:', error)
-          return false
-        })
-      : deliver()
+    send({ kind: 'on' })
+    return true
   }
 }
 

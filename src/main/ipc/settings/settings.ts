@@ -151,11 +151,9 @@ export function registerSettingsHandlers(
           const finish = notice.noteAgentHookSettingsEdit(store, before, result)
           const statuses = await hookResult
           await finish(statuses, (next) => {
-            if (event.sender.isDestroyed()) {
-              return false
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
             }
-            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
-            return true
           })
         }
       )
