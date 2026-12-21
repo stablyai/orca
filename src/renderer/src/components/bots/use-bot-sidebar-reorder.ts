@@ -162,23 +162,29 @@ export function useBotSidebarReorder(
     [entries]
   )
 
+  const draggedIdsFor = useCallback(
+    (id: string): readonly string[] =>
+      batchRef.current.keys.includes(id) ? batchRef.current.keys : [id],
+    []
+  )
+
   const getBotDropSource = useCallback(
     (id: string): WindowDropHighlightSource | null => {
       if (id.startsWith('folder:')) {
         return null
       }
-      const draggedIds = batchRef.current.keys.includes(id) ? batchRef.current.keys : [id]
+      const draggedIds = draggedIdsFor(id)
       return {
         deps: [draggedIds, entries, readLiveBotHostIds()],
         build: () => buildBotDropItems(draggedIds)
       }
     },
-    [buildBotDropItems, entries]
+    [buildBotDropItems, draggedIdsFor, entries]
   )
 
   function outside(event: PointerEvent, id: string) {
-    // Snapshot the batch synchronously before awaiting dropTarget so a later drag cannot mutate it.
-    const draggedIds = batchRef.current.keys.includes(id) ? [...batchRef.current.keys] : [id]
+    // Capture the batch reference synchronously before awaiting dropTarget; new drags replace the array.
+    const draggedIds = draggedIdsFor(id)
     const clearSelection = batchRef.current.clearSelection
     return dropOutsideWindow(event, (target, dropPoint) => {
       const items = buildBotDropItems(draggedIds)

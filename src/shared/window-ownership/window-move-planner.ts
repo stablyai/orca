@@ -21,8 +21,6 @@ import type {
   WindowMovePlanAvailability
 } from './window-ownership-contracts'
 
-export type { WindowMovePlanAvailability }
-
 export type WindowMovePlanInput = {
   readonly item: WindowClaim
   readonly windows: readonly WindowClaims[]

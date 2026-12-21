@@ -367,23 +367,31 @@ describe('createWindowDropHighlightTracker', () => {
     flush()
     expect(sent).toEqual([{ x: 1400, y: 320, items }])
 
-    // 60-frame outside move with unchanged deps reuses the single built payload and sends coordinates only.
-    for (let i = 1; i < 60; i += 1) {
-      tracker.update(
-        makePointerEvent({
-          clientX: 1050 + i,
-          clientY: 320,
-          screenX: 1400 + i,
-          screenY: 320
-        }),
-        source
-      )
-      flush()
-    }
+    // Distinct moves reuse the built payload with coordinate-only updates; dep change rebuilds at same point.
+    tracker.update(
+      makePointerEvent({ clientX: 1060, clientY: 320, screenX: 1410, screenY: 320 }),
+      source
+    )
+    flush()
+    tracker.update(
+      makePointerEvent({ clientX: 1070, clientY: 320, screenX: 1420, screenY: 320 }),
+      source
+    )
+    flush()
     expect(buildCalls).toBe(1)
-    expect(sent).toHaveLength(60)
-    expect(sent[1]).toEqual({ x: 1401, y: 320 })
-    expect(sent[59]).toEqual({ x: 1459, y: 320 })
+    expect(sent).toEqual([
+      { x: 1400, y: 320, items },
+      { x: 1410, y: 320 },
+      { x: 1420, y: 320 }
+    ])
+
+    tracker.update(makePointerEvent({ clientX: 1070, clientY: 320, screenX: 1420, screenY: 320 }), {
+      ...source,
+      deps: ['sel-2']
+    })
+    flush()
+    expect(buildCalls).toBe(2)
+    expect(sent.at(-1)).toEqual({ x: 1420, y: 320, items })
 
     // Re-entering source viewport clears immediately without redundant clears.
     sent.length = 0

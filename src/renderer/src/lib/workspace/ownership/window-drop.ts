@@ -79,8 +79,6 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
   } | null = null
   let lastSent: { readonly x: number; readonly y: number } | null = null
   let cachedDeps: readonly unknown[] | null = null
-  let cachedItems: readonly WindowDropHighlightItem[] | null = null
-  let sentItems: readonly WindowDropHighlightItem[] | null = null
 
   const clear = (): void => {
     if (frameId !== null) {
@@ -89,8 +87,6 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
     }
     pending = null
     cachedDeps = null
-    cachedItems = null
-    sentItems = null
     if (lastSent) {
       lastSent = null
       window.api?.ownership?.updateDropHighlight?.(null)
@@ -107,24 +103,21 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       return
     }
     if (!sameDeps(cachedDeps, current.source.deps)) {
+      const items = current.source.build()
+      if (!items) {
+        clear()
+        return
+      }
       cachedDeps = current.source.deps
-      cachedItems = current.source.build()
-    }
-    if (!cachedItems) {
-      clear()
+      lastSent = { x: current.x, y: current.y }
+      updateDropHighlight({ x: current.x, y: current.y, items })
       return
     }
-    const itemsChanged = sentItems !== cachedItems
-    if (!itemsChanged && lastSent?.x === current.x && lastSent.y === current.y) {
+    if (lastSent?.x === current.x && lastSent.y === current.y) {
       return
     }
     lastSent = { x: current.x, y: current.y }
-    if (itemsChanged) {
-      sentItems = cachedItems
-      updateDropHighlight({ x: current.x, y: current.y, items: cachedItems })
-    } else {
-      updateDropHighlight({ x: current.x, y: current.y })
-    }
+    updateDropHighlight({ x: current.x, y: current.y })
   }
 
   return {

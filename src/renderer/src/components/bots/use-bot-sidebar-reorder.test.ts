@@ -49,55 +49,42 @@ function makeRowEl(id: string): HTMLDivElement {
   return row
 }
 
-function makePointerDown(
-  row: HTMLDivElement,
-  pointerId: number,
-  clientY: number
-): React.PointerEvent<HTMLElement> {
+function pointerDown(row: HTMLDivElement, pointerId: number): React.PointerEvent<HTMLElement> {
   const raw = {
     button: 0,
     pointerId,
     pointerType: 'mouse',
     clientX: 40,
-    clientY,
+    clientY: 40,
     target: row.firstElementChild,
     currentTarget: row
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onHandlePointerDown only reads button, pointerId, pointerType, coordinates, target, and currentTarget
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onHandlePointerDown reads only button, pointerId, pointerType, coordinates, target, and currentTarget
   return raw as unknown as React.PointerEvent<HTMLElement>
 }
 
 describe('useBotSidebarReorder outside window drop batch snapshot', () => {
   const originalApi = window.api
-  const originalInnerWidth = window.innerWidth
-  const originalInnerHeight = window.innerHeight
 
   afterEach(() => {
     dispatchMock.mockClear()
     window.api = originalApi
-    Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true })
-    Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true })
   })
 
   it('keeps the first released batch intact when a second drag starts before dropTarget resolves', async () => {
-    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
-    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
     let resolveFirstTarget!: (target: string | null) => void
-    const dropTarget = vi.fn(
-      () =>
-        new Promise<string | null>((resolve) => {
-          resolveFirstTarget = resolve
-        })
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hook only reads ownership.dropTarget and updateDropHighlight
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hook only reads ownership.dropTarget
     window.api = {
-      ownership: { dropTarget, updateDropHighlight: vi.fn() }
+      ownership: {
+        dropTarget: () =>
+          new Promise<string | null>((resolve) => {
+            resolveFirstTarget = resolve
+          })
+      }
     } as unknown as typeof window.api
 
     const list = document.createElement('div')
-    const row1 = makeRowEl('bot-1')
-    const row2 = makeRowEl('bot-2')
-    const row3 = makeRowEl('bot-3')
+    const [row1, row2, row3] = ['bot-1', 'bot-2', 'bot-3'].map(makeRowEl)
     list.append(row1, row2, row3)
     document.body.append(list)
 
@@ -106,24 +93,15 @@ describe('useBotSidebarReorder outside window drop batch snapshot', () => {
     const clearSecond = vi.fn()
 
     const { result, rerender, unmount } = renderHook(
-      ({
-        selectedEntries,
-        clearSelection
-      }: {
+      (props: {
         selectedEntries: readonly BotSidebarSelectionEntry[]
         clearSelection: () => void
-      }) =>
-        useBotSidebarReorder(entries, { current: list }, true, true, undefined, {
-          selectedEntries,
-          clearSelection
-        }),
+      }) => useBotSidebarReorder(entries, { current: list }, true, true, undefined, props),
       { initialProps: { selectedEntries: [entries[0], entries[1]], clearSelection: clearFirst } }
     )
 
     try {
-      act(() => {
-        result.current.onHandlePointerDown(makePointerDown(row1, 1, 40), 'bot-1')
-      })
+      act(() => result.current.onHandlePointerDown(pointerDown(row1, 1), 'bot-1'))
       act(() => {
         window.dispatchEvent(
           new PointerEvent('pointermove', {
@@ -138,19 +116,16 @@ describe('useBotSidebarReorder outside window drop batch snapshot', () => {
           new PointerEvent('pointerup', {
             pointerId: 1,
             pointerType: 'mouse',
-            clientX: 1100,
-            clientY: 300,
-            screenX: 1100,
-            screenY: 300
+            clientX: -100,
+            clientY: 100,
+            screenX: -100,
+            screenY: 100
           })
         )
       })
-      expect(dropTarget).toHaveBeenCalledTimes(1)
 
       rerender({ selectedEntries: [entries[2]], clearSelection: clearSecond })
-      act(() => {
-        result.current.onHandlePointerDown(makePointerDown(row3, 2, 120), 'bot-3')
-      })
+      act(() => result.current.onHandlePointerDown(pointerDown(row3, 2), 'bot-3'))
 
       await act(async () => {
         resolveFirstTarget('win-bot-2')

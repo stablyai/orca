@@ -31,8 +31,6 @@ type ActiveHighlight = {
   readonly sourceWebContentsId: number
   readonly targetWindowKey: string
   readonly state: WindowDropHighlightState
-  readonly snapshot: WindowOwnershipSnapshot
-  readonly items: readonly WindowDropHighlightItem[]
   readonly detachWatchers: () => void
 }
 
@@ -122,29 +120,6 @@ function evaluateTargetHighlight(args: {
   return 'allowed'
 }
 
-/** Decide the target window highlight using the exact release hit-test and shared move planner. */
-export function resolveWindowDropHighlight(args: {
-  readonly source: AppWindowEntry
-  readonly x: number
-  readonly y: number
-  readonly items: readonly WindowDropHighlightItem[]
-  readonly snapshot: WindowOwnershipSnapshot
-  readonly isWindowLive: (windowKey: string) => boolean
-}): { readonly windowKey: string; readonly state: WindowDropHighlightState } | null {
-  const target = resolveWindowDropTarget(args.source, args.x, args.y)
-  if (!target || target === args.source.windowKey) {
-    return null
-  }
-  return {
-    windowKey: target,
-    state: evaluateTargetHighlight({
-      ...args,
-      sourceWindowKey: args.source.windowKey,
-      targetWindowKey: target
-    })
-  }
-}
-
 export function createWindowDropHighlightCoordinator(deps: { readonly core: HighlightCore }) {
   const { core } = deps
   let active: ActiveHighlight | null = null
@@ -229,20 +204,11 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         clearActive(true)
         return
       }
-      const snapshot = core.currentClaimsSnapshot()
-      if (
-        active?.sourceWebContentsId === source.webContentsId &&
-        active.targetWindowKey === target &&
-        active.snapshot === snapshot &&
-        active.items === items
-      ) {
-        return
-      }
       const state = evaluateTargetHighlight({
         sourceWindowKey: source.windowKey,
         targetWindowKey: target,
         items,
-        snapshot,
+        snapshot: core.currentClaimsSnapshot(),
         isWindowLive
       })
       if (
@@ -250,7 +216,6 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         active.targetWindowKey === target &&
         active.state === state
       ) {
-        active = { ...active, snapshot, items }
         return
       }
       const targetEntry = appWindowByKey(target)
@@ -268,8 +233,6 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         sourceWebContentsId: source.webContentsId,
         targetWindowKey: target,
         state,
-        snapshot,
-        items,
         detachWatchers: attachWatchers(source, targetEntry)
       }
       sendState(target, state)
