@@ -9,14 +9,33 @@ import {
   createContextReader,
   createFixtureContextReader,
   createIdleTracker,
+  engineTicketSlug,
   HostError,
-  MAX_WORKERS,
-  parseWorkerName
+  isListedWorker,
+  MAX_WORKERS
 } from './quibo-herdr.mjs'
 import { isFixtureMode } from './quibo-core.mjs'
 
+/**
+ * The active org's Engine tickets, whose agents the list shows, and its cap.
+ * @param {Pick<ReturnType<typeof import('./engine.mjs').createEngineSource>, 'active' | 'client'>} [engine]
+ */
+async function engineScope(engine) {
+  const org = engine ? await engine.active() : null
+  if (!org) {
+    return { engineTickets: new Set(), max: MAX_WORKERS }
+  }
+  // An unreachable engine leaves its agents unattributed rather than failing the list.
+  const client = await engine.client().catch(() => null)
+  const tickets = client ? await client.tickets.list().catch(() => []) : []
+  return {
+    engineTickets: new Set(tickets.map(engineTicketSlug)),
+    max: org.maxConcurrent ?? MAX_WORKERS
+  }
+}
+
 /** @param {import('orca/worker').OrcaWorker} orca */
-export function registerWorkerHandlers(orca, selectedProject) {
+export function registerWorkerHandlers(orca, selectedProject, engine) {
   const architectInbox = createArchitectInbox(orca, selectedProject)
   const fixtures = isFixtureMode()
   const read = fixtures ? createFixtureContextReader() : createContextReader()
@@ -29,13 +48,14 @@ export function registerWorkerHandlers(orca, selectedProject) {
   orca.panels.handle('workers', async () => {
     const inbox = await architectInbox()
     const audit = await actions.recent()
+    const { engineTickets, max } = fixtures ? await engineScope() : await engineScope(engine)
     try {
       const agents = await (await factoryHost(orca)).agents()
       const found = findArchitect(agents)
       const architect = { agent: found && { name: found.name, status: found.status }, ...inbox }
-      const list = buildWorkerList(agents)
+      const list = buildWorkerList(agents, { max, engineTickets })
       // Every worker, so the over-limit banner also covers those past the list cap.
-      const workers = agents.filter((agent) => agent.name && parseWorkerName(agent.name))
+      const workers = agents.filter((agent) => isListedWorker(agent, engineTickets))
       const panes = workers.map((agent) => agent.paneId)
       const limits = contextThresholds(
         await orca.settings.get('contextWarnTokens'),
@@ -47,12 +67,12 @@ export function registerWorkerHandlers(orca, selectedProject) {
       const state = await actions.state(agents)
       const stale = await reaper.suggest(agents)
       const shown = { list, architect: shownArchitect, context, idle, stale, ...state, audit }
-      return { ...shown, max: MAX_WORKERS, error: null }
+      return { ...shown, max, error: null }
     } catch (error) {
       const message = error instanceof HostError ? error.message : 'Cannot read agents'
       const offline = { agent: null, paneId: null, ...inbox }
       const empty = { list: null, context: {}, idle: [], stale: [], targets: {}, paused: [], audit }
-      return { ...empty, max: MAX_WORKERS, architect: offline, error: message }
+      return { ...empty, max, architect: offline, error: message }
     }
   })
 

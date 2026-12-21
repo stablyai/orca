@@ -4,7 +4,7 @@ export const MAX_WORKERS = 10
 
 /** The architect is not a worker: it has its own session card. */
 export const WORKER_ROLES = ['worker', 'tester', 'coordinator', 'retro'] as const
-export type WorkerRole = (typeof WORKER_ROLES)[number]
+export type WorkerRole = (typeof WORKER_ROLES)[number] | 'engine'
 
 /** In display order, which is also who survives the cap. */
 export const WORKER_STATUSES = ['running', 'waiting', 'error', 'idle'] as const
@@ -47,6 +47,23 @@ const PROVIDER_BY_RUNTIME = new Map([
   ['gemini', 'google']
 ])
 
+// Why: the Engine's orca runner names each ticket worktree `quibo-ticket-<number>-<id prefix>`; a taken folder gets `-<n>`.
+const ENGINE_WORKSPACE = /^quibo-(ticket-(\d+)-[a-z0-9]{1,8})(?:-\d+)?$/
+
+/** The ticket of an Engine run's workspace name, as `slug` (`ticket-<n>-<id>`) and card id. */
+export function parseEngineWorkspace(name: string): { slug: string; ticketId: string } | null {
+  const match = ENGINE_WORKSPACE.exec(name.toLowerCase())
+  return match ? { slug: match[1], ticketId: `T-${match[2]}` } : null
+}
+
+/** The slug the orca runner derives from an Engine ticket. */
+export function engineTicketSlug(ticket: { id: string; number: number }): string {
+  return `ticket-${ticket.number}-${ticket.id
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 8)
+    .toLowerCase()}`
+}
+
 /** Reads the `<role>[-<ticket>[-<suffix>]]` seat naming convention. */
 export function parseWorkerName(
   name: string
@@ -60,8 +77,34 @@ export function parseWorkerName(
   return { role, ticketId: ticket?.toUpperCase() ?? null }
 }
 
-function toWorker(agent: HostAgent): Worker | null {
-  const parsed = agent.name ? parseWorkerName(agent.name) : null
+export type WorkerListOptions = {
+  /** The list cap; defaults to `MAX_WORKERS`. */
+  max?: number
+  /** Slugs of the active org's Engine tickets; Engine agents of other tickets are left out. */
+  engineTickets?: ReadonlySet<string>
+}
+
+function roleOf(
+  name: string,
+  engineTickets: ReadonlySet<string>
+): { role: WorkerRole; ticketId: string | null } | null {
+  const engine = parseEngineWorkspace(name)
+  if (engine) {
+    return engineTickets.has(engine.slug) ? { role: 'engine', ticketId: engine.ticketId } : null
+  }
+  return parseWorkerName(name)
+}
+
+/** Seat-named workers, plus Engine agents of the given tickets. */
+export function isListedWorker(
+  agent: HostAgent,
+  engineTickets: ReadonlySet<string> = new Set()
+): boolean {
+  return Boolean(agent.name && roleOf(agent.name, engineTickets))
+}
+
+function toWorker(agent: HostAgent, engineTickets: ReadonlySet<string>): Worker | null {
+  const parsed = agent.name ? roleOf(agent.name, engineTickets) : null
   if (!agent.name || !parsed) {
     return null
   }
@@ -78,9 +121,14 @@ function toWorker(agent: HostAgent): Worker | null {
   }
 }
 
-export function buildWorkerList(agents: readonly HostAgent[]): WorkerList {
+export function buildWorkerList(
+  agents: readonly HostAgent[],
+  options: WorkerListOptions = {}
+): WorkerList {
+  const max = options.max ?? MAX_WORKERS
+  const engineTickets = options.engineTickets ?? new Set<string>()
   const workers = agents
-    .map(toWorker)
+    .map((agent) => toWorker(agent, engineTickets))
     .filter((worker) => worker !== null)
     .sort(
       (a, b) =>
@@ -88,10 +136,10 @@ export function buildWorkerList(agents: readonly HostAgent[]): WorkerList {
         a.name.localeCompare(b.name)
     )
   const groups: WorkerList['groups'] = { running: [], waiting: [], error: [], idle: [] }
-  for (const worker of workers.slice(0, MAX_WORKERS)) {
+  for (const worker of workers.slice(0, max)) {
     groups[worker.status].push(worker)
   }
-  return { groups, total: workers.length, hidden: Math.max(0, workers.length - MAX_WORKERS) }
+  return { groups, total: workers.length, hidden: Math.max(0, workers.length - max) }
 }
 
 export type WorkerListWatch = {

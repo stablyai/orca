@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWorktreeActivityStatuses } from '../sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { HostsTree } from './HostsTree'
 import { buildLiveHosts } from './live-hosts'
 
@@ -9,15 +10,24 @@ export function LiveHostsTree(): React.JSX.Element | null {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const folders = useAppStoreKey('folderWorkspaces')
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const workspaceIds = useMemo(
+    () => [
+      ...repos.flatMap((repo) => (worktreesByRepo[repo.id] ?? []).map((w) => w.id)),
+      ...folders.map((folder) => folder.id)
+    ],
+    [repos, worktreesByRepo, folders]
+  )
+  const statuses = useWorktreeActivityStatuses(workspaceIds)
   const hosts = useMemo(
     () =>
       buildLiveHosts({
         repos,
         worktreesOf: (repoId) => worktreesByRepo[repoId],
         folders,
-        sshTargetLabels
+        sshTargetLabels,
+        statusOf: (id) => statuses.get(id)
       }),
-    [repos, worktreesByRepo, folders, sshTargetLabels]
+    [repos, worktreesByRepo, folders, sshTargetLabels, statuses]
   )
   return <HostsTree hosts={hosts} />
 }

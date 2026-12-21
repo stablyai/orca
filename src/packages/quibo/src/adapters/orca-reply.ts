@@ -5,6 +5,7 @@ import {
   type HostAgentStatus,
   type HostErrorKind
 } from '../bridge/host-contract'
+import { parseEngineWorkspace } from '../workers/worker-list'
 
 export const AGENT_NAME = /^[a-z][a-z0-9_-]{0,31}$/
 
@@ -106,6 +107,12 @@ function agentStatus(state: string | undefined): HostAgentStatus {
   return state === 'blocked' || state === 'waiting' ? 'blocked' : 'unknown'
 }
 
+/** An Engine run's pane is never named, so it goes by its ticket workspace. */
+function engineWorkspaceName(worktreePath: string): string | null {
+  const folder = /[^\\/]+(?=[\\/]*$)/.exec(worktreePath)?.[0] ?? ''
+  return parseEngineWorkspace(folder) ? folder.toLowerCase() : null
+}
+
 /** Joins `terminal list` with `worktree ps`; plain shells are left out. */
 export function parseOrcaAgents(
   terminalsStdout: string,
@@ -125,7 +132,7 @@ export function parseOrcaAgents(
     if (!row && !terminal.agentIdentity && !registered) {
       return []
     }
-    // Why: agents rewrite their titles, so the name recorded at spawn wins.
+    // Why: agents rewrite their titles, so the name recorded at spawn, or the Engine's workspace, wins.
     const titled = [terminal.paneTitle, terminal.title].find(
       (title) => title && AGENT_NAME.test(title)
     )
@@ -133,7 +140,7 @@ export function parseOrcaAgents(
       {
         paneId: terminal.handle,
         seatId: terminal.worktreeId,
-        name: registered ?? titled ?? null,
+        name: registered ?? engineWorkspaceName(terminal.worktreePath) ?? titled ?? null,
         kind: row?.agentType ?? terminal.agentIdentity ?? null,
         cwd: terminal.worktreePath,
         status: agentStatus(row?.state),

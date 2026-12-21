@@ -56,9 +56,9 @@ export type OrcaAdapterOptions = {
   timeoutMs?: number
 }
 
-// Why: Linux ships `orca-ide` because `orca` is the GNOME screen reader.
+// Why: Linux ships `orca-ide` because `orca` is the GNOME screen reader; macOS ships it as `quibo`.
 export function orcaCliName(platform: NodeJS.Platform): string {
-  return platform === 'linux' ? 'orca-ide' : platform === 'win32' ? 'orca.cmd' : 'orca'
+  return platform === 'linux' ? 'orca-ide' : platform === 'win32' ? 'orca.cmd' : 'quibo'
 }
 
 export function isOrcaPaneId(target: string): boolean {

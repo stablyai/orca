@@ -25,7 +25,13 @@ function parse(text) {
     const name = String(entry?.name ?? '').trim() || hostOf(engineUrl)
     if (engineUrl && !byName.has(name)) {
       const engineTokenFile = String(entry.engineTokenFile ?? '').trim()
-      byName.set(name, { name, engineUrl, engineTokenFile })
+      const maxConcurrent = Number.isInteger(entry.maxConcurrent) && entry.maxConcurrent > 0
+      byName.set(name, {
+        name,
+        engineUrl,
+        engineTokenFile,
+        ...(maxConcurrent ? { maxConcurrent: entry.maxConcurrent } : {})
+      })
     }
   }
   return [...byName.values()]

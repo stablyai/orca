@@ -1,16 +1,28 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { HostEntry, HostOrg } from './hosts-model'
+import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { HostAgentState, HostEntry, HostOrg } from './hosts-model'
 
 const LOCAL_HOST_ID = 'local'
 const FOLDERS_ORG_ID = 'folder-workspaces'
 
 type LiveHostsInput = {
-  repos: readonly Repo[]
-  worktreesOf: (repoId: string) => readonly Worktree[] | undefined
-  folders: readonly FolderWorkspace[]
+  repos: readonly Pick<Repo, 'id' | 'displayName' | 'connectionId'>[]
+  worktreesOf: (
+    repoId: string
+  ) => readonly Pick<Worktree, 'id' | 'displayName' | 'isArchived'>[] | undefined
+  folders: readonly Pick<FolderWorkspace, 'id' | 'name' | 'connectionId'>[]
   sshTargetLabels: ReadonlyMap<string, string>
+  /** The live agent status of a workspace, as its sidebar card shows it. */
+  statusOf?: (workspaceId: string) => WorktreeStatus | undefined
+}
+
+export function hostAgentState(status: WorktreeStatus | undefined): HostAgentState {
+  if (status === 'working' || status === 'monitoring') {
+    return 'working'
+  }
+  return status === 'permission' ? 'blocked' : 'idle'
 }
 
 function hostIdOf(connectionId: string | null | undefined): string {
@@ -19,6 +31,7 @@ function hostIdOf(connectionId: string | null | undefined): string {
 
 // Workspaces are listed whatever their kind, so folder workspaces never need a git worktree.
 export function buildLiveHosts(input: LiveHostsInput): HostEntry[] {
+  const stateOf = (id: string): HostAgentState => hostAgentState(input.statusOf?.(id))
   const hosts = new Map<string, HostEntry>()
   const ensureHost = (connectionId: string | null | undefined): HostEntry => {
     const id = hostIdOf(connectionId)
@@ -43,7 +56,7 @@ export function buildLiveHosts(input: LiveHostsInput): HostEntry[] {
     const org: HostOrg = {
       id: repo.id,
       name: repo.displayName,
-      agents: workspaces.map((w) => ({ id: w.id, name: w.displayName, state: 'idle' }))
+      agents: workspaces.map((w) => ({ id: w.id, name: w.displayName, state: stateOf(w.id) }))
     }
     ensureHost(repo.connectionId).orgs.push(org)
   }
@@ -55,7 +68,7 @@ export function buildLiveHosts(input: LiveHostsInput): HostEntry[] {
       org = { id: FOLDERS_ORG_ID, name: 'Folders', agents: [] }
       host.orgs.push(org)
     }
-    org.agents.push({ id: folder.id, name: folder.name, state: 'idle' })
+    org.agents.push({ id: folder.id, name: folder.name, state: stateOf(folder.id) })
   }
 
   return [...hosts.values()]

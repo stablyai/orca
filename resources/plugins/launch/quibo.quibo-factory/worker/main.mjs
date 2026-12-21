@@ -97,7 +97,7 @@ export default async function activate(orca) {
     return String((await orca.settings.get(key)) ?? '').trim() || fallback
   }
 
-  registerWorkerHandlers(orca, projects.selected)
+  registerWorkerHandlers(orca, projects.selected, engine)
   registerDiffComment(
     orca,
     projects.session,
