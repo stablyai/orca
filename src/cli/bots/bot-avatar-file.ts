@@ -127,12 +127,7 @@ export async function readBotAvatarFile(path: string): Promise<Uint8Array> {
   }
 }
 
-/** Uploads the picture, refused with a clear message if the bot's picture changed since `bot` was read. */
-export async function uploadBotAvatarPng(
-  client: HandlerContext['client'],
-  bot: Pick<Bot, 'id' | 'name' | 'avatarRevision' | 'avatarRevisionEpoch'>,
-  png: string
-) {
+export async function assertBotAvatarUploadSupported(client: HandlerContext['client']) {
   const status = await client.call<{ capabilities?: string[] }>('status.get')
   if (!status.result.capabilities?.includes(BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
@@ -140,6 +135,14 @@ export async function uploadBotAvatarPng(
       'The host running this bot is on an older Orca build that does not support revision-guarded bot picture uploads yet. Update Orca on that host and try again.'
     )
   }
+}
+
+/** Uploads the picture, refused with a clear message if the bot's picture changed since `bot` was read. */
+export async function uploadBotAvatarPng(
+  client: HandlerContext['client'],
+  bot: Pick<Bot, 'id' | 'name' | 'avatarRevision' | 'avatarRevisionEpoch'>,
+  png: string
+) {
   try {
     return await callBots<{ bot: Bot }>(
       client,

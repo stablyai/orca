@@ -243,6 +243,10 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
     // Older paired host refusal: clear actionable update message and no unvalidated fallback write.
     const updatesBeforeOlder = seenUpdates.length
     hostMode = 'older-host'
+    expect(await set('--agent', 'codex', '--avatar', square)).toMatchObject(
+      refused('incompatible_runtime', 'revision-guarded bot picture uploads')
+    )
+    expect(seenUpdates.length).toBe(updatesBeforeOlder)
     expect(await set('--agent', 'codex')).toMatchObject({
       ok: false,
       error: { code: 'incompatible_runtime', message: expect.stringContaining('Update Orca') }

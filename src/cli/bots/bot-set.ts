@@ -10,7 +10,12 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
-import { botAvatarUploadPng, readBotAvatarFile, uploadBotAvatarPng } from './bot-avatar-file'
+import {
+  assertBotAvatarUploadSupported,
+  botAvatarUploadPng,
+  readBotAvatarFile,
+  uploadBotAvatarPng
+} from './bot-avatar-file'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {
@@ -69,6 +74,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const png = avatarPath ? botAvatarUploadPng(await readBotAvatarFile(avatarPath)) : undefined
 
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    if (png) {
+      await assertBotAvatarUploadSupported(client)
+    }
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     let launchResult: Awaited<ReturnType<typeof callBots<{ bot: Bot }>>> | undefined
     if (setupEdit) {
