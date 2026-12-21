@@ -141,7 +141,8 @@ function resolveLiveDiskVerification(
   candidate: LiveDiskVerifyCandidate,
   matchesDisk: boolean | null,
   connectionId: string | undefined,
-  consumeProvenance: boolean
+  consumeProvenance: boolean,
+  signature?: string
 ): void {
   const { fileId, baseline, generation, operationId } = candidate
   if (liveDiskVerifyGeneration.get(fileId) !== generation) {
@@ -164,7 +165,7 @@ function resolveLiveDiskVerification(
     state.clearSelfMoveEcho(fileId)
   }
   if (matchesDisk === false) {
-    markFileChangedOnDisk(state, file, { connectionId, origin: 'live' })
+    markFileChangedOnDisk(state, file, { connectionId, origin: 'live', signature })
   }
 }
 
@@ -195,14 +196,21 @@ function scheduleDirtyTabDiskVerification(
   const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
   void readFileForEchoVerification(target, file, runtimeEnvironmentId)
     .then((result) => {
-      const matchesDisk =
+      // The tab's own save can land before it updates the baseline.
+      const selfWrite =
         !result.isBinary &&
-        ((expectedSelfWriteContent !== null && result.content === expectedSelfWriteContent) ||
-          (candidate.baseline !== undefined &&
-            getDiskBaselineSignature(result.content) === candidate.baseline) ||
-          // Why: the tab's own save can land before it rebaselines; that is not an external change.
+        (result.content === expectedSelfWriteContent ||
           getRecentSelfWrite(file.filePath, runtimeEnvironmentId)?.content === result.content)
-      resolveLiveDiskVerification(candidate, matchesDisk, target.connectionId, consumeProvenance)
+      const signature =
+        result.isBinary || selfWrite ? undefined : getDiskBaselineSignature(result.content)
+      const matchesDisk = selfWrite || (signature !== undefined && signature === candidate.baseline)
+      resolveLiveDiskVerification(
+        candidate,
+        matchesDisk,
+        target.connectionId,
+        consumeProvenance,
+        signature
+      )
     })
     .catch(() =>
       resolveLiveDiskVerification(

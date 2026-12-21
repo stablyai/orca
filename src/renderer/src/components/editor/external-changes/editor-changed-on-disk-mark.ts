@@ -9,7 +9,7 @@ import { noteEditorConflictReport } from './editor-conflict-report-count'
 export function markFileChangedOnDisk(
   state: AppState,
   file: OpenFile,
-  options: { connectionId: string | undefined; origin: 'live' | 'restore' }
+  options: { connectionId: string | undefined; origin: 'live' | 'restore'; signature?: string }
 ): void {
   noteEditorConflictReport(file.filePath)
   const tabs = state.openFiles.some((tab) => tab.id === file.id)
@@ -21,5 +21,5 @@ export function markFileChangedOnDisk(
   if (file.externalMutation !== 'changed') {
     trackExternalChangeConflictShown(file, options)
   }
-  state.setExternalMutation(file.id, 'changed')
+  state.setExternalMutation(file.id, 'changed', options.signature)
 }

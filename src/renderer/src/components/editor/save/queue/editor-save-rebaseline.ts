@@ -98,6 +98,7 @@ export function settleEditorRecordAfterWrite(
         ...writeEditorBuffer(next, file.id, {
           isDirty,
           lastKnownDiskSignature: signature,
+          conflictingDiskSignature: discarded ? file.conflictingDiskSignature : undefined,
           externalMutation:
             !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation
         }),

@@ -88,7 +88,7 @@ export function reloadTabContentFromDisk(
   )
 }
 
-export function keepTabEditsOverExternalChange(file: OpenFile): void {
+export function keepTabEditsOverExternalChange(file: OpenFile, comparedText?: string): void {
   const state = useAppStore.getState()
   // Clear model-wide or siblings would retain banners and suspended autosave when the read fails.
   setModelExternalMutation(state, file.id, null)
@@ -122,8 +122,17 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     ) {
       return
     }
-    // Move the shared model baseline once for all sibling views.
-    const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
+    const signature = getDiskBaselineSignature(result.content)
+    // A slow Keep must not let a queued save overwrite a newer external edit.
+    const changedAgain =
+      comparedText !== undefined
+        ? comparedText !== result.content
+        : file.conflictingDiskSignature !== undefined && file.conflictingDiskSignature !== signature
+    if (changedAgain) {
+      current.setExternalMutation(file.id, 'changed', signature)
+      return
+    }
+    const moved = setEditorDiskBaseline(current, file.id, signature)
     // Dirty siblings share the kept text; revealing them must not reload disk.
     const modelDirty = isEditorModelDirty(current, liveFile)
     for (const tab of moved) {
@@ -178,9 +187,9 @@ export function ExternalFileChangeBanner({
     trackExternalChangeConflictAction(file, 'reload')
     reloadTabContentFromDisk(file, reloadContent)
   }
-  const handleKeepEdits = (): void => {
+  const handleKeepEdits = (comparedText?: string): void => {
     trackExternalChangeConflictAction(file, 'keep')
-    keepTabEditsOverExternalChange(file)
+    keepTabEditsOverExternalChange(file, comparedText)
   }
   const handleOverwrite = (): void => {
     void (binary
@@ -232,7 +241,7 @@ export function ExternalFileChangeBanner({
                 type="button"
                 size="xs"
                 variant="ghost"
-                onClick={handleKeepEdits}
+                onClick={() => handleKeepEdits()}
                 title={t(
                   'auto.components.editor.ExternalFileChangeBanner.keepHint',
                   'Keeps your version. Your next save replaces the version on disk.'

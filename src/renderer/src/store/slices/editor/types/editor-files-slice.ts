@@ -169,7 +169,11 @@ export type EditorFilesSlice = {
   setActiveFile: (fileId: string, targetWorktreeId?: string) => void
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
-  setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
+  setExternalMutation: (
+    fileId: string,
+    mutation: 'deleted' | 'renamed' | 'changed' | null,
+    conflictingDiskSignature?: string
+  ) => void
   /** `undefined` un-records a baseline a failed operation stamped provisionally. */
   setLastKnownDiskSignature: (fileId: string, signature: string | undefined) => void
   /** Host grant for a file outside every workspace; grants lapse, so reads and saves renew them. */

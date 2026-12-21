@@ -46,7 +46,7 @@ export function ExternalFileChangeCompareDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   onReload: () => void
-  onKeepEdits: () => void
+  onKeepEdits: (comparedText?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [diskState, setDiskState] = useState<DiskReadState>({ kind: 'loading' })
@@ -200,7 +200,7 @@ export function ExternalFileChangeCompareDialog({
             variant="ghost"
             onClick={() => {
               onOpenChange(false)
-              onKeepEdits()
+              onKeepEdits(diskState.kind === 'ready' ? diskState.content : undefined)
             }}
           >
             {t(
