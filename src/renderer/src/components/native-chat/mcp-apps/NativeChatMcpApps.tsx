@@ -1,4 +1,6 @@
+import { McpAppContextControl } from './McpAppContextControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -16,7 +18,8 @@ import {
 import { observeTranscriptVisibility } from '../media/images/native-chat-image-visibility'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
-import { readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
+import { captureMcpAppPairing } from './mcp-app-pairing'
+import { McpAppHostUpgradeRequired, readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
 
 let appVersion: Promise<string> | null = null
 function readAppVersion(): Promise<string> {
@@ -26,34 +29,48 @@ function readAppVersion(): Promise<string> {
   return appVersion
 }
 
-type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' | null
+type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' | 'upgrade' | null
 
 /** Mount near the viewport, then keep the frame mounted so the app's state survives scrolling away. */
 function NativeChatMcpApp({
   owner,
-  app
+  app,
+  disabled,
+  collapsed
 }: {
+  disabled: boolean
+  collapsed: boolean
   owner: NativeChatVisualOwner
   app: NativeChatMcpAppRef
 }): React.JSX.Element {
   const t = useTranslate()
+  const [expanded, setExpanded] = useState(!disabled && !collapsed)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>(null)
+  const [contextRevision, setContextRevision] = useState(0)
   const [opened, setOpened] = useState(0)
   const isVisible = useNativeChatPaneVisible()
   // A failed read is tried again when the chat shows again, as well as from its button.
-  if (!isVisible && loaded === 'unavailable') {
+  if (!isVisible && typeof loaded === 'string') {
     setLoaded(null)
   }
+  const [pairing] = useState(() => captureMcpAppPairing(owner.target))
   const row = useMemo<McpAppRow>(
-    () => ({ target: owner.target, sessionId: owner.sessionId, itemId: app.itemId }),
-    [app.itemId, owner.sessionId, owner.target]
+    () => ({
+      target: owner.target,
+      pairing,
+      sessionId: owner.sessionId,
+      itemId: app.itemId,
+      legacyRow: app.legacyRow,
+      tabId: owner.tabId
+    }),
+    [app.itemId, app.legacyRow, owner.tabId, owner.sessionId, owner.target, pairing]
   )
 
   useEffect(() => {
     const element = boxRef.current
-    if (!element || near) {
+    if (!expanded || !element || near) {
       return
     }
     return observeTranscriptVisibility(element, (visible) => {
@@ -61,10 +78,10 @@ function NativeChatMcpApp({
         setNear(true)
       }
     })
-  }, [near])
+  }, [near, expanded])
 
   useEffect(() => {
-    if (!near || !isVisible || loaded) {
+    if (!expanded || !near || !isVisible || loaded) {
       return
     }
     let current = true
@@ -74,53 +91,77 @@ function NativeChatMcpApp({
           setLoaded(snapshot ? { snapshot, appVersion: version } : 'unavailable')
         }
       },
-      () => {
+      (error: unknown) => {
         if (current) {
-          setLoaded('unavailable')
+          setLoaded(error instanceof McpAppHostUpgradeRequired ? 'upgrade' : 'unavailable')
         }
       }
     )
     return () => {
       current = false
     }
-  }, [isVisible, loaded, near, row])
+  }, [expanded, isVisible, loaded, near, row])
 
-  if (loaded === 'unavailable') {
+  const context = <McpAppContextControl key="context" row={row} revision={contextRevision} />
+  if (disabled) {
+    return context
+  }
+  if (typeof loaded === 'string') {
     return (
-      <p className="mt-1 flex items-center gap-2 text-xs text-chat-foreground-faint">
-        {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
-          server: app.server
-        })}
-        <Button size="xs" variant="ghost" onClick={() => setLoaded(null)}>
-          {t('components.native-chat.mcpApp.retry', 'Try again')}
-        </Button>
-      </p>
+      <div ref={boxRef} className="mt-1">
+        {context}
+        <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
+          {loaded === 'upgrade'
+            ? t(
+                'components.native-chat.mcpApp.upgradeHost',
+                'Update the Orca host to open this interactive app. The tool output remains in the chat.'
+              )
+            : t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
+                server: app.server
+              })}
+          <Button size="xs" variant="ghost" onClick={() => setLoaded(null)}>
+            {t('components.native-chat.mcpApp.retry', 'Try again')}
+          </Button>
+        </p>
+      </div>
     )
   }
   return (
     <div ref={boxRef} className="mt-1">
-      {/* A hidden chat keeps no app running; showing it again starts the app anew. */}
-      {loaded ? (
-        <NativeChatMcpAppFrame
-          key={opened}
-          onRetired={() => setLoaded((current) => (current === loaded ? null : current))}
-          onReopen={() => setOpened((count) => count + 1)}
-          row={row}
-          app={app}
-          snapshot={loaded.snapshot}
-          appVersion={loaded.appVersion}
-          themeScope={boxRef}
-        />
-      ) : (
-        <div
-          role="status"
-          aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
+      {!expanded ? (
+        <Button size="xs" variant="ghost" onClick={() => setExpanded(true)}>
+          {t('components.native-chat.mcpApp.showNamed', 'Show {{server}} app', {
             server: app.server
           })}
-          className="w-full rounded-md bg-muted/30"
-          style={{ height: MCP_APP_RESERVED_HEIGHT }}
-        />
-      )}
+        </Button>
+      ) : null}
+      {context}
+      {/* Keep the same document across collapse. A hidden chat still retires it. */}
+      <div hidden={!expanded}>
+        {loaded ? (
+          <NativeChatMcpAppFrame
+            key={opened}
+            onRetired={() => setLoaded((current) => (current === loaded ? null : current))}
+            onContextChanged={() => setContextRevision((n) => n + 1)}
+            onCollapse={() => setExpanded(false)}
+            onReopen={() => setOpened((count) => count + 1)}
+            row={row}
+            app={app}
+            snapshot={loaded.snapshot}
+            appVersion={loaded.appVersion}
+            themeScope={boxRef}
+          />
+        ) : expanded ? (
+          <div
+            role="status"
+            aria-label={t('components.native-chat.mcpApp.loading', 'Loading the {{server}} app', {
+              server: app.server
+            })}
+            className="w-full rounded-md bg-muted/30"
+            style={{ height: MCP_APP_RESERVED_HEIGHT }}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -131,6 +172,10 @@ export function NativeChatMcpApps({
 }: {
   blocks: readonly NativeChatBlock[]
 }): React.JSX.Element | null {
+  const mode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatMcpAppViews ?? 'expanded'
+  )
   const owner = useNativeChatVisualOwner()
   const apps = useMemo(
     () => blocks.flatMap((block) => (isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : [])),
@@ -142,7 +187,21 @@ export function NativeChatMcpApps({
   return (
     <>
       {apps.map((app) => (
-        <NativeChatMcpApp key={app.itemId} owner={owner} app={app} />
+        <NativeChatMcpApp
+          key={JSON.stringify([
+            mode,
+            owner.target.kind,
+            owner.target.kind === 'environment' ? owner.target.environmentId : null,
+            owner.sessionId,
+            owner.tabId,
+            app.legacyRow,
+            app.itemId
+          ])}
+          disabled={mode === 'disabled'}
+          collapsed={mode === 'collapsed'}
+          owner={owner}
+          app={app}
+        />
       ))}
     </>
   )

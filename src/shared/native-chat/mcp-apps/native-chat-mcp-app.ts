@@ -38,6 +38,8 @@ export type McpAppToolResult = {
 
 /** Everything an app needs after its agent is gone; stored once on the chat's host. */
 export type McpAppSnapshot = {
+  /** The reader verified a legacy document but the host cannot bind actions to its row. */
+  requiresHostUpgrade?: boolean
   html: string
   csp?: McpAppCsp
   permissions?: McpAppPermission[]
@@ -53,14 +55,34 @@ export type AgentJournalMcpApp = {
   tool: string
   resourceUri: string
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
+  viewId?: string
+  revision?: string
+  cancelled?: boolean
+  previewState?: 'running' | 'unavailable'
   snapshotPath: string
   documentPath: string
   prefersBorder?: boolean
 }
 
+// Older hosts look only at mcpApp and cannot enforce view identity or completion.
+export function journalMcpApp<T extends { viewId?: string }>(body: {
+  mcpAppView?: T
+  mcpApp?: T
+}): T | undefined {
+  if (body.mcpAppView !== undefined) {
+    return body.mcpAppView.viewId ? body.mcpAppView : undefined
+  }
+  return body.mcpApp
+}
+
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
 export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
   itemId: string
+  legacyRow?: string
+}
+
+export function mcpAppLegacyRow(item: { sequence: number; revision: number }): string {
+  return JSON.stringify([item.sequence, item.revision])
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

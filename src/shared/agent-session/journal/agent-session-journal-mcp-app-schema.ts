@@ -5,6 +5,10 @@ const mcpAppFields = () => ({
   server: z.string().min(1),
   tool: z.string().min(1),
   resourceUri: z.string().min(1),
+  viewId: z.string().optional(),
+  cancelled: z.boolean().optional(),
+  previewState: z.enum(['running', 'unavailable']).optional(),
+  revision: z.string().optional(),
   prefersBorder: z.boolean().optional()
 })
 
@@ -19,5 +23,9 @@ export const JournalMcpApp = lazyZodSchema(() =>
 
 /** The same app on a tool-call block, named by its journal row. */
 export const BlockMcpApp = lazyZodSchema(() =>
-  z.object({ ...mcpAppFields(), itemId: z.string().min(1) })
+  z.object({
+    ...mcpAppFields(),
+    itemId: z.string().min(1),
+    legacyRow: z.string().min(1).max(64).optional()
+  })
 )

@@ -1,3 +1,4 @@
+import { getChatMcpAppViewsSearchEntry } from '@/components/settings/chat/chat-mcp-app-views-search'
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance/appearance-search'
 import { getWorktreeCardStyleEntry } from '@/components/settings/appearance/appearance-worktree-card-style-search'
 import { getChatAppearanceSearchEntries } from '@/components/settings/appearance/chat/chat-appearance-search'
@@ -72,7 +73,11 @@ export function buildInterfaceSettingsSections(
           (entry) => hostQueuesMessages || entry.targetSectionId !== 'chat-queue-follow-ups'
         ),
         ...(showDesktopOnlySettings
-          ? [getChatNamingSearchEntry(), getChatInlineVisualsSearchEntry()]
+          ? [
+              getChatNamingSearchEntry(),
+              getChatInlineVisualsSearchEntry(),
+              getChatMcpAppViewsSearchEntry()
+            ]
           : [])
       ],
       group: 'interface'
