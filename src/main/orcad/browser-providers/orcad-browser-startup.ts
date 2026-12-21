@@ -7,12 +7,15 @@ import {
   setRuntimeBrowserCommandsFactory
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
+  OrcadBrowserCleanupError,
   resolveOrcadBrowserProvider,
   type OrcadBrowserProvider,
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
+
+const RESOLVE_RETRY_COOLDOWN_MS = 30_000
 
 /** Discover browsers asynchronously so authorization UI cannot block core RPC readiness. */
 export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions): {
@@ -22,7 +25,49 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   const controller = new AbortController()
   let provider: OrcadBrowserProvider | null = null
   let startupError: unknown
+  let retainedCleanupError: unknown
   let stopping: Promise<void> | undefined
+  let lastResolveAttemptAt = 0
+  let resolving: Promise<void> | null = null
+  const resolveProvider = (): Promise<void> => {
+    lastResolveAttemptAt = Date.now()
+    const attempt = Promise.resolve()
+      .then(() => resolveOrcadBrowserProvider({ ...options, signal: controller.signal }))
+      .then(
+        // The factory still serves desktop-hosted pages when no engine provider resolves.
+        (resolved) => {
+          provider = resolved
+          startupError = undefined
+        },
+        (error: unknown) => {
+          startupError = error
+          // A failed cleanup leaves process state unknown; successful retries must not erase it.
+          if (error instanceof OrcadBrowserCleanupError) {
+            retainedCleanupError = error.cleanupFailure
+          }
+          if (!controller.signal.aborted) {
+            console.warn('[orcad] Browser startup failed:', error)
+          }
+        }
+      )
+    const settled = attempt.finally(() => {
+      if (resolving === settled) {
+        resolving = null
+      }
+    })
+    resolving = settled
+    return attempt
+  }
+  // Retry transient boot failures in the background past the cooldown so the browser is not bricked until restart.
+  const reResolveAfterCooldown = (): void => {
+    if (controller.signal.aborted || provider || resolving) {
+      return
+    }
+    if (Date.now() - lastResolveAttemptAt < RESOLVE_RETRY_COOLDOWN_MS) {
+      return
+    }
+    void resolveProvider().catch(() => undefined)
+  }
   const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
   const engineCanStream = (): boolean =>
     engineAvailable() &&
@@ -39,6 +84,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
           }
           const forward = (args: unknown[], name: string = property): unknown => {
             if (!engineAvailable() || !provider) {
+              reResolveAfterCooldown()
               throw browserUnavailableError()
             }
             const engine = (commands ??= provider.factory(host))
@@ -88,29 +134,19 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       isAvailable: engineAvailable
     }
   )
-  const ready = Promise.resolve()
-    .then(() => resolveOrcadBrowserProvider({ ...options, signal: controller.signal }))
-    .then(
-      // The factory still serves desktop-hosted pages when no engine provider resolves.
-      (resolved) => {
-        provider = resolved
-      },
-      (error: unknown) => {
-        startupError = error
-        if (!controller.signal.aborted) {
-          console.warn('[orcad] Browser startup failed:', error)
-        }
-      }
-    )
+  const ready = resolveProvider()
   return {
     ready,
     stop: () => {
       controller.abort()
-      stopping ??= ready.then(async () => {
+      stopping ??= (resolving ?? Promise.resolve()).then(async () => {
         await provider?.stop()
         // Resolver errors may include failed cleanup of partially started providers.
         if (startupError) {
           throw startupError
+        }
+        if (retainedCleanupError) {
+          throw retainedCleanupError
         }
       })
       return stopping

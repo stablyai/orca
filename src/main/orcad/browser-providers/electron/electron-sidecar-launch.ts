@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { spawnProcess } from '@orca/process-host'
@@ -12,6 +13,7 @@ import { reserveLoopbackPort } from './loopback-port-reservation'
 import type { ElectronSidecarProfile } from './electron-sidecar-profile'
 
 const START_TIMEOUT_MS = 120_000
+const OUTPUT_TAIL_CHARS = 8_000
 const RuntimeStatusResult = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() }).passthrough()
 )
@@ -39,6 +41,18 @@ export async function launchElectronSidecarRuntime(options: {
   const userDataPath = profile.path
   const port = await reserveLoopbackPort()
   signal?.throwIfAborted()
+  let outputTail = ''
+  const stdoutDecoder = new StringDecoder('utf8')
+  const stderrDecoder = new StringDecoder('utf8')
+  const appendOutputTail = (chunk: Buffer | string, decoder: StringDecoder): void => {
+    outputTail = (outputTail + decoder.write(chunk)).slice(-OUTPUT_TAIL_CHARS)
+  }
+  const appendStdoutTail = (chunk: Buffer | string): void => {
+    appendOutputTail(chunk, stdoutDecoder)
+  }
+  const appendStderrTail = (chunk: Buffer | string): void => {
+    appendOutputTail(chunk, stderrDecoder)
+  }
   const child = spawnProcess({
     program: executablePath,
     args: [
@@ -61,8 +75,12 @@ export async function launchElectronSidecarRuntime(options: {
   child.on('error', (error) => {
     spawnError = error
   })
-  for (const stream of [child.stdout, child.stderr]) {
+  for (const [stream, onTail] of [
+    [child.stdout, appendStdoutTail],
+    [child.stderr, appendStderrTail]
+  ] as const) {
     stream?.on('error', () => undefined)
+    stream?.on('data', onTail)
     stream?.resume()
   }
   const deadline = Date.now() + START_TIMEOUT_MS
@@ -83,6 +101,9 @@ export async function launchElectronSidecarRuntime(options: {
         )
         signal?.throwIfAborted()
         if (status.capabilities?.includes('browser.headless.v1')) {
+          child.stdout?.off('data', appendStdoutTail)
+          child.stderr?.off('data', appendStderrTail)
+          outputTail += stdoutDecoder.end() + stderrDecoder.end()
           return { child, metadata, capabilities: status.capabilities }
         }
         lastError = new Error('Installed Electron app omitted browser.headless.v1.')
@@ -99,9 +120,10 @@ export async function launchElectronSidecarRuntime(options: {
     }
     await delay(100, undefined, { signal })
   }
+  const tail = outputTail.replace(/\s+/g, ' ').trim()
   throw new Error(
     `Installed Electron browser provider did not become ready: ${
       lastError instanceof Error ? lastError.message : 'no runtime metadata'
-    }`
+    }${tail ? `; sidecar output: ${tail}` : ''}`
   )
 }

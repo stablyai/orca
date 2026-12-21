@@ -51,7 +51,13 @@ export type OrcadBrowserProviderOptions = {
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
 
-class OrcadBrowserCleanupError extends AggregateError {}
+export class OrcadBrowserCleanupError extends AggregateError {
+  constructor(errors: readonly [unknown, unknown], message: string) {
+    super(errors, message)
+    this.cleanupFailure = errors[1]
+  }
+  readonly cleanupFailure: unknown
+}
 
 async function cleanupFailedProvider(
   processHandle: { stop(): Promise<void> },
