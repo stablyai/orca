@@ -87,8 +87,12 @@ export abstract class SessionProcessInspection {
     return this.subprocess.shellPath
   }
 
-  confirmShellForeground(): Promise<boolean> {
-    return this.recoveryBarrier.confirmOwnerSettled()
+  /** The barrier restores 'shell' only after it proves a full-screen or mode-armed exit; a plain command leaves it revoked, so ask the host. */
+  async confirmShellForeground(): Promise<boolean> {
+    return (
+      (await this.recoveryBarrier.confirmOwnerSettled()) ||
+      ((await this.subprocess.confirmShellForeground?.('idle')) ?? false)
+    )
   }
 
   getCommandActivity(
@@ -175,7 +179,10 @@ export abstract class SessionProcessInspection {
     return this.subprocess.foregroundAgent?.() ?? null
   }
 
-  async confirmForegroundProcess(context?: { decision?: boolean }): Promise<string | null> {
+  async confirmForegroundProcess(context?: {
+    decision?: boolean
+    onCommandLines?: (lines: readonly string[] | undefined) => void
+  }): Promise<string | null> {
     return (
       this.subprocess.confirmForegroundProcess?.(context) ?? this.subprocess.getForegroundProcess()
     )

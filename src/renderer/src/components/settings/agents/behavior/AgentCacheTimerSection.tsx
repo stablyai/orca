@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useId } from 'react'
 import { Timer } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../../store/index'
@@ -23,12 +24,13 @@ export function AgentCacheTimerSection({
   updateSettings
 }: AgentCacheTimerSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const durationId = useId()
   return (
     <SettingsGroup
       title={t('auto.components.settings.AgentCacheTimerSection.915265188a', 'Prompt cache timer')}
       description={t(
         'auto.components.settings.AgentCacheTimerSection.fe590653c1',
-        'Claude caches your conversation to reduce costs. When idle too long the cache expires and the next message resends full context at higher cost. This shows a countdown so you know when to resume.'
+        'After Claude’s cache expires, your next message resends the full conversation and may cost more.'
       )}
     >
       <SearchableSetting
@@ -54,7 +56,7 @@ export function AgentCacheTimerSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AgentCacheTimerSection.487b176240',
-              'Show a countdown in the sidebar after a Claude agent becomes idle.'
+              'Show a sidebar countdown when Claude goes idle.'
             )}
           </p>
         </div>
@@ -82,16 +84,16 @@ export function AgentCacheTimerSection({
             "Match this to your provider's cache TTL."
           )}
           keywords={getAgentCacheTimerDurationSearchEntry().keywords}
-          className="flex items-center justify-between gap-4 py-3 pl-7"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 sm:pl-7"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <Label>
+          <div className="min-w-0 grow basis-44 space-y-0.5">
+            <Label htmlFor={durationId}>
               {t('auto.components.settings.AgentCacheTimerSection.eec81ddfee', 'Timer duration')}
             </Label>
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.AgentCacheTimerSection.8b9e202e0a',
-                "Match this to your provider's cache TTL. The default is 5 minutes."
+                'Match your provider’s cache duration. Defaults to 5 minutes.'
               )}
             </p>
           </div>
@@ -99,7 +101,7 @@ export function AgentCacheTimerSection({
             value={String(settings.promptCacheTtlMs)}
             onValueChange={(v) => updateSettings({ promptCacheTtlMs: Number(v) })}
           >
-            <SelectTrigger size="sm" className="h-7 text-xs w-[120px]">
+            <SelectTrigger id={durationId} size="sm" className="max-w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

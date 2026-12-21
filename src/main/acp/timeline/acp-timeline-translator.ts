@@ -7,7 +7,7 @@ import {
 } from '../protocol/acp-session-events'
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
-import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-background-task-timeline'
 import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
@@ -42,6 +42,8 @@ export type AcpTimelineTranslatorOptions = {
   /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
    *  replay rewrites the rows it saved. */
   numbersMessages?: boolean
+  /** Present only when the provider child shares this OS PID namespace. */
+  probeLocalPid?: AcpLocalPidProbe
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -59,7 +61,7 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private readonly context = new AcpContextTimeline()
+  readonly context = new AcpContextTimeline()
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
@@ -77,7 +79,7 @@ export class AcpTimelineTranslator {
     const activeTurn = () => this.prompts.current?.turn ?? this.activeTurn
     this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
     const tools = this.ownership.tools
-    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools)
+    this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
     this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
     this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
@@ -116,6 +118,7 @@ export class AcpTimelineTranslator {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
     const prompt = this.prompts.open(clientMessageId, at, open[0], open[1])
+    this.backgroundTasks.touchWakePinned(at)
     this.ownership.messages.opened(prompt.promptId, this.options.numbersMessages === true, open[2])
     this.agentTurns.resume()
     if (this.prompts.current?.opened) {

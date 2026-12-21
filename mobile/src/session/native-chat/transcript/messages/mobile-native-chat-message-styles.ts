@@ -2,14 +2,14 @@ import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const TEXT_SIZE = 16
+export const TEXT_SIZE = 17
 export const CHAT_PROSE_SCALE = 1.25
 
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 12
+export const MONO_SIZE = 13
 
 function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
   return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
@@ -36,8 +36,6 @@ export const noticeLineHit = {
   paddingVertical: spacing.md,
   marginVertical: -spacing.md
 } as const
-/** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
-export const HALF_RULE_GAP = spacing.lgx / 2
 /** Every glyph line's glyph fills this slot on the prose edge, so glyphs and prose share one rail... */
 export const TRANSCRIPT_GLYPH_SLOT = spacing.lg
 /** ...and its words start this far past the edge, so every line shares one text column. */
@@ -51,20 +49,19 @@ export function scaledTranscriptGlyphSize(fontScale: number, size = 16): number 
 }
 
 export const stylesSheet = themedStyleSheet((colors) => ({
+  // No space above or below: the list sets the gap between rows (mobile-native-chat-row-gaps).
   row: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
+    paddingHorizontal: spacing.lg
   },
-  // 24 pt above your message with the row before it, and room below it before the agent's turn.
   rowUser: {
-    alignItems: 'flex-end',
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg
+    alignItems: 'flex-end'
   },
   content: {
-    maxWidth: '100%',
-    gap: spacing.sm
+    maxWidth: '100%'
   },
+  // What leads a row: the agent's runs of words sit a paragraph apart, a bubble's images and text closer.
+  lead: { gap: spacing.md },
+  leadUser: { gap: spacing.sm },
   userBubble: {
     maxWidth: '88%',
     backgroundColor: colors.chatUserSurface,
@@ -105,6 +102,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   reasoningCaretOpen: {
     transform: [{ rotate: '90deg' }]
   },
+  // Every disclosure chevron sits at its row's end, past the words.
+  rowEnd: {
+    marginLeft: 'auto'
+  },
   reasoningBody: {
     maxHeight: 240
   },
@@ -123,6 +124,13 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: 6
   },
+  // Read by screen readers, takes no room on screen: 1 pt, since a zero-size element may be skipped.
+  screenReaderOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden'
+  },
   metaActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -133,11 +141,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     maxWidth: '88%',
     marginTop: spacing.xs,
     color: colors.statusRed,
-    fontSize: typography.metaSize
-  },
-  automationResultsCarried: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
     fontSize: typography.metaSize
   },
   showFull: {
@@ -160,5 +163,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
+  },
+  imageRetry: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize
   }
 }))

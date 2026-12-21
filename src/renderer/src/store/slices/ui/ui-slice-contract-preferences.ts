@@ -1,3 +1,4 @@
+import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -87,6 +88,8 @@ export type UISlicePreferences = {
   setHideDetachedHeadWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
+  hidePoppedOutWorkspaces: boolean
+  setHidePoppedOutWorkspaces: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
   explorerDisplayRootByWorktree: Record<string, string>
@@ -146,9 +149,12 @@ export type UISlicePreferences = {
   setWorkspaceBoardColumnWidth: (width: number) => void
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
+  sidebarThreadsHeight: number | null
   setSidebarBotsHeight: (height: number | null) => void
+  setSidebarThreadsHeight: (height: number | null) => void
   sidebarProjectsFirst: boolean
-  setSidebarProjectsFirst: (projectsFirst: boolean) => void
+  sidebarThreadsPosition: number
+  swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
@@ -234,6 +240,9 @@ export type UISlicePersistence = {
   setUIZoomLevel: (level: number) => void
   editorFontZoomLevel: number
   setEditorFontZoomLevel: (level: number) => void
+  /** Per-window native chat text size override in secondary windows; null in main. */
+  nativeChatFontSize: number | null
+  setNativeChatFontSize: (size: number | null) => void
   hydratePersistedUI: (
     ui: PersistedUIState,
     source?: 'startup' | 'startup-fallback' | 'sync'
@@ -248,7 +257,7 @@ export type UISlicePersistence = {
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
   clearDismissedUpdateVersion: () => void
-  /** Version when the sign-out notice was seen or dismissed; null = unseen. */
+  /** Sign-out event id (or legacy app version) for which the sign-out notice was seen or dismissed. */
   dismissedUnexpectedSignoutVersion: string | null
   unexpectedSignoutDismissedVersions: string[]
   dismissUnexpectedSignoutCard: (version: string) => void

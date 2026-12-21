@@ -8,6 +8,10 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import {
+  GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
   model
 }: {
@@ -42,7 +46,11 @@ export function TaskPageGitLabItemList({
         </div>
         {gitlabError ? (
           <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
-            {gitlabError}
+            {gitlabError === GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE
+              ? t('codeHost.errors.gitlab.issueSearchUpdateRequired', gitlabError)
+              : gitlabError === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+                ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', gitlabError)
+                : gitlabError}
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (

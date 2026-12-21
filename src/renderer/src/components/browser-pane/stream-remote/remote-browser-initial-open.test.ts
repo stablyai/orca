@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 
-// Drives the window-owned store's staging rows; the marks themselves read no switch.
-vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: vi.fn(async () => ({ browserPageId: 'host-port-page' }))
 }))
@@ -13,7 +9,10 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   assertRuntimeEnvironmentCapability: vi.fn(async () => {})
 }))
 
+const { setFrameDrawnServerWorkspaces } =
+  await import('@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set')
 const { useAppStore } = await import('@/store/index')
+const { makeWorktree } = await import('@/store/slices/worktrees/worktree.test-fixture')
 const { markHydratedBrowserPageHandles } =
   await import('@/store/slices/browser/hosts/browser-initialization-presentation-ownership')
 const staging = await import('@/runtime/browser/creation/web-runtime-browser-tab-staging')
@@ -112,6 +111,28 @@ function mirrorRow(pageId: string, url = 'about:blank'): string {
 describe('remote browser pending initial open', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    useAppStore.setState({
+      repos: [
+        {
+          id: 'repo-remote',
+          path: '/remote/repo',
+          displayName: 'remote',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: `runtime:${ENV}`
+        }
+      ],
+      worktreesByRepo: {
+        'repo-remote': [
+          makeWorktree({
+            id: WT,
+            repoId: 'repo-remote',
+            path: '/remote/repo',
+            hostId: `runtime:${ENV}`
+          })
+        ]
+      }
+    })
   })
   afterEach(() => {
     for (const pageId of touched) {
@@ -130,6 +151,53 @@ describe('remote browser pending initial open', () => {
     )
     vi.useRealTimers()
   })
+
+  it.each(['missing', 'superseded'] as const)(
+    'keeps an interrupted server row when its retry is %s',
+    async (outcome) => {
+      const pending = Promise.withResolvers<unknown>()
+      const methods: string[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the probe returns the tab metadata read by the pane.
+      const callRpc = (async (_target, method) => {
+        methods.push(method)
+        if (methods.length === 1) {
+          throw rpcError('runtime_unavailable', 'offline')
+        }
+        if (methods.length === 2) {
+          return pending.promise
+        }
+        return { tab: { title: 'Restored' } }
+      }) as RemoteBrowserRpcCall
+      const harness = createHarness({ supportsScreencast: () => true, callRpc })
+      const { lifecycle, identity } = harness
+      mirrorRow(identity.tabId)
+      setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+      try {
+        const park = lifecycle.open()
+        await vi.advanceTimersByTimeAsync(0)
+        lifecycle.contactRegained()
+        await vi.advanceTimersByTimeAsync(0)
+        if (outcome === 'superseded') {
+          park()
+          lifecycle.open()
+          await vi.advanceTimersByTimeAsync(0)
+          harness.streams[0].emitReady()
+          pending.reject(rpcError('runtime_unavailable', 'stale'))
+          await vi.advanceTimersByTimeAsync(0)
+          expect(lifecycle.tokens.remotePage).toBe(identity.tabId)
+        } else {
+          pending.reject(rpcError('browser_tab_not_found', 'absent'))
+          await vi.advanceTimersByTimeAsync(0)
+          expect(harness.reconnectOffered).toBe(true)
+        }
+        expect(harness.closedPages).toEqual([])
+        expect(methods).not.toContain('browser.tabCreate')
+      } finally {
+        lifecycle.dispose()
+        setFrameDrawnServerWorkspaces(ENV, new Set())
+      }
+    }
+  )
 
   it('only marks http(s) addresses and never throws on input that fails to normalize or parse', () => {
     expect(isRemoteBrowserInitialOpenUrl('https://example.com/docs')).toBe(true)

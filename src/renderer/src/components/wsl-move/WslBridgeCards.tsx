@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
@@ -20,7 +21,7 @@ import { useWslSidebarAskTurn } from './wsl-sidebar-ask-order'
 
 /** The sidebar's one bridge card: a move prompt when there is one, else a removal notice, each in its ask turn. */
 export default function WslBridgeCards(): React.JSX.Element | null {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const folders = useAppStore(selectFolderWorkspaces)
   const acceptsNewWork = useWslHostsAcceptNewWork()
   const registry = useWslBridgeDistroRegistry((s) => s.registry)

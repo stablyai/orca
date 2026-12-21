@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProfilePaths from '../claude-profile-paths'
 
 const onRead = vi.hoisted(() => ({ current: (_file: string) => {} }))
@@ -18,16 +19,22 @@ vi.mock('../claude-profile-paths', async (original) => {
 })
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 
-const dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+let dir = ''
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
+  onRead.current = () => {}
+})
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-it('keeps an account edit saved between the sync’s read and its write', () => {
+it('keeps an account edit saved between the sync’s read and its write', async () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
   const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
   write(source, { model: 'opus', effort: 'low', theme: 'light' })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   write(target, { model: 'sonnet', effort: 'low', theme: 'custom:orca' })
   write(source, { model: 'opus', effort: 'high', theme: 'dark' })
@@ -38,12 +45,184 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
       write(target, { model: 'haiku', effort: 'low', theme: 'custom:orca' })
     }
   }
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   // A changed default theme still replaces the account's, as on main.
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'haiku',
     effort: 'high',
     theme: 'dark'
+  })
+})
+
+it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+
+  write(source, {
+    apiKeyHelper: '/bin/default-key-helper',
+    awsAuthRefresh: 'aws sso login --profile default',
+    awsCredentialExport: 'aws configure export-credentials --profile default',
+    forceLoginMethod: 'claudeai',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000001',
+    model: 'opus',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-default-fake',
+      anthropic_api_key: 'sk-ant-lower-fake',
+      ANTHROPIC_AUTH_TOKEN: 'tok-default-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-default-fake',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-default-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer default-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    model: 'opus',
+    env: {
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+
+  // Account holds its own sign-in keys (including a pre-upgrade record entry for apiKeyHelper).
+  write(target, {
+    apiKeyHelper: '/bin/account-key-helper',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000002',
+    model: 'opus',
+    env: {
+      anthropic_api_key: 'sk-ant-account-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-account-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer account-fake',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+  const priorRecord: unknown = JSON.parse(readFileSync(record, 'utf8'))
+  write(
+    record,
+    Object.assign({}, priorRecord, { apiKeyHelper: 'legacy-digest-before-private-list' })
+  )
+
+  write(source, {
+    apiKeyHelper: '/bin/updated-default-key-helper',
+    forceLoginMethod: 'console',
+    model: 'opus',
+    effort: 'high',
+    env: {
+      ANTHROPIC_API_KEY: 'sk-ant-updated-default-fake',
+      ANTHROPIC_AUTH_TOKEN: 'tok-updated-default-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'X-Trace-Id: shared-trace',
+      ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080'
+    }
+  })
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    apiKeyHelper: '/bin/account-key-helper',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000002',
+    model: 'opus',
+    effort: 'high',
+    env: {
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
+      HTTP_PROXY: 'http://127.0.0.1:8080',
+      anthropic_api_key: 'sk-ant-account-fake',
+      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',
+      AWS_BEARER_TOKEN_BEDROCK: 'bedrock-account-fake',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer account-fake'
+    }
+  })
+})
+
+it('migrates the previous filtered env digest without resetting profile edits', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const previous = { ANTHROPIC_BASE_URL: 'other', COLOR: 'default' }
+  const account = { env: { COLOR: 'custom', EXTRA: 'profile' } }
+  writeFileSync(source, JSON.stringify({ env: { ANTHROPIC_API_KEY: 'other', ...previous } }))
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(record, JSON.stringify({ env: digest(previous) }))
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
+})
+
+it('migrates the raw MCP digest without replacing profile edits or profile-only servers', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const url = 'https://tool.invalid'
+  const raw = { tool: { url, headers: { Authorization: 'personal', Accept: 'text/plain' } } }
+  const account = {
+    mcpServers: {
+      tool: { url, headers: { Authorization: 'own', Accept: 'application/json' } },
+      extra: { command: 'local' }
+    }
+  }
+  writeFileSync(source, JSON.stringify({ mcpServers: raw }))
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(record, JSON.stringify({ mcpServers: digest(raw) }))
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({
+    mcpServers: digest({ tool: { url, headers: { Accept: 'text/plain' } } })
+  })
+})
+
+it('keeps a credentialed profile-only server when default servers change', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
+  const shared = { command: 'updated' }
+  writeFileSync(record, JSON.stringify({ mcpServers: digest({ old: { command: 'old' } }) }))
+  writeFileSync(target, JSON.stringify({ mcpServers: { local, old: { command: 'old' } } }))
+  writeFileSync(source, JSON.stringify({ mcpServers: { shared } }))
+
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { shared, local } })
+})
+
+it.each(['omitted', 'removed'])(
+  'keeps managed credentials when mcpServers is %s',
+  async (state) => {
+    const source = join(dir, 'settings.json')
+    const target = join(dir, 'account.json')
+    const record = join(dir, 'sync.json')
+    const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
+    const shared = { command: 'old' }
+    if (state === 'removed') {
+      writeFileSync(record, JSON.stringify({ mcpServers: digest({ shared }) }))
+    }
+    writeFileSync(target, JSON.stringify({ mcpServers: { local, shared } }))
+    writeFileSync(source, '{}')
+
+    expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { local } })
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({})
+  }
+)
+
+it('syncs preferences while preserving malformed profile servers', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const tool = { command: 'local', env: { PORT: 3000 } }
+  const preferences = { theme: 'dark', model: 'opus' }
+  writeFileSync(target, JSON.stringify({ theme: 'light', mcpServers: { tool, broken: null } }))
+  writeFileSync(
+    source,
+    JSON.stringify({ ...preferences, mcpServers: { tool: { command: 'new' } } })
+  )
+
+  expect(await syncClaudeProfileSettings(source, target, join(dir, 'sync.json'))).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    ...preferences,
+    mcpServers: { tool, broken: null }
   })
 })

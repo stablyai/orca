@@ -1,4 +1,4 @@
-// `orca host list` lists each paired machine's own WSL hosts from that machine's catalog. Listing
+// `orca host list --include-wsl` lists each paired machine's own WSL hosts from that machine's catalog. Listing
 // never names a WSL host in `executionHost`, so it reaches none and never wakes a stopped distro.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
@@ -48,7 +48,8 @@ vi.mock('../../shared/remote-runtime/requests/remote-runtime-request-socket', ()
           {
             hostId: 'runtime:wsl%3ADebian',
             label: 'Debian',
-            relay: 'ready',
+            // As its machine lists a host it stopped idle: nothing answers there until it wakes.
+            relay: 'unavailable',
             wsl: { distro: 'Debian', idle: true }
           },
           // The machine's other paired servers are not its WSL hosts.
@@ -94,7 +95,7 @@ async function hostList(): Promise<{
     const ctx = {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host list calls only `call` on this machine's client, which the fake answers.
       client: localClient as unknown as HandlerContext['client'],
-      flags: new Map<string, string | boolean>(),
+      flags: new Map<string, string | boolean>([['include-wsl', true]]),
       json: true,
       cwd: '/',
       rawArgs: []

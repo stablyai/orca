@@ -33,7 +33,12 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  getActiveSidebarWorkspaceId
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
@@ -100,7 +105,7 @@ function ownerEntries(
 }
 
 // The sidebar's lineage is read only while a bot could list a worker: some bot, bots on, and
-// Hide bot workspaces on (the Projects list's own rule, useBotListedWorktreeIdentities).
+// Hide bot workspaces on (the Projects list's own rule, useBotHiddenWorktreeIdentities).
 function workerOwners(
   state: AppState,
   statuses: RuntimeStatuses,
@@ -128,16 +133,14 @@ function workerOwners(
     ...getIndexedAllWorktrees(worktreesByRepo),
     ...folders.map((folder) => getFolderWorkspaceWorktree(folder))
   ]
-  const owners = buildBotWorkerOwners(
-    entries.map((entry, index) => ({
-      ...entry,
-      installationId: installationIds[index],
-      hidden: false,
-      hostDown: false
-    })),
-    childrenByParent,
-    rows
-  )
+  const bots: SidebarRevealOwner[] = []
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!
+    if (entry.kind === 'bot') {
+      bots.push({ ...entry, installationId: installationIds[i], hidden: false, hostDown: false })
+    }
+  }
+  const owners = buildBotWorkerOwners(bots, childrenByParent, rows)
   lastWorkerOwners = { inputs, owners }
   return owners
 }
@@ -153,6 +156,7 @@ function ownerInputs(
   const hideBotCreatedWorkspaces = state.hideBotCreatedWorkspaces !== false
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
+  const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
   const visibleHostIds = state.botsVisibleHostIds ?? null
   const owners: SidebarRevealOwner[] = entries.map((entry) => ({
     kind: entry.kind,
@@ -161,6 +165,8 @@ function ownerInputs(
     hidden:
       (hidePausedBots && entry.paused) ||
       (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
+      (hidePoppedOut &&
+        getWorkspaceMarkerWindowKey(folderWorkspaceKey(entry.home.id), entry.hostId) !== null) ||
       !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost),
     hostDown: isBotHostDown(entry.hostId)
   }))

@@ -22,7 +22,6 @@ import {
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
-  type SwitchAccountCheckEntry,
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
@@ -34,7 +33,9 @@ import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
+import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -50,7 +51,8 @@ export abstract class RateLimitServiceState {
     copilot: null,
     zcode: null,
     muse: null,
-    deepseek: null
+    deepseek: null,
+    mistralVibe: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
@@ -75,7 +77,8 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    'mistral-vibe': 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -91,20 +94,22 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    'mistral-vibe': 0
   }
   protected mainWindow: BrowserWindow | null = null
+  protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected fullFetchQueued: claudeFresh.QueuedFullFetch | null = null
+  protected codexOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
+  protected claudeOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected kimiOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -112,7 +117,7 @@ export abstract class RateLimitServiceState {
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected isAntigravityCycleRunning = false
-  protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
+  protected antigravityFetchQueued: AntigravityQueuedFetch | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()
@@ -214,7 +219,6 @@ export abstract class RateLimitServiceState {
     readStatus: new Map(),
     inFlightProbes: new Map()
   }
-  protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>
@@ -303,6 +307,10 @@ export abstract class RateLimitServiceState {
       }
     }
   }
+
+  protected claudeTargetKey = (t = this.claudeFetchTarget) =>
+    t.runtime === 'wsl' ? `wsl:${(t.wslDistro ?? '').toLowerCase()}` : 'host'
+  protected claudeScope = () => ({ k: this.claudeTargetKey(), g: this.claudeFetchGeneration })
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]

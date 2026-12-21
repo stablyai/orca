@@ -28,6 +28,9 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
       ? { wakesOnBackgroundExit: 'fallback' as const }
       : {}),
+    ...(spec.dialect.steerCommand || spec.dialect.sessionSteering?.live
+      ? { liveSteering: true as const }
+      : {}),
     capabilities: {
       // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
       rewind: true,
@@ -42,7 +45,11 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       contextUsage: true,
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: spec.imagePrompts !== false,
-      steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
+      steering:
+        (spec.dialect.sessionSteering && !spec.dialect.sessionSteering.live) ||
+        spec.dialect.promptSteers
+          ? 'inject'
+          : 'queue',
       approvalEnforcement: spec.autonomousTools ? 'provider' : 'orca'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),

@@ -6,6 +6,31 @@ import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import { PluginService } from './plugin-service'
 import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
+import { listPluginsForClients } from './discovery/plugin-client-list'
+import type * as PluginContainedArtifact from './artifacts/plugin-contained-artifact'
+
+const artifactResolution = vi.hoisted(() => {
+  const state: { hold: { entered: () => void; release: Promise<void> } | null } = { hold: null }
+  return state
+})
+
+vi.mock('./artifacts/plugin-contained-artifact', async (importOriginal) => {
+  const actual = await importOriginal<typeof PluginContainedArtifact>()
+  return {
+    ...actual,
+    resolveContainedPluginArtifact: async (
+      ...args: Parameters<typeof actual.resolveContainedPluginArtifact>
+    ) => {
+      const hold = artifactResolution.hold
+      if (hold) {
+        artifactResolution.hold = null
+        hold.entered()
+        await hold.release
+      }
+      return actual.resolveContainedPluginArtifact(...args)
+    }
+  }
+})
 
 const roots: string[] = []
 
@@ -37,13 +62,14 @@ async function createInstalledPlugin(options: {
 
 function createService(
   plugin: Awaited<ReturnType<typeof createInstalledPlugin>>,
-  workerFactory?: PluginWorkerFactory
+  workerFactory?: PluginWorkerFactory,
+  getDisabledPlugins = (): string[] => []
 ): PluginService {
   return new PluginService({
     userDataPath: plugin.userDataPath,
     hostVersion: '1.4.0',
     isPluginSystemEnabled: () => true,
-    getDisabledPlugins: () => [],
+    getDisabledPlugins,
     getPluginConsents: () => ({ [plugin.pluginKey]: plugin.consentFingerprint }),
     getDevPluginPaths: () => [],
     workerFactory
@@ -51,6 +77,7 @@ function createService(
 }
 
 afterEach(async () => {
+  artifactResolution.hold = null
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -116,6 +143,40 @@ describe('PluginService content verification on load', () => {
 })
 
 describe('PluginService worker activation errors', () => {
+  it('clears a first activation invalidated while its entry is being resolved', async () => {
+    const plugin = await createInstalledPlugin({ worker: true })
+    let disabled: string[] = []
+    const service = createService(plugin, undefined, () => disabled)
+    await service.initialize()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    artifactResolution.hold = {
+      entered: () => entered.resolve(),
+      release: release.promise
+    }
+    const invoke = service.invokeCommand(plugin.pluginKey, 'run')
+    const settled = invoke.catch(() => undefined)
+    try {
+      await entered.promise
+      disabled = [plugin.pluginKey]
+      await service.reconcileActivationState()
+      release.resolve()
+      await expect(invoke).rejects.toThrow('is no longer approved')
+      expect(service.workerState(plugin.pluginKey).state).toBe('inactive')
+
+      disabled = []
+      await service.reconcileActivationState()
+      expect(
+        (await listPluginsForClients(service)).find((p) => p.pluginKey === plugin.pluginKey)
+      ).toMatchObject({ status: 'idle' })
+      expect(service.activationError(plugin.pluginKey)).toBeNull()
+    } finally {
+      release.resolve()
+      await settled
+      await service.dispose()
+    }
+  })
+
   it('does not keep a cancelled activation as a sticky error', async () => {
     const plugin = await createInstalledPlugin({ worker: true })
     const workerFactory = vi.fn<PluginWorkerFactory>(

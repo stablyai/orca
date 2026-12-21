@@ -6,6 +6,7 @@ import {
 } from '../daemon/protocol/daemon-errors'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
+import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
@@ -14,7 +15,10 @@ const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
 
 /** Chats whose spawn went unanswered and may still have an agent no app took: until when, and
  *  whether a listing after the loss answered (until one does, each retry asks again). */
-const unresolved = new Map<string, { until: number; listed: boolean }>()
+const unresolved = new Map<
+  string,
+  { until: number; listed: boolean; owner?: ProviderRelayPlacementLogFields }
+>()
 /** Orphans whose close is under way. */
 const closing = new Set<string>()
 
@@ -28,7 +32,8 @@ const closing = new Set<string>()
 async function settle(
   channel: ProviderRelayChannel | null,
   chatKey: string,
-  recordSpawn?: (relayId: string, pid: number) => Promise<void>
+  recordSpawn?: (relayId: string, pid: number) => Promise<void>,
+  spawnedOwner?: ProviderRelayPlacementLogFields
 ): Promise<never> {
   const instance = channel?.daemonInstance
   const listed = channel ? await channel.listChats([chatKey]).catch(() => null) : null
@@ -44,6 +49,16 @@ async function settle(
   if (entry && listed) {
     entry.listed = true
   }
+  const baseOwner = spawnedOwner ?? entry?.owner
+  const owner: ProviderRelayPlacementLogFields = {
+    ...baseOwner,
+    ...(orphan && baseOwner?.daemonInstance !== undefined && instance === baseOwner.daemonInstance
+      ? { relayId: orphan.relayId }
+      : {})
+  }
+  if (entry && owner.relayId !== undefined) {
+    entry.owner = owner
+  }
   // One close per orphan at a time: a retry while it's slow sends no second one.
   if (orphan && channel && channel.daemonInstance === instance && !closing.has(orphan.relayId)) {
     closing.add(orphan.relayId)
@@ -55,7 +70,7 @@ async function settle(
       .catch(() => {})
       .finally(() => closing.delete(orphan.relayId))
   }
-  throw new KeptProviderRelayUnreachableError(chatKey)
+  throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', owner)
 }
 
 function pruneExpired(now: number): void {
@@ -83,9 +98,11 @@ export async function settleUnansweredSpawn(
   }
   // Once a listing answered, the window alone decides; until then a retry looks for a leftover.
   if (!entry.listed) {
-    await settle(await channel(), chatKey)
+    const existing = await channel()
+    const owner = entry.owner?.daemonInstance
+    await settle(owner && owner !== existing?.daemonInstance ? null : existing, chatKey)
   }
-  throw new KeptProviderRelayUnreachableError(chatKey)
+  throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', entry.owner ?? {})
 }
 
 /** A lost reply or explicit unproven exit means the daemon may still own this agent. */
@@ -106,7 +123,11 @@ export async function spawnSettlingUnanswered(
   recordSpawn?: (relayId: string, pid: number) => Promise<void>,
   preparedOn?: string
 ): Promise<Spawned> {
-  const instance = channel.daemonInstance ?? null
+  const daemon = channel.client.getDaemonIdentity()
+  const instance = daemon?.launchNonce ?? null
+  const spawnedOwner: ProviderRelayPlacementLogFields = daemon
+    ? { daemonInstance: daemon.launchNonce, daemonPid: daemon.pid }
+    : {}
   if (preparedOn && instance !== preparedOn) {
     return { refused: 'unavailable' }
   }
@@ -130,9 +151,13 @@ export async function spawnSettlingUnanswered(
       pruneExpired(now)
       // Moved to the back, keeping the map in deadline order.
       unresolved.delete(chatKey)
-      unresolved.set(chatKey, { until: now + UNANSWERED_SPAWN_ENDED_MS, listed: false })
+      unresolved.set(chatKey, {
+        until: now + UNANSWERED_SPAWN_ENDED_MS,
+        listed: false,
+        owner: spawnedOwner
+      })
     }
     // Never a direct start in its place: the daemon may still start this one.
-    return await settle(channel, chatKey, recordSpawn)
+    return await settle(channel, chatKey, recordSpawn, spawnedOwner)
   }
 }

@@ -7,6 +7,7 @@ import { ipcOrRuntimeTargetForHostId } from '../rpc/targets/runtime-client-targe
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
+import { toRuntimeRepoIdSelector } from '../../../../shared/repository/repo-selector'
 
 /** The repo's own host: a server's runtime, or this app (with `hostId`) for local and SSH repos. */
 function getHookInspectionTarget(hostId: ExecutionHostId): RuntimeClientTarget {
@@ -61,8 +62,16 @@ export async function checkRuntimeHooks(
   return callRuntimeRpc<HookCheckResult>(
     target,
     'repo.hooksCheck',
-    { repo: repoId, ...repoHooksCheckWakeParams(options.background), ...createSource },
-    { timeoutMs: 15_000, ...(options.signal ? { signal: options.signal } : {}) }
+    {
+      repo: toRuntimeRepoIdSelector(repoId),
+      ...repoHooksCheckWakeParams(options.background),
+      ...createSource
+    },
+    {
+      timeoutMs: 15_000,
+      ...(options.background ? { background: true } : {}),
+      ...(options.signal ? { signal: options.signal } : {})
+    }
   )
 }
 
@@ -78,7 +87,7 @@ export async function inspectRuntimeSetupScriptImports(
   return callRuntimeRpc<SetupScriptImportCandidate[]>(
     target,
     'repo.setupScriptImports',
-    { repo: repoId },
+    { repo: toRuntimeRepoIdSelector(repoId) },
     { timeoutMs: 15_000, ...(options.signal ? { signal: options.signal } : {}) }
   )
 }
@@ -97,7 +106,7 @@ export async function readRuntimeIssueCommand(
   return callRuntimeRpc<IssueCommandReadResult>(
     target,
     'repo.issueCommandRead',
-    { repo: repoId, ...wake },
+    { repo: toRuntimeRepoIdSelector(repoId), ...wake },
     { timeoutMs: 15_000 }
   )
 }
@@ -118,7 +127,7 @@ export async function writeRuntimeIssueCommand(
   await callRuntimeRpc(
     target,
     'repo.issueCommandWrite',
-    { repo: repoId, content, ...wake },
+    { repo: toRuntimeRepoIdSelector(repoId), content, ...wake },
     { timeoutMs: 15_000 }
   )
 }
