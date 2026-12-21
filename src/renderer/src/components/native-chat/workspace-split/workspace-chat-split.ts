@@ -20,6 +20,10 @@ import {
   type WorktreeRuntimeOwnerState
 } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  shareIdOfSharedHostId,
+  unscopeSharedFolderWorkspaceKey
+} from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
 
@@ -52,6 +56,14 @@ export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | n
   split: null
 }))
 
+function canSplitChat(worktreeId: string, owner: ExecutionHostId): boolean {
+  return (
+    !shareIdOfSharedHostId(owner) &&
+    unscopeSharedFolderWorkspaceKey(worktreeId) === worktreeId &&
+    !!structuredAgentSessionTargetForHost(owner)
+  )
+}
+
 export function selectedWorkspaceChat(
   state: SplitState,
   worktreeId: string,
@@ -68,7 +80,7 @@ export function selectedWorkspaceChat(
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   return owner &&
-    structuredAgentSessionTargetForHost(owner) &&
+    canSplitChat(worktreeId, owner) &&
     isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
     ? { worktreeId, tabId: tab.id, owner }
     : null
@@ -125,7 +137,7 @@ export function createWorkspaceChatSplitSelector(
         !tab.agentSessionAgent ||
         structuredAgentSessionOwnerForTab(state, tab) !== pane.owner ||
         !isTabOwnedByThisWindow(pane.worktreeId, pane.tabId, pane.owner, ownership) ||
-        !structuredAgentSessionTargetForHost(pane.owner)
+        !canSplitChat(pane.worktreeId, pane.owner)
       ) {
         entries = null
         return entries

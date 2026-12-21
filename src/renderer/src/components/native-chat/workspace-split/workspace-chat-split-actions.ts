@@ -59,8 +59,10 @@ export function removeWorkspaceChatSplitPane(
   const neighbor = remaining[Math.min(index, remaining.length - 1)]!
   const removingActive = entries[index]!.isFocusedGroup
   if (removingActive) {
-    focusWorkspaceChatSplitPane(neighbor)
-    if (useWorkspaceChatSplitStore.getState().split !== split) {
+    if (
+      !focusWorkspaceChatSplitPane(neighbor) ||
+      useWorkspaceChatSplitStore.getState().split !== split
+    ) {
       return
     }
   }
@@ -74,18 +76,17 @@ export function removeWorkspaceChatSplitPane(
   return removingActive ? undefined : neighbor
 }
 
-export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {
+export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): boolean {
   const state = useAppStore.getState()
   const current = selectedWorkspaceChat(state, entry.worktreeId)
   if (current?.tabId !== entry.tab.id || current.owner !== entry.owner) {
-    useWorkspaceChatSplitStore.setState({ split: null })
-    return
+    return false
   }
   const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
   if (activeId !== entry.worktreeId || state.activeWorkspaceExecutionHostId !== entry.owner) {
     const host = parseExecutionHostId(entry.owner)
     if (!host) {
-      return
+      return false
     }
     const activated = activateAndRevealWorkspace(entry.worktreeId, {
       executionHostId: host.id,
@@ -93,9 +94,9 @@ export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry):
       revealInSidebar: false
     })
     if (!activated) {
-      useWorkspaceChatSplitStore.setState({ split: null })
-      return
+      return false
     }
   }
   appStoreActions.focusGroup(entry.worktreeId, entry.groupId)
+  return true
 }
