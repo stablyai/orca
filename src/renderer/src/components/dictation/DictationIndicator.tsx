@@ -34,8 +34,9 @@ export const DICTATION_CLOUD_LIMIT_WARNING_SECONDS = CLOUD_DICTATION_MAX_SECONDS
 type DictationIndicatorProps = {
   /** The mic is recording (and buffering) while the speech engine is still starting. */
   captureLive: boolean
-  /** Shared performance.now() timestamp so inline/floating handoffs keep one elapsed clock. */
+  /** Shared performance.now() timestamps so inline/floating handoffs keep one frozen clock. */
   recordingStartedAt?: number | null
+  recordingStoppedAt?: number | null
   anchor: DictationPillAnchor | null
   /** Set while the error pill shows a failed recording that can be retried. */
   failure: DictationFailureKind | null
@@ -96,16 +97,19 @@ export function DictationPillElapsed({
   )
 }
 
-/** Seconds since `running` first turned on (or `sharedStartedAt`); holds still once it turns off. */
+function elapsedFromClock(startedAt: number, stoppedAt?: number | null): number {
+  return Math.max(0, Math.floor(((stoppedAt ?? performance.now()) - startedAt) / 1000))
+}
+
+/** Seconds since `running` first turned on (or `sharedStartedAt`); freezes at `sharedStoppedAt` across handoffs. */
 export function useDictationElapsedSeconds(
   running: boolean,
-  sharedStartedAt?: number | null
+  sharedStartedAt?: number | null,
+  sharedStoppedAt?: number | null
 ): number {
   const startedAtRef = useRef<number | null>(null)
   const [seconds, setSeconds] = useState(() =>
-    sharedStartedAt != null
-      ? Math.max(0, Math.floor((performance.now() - sharedStartedAt) / 1000))
-      : 0
+    sharedStartedAt != null ? elapsedFromClock(sharedStartedAt, sharedStoppedAt) : 0
   )
   useEffect(() => {
     if (sharedStartedAt != null) {
@@ -120,10 +124,13 @@ export function useDictationElapsedSeconds(
     const startedAt = startedAtRef.current
     // Measured from the start, so ticks skipped while the window is hidden don't drift it.
     return installWindowVisibilityInterval({
-      run: () => setSeconds(Math.max(0, Math.floor((performance.now() - startedAt) / 1000))),
+      run: () => setSeconds(elapsedFromClock(startedAt)),
       intervalMs: 250
     })
   }, [running, sharedStartedAt])
+  if (!running && sharedStartedAt != null && sharedStoppedAt != null) {
+    return elapsedFromClock(sharedStartedAt, sharedStoppedAt)
+  }
   return seconds
 }
 
@@ -263,6 +270,7 @@ export function DictationPillFinishButton({
 function DictationPill({
   captureLive,
   recordingStartedAt,
+  recordingStoppedAt,
   anchor,
   failure,
   queued,
@@ -280,7 +288,7 @@ function DictationPill({
   const finishing = dictationState === 'stopping'
   const recording = dictationState === 'listening' || (dictationState === 'starting' && captureLive)
   // Counts recorded time, so it waits for the mic to open.
-  const seconds = useDictationElapsedSeconds(recording, recordingStartedAt)
+  const seconds = useDictationElapsedSeconds(recording, recordingStartedAt, recordingStoppedAt)
   const showSpinner = useDictationDelayedFlag(finishing, DICTATION_FINISH_SPINNER_DELAY_MS)
   const nearCloudLimit = cloudModel && seconds >= DICTATION_CLOUD_LIMIT_WARNING_SECONDS
   const failedKind = dictationState === 'error' ? failure : null

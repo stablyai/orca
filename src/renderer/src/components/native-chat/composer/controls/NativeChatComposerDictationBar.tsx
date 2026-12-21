@@ -7,10 +7,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ownsUnfocusedNativeChatInput } from '../focus/use-native-chat-root-input-routing'
 import { DICTATION_METER_WINDOW_MS } from '../../../../../../shared/speech/dictation/dictation-audio-meter'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 import { getDictationMeter, useDictationMeter } from '../../../dictation/dictation-meter-store'
@@ -184,7 +186,11 @@ export function NativeChatComposerDictationBar({
   const finishing = dictationState === 'stopping'
   const recording =
     dictationState === 'listening' || (dictationState === 'starting' && session.captureLive)
-  const seconds = useDictationElapsedSeconds(recording, session.recordingStartedAt)
+  const seconds = useDictationElapsedSeconds(
+    recording,
+    session.recordingStartedAt,
+    session.recordingStoppedAt
+  )
   const showStopSpinner = useDictationDelayedFlag(
     finishing && session.queued !== 'chat',
     DICTATION_FINISH_SPINNER_DELAY_MS
@@ -202,7 +208,8 @@ export function NativeChatComposerDictationBar({
       sendDisabled ||
       sendingQueued ||
       !isPlainEnterKeyEvent(event) ||
-      isImeOwnedKeyboardEvent(event)
+      isImeOwnedKeyboardEvent(event) ||
+      hasVisibleOverlay({ ignoreDismissed: true })
     ) {
       return
     }
@@ -214,13 +221,14 @@ export function NativeChatComposerDictationBar({
     if (isInteractiveControl(activeEl)) {
       return
     }
-    const chatRoot = bar.closest('[data-native-chat-root]')
-    const focusedHere =
+    const chatRoot = bar.closest<HTMLElement>('[data-native-chat-root]')
+    const unfocusedBody =
       activeEl === null ||
       activeEl === bar.ownerDocument.body ||
-      activeEl === bar.ownerDocument.documentElement ||
-      bar.contains(activeEl) ||
-      (chatRoot !== null && chatRoot.contains(activeEl))
+      activeEl === bar.ownerDocument.documentElement
+    const focusedHere = unfocusedBody
+      ? ownsUnfocusedNativeChatInput(chatRoot)
+      : bar.contains(activeEl) || (chatRoot !== null && chatRoot.contains(activeEl))
     if (!focusedHere) {
       return
     }

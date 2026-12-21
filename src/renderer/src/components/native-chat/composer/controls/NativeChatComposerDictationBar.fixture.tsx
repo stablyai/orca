@@ -67,6 +67,7 @@ function setupSession(overrides: Partial<DictationInlineSession> = {}, meterLeve
     scopeKey: SCOPE,
     captureLive: true,
     recordingStartedAt: null,
+    recordingStoppedAt: null,
     failure: null,
     queued: null,
     cleaning: false,

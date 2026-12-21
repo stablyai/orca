@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 import type { DictationState } from '../../../../shared/speech/speech-types'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import {
   followDictationDraft,
   subscribeDictationComposerTargets
@@ -11,10 +12,39 @@ import type { DictationKeptRecording } from './dictation-kept-recording'
 import type { DictationFailureKind } from './dictation-toasts'
 import type { DictationQueuedSendKind } from './use-dictation-queued-send'
 
+export type DictationRecordingClock = {
+  startedAt: number | null
+  stoppedAt: number | null
+}
+
+export const IDLE_DICTATION_CLOCK: DictationRecordingClock = { startedAt: null, stoppedAt: null }
+
+export function startDictationClock(prev: DictationRecordingClock): DictationRecordingClock {
+  return prev.startedAt !== null ? prev : { startedAt: performance.now(), stoppedAt: null }
+}
+
+export function transitionDictationClock(
+  prev: DictationRecordingClock,
+  phase: DictationState
+): DictationRecordingClock {
+  if (phase === 'idle') {
+    return IDLE_DICTATION_CLOCK
+  }
+  if (
+    (phase === 'stopping' || phase === 'error') &&
+    prev.startedAt !== null &&
+    prev.stoppedAt === null
+  ) {
+    return { ...prev, stoppedAt: performance.now() }
+  }
+  return prev
+}
+
 export type DictationInlineSession = {
   scopeKey: string
   captureLive: boolean
   recordingStartedAt: number | null
+  recordingStoppedAt: number | null
   failure: DictationFailureKind | null
   queued: DictationQueuedSendKind | null
   cleaning: boolean
@@ -45,6 +75,7 @@ function sameSession(
       left.scopeKey === right.scopeKey &&
       left.captureLive === right.captureLive &&
       left.recordingStartedAt === right.recordingStartedAt &&
+      left.recordingStoppedAt === right.recordingStoppedAt &&
       left.failure === right.failure &&
       left.queued === right.queued &&
       left.cleaning === right.cleaning &&
@@ -107,32 +138,55 @@ function readActiveComposerScopeKey(
     : null
 }
 
-/** Preserves the owning composer when starting a fresh dictation over a failed inline bar. */
+/** Preserves the owning composer only when its inline error bar is still hosted and owns focus. */
 export function captureDictationInsertionTarget(
   phase: DictationState,
   keptRef: RefObject<DictationKeptRecording | null>
 ): DictationInsertionTarget | null {
-  const failedComposer =
-    phase === 'error' &&
-    keptRef.current?.target?.kind === 'composer' &&
-    !keptRef.current.target.discarded
-      ? keptRef.current.target
-      : null
   const captured = captureInsertionTarget()
-  if (captured || !failedComposer) {
+  if (captured || phase !== 'error') {
     return captured
   }
-  followDictationDraft(failedComposer)
-  return failedComposer
+  const target = keptRef.current?.target
+  if (
+    target?.kind !== 'composer' ||
+    target.discarded ||
+    !target.scopeKey ||
+    (dictationInlineStore.getState().hostCounts.get(target.scopeKey) ?? 0) <= 0 ||
+    hasVisibleOverlay({ ignoreDismissed: true })
+  ) {
+    return null
+  }
+  const doc = target.root.ownerDocument
+  const activeEl = doc.activeElement
+  const chatRoot = target.root.closest('[data-native-chat-root]')
+  const unfocusedBody =
+    activeEl === null || activeEl === doc.body || activeEl === doc.documentElement
+  const visibleChatRoots = unfocusedBody
+    ? [...doc.querySelectorAll('[data-native-chat-root]')].filter(
+        (node) => node.closest('[hidden], [inert]') === null
+      )
+    : []
+  const ownsInteraction = unfocusedBody
+    ? chatRoot !== null && visibleChatRoots.length === 1 && visibleChatRoots[0] === chatRoot
+    : target.root.contains(activeEl) || (chatRoot !== null && chatRoot.contains(activeEl))
+  if (!ownsInteraction) {
+    return null
+  }
+  followDictationDraft(target)
+  return target
 }
 
 /** Keeps the inline dictation store synced with the active composer scope while dictation runs. */
 export function useDictationInlinePublisher(
   dictationState: DictationState,
   keptRef: RefObject<DictationKeptRecording | null>,
-  state: Omit<DictationInlineSession, 'scopeKey'>
-): void {
-  const { captureLive, recordingStartedAt, failure, queued, cleaning, recordingKey } = state
+  state: Omit<DictationInlineSession, 'scopeKey' | 'recordingStartedAt' | 'recordingStoppedAt'> & {
+    recordingClock: DictationRecordingClock
+  }
+): { recordingStartedAt: number | null; recordingStoppedAt: number | null } {
+  const { captureLive, recordingClock, failure, queued, cleaning, recordingKey } = state
+  const { startedAt: recordingStartedAt, stoppedAt: recordingStoppedAt } = recordingClock
 
   useEffect(() => {
     if (dictationState === 'idle') {
@@ -143,7 +197,16 @@ export function useDictationInlinePublisher(
       const scopeKey = readActiveComposerScopeKey(keptRef)
       publishInlineDictationSession(
         scopeKey
-          ? { scopeKey, captureLive, recordingStartedAt, failure, queued, cleaning, recordingKey }
+          ? {
+              scopeKey,
+              captureLive,
+              recordingStartedAt,
+              recordingStoppedAt,
+              failure,
+              queued,
+              cleaning,
+              recordingKey
+            }
           : null
       )
     }
@@ -154,6 +217,7 @@ export function useDictationInlinePublisher(
     keptRef,
     captureLive,
     recordingStartedAt,
+    recordingStoppedAt,
     failure,
     queued,
     cleaning,
@@ -161,4 +225,6 @@ export function useDictationInlinePublisher(
   ])
 
   useEffect(() => () => publishInlineDictationSession(null), [])
+
+  return { recordingStartedAt, recordingStoppedAt }
 }

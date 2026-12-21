@@ -30,6 +30,16 @@ function composerInputBlocked(root: HTMLElement | null): boolean {
 // Floating panels can reveal a chat beside the workspace’s chat.
 const revealedChatRoots = new Set<HTMLElement>()
 
+/** True when `chatRoot` is the sole revealed chat and no modal/popover overlay owns unfocused keys. */
+export function ownsUnfocusedNativeChatInput(chatRoot: HTMLElement | null): boolean {
+  return (
+    chatRoot !== null &&
+    revealedChatRoots.size === 1 &&
+    revealedChatRoots.has(chatRoot) &&
+    !hasVisibleOverlay({ ignoreDismissed: true })
+  )
+}
+
 /** Route revealed-pane typing/dictation to its input when focus is unowned or within that chat. */
 export function useNativeChatRootInputRouting(
   args: Omit<NativeChatComposerRevealFocusArgs, 'scheduleFrame'> & {
