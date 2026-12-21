@@ -10,9 +10,11 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import { captureCheckoutGuardForRemovalTarget } from './runtime-worktree-removal-target'
 
+const NOTES = '\\\\wsl.localhost\\Ubuntu\\home\\me\\notes'
 const MIRRORED = '\\\\wsl.localhost\\Ubuntu\\home\\me\\orca\\workspaces\\web-feature'
 const repo: Repo = {
   id: 'web',
@@ -32,7 +34,7 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   noteWslBridgeOffline(true)
-  setWslBridgeOfflineProjectRoots(() => [{ path: MIRRORED, driveProject: true }])
+  setWslBridgeOfflineProjectRoots(() => [{ path: MIRRORED, driveProject: true }, NOTES])
 })
 
 afterEach(() => {
@@ -67,25 +69,34 @@ it('refuses a forced removal of an already resolved target, as archive and clean
   ).rejects.toBeInstanceOf(WslBridgeOfflineError)
 })
 
-it('lets a plain folder workspace of an offline WSL folder project go on to its removal', async () => {
-  const folderRepo: Repo = { ...repo, id: 'notes', path: MIRRORED, kind: 'folder' }
-  const runtime = new OrcaRuntimeService(
+const notes: Repo = { ...repo, id: 'notes', path: NOTES, kind: 'folder' }
+const notesWorkspace: RuntimeWorktreeRemovalTarget = {
+  id: `notes::${NOTES}::workspace:1`,
+  repoId: 'notes',
+  path: NOTES,
+  owner: { kind: 'resolved', repo: notes, ownerCount: 1 }
+}
+const removeNotesWorkspace = (taskFolderRoot?: string) =>
+  new OrcaRuntimeService(
     partialRuntimeStore({
-      getRepos: () => [folderRepo],
-      getRepo: (id) => (id === folderRepo.id ? folderRepo : undefined)
+      getRepos: () => [notes],
+      getRepo: (id) => (id === notes.id ? notes : undefined),
+      removeWorktreeMeta: () => {},
+      ...(taskFolderRoot
+        ? { getWorktreeMeta: () => mergeWorktreeMetaForWrite(undefined, { taskFolderRoot }) }
+        : {})
     })
+  ).removeManagedWorktree(`id:${notesWorkspace.id}`, {
+    force: true,
+    resolvedTarget: notesWorkspace
+  })
+
+it('removes a plain folder workspace of an offline WSL folder project', async () => {
+  await expect(removeNotesWorkspace()).resolves.toBeDefined()
+})
+
+it('refuses a Task Folder workspace whose root is inside the offline distro', async () => {
+  await expect(removeNotesWorkspace(`${NOTES}\\tasks\\t1`)).rejects.toBeInstanceOf(
+    WslBridgeOfflineError
   )
-  const draft = `${MIRRORED}\\draft`
-  const outcome = await runtime
-    .removeManagedWorktree(`id:notes::${draft}`, {
-      force: true,
-      resolvedTarget: {
-        id: `notes::${draft}`,
-        repoId: 'notes',
-        path: draft,
-        owner: { kind: 'resolved', repo: folderRepo, ownerCount: 1 }
-      }
-    })
-    .catch((error: unknown) => error)
-  expect(outcome).not.toBeInstanceOf(WslBridgeOfflineError)
 })

@@ -9,6 +9,7 @@ import {
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
+const NOTES = '\\\\wsl.localhost\\Ubuntu\\home\\me\\notes'
 const MIRRORED = '\\\\wsl.localhost\\Ubuntu\\home\\me\\orca\\workspaces\\web-feature'
 const repo: Repo = {
   id: 'web',
@@ -22,7 +23,7 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   noteWslBridgeOffline(true)
-  setWslBridgeOfflineProjectRoots(() => [{ path: MIRRORED, driveProject: true }])
+  setWslBridgeOfflineProjectRoots(() => [{ path: MIRRORED, driveProject: true }, NOTES])
 })
 
 afterEach(() => {
@@ -54,7 +55,7 @@ it('refuses a forced delete of a workspace inside an offline distro before readi
 })
 
 it('lets a plain folder workspace of an offline WSL folder project go on to its removal', async () => {
-  const folderRepo: Repo = { ...repo, id: 'notes', path: MIRRORED, kind: 'folder' }
+  const folderRepo: Repo = { ...repo, id: 'notes', path: NOTES, kind: 'folder' }
   // The folder removal's first store read means the admission let it through.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every member read throws a marker the test expects.
   const reached = new Proxy(
@@ -68,10 +69,10 @@ it('lets a plain folder workspace of an offline WSL folder project go on to its 
   await expect(
     executeWorktreeRemoval(
       reached,
-      { worktreeId: `notes::${MIRRORED}\\draft`, force: true },
+      { worktreeId: `notes::${NOTES}::workspace:1`, force: true },
       folderRepo,
       'notes',
-      `${MIRRORED}\\draft`,
+      NOTES,
       'local'
     )
   ).rejects.toThrow('reached folder removal')
