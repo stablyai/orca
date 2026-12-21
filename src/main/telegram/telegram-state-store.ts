@@ -131,14 +131,15 @@ export class TelegramStateStore {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
     const prev = bot.seenPeople[person.userId]
+    const { seenInDm: incomingDm, ...rest } = person
     const seenInDm =
-      person.seenInDm === true || prev?.seenInDm === true
+      incomingDm === true || prev?.seenInDm === true
         ? true
-        : person.seenInDm === false
+        : incomingDm === false && !(prev && prev.seenInDm === undefined)
           ? false
           : prev?.seenInDm
     bot.seenPeople[person.userId] = {
-      ...person,
+      ...rest,
       ...(seenInDm !== undefined ? { seenInDm } : {}),
       lastSeenAt: now
     }
