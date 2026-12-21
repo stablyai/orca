@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectLeftColumnWidth } from './app-rail-layout'
+import { selectLeftColumnWidth, selectRailPageHidesWorkspaceList } from './app-rail-layout'
 
 type LayoutState = Parameters<typeof selectLeftColumnWidth>[0]
 
@@ -42,5 +42,19 @@ describe('selectLeftColumnWidth', () => {
       )
     ).toBe(260)
     expect(selectLeftColumnWidth(state({ activeView: 'settings' }))).toBe(0)
+  })
+})
+
+describe('factory view', () => {
+  const railOn = { experimentalAppRail: true, appRailAutoHide: false }
+
+  it('hides the workspace list but keeps the factory context sidebar', () => {
+    const s = state({ activeView: 'factory', settings: railOn })
+    expect(selectRailPageHidesWorkspaceList(s)).toBe(true)
+    expect(selectLeftColumnWidth(s)).toBe(260)
+  })
+
+  it('keeps the workspace list when the rail is off', () => {
+    expect(selectRailPageHidesWorkspaceList(state({ activeView: 'factory' }))).toBe(false)
   })
 })

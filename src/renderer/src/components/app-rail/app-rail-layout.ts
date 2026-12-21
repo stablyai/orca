@@ -55,10 +55,13 @@ export type AppRailDestinationId = (typeof APP_RAIL_DESTINATION_IDS)[number]
 
 type AppRailPageState = AppRailSettingsState & Pick<UISlice, 'activeView'>
 
+/** Factory has its own rail button, so it hides the list without joining APP_RAIL_DESTINATION_IDS (which drives rail icons). */
 /** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses. */
 export function selectRailPageHidesWorkspaceList(state: AppRailPageState): boolean {
   return (
-    selectAppRailVisible(state) && APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView)
+    selectAppRailVisible(state) &&
+    (state.activeView === 'factory' ||
+      APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView))
   )
 }
 
