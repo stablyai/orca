@@ -61,6 +61,43 @@ async function terminalViewPane(
   return { host, handle }
 }
 
+/** The program in front of the pane's terminal, as the host's process group read reports it. */
+function foregroundOf(host: OrcaRuntimeService, front: { name: string; shell: boolean }): void {
+  host.setPtyController({
+    spawn: async () => ({ id: PTY }),
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => front.name,
+    confirmForegroundProcess: async () => front.name,
+    supportsForegroundObservation: () => true,
+    inspectProcess: async () => ({
+      foregroundProcess: front.name,
+      hasChildProcesses: !front.shell,
+      foregroundObservation: {
+        ptyId: PTY,
+        ptyIncarnationId: 'inc-1',
+        authorityGeneration: 'gen-1',
+        observationEpoch: 1,
+        capturedAgeMs: 0,
+        verdict: 'observed',
+        source: 'pty-master',
+        foregroundKind: front.shell ? 'shell' : 'non-shell',
+        processName: front.name
+      }
+    })
+  })
+}
+
+async function stopAgent(host: OrcaRuntimeService, handle: string): Promise<void> {
+  host.onPtyData(PTY, '\x1b]133;C\x07', 1)
+  host.onPtyData(PTY, '\x1b]133;D;148\x07', 2)
+  await vi.waitFor(async () =>
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  )
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
 const resume = {
   mode: 'resume',
   agent: 'claude',
@@ -105,6 +142,41 @@ it('does not read a later command stopped after the agent exited as the agent su
   host.onPtyData(PTY, '\x1b]133;C\x07', 3)
   host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
   await new Promise((resolve) => setTimeout(resolve, 0))
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+  await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
+    ok: false,
+    reason: 'suspended'
+  })
+})
+
+// Only the stopped agent itself in front ends its stop: vim run meanwhile is no `fg`, and a resume would kill it.
+it('keeps the agent suspended while another program runs in front', async () => {
+  const { host, handle } = await terminalViewPane()
+  const front = { name: 'bash', shell: true }
+  foregroundOf(host, front)
+  await stopAgent(host, handle)
+  Object.assign(front, { name: 'vim', shell: false })
+  host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+  await settle()
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+    ok: false,
+    reason: 'suspended'
+  })
+})
+
+// `kill -KILL %1`: the hook server's probe at the kill's mark proves the stopped agent gone.
+it('ends the suspension once the stopped agent is proven gone after a later command', async () => {
+  const { host, handle } = await terminalViewPane()
+  foregroundOf(host, { name: 'bash', shell: true })
+  await stopAgent(host, handle)
+  const paneKey = makePaneKey('tab-1', LEAF)
+  // Where no host proves it, the stop's own mark is reported as an exit: that is no proof.
+  host.observeWorkerAgentExit(paneKey)
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+  host.onPtyData(PTY, '\x1b]133;D;0\x07', 4)
+  host.observeWorkerAgentExit(paneKey)
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
     ok: false,

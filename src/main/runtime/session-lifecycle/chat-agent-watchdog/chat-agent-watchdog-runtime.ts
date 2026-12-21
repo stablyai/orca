@@ -140,6 +140,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     this.chatAgentWatchdogInstance?.finishes.forget(ptyId)
   }
 
+  protected override onSuspendedAgentExited(ptyId: string): void {
+    this.chatAgentWatchdogInstance?.finishes.endSuspension(ptyId)
+  }
+
   /** The user chose an action on the exit notice: no automatic resume may race it. With `sessionId`, only
    *  while the chat is still on that conversation. */
   async cancelChatAgentAutoRestart(handle: string, sessionId?: string): Promise<void> {
@@ -172,7 +176,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     this.chatAgentHistory = history
     const watchdog = new ChatAgentWatchdog({
       listChatPanes: () => this.listChatAgentPanes(),
-      readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+      readForeground: (ptyId, agent) =>
+        this.readAgentForeground(ptyId, agent, watchdog.finishes.isSuspended(ptyId)),
       readOomKill: readKernelOomKillSince,
       restart: (pane, record, stillWanted) => this.restartChatAgentPane(pane, record, stillWanted),
       autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
