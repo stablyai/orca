@@ -3,7 +3,10 @@ import {
   type BunAotRolloutDecision,
   type BunAotRolloutPolicy
 } from '../../shared/runtime/bun-aot-rollout-policy'
-import { setInstalledBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
+  setInstalledBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { readInstallId } from '../telemetry/install-id'
 import {
@@ -11,11 +14,16 @@ import {
   type ReleaseAssetPolicyChannel
 } from '../remote-policies/release-asset-policy-live-update'
 import {
+  initializeInstalledBunAotRuntime,
+  writeBunAotDisabledAfterFailureMarker,
+  type BunAotBootInitResult
+} from './bun-aot-runtime-boot'
+import {
   bunAotRolloutBucket,
   getActiveBunAotRolloutPolicy,
-  onBunAotRolloutPolicyUpdated
+  onBunAotRolloutPolicyUpdated,
+  readCachedBunAotRolloutPolicy
 } from './bun-aot-rollout-policy-live-update'
-import { writeBunAotDisabledAfterFailureMarker } from './bun-aot-runtime-boot'
 import {
   resolveBunAotTarget,
   revokeAllBunAotCliMarkers,
@@ -43,6 +51,49 @@ export function evaluateStoreBunAotRollout(
   })
 }
 
+export function shouldReadBunAotAtBoot(options: {
+  store: Store
+  appVersion: string
+  isPackaged: boolean
+}): boolean {
+  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' || resolveBunAotTarget() === null) {
+    return false
+  }
+  const settings = options.store.getSettings()
+  if (settings.experimentalBunAotRuntimeOptOut === true) {
+    return false
+  }
+  if (settings.experimentalBunAotRuntime === true) {
+    return true
+  }
+  if (!options.isPackaged) {
+    return false
+  }
+  const channel = releaseAssetPolicyChannelForAppVersion(options.appVersion)
+  return channel !== null && settings.bunAotRolloutEnrolledChannels?.[channel] === true
+}
+
+export function syncStoreBunAotRolloutEnrolled(
+  store: Store,
+  appVersion: string,
+  enrolledByRollout: boolean
+): void {
+  const channel = releaseAssetPolicyChannelForAppVersion(appVersion)
+  if (!channel) {
+    return
+  }
+  const existing = store.getSettings().bunAotRolloutEnrolledChannels
+  if ((existing?.[channel] === true) === enrolledByRollout) {
+    return
+  }
+  store.updateSettings({
+    bunAotRolloutEnrolledChannels: {
+      ...existing,
+      [channel]: enrolledByRollout
+    }
+  })
+}
+
 export function disableBunAotForFutureSpawns(): void {
   setInstalledBunAotRuntimePath(null)
   setBunAotHealthEnrollment(undefined)
@@ -50,9 +101,99 @@ export function disableBunAotForFutureSpawns(): void {
 
 export type EarlyBunAotSafetyState = {
   disabledAfterFailure: boolean
+  failureMarkerChecked: boolean
+  pendingFailureMarkerCheck: Promise<void> | null
+  installCancelEpoch: number
   earlyFallbackCount: number
   pendingAutoDisabledReason: string | null
   unsubscribeEarlyPolicy: (() => void) | null
+}
+
+export function createInitialEarlyBunAotSafetyState(): EarlyBunAotSafetyState {
+  return {
+    disabledAfterFailure: false,
+    failureMarkerChecked: false,
+    pendingFailureMarkerCheck: null,
+    installCancelEpoch: 0,
+    earlyFallbackCount: 0,
+    pendingAutoDisabledReason: null,
+    unsubscribeEarlyPolicy: null
+  }
+}
+
+const DISABLED_POLICY_STARTUP_DELAY_MS = 15_000
+
+/** Starts Bun AOT policy live updates immediately for active/enrolled profiles, or defers past startup when off. */
+export function scheduleBunAotPolicyLiveUpdates(options: {
+  store: Store
+  appVersion: string
+  isPackaged: boolean
+  onWillQuit: (cleanup: () => void) => void
+}): void {
+  if (!options.isPackaged) {
+    return
+  }
+  const start = (): void => {
+    void import('./bun-aot-rollout-policy-live-update')
+      .then(({ startBunAotPolicyLiveUpdates }) => startBunAotPolicyLiveUpdates())
+      .catch(() => {})
+  }
+  if (shouldReadBunAotAtBoot(options)) {
+    start()
+    return
+  }
+  const timer = setTimeout(start, DISABLED_POLICY_STARTUP_DELAY_MS)
+  timer.unref?.()
+  options.onWillQuit(() => clearTimeout(timer))
+}
+
+export const EMPTY_BUN_AOT_BOOT_OUTCOME: PreparedBunAotBootOutcome = {
+  boot: { active: false, bundled: false, disabledAfterFailure: false },
+  decision: { enabled: false, enrollment: 'off', enrolledByRollout: false, killSwitched: false }
+}
+
+export type PreparedBunAotBootOutcome = {
+  boot: BunAotBootInitResult
+  decision: BunAotRolloutDecision
+}
+
+export async function runBunAotBootPreparation(options: {
+  state: EarlyBunAotSafetyState
+  store: Store
+  userDataPath: string
+  appVersion: string
+  resourcesPath: string | undefined
+  isPackaged: boolean
+}): Promise<PreparedBunAotBootOutcome> {
+  const { state, store, userDataPath, appVersion, resourcesPath, isPackaged } = options
+  const policy = isPackaged
+    ? await readCachedBunAotRolloutPolicy(userDataPath, appVersion).catch(() => null)
+    : null
+  const decision = evaluateStoreBunAotRollout(store, policy)
+  const enrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
+  const boot = await initializeInstalledBunAotRuntime({
+    enabled: decision.enabled,
+    userDataPath,
+    appVersion,
+    resourcesPath,
+    enrollment,
+    trackBoot: false
+  }).catch((): BunAotBootInitResult => ({
+    active: false,
+    bundled: false,
+    disabledAfterFailure: false
+  }))
+  state.failureMarkerChecked =
+    decision.enabled && process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1'
+  state.disabledAfterFailure = boot.disabledAfterFailure
+  if (policy?.killSwitch === true) {
+    const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
+    void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
+  }
+  if (boot.active) {
+    installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)
+  }
+  return { boot, decision }
 }
 
 export function resolveBunAotCliRevokeScope(options: {

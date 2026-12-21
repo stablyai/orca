@@ -2204,8 +2204,7 @@
         "automation": "Suppression d'une automatisation",
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
-        "chat": "Suppression d'un chat",
-        "forcePush": "Force push d'une branche"
+        "chat": "Suppression d'un chat"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",
@@ -2250,8 +2249,7 @@
           "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
-          "nonOrca": "hors Orca",
-          "force_push": "force push"
+          "nonOrca": "hors Orca"
         }
       },
       "cli": {
@@ -2826,6 +2824,8 @@
         "notSetUp": "Non configuré",
         "manage": "Gérer",
         "setUp": "Configurer",
+        "saveFailed": "Impossible d’enregistrer les paramètres du fournisseur. Réessayez.",
+        "disconnectFailed": "Impossible de déconnecter le fournisseur. Réessayez.",
         "cloudSandboxesConnect": "Sandboxes cloud :"
       },
       "env": {
@@ -3004,6 +3004,7 @@
           "disableTitle": "Redémarrer pour restaurer le runtime standard",
           "readyTitle": "Runtime Bun AOT prêt",
           "downloadTitle": "Téléchargement du runtime Bun AOT",
+          "pausedTitle": "Runtime Bun AOT en pause",
           "disableDesc": "Orca reviendra au runtime auxiliaire Electron standard au redémarrage.",
           "readyDesc": "Redémarrez Orca pour lancer les processus auxiliaires avec le runtime Bun AOT compilé.",
           "downloadDesc": "Récupération du binaire auxiliaire natif Bun AOT pour votre machine. Vous pouvez annuler à tout moment pour rester sur le runtime standard."
@@ -3016,6 +3017,10 @@
         "later": "Redémarrer plus tard",
         "escapeHatch": "Annuler et utiliser le runtime standard",
         "retry": "Relancer le téléchargement",
+        "bundledCopy": "Utilisez le runtime natif Bun AOT intégré pour accélérer le démarrage des processus auxiliaires en arrière-plan et réduire leur consommation de mémoire. Redémarrez pour appliquer la modification. Désactivez cette option pour revenir à Electron.",
+        "killSwitched": "Mise en pause temporaire par une politique de sécurité à distance. Orca utilisera le runtime standard d’Electron.",
+        "disabledAfterFailure": "Mise en pause automatique pour cette version après l’échec du démarrage d’un processus auxiliaire. Réactivez cette option pour réessayer.",
+        "stayOnStandard": "Conserver le runtime standard",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -14849,6 +14854,10 @@
           "plainClickLabel": "Clic simple",
           "plainClickDescriptionV2": "Choisissez l’action d’un clic. Cmd/Ctrl-clic ouvre toujours le lien directement.",
           "plainClickAriaLabelV2": "Comportement des liens avec un clic simple",
+          "requireCmdClickForFilesLabel": "Exiger un ⌘-clic pour ouvrir les fichiers",
+          "requireCtrlClickForFilesLabel": "Exiger un Ctrl-clic pour ouvrir les fichiers",
+          "plainClickNoneWebLinkHintMac": "Les liens web du terminal nécessitent aussi un ⌘-clic. Dans les discussions, les liens web s’ouvrent toujours d’un simple clic.",
+          "plainClickNoneWebLinkHintNonMac": "Les liens web du terminal nécessitent aussi un Ctrl-clic. Dans les discussions, les liens web s’ouvrent toujours d’un simple clic.",
           "middleClickLabel": "Clic du milieu",
           "middleClickDescription": "Choisissez ce que fait un clic avec la molette de la souris sur une URL de terminal détectée.",
           "middleClickAriaLabel": "Clic du milieu",
@@ -25460,7 +25469,8 @@
           "botWorkActiveBlocker": "Travail du bot en cours",
           "botWorkspaceSharedBlocker": "Nécessaire à un bot",
           "botStorageUnverifiedBlocker": "État du bot non vérifié",
-          "openPrBlocker": "Pull request ouverte"
+          "openPrBlocker": "Pull request ouverte",
+          "wslStoppedBlocker": "Distribution WSL indisponible"
         },
         "confirm": {
           "title_one": "Supprimer {{count}} espace de travail ?",
@@ -25497,7 +25507,8 @@
           "uncommittedFiles_other": "{{count}} fichiers non commités",
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
-          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer."
+          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
+          "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible."
         },
         "group": {
           "nothingLocal": "Rien en local"
@@ -26116,7 +26127,9 @@
             "save": "Enregistrer"
           },
           "saveFailed": "Impossible d’enregistrer la correction par IA.",
-          "noAgent": "Aucun agent ne peut exécuter la correction par IA. Choisissez-en un ci-dessous.",
+          "noAgent": "Choisissez un agent disponible ci-dessous.",
+          "defaultUnavailable": "L’agent par défaut est indisponible. Votre sélection reste inchangée.",
+          "missingCommand": "Saisissez une commande personnalisée ou choisissez un autre agent.",
           "title": "Correction",
           "label": "Correction par IA",
           "description": "Envoyez le texte, jamais l’audio, à {{agent}} pour corriger la ponctuation, les nombres et les rectifications orales.",
@@ -28166,11 +28179,6 @@
       "failedTitle": "{{count}} secret(s) requis n’ont pas pu être résolus",
       "attentionTitle": "{{count}} secret(s) requis nécessitent votre attention",
       "configure": "Configurer"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Cela peut écraser les commits d'autres personnes sur {{upstream}}.",
-      "descriptionRemote": "Cela peut écraser les commits d'autres personnes sur le dépôt distant."
     }
   },
   "agentsSidebarIntro": {
@@ -32776,7 +32784,6 @@
         "previous": "Élément précédent",
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
-        "subWhere": "Élément {{number}} · {{chat}}",
         "showEarlier": "Afficher les précédents",
         "loading": "Chargement de l’élément…"
       },
@@ -33797,7 +33804,7 @@
       "pickLocalBot": "Choisissez un bot sur cet ordinateur",
       "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre.",
       "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez.",
-      "needsTwo": "Créez au moins deux bots pour former un groupe."
+      "needsTwoBots": "Un groupe nécessite au moins deux bots."
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
@@ -36710,5 +36717,9 @@
     "agentIcon": "Icône de l’agent",
     "timestamp": "Heure de la dernière activité",
     "status": "Indicateur d’état"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
+    "startAndRetry": "Démarrer et réessayer"
   }
 }
