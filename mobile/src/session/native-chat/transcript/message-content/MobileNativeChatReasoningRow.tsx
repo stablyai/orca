@@ -91,7 +91,7 @@ export function MobileNativeChatReasoningRow({
         <Text style={[styles.reasoningHeadline, headlineType]} numberOfLines={1}>
           {headline}
         </Text>
-        <View style={expanded ? styles.reasoningCaretOpen : undefined}>
+        <View style={[styles.rowEnd, expanded && styles.reasoningCaretOpen]}>
           <ChevronRight
             size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
             color={colors.textMuted}

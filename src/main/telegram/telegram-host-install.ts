@@ -6,7 +6,7 @@ import {
 import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import type { TelegramHostService, TelegramHostServiceDeps } from './telegram-host-service'
 export type { TelegramHostService } from './telegram-host-service'
-import { telegramConnectorOn } from './telegram-switch'
+import { onTelegramConnectorSwitched, telegramConnectorOn } from './telegram-switch'
 
 export type InstallTelegramHostOptions = {
   deps: TelegramHostServiceDeps
@@ -38,6 +38,8 @@ export function installTelegramHost(options: InstallTelegramHostOptions): Instal
       return new ServiceCtor({ ...options.deps, isEnabled })
     },
     onInstance: options.onInstance,
-    onStateChanged: options.deps.onStateChanged
+    onStateChanged: options.deps.onStateChanged,
+    // The off switch: pollers close when it flips off and come back when it flips on.
+    watchEnabled: isEnabled === telegramConnectorOn ? onTelegramConnectorSwitched : undefined
   })
 }

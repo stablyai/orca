@@ -58,15 +58,15 @@ export function useSmartWorkspaceFieldFocusControls({
     cancelAnimationFrame(localInputFocusFrameRef.current)
     localInputFocusFrameRef.current = null
   }, [localInputFocusFrameRef])
-  const markSourcePopoverUserEngaged = useCallback((): void => {
-    deferSourcePopoverUntilInteractionRef.current = false
-  }, [deferSourcePopoverUntilInteractionRef])
-  const tryOpenSourcePopover = useCallback((): void => {
-    if (disabled || mode === 'text' || deferSourcePopoverUntilInteractionRef.current) {
-      return
-    }
-    setOpen(true)
-  }, [deferSourcePopoverUntilInteractionRef, disabled, mode, setOpen])
+  const openSourcePopover = useCallback(
+    (nextMode = mode): void => {
+      if (!disabled && nextMode !== 'text') {
+        deferSourcePopoverUntilInteractionRef.current = false
+        setOpen(true)
+      }
+    },
+    [disabled, mode]
+  )
   const handleSourcePopoverOpenChange = useCallback(
     (next: boolean): void => {
       if (disabled || selectedSource) {
@@ -114,8 +114,7 @@ export function useSmartWorkspaceFieldFocusControls({
     localInputFocusFrameRef,
     setSelectedSourceNode,
     cancelLocalInputFocusFrame,
-    markSourcePopoverUserEngaged,
-    tryOpenSourcePopover,
+    openSourcePopover,
     handleSourcePopoverOpenChange,
     handleEmojiPickerOpenChange,
     setInputNode

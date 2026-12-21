@@ -1,7 +1,6 @@
 // Reconciles an at-rest Antigravity chat journal against agy's transcript on disk when the
 // conversation was rewound or continued externally (e.g. via `agy -r`), preserving untouched turns.
 
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { createAtRestHistorySink } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
@@ -23,15 +22,11 @@ import {
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
-import {
-  findAntigravityReconcileMatchedPrefix,
-  withoutUnrecordedAntigravitySteers
-} from './antigravity-transcript-turn-matching'
+import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
-const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
+// The host's at-rest scheduler holds the read permit and keeps one flight per chat.
 const TOTAL_DEADLINE_MS = 10_000
-const inFlightReconciles = new Map<string, Promise<void>>()
 
 async function isSourceStillCurrent(
   record: StructuredAgentSessionGoneRun['record'],
@@ -70,19 +65,7 @@ export async function reconcileAntigravityTranscriptHistory(
   ) {
     return
   }
-
-  const existing = inFlightReconciles.get(record.sessionId)
-  if (existing) {
-    await existing
-    return
-  }
-  const work = runReconcile(input, head.handle.nativeId).finally(() => {
-    if (inFlightReconciles.get(record.sessionId) === work) {
-      inFlightReconciles.delete(record.sessionId)
-    }
-  })
-  inFlightReconciles.set(record.sessionId, work)
-  await work
+  await runReconcile(input, head.handle.nativeId)
 }
 
 async function runReconcile(
@@ -96,17 +79,11 @@ async function runReconcile(
     () => controller.abort(new Error('reconcile-deadline')),
     TOTAL_DEADLINE_MS
   )
-  const release = await RECONCILE_CONCURRENCY.acquire(0, controller.signal).catch(() => null)
-  if (!release) {
-    clearTimeout(timer)
-    input.logger.warn('reconciling Antigravity transcript timed out waiting for a read slot', {
-      scope: 'antigravity-transcript-reconcile',
-      sessionId: record.sessionId
-    })
-    return
-  }
-
+  timer.unref?.()
+  const closed = () => controller.abort(input.signal?.reason)
+  input.signal?.addEventListener('abort', closed, { once: true })
   try {
+    input.signal?.throwIfAborted()
     input.assertCurrent?.()
     const now = Date.now()
     const currentCursor = reconcileCursorKey(journal.cursor())
@@ -121,7 +98,15 @@ async function runReconcile(
         const revalidated = await revalidateAntigravitySourceStamp(cached.source, controller.signal)
         if (
           revalidated === cached.stamp &&
-          (await matchesCleanReconcileCache(record.sessionId, cached, journal, currentCursor, now))
+          (await matchesCleanReconcileCache(
+            record.sessionId,
+            cached,
+            journal,
+            currentCursor,
+            now,
+            undefined,
+            input.signal
+          ))
         ) {
           return
         }
@@ -134,9 +119,12 @@ async function runReconcile(
       controller.signal
     )
     if (found.kind === 'missing') {
+      input.signal?.throwIfAborted()
+      storeReconcileCooldown(record.sessionId, providerSessionId, 'missing', currentCursor)
       return
     }
     if (found.kind === 'too-large') {
+      input.signal?.throwIfAborted()
       storeReconcileCooldown(record.sessionId, providerSessionId, found.cacheKey, currentCursor)
       input.logger.warn('Antigravity chat did not catch up on turns made outside it', {
         scope: 'antigravity-transcript-reconcile',
@@ -157,7 +145,8 @@ async function runReconcile(
         journal,
         currentCursor,
         now,
-        source
+        source,
+        input.signal
       ))
     ) {
       return
@@ -216,8 +205,13 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const journalTurns = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
-        const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
+        const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+        if (matched.alignmentBudgetExceeded) {
+          cacheOutcome = 'cooldown'
+          warn('alignment-budget-exceeded')
+          return null
+        }
+        const { journalTurns, matchedPrefix } = matched
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {
           normalizePlans = await planNormalizedAntigravityUserSteps({
@@ -253,6 +247,7 @@ async function runReconcile(
           baseline: { ...baseline, journalTurns },
           transcriptTurns: read.turns,
           matchedPrefix,
+          preservedTurnItemIds: matched.preservedTurnItemIds,
           history,
           signal,
           check
@@ -285,7 +280,8 @@ async function runReconcile(
           ? reconcileCursorKey(journal.cursor())
           : (comparedCursor ?? reconcileCursorKey(journal.cursor()))
       const boundaryKey = await readReconcileBoundaryKey(journal).catch(() => '')
-      if (reconcileCursorKey(journal.cursor()) === verifiedCursor) {
+      // A chat closed mid-flight keeps no stamp from it.
+      if (!input.signal?.aborted && reconcileCursorKey(journal.cursor()) === verifiedCursor) {
         storeReconcileSuccess(
           record.sessionId,
           providerSessionId,
@@ -295,8 +291,8 @@ async function runReconcile(
         )
       }
     } else if (
-      cacheOutcome === 'cooldown' ||
-      (outcome === 'skipped' && controller.signal.aborted)
+      !input.signal?.aborted &&
+      (cacheOutcome === 'cooldown' || (outcome === 'skipped' && controller.signal.aborted))
     ) {
       storeReconcileCooldown(
         record.sessionId,
@@ -308,6 +304,6 @@ async function runReconcile(
     }
   } finally {
     clearTimeout(timer)
-    release()
+    input.signal?.removeEventListener('abort', closed)
   }
 }

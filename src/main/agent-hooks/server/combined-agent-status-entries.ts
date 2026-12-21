@@ -28,6 +28,13 @@ export function combinedAgentStatusEntries(
   },
   paneKey?: string
 ): EnrichedAgentHookEventPayload[] {
+  if (
+    paneKey !== undefined &&
+    !source.state.lastStatusByPaneKey.has(paneKey) &&
+    !source.canonicalSubjectsByPane.has(paneKey)
+  ) {
+    return []
+  }
   const rows: { entry: EnrichedAgentHookEventPayload; order: number }[] = []
   const legacy =
     paneKey === undefined

@@ -8,7 +8,6 @@ import {
   requireStructuredCapability,
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { runsForBot } from '../../../../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
@@ -28,7 +27,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
     // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
     const keepRunning = runsForBot(ctx.runtime.bots, params.sessionId)
     // Record close before requiring host so even failed closes fence racing creates.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !keepRunning) {
+    if (!keepRunning) {
       noteStructuredAgentSessionClose(
         params.sessionId,
         (getStructuredAgentSessionHost()?.deps.store.getConversation(params.sessionId) ?? null) !==
