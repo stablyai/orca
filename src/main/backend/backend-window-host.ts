@@ -5,6 +5,7 @@ import {
   BackendWindowOpenResultSchema,
   BackendWindowReleaseResultSchema,
   BackendWindowVisibilityStateSchema,
+  buildWindowPayloadAction,
   type BackendWindowHostAction,
   type BackendWindowRestoreResult,
   type BackendWindowTableRow
@@ -158,14 +159,8 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     onBotMovesCommitted: (moves) => moves.length > 0 && send({ type: 'botMoves', moves })
   }
   const persistence: WindowOwnershipPersistencePort = {
-    setWindowPayload: (windowKey, payload, o) =>
-      send({
-        type: 'payload',
-        windowKey,
-        payload,
-        ...(o?.parentWindowKey && { parentWindowKey: o.parentWindowKey }),
-        ...(o?.kind && { kind: o.kind })
-      }),
+    setWindowPayload: (windowKey, payload, opts) =>
+      send(buildWindowPayloadAction(windowKey, payload, opts)),
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
   own.setPorts({ windows, persistence })
@@ -207,10 +202,12 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         call === 'closing'
           ? await own.handleWindowClosing(req.args.windowKey, req.args.bounds)
           : (await own.waitForOwnershipSettled(), null)
-      return (await fifo, res)
+      await fifo
+      return res
     }
     if (call === 'snapshot') {
-      return (await own.claimsReady, own.claimsSnapshot())
+      await own.claimsReady
+      return own.claimsSnapshot()
     }
     if (call === 'otherWindowTabs') {
       return own.groups.listOtherWindowTabs(req.args.askingWindowKey)
@@ -243,7 +240,8 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
           own.syncWindowPtyHolders(key)
         }
       }
-      return (await fifo, null)
+      await fifo
+      return null
     }
     if (call === 'quitFreeze') {
       if (req.args.frozen) {
@@ -253,7 +251,8 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         own.resumeAfterQuitAborted()
         store?.resumeAfterQuitAborted?.()
       }
-      return (await fifo, null)
+      await fifo
+      return null
     }
     if (call === 'rendererGone') {
       const { windowKey, rendererId } = req.args

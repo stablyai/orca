@@ -1,10 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import {
-  isNonFloatingWindowClaim,
   workspaceIdentityOf,
   type WindowClaim,
   type WindowWorkspaceRef
 } from '../../shared/window-ownership/window-claims'
+import { isSoleNonFloatingClaim } from '../../shared/window-ownership/window-move-planner'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
@@ -28,27 +28,15 @@ export function resolveLocalBotForWorkspaceRef(
   return bot ? { botId: bot.id } : null
 }
 
-function isSoleNonFloatingClaimForActive(
-  claims: readonly WindowClaim[] | undefined,
-  active: WindowWorkspaceRef
-): boolean {
-  if (!claims) {
-    return false
-  }
-  const nonFloating = claims.filter(isNonFloatingWindowClaim)
-  if (nonFloating.length !== 1) {
-    return false
-  }
-  const sole = nonFloating[0]
-  return (
-    (sole.kind === 'bot' &&
-      sole.hostId === active.hostId &&
-      sole.homeWorkspaceKey === active.workspaceKey) ||
-    (sole.kind === 'workspace' &&
-      sole.hostId === active.hostId &&
-      sole.workspaceKey === active.workspaceKey)
-  )
-}
+const claimMatchesActive =
+  (active: WindowWorkspaceRef) =>
+  (claim: WindowClaim): boolean =>
+    (claim.kind === 'bot' &&
+      claim.hostId === active.hostId &&
+      claim.homeWorkspaceKey === active.workspaceKey) ||
+    (claim.kind === 'workspace' &&
+      claim.hostId === active.hostId &&
+      claim.workspaceKey === active.workspaceKey)
 
 /** Whether "Move Workspace to New Window" can pop out the focused window's active workspace. */
 export function canMoveWorkspaceToNewWindowFromFocused(params: {
@@ -80,7 +68,7 @@ export function canMoveWorkspaceToNewWindowFromFocused(params: {
   const windowClaims = ownership
     .claimsSnapshot()
     .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
-  return !isSoleNonFloatingClaimForActive(windowClaims, active)
+  return !isSoleNonFloatingClaim(windowClaims, claimMatchesActive(active))
 }
 
 /** Execute "Move Workspace to New Window" and surface refusal feedback instead of silently doing nothing. */
@@ -123,7 +111,7 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
   const windowClaims = ownership
     .claimsSnapshot?.()
     .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
-  if (isSoleNonFloatingClaimForActive(windowClaims, activeWorkspace)) {
+  if (isSoleNonFloatingClaim(windowClaims, claimMatchesActive(activeWorkspace))) {
     // Already viewing this window's sole non-floating claim.
     return false
   }

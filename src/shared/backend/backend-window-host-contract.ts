@@ -182,12 +182,32 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
       type: z.literal('payload'),
       windowKey: s(),
       payload: cz(isPay).optional(),
-      parentWindowKey: s().optional(),
+      parentWindowKey: s().nullable().optional(),
       kind: z.enum(['project', 'bot', 'workspace', 'tab']).optional()
     })
   ])
 )
 export type BackendWindowHostAction = z.infer<typeof BackendWindowHostActionSchema>
+
+/** Encode a window payload update across the control channel, using null to clear an explicit undefined parent. */
+export function buildWindowPayloadAction(
+  windowKey: string,
+  payload: WindowOwnershipPayload,
+  opts?: {
+    readonly parentWindowKey?: string
+    readonly kind?: 'project' | 'bot' | 'workspace' | 'tab'
+  }
+): Extract<BackendWindowHostAction, { type: 'payload' }> {
+  return {
+    type: 'payload',
+    windowKey,
+    payload,
+    ...(opts && Object.hasOwn(opts, 'parentWindowKey')
+      ? { parentWindowKey: opts.parentWindowKey ?? null }
+      : {}),
+    ...(opts?.kind ? { kind: opts.kind } : {})
+  }
+}
 
 export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [

@@ -8,10 +8,7 @@ import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   decodeWindowOwnershipPayload,
   encodeWindowOwnershipPayload,
-  isBotWindowClaims,
-  parseWindowClaim,
-  projectIdentityOf,
-  type WindowClaim
+  projectIdentityOf
 } from './window-claims'
 import { HOST, botClaim } from './window-bot-claims.test-fixture'
 import { EMPTY_VIEW, persisted, projClaim, wsClaim, wsId } from './window-ownership.test-fixture'
@@ -35,8 +32,13 @@ describe('mixed sidebar window codec and restore', () => {
     const encodedBotFirst = JSON.parse(
       JSON.stringify(encodeWindowOwnershipPayload(botFirstPayload))
     )
-    expect(encodedBotFirst.claims).toEqual([bot1, bot2])
-    expect(encodedBotFirst.mixedClaims).toEqual([{ index: 1, claim: ws1 }])
+    // Fixed on-disk JSON shape: primary `claims` stay homogeneous for older decoders; opposite-kind items live in `mixedClaims`.
+    expect(encodedBotFirst).toEqual({
+      v: 1,
+      claims: [bot1, bot2],
+      mixedClaims: [{ index: 1, claim: ws1 }],
+      view: botFirstPayload.view
+    })
     expect(decodeWindowOwnershipPayload(encodedBotFirst)).toEqual(botFirstPayload)
 
     const wsFirstPayload = {
@@ -45,8 +47,12 @@ describe('mixed sidebar window codec and restore', () => {
       view: { activeWorkspace: { hostId: ws1.hostId, workspaceKey: home1 }, activeRepoId: null }
     }
     const encodedWsFirst = JSON.parse(JSON.stringify(encodeWindowOwnershipPayload(wsFirstPayload)))
-    expect(encodedWsFirst.claims).toEqual([ws1, ws2])
-    expect(encodedWsFirst.mixedClaims).toEqual([{ index: 1, claim: bot1 }])
+    expect(encodedWsFirst).toEqual({
+      v: 1,
+      claims: [ws1, ws2],
+      mixedClaims: [{ index: 1, claim: bot1 }],
+      view: wsFirstPayload.view
+    })
     expect(decodeWindowOwnershipPayload(encodedWsFirst)).toEqual(wsFirstPayload)
 
     expect(
@@ -56,33 +62,6 @@ describe('mixed sidebar window codec and restore', () => {
         view: EMPTY_VIEW
       })
     ).not.toHaveProperty('mixedClaims')
-
-    // Previous-release decoder: ignores unknown `mixedClaims`, rejects mixed `claims`, and matches `record.kind`.
-    const previousReleaseDecode = (
-      raw: Record<string, unknown>,
-      recordKind: 'bot' | 'workspace'
-    ) => {
-      if (raw.v !== 1 || !Array.isArray(raw.claims) || raw.claims.length === 0) {
-        return null
-      }
-      const claims: WindowClaim[] = []
-      for (const item of raw.claims) {
-        const parsed = parseWindowClaim(item)
-        if (!parsed) {
-          return null
-        }
-        claims.push(parsed)
-      }
-      if (claims.some((claim) => claim.kind === 'bot') && !isBotWindowClaims(claims)) {
-        return null
-      }
-      if (claims[0].kind !== recordKind) {
-        return null
-      }
-      return claims
-    }
-    expect(previousReleaseDecode(encodedBotFirst, 'bot')).toEqual([bot1, bot2])
-    expect(previousReleaseDecode(encodedWsFirst, 'workspace')).toEqual([ws1, ws2])
 
     // Project windows stay project-only in the codec.
     expect(

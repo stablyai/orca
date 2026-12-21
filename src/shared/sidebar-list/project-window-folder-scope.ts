@@ -76,7 +76,10 @@ export function resolveFeedFolderScope(args: {
   readonly visibleProjectGroups: readonly ProjectGroup[]
 } {
   const isTabScope = args.projectWindowScope?.kind === 'tab'
-  const skipBotHiddenFilter = isTabScope || args.projectWindowScope?.kind === 'workspace'
+  const skipBotHiddenFilter =
+    isTabScope ||
+    (args.projectWindowScope?.kind === 'workspace' &&
+      Boolean(args.projectWindowScope.botHomeIdentities?.length))
   const scoped = scopeFolderWorkspacesForProjectWindow({
     scope: args.projectWindowScope,
     folderWorkspaces: args.folderWorkspaces,

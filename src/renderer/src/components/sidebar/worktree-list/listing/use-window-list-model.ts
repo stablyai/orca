@@ -29,7 +29,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectWindowScope
   } = args
   const isTabScope = projectWindowScope?.kind === 'tab'
-  const skipBotHiddenFilter = isTabScope || projectWindowScope?.kind === 'workspace'
+  const skipBotHiddenFilter =
+    isTabScope ||
+    (projectWindowScope?.kind === 'workspace' &&
+      Boolean(projectWindowScope.botHomeIdentities?.length))
   const effectiveFilterState = useMemo(
     () => getWindowSidebarFilters(filterState, projectWindowScope),
     [filterState, projectWindowScope]

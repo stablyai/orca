@@ -155,7 +155,8 @@ function computeUnmountedWorkspaceRows(
   const statuses = readRuntimeStatuses()
   const repoMap = getIndexedRepoMap(state.repos)
   const isTab = projectScope?.kind === 'tab'
-  const skipBotHiddenFilter = isTab || projectScope?.kind === 'workspace'
+  const skipBotHiddenFilter =
+    isTab || (projectScope?.kind === 'workspace' && Boolean(projectScope.botHomeIdentities?.length))
   const botListedWorktreeIdentities = skipBotHiddenFilter
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)

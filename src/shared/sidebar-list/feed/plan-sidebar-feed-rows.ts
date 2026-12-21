@@ -138,7 +138,10 @@ export function planSidebarFeedRows(
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const projectWindowScope = extras.projectWindowScope
   const isTabScope = projectWindowScope?.kind === 'tab'
-  const skipBotHiddenFilter = isTabScope || projectWindowScope?.kind === 'workspace'
+  const skipBotHiddenFilter =
+    isTabScope ||
+    (projectWindowScope?.kind === 'workspace' &&
+      Boolean(projectWindowScope.botHomeIdentities?.length))
   const hiddenProjects = isTabScope ? NO_HIDDEN_PROJECTS : indexHiddenProjects(repos, defaultHostId)
   const ownershipFilter = createPoppedOutOwnershipFilter(
     extras.hidePoppedOutWorkspaces === true && !projectWindowScope,

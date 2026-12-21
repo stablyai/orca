@@ -44,6 +44,18 @@ export type WindowMovePlanInput = {
   readonly fallbackWindowLabel?: (windowKey: string, entry?: WindowClaims) => string
 }
 
+/** True when `claims` holds exactly one non-floating claim matching `predicate` (floating terminals are ephemeral, W11). */
+export function isSoleNonFloatingClaim(
+  claims: readonly WindowClaim[] | undefined,
+  predicate: (claim: WindowClaim) => boolean
+): boolean {
+  if (!claims) {
+    return false
+  }
+  const nonFloating = claims.filter(isNonFloatingWindowClaim)
+  return nonFloating.length === 1 && predicate(nonFloating[0])
+}
+
 export function isUnsupportedMoveItem(
   item: WindowClaim,
   windows: readonly WindowClaims[],
@@ -153,12 +165,10 @@ export function planWindowMoveDestinations(
     return { currentOwnerWindowKey, canOpenInNewWindow: false, destinations: [] }
   }
 
-  // Floating terminal is ephemeral (W11) and must never count as a second item for tear-off eligibility.
-  const directNonFloating = directEntry ? directEntry.claims.filter(isNonFloatingWindowClaim) : []
-  const alreadySoleNonFloatingClaim =
-    directEntry !== undefined &&
-    directNonFloating.length === 1 &&
-    claimItemIdentity(directNonFloating[0]) === itemId
+  const alreadySoleNonFloatingClaim = isSoleNonFloatingClaim(
+    directEntry?.claims,
+    (claim) => claimItemIdentity(claim) === itemId
+  )
 
   const canOpenInNewWindow = !alreadySoleNonFloatingClaim
   const isLive = input.isWindowLive ?? (() => true)
