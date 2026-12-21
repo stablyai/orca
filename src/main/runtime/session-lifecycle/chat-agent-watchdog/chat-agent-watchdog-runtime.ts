@@ -136,6 +136,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
   }
 
+  protected override onSuspendedAgentResumed(ptyId: string): void {
+    this.chatAgentWatchdogInstance?.finishes.forget(ptyId)
+  }
+
   /** The user chose an action on the exit notice: no automatic resume may race it. With `sessionId`, only
    *  while the chat is still on that conversation. */
   async cancelChatAgentAutoRestart(handle: string, sessionId?: string): Promise<void> {

@@ -30,6 +30,28 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     }
   }
 
+  protected override noteCommandStarted(ptyId: string): void {
+    super.noteCommandStarted(ptyId)
+    const agent = this.suspendedAgents.get(ptyId)
+    if (!agent) {
+      return
+    }
+    // `fg` starts a command too: once the agent is in front again its next finish is a real exit. Any other command
+    // leaves it stopped, and its finish is never read as the agent's.
+    void this.readLaunchedAgentForeground(ptyId, agent)
+      .then((foreground) => {
+        if (foreground === 'agent' && this.suspendedAgents.delete(ptyId)) {
+          this.onSuspendedAgentResumed(ptyId)
+        }
+      })
+      .catch(() => {
+        // An unreadable foreground keeps the agent stopped; the next command start reads again.
+      })
+  }
+
+  /** The stopped agent is in front again. */
+  protected onSuspendedAgentResumed(_ptyId: string): void {}
+
   protected override isPaneAgentSuspended(ptyId: string): boolean {
     return this.suspendedAgents.has(ptyId)
   }
