@@ -40,7 +40,7 @@ async function refreshRestoreMembershipToState(
       return
     }
     const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const { roots, desired } = planWindowMembership(windowClaims, membershipInput, state.applied)
+    const { roots, desired } = planWindowMembership(windowClaims, membershipInput, state)
     const diff = diffWorkspaceOwners(state.applied, desired)
     const transferring = diff.changes
       .filter((change) => state.isTransferring(change.workspace))

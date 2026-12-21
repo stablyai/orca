@@ -11,6 +11,7 @@ import {
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  claimItemIdentity,
   hasMembershipClaim,
   isFloatingTerminalWindowClaim,
   isTabWindowClaims,
@@ -37,6 +38,7 @@ import type {
   WindowOwnershipCatalogPort,
   WindowOwnershipPorts
 } from './window-ownership-ports'
+import type { WindowOwnershipState } from './window-ownership-state'
 
 export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
   return {
@@ -113,25 +115,27 @@ export function normalizeMembershipInput(input: WindowMembershipInput): {
 export function planWindowMembership(
   windows: readonly WindowClaims[],
   input: WindowMembershipInput,
-  applied: ReadonlyMap<WorkspaceIdentity, string>
+  state: Pick<WindowOwnershipState, 'applied' | 'claimByItem'>
 ) {
   const roots = hasMembershipClaim(windows)
     ? resolveWindowClaimMembershipRoots(input, windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const desired = desiredOwners(windows, input.rows, roots)
   if (input.unavailableWorktrees?.size) {
-    const projectWindowKeys = new Set(
-      windows
-        .filter((entry) => entry.claims.some((claim) => claim.kind === 'project'))
-        .map((entry) => entry.windowKey)
-    )
-    for (const [identity, windowKey] of applied) {
-      if (
-        input.unavailableWorktrees.has(identity) &&
-        !desired.has(identity) &&
-        projectWindowKeys.has(windowKey)
-      ) {
-        desired.set(identity, windowKey)
+    // An existing project can move to a new window while its worktrees are unavailable.
+    const targetByPreviousWindow = new Map<string, string>()
+    for (const { windowKey, claims } of windows) {
+      const project = claims.find((claim) => claim.kind === 'project')
+      const previous = project && state.claimByItem.get(claimItemIdentity(project))
+      if (previous) {
+        targetByPreviousWindow.set(previous, windowKey)
+      }
+    }
+    for (const identity of input.unavailableWorktrees) {
+      const previous = state.applied.get(identity)
+      const target = previous && targetByPreviousWindow.get(previous)
+      if (target && !desired.has(identity)) {
+        desired.set(identity, target)
       }
     }
   }

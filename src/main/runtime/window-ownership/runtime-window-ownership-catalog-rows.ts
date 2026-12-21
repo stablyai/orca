@@ -22,6 +22,7 @@ import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-type
 import { isNonProjectWorkspaceRow } from '../../../shared/window-ownership/project-membership-roots'
 import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
 import type { Worktree } from '../../../shared/worktree/types'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { prunePendingWorktreesForItemGone } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeWindowOwnershipCatalogDeps } from './runtime-window-ownership-catalog'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
@@ -46,17 +47,34 @@ export class WindowMembershipScan {
     const missing = new Set<WorkspaceIdentity>()
     for (const row of this.remaining?.values() ?? this.source ?? []) {
       const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
-      if (!seen.has(identity) && !isNonProjectWorkspaceRow(row)) {
+      if (!row.isArchived && !seen.has(identity) && !isNonProjectWorkspaceRow(row)) {
         missing.add(identity)
       }
     }
     return missing
   }
 
-  remove(event: ItemGoneEvent, scan: readonly Worktree[] | undefined): void {
+  remove(
+    event: ItemGoneEvent,
+    scan: readonly Worktree[] | undefined,
+    store: RuntimeStore | null
+  ): void {
     this.read(scan)
-    if (this.source) {
-      this.remaining ??= indexCatalogRowsByIdentity(this.source)
+    if (!this.source) {
+      return
+    }
+    this.remaining ??= indexCatalogRowsByIdentity(this.source)
+    if (
+      event.kind === 'workspace' &&
+      store?.getWorktreeMetaForHost?.(event.workspaceKey, event.hostId)?.isArchived
+    ) {
+      // Archived parents still connect their descendants to the project.
+      const identity = workspaceIdentityOf(event.hostId, event.workspaceKey)
+      const row = this.remaining.get(identity)
+      if (row) {
+        this.remaining.set(identity, { ...row, isArchived: true })
+      }
+    } else {
       prunePendingWorktreesForItemGone(this.remaining, event)
     }
   }

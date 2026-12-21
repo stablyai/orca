@@ -111,9 +111,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         getPairedServerRows: () => this.getOwnershipPairedServerRows(),
         getRemoteServerLayouts: () => this.remoteServerLayouts,
         getCachedResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
-        refreshResolvedWorktrees: async () => {
-          await this.listResolvedWorktrees()
-        },
+        refreshResolvedWorktrees: () => this.listResolvedWorktrees(),
         getPendingCreatedWorktrees: () => this.pendingCreatedWorktrees,
         getOwnInstallationId: () => this.ownStoreInstallationId,
         areBotsEnabled: () => this.bots.enabled(),
@@ -143,6 +141,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         })
         void workspaceRows.ready()
       } else {
+        // A scan can finish and be invalidated again before the queued reconcile sees it.
+        this.resolvedWorktrees.onInvalidate = (rows) => membershipScan.read(rows)
         unsubRows = watchFallbackOwnershipRows({
           listResolvedWorktrees: () => this.listResolvedWorktrees(),
           hasResolvedWorktrees: () => Boolean(this.resolvedWorktrees.peek()),
@@ -156,7 +156,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.windowOwnership.scheduleMembershipReconcile()
       )
       const unsubGone = onOwnershipItemGone((event) => {
-        membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees)
+        if (!workspaceRows) {
+          membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees, this.store)
+        }
         prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
       })
@@ -172,6 +174,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
       const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
       stopMembershipWatches = () => {
+        this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()
         unsubPaired?.()
         unsubGone()

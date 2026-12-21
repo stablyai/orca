@@ -246,7 +246,7 @@ export class WindowOwnershipState {
     readonly diff: WorkspaceOwnerDiff
   } {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const { roots, desired } = planWindowMembership(windows, membershipInput, this.applied)
+    const { roots, desired } = planWindowMembership(windows, membershipInput, this)
     const diff = diffWorkspaceOwners(this.applied, desired)
     return { rows, roots, desired, diff }
   }
