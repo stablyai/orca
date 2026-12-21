@@ -75,6 +75,33 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
     })
   })
 
+  it('keeps client-hosted browser pages from both spellings when startup merges them', () => {
+    const oldId = 'repo::C:\\work\\app'
+    const newId = 'repo::C:/work/app'
+    const page = (workspaceId: string, browserPageId: string) => ({
+      v: 1 as const,
+      browserPageId,
+      workspaceId,
+      browserProfileId: 'default',
+      url: 'https://example.com',
+      title: 'Example',
+      pairedDeviceId: 'device-1',
+      savedAt: 1
+    })
+    const state = persistedState({
+      ...getDefaultWorkspaceSession(),
+      clientHostedBrowserPagesByWorktree: {
+        [newId]: [page(newId, 'p1')],
+        [oldId]: [page(oldId, 'p1'), page(oldId, 'p2')]
+      }
+    })
+
+    migrateWorktreeIdentity(state, oldId, newId, true)
+    expect(state.workspaceSession.clientHostedBrowserPagesByWorktree).toEqual({
+      [newId]: [page(newId, 'p1'), page(newId, 'p2')]
+    })
+  })
+
   // Collector checks keys only; rehydration also requires each row's workspaceId to match.
   it('re-points the workspaceId inside each client-hosted browser page row', () => {
     const session: WorkspaceSessionState = {

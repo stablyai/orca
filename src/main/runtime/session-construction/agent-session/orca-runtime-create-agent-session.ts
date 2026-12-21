@@ -223,11 +223,12 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
           }
         })
       } catch (error) {
+        if (retainReplayFence || isAgentSessionOperationOutcomeUnknown(error)) {
+          retainReplayFence = true
+          throw new Error('agent_session_operation_unknown', { cause: error })
+        }
         if (error instanceof AgentLaunchUnbuildableError) {
           throw new Error('agent_session_identity_required')
-        }
-        if (isAgentSessionOperationOutcomeUnknown(error)) {
-          retainReplayFence = true
         }
         throw error
       }

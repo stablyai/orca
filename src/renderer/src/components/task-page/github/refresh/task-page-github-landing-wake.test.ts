@@ -1,8 +1,11 @@
+// @vitest-environment happy-dom
 // Opening a one-repo GitHub Tasks list may start a stopped WSL distro; a background re-run must not (E9).
+import { renderHook } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
 import { runTaskPageGitHubLandingRefresh } from './task-page-github-landing-refresh-run'
+import { useTaskPageGitLabLoading } from '../../gitlab/use-task-page-gitlab-loading'
 import type { TaskPageGitHubLandingRefreshModel } from './task-page-github-landing-refresh-model'
 
 const repoRow = (): Repo => ({
@@ -49,12 +52,14 @@ const wakes = () => fetchWorkItemsAcrossRepos.mock.calls.map((call) => call[4].w
 // Every setter and callback the run calls is a no-op; refs and reads carry the state.
 function model(
   selectedReposKey: string,
-  taskSource: 'github' | 'gitlab' = 'github'
+  taskSource: 'github' | 'gitlab' = 'github',
+  visibleTaskProviders = ['github', 'gitlab']
 ): TaskPageGitHubLandingRefreshModel {
   const values: Record<string, unknown> = {
     ...refs,
     taskResumeApplied: true,
     taskSource,
+    visibleTaskProviders,
     githubMode: 'items',
     selectedRepos: [repoRow()],
     selectedReposKey,
@@ -102,10 +107,10 @@ it('reads a list restored at launch passively', () => {
   expect(wakes()).toEqual([undefined])
 })
 
-it('reads passively when a stale preflight flips the source from the GitLab the user opened', () => {
+it('wakes the GitHub a GitLab entry shows when a stale preflight recorded GitLab the page hides', () => {
   enterTasks('gitlab')
-  runTaskPageGitHubLandingRefresh(model('repo-a'))
-  expect(wakes()).toEqual([undefined])
+  runTaskPageGitHubLandingRefresh(model('repo-a', 'github', ['github']))
+  expect(wakes()).toEqual([true])
 })
 
 it('reads passively when another source spent the entry before a flip into GitHub', () => {
@@ -124,4 +129,30 @@ it('reads passively on a GitLab and back flap after re-entering a settled GitHub
   runTaskPageGitHubLandingRefresh(model('repo-a', 'gitlab'))
   runTaskPageGitHubLandingRefresh(model('repo-a'))
   expect(wakes()).toEqual([true, undefined])
+})
+
+it('wakes GitHub for an entry into the GitLab the page hides, after the GitLab hooks run first', () => {
+  enterTasks('gitlab')
+  // The page runs the GitLab list and todos hooks before GitHub's landing pass.
+  const gitlabValues: Record<string, unknown> = {
+    taskSource: 'github',
+    selectedRepos: [repoRow()],
+    selectedReposKey: 'repo-a',
+    primaryRepo: repoRow(),
+    gitlabView: 'mrs',
+    activeGitlabFilter: 'opened',
+    gitlabMRInvolvement: null,
+    appliedGitlabSearch: '',
+    gitlabRefreshNonce: 0,
+    gitlabListQueryKey: null,
+    unreachableTaskSourceHostIds: new Set(),
+    unreachableTaskSourceHostKey: ''
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: off GitLab the hooks read only the values above; the rest are setters.
+  const gitlabModel = new Proxy(gitlabValues, {
+    get: (target, key: string) => (key in target ? target[key] : () => {})
+  }) as unknown as Parameters<typeof useTaskPageGitLabLoading>[0]
+  renderHook(() => useTaskPageGitLabLoading(gitlabModel))
+  runTaskPageGitHubLandingRefresh(model('repo-a', 'github', ['github']))
+  expect(wakes()).toEqual([true])
 })

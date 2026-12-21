@@ -49,6 +49,9 @@ it.each([
   ['available after a dropped request', true, 1],
   ['available after a dropped request and final lost response', 'unconfirmed', 1],
   ['available with a lost legacy response', 'unconfirmed', 1],
+  ['available with runtime_timeout', 'unconfirmed', 1],
+  ['available with legacy remote_runtime_unavailable', 'unconfirmed', 1],
+  ['available with agent_session_operation_unknown', 'unconfirmed', 1],
   ['available but refused', false, 0],
   ['still available', true, 1]
 ] as const)(
@@ -146,6 +149,14 @@ it.each([
         if (destination.includes('lost legacy response')) {
           throw new Error('Lost legacy response')
         }
+      }
+      const code = [
+        'runtime_timeout',
+        'remote_runtime_unavailable',
+        'agent_session_operation_unknown'
+      ].find((value) => destination.endsWith(value))
+      if (terminals.size && code) {
+        return { ok: false, error: { code, message: code } }
       }
       return { ok: true, result: { terminal: {} } }
     }

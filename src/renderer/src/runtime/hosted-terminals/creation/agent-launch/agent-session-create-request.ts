@@ -28,6 +28,15 @@ type AgentCreateCall =
   | { method: 'terminal.createAgentSession'; params: RuntimeCreateAgentSessionRequest }
   | { method: 'session.tabs.createTerminal'; params: object }
 
+// A transport failure can arrive as an RPC envelope even after the host accepted the create.
+function isUnconfirmedCreate(code: string): boolean {
+  return (
+    code === 'runtime_timeout' ||
+    code === 'remote_runtime_unavailable' ||
+    code === 'agent_session_operation_unknown'
+  )
+}
+
 export function guardAgentCreate(
   call: ReturnType<typeof captureRuntimeEnvironmentCall>,
   environmentId: string,
@@ -45,7 +54,8 @@ export function guardAgentCreate(
       try {
         const response = await call(request)
         if (handoffReceipt) {
-          handoffReceipt.createUnconfirmed = false
+          handoffReceipt.createUnconfirmed =
+            !response.ok && isUnconfirmedCreate(response.error.code)
         }
         return response
       } catch (error) {
@@ -55,7 +65,8 @@ export function guardAgentCreate(
           !(error instanceof RuntimeConnectionChangedBeforeSendError) &&
           !(error instanceof Error && error.name === 'AbortError')
         ) {
-          handoffReceipt.createUnconfirmed = !(error instanceof RuntimeRpcCallError)
+          handoffReceipt.createUnconfirmed =
+            !(error instanceof RuntimeRpcCallError) || isUnconfirmedCreate(error.code)
         }
         throw error
       }

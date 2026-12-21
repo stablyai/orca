@@ -1,6 +1,12 @@
+import { useAppStore } from '@/store/index'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskProvider } from '../../../../../../shared/work-items/task-providers'
+
+/** Spends an entry into GitHub, or into a source the page hides and so shows GitHub instead. */
+export function spendGitHubLandingEntry(visibleTaskProviders: readonly TaskProvider[]) {
+  return useAppStore.getState().consumeTaskOpenAct('github', visibleTaskProviders)
+}
 
 /**
  * A Refresh or Retry, or the user opening or searching a one-repo list, may start its stopped WSL distro.

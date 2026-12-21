@@ -252,15 +252,7 @@ export async function launchAgentInWebHostTab(args: {
   if (created.outcome.status === 'failed' && receipt?.createUnconfirmed) {
     return { delivered: false, failureNotified: false, outcome: created.outcome }
   }
-  const canDeliver = (): boolean => {
-    if (!args.isCancelled?.()) {
-      return true
-    }
-    if (receipt && created.outcome.status === 'created' && startup.pasteDraftAfterLaunch !== null) {
-      receipt.contextNotSent = true
-    }
-    return false
-  }
+  const canDeliver = (): boolean => !args.isCancelled?.()
   const promptDelivered =
     hasPrompt &&
     canDeliver() &&
@@ -271,7 +263,16 @@ export async function launchAgentInWebHostTab(args: {
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))
   if (args.isCancelled?.()) {
-    return { delivered: false, failureNotified: false, outcome: created.outcome }
+    // A hook can lose permission to press Enter after the draft was already pasted.
+    if (
+      receipt &&
+      !promptDelivered &&
+      created.outcome.status === 'created' &&
+      startup.pasteDraftAfterLaunch !== null
+    ) {
+      receipt.contextNotSent = true
+    }
+    return { delivered: promptDelivered, failureNotified: false, outcome: created.outcome }
   }
   return completeWebHostAgentLaunch({
     ...args,
