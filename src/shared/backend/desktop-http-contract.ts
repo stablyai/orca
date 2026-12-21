@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_CUSTOM_CA_CERTIFICATE_LENGTH } from '../network/custom-ca-certificate'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Jira HTTP sent by the backend through main's Chromium networking (own rpc bucket per integration). */
@@ -18,7 +19,8 @@ export const DesktopHttpFetchParamsSchema = lazyZodSchema(() =>
       headers: z.array(header()).max(256),
       body: z.string().nullable(),
       redirect: z.enum(['follow', 'error', 'manual']),
-      maxBytes: z.number().int().positive().max(DESKTOP_HTTP_DEFAULT_MAX_BYTES)
+      maxBytes: z.number().int().positive().max(DESKTOP_HTTP_DEFAULT_MAX_BYTES),
+      caCertificate: z.string().max(MAX_CUSTOM_CA_CERTIFICATE_LENGTH).optional()
     })
     .strip()
 )

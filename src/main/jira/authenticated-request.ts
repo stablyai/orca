@@ -67,7 +67,8 @@ function withJiraAcceptLanguage(init: RequestInit, usesNodeFetch: boolean): Requ
 export type JiraFetchTransport = (
   url: string,
   init: RequestInit,
-  maxBytes?: number
+  maxBytes?: number,
+  caCertificate?: string
 ) => Promise<Response>
 let fetchTransport: JiraFetchTransport | null = null
 
@@ -79,7 +80,8 @@ export function setJiraFetchTransport(transport: JiraFetchTransport | null): voi
 export async function jiraFetch(
   url: string,
   init: RequestInit,
-  maxBytes?: number
+  maxBytes?: number,
+  caCertificate?: string
 ): Promise<Response> {
   return withSpan(
     'jira.request',
@@ -87,7 +89,12 @@ export async function jiraFetch(
       span.setAttribute('jira.siteUrl', new URL(url).origin)
       try {
         if (fetchTransport) {
-          return await fetchTransport(url, withJiraAcceptLanguage(init, false), maxBytes)
+          return await fetchTransport(
+            url,
+            withJiraAcceptLanguage(init, false),
+            maxBytes,
+            caCertificate
+          )
         }
         const httpClient = getMainHttpClient()
         const proxySession = httpClient.proxySession()
@@ -101,7 +108,10 @@ export async function jiraFetch(
           })
         })
         // Desktop Chromium follows proxy/session state and VPN changes; headless hosts supply Node fetch.
-        return await httpClient.fetch(url, withJiraAcceptLanguage(init, proxySession === null))
+        return await httpClient.fetch(url, {
+          ...withJiraAcceptLanguage(init, proxySession === null),
+          ...(caCertificate ? { caCertificate } : {})
+        })
       } catch (error) {
         span.setAttribute(
           'jira.transportErrorName',
@@ -128,18 +138,24 @@ export async function requestWithCredentials(
   apiToken: string,
   path: string,
   init?: RequestInit,
-  authType?: JiraAuthType
+  authType?: JiraAuthType,
+  caCertificate?: string
 ): Promise<unknown> {
   const headers = new Headers(init?.headers)
   headers.set('Accept', 'application/json')
   headers.set('Content-Type', 'application/json')
   headers.set('User-Agent', JIRA_API_USER_AGENT)
   headers.set('Authorization', authHeader(email, apiToken, authType))
-  const response = await jiraFetch(`${siteUrl}${path}`, {
-    ...init,
-    headers,
-    ...(isJiraGatewayBaseUrl(siteUrl) ? { redirect: 'error' as const } : {})
-  })
+  const response = await jiraFetch(
+    `${siteUrl}${path}`,
+    {
+      ...init,
+      headers,
+      ...(isJiraGatewayBaseUrl(siteUrl) ? { redirect: 'error' as const } : {})
+    },
+    undefined,
+    caCertificate
+  )
   if (!response.ok) {
     throw await toJiraApiError(response, `${siteUrl}${path}`)
   }
@@ -161,11 +177,16 @@ export async function jiraRequest<T>(
   headers.set('User-Agent', JIRA_API_USER_AGENT)
   headers.set('Authorization', client.authorization)
   const url = `${apiBaseUrl(client.site)}${path}`
-  const response = await jiraFetch(url, {
-    ...init,
-    headers,
-    ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
-  })
+  const response = await jiraFetch(
+    url,
+    {
+      ...init,
+      headers,
+      ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
+    },
+    undefined,
+    client.site.caCertificate
+  )
   if (!response.ok) {
     throw await toJiraApiError(response, url, maxResponseBytes)
   }
@@ -226,7 +247,8 @@ export async function jiraRequestBinary(
         signal,
         ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
       },
-      maxBytes
+      maxBytes,
+      client.site.caCertificate
     )
     if (!response.ok) {
       throw await toJiraApiError(response, requestUrl.toString())

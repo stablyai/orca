@@ -30,6 +30,7 @@ export type JiraApi = {
     email: string
     apiToken: string
     authType?: 'cloud' | 'server'
+    caCertificate?: string
   }) => Promise<{ ok: true; viewer: JiraViewer } | { ok: false; error: string }>
   disconnect: (args?: { siteId?: string }) => Promise<void>
   selectSite: (args: { siteId: JiraSiteSelection }) => Promise<JiraConnectionStatus>

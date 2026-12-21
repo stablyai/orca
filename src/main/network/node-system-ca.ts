@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { delimiter, isAbsolute } from 'node:path'
 import process from 'node:process'
 import * as tls from 'node:tls'
@@ -20,8 +21,8 @@ let startupGlobalDispatchers: readonly unknown[] = []
 let sysCerts: readonly string[] | null = null
 let sysFailed = false
 let mergedCa: readonly string[] | undefined
-let dispatcherP: Promise<UndiciAgent> | null = null
-let dispatcherCa: readonly string[] | null = null
+const dispatchers = new Map<string, Promise<UndiciAgent>>()
+const MAX_CACHED_DISPATCHERS = 4
 
 function hasExplicitCaPolicy(env: NodeJS.ProcessEnv): boolean {
   if (
@@ -127,28 +128,57 @@ export function getOsTrustCa(): Promise<readonly string[] | undefined> {
   return enabled ? Promise.resolve(resolveOsTrustCa()) : Promise.resolve(undefined)
 }
 
+function resolveDefaultCa(): readonly string[] | undefined {
+  try {
+    if (typeof tls.getCACertificates === 'function') {
+      const defaultCerts = tls.getCACertificates('default')
+      if (defaultCerts.length > 0) {
+        return defaultCerts
+      }
+    }
+  } catch {}
+  return tls.rootCertificates.length > 0 ? tls.rootCertificates : undefined
+}
+
+/** Node/OS default CA list plus per-request extra anchors (private CA for one site). */
+export async function getOsTrustCaWithExtra(
+  extraCa: readonly string[]
+): Promise<readonly string[]> {
+  const base = (await getOsTrustCa()) ?? resolveDefaultCa() ?? []
+  return Array.from(new Set([...base, ...extraCa]))
+}
+
 function isHttpsUrl(input: string | URL): boolean {
   return input instanceof URL ? input.protocol === 'https:' : /^https:/i.test(input.trim())
 }
 
+function dispatcherKey(ca: readonly string[]): string {
+  return createHash('sha256')
+    .update([...new Set(ca)].sort().join('\0'))
+    .digest('hex')
+}
+
 function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
   if (typeof __ORCA_BUN_AOT__ !== 'boolean' || !__ORCA_BUN_AOT__) {
-    if (!dispatcherP || dispatcherCa !== ca) {
-      const previous = dispatcherP
-      dispatcherCa = ca
-      // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
-      dispatcherP = import('undici/lib/dispatcher/agent.js')
-        .then((mod) => new mod.default({ connect: { ca: [...ca] } }))
-        .catch((error) => {
-          dispatcherP = null
-          dispatcherCa = null
-          throw error
-        })
-      if (previous) {
-        void previous.then((agent) => agent.close()).catch(() => undefined)
-      }
+    const key = dispatcherKey(ca)
+    const existing = dispatchers.get(key)
+    if (existing) {
+      return existing
     }
-    return dispatcherP
+    // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
+    const created = import('undici/lib/dispatcher/agent.js')
+      .then((mod) => new mod.default({ connect: { ca: [...ca] } }))
+      .catch((error) => {
+        dispatchers.delete(key)
+        throw error
+      })
+    dispatchers.set(key, created)
+    if (dispatchers.size > MAX_CACHED_DISPATCHERS) {
+      const [oldestKey, oldest] = dispatchers.entries().next().value!
+      dispatchers.delete(oldestKey)
+      void oldest.then((agent) => agent.close()).catch(() => undefined)
+    }
+    return created
   }
   return Promise.reject(new Error('Node undici dispatcher is unavailable in Bun AOT builds.'))
 }
@@ -157,7 +187,8 @@ function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
 export async function directFetchWithOsTrust(
   input: string | URL,
   init?: RequestInit,
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  extraCa?: readonly string[]
 ): Promise<Response> {
   let requestInit = init
   if (
@@ -169,7 +200,8 @@ export async function directFetchWithOsTrust(
     ) &&
     ('bun' in process.versions || !hasCustomGlobalDispatcher())
   ) {
-    const ca = await getOsTrustCa()
+    const ca =
+      extraCa && extraCa.length > 0 ? await getOsTrustCaWithExtra(extraCa) : await getOsTrustCa()
     if (ca) {
       const trust =
         'bun' in process.versions

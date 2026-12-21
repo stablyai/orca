@@ -66,4 +66,25 @@ describe('desktop HTTP relay', () => {
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([...PNG])
     expect(response.headers.get('x-h299')).toBe('v')
   })
+
+  it('forwards a site custom CA certificate to the main HTTP client', async () => {
+    let received: unknown
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        received = init?.caCertificate
+        return Response.json({ ok: true })
+      },
+      proxySession: () => null
+    })
+    const lifetime = new AbortController()
+    const relayFetch = createDesktopHttpRelayFetch(
+      (_method, params, signal) => relayDesktopHttpFetch(params, signal ?? lifetime.signal),
+      DESKTOP_JIRA_HTTP_FETCH_METHOD,
+      lifetime.signal
+    )
+
+    await relayFetch('https://jira.example.test/a', {}, undefined, 'custom-ca-pem')
+
+    expect(received).toBe('custom-ca-pem')
+  })
 })

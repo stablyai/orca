@@ -1,4 +1,5 @@
 import type { TaskProviderErrorCode } from '../../../../shared/work-items/task-provider-failure'
+import { INVALID_CUSTOM_CA_CERTIFICATE_MESSAGE } from '../../../../shared/network/custom-ca-certificate'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { displayIpcErrorMessage } from '../../runtime/errors/ipc-error'
@@ -74,6 +75,11 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
     translate('taskProviders.errors.jira.commentBodyRequired', 'Comment body is required.'),
   'jira.invalidSiteUrl': () =>
     translate('taskProviders.errors.jira.invalidSiteUrl', 'Enter a valid Jira site URL.'),
+  'jira.invalidCaCertificate': () =>
+    translate(
+      'taskProviders.errors.jira.invalidCaCertificate',
+      INVALID_CUSTOM_CA_CERTIFICATE_MESSAGE
+    ),
   'jira.passwordRequired': () =>
     translate('taskProviders.errors.jira.passwordRequired', 'Password is required.'),
   'jira.personalTokenRequired': () =>
@@ -163,6 +169,7 @@ const LEGACY_CODES: Record<string, TaskProviderErrorCode> = {
   'Updates object is required.': 'jira.updatesRequired',
   'Comment body is required.': 'jira.commentBodyRequired',
   'Enter a valid Jira site URL.': 'jira.invalidSiteUrl',
+  'Enter one or more valid PEM-encoded CA certificates.': 'jira.invalidCaCertificate',
   'Password is required.': 'jira.passwordRequired',
   'Personal access token is required.': 'jira.personalTokenRequired',
   'API token is required.': 'jira.apiTokenRequired',

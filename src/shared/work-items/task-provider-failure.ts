@@ -27,6 +27,7 @@ export type TaskProviderErrorCode =
   | 'jira.updatesRequired'
   | 'jira.commentBodyRequired'
   | 'jira.invalidSiteUrl'
+  | 'jira.invalidCaCertificate'
   | 'jira.passwordRequired'
   | 'jira.personalTokenRequired'
   | 'jira.apiTokenRequired'

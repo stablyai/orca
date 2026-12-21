@@ -13,8 +13,13 @@ export function createDesktopHttpRelayFetch(
   call: ControlCall,
   method: string,
   lifetime: AbortSignal
-): (url: string, init: RequestInit, maxBytes?: number) => Promise<Response> {
-  return async (url, init, maxBytes) => {
+): (
+  url: string,
+  init: RequestInit,
+  maxBytes?: number,
+  caCertificate?: string
+) => Promise<Response> {
+  return async (url, init, maxBytes, caCertificate) => {
     if (init.body != null && typeof init.body !== 'string') {
       throw new TypeError('Only text request bodies can be sent through Orca.')
     }
@@ -24,7 +29,8 @@ export function createDesktopHttpRelayFetch(
       headers: [...new Headers(init.headers).entries()],
       body: init.body ?? null,
       redirect: init.redirect ?? 'follow',
-      maxBytes: Math.min(maxBytes ?? DESKTOP_HTTP_DEFAULT_MAX_BYTES, DESKTOP_HTTP_DEFAULT_MAX_BYTES)
+      maxBytes: Math.min(maxBytes ?? DESKTOP_HTTP_DEFAULT_MAX_BYTES, DESKTOP_HTTP_DEFAULT_MAX_BYTES),
+      ...(caCertificate ? { caCertificate } : {})
     }
     const signal = init.signal ? AbortSignal.any([init.signal, lifetime]) : lifetime
     const result = DesktopHttpFetchResultSchema.parse(await call(method, params, signal))

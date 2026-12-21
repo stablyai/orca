@@ -12,6 +12,8 @@ import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 export type MainHttpFetchInit = RequestInit & {
   /** Checked synchronously right before network dispatch (after any async proxy-readiness wait). */
   beforeSend?: () => void
+  /** Extra PEM CA bundle trusted only for this request's target host. */
+  caCertificate?: string
 }
 
 export type MainHttpClient = {
@@ -62,11 +64,8 @@ async function fetchThroughNodeProxy(
 
 const nodeHttpClient: MainHttpClient = {
   fetch: (url, init) => {
-    if (init?.beforeSend) {
-      const { beforeSend, ...requestInit } = init
-      return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)
-    }
-    return fetchWithNodeEnvProxy(url, init)
+    const { beforeSend, caCertificate, ...requestInit } = init ?? {}
+    return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend, caCertificate)
   },
   appliesConfiguredProxy: false,
   fetchThroughProxy: fetchThroughNodeProxy,

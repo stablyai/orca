@@ -32,12 +32,21 @@ async function verifyViewer(
   baseUrl: string,
   email: string,
   apiToken: string,
-  authType: JiraAuthType
+  authType: JiraAuthType,
+  caCertificate?: string
 ): Promise<JiraViewer> {
   const path = authType === 'server' ? '/rest/api/2/myself' : '/rest/api/3/myself'
   let data: unknown
   try {
-    data = await requestWithCredentials(baseUrl, email, apiToken, path, undefined, authType)
+    data = await requestWithCredentials(
+      baseUrl,
+      email,
+      apiToken,
+      path,
+      undefined,
+      authType,
+      caCertificate
+    )
   } catch (error) {
     if (error instanceof SyntaxError) {
       throw new JiraApiError('Jira returned a non-JSON account response.', 200)
@@ -58,13 +67,14 @@ export async function verifyJiraCredentials(
   siteUrl: string,
   email: string,
   apiToken: string,
-  authType: JiraAuthType
+  authType: JiraAuthType,
+  caCertificate?: string
 ): Promise<{ viewer: JiraViewer; apiBaseUrl?: string }> {
   const path = authType === 'server' ? '/rest/api/2/myself' : '/rest/api/3/myself'
   let siteFailure: string | undefined
   if (email || authType === 'server') {
     try {
-      return { viewer: await verifyViewer(siteUrl, email, apiToken, authType) }
+      return { viewer: await verifyViewer(siteUrl, email, apiToken, authType, caCertificate) }
     } catch (error) {
       siteFailure = describeFailure(error, endpointLabel(siteUrl, path))
       if (authType === 'server' || !(error instanceof JiraApiError) || error.status !== 401) {
@@ -85,7 +95,10 @@ export async function verifyJiraCredentials(
     throw new Error(siteFailure ? `${siteFailure} ${detail}` : detail)
   }
   try {
-    return { viewer: await verifyViewer(apiBaseUrl, email, apiToken, authType), apiBaseUrl }
+    return {
+      viewer: await verifyViewer(apiBaseUrl, email, apiToken, authType, caCertificate),
+      apiBaseUrl
+    }
   } catch (error) {
     const detail = describeFailure(error, endpointLabel(apiBaseUrl, path))
     throw new Error(siteFailure ? `${siteFailure} Gateway check: ${detail}` : detail)

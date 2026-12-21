@@ -1,5 +1,6 @@
 import { JiraIssueListFiltersParam } from './jira-quick-filter-params'
 import { z } from 'zod'
+import { MAX_CUSTOM_CA_CERTIFICATE_LENGTH } from '../../network/custom-ca-certificate'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalFiniteNumber,
@@ -25,7 +26,8 @@ export const Connect = lazyZodSchema(() =>
     // Self-hosted PAT auth needs no email; connect() enforces it for Cloud.
     email: OptionalPlainString,
     apiToken: requiredString('API token is required'),
-    authType: z.enum(['cloud', 'server']).optional()
+    authType: z.enum(['cloud', 'server']).optional(),
+    caCertificate: z.string().max(MAX_CUSTOM_CA_CERTIFICATE_LENGTH).optional()
   })
 )
 

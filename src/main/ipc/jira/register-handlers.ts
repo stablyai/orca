@@ -3,6 +3,7 @@ import { JiraIssueListFiltersParam } from '../../../shared/rpc-contract/jira/jir
 import { JiraFavouriteFilterParams } from '../../../shared/rpc-contract/jira/jira-favourite-filter-params'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { JiraMediaFormat } from '../../../shared/jira/jira-attachment-image'
+import { INVALID_CUSTOM_CA_CERTIFICATE_MESSAGE } from '../../../shared/network/custom-ca-certificate'
 import { connect, disconnect, getStatus, selectSite, testConnection } from '../../jira/client'
 import { listFavouriteFilters } from '../../jira/favourite-filters'
 import { _resetPreflightCache } from '../../preflight/agent-detection'
@@ -45,11 +46,18 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
         'Site URL, email, and API token are required.'
       )
     }
+    if (args.caCertificate !== undefined && typeof args.caCertificate !== 'string') {
+      return taskProviderFailure(
+        'jira.invalidCaCertificate',
+        INVALID_CUSTOM_CA_CERTIFICATE_MESSAGE
+      )
+    }
     const result = await connect({
       siteUrl: args.siteUrl,
       email: args.email,
       apiToken: args.apiToken,
-      authType: args.authType === 'server' ? 'server' : 'cloud'
+      authType: args.authType === 'server' ? 'server' : 'cloud',
+      caCertificate: args.caCertificate
     })
     if (result.ok) {
       _resetPreflightCache()

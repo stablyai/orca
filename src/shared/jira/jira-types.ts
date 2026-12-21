@@ -11,6 +11,8 @@ export type JiraSite = {
   authType?: JiraAuthType
   // REST gateway for scoped Cloud tokens; siteUrl remains the browse-link origin.
   apiBaseUrl?: string
+  // PEM bundle of additional trusted CA certificates for this site's HTTPS requests.
+  caCertificate?: string
 }
 
 export type JiraViewer = {
@@ -157,6 +159,8 @@ export type JiraConnectArgs = {
   email: string
   apiToken: string
   authType?: JiraAuthType
+  // Optional PEM bundle of CA certificates for a private/self-signed Jira server.
+  caCertificate?: string
 }
 
 export type JiraCreateIssueArgs = {
