@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
+import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
 
 // Buffer missed mobile notifications; notificationSeq must match live fan-out for client watermarks/dedup.
@@ -26,8 +28,15 @@ export class MobileNotificationReplayBuffer {
     return this.epochId
   }
 
-  record(event: MobileNotificationEvent): number {
-    const seq = ++this.seq
+  record(
+    event: MobileNotificationEvent,
+    beforeRecord?: (seq: number) => boolean
+  ): number | undefined {
+    const seq = this.seq + 1
+    if (beforeRecord && !beforeRecord(seq)) {
+      return undefined
+    }
+    this.seq = seq
     this.buffer.push({ ...event, notificationSeq: seq, notificationEpoch: this.epochId })
     if (this.buffer.length > this.capacity) {
       this.buffer.splice(0, this.buffer.length - this.capacity)
@@ -50,4 +59,27 @@ export class MobileNotificationReplayBuffer {
   get size(): number {
     return this.buffer.length
   }
+}
+
+export function recordMobileNotificationDelivery(
+  replay: MobileNotificationReplayBuffer,
+  store: MobileNotificationDismissalStore | null,
+  event: MobileNotificationEvent
+): number | undefined {
+  const persist = (seq: number): boolean => {
+    try {
+      store?.record({ ...event, notificationSeq: seq, notificationEpoch: replay.epoch })
+      return store?.isSaved === true
+    } catch {
+      console.warn('[notifications] Could not persist dismissal recovery state')
+      return false
+    }
+  }
+  const question =
+    event.type === 'notification' && isAgentSessionQuestionAttentionKey(event.notificationId)
+  const seq = replay.record(event, question ? persist : undefined)
+  if (seq !== undefined && !question) {
+    persist(seq)
+  }
+  return seq
 }

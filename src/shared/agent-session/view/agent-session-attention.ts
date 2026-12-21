@@ -202,6 +202,11 @@ export function agentSessionQuestionAttentionKey(
   return `${agentSessionQuestionAttentionPrefix(scope, sessionId)}${encodeURIComponent(questionId)}`
 }
 
+export function isAgentSessionQuestionAttentionKey(key: string | undefined): boolean {
+  const parts = key?.split(':')
+  return parts?.length === 5 && parts[0] === 'agent-attention' && parts[3] === 'question'
+}
+
 /** Share edge wording across surfaces; blocked means needs input, and null carries no news. */
 export function agentSessionAttentionNews(
   edge: AgentSessionAttentionEdge

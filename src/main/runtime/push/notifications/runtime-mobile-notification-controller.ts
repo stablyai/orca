@@ -19,7 +19,10 @@ import type {
   MobilePushRegisterInput,
   MobilePushRegisterResult
 } from '../../../../shared/notifications/mobile-push-contract'
-import { MobileNotificationReplayBuffer } from './mobile-notification-replay'
+import {
+  MobileNotificationReplayBuffer,
+  recordMobileNotificationDelivery
+} from './mobile-notification-replay'
 // Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type { NotificationPushCoverageRequest as PushCoverageRequest } from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
@@ -213,15 +216,9 @@ export class RuntimeMobileNotificationController {
         desktopAway: this.resolveDesktopAway()
       }
     }
-    const seq = this.replay.record(event)
-    try {
-      this.dismissalStore?.record({
-        ...event,
-        notificationSeq: seq,
-        notificationEpoch: this.replay.epoch
-      })
-    } catch {
-      console.warn('[notifications] Could not persist dismissal recovery state')
+    const seq = recordMobileNotificationDelivery(this.replay, this.dismissalStore, event)
+    if (seq === undefined) {
+      return
     }
     notifyRuntimeListeners(
       this.listeners,

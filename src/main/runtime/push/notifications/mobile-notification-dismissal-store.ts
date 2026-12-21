@@ -70,6 +70,10 @@ export class MobileNotificationDismissalStore {
     }
   }
 
+  get isSaved(): boolean {
+    return this.historyKnown && !this.dirty
+  }
+
   record(event: DismissalEvent): void {
     const { notificationId } = event
     if (!notificationId) {
