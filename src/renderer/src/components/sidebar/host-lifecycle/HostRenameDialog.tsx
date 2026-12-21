@@ -9,6 +9,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { FieldResetButton } from '@/components/ui/field-reset-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -134,38 +135,42 @@ export function HostRenameDialog({
           <Label htmlFor="host-rename-input">
             {t('auto.components.sidebar.HostRenameDialog.3c4d5e6f7a', 'Display name')}
           </Label>
-          <Input
-            id="host-rename-input"
-            autoFocus
-            disabled={saving}
-            value={value}
-            placeholder={derivedLabel}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                void commit(value)
-              }
-            }}
-          />
-        </div>
-        <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!currentOverride || saving}
-            onClick={() => void commit('')}
-          >
-            {t('auto.components.sidebar.HostRenameDialog.4d5e6f7a8b', 'Reset to default')}
-          </Button>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" disabled={saving} onClick={close}>
-              {t('auto.components.sidebar.HostRenameDialog.5e6f7a8b9c', 'Cancel')}
-            </Button>
-            <Button type="button" disabled={saving} onClick={() => void commit(value)}>
-              {t('auto.components.sidebar.HostRenameDialog.6f7a8b9c0d', 'Save')}
-            </Button>
+          <div className="relative">
+            <Input
+              id="host-rename-input"
+              autoFocus
+              disabled={saving}
+              value={value}
+              placeholder={derivedLabel}
+              adornment={currentOverride ? 'trailing' : 'none'}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void commit(value)
+                }
+              }}
+            />
+            {currentOverride ? (
+              <FieldResetButton
+                disabled={saving}
+                ariaLabel={t(
+                  'auto.components.sidebar.HostRenameDialog.resetAriaLabel',
+                  'Reset {{value0}} to default',
+                  { value0: currentOverride }
+                )}
+                onReset={() => void commit('')}
+              />
+            ) : null}
           </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={saving} onClick={close}>
+            {t('auto.components.sidebar.HostRenameDialog.5e6f7a8b9c', 'Cancel')}
+          </Button>
+          <Button type="button" disabled={saving} onClick={() => void commit(value)}>
+            {t('auto.components.sidebar.HostRenameDialog.6f7a8b9c0d', 'Save')}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
