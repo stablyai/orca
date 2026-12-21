@@ -61,7 +61,9 @@ function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId
         ? row.hostId
         : getRepoExecutionHostIdOrDefault(row.repo, defaultHostId)
     case 'pending-creation':
-      return row.hostId ?? getRepoExecutionHostIdOrDefault(row.repo, defaultHostId)
+      return (
+        row.hostId ?? (row.repo ? getRepoExecutionHostIdOrDefault(row.repo, defaultHostId) : null)
+      )
     case 'new-external-worktrees-inbox':
       return getRepoExecutionHostIdOrDefault(row.repo, defaultHostId)
     case 'folder-workspace':

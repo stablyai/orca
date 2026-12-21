@@ -52,8 +52,12 @@ export function planPendingCreations(
   {
     pendingCreations,
     groupBy,
-    projectWindowScope
-  }: Pick<SidebarRowPlanInputs, 'pendingCreations' | 'groupBy' | 'projectWindowScope'>,
+    projectWindowScope,
+    visibleHostIds
+  }: Pick<
+    SidebarRowPlanInputs,
+    'pendingCreations' | 'groupBy' | 'projectWindowScope' | 'visibleHostIds'
+  >,
   repoMap: Map<string, Repo>,
   repoOf: RepoOfWorktree
 ): PendingRows {
@@ -64,18 +68,23 @@ export function planPendingCreations(
   const standalone: PendingCreationRow[] = []
   for (const creation of pendingCreations) {
     const { creationId, hostId, repoId } = creation
-    if (projectWindowScope && !matchesScopedRepoTarget(repoId, hostId, projectWindowScope)) {
+    const repo = pendingCreationRepo(creation, repoMap, repoOf)
+    const target = hostId ?? (repo && getRepoExecutionHostId(repo))
+    const inScope = projectWindowScope
+      ? matchesScopedRepoTarget(repoId, hostId, projectWindowScope)
+      : !target || !visibleHostIds || visibleHostIds.has(target)
+    if (!inScope && !creation.inWindow) {
       continue
     }
     const row: PendingCreationRow = {
       type: 'pending-creation',
       key: `pending:${creationId}`,
       creationId,
-      hostId,
-      repo: pendingCreationRepo(creation, repoMap, repoOf)
+      hostId: inScope ? hostId : undefined,
+      repo: inScope ? repo : undefined
     }
-    // Keep progress visible without borrowing another host's header while the catalog catches up.
-    if (groupBy !== 'repo' || ((hostId || projectWindowScope) && !row.repo)) {
+    // Keep this window's progress without adding actions for a filtered or missing host.
+    if (groupBy !== 'repo' || !inScope || ((hostId || projectWindowScope) && !repo)) {
       standalone.push(row)
       continue
     }

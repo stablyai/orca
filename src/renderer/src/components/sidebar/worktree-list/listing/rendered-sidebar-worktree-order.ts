@@ -176,6 +176,7 @@ export function computeRenderedSidebarRows(
     worktrees: [...visibleWorktrees],
     repoMap,
     projectWindowScope,
+    visibleHostIds: visibleHostIdSet,
     repos: state.repos,
     repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),

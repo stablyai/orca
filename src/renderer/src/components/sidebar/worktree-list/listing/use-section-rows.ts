@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { AppState } from '@/store/types'
@@ -32,7 +32,10 @@ import {
   scopeHostSectionCollapse
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import {
+  getVisibleSidebarHostIdSet,
+  mayDrawHostSections
+} from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
@@ -44,7 +47,7 @@ import {
   sidebarHostSemantics,
   createSidebarHostLabelsSelector
 } from '../controls/sidebar-host-options'
-import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
+import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -118,10 +121,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     defaultHostId
   })
 
-  const pendingCreations = useAppStoreFields(
-    ['pendingWorktreeCreations'],
-    useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
-  )
+  const pendingCreations = useAppStoreKey('pendingWorktreeCreations', useShallow(creationKeys))
   const hostLabelOverrides = useMemo(
     () => getHostDisplayLabelOverrides(args.settings),
     [args.settings]
@@ -165,6 +165,10 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         newExternalWorktreesInboxByRepo: args.newExternalWorktreesInboxByRepo,
         pendingCreations,
         projectWindowScope: args.projectWindowScope,
+        visibleHostIds: getVisibleSidebarHostIdSet(
+          args.visibleWorkspaceHostIds,
+          args.workspaceHostScope
+        ),
         projectGrouping: args.projectGrouping,
         folderWorkspaces: args.visibleFolderWorkspacesForRows,
         hostLabelById,
@@ -198,6 +202,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.newExternalWorktreesInboxByRepo,
       pendingCreations,
       args.projectWindowScope,
+      args.visibleWorkspaceHostIds,
+      args.workspaceHostScope,
       hostLabelById,
       args.pinnedDisplayPolicy,
       args.filterRepoIds,

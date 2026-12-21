@@ -1,6 +1,7 @@
 import type {
   ImportedWorktreesCardCandidate,
-  NewExternalWorktreesInboxCandidate
+  NewExternalWorktreesInboxCandidate,
+  PendingCreationRef
 } from './row-types'
 import type { WindowOwnershipLookup } from '../window-ownership/window-ownership-lookup'
 import type { ProjectWindowScope } from './project-window-scope'
@@ -14,6 +15,7 @@ export type SidebarFeedWindowExtras = {
   newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   /** Fixed project-window membership scope (U3); replaces repo/host filters using O1's lineage-root rule. */
   projectWindowScope?: ProjectWindowScope
+  windowCreations?: readonly PendingCreationRef[]
   /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string

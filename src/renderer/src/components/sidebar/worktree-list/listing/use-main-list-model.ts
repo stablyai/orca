@@ -80,7 +80,6 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => creationKeys(s, 'hidden'))
   )
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
-  const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
     () =>
       withWindowCreations(
@@ -190,6 +189,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         projectWindowScope: args.projectWindowScope,
+        windowCreations: pendingCreationKeys,
         windowOwnership: windowOwnershipForPlan,
         thisWindowKey: thisWindowKeyForPlan,
         hidePoppedOutWorkspaces
@@ -205,6 +205,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
       args.projectWindowScope,
+      pendingCreationKeys,
       windowOwnershipForPlan,
       thisWindowKeyForPlan,
       hidePoppedOutWorkspaces
@@ -275,14 +276,14 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const { orderedHostOptions } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
-      setWorkspaceHostOrder(
+      appStoreActions.setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
           orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [orderedHostOptions, workspaceHostOrder]
   )
 
   return {

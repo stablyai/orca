@@ -27,6 +27,7 @@ export function selectPendingWorktreeCreationKeys(
       if (key?.creationId !== creationId) {
         key = {
           creationId,
+          inWindow: true,
           repoId: request.repoId,
           hostId: request.workspaceRunContext?.hostId ?? request.executionHostId
         }

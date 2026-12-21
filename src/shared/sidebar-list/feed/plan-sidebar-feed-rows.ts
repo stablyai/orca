@@ -229,11 +229,21 @@ export function planSidebarFeedRows(
   })
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const { visibleProjectGroups } = folderScope
+  const windowCreations = extras.windowCreations?.length
+    ? new Set(extras.windowCreations.map((entry) => entry.creationId))
+    : undefined
   const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) => {
     if (isWorkspaceCreationListed(creation, byIdentity, workspaces)) {
       return []
     }
-    return [{ creationId, repoId: creation.repoId, hostId: creation.hostId }]
+    return [
+      {
+        creationId,
+        repoId: creation.repoId,
+        hostId: creation.hostId,
+        inWindow: windowCreations?.has(creationId)
+      }
+    ]
   })
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = projectWindowScope
@@ -252,6 +262,7 @@ export function planSidebarFeedRows(
     worktrees: visibleWorktrees,
     repoMap,
     projectWindowScope,
+    visibleHostIds: visibleHostIdSet,
     repos,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>

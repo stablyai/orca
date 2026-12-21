@@ -85,6 +85,7 @@ export type SidebarRowPlanInputs = {
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingCreations: readonly PendingCreationRef[]
   projectWindowScope?: ProjectWindowScope
+  visibleHostIds?: ReadonlySet<ExecutionHostId> | null
   projectGrouping?: ProjectSectionModel
   folderWorkspaces: readonly FolderWorkspace[]
   hostLabelById?: ReadonlyMap<string, string>

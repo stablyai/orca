@@ -159,7 +159,12 @@ export type ProjectWindowMarkerRow = {
 }
 
 /** Stable identity only. Subscribing to progress would rebuild the list on every phase change. */
-export type PendingCreationRef = { creationId: string; repoId: string; hostId?: ExecutionHostId }
+export type PendingCreationRef = {
+  creationId: string
+  repoId: string
+  hostId?: ExecutionHostId
+  inWindow?: boolean
+}
 
 export type Row =
   | GroupHeaderRow
