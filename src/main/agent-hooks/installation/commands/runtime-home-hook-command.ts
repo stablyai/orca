@@ -12,7 +12,8 @@ import {
 } from './windows-powershell-hook-launcher'
 
 const MANAGED_SCRIPT_BASE_NAME = /^[A-Za-z0-9_-]+$/
-const WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE = '*\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*'
+export const WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE =
+  '*\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*'
 
 function assertManagedScriptBaseName(scriptBaseName: string): void {
   if (!MANAGED_SCRIPT_BASE_NAME.test(scriptBaseName)) {

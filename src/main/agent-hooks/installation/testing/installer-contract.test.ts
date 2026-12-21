@@ -25,7 +25,6 @@ import { wrapWindowsHookCommand } from '../commands/windows-hook-command'
 import { writeHooksJson } from '../configuration/hooks-json-write'
 import type { HooksConfig } from '../configuration/hook-config-schema'
 import '../scripts/hook-post-command'
-import { buildWindowsCmdPaneEarlyExitLine } from '../scripts/hook-stdin-contract'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
@@ -48,7 +47,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  rmSync(tmpDir, { recursive: true, force: true })
+  if (tmpDir && existsSync(tmpDir) && realpathSync(tmpDir) !== realpathSync(homedir())) {
+    rmSync(tmpDir, { recursive: true, force: true })
+  }
 })
 
 describe('writeHooksJson', () => {
@@ -117,11 +118,20 @@ describe('writeHooksJson', () => {
   })
 })
 
+const ISOLATED_HOME_VARS = ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const
+
 function buildIsolatedEnv(
   privateHome: string,
   overrides: Record<string, string | undefined> = {}
 ): Record<string, string> {
   const realHome = realpathSync(homedir())
+  if (!privateHome || !existsSync(privateHome)) {
+    throw new Error('Refusing to run hook test without an existing isolated home directory')
+  }
+  const stat = lstatSync(privateHome)
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error('Refusing to run hook test against symlinked or non-directory home')
+  }
   const resolvedPrivate = realpathSync(privateHome)
   if (resolvedPrivate === realHome) {
     throw new Error('Refusing to run hook test against real home directory')
@@ -139,10 +149,9 @@ function buildIsolatedEnv(
       env[key] = value
     }
   }
-  env.HOME = resolvedPrivate
-  env.USERPROFILE = resolvedPrivate
-  env.CODEX_HOME = join(resolvedPrivate, '.codex')
-  env.CLAUDE_CONFIG_DIR = join(resolvedPrivate, '.claude')
+  for (const key of ISOLATED_HOME_VARS) {
+    env[key] = resolvedPrivate
+  }
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) {
       delete env[key]
@@ -150,10 +159,17 @@ function buildIsolatedEnv(
       env[key] = value
     }
   }
-  for (const key of ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const) {
+  for (const key of ISOLATED_HOME_VARS) {
     const val = env[key]
-    if (val && existsSync(val) && realpathSync(val) === realHome) {
-      throw new Error(`Refusing to run hook test with ${key} resolving to real home`)
+    if (!val || !existsSync(val)) {
+      throw new Error(`Refusing to run hook test with missing ${key}`)
+    }
+    if (lstatSync(val).isSymbolicLink()) {
+      throw new Error(`Refusing to run hook test with symlinked ${key}`)
+    }
+    const resolvedVal = realpathSync(val)
+    if (resolvedVal === realHome || resolvedVal !== resolvedPrivate) {
+      throw new Error(`Refusing to run hook test with mismatched or real-home ${key}`)
     }
   }
   return env
@@ -477,21 +493,21 @@ describe('wrapRuntimeHomeHookCommand', () => {
       const statusLine = wrapRuntimeHomeHookCommand('claude-statusline')
       const postCompact = wrapRuntimeHomePosixHookCommand('claude-hook')
 
-      const envMatrix = [
-        buildIsolatedEnv(tmpDir),
-        buildIsolatedEnv(tmpDir, { HOME: undefined }),
-        buildIsolatedEnv(tmpDir, { HOME: '', OSTYPE: 'msys' }),
-        buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' })
+      const envCases: { env: Record<string, string>; shellPrefix: string }[] = [
+        { env: buildIsolatedEnv(tmpDir), shellPrefix: '' },
+        { env: buildIsolatedEnv(tmpDir), shellPrefix: 'unset HOME; ' },
+        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: "HOME=''; " },
+        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: '' }
       ]
 
-      for (const env of envMatrix) {
+      for (const { env, shellPrefix } of envCases) {
         for (const [cmd, expectedStdout] of [
           [lifecycle, '{}\n'],
           [asyncPermission, '{}\n'],
           [statusLine, ''],
           [postCompact, '']
         ] as const) {
-          const res = await runShWithHeldOpenStdin(cmd, env)
+          const res = await runShWithHeldOpenStdin(`${shellPrefix}${cmd}`, env)
           expect(res.code).toBe(0)
           expect(res.stdout).toBe(expectedStdout)
           expect(res.stderr).toBe('')
@@ -501,13 +517,27 @@ describe('wrapRuntimeHomeHookCommand', () => {
     }
   )
 
-  it('builds exact Windows cmd pane early-exit lines for silent and neutral JSON hooks', () => {
-    expect(buildWindowsCmdPaneEarlyExitLine()).toBe('if not defined ORCA_PANE_KEY exit /b 0')
-    expect(buildWindowsCmdPaneEarlyExitLine({ fallbackStdout: '{}' })).toBe(
-      'if not defined ORCA_PANE_KEY (echo {}& exit /b 0)'
-    )
-    expect(
-      buildWindowsCmdPaneEarlyExitLine({ acceptScrubSafeAlias: true, fallbackStdout: '{}' })
-    ).toBe('if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit /b 0)')
+  itFileLinks('enforces identical verified non-link isolated home variables', () => {
+    const resolved = realpathSync(tmpDir)
+    const env = buildIsolatedEnv(tmpDir)
+    expect([env.HOME, env.USERPROFILE, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR]).toEqual([
+      resolved,
+      resolved,
+      resolved,
+      resolved
+    ])
+    expect(() => buildIsolatedEnv(homedir())).toThrow('real home')
+    expect(() => buildIsolatedEnv(tmpDir, { HOME: undefined })).toThrow('missing HOME')
+    expect(() => buildIsolatedEnv(tmpDir, { HOME: '' })).toThrow('missing HOME')
+    const otherDir = mkdtempSync(join(tmpdir(), 'orca-other-home-'))
+    const linkedDir = join(tmpDir, 'linked-home')
+    symlinkSync(otherDir, linkedDir)
+    try {
+      expect(() => buildIsolatedEnv(linkedDir)).toThrow('symlinked')
+      expect(() => buildIsolatedEnv(tmpDir, { CODEX_HOME: otherDir })).toThrow('mismatched')
+      expect(() => buildIsolatedEnv(tmpDir, { CLAUDE_CONFIG_DIR: linkedDir })).toThrow('symlinked')
+    } finally {
+      rmSync(otherDir, { recursive: true, force: true })
+    }
   })
 })

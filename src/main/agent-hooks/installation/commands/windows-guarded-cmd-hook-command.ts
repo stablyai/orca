@@ -44,6 +44,7 @@ export type ParsedWindowsGuardedCmd = {
   args: string[]
   quoting: WindowsGuardedCmdQuoting
   hasPaneGuard: boolean
+  hasFallback: boolean
 }
 
 function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -182,7 +183,13 @@ function matchPaneGuardedCmd(
   ) {
     return null
   }
-  return { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
+  return {
+    scriptPath: checkPath,
+    args: arg ? [arg] : [],
+    quoting,
+    hasPaneGuard: true,
+    hasFallback: elseHasFallback
+  }
 }
 
 function matchLegacyGuardedCmd(
@@ -202,7 +209,13 @@ function matchLegacyGuardedCmd(
   ) {
     return null
   }
-  return { scriptPath: checkPath, args: [], quoting, hasPaneGuard: false }
+  return {
+    scriptPath: checkPath,
+    args: [],
+    quoting,
+    hasPaneGuard: false,
+    hasFallback: /else \(echo \{\}\)"?$/i.test(command)
+  }
 }
 
 /** Recovers script path, args, and guard form when the entire command is Orca's guarded cmd wrapper. */
