@@ -36061,8 +36061,8 @@
     "startAndRetry": "Starten und erneut versuchen"
   },
   "agentHooks": {
-    "disabledAll": "CLI-Hooks deaktiviert",
     "installFailedTitle": "CLI-Hooks für {{agent}} konnten nicht installiert werden",
+    "removeFailedTitle": "CLI-Hooks für {{agent}} konnten nicht entfernt werden",
     "syntaxErrorLine": "Die Einstellungsdatei enthält einen Syntaxfehler.",
     "syntaxErrorShort": "Syntaxfehler",
     "fixThenRetry": "Korrigiere die Datei und versuche es erneut.",

@@ -12,6 +12,13 @@ import type {
   TerminalConfigImportSource
 } from '../../../shared/terminal/appearance/terminal-config-import-preview'
 
+/** present is null for agents whose plugin loads at launch, so the saved choice is the state. */
+export type AgentHookRowState = {
+  agent: string
+  present: boolean | null
+  failure?: { status: AgentHookInstallStatus; removing: boolean }
+}
+
 export type SettingsApi = {
   get: () => Promise<GlobalSettings>
   /** Blocking IPC for startup decisions that cannot wait for hydration; call sparingly. */
@@ -24,10 +31,9 @@ export type SettingsApi = {
     enabled: boolean
     retry?: boolean
   }) => Promise<void>
-  getAgentHookInstallFailures?: () => Promise<AgentHookInstallStatus[]>
-  onAgentHookInstallFailures?: (
-    callback: (failures: AgentHookInstallStatus[]) => void
-  ) => () => void
+  getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
+  /** Agents whose hook write just settled, from any window, the CLI or startup. */
+  onAgentHookOutcomes?: (callback: (agents: string[]) => void) => () => void
   onAgentHookNotice?: (callback: (notice: AgentHookNotice) => void) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null

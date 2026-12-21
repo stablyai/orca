@@ -3,18 +3,36 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { readAgentHookInstallFailures, setAgentHookRow } from './agent-hook-enable-result'
+import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
+import { onAgentHookOutcomes, readAgentHookFailures } from './agent-hook-outcomes'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
-import { installManagedAgentHooks, removeManagedAgentHooks } from './managed-agent-hook-controls'
+import {
+  applyAgentStatusHooksEnabled,
+  installManagedAgentHooks,
+  removeManagedAgentHooks
+} from './managed-agent-hook-controls'
+import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 
-vi.mock('electron', () => ({
-  app: { isPackaged: false },
-  BrowserWindow: { getAllWindows: () => [] }
-}))
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+// Codex stands in for every agent with a status reader; launch-only plugin agents have none.
 vi.mock('./managed-agent-hook-controls', () => ({
   applyAgentStatusHooksEnabled: vi.fn(async () => []),
   installManagedAgentHooks: vi.fn(async () => []),
-  removeManagedAgentHooks: vi.fn(async () => [])
+  removeManagedAgentHooks: vi.fn(async () => []),
+  refreshManagedAgentHookScripts: vi.fn(async () => {}),
+  getManagedAgentHookStatuses: vi.fn(async (agents: readonly string[]) =>
+    agents.includes('codex')
+      ? [
+          {
+            agent: 'codex',
+            state: 'not_installed',
+            configPath: '/qa/.codex/hooks.json',
+            managedHooksPresent: false,
+            detail: null
+          }
+        ]
+      : []
+  )
 }))
 
 // Derives each save from whatever is current when it lands, like the profile store's serialized flush.
@@ -89,6 +107,8 @@ describe('agent hook install failures', () => {
     detail: 'Could not parse hooks.json'
   }
   const outcome = (status: Partial<AgentHookInstallStatus>) => [{ ...failed, ...status }]
+  const readAgentHookInstallFailures = (store: { getSettings: () => GlobalSettings }) =>
+    readAgentHookFailures(store.getSettings()).map(({ status }) => status)
 
   it('keeps a failed install through a skip and retries it when the default switches to CLI', async () => {
     const { store } = profile({ ...admitted(['codex']), agentDefaultSurface: 'chat' })
@@ -142,6 +162,47 @@ describe('agent hook install failures', () => {
     )
     await setAgentHookRow(store, { agent: 'codex', enabled: false })
     expect(removeManagedAgentHooks).toHaveBeenCalledTimes(2)
+    expect(readAgentHookInstallFailures(store)).toEqual([])
+  })
+
+  it('shows an enable that installs nothing as off with its reason, and a removal that finds nothing as done', async () => {
+    const { store } = profile(admitted(['codex']))
+    const refused = { ...failed, state: 'not_installed' as const, detail: 'Codex is too old' }
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce([refused])
+    await setAgentHookRow(store, { agent: 'codex', enabled: true })
+    expect(await readAgentHookRows(store, ['codex', 'pi'])).toEqual([
+      { agent: 'codex', present: false, failure: { status: refused, removing: false } },
+      { agent: 'pi', present: null, failure: undefined }
+    ])
+    vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce(outcome({ state: 'not_installed' }))
+    await setAgentHookRow(store, { agent: 'codex', enabled: false })
+    expect(readAgentHookInstallFailures(store)).toEqual([])
+  })
+
+  it('keeps a startup install failure for the Settings list', async () => {
+    const { store } = profile(admitted(['cursor']))
+    const cursor = { ...failed, agent: 'cursor' as const, configPath: '/qa/.cursor/hooks.json' }
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce([cursor])
+    await reconcileStartupManagedAgentHooks({
+      getSettings: store.getSettings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    expect(readAgentHookInstallFailures(store)).toEqual([cursor])
+  })
+
+  it('tells desktop subscribers when a runtime edit repairs hooks', async () => {
+    const { store } = profile(admitted(['cursor']))
+    const heard: string[][] = []
+    const stop = onAgentHookOutcomes((agents) => heard.push(agents))
+    vi.mocked(applyAgentStatusHooksEnabled).mockResolvedValueOnce(
+      outcome({ agent: 'cursor', state: 'installed', detail: null })
+    )
+    await (
+      await saveAgentHookEdit(store, { agentStatusHooksEnabled: true })
+    ).hookResult
+    stop()
+    expect(heard).toEqual([['cursor']])
     expect(readAgentHookInstallFailures(store)).toEqual([])
   })
 })

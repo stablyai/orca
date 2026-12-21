@@ -35,6 +35,8 @@ import {
   runAfterAgentHookBirthProof,
   startAgentHookBirthProof
 } from './agent-hook-birth-proof'
+import { ptyHookSettings } from './agent-hook-host-settings'
+import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 import {
   desktopOrcaEntryTraceInput,
@@ -686,3 +688,30 @@ it('holds a restarted waiting profile through a rejected decision and rolls the 
   })
   expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
 })
+
+it.each(['availability', 'combined'])(
+  'keeps Pi disabled for launches through a rejected %s edit',
+  async (edit) => {
+    const gate = gateFirstWrite()
+    const store = createAsyncTestStore(makeTempDir('orca-pi-edit-'), '{}', gate.writeDomains)
+    store.updateSettings({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['pi'] },
+      disabledTuiAgents: ['pi']
+    })
+    const allowed = () =>
+      ptyHookSettings(() => store.getSettings(), false)
+        .options()
+        .allowLocalHook?.('pi')
+    const save = saveAgentHookEdit(store, {
+      disabledTuiAgents: [],
+      ...(edit === 'combined' && { agentStatusHooksEnabled: true })
+    })
+    await gate.started
+    const duringSave = allowed()
+    gate.reject(new Error('disk full'))
+    await expect(save).rejects.toThrow('disk full')
+    expect(duringSave).toBe(false)
+    expect(allowed()).toBe(false)
+  }
+)

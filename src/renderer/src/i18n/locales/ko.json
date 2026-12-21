@@ -36039,8 +36039,8 @@
     "startAndRetry": "시작 후 다시 시도"
   },
   "agentHooks": {
-    "disabledAll": "CLI 훅을 껐습니다",
     "installFailedTitle": "{{agent}}의 CLI 훅을 설치하지 못했습니다",
+    "removeFailedTitle": "{{agent}}의 CLI 훅을 제거하지 못했습니다",
     "syntaxErrorLine": "설정 파일에 구문 오류가 있습니다.",
     "syntaxErrorShort": "구문 오류",
     "fixThenRetry": "파일을 수정한 다음 다시 시도하세요.",

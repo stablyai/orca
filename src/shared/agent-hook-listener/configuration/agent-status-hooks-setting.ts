@@ -5,7 +5,10 @@ import {
 } from './agent-hook-consent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
+import {
+  haveSameDisabledTuiAgents,
+  isTuiAgentEnabled
+} from '../../agent-launch/catalog/tui-agent-selection'
 
 export type AgentStatusHooksSettings =
   | Partial<
@@ -44,6 +47,20 @@ export function isAgentStatusHooksEnabledForAgent(
       target === agent ||
       isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
     (!admission.selectedHookIds || (target !== null && admission.selectedHookIds.includes(target)))
+  )
+}
+
+// Explicit enable also repairs a wiped hook config.
+export function needsFullHookReconcile(
+  before: NonNullable<AgentStatusHooksSettings>,
+  after: NonNullable<AgentStatusHooksSettings>,
+  edit: NonNullable<AgentStatusHooksSettings>
+): boolean {
+  return (
+    edit.agentStatusHooksEnabled === true ||
+    (edit.agentStatusHooksEnabled === false && before.agentStatusHooksEnabled !== false) ||
+    ('disabledTuiAgents' in edit &&
+      !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
   )
 }
 

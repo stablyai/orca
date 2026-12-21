@@ -36101,8 +36101,8 @@
     "startAndRetry": "Start and retry"
   },
   "agentHooks": {
-    "disabledAll": "Disabled CLI hooks",
     "installFailedTitle": "Couldn’t install CLI hooks for {{agent}}",
+    "removeFailedTitle": "Couldn’t remove CLI hooks for {{agent}}",
     "syntaxErrorLine": "Its settings file has a syntax error.",
     "syntaxErrorShort": "Syntax error",
     "fixThenRetry": "Fix the file, then try again.",

@@ -97,7 +97,7 @@ function InstallFailedCard({
   onDetails: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const title = agentHookFailedTitle(getAgentLabel(status.agent), t)
+  const title = agentHookFailedTitle(getAgentLabel(status.agent), false, t)
   const line = agentHookFailureLine(status, t)
   return (
     <div data-toast-card className={CARD_CLASS}>
@@ -154,26 +154,15 @@ export function AgentHookNotices(): React.JSX.Element | null {
         onDismiss: () => shown.delete(status.agent)
       })
     })
-    // A later success, or the agent or master turned off anywhere, retires that agent's failure.
-    const offFailures = window.api.settings.onAgentHookInstallFailures?.((failures) => {
-      const failing = new Set<string>(failures.map((status) => status.agent))
-      for (const agent of shown) {
-        if (!failing.has(agent)) {
-          shown.delete(agent)
-          toast.dismiss(failedToastId(agent))
-        }
-      }
-      setDetails((open) => (open && !failing.has(open.agent) ? null : open))
-    })
     return () => {
       offNotice?.()
-      offFailures?.()
     }
   }, [])
   return details ? (
     <AgentHookInstallFailedDialog
       status={details}
       label={getAgentLabel(details.agent)}
+      removing={false}
       onClose={() => setDetails(null)}
       onTryAgain={() => retryInstall(details.agent)}
     />

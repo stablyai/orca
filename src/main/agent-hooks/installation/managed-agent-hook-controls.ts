@@ -271,9 +271,14 @@ export async function removeManagedAgentHooksAsync(
   )
 }
 
-export async function getManagedAgentHookStatuses(): Promise<AgentHookInstallStatus[]> {
+export async function getManagedAgentHookStatuses(
+  agents?: readonly string[]
+): Promise<AgentHookInstallStatus[]> {
+  const readers = agents
+    ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
+    : MANAGED_AGENT_HOOK_STATUS_READERS
   return await Promise.all(
-    MANAGED_AGENT_HOOK_STATUS_READERS.map(async ([agent, getStatus]) => {
+    readers.map(async ([agent, getStatus]) => {
       try {
         return await getStatus()
       } catch (error) {

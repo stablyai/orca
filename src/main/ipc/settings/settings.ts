@@ -21,6 +21,7 @@ import {
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
+import { onAgentHookOutcomes } from '../../agent-hooks/installation/agent-hook-outcomes'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -38,6 +39,14 @@ export function registerSettingsHandlers(
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send('agentAwake:changed', status)
+      }
+    }
+  })
+
+  onAgentHookOutcomes((agents) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('agentHooks:outcomes', agents)
       }
     }
   })
@@ -137,19 +146,17 @@ export function registerSettingsHandlers(
       pendingRailSaves
     )
     if (hookResult) {
-      void Promise.all([
-        import('../../agent-hooks/installation/agent-hook-enable-result'),
-        import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-      ]).then(async ([{ publishAgentHookResult }, notice]) => {
-        const finish = notice.noteAgentHookSettingsEdit(store, before, result)
-        const statuses = await hookResult
-        publishAgentHookResult(store)
-        await finish(statuses, (next) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
-          }
-        })
-      })
+      void import('../../agent-hooks/installation/first-cli-launch-hook-notice').then(
+        async (notice) => {
+          const finish = notice.noteAgentHookSettingsEdit(store, before, result)
+          const statuses = await hookResult
+          await finish(statuses, (next) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+            }
+          })
+        }
+      )
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
@@ -169,10 +176,10 @@ export function registerSettingsHandlers(
     await setAgentHookRow(store, args)
   })
 
-  ipcMain.handle('settings:get-agent-hook-install-failures', async () => {
-    const { readAgentHookInstallFailures } =
+  ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
+    const { readAgentHookRows } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
-    return readAgentHookInstallFailures(store)
+    return readAgentHookRows(store, agents)
   })
 
   ipcMain.handle(

@@ -12,7 +12,9 @@ import {
   type AgentStatusHooksSettings as HookSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import type { Store } from '../../persistence/loading-store/store'
+import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { firstLocalCliHookListener } from './first-cli-launch-hook-notice'
 
 /** Only automatic desktop holds are local. An explicit off also stops the guest. */
@@ -71,17 +73,22 @@ export function ptyHookSettings(
   const held = pendingAgentHookBirthProof() !== null
   const controlled = held || initial?.agentHookAdmission?.version === 3
   const enabled = isAgentStatusHooksEnabled(settings)
+  const claudeEnabled = isAgentStatusHooksEnabledForAgent(settings, 'claude')
   return {
     settings,
     enabled,
-    claudeEnabled: isAgentStatusHooksEnabledForAgent(settings, 'claude'),
+    claudeEnabled,
     options() {
       const current = controlled ? (getSettings?.() ?? initial) : initial
+      const allow = localAgentHookFilter(current)
       return {
         agentStatusHooksEnabled:
           enabled &&
           (!controlled || isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl))),
-        allowLocalHook: held ? () => false : localAgentHookFilter(current),
+        allowLocalHook: controlled
+          ? (agent: TuiAgent) =>
+              !held && (agent !== 'claude' || claudeEnabled) && allow?.(agent) !== false
+          : undefined,
         disabledTuiAgents: current?.disabledTuiAgents
       }
     }
@@ -125,6 +132,32 @@ export function applyHookSettings(server: AgentHookServer, settings: HookSetting
     localAgentHookFilter(settings),
     firstLocalCliHookListener(settings)
   )
+}
+
+export async function afterAgentHookDecision(
+  store: Pick<Store, 'getSettings' | 'onSettingsChanged' | 'isWritesFrozen'>,
+  run: (settings: GlobalSettings) => void
+): Promise<void> {
+  const proof = pendingAgentHookBirthProof()
+  if (proof) {
+    await proof
+  }
+  if (
+    !isHookStartupQuitting(store) &&
+    readAgentHookAdmissionPhase(store.getSettings()) === 'waiting'
+  ) {
+    await new Promise<void>((resolve) => {
+      const unsubscribe = store.onSettingsChanged((updates, current) => {
+        if ('agentHookAdmission' in updates && readAgentHookAdmissionPhase(current) !== 'waiting') {
+          unsubscribe()
+          setImmediate(resolve)
+        }
+      })
+    })
+  }
+  if (!isHookStartupQuitting(store)) {
+    run(store.getSettings())
+  }
 }
 
 export function updateHookTransport(

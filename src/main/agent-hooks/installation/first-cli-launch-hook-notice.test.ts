@@ -23,6 +23,7 @@ import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { _internals as codexReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { applyHookSettings, hookServerSettings } from './agent-hook-host-settings'
 import { startDesktopAgentHooks } from './managed-agent-hook-startup'
+import { recordAgentHookOutcomes } from './agent-hook-outcomes'
 import {
   bindFirstCliLaunch,
   firstLocalCliHookListener,
@@ -183,8 +184,6 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
 
 it('shows a startup install failure once per agent while the first hook is awaited', async () => {
   profile(awaiting())
-  // The listener loads the failure map on demand; load it first so the wait covers only the toast.
-  await import('./agent-hook-settings-transition')
   const failed: AgentHookInstallStatus = {
     agent: 'claude',
     state: 'error',
@@ -192,13 +191,10 @@ it('shows a startup install failure once per agent while the first hook is await
     managedHooksPresent: false,
     detail: 'Could not parse settings.json'
   }
-  noteFirstLaunchInstall(() => [failed])
-  noteFirstLaunchInstall(() => [failed])
-  const toast: [string, unknown] = [AGENT_HOOK_NOTICE_CHANNEL, { kind: 'failed', status: failed }]
-  await vi.waitFor(() =>
-    expect(broadcasts.filter(([channel]) => channel === AGENT_HOOK_NOTICE_CHANNEL)).toEqual([toast])
-  )
-  expect(broadcasts).toContainEqual(['agentHooks:installFailures', [failed]])
+  recordAgentHookOutcomes([failed], false)
+  noteFirstLaunchInstall([failed])
+  noteFirstLaunchInstall([failed])
+  expect(broadcasts).toEqual([[AGENT_HOOK_NOTICE_CHANNEL, { kind: 'failed', status: failed }]])
 })
 
 it('shows a Codex-only startup install failure while the first hook is awaited', async () => {

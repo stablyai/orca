@@ -232,11 +232,6 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
-// Hook services report an unreadable config file as an error whose detail starts this way.
-export const isAgentHookParseFailure = (status: AgentHookInstallStatus): boolean =>
-  status.failureKind === 'parse' ||
-  (status.state === 'error' && Boolean(status.detail?.startsWith('Could not parse ')))
-
 export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
   return (
     Boolean(status.failureKind) ||

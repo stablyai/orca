@@ -20,16 +20,21 @@ import {
 } from './agent-hook-birth-proof'
 import { noteFirstLaunchInstall } from './first-cli-launch-hook-notice'
 import { recordManagedHookInstallFailure } from './install-telemetry'
+import { recordAgentHookOutcomes } from './agent-hook-outcomes'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
+function recordStartupOutcomes(statuses: AgentHookInstallStatus[]): void {
+  recordAgentHookOutcomes(statuses, false)
+  noteFirstLaunchInstall(statuses)
+}
+
 export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
-  onInstalled?: (statuses: AgentHookInstallStatus[]) => void
 }): Promise<void> {
   return import('./managed-agent-hook-controls')
     .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
@@ -58,7 +63,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      host.onInstalled?.(statuses)
+      recordStartupOutcomes(statuses)
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -86,8 +91,7 @@ export function startDesktopAgentHooks(host: {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
-      shouldHydrateShellPath: host.isPackaged,
-      onInstalled: (statuses) => noteFirstLaunchInstall(() => statuses)
+      shouldHydrateShellPath: host.isPackaged
     })
   }
   const isCodexEnabled = () => {
@@ -97,15 +101,13 @@ export function startDesktopAgentHooks(host: {
       (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
-  // Desktop Codex's pass reports no statuses, so a first-launch failure reads Codex's status after it.
-  const noteCodexInstall = () =>
-    noteFirstLaunchInstall(async () => {
-      if (!isCodexEnabled()) {
-        return []
-      }
-      const { codexHookService } = await import('../../codex/hooks/installation/hook-service')
-      return [codexHookService.getStatus()]
-    })
+  // Codex installs outside the registry, so its result is read once its pass settles.
+  const recordCodex = () =>
+    readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
+      ? import('../../codex/hooks/installation/hook-service')
+          .then(({ codexHookService }) => recordStartupOutcomes([codexHookService.getStatus()]))
+          .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
+      : undefined
   void startCodexHooks({
     startAfter: host.providerMaintenanceReady,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
@@ -133,7 +135,7 @@ export function startDesktopAgentHooks(host: {
       )
     },
     resolveLaunchHome: host.resolveCodexLaunchHome
-  }).then(noteCodexInstall)
+  }).then(recordCodex)
   runAfterAgentHookBirthProof(birthProof, () => {
     if (!waiting()) {
       if (host.installManagedHooks) {
@@ -156,7 +158,7 @@ export function startDesktopAgentHooks(host: {
         return
       }
       if (skippedCodex && isCodexEnabled()) {
-        void reconcileCodexHooks({ convertOlderForms: true }).then(noteCodexInstall)
+        void reconcileCodexHooks({ convertOlderForms: true }).then(recordCodex)
       }
       if (host.installManagedHooks) {
         startManaged()

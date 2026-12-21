@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { tmuxInnerSubject } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from './agent-hook-server'
@@ -43,7 +46,7 @@ class FixtureServer extends AgentHookServer {
 }
 
 const select = (
-  ...selectedHookIds: ('pi' | 'claude' | 'openclaude' | 'opencode' | 'opencode2')[]
+  ...selectedHookIds: ('muse' | 'pi' | 'claude' | 'openclaude' | 'opencode' | 'opencode2')[]
 ) =>
   localAgentHookFilter({
     agentStatusHooksEnabled: true,
@@ -59,7 +62,57 @@ beforeEach(() => {
 })
 afterEach(() => {
   server.stop()
+  vi.unstubAllEnvs()
   vi.useRealTimers()
+})
+
+it('retires a denied Muse poll while a selected pane still receives its question', async () => {
+  using data = mkdtempDisposableSync(join(tmpdir(), 'muse-hooks-'))
+  vi.stubEnv('XDG_DATA_HOME', data.path)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('muse', 'pi') })
+  const logs: string[] = []
+  for (const [paneKey, tabId, suffix] of [
+    [PANE, 'tab-1', '1'],
+    [GOOD_PANE, 'tab-good', '2']
+  ]) {
+    const id = `00000000-0000-7000-8000-00000000000${suffix}`
+    const dir = join(data.path, 'muse/sessions/1970/01/01', id)
+    mkdirSync(dir, { recursive: true })
+    const log = join(dir, 'session.jsonl')
+    logs.push(log)
+    writeFileSync(log, '')
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'UserPromptSubmit',
+          session_id: id,
+          prompt: 'test'
+        },
+        { paneKey, tabId }
+      ),
+      '/hook/muse'
+    )
+    expect(server.getStatusSnapshotForPane(paneKey)[0]?.state).toBe('working')
+  }
+  const selected = select('pi')
+  server.setStatusHooksEnabled(
+    true,
+    (agent, pane) => pane === GOOD_PANE || selected?.(agent, pane) === true
+  )
+  const event = {
+    kind: 'user_input_prompt_requested',
+    prompt_id: 'q',
+    questions: [{ question: 'continue?' }]
+  }
+  for (const log of logs) {
+    writeFileSync(log, `${JSON.stringify({ payload: { event } })}\n`)
+  }
+  await vi.advanceTimersByTimeAsync(1100)
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+  expect(server.getStatusSnapshotForPane(GOOD_PANE)[0]?.state).toBe('waiting')
 })
 
 it('blocks cached local hooks after deselection while accepting the selected sibling and relay posts', async () => {

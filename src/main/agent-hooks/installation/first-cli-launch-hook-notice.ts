@@ -15,6 +15,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
+import { readAgentHookFailures } from './agent-hook-outcomes'
 
 type NoticeSettings = NonNullable<AgentStatusHooksSettings> &
   Partial<Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface'>>
@@ -99,28 +100,19 @@ export function firstLocalCliHookListener(
   return isAwaitingLaunch(settings) ? noteFirstLocalCliHook : undefined
 }
 
-/** Startup and post-onboarding installs: while the first hook is awaited, each failed agent's toast shows once. */
-export function noteFirstLaunchInstall(
-  readStatuses: () => readonly AgentHookInstallStatus[] | Promise<readonly AgentHookInstallStatus[]>
-): void {
+/** Startup and post-onboarding installs, already recorded: while the first hook is awaited, each failed agent's toast shows once. */
+export function noteFirstLaunchInstall(statuses: readonly AgentHookInstallStatus[]): void {
   const bound = desktop
   if (!bound || !isAwaitingLaunch(bound.store.getSettings())) {
     return
   }
-  void Promise.all([import('./agent-hook-settings-transition'), readStatuses()])
-    .then(([{ recordAgentHookOutcomes, readAgentHookWriteFailures }, statuses]) => {
-      recordAgentHookOutcomes(statuses, false)
-      const failures = readAgentHookWriteFailures(bound.store.getSettings())
-      bound.sendToWindows('agentHooks:installFailures', failures)
-      for (const status of failures) {
-        if (!failureShown.has(status.agent) && statuses.some((s) => s.agent === status.agent)) {
-          failureShown.add(status.agent)
-          const notice: AgentHookNotice = { kind: 'failed', status }
-          bound.sendToWindows(AGENT_HOOK_NOTICE_CHANNEL, notice)
-        }
-      }
-    })
-    .catch((error: unknown) => console.warn('[agent-hooks] install failure notice failed:', error))
+  for (const { status } of readAgentHookFailures(bound.store.getSettings())) {
+    if (!failureShown.has(status.agent) && statuses.some((s) => s.agent === status.agent)) {
+      failureShown.add(status.agent)
+      const notice: AgentHookNotice = { kind: 'failed', status }
+      bound.sendToWindows(AGENT_HOOK_NOTICE_CHANNEL, notice)
+    }
+  }
 }
 
 /**

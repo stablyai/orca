@@ -1,5 +1,6 @@
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
+  AGENT_HOOK_CONSENT_ACTIVE,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -53,6 +54,21 @@ export type BirthProofStore = {
       onCommitted?: () => void
     }
   ) => Promise<unknown>
+}
+
+export function loadAgentHookEdit(
+  store: { getSettings: () => AdmissionSettings },
+  edit: { agentStatusHooksEnabled?: boolean },
+  proof: Promise<void> | null
+) {
+  const load = () =>
+    store.getSettings().agentHookAdmission?.version === 3
+      ? import('./agent-hook-settings-transition')
+      : null
+  if (proof && typeof edit.agentStatusHooksEnabled === 'boolean') {
+    return proof.then(load)
+  }
+  return editsAgentHooks(edit) ? load() : null
 }
 
 export function editsAgentHooks(edit: object): boolean {
@@ -195,7 +211,7 @@ export function startAgentHookBirthProof(
     return advanceAgentHookAdmission(store)
   }
   if (
-    options.active === false ||
+    !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
     !store.profileBornThisLoad ||
     (options.rootTrace ?? orcaRootTraceAtEntry()) !== 'absent'

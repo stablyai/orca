@@ -153,11 +153,11 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
   }
 
-  protected acceptsHook(source: AgentHookSource, body: unknown): boolean {
+  protected acceptsHook(source: AgentHookSource, body: unknown, ownerPane?: string): boolean {
     if (!this.allowLocalHook) {
       return true
     }
-    const paneKey = this.hookPaneKey(body)
+    const paneKey = ownerPane ?? this.hookPaneKey(body)
     const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
     return agent
       ? this.allowLocalHook(agent, paneKey)

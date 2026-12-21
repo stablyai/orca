@@ -134,7 +134,7 @@ export function AgentsPane({
           wslDistros={wslDistros}
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
-        <AgentStatusHooksSetting settings={settings} />
+        <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
         <ClaudeSubagentNavigationSetting
           settings={settings}
           updateSettings={updateSettings}

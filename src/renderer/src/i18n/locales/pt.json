@@ -36737,8 +36737,8 @@
     "startAndRetry": "Iniciar e tentar novamente"
   },
   "agentHooks": {
-    "disabledAll": "Hooks de CLI desativados",
     "installFailedTitle": "Não foi possível instalar os hooks de CLI para {{agent}}",
+    "removeFailedTitle": "Não foi possível remover os hooks de CLI para {{agent}}",
     "syntaxErrorLine": "O arquivo de configurações tem um erro de sintaxe.",
     "syntaxErrorShort": "Erro de sintaxe",
     "fixThenRetry": "Corrija o arquivo e tente novamente.",
