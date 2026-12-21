@@ -67,23 +67,12 @@ async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boole
   if (!bot || bot.paused || bot.notifications?.needsPermission === false) {
     return
   }
-  const [item, link, [ev], intents] = await Promise.all([
+  const [item, link, [ev]] = await Promise.all([
     store.get(i.itemUid),
     rt.deps.linkOfChat(i.botId, i.rootChatId),
-    store.events(i.itemUid, i.desiredEvent - 1, 1),
-    store.slackIntentsForItem(i.itemUid)
+    store.events(i.itemUid, i.desiredEvent - 1, 1)
   ])
   if (!canContinue()) {
-    return
-  }
-  const cur = intents.find((r) => r.cycle === i.cycle)
-  if (
-    !cur ||
-    cur.state !== 'open' ||
-    cur.revision !== i.revision ||
-    cur.desiredEvent !== i.desiredEvent ||
-    cur.ackedRevision < cur.revision
-  ) {
     return
   }
   if (
@@ -98,6 +87,20 @@ async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boole
   }
   const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
   if (!clean.ok) {
+    return
+  }
+  const intents = await store.slackIntentsForItem(i.itemUid)
+  if (!canContinue()) {
+    return
+  }
+  const cur = intents.find((r) => r.cycle === i.cycle)
+  if (
+    !cur ||
+    cur.state !== 'open' ||
+    cur.revision !== i.revision ||
+    cur.desiredEvent !== i.desiredEvent ||
+    cur.ackedRevision < cur.revision
+  ) {
     return
   }
   const res = await rt.deps.sync(

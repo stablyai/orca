@@ -587,6 +587,25 @@ describe('Slack question-card refresh and close metadata', () => {
     expect(terminalIdx).toBeGreaterThanOrEqual(0)
     expect(firstRefreshIdx).toBeGreaterThan(terminalIdx)
 
+    // Re-asking while linkOfChat is pending must not send the superseded cycle as open.
+    const { store: raceStore } = openDb()
+    const racing = addAskedItem(raceStore, 'Slow link card', 'Old prompt?', 5_000)
+    raceStore.ackSlackIntent(racing.uid, racing.cycle, 1)
+    let releaseLink: ((value: typeof LIVE_LINK) => void) | null = null
+    const { drain: raceDrain, requests: raceReqs } = makeDrain(raceStore, {
+      linkOfChat: () => new Promise<typeof LIVE_LINK>((resolve) => void (releaseLink = resolve))
+    })
+    raceDrain.refreshOpenCards()
+    await flush()
+    expect(releaseLink).not.toBeNull()
+    raceStore.ownerComment(racing.uid, 'Answered', OWNER, [], 5_100)
+    raceStore.set(racing.uid, { status: 'needs_you', comment: 'New prompt?' }, BOT, 5_200)
+    releaseLink!(LIVE_LINK)
+    await flush()
+    expect(raceReqs).toEqual([])
+
+    raceDrain.dispose()
+    raceStore.dispose()
     orderDrain.dispose()
     orderStore.dispose()
     drain.dispose()
