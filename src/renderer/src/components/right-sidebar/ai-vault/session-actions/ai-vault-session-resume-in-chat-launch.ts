@@ -30,6 +30,7 @@ import {
 import { agentSessionWriteFailureText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -92,97 +93,130 @@ export async function resumeAiVaultSessionInNewChat(
       await send({ action: 'resume', agent: rowAgent, sessionId }, requestId)
       return
     }
-    const [preparedSession, agent] = await Promise.all([
-      prepared,
-      adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
-    ])
-    if (replacing?.current?.() === false) {
-      replacing.onSettled(null)
-      return
-    }
-    const plan = adoptAgentSessionLaunchVerdict({
-      route: 'structured-native-chat',
-      requestId,
-      agent,
-      worktreeId,
-      executionHostId,
-      resumeFrom: { providerSessionId: preparedSession.sessionId }
-    })
-    const selection = useAppStore.getState()
-    const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
-    let openedTabId: string | null = null
-    let dropOpenedTab = false
-    const dropChat = (): void => {
-      dropOpenedTab = true
-      if (openedTabId) {
-        const tabId = openedTabId
-        openedTabId = null
-        useAppStore.getState().closeUnifiedTab(tabId)
+    const intent = replacing ? undefined : watchChatOpenIntent()
+    let stopIntentOnReturn = true
+    try {
+      const [preparedSession, agent] = await Promise.all([
+        prepared,
+        adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
+      ])
+      if (replacing?.current?.() === false) {
+        replacing.onSettled(null)
+        return
       }
-    }
-    const launch = beginStructuredAgentSessionProvisionalLaunch({
-      plan,
-      hooks: {},
-      ...(replacing
-        ? {
-            afterTabId: replacing.afterTabId,
-            focusIntent: replacing.focusIntent,
-            ...(replacing.current ? { canOpenAdmitted: replacing.current } : {})
-          }
-        : {
-            onTabOpenSettled: (tabId) => {
-              if (dropOpenedTab && tabId) {
-                useAppStore.getState().closeUnifiedTab(tabId)
-                return
-              }
-              openedTabId = tabId
-            }
-          }),
-      beforeOpen: waitForCreate
-        ? undefined
-        : () => {
-            if (replacing?.current?.() === false) {
-              return false
-            }
-            if (
-              useAppStore.getState().activeWorktreeId !== worktreeId ||
-              structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
-                ?.executionHostId !== executionHostId
-            ) {
-              return activateAiVaultResumeWorkspace(worktreeId, executionHostId)
-            }
-            return true
-          }
-    })
-    if (!launch) {
-      replacing?.onSettled(null)
-      return
-    }
-    void launch.settlement.then(async (settlement) => {
-      const state = useAppStore.getState()
-      if (
-        waitForCreate &&
-        settlement.kind === 'structured' &&
-        state.activeWorktreeId !== worktreeId &&
-        state.activeWorktreeId === selection.activeWorktreeId &&
-        state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
-        state.activeView === selection.activeView &&
-        state.worktreeNavHistory === selection.worktreeNavHistory &&
-        state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
-        resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
-          resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
-      ) {
-        activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+      if (intent?.moved()) {
+        return
       }
-      const handled = replacing?.onSettled(settlement) === true
-      if (settlement.kind === 'failed' && !settlement.notified && !handled) {
-        if (!replacing && structuredLaunchConversationOwner(settlement.error)) {
-          await reportCliChatResumeFailureInChat(settlement.error, workspaceOwner.target, dropChat)
-          return
+      const plan = adoptAgentSessionLaunchVerdict({
+        route: 'structured-native-chat',
+        requestId,
+        agent,
+        worktreeId,
+        executionHostId,
+        resumeFrom: { providerSessionId: preparedSession.sessionId }
+      })
+      const selection = useAppStore.getState()
+      const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
+      let openedTabId: string | null = null
+      let dropOpenedTab = false
+      const dropChat = (): void => {
+        dropOpenedTab = true
+        if (openedTabId) {
+          const tabId = openedTabId
+          openedTabId = null
+          useAppStore.getState().closeUnifiedTab(tabId)
         }
-        notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
       }
-    })
+      const launch = beginStructuredAgentSessionProvisionalLaunch({
+        plan,
+        hooks: {},
+        ...(replacing
+          ? {
+              afterTabId: replacing.afterTabId,
+              focusIntent: replacing.focusIntent,
+              ...(replacing.current ? { canOpenAdmitted: replacing.current } : {})
+            }
+          : {
+              canOpenAdmitted: () => !intent?.moved(),
+              onTabOpenSettled: (tabId) => {
+                if (dropOpenedTab && tabId) {
+                  useAppStore.getState().closeUnifiedTab(tabId)
+                  return
+                }
+                openedTabId = tabId
+              }
+            }),
+        beforeOpen: waitForCreate
+          ? undefined
+          : () => {
+              if (replacing?.current?.() === false || intent?.moved()) {
+                return false
+              }
+              if (
+                useAppStore.getState().activeWorktreeId !== worktreeId ||
+                structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+                  ?.executionHostId !== executionHostId
+              ) {
+                return intent
+                  ? intent.navigate(() =>
+                      activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+                    )
+                  : activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+              }
+              return true
+            }
+      })
+      if (!launch) {
+        replacing?.onSettled(null)
+        return
+      }
+      stopIntentOnReturn = false
+      void launch.settlement.then(async (settlement) => {
+        const moved = intent?.moved() ?? false
+        intent?.stop()
+        const state = useAppStore.getState()
+        const selectionUnchanged =
+          state.activeWorktreeId === selection.activeWorktreeId &&
+          state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
+          state.activeView === selection.activeView &&
+          state.worktreeNavHistory === selection.worktreeNavHistory &&
+          state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
+          resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
+            resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
+        if (
+          waitForCreate &&
+          settlement.kind === 'structured' &&
+          !moved &&
+          state.activeWorktreeId !== worktreeId &&
+          selectionUnchanged
+        ) {
+          activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+        }
+        const handled = replacing?.onSettled(settlement) === true
+        if (settlement.kind === 'failed' && !settlement.notified && !handled) {
+          if (!replacing && structuredLaunchConversationOwner(settlement.error)) {
+            if (
+              !moved &&
+              (!waitForCreate || selection.activeWorktreeId === worktreeId || selectionUnchanged)
+            ) {
+              await reportCliChatResumeFailureInChat(
+                settlement.error,
+                workspaceOwner.target,
+                dropChat
+              )
+            } else {
+              dropChat()
+            }
+            return
+          }
+          notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
+        }
+      })
+    } finally {
+      if (stopIntentOnReturn) {
+        intent?.stop()
+      }
+    }
   } catch (error) {
     notifyAiVaultSessionResumeInChatFailure(error, rowAgent)
     replacing?.onSettled(null)
@@ -222,14 +256,10 @@ function notifyAiVaultSessionResumeInChatFailure(
   const failure = structuredLaunchFailure(error)
   if (
     hasRuntimeRpcErrorCode(error, 'agent_session_conflict') ||
-    failure?.code === 'agent_session_conflict' ||
-    hasRuntimeRpcErrorCode(error, 'agent_session_ownership_unknown') ||
-    failure?.code === 'agent_session_ownership_unknown'
+    failure?.code === 'agent_session_conflict'
   ) {
     toast.error(
-      failure?.code === 'agent_session_conflict' &&
-        failure.details?.reason === 'conversationHeldElsewhere' &&
-        !failure.owner
+      failure?.details?.reason === 'conversationHeldElsewhere' && !failure.owner
         ? cliConversationExitGuidance(rowAgent)
         : translate(
             'auto.components.right.sidebar.AiVaultPanel.resumeInChatConflict',
