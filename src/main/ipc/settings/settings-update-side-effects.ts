@@ -41,6 +41,18 @@ function hermesNamedProfile(settings: GlobalSettings): string | null {
   return profile === 'default' ? null : profile
 }
 
+const dispatchedHeldHermesRepairs = new WeakMap<Promise<void>, WeakSet<Store>>()
+
+function claimHeldHermesRepair(proof: Promise<void>, store: Store): boolean {
+  const stores = dispatchedHeldHermesRepairs.get(proof) ?? new WeakSet<Store>()
+  dispatchedHeldHermesRepairs.set(proof, stores)
+  if (stores.has(store)) {
+    return false
+  }
+  stores.add(store)
+  return true
+}
+
 function hermesRepairCurrent(
   before: GlobalSettings,
   result: GlobalSettings,
@@ -121,7 +133,9 @@ export async function applySettingsUpdateSideEffects(args: {
     !birthProof ||
     (latestSettings.agentStatusHooksEnabled === result.agentStatusHooksEnabled &&
       haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents) &&
-      (!hermesOnly || hermesRepairCurrent(before, result, latestSettings)))
+      (!hermesOnly ||
+        (hermesRepairCurrent(before, result, latestSettings) &&
+          claimHeldHermesRepair(birthProof, store))))
   if ((hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =

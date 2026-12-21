@@ -15,6 +15,7 @@ import { Store } from '../../persistence/loading-store/store'
 import type { AsyncProfileStateAuthority } from '../../persistence/loading-store/profile-writing/profile-state-authority'
 import { ProfileStateWriterError } from '../../persistence/profile-state/writer/profile-state-writer-errors'
 import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
+import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import {
   adoptLoginShellAgentHomesForBirthProof,
   parseLoginShellAgentHomeProbeResult
@@ -31,6 +32,7 @@ import {
   startAgentHookBirthProof,
   type BirthProofAdoptOptions
 } from './agent-hook-birth-proof'
+import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 import {
   desktopOrcaEntryTraceInput,
   knownOrcaAccountRoots,
@@ -40,6 +42,7 @@ import {
 } from './orca-root-trace'
 
 const hookDispatches = vi.hoisted(() => [] as { enabled: boolean; agents?: readonly string[] }[])
+const startupManagedDispatches = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('../../claude/agent-view/agent-view-service', () => ({
@@ -52,6 +55,10 @@ vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
     options?: { agents?: readonly string[] }
   ) => {
     hookDispatches.push({ enabled, agents: options?.agents })
+    return []
+  },
+  installManagedAgentHooks: async () => {
+    startupManagedDispatches.count += 1
     return []
   }
 }))
@@ -76,6 +83,8 @@ function makeTempDir(prefix: string): string {
 
 afterEach(() => {
   hookDispatches.length = 0
+  startupManagedDispatches.count = 0
+  quitTeardownStartGate.resetForTests()
   vi.useRealTimers()
   vi.unstubAllEnvs()
   for (const dir of tempRoots.splice(0)) {
@@ -419,6 +428,40 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
   await quitProof
   expect(pendingAgentHookBirthProof()).toBeNull()
   expect(quittingStore.getSettings().agentHookAdmission).toBeUndefined()
+
+  // Committed will-quit blocks both admission persistence and deferred positive startup before shutdown latches.
+  const committedQuitStore = createAsyncTestStore({ dir, writeDomains: async () => {} })
+  let releaseCommittedQuit!: (value: LocalAgentHookFootprint) => void
+  const committedQuitProof = startAgentHookBirthProof(committedQuitStore, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
+    waitMs: 500,
+    readFootprint: () =>
+      new Promise<LocalAgentHookFootprint>((resolve) => {
+        releaseCommittedQuit = resolve
+      })
+  })
+  await vi.waitFor(() => expect(releaseCommittedQuit).toBeTypeOf('function'))
+  runAfterAgentHookBirthProof(committedQuitProof, () =>
+    reconcileStartupManagedAgentHooks({
+      getSettings: () => committedQuitStore.getSettings(),
+      isQuitting: () => isHookStartupQuitting(committedQuitStore),
+      shouldHydrateShellPath: false
+    })
+  )
+  quitTeardownStartGate.tryStart({ preventDefault: () => {} })
+  try {
+    expect(isHookStartupQuitting(committedQuitStore)).toBe(true)
+    releaseCommittedQuit('absent')
+    await committedQuitProof
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(pendingAgentHookBirthProof()).toBeNull()
+    expect(committedQuitStore.getSettings().agentHookAdmission).toBeUndefined()
+    expect(startupManagedDispatches.count).toBe(0)
+  } finally {
+    quitTeardownStartGate.resetForTests()
+  }
 })
 
 it('drops superseded hook directions held behind birth proof while keeping explicit-on repairs and non-blocking unrelated saves', async () => {
@@ -531,6 +574,50 @@ it('keeps a Hermes plugin repair held behind birth proof when a follow-up patch 
   })
   releaseHermes('present')
   await Promise.all([hermesProof, moveSideEffect, extraSideEffect])
+  expect(hookDispatches).toEqual([{ enabled: true, agents: ['hermes'] }])
+
+  // Returning to an earlier HERMES_HOME (B -> C -> B) while proof is held coalesces to one Hermes install.
+  hookDispatches.length = 0
+  let releaseCoalesced!: (value: LocalAgentHookFootprint) => void
+  const coalescedProof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
+    waitMs: 500,
+    readFootprint: () =>
+      new Promise<LocalAgentHookFootprint>((resolve) => {
+        releaseCoalesced = resolve
+      })
+  })
+  await vi.waitFor(() => expect(releaseCoalesced).toBeTypeOf('function'))
+  const homeB = join(dir, 'hermes-home-b')
+  const homeC = join(dir, 'hermes-home-c')
+  const envB = { hermes: { HERMES_HOME: homeB } }
+  const envC = { hermes: { HERMES_HOME: homeC } }
+  const beforeB1 = store.getSettings()
+  const afterB1 = store.updateSettings({ agentDefaultEnv: envB })
+  const b1SideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentDefaultEnv: envB },
+    before: beforeB1,
+    result: afterB1
+  })
+  const afterC = store.updateSettings({ agentDefaultEnv: envC })
+  const cSideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentDefaultEnv: envC },
+    before: afterB1,
+    result: afterC
+  })
+  const afterB2 = store.updateSettings({ agentDefaultEnv: envB })
+  const b2SideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentDefaultEnv: envB },
+    before: afterC,
+    result: afterB2
+  })
+  releaseCoalesced('present')
+  await Promise.all([coalescedProof, b1SideEffect, cSideEffect, b2SideEffect])
   expect(hookDispatches).toEqual([{ enabled: true, agents: ['hermes'] }])
 })
 

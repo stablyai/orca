@@ -4,6 +4,7 @@ import {
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import type {
   LocalAgentHookFootprint,
   LocalAgentHookFootprintOptions
@@ -17,7 +18,9 @@ let pendingProof: Promise<void> | null = null
 export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
 
 export function isHookStartupQuitting(store?: Pick<BirthProofStore, 'isWritesFrozen'>): boolean {
-  return Boolean(isHostShuttingDown() || store?.isWritesFrozen?.())
+  return Boolean(
+    isHostShuttingDown() || quitTeardownStartGate.hasStarted() || store?.isWritesFrozen?.()
+  )
 }
 
 export function runSyncOrAfterAgentHookBirthProof<T>(run: () => Promise<T>): Promise<T>
