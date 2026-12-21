@@ -1478,6 +1478,10 @@
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
     },
+    "serverHostHealth": {
+      "startOnComputer": "Start on computer",
+      "openOnComputer": "Open on computer"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "your computer",
       "distroHost": "WSL distro {{distro}}",
@@ -3952,7 +3956,8 @@
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
-      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
+      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
     },
     "textSizeSheet": {
       "chatTitle": "Chat text",
@@ -9724,6 +9729,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
             }
           },
