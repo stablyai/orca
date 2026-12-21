@@ -9,7 +9,13 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
-import type { QuiboComputerOption } from './quibo-shell-types'
+import type { QuiboComputerConnection, QuiboComputerOption } from './quibo-shell-types'
+
+const CONNECTION_DOT: Record<QuiboComputerConnection, string> = {
+  connected: 'bg-[#34d399]',
+  connecting: 'bg-[#f59e0b]',
+  offline: 'bg-[#71717a]'
+}
 
 type QuiboTopBarProps = {
   computers: readonly QuiboComputerOption[]
@@ -79,11 +85,7 @@ export function QuiboTopBar({
               className="inline-flex items-center gap-1.5 rounded-md border border-[#232327] bg-[#1c1c20] px-2.5 py-1 text-[12px] text-[#ececef] transition-colors hover:border-[#2f2f36] hover:bg-[#222226]"
             >
               <span
-                className={
-                  activeComputer.online
-                    ? 'size-[7px] shrink-0 rounded-full bg-[#34d399]'
-                    : 'size-[7px] shrink-0 rounded-full bg-[#71717a]'
-                }
+                className={`size-[7px] shrink-0 rounded-full ${CONNECTION_DOT[activeComputer.connection]}`}
               />
               <span className="font-medium">{displayLabel}</span>
               <ChevronDown className="size-3 text-[#6e6e77]" />
@@ -95,11 +97,7 @@ export function QuiboTopBar({
             {computers.map((computer) => (
               <DropdownMenuItem key={computer.id} onSelect={() => onSelectComputer(computer.id)}>
                 <span
-                  className={
-                    computer.online
-                      ? 'mr-2 size-2 rounded-full bg-[#34d399]'
-                      : 'mr-2 size-2 rounded-full bg-[#71717a]'
-                  }
+                  className={`mr-2 size-2 rounded-full ${CONNECTION_DOT[computer.connection]}`}
                 />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[12.5px] font-medium">{computer.label}</span>
