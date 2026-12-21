@@ -9,6 +9,7 @@ import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
+import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
@@ -25,7 +26,7 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import type { BotTurnNotes } from './bot-turn-notes'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
@@ -63,7 +64,8 @@ export function botStructuredSessionWiring(
     store: () => {
       getBots?: () => readonly Bot[]
       getRepos: () => readonly Repo[]
-      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+        NewChatPermissionSettings
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
@@ -79,7 +81,7 @@ export function botStructuredSessionWiring(
     /** The bots the host holds when this is installed; none when it has no store yet. */
     botsAtInstall?: readonly Bot[]
     /** What the bot's other chats did lately, as a turn of this chat may hear of it. */
-    recentChats?: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+    recentChats?: BotTurnNotes['recentChats']
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
@@ -105,6 +107,7 @@ export function botStructuredSessionWiring(
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
     | 'resolveDefaultTargetSelection'
+    | 'configuredPermissionMode'
     | 'turnContext'
     | 'readOnlySession'
     | 'quietTurnEnd'
@@ -175,7 +178,7 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId) ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {

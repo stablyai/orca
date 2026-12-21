@@ -5,10 +5,10 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import {
+  LARK_WORKING_STATUS_TEXT,
   buildNoteCard,
   buildStatusCard,
   prepareAnswerDelivery,
-  type LarkAnswerWorkSummary,
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
@@ -165,7 +165,7 @@ export async function openLarkGroupThread(
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
   const buildInitialCard = (externalId: string) =>
     buildStatusCard({
-      statusText: 'Thinking…',
+      statusText: LARK_WORKING_STATUS_TEXT,
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
@@ -226,14 +226,9 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
-    workSummary?: LarkAnswerWorkSummary
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({
-    markdown,
-    footerText,
-    workSummary: options.workSummary
-  })
+  const delivery = prepareAnswerDelivery({ markdown, footerText })
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }

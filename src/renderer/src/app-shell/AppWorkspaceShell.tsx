@@ -1,4 +1,5 @@
-import { memo, Suspense, useCallback, useRef, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -100,12 +101,23 @@ function PendingCreationSurface(props: {
   return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
 }
 
+function SkillsPageRoute(): React.JSX.Element | null {
+  const available = useAppStoreKey('settings', (settings) => settings?.skillsPageAvailable)
+  // A paired browser can change hosts while the page is open or in navigation history.
+  useEffect(() => {
+    if (available === false) {
+      appStoreActions.closeSkillsPage()
+    }
+  }, [available])
+  return available ? <SkillsPage /> : null
+}
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
-  const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
+  const { activeView, activePendingCreationId, creationLayoutActive } = layout
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
-      {activeView === 'skills' ? <SkillsPage /> : null}
+      {activeView === 'skills' ? <SkillsPageRoute /> : null}
       {activeView === 'artifacts' ? <ArtifactsPage /> : null}
       {activeView === 'tasks' ? <TaskPage /> : null}
       {activeView === 'automations' ? <AutomationsPage /> : null}
@@ -120,13 +132,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
           reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
         />
       ) : null}
-      {activeView === 'terminal' &&
-      !hasActiveWorktree &&
-      !creationLayoutActive &&
-      !layout.workspaceWindowMode &&
-      !layout.botWindowMode ? (
-        <Landing />
-      ) : null}
+      {layout.showLanding ? <Landing /> : null}
     </>
   )
 }
@@ -235,6 +241,7 @@ export function AppWorkspaceShell(props: {
               data-shell-card-below-header={cardBelowHeader ? '' : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
               data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
+              data-shell-card-page={layout.terminalWorkbenchVisible ? undefined : ''}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (
@@ -245,6 +252,7 @@ export function AppWorkspaceShell(props: {
                 {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
                 {showsFloatingRightSidebarToggle(layout) && (
                   <div
+                    data-window-controls-inset=""
                     className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
                     style={
                       {

@@ -33,7 +33,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     group: 'top',
     titleKey: 'settings.pages.general',
     titleDefault: 'General',
-    members: ['general', 'advanced', 'experimental', 'dev']
+    members: ['general', 'advanced', 'dev']
   },
   {
     id: 'plugins',
@@ -174,6 +174,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     titleKey: 'settings.pages.privacySecurity',
     titleDefault: 'Privacy & security',
     members: ['privacy', 'developer-permissions', 'session-history']
+  },
+  {
+    id: 'experimental',
+    group: 'app',
+    titleKey: 'auto.hooks.useSettingsNavigationMetadata.225071c560',
+    titleDefault: 'Experimental',
+    members: ['experimental']
   },
   {
     id: 'usage-accounts',

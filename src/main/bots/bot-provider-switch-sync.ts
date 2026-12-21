@@ -9,7 +9,8 @@ import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/ope
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
-import { botEffectiveLaunchOptions } from './bot-start-options'
+import { botEffectiveLaunchOptions, botEffectivePermissionMode } from './bot-start-options'
+import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
@@ -74,6 +75,17 @@ export function createBotProviderSwitchSync(
   }
 }
 
+export function botDefaultTarget(
+  bot: Pick<Bot, 'agent' | 'launch'>,
+  settings: Parameters<typeof botEffectiveLaunchOptions>[0]
+): StructuredAgentSessionTargetSelection {
+  const options = botEffectiveLaunchOptions(settings, bot)
+  return {
+    agent: bot.agent,
+    ...(Object.keys(options).length > 0 ? { options } : {})
+  }
+}
+
 export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
@@ -86,7 +98,8 @@ export function createBotDefaultTargetResolver(
       !bot ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
-      bot.chatAgent === bot.agent
+      bot.chatAgent === bot.agent ||
+      record.defaultSwitchDismissedAt !== undefined
     ) {
       return undefined
     }
@@ -94,24 +107,33 @@ export function createBotDefaultTargetResolver(
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return undefined
     }
-    const options = botEffectiveLaunchOptions(deps.getSettings(), bot)
-    return {
-      agent: bot.agent,
-      ...(Object.keys(options).length > 0 ? { options } : {})
-    }
+    return botDefaultTarget(bot, deps.getSettings())
   }
+}
+
+/** As a new chat of this bot or app starts: the bot's pinned Permissions, else the Settings default. */
+export function createConfiguredPermissionMode(deps: {
+  botOfRecord: (record: AgentSessionRecord) => Bot | null
+  getSettings: () => NewChatPermissionSettings
+}) {
+  return (agent: string, record: AgentSessionRecord): string | null =>
+    botEffectivePermissionMode(deps.getSettings(), {
+      agent,
+      permissionMode: deps.botOfRecord(record)?.permissionMode
+    }) ?? null
 }
 
 export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return {
     onProviderSwitched: createBotProviderSwitchSync(deps),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps)
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
+    configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }

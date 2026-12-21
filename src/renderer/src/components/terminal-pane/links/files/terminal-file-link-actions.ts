@@ -127,7 +127,11 @@ export function buildFileLinkActions(
   const canOpenWithSystemDefault = systemOpenOwnerHostId !== null
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
+  const mayBeFolder = line === null && !/\.[^./\\]+$/.test(mappedPath)
   const isMac = navigator.userAgent.includes('Mac')
+
+  const openWithSystem = (): void =>
+    openDetectedFilePath(filePath, line, column, { ...deps, openWithSystemDefault: true })
 
   // Remote default-app opens download first because the OS can only launch local files.
   const systemDefaultRow = !fileContext.sourceHostResolved
@@ -144,12 +148,11 @@ export function buildFileLinkActions(
                   'auto.components.terminal.pane.TerminalLinkActionPopover.openFolder',
                   'Open folder'
                 ),
-            run: () =>
-              openDetectedFilePath(filePath, line, column, { ...deps, openWithSystemDefault: true })
+            run: openWithSystem
           }
         : null
-      : // Why: "Open folder" already opens it with the OS here, or reveals it remotely.
-        looksLikeFolder
+      : // Why: "Open folder" may list it in Orca, so a local folder keeps its own OS row.
+        looksLikeFolder && !canOpenWithSystemDefault
         ? null
         : canOpenWithSystemDefault
           ? {
@@ -157,11 +160,7 @@ export function buildFileLinkActions(
                 'auto.components.terminal.pane.TerminalLinkActionPopover.openWithDefaultApp',
                 'Open with default app'
               ),
-              run: () =>
-                openDetectedFilePath(filePath, line, column, {
-                  ...deps,
-                  openWithSystemDefault: true
-                })
+              run: openWithSystem
             }
           : {
               label: t(
@@ -169,11 +168,7 @@ export function buildFileLinkActions(
                 'Download & open with default app'
               ),
               // Why the open flow, not a direct download: a path the host disowns may be on this computer.
-              run: () =>
-                openDetectedFilePath(filePath, line, column, {
-                  ...deps,
-                  openWithSystemDefault: true
-                })
+              run: openWithSystem
             }
   // Why: a paired web client has no local disk to save into.
   const downloadRow =
@@ -302,10 +297,12 @@ export function buildFileLinkActions(
                       'auto.components.terminal.pane.TerminalLinkActionPopover.openFolder',
                       'Open folder'
                     )
-                  : t(
-                      'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
-                      'Open file'
-                    ),
+                  : mayBeFolder
+                    ? t('auto.components.right.sidebar.FileExplorerRow.1a3df04ae1', 'Open')
+                    : t(
+                        'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
+                        'Open file'
+                      ),
               run: () => openDetectedFilePath(filePath, line, column, deps)
             },
             ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})

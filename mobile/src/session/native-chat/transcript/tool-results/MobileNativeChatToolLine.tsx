@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
@@ -38,6 +38,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
+  mobileNativeChatLoadedSkill,
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
@@ -48,8 +49,11 @@ import {
 import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
 function subagentPrompt(input: unknown): string | null {
-  const prompt =
-    typeof input === 'object' && input !== null && 'prompt' in input ? input.prompt : null
+  if (typeof input !== 'object' || input === null) {
+    return null
+  }
+  // Claude sends `prompt`; Antigravity's invoke_subagent sends `Prompt`.
+  const prompt = 'prompt' in input ? input.prompt : 'Prompt' in input ? input.Prompt : null
   return typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
 }
 
@@ -179,7 +183,7 @@ function MobileNativeChatToolLineSheetHost({
   )
 }
 
-export function MobileNativeChatToolLine({
+export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   memberId,
   block,
   result,
@@ -214,9 +218,15 @@ export function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A shell step says what it was for; its command is in the details. Without a description, the
-  // command is cut to what it runs.
-  const description = call && label?.command ? mobileNativeChatStepDescription(call.input) : null
+  // A shell step says what it was for, and a skill which one it loaded, never its raw input. Without a
+  // description, a command is cut to what it runs; the whole command is in the details.
+  const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
+  const description =
+    call && label?.command
+      ? mobileNativeChatStepDescription(call.input)
+      : skill
+        ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
+        : null
   const target = description
     ? description
     : label
@@ -349,4 +359,4 @@ export function MobileNativeChatToolLine({
       ) : null}
     </View>
   )
-}
+})

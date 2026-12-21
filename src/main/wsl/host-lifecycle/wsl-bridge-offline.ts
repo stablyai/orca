@@ -1,16 +1,23 @@
 /**
  * The bridge's end state (slice 10): local `\\wsl.localhost` projects that were never moved show
- * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). Its
- * rollout (the code's percent, a cached policy, or a prerelease QA override; see
- * wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn off mid-run,
- * never on: turning on could pull a live terminal from under the user. Deciding it never touches a
- * distro (E9).
+ * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). So do
+ * `\\wsl.localhost\<d>\mnt\<x>` projects (a Windows drive seen through WSL), which offer their drive
+ * path instead of a move. Its rollout (the code's percent, a cached policy, or a prerelease QA
+ * override; see wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn
+ * off mid-run, never on: turning on could pull a live terminal from under the user. Deciding it never
+ * touches a distro (E9).
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { wslHostMovableDistroOfPath } from '../../../shared/file-access/wsl-paths'
+import {
+  parseWslUncPath,
+  toWindowsWslUncPath,
+  wslHostMovableDistroOfPath,
+  wslUncPathSubject,
+  type WslUncPathSubject
+} from '../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLastKnownWslShare } from '../filesystem/wsl-mapped-drive-last-known-read'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   WSL_BRIDGE_OFFLINE_CODE,
   wslBridgeOfflineMessage
@@ -26,7 +33,7 @@ let offline = false
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
 let stillAllowed: (() => boolean) | null = null
 let projectRoots: (() => readonly string[]) | null = null
-let cachedRoots: { at: number; keys: readonly string[] } | null = null
+let cachedRoots: { at: number; keys: readonly RootKey[] } | null = null
 // Coalesces catalog walks: a burst of refusals (a scan, a status poll) reads the catalog once.
 const ROOTS_TTL_MS = 2_000
 
@@ -75,15 +82,27 @@ export function wslBridgeOfflineProjectRoots(catalog: WslBridgeOfflineCatalog): 
     .getRepos()
     .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
   const repoIds = new Set(repos.flatMap((repo) => (repo.id ? [repo.id] : [])))
-  const worktrees = Object.keys(catalog.getAllWorktreeMeta()).flatMap((id) => {
+  const worktrees = Object.entries(catalog.getAllWorktreeMeta()).flatMap(([id, meta]) => {
     const parsed = splitWorktreeId(id)
-    return parsed && repoIds.has(parsed.repoId) ? [parsed.worktreePath] : []
+    if (!parsed || !repoIds.has(parsed.repoId)) {
+      return []
+    }
+    // A Task Folder's root holds its members beside the anchor; it is offline only with its owner.
+    const owner = splitWorktreeIdForFilesystem(id)?.worktreePath
+    const taskRoot = owner && bridgeDistroOf(owner) ? taskFolderRootOf(meta) : null
+    return taskRoot ? [parsed.worktreePath, taskRoot] : [parsed.worktreePath]
   })
   const folders = catalog
     .getFolderWorkspaces()
     .filter((folder) => !folder.connectionId)
     .map((folder) => folder.folderPath)
   return [...repos.map((repo) => repo.path), ...folders, ...worktrees]
+}
+
+function taskFolderRootOf(meta: unknown): string | null {
+  const root =
+    meta && typeof meta === 'object' && 'taskFolderRoot' in meta ? meta.taskFolderRoot : null
+  return typeof root === 'string' && root.trim() ? root : null
 }
 
 // The mover is the one way out of the offline state: its preview and run read the project through
@@ -103,26 +122,35 @@ export function resetWslBridgeOfflineForTests(): void {
 }
 
 function pathKey(path: string): string {
-  return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+  // `\\wsl$` and `\\wsl.localhost`, in any case, name the same share: one key for both.
+  const unc = parseWslUncPath(path)
+  const spelled = unc ? toWindowsWslUncPath(unc.linuxPath, unc.distro) : path
+  return spelled.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 }
 
+/** An offline project's distro; `drive` for a Windows drive seen through it, opened at its drive path. */
+export type WslBridgeOfflineSubject = WslUncPathSubject
+
 /**
- * The distro whose own filesystem holds `path`: a `\\wsl.localhost` path, or a drive letter whose
- * last known answer maps into one (never read here). A Windows drive seen through WSL is not one.
+ * The distro reaching `path` through the bridge: a `\\wsl.localhost` path (a Windows drive seen
+ * through WSL too), or a drive letter whose last known answer maps into the distro's own filesystem
+ * (never read here).
  */
-function bridgeDistroOf(path: string): { distro: string; key: string } | null {
-  const unc = wslHostMovableDistroOfPath(path)
+function bridgeDistroOf(path: string): (WslBridgeOfflineSubject & { key: string }) | null {
+  const unc = wslUncPathSubject(path)
   if (unc) {
-    return { distro: unc, key: pathKey(path) }
+    return { ...unc, key: pathKey(path) }
   }
   const letter = /^([A-Za-z]):[\\/]/.exec(path)?.[1]
   const share = letter ? wslMappedDriveLastKnownWslShare(letter) : null
   const shared = letter && share ? wslMappedDrivePathToShare(path, { letter, share }) : null
   const distro = shared ? wslHostMovableDistroOfPath(shared) : null
-  return distro && shared ? { distro, key: pathKey(shared) } : null
+  return distro && shared ? { distro, drive: false, key: pathKey(shared) } : null
 }
 
-function rootKeys(): readonly string[] {
+type RootKey = { key: string; drive: boolean }
+
+function rootKeys(): readonly RootKey[] {
   const now = performance.now()
   if (!cachedRoots || now - cachedRoots.at > ROOTS_TTL_MS) {
     let roots: readonly string[] = []
@@ -133,14 +161,19 @@ function rootKeys(): readonly string[] {
     }
     cachedRoots = {
       at: now,
-      keys: roots.flatMap((root) => bridgeDistroOf(root)?.key ?? [])
+      keys: roots.flatMap((root) => {
+        const bridge = bridgeDistroOf(root)
+        return bridge ? [{ key: bridge.key, drive: bridge.drive }] : []
+      })
     }
   }
   return cachedRoots.keys
 }
 
-/** The distro when `path` sits in a local bridge project while the bridge is offline, else null. */
-export function wslBridgeOfflineDistroOfPath(path: string | null | undefined): string | null {
+/** Set when `path` sits in a local bridge project while the bridge is offline, else null. */
+export function wslBridgeOfflineSubjectOfPath(
+  path: string | null | undefined
+): WslBridgeOfflineSubject | null {
   if (!path || !wslBridgeOffline() || moveScope.getStore()) {
     return null
   }
@@ -149,8 +182,16 @@ export function wslBridgeOfflineDistroOfPath(path: string | null | undefined): s
     return null
   }
   const { key } = bridge
-  const covered = rootKeys().some((root) => key === root || key.startsWith(`${root}\\`))
-  return covered ? bridge.distro : null
+  // A drive path inside a distro-root project stays uncovered, as before drive rows went offline.
+  const covered = rootKeys().some(
+    (root) => root.drive === bridge.drive && (key === root.key || key.startsWith(`${root.key}\\`))
+  )
+  return covered ? { distro: bridge.distro, drive: bridge.drive } : null
+}
+
+/** The distro when `path` sits in a local bridge project while the bridge is offline, else null. */
+export function wslBridgeOfflineDistroOfPath(path: string | null | undefined): string | null {
+  return wslBridgeOfflineSubjectOfPath(path)?.distro ?? null
 }
 
 /**
@@ -160,16 +201,19 @@ export function wslBridgeOfflineDistroOfPath(path: string | null | undefined): s
 export class WslBridgeOfflineError extends Error {
   readonly code = WSL_BRIDGE_OFFLINE_CODE
 
-  constructor(readonly distro: string) {
-    super(wslBridgeOfflineMessage(distro))
+  constructor(
+    readonly distro: string,
+    readonly drive = false
+  ) {
+    super(wslBridgeOfflineMessage(distro, drive))
     this.name = 'WslBridgeOfflineError'
   }
 }
 
 /** Refuses any touch of a local bridge project while the bridge is offline, user act or not. */
 export function assertWslBridgePathOnline(path: string | null | undefined): void {
-  const distro = wslBridgeOfflineDistroOfPath(path)
-  if (distro) {
-    throw new WslBridgeOfflineError(distro)
+  const subject = wslBridgeOfflineSubjectOfPath(path)
+  if (subject) {
+    throw new WslBridgeOfflineError(subject.distro, subject.drive)
   }
 }

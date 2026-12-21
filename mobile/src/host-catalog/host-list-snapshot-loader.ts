@@ -3,6 +3,7 @@ import { readHostDeviceToken } from '../host-credentials/host-device-token-store
 import { getHostCredentialWriteRevision } from '../host-credentials/host-credential-write-revision'
 import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-relay-orphan-cleanup'
 import { multiGetAsyncStorage } from '../storage/async-storage-batch'
+import { seedHostInstallations } from '../host-descriptors/direct-pairing-installations'
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
 import type { HostListSnapshot } from './host-list-load-sharing'
 import { parseStoredHostProfiles, STORED_HOST_PROFILES_STORAGE_KEY } from './host-metadata-store'
@@ -55,6 +56,7 @@ export async function loadHostListSnapshotData(args: {
 }): Promise<HostListSnapshot> {
   // Batch AsyncStorage reads for host metadata and relay routing overlays into a single multiGet query.
   await waitForMobileRelayOverlayMutations()
+  const readRevision = args.getRevision()
   const [rawHosts = null, rawOverlays = null] = await multiGetAsyncStorage([
     STORED_HOST_PROFILES_STORAGE_KEY,
     MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY
@@ -97,6 +99,9 @@ export async function loadHostListSnapshotData(args: {
   })
   if (profileKeyWarmups.length > 0) {
     await Promise.all(profileKeyWarmups)
+  }
+  if (readRevision === args.getRevision()) {
+    seedHostInstallations(joined.profiles)
   }
   return joined
 }
