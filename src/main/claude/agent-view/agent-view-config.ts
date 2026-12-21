@@ -29,8 +29,7 @@ async function readOptional(path: string): Promise<string | null> {
 
 export async function reconcileClaudeAgentViewConfig(
   configPath: string,
-  enabled: boolean,
-  shouldContinue?: () => boolean
+  enabled: boolean
 ): Promise<void> {
   await refreshClaudeAgentView(configPath)
   await serializeClaudeAgentViewConfig(configPath, async () => {
@@ -49,22 +48,13 @@ export async function reconcileClaudeAgentViewConfig(
         return
       }
       const plan = planClaudeAgentViewInstall(raw, config, previous)
-      if (!plan.marker || (shouldContinue && !shouldContinue())) {
+      if (!plan.marker) {
         return
       }
-      // A revoked publication must leave the shortcut retryable, even across restart.
-      const marker = shouldContinue ? { ...plan.marker, setup: 'pending' } : plan.marker
-      await writeHooksJsonAsync(markerPath, marker, { shouldContinue })
-      if (shouldContinue && !shouldContinue()) {
-        return
-      }
+      await writeHooksJsonAsync(markerPath, plan.marker)
       await writeHooksJsonAsync(path, plan.config, {
-        serialized: serializeClaudeAgentViewBindings(raw, plan.config),
-        shouldContinue
+        serialized: serializeClaudeAgentViewBindings(raw, plan.config)
       })
-      if (shouldContinue?.()) {
-        await writeHooksJsonAsync(markerPath, plan.marker, { shouldContinue })
-      }
     } else if (previous) {
       const plan = planClaudeAgentViewDisable(config, previous)
       await writeHooksJsonAsync(markerPath, plan.marker)

@@ -3,37 +3,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { ClaudeManagedHookPlan } from './claude-managed-hook-events'
-import {
-  CLAUDE_HOOK_SETTINGS,
-  getConfigPath,
-  type ClaudeCompatibleHookSettings
-} from './hook-settings'
-
-export type ClaudeHookServiceOptions = {
-  agent: AgentHookInstallStatus['agent']
-  displayName: string
-  settings: ClaudeCompatibleHookSettings
-  source?: AgentHookSource
-  hookPlan?: ClaudeManagedHookPlan
-}
-
-export type ClaudeHookInstallOptions = {
-  claudeVersion?: string
-  spoolClaudeToolEvents?: boolean
-}
-
-export type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
-  shouldContinue?: () => boolean
-  configDir?: string
-}
-
-export const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
-  agent: 'claude',
-  displayName: 'Claude',
-  settings: CLAUDE_HOOK_SETTINGS
-}
+import { getConfigPath, type ClaudeCompatibleHookSettings } from './hook-settings'
 
 function sameFile(left: string, right: string): boolean {
   if (resolve(left) === resolve(right)) {

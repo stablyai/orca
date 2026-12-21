@@ -13,21 +13,15 @@ const port = parentPort
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runClaudeProfileSetupInWorker is the only spawner and passes a ClaudeProfileSetupJob.
 const job = workerData as ClaudeProfileSetupJob
 
-const permission = job.hookPermission
-const shouldContinue = permission ? () => Atomics.load(permission, 0) === 1 : undefined
 void provisionClaudeAccountProfile({
-  shouldContinue,
   dataRoot: job.dataRoot,
+  skipManagedHooks: job.skipManagedHooks,
   profile: job.profile,
   userHome: job.userHome,
   userConfigDir: job.userConfigDir,
   installHooks: job.hooks
     ? ({ configDir }) =>
-        new ClaudeHookService().install({
-          configDir,
-          shouldContinue,
-          claudeVersion: job.claudeVersion
-        })
+        new ClaudeHookService().install({ configDir, claudeVersion: job.claudeVersion })
     : null
 })
   .then(
