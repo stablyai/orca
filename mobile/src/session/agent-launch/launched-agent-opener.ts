@@ -47,7 +47,7 @@ export function showsSession(entry: StackEntry, session: SessionIdentity): boole
     params.hostId === session.hostId &&
     params.worktreeId === session.worktreeId &&
     (params.executionHost ?? '') === (session.executionHost ?? '') &&
-    params.expectedPeerFingerprint === session.expectedPeerFingerprint
+    (params.expectedPeerFingerprint ?? '') === (session.expectedPeerFingerprint ?? '')
   )
 }
 
