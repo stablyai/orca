@@ -46,6 +46,10 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     signal?: AbortSignal
   ): Promise<AntigravityRecorderSnapshot>
+  readAccountListSnapshot?(
+    target: RateLimitRuntimeTarget,
+    signal?: AbortSignal
+  ): Promise<AntigravityAccountUsage[]>
   finish(
     target: RateLimitRuntimeTarget,
     before: AntigravityUsageLoginToken,

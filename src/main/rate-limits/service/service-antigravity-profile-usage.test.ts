@@ -1,8 +1,12 @@
 // @orca-isolated-worker The billed-turn hold intentionally lasts until process exit.
-import { realpath } from 'node:fs/promises'
+import { realpath, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import * as delay from '../../../shared/concurrency/abort-aware-delay'
+import * as nativeUsage from '../../antigravity/native-account-usage-reading'
 import * as isolation from '../../antigravity/profiles/agy-isolation-capability'
+import { profileAccounts } from '../../antigravity/profiles/antigravity-profile-accounts'
+import { antigravityProfileDir } from '../../antigravity/profiles/antigravity-profile-paths'
 import { createAntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import * as inactive from '../providers/antigravity/antigravity-inactive-account-usage'
 import * as program from '../providers/antigravity/antigravity-usage-host-program'
@@ -87,15 +91,6 @@ it.skipIf(process.platform !== 'linux').each([
   }
 })
 
-it('suppresses mixed billed usage and blocks future polls', async () => {
-  const { service, run, recorder } = await setup()
-  run.mockResolvedValue(output(`${output().stdout}\n{"num_turns":1}`))
-  await service.poll()
-  expect((await recorder.readSnapshot(host)).accounts[0]?.rateLimits).toBeNull()
-  await service.refreshAntigravity()
-  expect(run).toHaveBeenCalledTimes(1)
-})
-
 it('emits needsReauth in profile snapshots and publishes inactive reauth updates without polling active quota', async () => {
   const { runner, select, accounts, data } = await profiles(2)
   accounts[1]!.needsReauth = true
@@ -164,4 +159,106 @@ it('emits needsReauth in profile snapshots and publishes inactive reauth updates
   expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBeUndefined()
   expect(refreshSpy).not.toHaveBeenCalled()
   expect(run).not.toHaveBeenCalled()
+})
+
+it('rejects a delayed earlier active read from restoring stale needsReauth after inactive reauth', async () => {
+  const { runner, select, accounts, data } = await profiles(2)
+  accounts[1]!.needsReauth = true
+  await select('a0', 'stale-start')
+  vi.spyOn(program, 'prepareHostAntigravityRunner').mockResolvedValue(runner)
+  const service = new Service()
+  const recorder = createAntigravityAccountUsageRecorder()
+  service.setAntigravityAccountUsageRecorder(recorder)
+  await service.syncAntigravityAccountsSnapshot(host)
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBe(true)
+
+  const staleSnap = await recorder.readSnapshot(host)
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(recorder, 'readSnapshot').mockImplementationOnce(async () => {
+    started.resolve()
+    await release.promise
+    return staleSnap
+  })
+  let runCalled = false
+  let needsReauthDuringFetch: boolean | undefined = true
+  const originalRun = runner.run.bind(runner)
+  vi.spyOn(runner, 'run').mockImplementationOnce(async (...args) => {
+    runCalled = true
+    // Runs right after beginAntigravityAccountRead publishes, before finish can repair rows.
+    needsReauthDuringFetch = (await service.getState()).antigravityAccounts?.[1]?.needsReauth
+    return originalRun(...args)
+  })
+
+  const activePoll = service.poll()
+  await started.promise
+
+  accounts[1]!.needsReauth = false
+  await select('a0', 'reauth-cleared')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getUsageRateLimits is invoked on inactive signedIn.
+  const runtime = { getUsageRateLimits: () => service } as unknown as OrcaRuntimeService
+  const signInHost = createAgySignInHost(
+    runtime,
+    { readReplacing: () => null, clear: () => {}, saveCurrent: async () => {} },
+    'signIn',
+    {
+      userDataDir: data,
+      inactive: true,
+      read: async () => undefined,
+      verifyIdentity: async () => null,
+      save: async () => {}
+    }
+  )
+  await signInHost.signedIn('signIn')
+  await vi.waitFor(async () => {
+    expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBeUndefined()
+  })
+
+  release.resolve()
+  await activePoll
+  expect(runCalled).toBe(true)
+  expect(needsReauthDuringFetch).toBeUndefined()
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBeUndefined()
+})
+
+it('publishes inactive reauth without reading active tokens or prompt-free external credentials', async () => {
+  const { runner, select, accounts, data } = await profiles(2)
+  accounts[1]!.needsReauth = true
+  await select('a0', 'missing-active-token')
+  vi.spyOn(program, 'prepareHostAntigravityRunner').mockResolvedValue(runner)
+  const service = new Service()
+  const recorder = createAntigravityAccountUsageRecorder()
+  service.setAntigravityAccountUsageRecorder(recorder)
+  await service.syncAntigravityAccountsSnapshot(host)
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBe(true)
+
+  // Delete active account a0's managed token file so readManagedLogin would throw if invoked.
+  await rm(join(antigravityProfileDir(data, 'a0'), 'antigravity-cli', 'antigravity-oauth-token'))
+  accounts[1]!.needsReauth = false
+  await select('a0', 'b-reauthed-while-a-unreadable')
+  await service.syncAntigravityAccountsSnapshot(host, { accountListOnly: true })
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBeUndefined()
+
+  // Switch to System default and verify inactive reauth never invokes resolvePromptFreeLogin.
+  const promptFreeSpy = vi.spyOn(nativeUsage, 'resolvePromptFreeLogin')
+  await profileAccounts(data).select(null)
+  accounts[1]!.needsReauth = true
+  await select(null, 'sys-default-needs-reauth')
+  await service.syncAntigravityAccountsSnapshot(host, { accountListOnly: true })
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBe(true)
+
+  accounts[1]!.needsReauth = false
+  await select(null, 'sys-default-cleared')
+  await service.syncAntigravityAccountsSnapshot(host, { accountListOnly: true })
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBeUndefined()
+  expect(promptFreeSpy).not.toHaveBeenCalled()
+})
+
+it('suppresses mixed billed usage and blocks future polls', async () => {
+  const { service, run, recorder } = await setup()
+  run.mockResolvedValue(output(`${output().stdout}\n{"num_turns":1}`))
+  await service.poll()
+  expect((await recorder.readSnapshot(host)).accounts[0]?.rateLimits).toBeNull()
+  await service.refreshAntigravity()
+  expect(run).toHaveBeenCalledTimes(1)
 })

@@ -60,7 +60,6 @@ export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountI
 const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
-
 const evidence = generationCache<[string, number, number][]>()
 const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
 export async function verifyProfileIdentity(token: string, signal: AbortSignal) {
@@ -251,32 +250,34 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return updates ? metadata.parse({ ...state, ...updates, revision: randomUUID() }) : state
     }, true)
   }
-  async function select(id: string | null, beforeCommit?: Change<void>, agy?: iso.AgyProbeTarget) {
+  async function select(id: string | null, before?: Change<void>, agy?: iso.AgyTarget) {
     let changed = false
-    const checkCap = id !== null && (await iso.verifyAgyManagedSelection(probeAgy, agy))
+    const { halt, checkCap } = await iso.prepareAgySelection(probeAgy, file, id, agy)
     const check = async (s: ProfileAccounts) =>
       checkCap && checkCap((await readManagedLogin(s, id!, homedir(), data)).login.unified)
     const run = async () => {
       // A read-only repeat avoids invalidating the root listing with a transient lock file.
-      const key = id ?? ''
-      const cur = !beforeCommit && sel.current() === key && sel.target() === key && (await load())
+      const k = id ?? ''
+      const cur = !halt() && !before && sel.current() === k && sel.target() === k && (await load())
       if (cur && cur.selectedAccountId === id) {
         await check(cur)
-        const p = await paths.readAntigravityHostPointer(data)
-        const ok = p.kind === 'managed' ? p.accountId === id : !id && p.kind === 'system-default'
+        const p = halt() ? null : await paths.readAntigravityHostPointer(data)
+        const ok = p?.kind === 'managed' ? p.accountId === id : !id && p?.kind === 'system-default'
         const live = ok && (id !== null || !!(await privateEntry(ptr))) && (await load()) === cur
         if (live && !(await privateEntry(`${lock}.lock`))) {
           return cur
         }
       }
-      return tx(async (state, ledger) => {
-        await check(state)
-        await beforeCommit?.(state, ledger)
-        changed = id !== state.selectedAccountId
-        return changed ? { ...state, selectedAccountId: id, revision: randomUUID() } : state
-      })
+      return halt()
+        ? read()
+        : tx(async (s, ledger) => {
+            await (!halt() && check(s))
+            await (!halt() && before?.(s, ledger))
+            changed = !halt() && id !== s.selectedAccountId
+            return changed ? { ...s, selectedAccountId: id, revision: randomUUID() } : s
+          })
     }
-    const dir = id === null ? null : await paths.requireAntigravityProfile(data, id, homedir())
+    const dir = id && !halt() ? await paths.requireAntigravityProfile(data, id, homedir()) : null
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }
   const rebuildPointer = () => repairs.run(file, () => tx(async (state) => state))

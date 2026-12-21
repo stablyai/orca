@@ -1,10 +1,5 @@
 import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
-import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
-import type { AgyProbeTarget } from '../../../../antigravity/profiles/agy-isolation-errors'
 import * as profiles from '../../../../antigravity/profiles/antigravity-profile-accounts'
-import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
@@ -16,6 +11,11 @@ import { duringAccountSelection } from '../../../../antigravity/agy-restart-sele
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  hostAgyProbeTarget,
+  resolveHostAgyLaunch,
+  type ResolvedHostAgyLaunch
+} from './agy-host-launch'
 import {
   withAntigravityChatBackend,
   type AgyLaunchSettingsRuntime
@@ -37,34 +37,6 @@ type SelectionRuntime = Pick<
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 type SavedSelect = AccountSelect & { accountId: string }
 
-async function resolveHostAgyProbeTarget(
-  runtime: OrcaRuntimeService
-): Promise<AgyProbeTarget | undefined> {
-  const settings = runtime.requireStore?.()?.getSettings()
-  if (!settings) {
-    return undefined
-  }
-  const shell = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
-  const input = await acpHostBackendInput(
-    ANTIGRAVITY_LAUNCH_SPEC,
-    shell,
-    getProfileUserDataPath(),
-    settings
-  )
-  if (!input) {
-    return undefined
-  }
-  if (input.commandResolutionError) {
-    throw input.commandResolutionError
-  }
-  return {
-    command: input.command,
-    pathEnv: input.env.PATH ?? input.env.Path ?? '',
-    userHome: input.homePath,
-    hasPrefixArgs: Boolean(input.prefixArgs?.length)
-  }
-}
-
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
 export async function selectAntigravityAccount(
@@ -73,15 +45,29 @@ export async function selectAntigravityAccount(
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
   if (target.runtime === 'host' && agyProfileRoutingEnabled() && !answersAsk) {
-    const agy = accountId === null ? undefined : await resolveHostAgyProbeTarget(runtime)
-    const { state, changed } = await profiles.profileAccounts().select(accountId, undefined, agy)
+    let resolved: ResolvedHostAgyLaunch | null = null
+    const { state, changed } = await profiles.profileAccounts().select(
+      accountId,
+      undefined,
+      accountId === null
+        ? undefined
+        : async () => {
+            resolved = await resolveHostAgyLaunch(runtime, { startsProgram: true })
+            return hostAgyProbeTarget(resolved?.input)
+          }
+    )
     if (changed) {
       void runtime
         .getUsageRateLimits?.()
         ?.refreshForAntigravityAccountChange(target)
         .catch(() => {})
     }
-    return withAntigravityChatBackend(runtime, target, profiles.profileAccountState(state))
+    return withAntigravityChatBackend(
+      runtime,
+      target,
+      profiles.profileAccountState(state),
+      resolved
+    )
   }
   if (accountId === null) {
     throw new Error('System Default selection is unavailable.')

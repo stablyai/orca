@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
 import { isValidAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION } from '../../rate-limits/providers/antigravity/antigravity-usage-command'
 import type {
@@ -17,10 +18,30 @@ export type AgyProbeTarget = {
   pathEnv?: string
   userHome?: string
   hasPrefixArgs?: boolean
+  requireAbsolute?: boolean
   signal?: AbortSignal
 }
 
+export type AgyTarget = AgyProbeTarget | (() => Promise<AgyProbeTarget | undefined>)
+
 const AGY_UNSUPPORTED_VERSION_BRAND = Symbol.for('orca.antigravity.unsupportedVersionError')
+const SAFE_DISPLAY_VERSION = /^(\d{1,5}\.\d{1,5}\.\d{1,5})(?:[-+]|$)/
+
+function formatDisplayVersion(version: string | undefined): string {
+  if (typeof version !== 'string') {
+    return ''
+  }
+  const trimmed = version.trim()
+  if (!isValidAppVersion(trimmed)) {
+    return ''
+  }
+  const match = SAFE_DISPLAY_VERSION.exec(trimmed)
+  if (!match) {
+    return ''
+  }
+  const core = match[1]!
+  return /(?:^|\.)0\d/.test(core) ? '' : core
+}
 
 /** Safe, user-actionable update prompt when the installed agy is too old for profile isolation. */
 export class AgyUnsupportedVersionError extends Error {
@@ -33,7 +54,7 @@ export class AgyUnsupportedVersionError extends Error {
     action: AgyIsolationAction = 'sign in',
     minimumVersion = AGY_ISOLATION_MINIMUM_VERSION
   ) {
-    const safeVersion = typeof version === 'string' && isValidAppVersion(version) ? version : ''
+    const safeVersion = formatDisplayVersion(version)
     const detail = safeVersion ? ` (found ${safeVersion})` : ''
     super(`Update agy to ${minimumVersion}+ to ${action}${detail}.`)
     this.name = 'AgyUnsupportedVersionError'
@@ -92,8 +113,12 @@ export async function verifyAgyIsolationCapability(
   if (target.hasPrefixArgs) {
     assertAgyIsolationSupported({ status: 'unsupported-wrapper' }, action, { hasPrefixArgs: true })
   }
+  const command = target.command ?? process.env.ORCA_AGY_BINARY ?? 'agy'
+  if ((target.requireAbsolute || target.command !== undefined) && !isAbsolute(command)) {
+    assertAgyIsolationSupported({ status: 'missing-binary' }, action)
+  }
   const capability = await probe({
-    command: target.command ?? process.env.ORCA_AGY_BINARY ?? 'agy',
+    command,
     pathEnv: target.pathEnv ?? process.env.PATH ?? process.env.Path ?? '',
     userHome: target.userHome ?? homedir(),
     signal: target.signal
@@ -108,4 +133,33 @@ export async function verifyAgyManagedSelection(
 ): Promise<(unified: boolean) => void> {
   const capability = await verifyAgyIsolationCapability(probe, 'switch accounts', target)
   return (unified: boolean) => assertAgyUnifiedSupported(capability, unified, 'switch accounts')
+}
+
+const selectionIntentSeq = new Map<string, number>()
+
+export async function prepareAgySelection(
+  probe: typeof probeAgyIsolationCapability,
+  key: string,
+  id: string | null,
+  agy?: AgyTarget
+) {
+  // Incremented synchronously before any await so a newer select immediately supersedes older ones.
+  const seq = (selectionIntentSeq.get(key) ?? 0) + 1
+  selectionIntentSeq.set(key, seq)
+  const superseded = () => selectionIntentSeq.get(key) !== seq
+  const target =
+    id === null
+      ? typeof agy === 'function'
+        ? undefined
+        : agy
+      : typeof agy === 'function'
+        ? await agy()
+        : agy
+  const signal = target?.signal
+  const halt = () => (signal?.throwIfAborted(), superseded())
+  if (halt()) {
+    return { halt, checkCap: null }
+  }
+  const checkCap = id !== null ? await verifyAgyManagedSelection(probe, target) : null
+  return { halt, checkCap }
 }

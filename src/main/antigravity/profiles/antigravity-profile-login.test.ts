@@ -636,4 +636,19 @@ it('surfaces an actionable update error for unsupported agy versions while sanit
     error: 'Google sign-in for Antigravity failed. Start sign-in again.'
   })
   expect(vi.mocked(console.warn).mock.calls.flat().map(String).join()).not.toContain('SECRET_TOKEN')
+
+  vi.mocked(console.warn).mockClear()
+  probeCapability.mockResolvedValueOnce({
+    status: 'unsupported-version',
+    version: '1.5.14+ya29.SyntheticCredential123'
+  })
+  start(row)
+  await antigravitySignInReleased()
+  expect(readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    phase: 'failed',
+    error: 'Update agy to 1.5.16+ to sign in (found 1.5.14).'
+  })
+  expect(
+    JSON.stringify([vi.mocked(console.warn).mock.calls, readAntigravityChatSignInStatus(owner)])
+  ).not.toContain('SyntheticCredential123')
 })
