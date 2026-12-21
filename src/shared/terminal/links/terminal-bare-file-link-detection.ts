@@ -15,6 +15,7 @@ const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
+const GNU_PROGRAM_BEFORE_LOCATION = /^[A-Za-z][\w-]+:(?=[^:]+:\d+(?::\d+)?$)/
 const LS_MARK_AFTER_FILENAME = /[\p{L}\p{N}\p{M}][*@]$/u
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
@@ -66,6 +67,23 @@ function readBareLocationPrefix(
     : null
 }
 
+// Non-compiler GNU tools print `program:sourcefile:lineno: message` (psql, m4, troff).
+function withoutGnuProgram(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  const program =
+    range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH
+      ? GNU_PROGRAM_BEFORE_LOCATION.exec(range.text)?.[0]
+      : undefined
+  return program
+    ? {
+        text: range.text.slice(program.length),
+        startIndex: range.startIndex + program.length,
+        endIndex: range.endIndex
+      }
+    : null
+}
+
 // `ls -F` (Ubuntu's `ll`) marks an executable `run.sh*` and a symlink `link.txt@`; it never prints a
 // location, so a marked `notes.txt:3:5*` keeps its grep reading.
 function withoutLsMark(range: DetectedTerminalFileLinkRange): DetectedTerminalFileLinkRange | null {
@@ -106,7 +124,7 @@ export function detectBareFilenameLinks(
       }
     }
 
-    const prefix = readBareLocationPrefix(range, lineText)
+    const prefix = readBareLocationPrefix(range, lineText) ?? withoutGnuProgram(range)
     if (!prefix || (claimed && terminalFileLinkRangesOverlap(prefix, claimedRanges))) {
       continue
     }

@@ -1860,7 +1860,10 @@
       "title": "Ничего не найдено",
       "clearSearch": "Очистить поиск"
     },
-    "loading": "Загрузка…"
+    "loading": "Загрузка…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} и {{last}}",
+    "listOr": "{{head}} или {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6656,6 +6659,7 @@
       "setupSubtitle": "Перед созданием рабочего пространства для {{name}} выберите, запускать ли скрипт настройки.",
       "setupTitle": "Запустить скрипт настройки?",
       "skipSetupAndCreate": "Создать без настройки",
+      "loadApprovalsFailed": "Не удалось загрузить текущие одобрения orca.yaml.",
       "trustFailed": "Не удалось добавить скрипт настройки в доверенные."
     },
     "worktreeCreateRetry": {
@@ -10342,7 +10346,7 @@
       "offlineSeenJustNow": "Не в сети · был только что",
       "seenAgo": "Был {{ago}} назад",
       "seenJustNow": "Был только что",
-      "clear": "Убрать",
+      "clearAll": "Убрать все",
       "idle": "В ожидании",
       "results": "Результаты",
       "needYouCount_one": "{{count}} ждёт вас",
@@ -10743,7 +10747,16 @@
     "filteredTitle": "Нет рабочих пространств с такими фильтрами",
     "clearFilters": "Сбросить фильтры",
     "emptyBody": "Создайте рабочее пространство, и оно появится здесь.",
-    "search": "Поиск рабочих пространств"
+    "search": "Поиск рабочих пространств",
+    "simple": {
+      "children_few": "{{count}} дочерних рабочих пространства",
+      "children_many": "{{count}} дочерних рабочих пространств",
+      "children_one": "{{count}} дочернее рабочее пространство",
+      "children_other": "{{count}} дочерних рабочих пространства",
+      "more": "Ещё {{count}}",
+      "pullRequest": "Пул-реквест {{state}}",
+      "showFewer": "Свернуть"
+    }
   },
   "crashReport": {
     "sent": "Отчёт о сбое отправлен.",

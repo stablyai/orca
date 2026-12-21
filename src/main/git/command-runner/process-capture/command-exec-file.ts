@@ -1,8 +1,8 @@
-import { resolveWindowsPathExecutableIfPresent } from '@orca/process-host/windows-path-executable'
+import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
 import { isWindowsBatchScript } from '../../../../shared/shell/launch/windows-batch-spawn'
-import { resolveWindowsCommand } from '../../../windows/windows-command-paths'
+import { resolveWindowsCommandAsync } from '../../../windows/windows-command-paths'
 import { isMissingCommandBinaryError } from './exec-error'
-import { resolveCommand, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
+import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { execFileCapture } from './exec-file-capture'
 import { spawnCommandCapture, type CommandExecOptions } from './spawn-command-capture'
 
@@ -31,9 +31,11 @@ export async function commandExecFileAsync(
   options: CommandExecOptions = {}
 ): Promise<{ stdout: string; stderr: string }> {
   const { wslDistro, ...execOptions } = options
-  const resolved = resolveCommand(command, args, options.cwd, wslDistro, { env: options.env })
+  const resolved = await resolveCommandAsync(command, args, options.cwd, wslDistro, {
+    env: options.env
+  })
   const windowsCommand =
-    resolved.wsl === null ? resolveWindowsCommand(command, options.env) : resolved.binary
+    resolved.wsl === null ? await resolveWindowsCommandAsync(command, options.env) : resolved.binary
   const binary =
     resolved.wsl === null && windowsCommand === command ? resolved.binary : windowsCommand
   if (isWindowsBatchScript(binary)) {
@@ -55,7 +57,7 @@ export async function commandExecFileAsync(
   } catch (error) {
     // Retry only a shim that exists: cmd.exe would turn an absent one into exit 1 and hide the ENOENT.
     const shim = shouldRetryWindowsCommandShim(error, command, resolved)
-      ? resolveWindowsPathExecutableIfPresent(`${command}.cmd`, options.env)
+      ? await resolveWindowsPathExecutableIfPresentAsync(`${command}.cmd`, options.env)
       : null
     if (shim !== null) {
       return spawnCommandCapture(shim, resolved.args, {
