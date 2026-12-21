@@ -232,6 +232,7 @@ it.each([
     installFakeAppEnvironment({ getPath: (name) => join(base, name) })
     const project = join(base, 'project')
     const companion = join(base, 'companion')
+    const theme = join(base, 'theme')
     const outside = join(base, 'outside')
     const task = join(base, ...taskPath.split('/'))
     const write = async (path: string): Promise<void> => {
@@ -244,6 +245,7 @@ it.each([
       'reports/run/index.html',
       'reports/run/chart.js',
       'reports/data.json',
+      'secrets/index.html',
       'secrets/token',
       'loose/doc/index.html',
       'loose/doc/style.css',
@@ -255,7 +257,12 @@ it.each([
     }
     await write(join(companion, 'guide.html'))
     await write(join(companion, 'guide.css'))
+    await write(join(theme, 'theme.css'))
+    await write(join(theme, 'moved.html'))
+    await write(join(theme, 'private', 'moved.html'))
+    await write(join(theme, 'private', 'token'))
     await write(join(outside, 'secret'))
+    await write(join(outside, 'page.html'))
     await write(join(task, 'loose', 'doc', 'local.js'))
     await write(join(task, 'mixed', 'local.html'))
     await mkdir(join(task, 'assets'))
@@ -264,6 +271,8 @@ it.each([
     const linkFolder = (from: string, to: string): Promise<void> => symlink(from, to, 'junction')
     await linkFolder(join(project, 'reports'), join(task, 'reports'))
     await linkFolder(companion, join(task, 'shared'))
+    await linkFolder(theme, join(task, 'theme'))
+    await linkFolder(join(theme, 'private'), join(task, 'swapped-theme'))
     await linkFolder(join(project, 'reports', 'run'), join(project, 'reports', 'latest'))
     await linkFolder(project, join(project, 'reports', 'run', 'up'))
     await linkFolder(outside, join(project, 'reports', 'run', 'out'))
@@ -282,7 +291,7 @@ it.each([
         await symlink(join(project, file), join(task, file), 'file')
       }
       await symlink(join(project, 'loose/doc/other.css'), join(task, 'loose/doc/alias.css'), 'file')
-      await symlink(join(project, '.env'), join(task, 'loose/doc/env.html'), 'file')
+      await symlink(join(project, '.env'), join(project, 'reports/run/env.html'), 'file')
     }
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linked-root lookup reads only these fields.
@@ -299,7 +308,11 @@ it.each([
           repoId: 'repo',
           path: task,
           taskFolderRoot: task,
-          taskFolderMembers: [{ kind: 'folder', sourcePath: companion }]
+          taskFolderMembers: [
+            { kind: 'folder', sourcePath: companion, checkoutPath: join(task, 'shared') },
+            { kind: 'folder', sourcePath: theme, checkoutPath: join(task, 'theme') },
+            { kind: 'folder', sourcePath: theme, checkoutPath: join(task, 'swapped-theme') }
+          ]
         } as ResolvedRuntimeFileWorktree,
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
@@ -336,11 +349,21 @@ it.each([
       '/project/reports/data.json'
     )
     expect(await preview('shared/guide.html', 'shared/guide.css')).toBe('/companion/guide.css')
+    expect(await preview('shared/guide.html', 'theme/theme.css')).toBe(denied)
+    expect(await preview('shared/guide.html', 'theme/theme.css', ['theme'])).toBe(
+      '/theme/theme.css'
+    )
 
     expect(await preview(report, 'reports/run/up/.env', [''])).toBe(denied)
     expect(await preview(report, 'reports/run/out/secret', [''])).toBe(denied)
+    expect(await preview(report, 'reports/run/out/secret', ['reports/run/out'])).toBe(denied)
+    expect(await preview('reports/run/out/page.html', 'reports/run/out/page.html')).toBe(denied)
     expect(await preview(report, 'swapped/token', ['swapped'])).toBe(denied)
     expect(await preview('mixed/local.html', 'swapped/token', ['swapped'])).toBe(denied)
+    // A link pointed at another folder that has a document of the same name.
+    expect(await preview('swapped/index.html', 'swapped/index.html')).toBe(denied)
+    expect(await preview('swapped/index.html', 'swapped/token')).toBe(denied)
+    expect(await preview('swapped-theme/moved.html', 'swapped-theme/token')).toBe(denied)
     expect(await preview('shared/guide.html', 'assets/unregistered/guide.css', ['assets'])).toBe(
       denied
     )
@@ -359,7 +382,7 @@ it.each([
       expect(await preview('page.html', '.env', [''])).toBe(denied)
       // Terminal previews with only the workspace approved send each resource as its own entry.
       expect(await preview('.env', '.env', [''])).toBe(denied)
-      expect(await preview('loose/doc/env.html', 'loose/doc/env.html')).toBe(denied)
+      expect(await preview('reports/run/env.html', 'reports/run/env.html')).toBe(denied)
     }
   }
 )
@@ -375,17 +398,21 @@ it.runIf(process.platform === 'linux')(
     await Promise.all([nfc, nfd, task].map((path) => mkdir(path, { recursive: true })))
     await writeFile(join(nfc, 'index.html'), 'page')
     await writeFile(join(nfd, 'secret.txt'), 'secret')
-    await symlink(nfc, join(task, 'linked'))
+    const linked = join(task, 'caf\u00e9')
+    await symlink(nfc, linked)
     await symlink(nfd, join(nfc, 'leak'))
-    await expect(
+    const open = (targetPath: string): ReturnType<typeof openAuthorizedDocPreviewTarget> =>
       openAuthorizedDocPreviewTarget({
         boundaryPath: task,
         linkedProjectPath: project,
-        entryPath: join(task, 'linked', 'index.html'),
-        implicitRootPath: join(task, 'linked'),
+        entryPath: join(linked, 'index.html'),
+        implicitRootPath: linked,
         authorizedRootPaths: [],
-        targetPath: join(task, 'linked', 'leak', 'secret.txt')
+        targetPath
       })
-    ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+    await (await open(join(linked, 'index.html'))).handle.close()
+    await expect(open(join(linked, 'leak', 'secret.txt'))).rejects.toThrow(
+      DOC_PREVIEW_PATH_AUTHORIZATION_ERROR
+    )
   }
 )

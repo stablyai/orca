@@ -6,8 +6,8 @@ export type DocPreviewFileTarget = {
   boundaryPath: string
   /** TaskFolder project whose files Orca links into `boundaryPath`; its own root is never granted. */
   linkedProjectPath?: string
-  /** Folders the user added to the TaskFolder, linked into `boundaryPath`. */
-  linkedCompanionPaths?: readonly string[]
+  /** Folders the user added to the TaskFolder, and where Orca linked each one. */
+  linkedCompanions?: readonly { linkPath: string; sourcePath: string }[]
   entryPath: string
   implicitRootPath: string | null
   authorizedRootPaths: string[]
@@ -41,17 +41,25 @@ function canonicalOrNull(path: string): Promise<string | null> {
 export async function resolveLinkedDocPreviewTarget(
   request: DocPreviewFileTarget
 ): Promise<string | null> {
-  const { linkedProjectPath, linkedCompanionPaths = [], entryPath, targetPath } = request
-  if (!linkedProjectPath && linkedCompanionPaths.length === 0) {
+  const { boundaryPath, linkedProjectPath, linkedCompanions = [], entryPath, targetPath } = request
+  const links = [
+    ...(linkedProjectPath ? [{ linkPath: boundaryPath, sourcePath: linkedProjectPath }] : []),
+    ...linkedCompanions
+  ]
+  if (links.length === 0) {
     return null
   }
-  const [boundary, entry, entryFolder, target, project, ...companions] = await Promise.all([
-    realpath(request.boundaryPath),
+  const [boundary, entry, entryFolder, target, sources, registeredEntries] = await Promise.all([
+    realpath(boundaryPath),
     realpath(entryPath),
     realpath(dirname(entryPath)),
     realpath(targetPath),
-    linkedProjectPath ? canonicalOrNull(linkedProjectPath) : null,
-    ...linkedCompanionPaths.map(canonicalOrNull)
+    Promise.all(links.map(({ sourcePath }) => canonicalOrNull(sourcePath))),
+    Promise.all(
+      links.map(({ linkPath, sourcePath }) =>
+        canonicalOrNull(resolve(sourcePath, relative(linkPath, entryPath)))
+      )
+    )
   ])
   // Terminal previews send each resource as its own entry, so only a document may authorize itself.
   if (
@@ -61,6 +69,18 @@ export async function resolveLinkedDocPreviewTarget(
   ) {
     return null
   }
+  // A link swapped after it was opened or approved must not carry its access to another folder.
+  const isRegisteredEntry = sources.some(
+    (source, index) =>
+      source !== null && isInsideCanonicalRoot(source, entry) && registeredEntries[index] === entry
+  )
+  if (!isRegisteredEntry) {
+    return null
+  }
+  if (target === entry) {
+    return target
+  }
+
   // A folder link moves the whole folder; a per-file link moves only the document.
   const realFolder = isInsideCanonicalRoot(boundary, entryFolder) ? dirname(entry) : entryFolder
   const fromRealFolder = (path: string): Promise<string | null> =>
@@ -70,25 +90,14 @@ export async function resolveLinkedDocPreviewTarget(
     ...(request.implicitRootPath === null ? [] : [fromRealFolder(request.implicitRootPath)]),
     ...request.authorizedRootPaths.map(fromRealFolder)
   ])
-
-  const isAuthorizedIn = (root: string | null): boolean => {
-    if (root === null || !isInsideCanonicalRoot(root, entry)) {
-      return false
-    }
-    if (target === entry) {
-      return true
-    }
-    return (
-      targetFromRealFolder === target &&
-      folders.some(
-        (folder) =>
-          folder !== null &&
-          isInsideCanonicalRoot(root, folder) &&
-          isInsideCanonicalRoot(folder, target) &&
-          // The project root holds secrets such as .env that the prompt, naming the TaskFolder, does not show.
-          (project === null || !isInsideCanonicalRoot(folder, project))
-      )
-    )
-  }
-  return [project, ...companions].some(isAuthorizedIn) ? target : null
+  const project = linkedProjectPath ? sources[0] : null
+  const isGranted = folders.some(
+    (folder) =>
+      folder !== null &&
+      sources.some((source) => source !== null && isInsideCanonicalRoot(source, folder)) &&
+      isInsideCanonicalRoot(folder, target) &&
+      // The project root holds secrets such as .env that the prompt, naming the TaskFolder, does not show.
+      (project === null || !isInsideCanonicalRoot(folder, project))
+  )
+  return targetFromRealFolder === target && isGranted ? target : null
 }

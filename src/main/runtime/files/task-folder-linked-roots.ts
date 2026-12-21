@@ -7,7 +7,7 @@ import type { RuntimeFileExplorerPath } from './file-target'
 export function resolveTaskFolderLinkedRoots(
   { worktree, executionHostId }: Pick<RuntimeFileExplorerPath, 'worktree' | 'executionHostId'>,
   store: RuntimeStore
-): Pick<DocPreviewFileTarget, 'linkedProjectPath' | 'linkedCompanionPaths'> {
+): Pick<DocPreviewFileTarget, 'linkedProjectPath' | 'linkedCompanions'> {
   if (!worktree.taskFolderRoot) {
     return {}
   }
@@ -21,8 +21,8 @@ export function resolveTaskFolderLinkedRoots(
         )
   return {
     linkedProjectPath: project?.kind === 'folder' ? project.path : undefined,
-    linkedCompanionPaths: (worktree.taskFolderMembers ?? [])
+    linkedCompanions: (worktree.taskFolderMembers ?? [])
       .filter((member) => member.kind === 'folder')
-      .map((member) => member.sourcePath)
+      .map(({ checkoutPath, sourcePath }) => ({ linkPath: checkoutPath, sourcePath }))
   }
 }
