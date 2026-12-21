@@ -115,7 +115,8 @@ function useAgentHookRowStates(ids: string): RowStates {
       const rows = (await window.api.settings.getAgentHookRows?.([...agents]).catch(() => [])) ?? []
       // A later read of the same row is newer than this one.
       const fresh = rows.filter((row) => latest.get(row.agent) === ticket)
-      if (live) {
+      // An empty first read still mounts the list; a wholly superseded one changes nothing.
+      if (live && (fresh.length || !rows.length)) {
         show(fresh)
       }
     }
