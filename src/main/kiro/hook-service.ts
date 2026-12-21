@@ -172,6 +172,19 @@ function buildStatus(agentsDir: string, files: AgentFileRead[]): AgentHookInstal
   return status(agentsDir, 'partial', problems.join('; '), managedHooksPresent)
 }
 
+function combineLocalStatus(
+  agentsDir: string,
+  files: AgentFileRead[] | null,
+  standalone: AgentHookInstallStatus
+): AgentHookInstallStatus {
+  return withKiroStandaloneHooksStatus(
+    files === null
+      ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
+      : buildStatus(agentsDir, files),
+    standalone
+  )
+}
+
 export class KiroHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getKiroManagedScriptPath(), getManagedScript())
@@ -179,13 +192,10 @@ export class KiroHookService {
 
   getStatus(): AgentHookInstallStatus {
     const agentsDir = getKiroAgentsDir()
-    const files = readLocalAgentFiles(agentsDir)
-    const standalone = getKiroStandaloneHooksStatus()
-    const combined = withKiroStandaloneHooksStatus(
-      files === null
-        ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
-        : buildStatus(agentsDir, files),
-      standalone
+    const combined = combineLocalStatus(
+      agentsDir,
+      readLocalAgentFiles(agentsDir),
+      getKiroStandaloneHooksStatus()
     )
     if (!combined.managedHooksPresent || existsSync(getKiroManagedScriptPath())) {
       return combined
@@ -205,19 +215,23 @@ export class KiroHookService {
     writeManagedScript(scriptPath, getManagedScript())
     const command = getKiroManagedCommand(scriptPath)
     const isManaged = getKiroManagedCommandMatcher()
-    for (const file of files ?? []) {
-      if ('error' in file) {
-        continue
-      }
-      const next = applyManagedKiroHooks(file.config, command, isManaged)
-      writeHooksJson(join(agentsDir, file.fileName), next, {
-        serialized: serializeKiroAgentConfig(next),
-        preserveMode: true
-      })
-    }
+    const updatedFiles =
+      files === null
+        ? null
+        : files.map((file) => {
+            if ('error' in file) {
+              return file
+            }
+            const next = applyManagedKiroHooks(file.config, command, isManaged)
+            writeHooksJson(join(agentsDir, file.fileName), next, {
+              serialized: serializeKiroAgentConfig(next),
+              preserveMode: true
+            })
+            return { fileName: file.fileName, config: next }
+          })
     // V3 applies it to every agent, including the built-in default.
-    installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
-    return this.getStatus()
+    const standalone = installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
+    return combineLocalStatus(agentsDir, updatedFiles, standalone)
   }
 
   /** SSH hosts execute hooks through sh. */

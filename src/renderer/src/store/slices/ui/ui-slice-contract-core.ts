@@ -8,6 +8,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -86,6 +87,8 @@ export type TaskPageData = {
   openGitHubWorkItem?: GitHubWorkItem
   openGitHubSourceContext?: TaskSourceContext | null
   openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
+  /** Bumped by each user open of the item; its dialog may wake a stopped WSL distro once per act (E9). */
+  openGitHubOpenAct?: GitHubItemOpenAct
   openGitLabWorkItem?: GitLabWorkItem
   openGitLabSourceContext?: TaskSourceContext | null
   openLinearIssue?: LinearIssue
@@ -204,11 +207,33 @@ export type UISliceCore = {
   setTaskListPosition: (position: UISliceCore['taskListPosition']) => void
   githubTaskDrawerWorkItem: GitHubWorkItem | null
   setGithubTaskDrawerWorkItem: (item: GitHubWorkItem | null) => void
+  /** The newest open act a dialog has spent; a remount at or below it reads passively (E9). */
+  consumedGitHubOpenAct: number
+  /** True once per act: the first dialog pass that sees it spends it. */
+  consumeGitHubOpenAct: (act: number) => boolean
   newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
-    options?: { recordTasksInteraction?: boolean }
+    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list (E9). */
+    options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
+  /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL (E9). */
+  taskOpenAct: { nonce: number; source: TaskProvider }
+  consumedTaskOpenActNonce: number
+  /** Records an entry into Tasks showing the requested source. */
+  recordTaskOpenAct: (requested: TaskProvider | undefined) => void
+  /**
+   * Spends the entry once: its source if unspent, else null. A list pass names its own `source`, so it
+   * spends only an entry into that source and leaves another source's entry for that source's list.
+   * `shownProviders`: the page's providers; an entry into one it hides is an entry into its fallback.
+   */
+  consumeTaskOpenAct: (
+    source?: TaskProvider,
+    shownProviders?: readonly TaskProvider[]
+  ) => TaskProvider | null
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  taskRepoPickNonce: number
+  recordTaskRepoPick: () => void
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void

@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ScrollView, StyleSheet } from 'react-native'
+import { Platform, ScrollView, StyleSheet, type ScrollViewInstance } from 'react-native'
 import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
@@ -131,6 +131,7 @@ function Rail({
   const setOpen = shared?.setOpen ?? setLocalOpen
   // A worker opens once the sheet is gone.
   const afterClose = useRef<(() => void) | null>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const workers = useMemo(
     () => withApprovals(workerDock, workerApprovals),
     [workerDock, workerApprovals]
@@ -154,13 +155,22 @@ function Rail({
     }
   }, [open, empty, setOpen])
   const planStep = taskList ? currentStep(taskList) : null
+  const lone = pills.length === 1 && pills[0].lone
+  // Reset any horizontal offset left from a scrolled multi-pill row before locking scroll.
+  useEffect(() => {
+    if (lone) {
+      scrollRef.current?.scrollTo({ x: 0, animated: false })
+    }
+  }, [lone])
   const rail = pills.length ? (
     // Scrolls sideways when the pills outgrow the row; a page's tab swipe yields to a row that scrolls.
     <ScrollView
+      ref={scrollRef}
       horizontal
+      scrollEnabled={Platform.OS === 'web' || !lone}
       showsHorizontalScrollIndicator={false}
       style={styles.rail}
-      contentContainerStyle={styles.railContent}
+      contentContainerStyle={[styles.railContent, lone && styles.railContentLone]}
       testID="live-rail"
     >
       {pills.map((pill) => {
@@ -306,5 +316,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg
+  },
+  // Gives the horizontal ScrollView's content view a definite width so a lone pill truncates instead of widening the row.
+  railContentLone: {
+    width: '100%'
   }
 })

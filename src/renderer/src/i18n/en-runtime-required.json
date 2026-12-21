@@ -4395,11 +4395,6 @@
       "ariaActiveCount_other": "Filter: {{count}} active."
     }
   },
-  "wslDriveUnc": {
-    "offline": {
-      "projectSplitNamed": "Orca can’t open this whole project at {{drivePath}}. It also holds {{paths}}, which Orca doesn’t open through {{distro}}. Remove what’s listed from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are."
-    }
-  },
   "wslMove": {
     "entry": {
       "hostRowOffer_one": "{{count}} project opens this distro's files from Windows.",

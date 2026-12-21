@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { noteViewportOnlyDebuggerAttach } from '../../../cdp/debugger/electron-debugger-lease'
-import { changeOffscreenPageViewport } from '../../../backends/offscreen-page-viewport-capture-gate'
 import { ipcMain, webContents } from 'electron'
 import {
   BROWSER_ANNOTATION_VIEWPORT_BRIDGE_WORLD_ID,
@@ -14,6 +13,7 @@ import {
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
   bumpGuestDeviceMetricsEpoch,
+  clearGuestViewportMetrics,
   sendGuestCdpCommand
 } from '../../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
@@ -242,9 +242,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
           })
         : (() => {
             bumpGuestDeviceMetricsEpoch(guest)
-            return changeOffscreenPageViewport(guest, () =>
-              dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
-            )
+            return clearGuestViewportMetrics(guest)
           })()
     )
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.

@@ -6,7 +6,7 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useAgentSpinnerActive } from './agent-spinner-visibility'
 
 /** An agent's age as words; its reader redraws when the words change, not on every 30 s tick. */
-function useAgentAge(at: number): string {
+export function useAgentAge(at: number): string {
   const t = useMobileTranslation()
   const select = useCallback((now: number) => (at > 0 ? formatTimeAgo(at, now, t) : ''), [at, t])
   const active = useAgentSpinnerActive()

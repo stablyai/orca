@@ -41,7 +41,7 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
 function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
-  pathDelimiter: string = delimiter
+  pathDelimiter: string = platform === 'win32' ? ';' : ':'
 ): string[] {
   if (!pathEnv) {
     return []
