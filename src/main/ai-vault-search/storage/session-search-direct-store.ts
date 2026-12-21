@@ -4,7 +4,7 @@ import type { SessionCommittedStat } from '../../ai-vault/discovery/session-disc
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type SyncDatabase from '../../sqlite/sync-database'
-import type { SessionSearchFileIdentity } from './session-search-file-cursor'
+import { SEARCH_FILE_OFFSET, type SessionSearchFileIdentity } from './session-search-file-cursor'
 import { readIndexGeneration } from './session-search-index-generation'
 import {
   DIRECT_SESSION_SEARCH_COMMIT_CHARS,
@@ -145,8 +145,8 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     try {
       this.committedStatStmt ??= this.store.connection.prepare(
         `SELECT mtime_ms, size_bytes, CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino
-         FROM files
-         WHERE path = ? AND state = 'current' AND size_bytes IS NOT NULL AND byte_offset = size_bytes`
+         FROM files f
+         WHERE path = ? AND state = 'current' AND size_bytes IS NOT NULL AND ${SEARCH_FILE_OFFSET} = size_bytes`
       )
       const row = this.committedStatStmt.get(path)
       if (!row || typeof row.mtime_ms !== 'number' || typeof row.size_bytes !== 'number') {

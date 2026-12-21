@@ -17,7 +17,7 @@ function needsRepairWorker(path: string): boolean {
   try {
     db = new SyncDatabase(path, { readonly: true, fileMustExist: true, timeout: 0 })
     return !db
-      .prepare(`SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '2'
+      .prepare(`SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '3'
         AND NOT EXISTS(SELECT 1 FROM cjk_unchecked_messages)
         AND NOT EXISTS(SELECT 1 FROM cjk_rebuild_sessions)`)
       .get()
@@ -39,29 +39,47 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
   const direct = new SessionSearchDirectStore(databasePath, onError, onInvalidated)
   let active: SessionSearchManagedStore = direct
   let closed = false
-  let transition: Promise<void> | undefined
-  async function prepare(): Promise<void> {
+  let preparing: Promise<void> | undefined
+  async function prepareStore(): Promise<void> {
     if (closed) {
       throw createAiVaultScanCancelledError()
     }
     if (active === direct) {
-      const migrate = !direct.acceptingReads && needsRepairWorker(databasePath)
-      if (!migrate) {
+      if (direct.acceptingReads || !needsRepairWorker(databasePath)) {
         await direct.prepare()
         if (closed || !direct.hasPendingRepair()) {
           return
         }
       }
-      if (active === direct) {
-        direct.close()
-        active = new SessionSearchWorkerStore(databasePath, onError, onInvalidated)
-        active.setRetentionCutoffMs(direct.retentionCutoff)
-        transition = direct.retired()
-        onInvalidated()
-      }
+      direct.close()
+      active = new SessionSearchWorkerStore(databasePath, onError, onInvalidated)
+      active.setRetentionCutoffMs(direct.retentionCutoff)
+      onInvalidated()
+      await direct.retired()
     }
-    await transition
     await active.prepare()
+  }
+  async function prepare(phase?: 'initialize'): Promise<void> {
+    preparing ??= prepareStore().finally(() => {
+      preparing = undefined
+    })
+    try {
+      await preparing
+    } catch (error) {
+      // Only startup can mount the independent reader in degraded mode.
+      // A failed sweep or purge must propagate so the full pass gets retried.
+      if (
+        phase === 'initialize' &&
+        !closed &&
+        active !== direct &&
+        !active.acceptingReads &&
+        existsSync(databasePath)
+      ) {
+        onError(error)
+        return
+      }
+      throw error
+    }
   }
   return {
     prepare,
@@ -98,7 +116,7 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
       active.close()
     },
     async retired() {
-      await transition
+      await preparing?.catch(() => undefined)
       await active.retired()
     }
   }

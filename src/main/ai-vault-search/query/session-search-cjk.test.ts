@@ -382,22 +382,50 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       seed('/mixed-title.jsonl', 'api接口', 'user', 'English body', '', '')
       seed('/tool-zh.jsonl', 'Tool only', 'tool', '', '', '工具输出中文')
 
+      seed('/nul-user', 'A', 'user', 'a\0\0浙小智', '', '')
+      seed('/nul-assistant', 'A', 'assistant', '', 'a\0東京', '')
+      seed('/nul-title', 'api\0接口', 'user', 'text', '', '')
+      seed('/nul-english', 'x\0y', 'user', 'text\0test', '', '')
       seed('/kana.jsonl', 'Supplementary kana', 'user', '𛀀𛀀𛀀𛀀', '', '')
       db.prepare('DELETE FROM meta WHERE key = ?').run('cjk_search_files_version')
       db.close()
 
       db = openSessionSearchDatabase(dbPath)
+      const repairPaths = () =>
+        db
+          .prepare(
+            'SELECT path FROM files JOIN cjk_rebuild_sessions ON session_row_id = id ORDER BY path'
+          )
+          .all()
+          .map((row) => row.path)
+      expect(repairPaths()).toEqual([
+        '/ja.jsonl',
+        '/kana.jsonl',
+        '/ko.jsonl',
+        '/mixed-body.jsonl',
+        '/mixed-title.jsonl',
+        '/nul-assistant',
+        '/nul-title',
+        '/nul-user',
+        '/zh.jsonl'
+      ])
+      // A v8 rollback must still see all complete file cursors until the new rows commit.
       expect(db.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()).toEqual([
         { path: '/en.jsonl', byte_offset: 100 },
-        { path: '/ja.jsonl', byte_offset: -1 },
-        { path: '/kana.jsonl', byte_offset: -1 },
-        { path: '/ko.jsonl', byte_offset: -1 },
-        { path: '/mixed-body.jsonl', byte_offset: -1 },
-        { path: '/mixed-title.jsonl', byte_offset: -1 },
+        { path: '/ja.jsonl', byte_offset: 100 },
+        { path: '/kana.jsonl', byte_offset: 100 },
+        { path: '/ko.jsonl', byte_offset: 100 },
+        { path: '/mixed-body.jsonl', byte_offset: 100 },
+        { path: '/mixed-title.jsonl', byte_offset: 100 },
+        { path: '/nul-assistant', byte_offset: 100 },
+        { path: '/nul-english', byte_offset: 100 },
+        { path: '/nul-title', byte_offset: 100 },
+        { path: '/nul-user', byte_offset: 100 },
         { path: '/tool-zh.jsonl', byte_offset: 100 },
-        { path: '/zh.jsonl', byte_offset: -1 }
+        { path: '/zh.jsonl', byte_offset: 100 }
       ])
 
+      db.prepare('DELETE FROM cjk_rebuild_sessions').run()
       db.prepare('UPDATE files SET byte_offset = 250').run()
       db.close()
       db = openSessionSearchDatabase(dbPath)
@@ -410,11 +438,12 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
         .run().lastInsertRowid
       db.prepare(
         "INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?, ?, '', '', '')"
-      ).run(legacy, '回退后新消息')
+      ).run(legacy, 'A\0回退后新消息')
       db.close()
       db = openSessionSearchDatabase(dbPath)
-      expect(db.prepare('SELECT path FROM files WHERE byte_offset = -1').all()).toEqual([
-        { path: '/en.jsonl' }
+      expect(repairPaths()).toEqual(['/en.jsonl'])
+      expect(db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
+        { byte_offset: 250 }
       ])
     } finally {
       db.close()

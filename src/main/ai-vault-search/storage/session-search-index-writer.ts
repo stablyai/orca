@@ -76,7 +76,7 @@ export class SessionSearchIndexWriter {
     }
     const cursor = this.records.cursor(candidate.file.path)
     // A legacy writer may have won the race with scanner store selection.
-    if (this.scheduleDeferredCommit && this.records.isCjkRepair(cursor)) {
+    if (cursor?.repair && (this.scheduleDeferredCommit || mode === 'append')) {
       return null
     }
     if (
@@ -149,7 +149,7 @@ export class SessionSearchIndexWriter {
     // Recheck inside each transaction to prevent stale chunks resurrecting deleted or superseded rows.
     let expected = opened
     const openedSession = opened?.session_row_id ?? null
-    const repairing = this.records.isCjkRepair(opened)
+    const repairing = Boolean(opened?.repair)
     let hash =
       append && openedSession !== null
         ? this.records.contentHash(openedSession)
@@ -187,16 +187,7 @@ export class SessionSearchIndexWriter {
     let fenced = false
 
     // A missing cursor cannot distinguish a first read from its removed source.
-    const current = (): boolean => {
-      if (lifetime.removed) {
-        return false
-      }
-      const row = this.records.cursor(path)
-      return (
-        row?.session_row_id === expected?.session_row_id &&
-        row?.byte_offset === expected?.byte_offset
-      )
-    }
+    const current = (): boolean => !lifetime.removed && this.records.matchesCursor(path, expected)
 
     const write = (
       outcome: TranscriptReadOutcome | null,

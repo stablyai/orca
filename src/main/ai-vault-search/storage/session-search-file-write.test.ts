@@ -1,4 +1,5 @@
 import '../worker/session-search-worker.test-fixture'
+import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import { createScannerSearchStore } from './session-search-scanner-store'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetTranscriptConsumersForTests } from '../../ai-vault/transcripts/session-transcript-consumers'
@@ -229,4 +230,71 @@ it('keeps a large legacy repair off the direct scanner and preserves old results
     writer.close()
     await writer.retired()
   }
+})
+
+it('keeps committed rows readable if the repair worker cannot start and retries next pass', async () => {
+  replayTranscriptRead({ messages: userMessages('retainedtail', 1) })
+  store.close()
+  const cursor = index.db.prepare('SELECT byte_offset FROM files').get()
+  index.db.exec(`DELETE FROM meta WHERE key = 'cjk_search_files_version';
+    DROP TRIGGER cjk_forget_session;
+    DROP TABLE cjk_rebuild_sessions;
+    INSERT INTO messages(session_row_id,role) SELECT id,'user' FROM sessions;
+    INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers)
+      VALUES(last_insert_rowid(),'甲浙小智','','','');`)
+  expect(index.db.prepare('SELECT byte_offset FROM files').get()).toEqual(cursor)
+  const writer = createScannerSearchStore({
+    databasePath: index.path,
+    onError: (error) => errors.push(error),
+    onInvalidated: () => {}
+  })
+  const unavailable = new Error('repair worker unavailable')
+  const prepare = vi
+    .spyOn(SessionSearchWorkerStore.prototype, 'prepare')
+    .mockRejectedValueOnce(unavailable)
+    .mockRejectedValueOnce(unavailable)
+    .mockRejectedValueOnce(unavailable)
+  try {
+    const source = syntheticCandidate()
+    await writer.prepare('initialize')
+    for (const attempt of [() => writer.prepare(), () => writer.purgeOlderThan(null)]) {
+      await expect(attempt()).rejects.toBe(unavailable)
+      expect(writer.acceptingReads).toBe(false)
+      expect(writer.beginWrite(source, 'replace', 0)).toBeNull()
+      expect(matches(index.db, 'messages_fts', 'retainedtail')).toBe(1)
+      expect(
+        index.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='cjk_rebuild_sessions'").get()
+      ).toBeUndefined()
+    }
+    expect(errors).toEqual([unavailable])
+    await writer.prepare()
+    expect(writer.indexedFile(source.file.path, null)?.byteOffset).toBeNull()
+    expect(index.db.prepare('SELECT byte_offset FROM files').get()).toEqual(cursor)
+    const retry = writer.beginWrite(source, 'replace', 0)
+    expect(retry).not.toBeNull()
+    retry?.discard()
+    await writer.flush()
+    expect(matches(index.db, 'messages_fts', 'retainedtail')).toBe(1)
+  } finally {
+    prepare.mockRestore()
+    writer.close()
+    await writer.retired()
+  }
+})
+
+it('fences an in-flight repair after a legacy writer advances the physical cursor', () => {
+  replayTranscriptRead({ messages: userMessages('retainedtail', 1) })
+  index.db.exec('INSERT INTO cjk_rebuild_sessions SELECT id FROM sessions')
+  const candidate = syntheticCandidate()
+  expect(store.indexedFile(candidate.file.path, null)?.byteOffset).toBeNull()
+  expect(store.beginWrite(candidate, 'append', 4096)).toBeNull()
+  const write = store.beginWrite(candidate, 'replace', 0)!
+  write.add({ role: 'user', text: 'stale', timestamp: null })
+  index.db.exec('UPDATE files SET byte_offset = 8192')
+  expect(write.commit({ session: syntheticSession(), byteOffset: 4096, incomplete: false })).toBe(
+    false
+  )
+  expect(matches(index.db, 'messages_fts', 'retainedtail')).toBe(1)
+  expect(matches(index.db, 'messages_fts', 'stale')).toBe(0)
+  expect(index.db.prepare('SELECT byte_offset FROM files').get()).toEqual({ byte_offset: 8192 })
 })

@@ -191,7 +191,7 @@ export class SessionSearchIndexer {
 
   async initialize(): Promise<void> {
     try {
-      await this.store.prepare()
+      await this.store.prepare('initialize')
     } catch (error) {
       await this.close()
       throw error

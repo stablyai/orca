@@ -7,6 +7,12 @@ export type SessionSearchFileIdentity = { dev: number; ino: number } | null
 /** No resume offset exists for a mid-read chunk; force a whole read after interruption. */
 export const PARTIAL_FILE_CURSOR = -1
 
+// Keep repair intent out of the v8 cursor: an older app cannot publish a
+// replacement atomically. Only repair-aware writers should see a partial file.
+export const SEARCH_FILE_OFFSET = `CASE WHEN EXISTS(
+  SELECT 1 FROM cjk_rebuild_sessions r WHERE r.id = f.session_row_id
+) THEN ${PARTIAL_FILE_CURSOR} ELSE f.byte_offset END`
+
 /** A null byteOffset marks a committed prefix that needs a whole read before it can resume. */
 export type SessionSearchIndexedFile = {
   byteOffset: number | null

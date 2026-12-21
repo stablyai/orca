@@ -1,5 +1,6 @@
 import {
   fileIdentity,
+  SEARCH_FILE_OFFSET,
   PARTIAL_FILE_CURSOR,
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
@@ -21,6 +22,7 @@ export function cwdKey(cwd: string | null): string | null {
 export type SessionSearchFileCursor = {
   session_row_id: number | null
   byte_offset: number
+  repair?: number
 }
 
 type FileRow = SessionSearchFileCursor & {
@@ -63,7 +65,7 @@ export class SessionSearchFileRecords {
     this.indexedFileStmt ??= this.db.prepare(
       // REAL recovers the original numeric stat IDs, including existing oversized INTEGER rows.
       `SELECT CAST(dev AS REAL) AS dev, CAST(ino AS REAL) AS ino,
-              byte_offset, mtime_ms, size_bytes, session_row_id FROM files WHERE path = ?`
+              ${SEARCH_FILE_OFFSET} AS byte_offset, mtime_ms, size_bytes, session_row_id FROM files f WHERE path = ?`
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The files schema defines FileRow; REAL casts return numeric IDs or null.
     const row = this.indexedFileStmt.get(path) as FileRow | undefined
@@ -85,20 +87,21 @@ export class SessionSearchFileRecords {
 
   cursor(path: string): SessionSearchFileCursor | undefined {
     this.cursorStmt ??= this.db.prepare(
-      'SELECT session_row_id,byte_offset FROM files WHERE path = ?'
+      `SELECT f.session_row_id, f.byte_offset,
+         EXISTS(SELECT 1 FROM cjk_rebuild_sessions r WHERE r.id = f.session_row_id) AS repair
+         FROM files f WHERE path = ?`
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: files schema defines session_row_id and byte_offset matching SessionSearchFileCursor.
     return this.cursorStmt.get(path) as SessionSearchFileCursor | undefined
   }
 
-  // Preserve the complete session until the reader can publish all replacement rows.
-  isCjkRepair(cursor?: SessionSearchFileCursor): boolean {
+  // A legacy writer can advance the physical offset while the repair ticket is still present.
+  matchesCursor(path: string, expected: SessionSearchFileCursor | undefined): boolean {
+    const row = this.cursor(path)
     return (
-      cursor?.byte_offset === PARTIAL_FILE_CURSOR &&
-      cursor.session_row_id !== null &&
-      !!this.db
-        .prepare('SELECT 1 FROM cjk_rebuild_sessions WHERE id = ?')
-        .get(cursor.session_row_id)
+      row?.session_row_id === expected?.session_row_id &&
+      row?.byte_offset === expected?.byte_offset &&
+      Boolean(row?.repair) === Boolean(expected?.repair)
     )
   }
 
