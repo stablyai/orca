@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { getWorktreePathBasenameFromId } from '../worktree/id'
 import { isNonFloatingWindowClaim, type WindowClaim } from './window-claims'
 
@@ -81,7 +82,7 @@ function shortenNamesForOverflow(names: string, maxLength: number): string {
   if (names.length <= maxLength || maxLength < 2) {
     return names
   }
-  return `${names.slice(0, maxLength - 1).trimEnd()}…`
+  return `${sliceAtCodeUnitLimit(names, maxLength - 1).trimEnd()}…`
 }
 
 /** Format structured title parts (`names` + optional `and N more`) capped at 3 names. */

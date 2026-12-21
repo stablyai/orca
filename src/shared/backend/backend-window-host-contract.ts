@@ -106,8 +106,8 @@ const labelsZ = () =>
   z.object({
     mainWindow: s(),
     floatingTerminal: s(),
-    andMoreOne: s().optional(),
-    andMoreOther: s().optional()
+    locale: s().optional(),
+    andMoreForms: z.record(s(), s()).optional()
   })
 const workspaceRefZ = () =>
   z.object({

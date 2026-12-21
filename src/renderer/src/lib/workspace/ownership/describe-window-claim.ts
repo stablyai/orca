@@ -10,6 +10,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import {
   formatQualifiedWindowClaimLabel,
   formatWorkspaceWindowClaimLabel
@@ -27,7 +29,13 @@ import {
 
 type ClaimDescriberState = Pick<
   AppState,
-  'repos' | 'folderWorkspaces' | 'sshTargetLabels' | 'runtimeEnvironments' | 'getKnownWorktreeById'
+  | 'repos'
+  | 'folderWorkspaces'
+  | 'projectGroups'
+  | 'settings'
+  | 'sshTargetLabels'
+  | 'runtimeEnvironments'
+  | 'getKnownWorktreeById'
 >
 
 function basenameOfPath(rawPath: string | undefined | null): string | null {
@@ -49,6 +57,10 @@ function resolveHostLabel(hostId: ExecutionHostId, state: ClaimDescriberState): 
     return state.sshTargetLabels.get(parsed.targetId)?.trim() || parsed.targetId
   }
   if (parsed?.kind === 'runtime') {
+    const override = getHostDisplayLabelOverrides(state.settings).get(hostId)
+    if (override) {
+      return override
+    }
     const env = state.runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
     return env?.name?.trim() || parsed.environmentId
   }
@@ -106,7 +118,7 @@ export function describeRendererWindowClaim(
         const folder = selectFolderWorkspaces(state).find(
           (candidate) =>
             candidate.id === parsedScope.folderWorkspaceId &&
-            (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === claim.hostId
+            getFolderWorkspaceHostId(candidate, state.projectGroups) === claim.hostId
         )
         name = folder?.name?.trim() || null
       }
@@ -123,7 +135,7 @@ export function describeRendererWindowClaim(
       const folder = selectFolderWorkspaces(state).find(
         (candidate) =>
           candidate.id === parsedScope.folderWorkspaceId &&
-          (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === claim.hostId
+          getFolderWorkspaceHostId(candidate, state.projectGroups) === claim.hostId
       )
       if (folder) {
         const label = folder.name?.trim() || basenameOfPath(folder.folderPath) || claim.workspaceKey

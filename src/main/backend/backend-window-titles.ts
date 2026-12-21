@@ -121,11 +121,16 @@ export function createBackendWindowTitles(
   return {
     translateLabel: (key) => labels[key],
     formatClaimsOverflow: (count) => {
-      if (count === 1 && labels.andMoreOne) {
-        return labels.andMoreOne
-      }
-      if (labels.andMoreOther) {
-        return labels.andMoreOther.replace('{{count}}', String(count))
+      const forms = labels.andMoreForms
+      if (forms) {
+        let category: string = count === 1 ? 'one' : 'other'
+        try {
+          category = new Intl.PluralRules(labels.locale || 'en').select(count)
+        } catch {}
+        const template = forms[category] ?? forms.other
+        if (template) {
+          return template.replace('{{count}}', String(count))
+        }
       }
       return `and ${count} more`
     },
@@ -134,8 +139,9 @@ export function createBackendWindowTitles(
         nextLabels !== undefined &&
         (nextLabels.mainWindow !== labels.mainWindow ||
           nextLabels.floatingTerminal !== labels.floatingTerminal ||
-          nextLabels.andMoreOne !== labels.andMoreOne ||
-          nextLabels.andMoreOther !== labels.andMoreOther)
+          nextLabels.locale !== labels.locale ||
+          JSON.stringify(nextLabels.andMoreForms ?? null) !==
+            JSON.stringify(labels.andMoreForms ?? null))
       if (changed) {
         labels = nextLabels
       }

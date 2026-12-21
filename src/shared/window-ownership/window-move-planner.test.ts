@@ -602,13 +602,14 @@ describe('shared window move planner', () => {
       overflowLabel: 'und 7 weitere'
     })
 
-    // Very long names shorten with an ellipsis while always keeping "and N more" intact.
-    const longFirst = 'Extremely Long Bot Name That Would Otherwise Crowd Out Everything Else'
+    // Very long names shorten with an ellipsis while always keeping "and N more" intact, without splitting surrogate pairs.
+    const longFirst = `${'a'.repeat(54)}🤖`
     const longDescribe = (claim: WindowClaim): string | null =>
       claim.kind === 'bot' && claim.botId === 'bot-1' ? longFirst : describe(claim)
     const shortened = formatWindowClaimsTitle(botClaims.slice(0, 5), longDescribe)
     expect(shortened).toContain('…')
     expect(shortened?.endsWith(' and 2 more')).toBe(true)
+    expect(shortened?.isWellFormed()).toBe(true)
 
     // Planner exposes structured namesLabel + overflowLabel on Move to Window destinations.
     const overflowPlan = planWindowMoveDestinations({
