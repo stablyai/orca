@@ -6,11 +6,28 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
+import type * as HostProcessReader from '../../../agent-hooks/server/windows-hook-agent-process'
 import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+
+/** Pids a test puts in front of their terminal: a test runner has no terminal whose foreground group it could hand
+ *  a process, so only that fact is stood in for; the process itself is read for real. */
+const inFront = new Set<number>()
+vi.mock('../../../agent-hooks/server/windows-hook-agent-process', async (importOriginal) => {
+  const real = await importOriginal<typeof HostProcessReader>()
+  return {
+    ...real,
+    readHostAgentProcess: async (pid: number) => {
+      const observed = await real.readHostAgentProcess(pid)
+      return observed.verdict === 'live' && inFront.has(pid)
+        ? { ...observed, foreground: true }
+        : observed
+    }
+  }
+})
 
 const PTY = 'pty-terminal-view'
 const LEAF = '11111111-1111-4111-8111-111111111111'
@@ -22,6 +39,7 @@ afterEach(async () => {
   runtime = null
   agentProcess?.kill('SIGKILL')
   agentProcess = null
+  inFront.clear()
 })
 
 async function terminalViewPane(
@@ -205,7 +223,8 @@ async function stoppedAgentProcess(): Promise<{
   child: ChildProcess
   identity: AgentProcessIdentity
 }> {
-  const child = spawn('sleep', ['60'], { stdio: 'ignore' })
+  // Its own session, with no terminal: running again, it is behind every shell, as `bg` leaves it.
+  const child = spawn('sleep', ['60'], { stdio: 'ignore', detached: true })
   agentProcess = child
   const pid = child.pid
   if (!pid) {
@@ -222,9 +241,10 @@ async function stoppedAgentProcess(): Promise<{
   return { child, identity: { pid, platform, startTime } }
 }
 
-// Its own process, not a name in front, tells the stop: vim keeps it, and an agent run by node comes back through fg.
+// Its own process, not a name in front, tells the stop: vim keeps it, `bg` keeps it (the agent still holds its
+// session behind the shell), and only running in front of its terminal again (`fg`, node-run agents too) ends it.
 it.skipIf(process.platform === 'win32')(
-  'keeps the stop while the agent process is stopped and ends it once that process runs again',
+  'keeps the stop while the agent is stopped or runs in the background and ends it once it runs in front',
   async () => {
     const { child, identity } = await stoppedAgentProcess()
     const { host, handle } = await terminalViewPane([], identity)
@@ -232,9 +252,19 @@ it.skipIf(process.platform === 'win32')(
     host.onPtyData(PTY, '\x1b]133;C\x07', 3)
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
     child.kill('SIGCONT')
-    await vi.waitFor(async () =>
-      expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
-    )
+    let running = await readAgentProcess(identity.pid)
+    await vi.waitFor(async () => {
+      running = await readAgentProcess(identity.pid)
+      expect(running.verdict === 'live' && !running.stopped).toBe(true)
+    })
+    expect(running.verdict === 'live' && running.foreground).toBe(false)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+      ok: false,
+      reason: 'suspended'
+    })
+    inFront.add(identity.pid)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   }
 )
 

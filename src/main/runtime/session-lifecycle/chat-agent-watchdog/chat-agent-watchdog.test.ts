@@ -160,54 +160,68 @@ describe('ChatAgentWatchdog when the user stops retrying after dispatch', () => 
   })
 })
 
-describe('ChatAgentWatchdog when a stopped agent is killed', () => {
-  it("records its end as deliberate, not as the kill command's clean exit, and never restarts it", async () => {
-    const timers: (() => void)[] = []
-    let restarts = 0
-    const pane: ChatAgentWatchdogPane = {
-      paneKey: 'tab-1:leaf-1',
-      ptyId: 'pty-1',
-      agent: 'claude',
-      sessionId: null
-    }
-    const watchdog = new ChatAgentWatchdog({
-      listChatPanes: () => [pane],
-      readForeground: async () => 'shell',
-      readOomKill: async () => false,
-      restart: async () => {
-        restarts += 1
-        return { ok: true }
-      },
-      autoRestartEnabled: () => true,
-      save: () => {},
-      publish: () => {},
-      now: () => 1_000_000,
-      schedule: (run) => {
-        timers.push(run)
-        return () => {}
+describe('ChatAgentWatchdog when a stopped agent ends', () => {
+  it.each([
+    // `kill -KILL %1` succeeds with 0; the hook server then proves the stopped agent gone.
+    { how: 'killed while stopped', provenAtFinishRead: false },
+    // `fg`, then the agent quits before any read saw it in front: the finish's read probes its process gone.
+    { how: 'brought back with fg and exited before any read', provenAtFinishRead: true }
+  ])(
+    'records it $how as deliberate, with no code of its own, and never restarts it',
+    async ({ provenAtFinishRead }) => {
+      const timers: (() => void)[] = []
+      let restarts = 0
+      const pane: ChatAgentWatchdogPane = {
+        paneKey: 'tab-1:leaf-1',
+        ptyId: 'pty-1',
+        agent: 'claude',
+        sessionId: null
       }
-    })
-    watchdog.restore([
-      [
-        pane.paneKey,
-        {
-          seenPtyId: pane.ptyId,
-          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+      const watchdog: ChatAgentWatchdog = new ChatAgentWatchdog({
+        listChatPanes: () => [pane],
+        readForeground: async (ptyId) => {
+          if (provenAtFinishRead) {
+            watchdog.finishes.endSuspension(ptyId, 1_000_000)
+          }
+          return 'shell'
+        },
+        readOomKill: async () => false,
+        restart: async () => {
+          restarts += 1
+          return { ok: true }
+        },
+        autoRestartEnabled: () => true,
+        save: () => {},
+        publish: () => {},
+        now: () => 1_000_000,
+        schedule: (run) => {
+          timers.push(run)
+          return () => {}
         }
-      ]
-    ])
-    watchdog.noteCommandFinished(pane.ptyId, 148)
-    // `kill -KILL %1` succeeds with 0; then the hook server proves the stopped agent gone.
-    watchdog.noteCommandFinished(pane.ptyId, 0)
-    watchdog.finishes.endSuspension(pane.ptyId, 1_000_000)
-    timers.splice(0).forEach((run) => run())
+      })
+      watchdog.restore([
+        [
+          pane.paneKey,
+          {
+            seenPtyId: pane.ptyId,
+            state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+          }
+        ]
+      ])
+      watchdog.noteCommandFinished(pane.ptyId, 148)
+      watchdog.noteCommandFinished(pane.ptyId, 0)
+      if (!provenAtFinishRead) {
+        watchdog.finishes.endSuspension(pane.ptyId, 1_000_000)
+      }
+      timers.splice(0).forEach((run) => run())
 
-    await vi.waitFor(() => expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('exited'))
-    expect(watchdog.recordOf(pane.paneKey)?.state.exit).toMatchObject({
-      exitCode: null,
-      cause: 'interrupted'
-    })
-    expect(timers).toHaveLength(0)
-    expect(restarts).toBe(0)
-  })
+      await vi.waitFor(() => expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('exited'))
+      expect(watchdog.recordOf(pane.paneKey)?.state.exit).toMatchObject({
+        exitCode: null,
+        cause: 'interrupted'
+      })
+      expect(timers).toHaveLength(0)
+      expect(restarts).toBe(0)
+    }
+  )
 })

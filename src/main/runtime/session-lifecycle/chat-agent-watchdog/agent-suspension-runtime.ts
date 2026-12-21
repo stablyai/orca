@@ -104,18 +104,26 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       : this.readLaunchedAgentForeground(ptyId, agent)
   }
 
-  /** Whether the stopped agent's process is still stopped (or unreadable); running again or gone ends the stop. */
+  /** Whether the stopped agent still holds its session: stopped, running behind the shell, or unreadable. Back in
+   *  front of its terminal or gone ends the stop. */
   private async judgeStoppedProcess(ptyId: string): Promise<boolean> {
     const stopped = this.suspendedAgents.get(ptyId)
     if (!stopped?.process) {
       return Boolean(stopped)
     }
-    const verdict = await probeAgentProcessPresence(stopped.process, readHostAgentProcess)
+    let front: boolean | undefined
+    const verdict = await probeAgentProcessPresence(stopped.process, async (pid) => {
+      const observed = await readHostAgentProcess(pid)
+      front = observed.verdict === 'live' ? observed.foreground : undefined
+      return observed
+    })
     if (this.suspendedAgents.get(ptyId) !== stopped) {
       return this.suspendedAgents.has(ptyId)
     }
-    // A stopped process reads as unverifiable, as does one the host cannot read: both keep the stop.
-    if (verdict === 'unverifiable') {
+    // A stopped process reads as unverifiable, as does one the host cannot read: both keep the stop. A running one
+    // holds its session still until it is in front: `bg` runs it behind the shell, and a host without groups
+    // (Windows) cannot tell.
+    if (verdict === 'unverifiable' || (verdict === 'live' && front !== true)) {
       return true
     }
     this.suspendedAgents.delete(ptyId)
