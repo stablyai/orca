@@ -3,6 +3,10 @@ import { Buffer } from 'node:buffer'
 import { getWrittenContentDiskSignature } from '../../../../src/shared/file-write/disk-baseline-signature'
 import { STAGED_FILE_SAVE_METHODS } from '../../../../src/shared/file-write/staged-file-save'
 import {
+  FileSaveChunk,
+  FileSaveCommit
+} from '../../../../src/shared/rpc-contract/filesystem/files-staged-save-params'
+import {
   createFakeBridgePortPair,
   disposeBridgePortPair
 } from '../../mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
@@ -44,7 +48,7 @@ describe('saving a workspace file through the mobile bridge', () => {
           await pair.flush()
           const chunk = pair.rpc.requests.at(-1)
           expect(chunk?.method).toBe(STAGED_FILE_SAVE_METHODS.chunk)
-          const params = chunk?.args[1] as { saveId: string; offset: number; contentBase64: string }
+          const params = FileSaveChunk.parse(chunk?.args[1])
           expect(params.saveId).toBe(saveId)
           expect(params.offset).toBe(offset)
           const bytes = Buffer.from(params.contentBase64, 'base64')
@@ -56,10 +60,7 @@ describe('saving a workspace file through the mobile bridge', () => {
         await pair.flush()
         const commit = pair.rpc.requests.at(-1)
         expect(commit?.method).toBe(STAGED_FILE_SAVE_METHODS.commit)
-        const params = commit?.args[1] as {
-          saveId: string
-          diskPrecondition: { expectedSignature: string; requireLosslessUtf8: boolean }
-        }
+        const params = FileSaveCommit.parse(commit?.args[1])
         expect(params).toEqual({
           saveId,
           diskPrecondition: {
@@ -68,7 +69,7 @@ describe('saving a workspace file through the mobile bridge', () => {
           }
         })
         expect(Buffer.concat(chunks).toString('utf8')).toBe(edited)
-        if (params.diskPrecondition.expectedSignature === getWrittenContentDiskSignature(disk)) {
+        if (params.diskPrecondition?.expectedSignature === getWrittenContentDiskSignature(disk)) {
           disk = Buffer.concat(chunks).toString('utf8')
           commit?.resolve(rpcSuccess('commit', { ok: true }))
         } else {
