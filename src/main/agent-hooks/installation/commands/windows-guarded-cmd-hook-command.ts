@@ -44,6 +44,7 @@ export type ParsedWindowsGuardedCmd = {
   args: string[]
   quoting: WindowsGuardedCmdQuoting
   hasPaneGuard: boolean
+  hasFallback: boolean
 }
 
 function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -54,13 +55,12 @@ function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string 
 function resolveCmdFallbackLiteral(options: {
   fallbackStdout?: string
   fallbackJsonObject?: boolean
-  allowJsonObjectFallback?: boolean
 }): string | null | undefined {
   if (options.fallbackStdout !== undefined) {
-    if (options.fallbackStdout === '{}' || options.allowJsonObjectFallback) {
+    if (options.fallbackStdout === '{}') {
       return '{}'
     }
-    // Non-`{}` replies (e.g. `{"continue":true}`) hold quotes that break cmd/PowerShell parsing.
+    // Non-`{}` replies (e.g. `{"continue":true}`, `{"decision":""}`) hold quotes that break cmd parsing.
     return null
   }
   return options.fallbackJsonObject ? '{}' : undefined
@@ -82,7 +82,6 @@ export function buildWindowsGuardedCmdHookCommand(
     args?: readonly string[]
     fallbackStdout?: string
     fallbackJsonObject?: boolean
-    allowJsonObjectFallback?: boolean
     quoting?: WindowsGuardedCmdQuoting
     env?: NodeJS.ProcessEnv
   } = {}
@@ -128,7 +127,6 @@ export function wrapWindowsGuardedBatchHookCommand(
     args?: readonly string[]
     hookEnv?: Record<string, string>
     fallbackStdout?: string
-    allowJsonObjectFallback?: boolean
     stdinMayStayOpen?: boolean
     quoting?: WindowsGuardedCmdQuoting | 'encoded-only'
     utf8?: boolean
@@ -141,7 +139,6 @@ export function wrapWindowsGuardedBatchHookCommand(
       : buildWindowsGuardedCmdHookCommand(scriptPath, {
           args: options.args,
           fallbackStdout: options.fallbackStdout,
-          allowJsonObjectFallback: options.allowJsonObjectFallback,
           quoting: options.quoting,
           env: options.env
         })
@@ -182,7 +179,13 @@ function matchPaneGuardedCmd(
   ) {
     return null
   }
-  return { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
+  return {
+    scriptPath: checkPath,
+    args: arg ? [arg] : [],
+    quoting,
+    hasPaneGuard: true,
+    hasFallback: elseHasFallback
+  }
 }
 
 function matchLegacyGuardedCmd(
@@ -202,7 +205,13 @@ function matchLegacyGuardedCmd(
   ) {
     return null
   }
-  return { scriptPath: checkPath, args: [], quoting, hasPaneGuard: false }
+  return {
+    scriptPath: checkPath,
+    args: [],
+    quoting,
+    hasPaneGuard: false,
+    hasFallback: /else \(echo \{\}\)"?$/i.test(command)
+  }
 }
 
 /** Recovers script path, args, and guard form when the entire command is Orca's guarded cmd wrapper. */
