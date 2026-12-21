@@ -47,7 +47,7 @@ export type BuildPtyHostEnvOptions = {
 }
 
 export type CodexHomeLaunchContext = {
-  assertHome?: (home: string | null) => void
+  assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   launchesCodex?: boolean

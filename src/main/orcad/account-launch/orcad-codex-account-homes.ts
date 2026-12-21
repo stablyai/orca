@@ -22,7 +22,7 @@ export function orcadCodexAccountHomes(
     if (!home) {
       return null
     }
-    context?.assertHome?.(home)
+    await context?.assertHome?.(home)
     if (context?.reusePreparedLaunch) {
       return home
     }
