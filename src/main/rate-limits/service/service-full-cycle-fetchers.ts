@@ -155,7 +155,7 @@ export function startFullCycleProviderFetches(
           ({ fetchMistralVibeRateLimits }) =>
             vibeSignal.aborted
               ? providerDisabledUsageSnapshot('mistral-vibe')
-              : fetchMistralVibeRateLimits({ signal: vibeSignal })
+              : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
         )
       )
   const cursorResultPromise = settleSiblingProviderFetch(
