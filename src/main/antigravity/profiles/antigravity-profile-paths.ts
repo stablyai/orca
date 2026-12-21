@@ -290,23 +290,25 @@ export async function reserveAntigravityProfile(userDataDir: string, userHome: s
   await reclaimRetired(root)
   const id = profileDirectoryIdentity
   const [parent, dir] = [await id(root), await fs.mkdtemp(join(root, '.login-'))]
-  const [created, appDir] = [await id(dir), antigravityProfileAppDataDir(dir)]
-  const check = async (path: string, cli?: string) => {
+  const appDir = antigravityProfileAppDataDir(dir)
+  const seen: { dir?: string; cli?: string; cliCreated?: boolean } = {}
+  const same = async (path: string, expect?: string) => (await id(path)) === expect || !expect
+  const check = async (path: string, app = false) => {
     await profileContext(userDataDir, userHome)
-    const ok = (await id(root)) === parent && (await id(path)) === created
-    const same = ok && (!cli || (await id(antigravityProfileAppDataDir(path))) === cli)
-    return void (same || fail('Sign-in directory was replaced'))
+    const ok = (await id(root)) === parent && (await same(path, seen.dir))
+    const valid = ok && (!app || (await same(antigravityProfileAppDataDir(path), seen.cli)))
+    return void (valid || fail('Sign-in directory was replaced'))
   }
-  let cli: string | undefined
   try {
-    await fs.mkdir(appDir, { mode: 0o700 })
-    cli = await id(appDir)
-    const assertReserved = (path = dir) => check(path, cli)
+    const created = (seen.dir = await id(dir))
+    seen.cliCreated = await fs.mkdir(appDir, { mode: 0o700 }).then(() => true)
+    seen.cli = await id(appDir)
+    const assertReserved = (path = dir) => check(path, true)
     await assertReserved()
     return { dir, assertReserved, retired: `${dir}.discard-${created}` }
   } catch (error) {
-    const drop = (path: string, app?: string) => check(dir, app).then(() => fs.rmdir(path))
-    await (cli ? drop(appDir, cli).catch(() => {}) : undefined)
+    const drop = (path: string, app = false) => check(dir, app).then(() => fs.rmdir(path))
+    await (seen.cliCreated ? drop(appDir, true).catch(() => {}) : undefined)
     await drop(dir).catch(() => {})
     throw error
   }

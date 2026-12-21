@@ -34,6 +34,11 @@ vi.mock('node:fs/promises', async (original) => {
   return {
     ...real,
     lstat: async (path: string, options?: Parameters<typeof real.lstat>[1]) => {
+      const eio = path.endsWith(cli) ? 'child-eio' : 'outer-eio'
+      if (path.includes('.login-') && fail.mkdir === eio) {
+        fail.mkdir = ''
+        throw Object.assign(new Error('io'), { code: 'EIO' })
+      }
       const info = await real.lstat(path, options)
       if (fail.mkdir === 'child' && hit(path)) {
         fail.mkdir = ''
@@ -44,7 +49,7 @@ vi.mock('node:fs/promises', async (original) => {
     mkdir: async (path: string, options: Parameters<typeof real.mkdir>[1]) => {
       if (fail.mkdir === 'eexist' && hit(path)) {
         await put(path)
-      } else if (fail.mkdir && fail.mkdir !== 'child' && hit(path)) {
+      } else if ((fail.mkdir === 'enospc' || fail.mkdir === 'replace') && hit(path)) {
         await (fail.mkdir === 'replace' ? put(dirname(path), 'replaced-login') : undefined)
         throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
       }
@@ -71,11 +76,8 @@ vi.mock('node:fs/promises', async (original) => {
         fail.temp -= 1
         throw Object.assign(new Error('temp unlink failed'), { code: 'EACCES' })
       }
-      if (
-        (fail.held && path.endsWith('.held')) ||
-        (fail.discard && path.includes('.discard-')) ||
-        locked.has(path)
-      ) {
+      const hitHeld = fail.held && path.endsWith('.held')
+      if (hitHeld || (fail.discard && path.includes('.discard-')) || locked.has(path)) {
         throw new Error('locked')
       }
       return real.rm(path, options)
@@ -95,9 +97,8 @@ const read = (path: string, ...parts: string[]) => readFile(join(path, ...parts)
 const json = async (path: string, ...parts: string[]) => JSON.parse(await read(path, ...parts))
 const phase = () => signIn.readAntigravityChatSignInStatus(owner).flow?.phase
 const credential = (sub = 'one', email = 'one@example.org', access = 'new') => {
-  const claims = Buffer.from(
-    JSON.stringify({ iss: 'accounts.google.com', sub, email, email_verified: true })
-  ).toString('base64url')
+  const body = JSON.stringify({ iss: 'accounts.google.com', sub, email, email_verified: true })
+  const claims = Buffer.from(body).toString('base64url')
   return JSON.stringify({ access_token: access, id_token: `header.${claims}.signature` })
 }
 async function externalState() {
@@ -274,8 +275,7 @@ it('keeps vault-only rows disconnected and refuses an occupied target', async ()
   expect(row).not.toHaveProperty('credentials')
   expect(row.needsReauth).toBe(true)
   saved.push(row)
-  await mkdir(profiles, { recursive: true, mode: 0o700 })
-  await mkdir(row.profileDir, { mode: 0o700 })
+  await mkdir(row.profileDir, { recursive: true, mode: 0o700 })
   await writeFile(join(row.profileDir, 'keep'), 'existing')
   start(row)
   await signIn.antigravitySignInReleased()
@@ -296,15 +296,9 @@ function direct(
   login: (dir: string) => Promise<null>,
   run = profileLogin.runProfileLogin
 ) {
-  const launch = { command: 'agy', env: { HOME: home, USERPROFILE: home } }
-  const signal = new AbortController().signal
-  return run(
-    opts,
-    launch,
-    signal,
-    (_, __, dir) => login(dir),
-    () => {}
-  )
+  const env = { HOME: home, USERPROFILE: home }
+  const step = (_: string, __: Record<string, string>, dir: string) => login(dir)
+  return run(opts, { command: 'agy', env }, new AbortController().signal, step, () => {})
 }
 it('retries a disconnected login after a crash without cleanup by the previous owner', async () => {
   const legacy = { id: 'retry', email, subject: 'one' }
@@ -436,10 +430,8 @@ it('reclaims retired profiles beyond a locked prefix', async () => {
     const dir = await mkdtemp(join(profiles, '.login-'))
     await rename(dir, `${dir}.discard-${await paths.profileDirectoryIdentity(dir)}`)
   }
-  for await (const entry of await fs.opendir(profiles)) {
-    if (entry.name !== row.id && locked.size < 16) {
-      locked.add(join(profiles, entry.name))
-    }
+  for (const name of (await readdir(profiles)).filter((n) => n !== row.id).slice(0, 16)) {
+    locked.add(join(profiles, name))
   }
   for (let i = 0; i < 8; i++) {
     await paths.ensureAntigravityProfileDir(userDataDir, row.id)
@@ -523,9 +515,11 @@ it('rejects a staged grant replaced during identity verification', async () => {
 })
 it('cleans up failed reservation setup and leaves replaced directories untouched', async () => {
   const reserve = () => paths.reserveAntigravityProfile(userDataDir, home)
-  fail.mkdir = 'enospc'
-  await expect(reserve()).rejects.toMatchObject({ code: 'ENOSPC' })
-  expect(await readdir(profiles)).toEqual([])
+  for (const mode of ['enospc', 'outer-eio', 'child-eio']) {
+    fail.mkdir = mode
+    await expect(reserve()).rejects.toMatchObject({ code: mode === 'enospc' ? 'ENOSPC' : 'EIO' })
+    expect(await readdir(profiles)).toEqual([])
+  }
   for (const [mode, err, parts] of [
     ['replace', { code: 'ENOSPC' }, ['keep']],
     ['eexist', { code: 'EEXIST' }, [cli, 'keep']],
