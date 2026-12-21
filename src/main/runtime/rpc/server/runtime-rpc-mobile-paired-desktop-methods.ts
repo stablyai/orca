@@ -55,6 +55,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'diagnostics.memory',
   'stats.summary',
   'ui.get',
+  'ui.mutateOrcaHookTrust',
   'ui.recordFeatureInteraction',
   'ui.set',
   'ui.setWorkspaceNotificationMuted',
@@ -67,6 +68,9 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.hostSignInSubmitCode',
   'accounts.hostSignInWait',
   'accounts.list',
+  // The paired desktop owns the cloud session. Phones may only read the library.
+  'artifacts.mobileAvailability',
+  'artifacts.mobileList',
   'accounts.renameClaude',
   'accounts.renameCodex',
   'accounts.selectClaude',

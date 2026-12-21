@@ -81,10 +81,9 @@ export function installExternalConversations(
           reply: LeaveLinesCloud['reply']
         })
       | null
-    telegramHost?: {
-      repliesFilled(): void
-    } | null
+    telegramHost?: { repliesFilled(): void } | null
     larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+    botItems?: { slackDrain?: { onConversationSettled(externalId?: string): void } | null }
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -176,6 +175,7 @@ export function installExternalConversations(
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
       onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
+      onTurnEndSettled: (id) => runtime.botItems?.slackDrain?.onConversationSettled(id),
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null

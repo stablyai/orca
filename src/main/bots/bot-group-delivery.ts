@@ -1,6 +1,7 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
+import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { titleThread } from './bot-group-thread-rename'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -22,6 +23,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -173,7 +175,7 @@ export async function deliverTurn(
       message,
       original,
       botName: turn.botName,
-      roomName: groups.store.get(message.groupId).name,
+      roomName: botGroupRoomTitle(groups.store.get(message.groupId), message.threadId),
       context,
       run
     })
@@ -187,7 +189,7 @@ export async function deliverTurn(
         operationId: turn.operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(turn.sessionId).lease
           .runtimeFence,
-        personsMessage: true,
+        ...(!run && isBotGroupPersonPost(message) ? { personsMessage: true } : {}),
         beforeRun,
         admitting: beforeRun,
         ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)

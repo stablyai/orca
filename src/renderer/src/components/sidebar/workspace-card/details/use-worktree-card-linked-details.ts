@@ -111,11 +111,10 @@ export function useWorktreeCardLinkedDetails({
         storedDisplayName: worktree.displayName,
         displayNameMode: worktree.displayNameMode,
         branchName: branch,
-        // Fetched titles only: display fallbacks hold localized loading/unavailable placeholders.
         linearIssueTitle: linearIssue?.title,
         jiraIssueTitle: jiraIssueDisplay?.title,
         issueTitle: issue?.title,
-        reviewTitle: prDisplay?.title
+        reviewTitle: prDisplay && !('isPlaceholder' in prDisplay) ? prDisplay.title : undefined
       })
     : coerceWorktreeCardVisibleTitle(worktree.displayName)
   const isDeleting = deleteState?.isDeleting ?? false

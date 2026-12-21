@@ -132,6 +132,24 @@ it('offers Interrupt & send on busy cross-agent cards while keeping idle Send an
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
 })
 
+it('keeps personal steers and follow-ups in the paused queue while a wake is working', () => {
+  const cards = projectQueuedMessageCards(
+    [
+      message('stopped draft', 0, undefined, { queuePaused: true }),
+      message('new steer', 1, undefined, { steers: true, queuePaused: false }),
+      message('new follow-up', 2, undefined, { queuePaused: false })
+    ],
+    [],
+    { agentWorking: true, queuePaused: true, steersInTranscript: true }
+  )
+
+  expect(cards.map(({ messageId, hold }) => [messageId, hold])).toEqual([
+    ['stopped draft', 'queue-paused'],
+    ['new steer', 'queue-paused'],
+    ['new follow-up', 'queue-paused']
+  ])
+})
+
 it('marks Hermes messages ineligible for /steer as interrupting and gates busy head sends', () => {
   const text = { type: 'text' as const, text: 'Follow up' }
   const image = { type: 'image-ref' as const, path: 'photo.png' }
@@ -224,14 +242,21 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     working
   )
   expect(waiting.map((card) => card.messageId)).toEqual(['m1', 'm2'])
+  const paused = { ...working, queuePaused: true }
+  // A wake the queue pause doesn't block runs on its own; an older host's card omits the flag.
+  expect(
+    projectQueuedMessageCards([run({ unattended: true, queuePaused: false })], [], paused)
+  ).toEqual([])
   for (const held of [
     run({ paused: true }),
     run({ state: 'returned' }),
-    run()
+    run({ unattended: true, queuePaused: true }),
+    run({ unattended: true })
   ] satisfies AgentSessionQueuedMessage[]) {
     const queuePaused = held.state === 'waiting' && !held.paused
     const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
     expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
+    expect(card?.hold).toBe(queuePaused ? 'queue-paused' : held.paused ? 'paused' : 'returned')
     // Its Send starts its own turn, so it shows only while the agent is idle, never into a running turn.
     expect(queuedMessageCardOffersSend(card!, false)).toBe(true)
     expect(queuedMessageCardOffersSend(card!, true)).toBe(false)

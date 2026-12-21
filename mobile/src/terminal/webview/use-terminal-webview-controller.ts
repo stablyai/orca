@@ -44,7 +44,6 @@ export function useTerminalWebViewController(
     fontStyle = DEFAULT_TERMINAL_FONT_STYLE,
     onWebReady,
     onEngineError,
-    onTerminalInput,
     onTerminalQueryReply,
     onCellBoxChange
   } = props
@@ -181,21 +180,8 @@ export function useTerminalWebViewController(
       interactionActive,
       promises,
       reportEngineError,
-      onTerminalInput,
       onTerminalQueryReply,
-      props.onSelectionMode,
-      props.onSelectionCopy,
-      props.onSelectionEvicted,
-      props.onClipboardWrite,
-      props.onModesChanged,
-      props.onKeyboardAvoidanceMetrics,
-      props.onHaptic,
-      props.onTerminalInteraction,
-      props.onTerminalTap,
-      props.onTerminalSwipeDown,
-      props.onFileTap,
-      props.onOpenUrl,
-      props.onTextScaleChange,
+      props,
       onCellBoxChange,
       writeCoalescer
     ]

@@ -17,6 +17,7 @@ export const ptyStreamAndSerializationApi = {
     options?: {
       expectedIncarnationId?: string
       scanChildProcesses?: boolean
+      includeForegroundCommandLines?: boolean
       runningWorkSinceMs?: number
       runningWorkCheckId?: string
       steadyState?: boolean

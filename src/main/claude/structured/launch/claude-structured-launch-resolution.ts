@@ -202,15 +202,15 @@ export function claudeStructuredLaunchPart(
       hasTranscript,
       followDesktopSelection
     }
-    const resumes = async (claudeConfigDir: string): Promise<boolean> =>
-      (head !== null || active.pendingClear) &&
-      (await claudeLaunchResumesTranscript({
+    const resumes = (claudeConfigDir: string): Promise<boolean> =>
+      claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
         providerSessionId,
         claudeConfigDir,
+        cwdBucketOnly: head === null && !active.pendingClear,
         ephemeral: basis.readOnly !== null
-      }))
+      })
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
       router || followDesktopSelection ? undefined : await resumes(accountHome.path)
@@ -263,7 +263,12 @@ export function claudeStructuredLaunchPart(
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
-    void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
+    if (!refused.mcpConfig) {
+      void forgetClaudeNeedsAuth(
+        launchHome,
+        delivered.servers.map((server) => server.name)
+      )
+    }
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
