@@ -1,22 +1,14 @@
-// Post handler, waking-conversation guard, and outbound delivery for Feishu / Lark local chat actions.
-import { botLarkApps } from '../../shared/bot-types'
+// Post handler and outbound delivery for Feishu / Lark local chat actions.
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
-import { USE_REPLY_REFUSAL, type LocalActionContext } from '../local-connectors/chat-actions'
+import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { replyPreferringThread } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
-import { parseLarkConversationExternalId, parseLarkOwnerOpenIdContainer } from './lark-message-text'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
-import {
-  abortedLarkAction,
-  getLarkMessage,
-  matchesParsedWaking,
-  resolveBotLarkClient,
-  type LarkActionHost
-} from './lark-action-context'
+import { abortedLarkAction, resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
 import {
   formatLarkMessageRef,
   larkActionUuid,
@@ -25,72 +17,9 @@ import {
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { checkNotLarkWaking } from './lark-action-waking-guard'
 
-const WAKING_VERIFY_REFUSAL =
-  "Couldn't verify whether that Feishu / Lark destination is the conversation that woke you. Nothing sent."
-
-/** Refuses posting/attaching into the waking Feishu conversation (DM, group thread, or same-tenant second app); fails closed on unknown DM or lookup failure. */
-export async function checkNotLarkWaking(
-  host: LarkActionHost,
-  client: LarkRestClient,
-  dest: ParsedLarkRef,
-  context: LocalActionContext
-): Promise<Extract<ConnectorActionResponse, { ok: false }> | null> {
-  const waking = context.wakingTarget
-  if (!waking || waking.key.source !== 'lark') {
-    return null
-  }
-  const parsed = parseLarkConversationExternalId(waking.key.externalId)
-  if (!parsed) {
-    return null
-  }
-  const sameApp = parsed.appId === dest.appId
-  const apps = botLarkApps(context.bot)
-  const wakingApp = apps.find((a) => a.appId === parsed.appId)
-  const destApp = apps.find((a) => a.appId === dest.appId)
-  const sameTenant = Boolean(
-    wakingApp &&
-    destApp &&
-    wakingApp.region === destApp.region &&
-    (!wakingApp.tenantName || !destApp.tenantName || wakingApp.tenantName === destApp.tenantName)
-  )
-  // User open_ids are app-scoped; group chat/thread/message ids are tenant-scoped.
-  if (!sameApp && (dest.kind === 'user' || !sameTenant)) {
-    return null
-  }
-  if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId)) {
-    return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
-  }
-  const wakingThread = host.stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
-  const wakingIsThread = Boolean(wakingThread) || parsed.containerId.startsWith('omt_')
-  // Waking 1:1 DM (non-thread chat_id): compare against the DM sender open_id recorded by LarkRouter; fail closed if unknown.
-  if (
-    dest.kind === 'user' &&
-    !wakingIsThread &&
-    !parseLarkOwnerOpenIdContainer(parsed.containerId)
-  ) {
-    const dmPeer = host.stateStore
-      .listSeenPeople(parsed.appId)
-      .find((p) => p.dmChatId === parsed.containerId)
-    if (!dmPeer) {
-      return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
-    }
-    return dmPeer.openId === dest.openId
-      ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
-      : null
-  }
-  if (dest.kind === 'message') {
-    // Always verify the message's actual chat/thread from Lark; caller-supplied dest.chatId is untrusted.
-    const msg = await getLarkMessage(client, dest.messageId).catch(() => null)
-    if (!msg) {
-      return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
-    }
-    if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId, msg)) {
-      return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
-    }
-  }
-  return null
-}
+export { checkNotLarkWaking }
 
 export type ResolvedLarkDeliveryTarget =
   | { kind: 'chat'; chatId: string }
@@ -149,13 +78,16 @@ export async function resolveLarkDeliveryTarget(
   }
 }
 
+export class LarkActionAbortedError extends Error {}
+
 export async function sendLarkToDestination(
   host: LarkActionHost,
   client: LarkRestClient,
   target: ResolvedLarkDeliveryTarget,
   msgType: 'interactive' | 'file' | 'image',
   content: Record<string, unknown>,
-  uuid: string | undefined
+  uuid: string | undefined,
+  signal?: AbortSignal
 ): Promise<LarkMessageResult> {
   if (target.kind === 'chat' || target.kind === 'user') {
     return client.sendMessage({
@@ -167,14 +99,18 @@ export async function sendLarkToDestination(
     })
   }
   return replyPreferringThread(
-    (replyInThread) =>
-      client.replyMessage({
+    (replyInThread) => {
+      if (!replyInThread && signal?.aborted) {
+        throw new LarkActionAbortedError()
+      }
+      return client.replyMessage({
         messageId: target.replyId,
         msgType,
         content,
         replyInThread,
         uuid
-      }),
+      })
+    },
     host.bridge?.replyInThreadDisabled,
     target.appId,
     target.chatId
@@ -241,7 +177,8 @@ export async function handleLarkPost(
         target,
         'interactive',
         delivery.card,
-        larkActionUuid(args.postId)
+        larkActionUuid(args.postId),
+        context.signal
       )
       recordLarkSentReply(sent.messageId, text)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
@@ -270,7 +207,8 @@ export async function handleLarkPost(
       target,
       'file',
       { file_key: uploaded.fileKey },
-      larkActionUuid(args.postId, 'f')
+      larkActionUuid(args.postId, 'f'),
+      context.signal
     )
     fileAlreadySent = true
     const cardSent = await sendLarkToDestination(
@@ -279,12 +217,20 @@ export async function handleLarkPost(
       target,
       'interactive',
       delivery.summaryCard,
-      larkActionUuid(args.postId, 'c')
+      larkActionUuid(args.postId, 'c'),
+      context.signal
     )
     recordLarkSentReply(cardSent.messageId, text)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
   } catch (error) {
-    const mapped = mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted })
+    const mapped =
+      error instanceof LarkActionAbortedError
+        ? (abortedLarkAction(context.signal) ?? {
+            ok: false as const,
+            refusal: 'request_aborted',
+            message: 'Request cancelled. Nothing sent.'
+          })
+        : mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted })
     if (!fileAlreadySent) {
       return mapped
     }

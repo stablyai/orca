@@ -334,4 +334,22 @@ describe('connector.act scoped routing', () => {
     expect(aborted).toMatchObject({ ok: false, refusal: 'request_aborted' })
     expect(act).toHaveBeenCalledTimes(1)
   })
+
+  it('refuses a bare cross-app ref like ENG-42 against an explicit lark workspace even when source is omitted', async () => {
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        {
+          sessionId: 's1',
+          verb: 'find',
+          ref: 'ENG-42',
+          args: { workspace: 'lark:cli_1:workspace' }
+        },
+        makeContext({ features: ['actions', 'actions.source'] })
+      )
+    ).rejects.toMatchObject({
+      code: 'wrong_source',
+      message: expect.stringContaining('Nothing sent.')
+    })
+    expect(postConnectorAction).not.toHaveBeenCalled()
+  })
 })

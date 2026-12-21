@@ -79,8 +79,8 @@ export async function listLarkReactions(
   messageId: string,
   emojiType?: string,
   stopWhen?: (record: LarkReactionRecord) => boolean
-): Promise<LarkReactionRecord[]> {
-  const out: LarkReactionRecord[] = []
+): Promise<{ reactions: LarkReactionRecord[]; complete: boolean }> {
+  const reactions: LarkReactionRecord[] = []
   const seenTokens = new Set<string>()
   let pageToken: string | undefined
   for (let page = 0; page < MAX_REACTION_PAGES; page += 1) {
@@ -105,21 +105,24 @@ export async function listLarkReactions(
             operatorId: asLarkString(operator?.operator_id) ?? '',
             operatorType: asLarkString(operator?.operator_type) ?? ''
           }
-          out.push(entry)
+          reactions.push(entry)
           if (stopWhen?.(entry)) {
-            return out
+            return { reactions, complete: true }
           }
         }
       }
     }
-    const nextToken = data?.has_more === true ? asLarkString(data.page_token) : undefined
+    if (data?.has_more !== true) {
+      return { reactions, complete: true }
+    }
+    const nextToken = asLarkString(data.page_token)
     if (!nextToken || seenTokens.has(nextToken)) {
-      break
+      return { reactions, complete: false }
     }
     seenTokens.add(nextToken)
     pageToken = nextToken
   }
-  return out
+  return { reactions, complete: false }
 }
 
 export type LarkActionHost = Pick<
@@ -225,6 +228,9 @@ export function matchesParsedWaking(
   // Waking target is a 1:1 DM or non-thread chat container.
   if (dest.kind === 'chat') {
     return dest.chatId === wakingContainerId
+  }
+  if (dest.kind === 'thread') {
+    return dest.chatId === wakingContainerId || fetchedMessage?.chatId === wakingContainerId
   }
   if (dest.kind === 'message') {
     return dest.chatId === wakingContainerId || fetchedMessage?.chatId === wakingContainerId

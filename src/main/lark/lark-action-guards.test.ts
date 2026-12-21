@@ -350,4 +350,83 @@ describe('lark action review guards', () => {
     expect(res).toMatchObject({ ok: false, refusal: 'request_aborted' })
     expect(client.replyMessage).not.toHaveBeenCalled()
   })
+
+  it('refuses thread refs into a waking non-thread chat or DM, even with a spoofed chatId', async () => {
+    const dmWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
+      place: 'DM',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, context } = makeRig({ wakingTarget: dmWaking })
+    // Direct thread ref naming the waking non-thread chat -> refused immediately.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_waking_dm:omt_dm1`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+
+    // Spoofed chatId on a thread ref whose root actually sits in the waking DM -> refused.
+    client.listMessages.mockResolvedValueOnce({
+      items: [{ messageId: 'om_dm_root', chatId: 'oc_waking_dm', msgType: 'text' }],
+      hasMore: false
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_spoofed:omt_dm2`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+  })
+
+  it('refuses react --remove when reaction pagination hits the page cap without finding own reaction', async () => {
+    const { client, context } = makeRig()
+    let n = 0
+    client.authedGet.mockImplementation(async () => ({
+      data: {
+        has_more: true,
+        page_token: `tok_${++n}`,
+        items: [
+          {
+            reaction_id: `rx_${n}`,
+            reaction_type: { emoji_type: 'THUMBSUP' },
+            operator: { operator_id: 'ou_other', operator_type: 'user' }
+          }
+        ]
+      }
+    }))
+    const res = await larkChatActions.act(
+      {
+        verb: 'react',
+        ref: `lark:${APP_ID}:${CHAT_ID}::om_many_rx`,
+        args: { emoji: '👍', remove: true }
+      },
+      context
+    )
+    expect(res).toMatchObject({ ok: false, refusal: 'refused' })
+    expect(client.deleteReaction).not.toHaveBeenCalled()
+  })
+
+  it('gates plain-reply fallback in sendLarkToDestination on signal abort', async () => {
+    const controller = new AbortController()
+    const { client, context } = makeRig({ signal: controller.signal })
+    client.replyMessage.mockImplementationOnce(async () => {
+      controller.abort()
+      throw new LarkApiError({
+        httpStatus: 400,
+        code: 230001,
+        apiMessage: 'reply_in_thread not supported',
+        path: '/reply'
+      })
+    })
+    const res = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}::om_m2`, args: { text: 'hi' } },
+      context
+    )
+    expect(res).toMatchObject({ ok: false, refusal: 'request_aborted' })
+    expect(client.replyMessage).toHaveBeenCalledTimes(1)
+  })
 })

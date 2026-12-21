@@ -20,6 +20,7 @@ import {
 } from './lark-action-refs'
 import {
   checkNotLarkWaking,
+  LarkActionAbortedError,
   larkPostedRef,
   resolveLarkDeliveryTarget,
   sendLarkToDestination
@@ -94,7 +95,8 @@ export async function handleLarkAttach(
         target,
         'interactive',
         buildAnswerCard({ markdown: normalized }),
-        larkActionUuid(args.postId, 't')
+        larkActionUuid(args.postId, 't'),
+        context.signal
       )
       recordLarkSentReply(note.messageId, normalized)
       commentPosted = true
@@ -122,9 +124,13 @@ export async function handleLarkAttach(
           target,
           asImage ? 'image' : 'file',
           asImage ? { image_key: key } : { file_key: key },
-          larkActionUuid(args.postId, asImage ? 'i' : 'f')
+          larkActionUuid(args.postId, asImage ? 'i' : 'f'),
+          context.signal
         )
       } catch (err) {
+        if (err instanceof LarkActionAbortedError) {
+          throw err
+        }
         // Fall back from image to file only on upload failure or a definite 4xx; never on 5xx/timeout after send.
         if (asImage && (phase === 'upload' || isLarkDefinite4xx(err))) {
           return sendAs(false)
@@ -138,7 +144,14 @@ export async function handleLarkAttach(
     }
     return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
   } catch (error) {
-    const mapped = mapLarkActionError(error, { verb: 'attach', label, isWrite: sendAttempted })
+    const mapped =
+      error instanceof LarkActionAbortedError
+        ? (abortedLarkAction(context.signal) ?? {
+            ok: false as const,
+            refusal: 'request_aborted',
+            message: 'Request cancelled. Nothing sent.'
+          })
+        : mapLarkActionError(error, { verb: 'attach', label, isWrite: sendAttempted })
     return commentPosted ? withCommentAlreadyPosted(mapped) : mapped
   }
 }

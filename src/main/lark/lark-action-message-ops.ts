@@ -112,8 +112,21 @@ export async function handleLarkReact(
         r.emojiType === emojiType &&
         (!r.operatorType || r.operatorType === 'app') &&
         (r.operatorId === dest.appId || (Boolean(botOpenId) && r.operatorId === botOpenId))
-      const reactions = await listLarkReactions(client, dest.messageId, emojiType, isOwnReaction)
+      const { reactions, complete } = await listLarkReactions(
+        client,
+        dest.messageId,
+        emojiType,
+        isOwnReaction
+      )
       const own = reactions.find(isOwnReaction)
+      if (!own && !complete) {
+        return {
+          ok: false,
+          refusal: 'refused',
+          message:
+            'Could not scan all reactions on that Feishu / Lark message to confirm removal. Nothing changed.'
+        }
+      }
       if (own) {
         const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
         if (aborted) {

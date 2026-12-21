@@ -37,7 +37,7 @@ export function enforceScopedSource(
     }
     return
   }
-  const refSource = ref ? explicitRefSourceOf(ref) : null
+  const refSource = ref ? refSourceOf(ref) : null
   const workspaceSource = workspace ? explicitRefSourceOf(workspace) : null
   if (refSource && workspaceSource && refSource !== workspaceSource) {
     const refusal = wrongSourceRefusal(refSource, workspace, { explicitOnly: true })!
