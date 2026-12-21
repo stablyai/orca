@@ -1,4 +1,7 @@
-import type { EditorDiscardGeneration } from '../flush/editor-discard-epoch'
+import {
+  captureEditorDiscardGeneration,
+  type EditorDiscardGeneration
+} from '../flush/editor-discard-epoch'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { EditorSaveResult, EditorSaveTrigger } from './editor-save-disk-precondition'
@@ -24,6 +27,12 @@ export type EditorSaveRequest = {
   recordId: string
   /** A discard since the request voids it, whatever the trigger. */
   discardGeneration: EditorDiscardGeneration
+}
+
+const pendingSaves = new WeakMap<EditorDiscardGeneration, Promise<EditorSaveResult>>()
+
+export function hasPendingEditorSave(recordId: string): boolean {
+  return pendingSaves.has(captureEditorDiscardGeneration(recordId))
 }
 
 type SaveSlot = {
@@ -60,6 +69,7 @@ export function createEditorSaveSlots(
       if (request.discardGeneration !== incoming.discardGeneration) {
         // A discard invalidates the old request; retain the new request’s generation and intent.
         Object.assign(request, incoming)
+        pendingSaves.set(incoming.discardGeneration, slot.queued.promise)
         return slot.queued.promise
       }
       request.fallbackContent = incoming.fallbackContent
@@ -78,6 +88,7 @@ export function createEditorSaveSlots(
       }
       return run(request)
     })
+    pendingSaves.set(request.discardGeneration, promise)
     const running = promise.then(ignore, ignore)
     if (slot) {
       slot.queued = { request, promise }
@@ -85,6 +96,9 @@ export function createEditorSaveSlots(
       slots.set(key, { running })
     }
     void running.then(() => {
+      if (pendingSaves.get(request.discardGeneration) === promise) {
+        pendingSaves.delete(request.discardGeneration)
+      }
       const current = slots.get(key)
       if (current?.running === running && !current.queued) {
         slots.delete(key)

@@ -1,3 +1,8 @@
+import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
+import {
+  editorCloseTarget,
+  editorTabNeedsSavePrompt
+} from '@/store/slices/editor/tabs/editor-tab-close-target'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT,
@@ -72,6 +77,15 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         const result = await queueSave(file, draft ?? '')
         if (result !== 'written') {
           onNotClosed?.(result === 'failed' ? 'not-saved' : result)
+          return
+        }
+        // The save dialog closes before the host replies. A later edit still needs a decision.
+        const current = store.getState()
+        const tab = tabId ? editorCloseTarget(current, tabId).tab : undefined
+        if (
+          tab ? editorTabNeedsSavePrompt(current, tab) : needsSavePromptOnClose(current, fileId)
+        ) {
+          onNotClosed?.('edited')
           return
         }
       } catch {

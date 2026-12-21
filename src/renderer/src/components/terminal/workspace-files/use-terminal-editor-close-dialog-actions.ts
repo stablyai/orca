@@ -8,6 +8,7 @@ import { useAppStore } from '../../../store/index'
 import {
   ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT,
   ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
+  type EditorCloseRefusal,
   type EditorRequestFileCloseDetail,
   type EditorSaveAndCloseDetail
 } from '../../editor/autosave/editor-autosave'
@@ -87,7 +88,7 @@ export function useTerminalEditorCloseDialogActions(
     }
 
     setSaveDialogFileId(null)
-    let notClosedReason: 'blocked-stale' | 'not-utf8' | 'not-saved' | null = null
+    let notClosedReason: EditorCloseRefusal | null = null
     const notClosed = new Promise<false>((resolve) => {
       const detail: EditorSaveAndCloseDetail = {
         fileId,
@@ -112,6 +113,11 @@ export function useTerminalEditorCloseDialogActions(
         releaseCloseDialogGuardAfterDebounce()
         return
       }
+      setSaveDialogFileId(fileId)
+      isClosingRef.current = false
+      if (notClosedReason === 'edited') {
+        return
+      }
       toast.error(
         notClosedReason === 'blocked-stale'
           ? translate('auto.components.editor.editor.save.stale.notice', EDITOR_STALE_SAVE_MESSAGE)
@@ -125,8 +131,6 @@ export function useTerminalEditorCloseDialogActions(
                 'Save timed out or failed. Fix errors before closing.'
               )
       )
-      setSaveDialogFileId(fileId)
-      isClosingRef.current = false
       return
     }
     settleQueuedClose(fileId)
