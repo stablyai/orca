@@ -3,6 +3,8 @@ import {
   hasExtraAgentArgs
 } from '../../shared/agent-launch/startup/automation-extra-agent-args'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { automationCanonicalLaunchSetup } from '../../shared/automations/launch/automation-canonical-launch-setup'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -20,6 +22,18 @@ export function getExtraAgentArgsFlag(flags: Map<string, string | boolean>): str
     )
   }
   return value
+}
+
+export function assertArgsEditable(automation: Automation, extraAgentArgs?: string): void {
+  if (
+    hasExtraAgentArgs(extraAgentArgs) &&
+    automationCanonicalLaunchSetup(automation).surface === 'chat'
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'This automation runs as a chat, where --extra-agent-args has no effect. Recreate it with --extra-agent-args to run it in a terminal.'
+    )
+  }
 }
 
 // Older runtimes silently strip extraAgentArgs and would run without the requested arguments.
