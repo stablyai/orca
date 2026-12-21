@@ -1,5 +1,5 @@
 import { RateLimitServiceCursorRefresh } from './service-cursor-refresh'
-import { canRequestUsageReading, type AutomaticReadingMark } from './service-claude-freshness'
+import * as cf from './service-claude-freshness'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
@@ -79,8 +79,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   /** When an automatic read of each provider was last admitted, and which account's reading
    *  source the service held then; it counts only for that account. */
-  private readonly automaticReadingAt: Partial<Record<'claude' | 'codex', AutomaticReadingMark>> =
-    {}
+  private readonly automaticReadingAt: Partial<
+    Record<'claude' | 'codex', cf.AutomaticReadingMark>
+  > = {}
 
   /** An automatic, non-forced read of one provider's selected account. It waits out Retry-After
    *  and the failure backoff the poller keeps; with `notWithinMs` it also waits while a reading
@@ -98,17 +99,14 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false
     }
+    const checked = limits ? this.providerCheckedAt(provider, limits) : null
+    const [due, adm, src] = [
+      this.failureRetryDue(provider, now),
+      this.automaticReadingAt[provider],
+      this.usageReadingAccounts[provider]
+    ]
     if (
-      !canRequestUsageReading(
-        provider,
-        limits,
-        now,
-        limits ? this.providerCheckedAt(provider, limits) : null,
-        this.failureRetryDue(provider, now),
-        this.automaticReadingAt[provider],
-        this.usageReadingAccounts[provider],
-        options.notWithinMs
-      )
+      !cf.canRequestUsageReading(provider, limits, now, checked, due, adm, src, options.notWithinMs)
     ) {
       return false
     }
@@ -312,6 +310,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   ): Promise<RateLimitState> {
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
+    if (
+      !targetChanged &&
+      (explicit || this.isProviderUsageEnabled('claude')) &&
+      cf.canJoinActiveClaudeCycle(this.activeClaudeCycle, this.claudeScope(), explicit)
+    ) {
+      return this.refreshAndRead(this.waitForFetchIdle())
+    }
     this.claudeFetchTarget = nextTarget
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -325,9 +330,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return this.getState()
     }
-    const prev = targetChanged ? null : this.state.claude
-    this.updateState({ ...this.state, claude: this.withFetchingStatus(prev, 'claude') })
-    await this.fetchClaudeOnly({ force: true, explicit, allowDisabled: explicit })
-    return this.getState()
+    const next = this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
+    void (next !== this.state.claude && this.updateState({ ...this.state, claude: next }))
+    const opts = { force: true, explicit, allowDisabled: explicit }
+    return this.refreshAndRead(this.fetchClaudeOnly(opts))
   }
 }

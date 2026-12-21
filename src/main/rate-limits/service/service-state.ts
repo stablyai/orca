@@ -35,7 +35,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
-import type { QueuedFullFetch, QueuedGatedFetch } from './service-claude-freshness'
+import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -105,11 +105,11 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: QueuedFullFetch | null = null
-  protected codexOnlyFetchQueued: QueuedGatedFetch = false
-  protected claudeOnlyFetchQueued: QueuedGatedFetch = false
+  protected fullFetchQueued: claudeFresh.QueuedFullFetch | null = null
+  protected codexOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
+  protected claudeOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: QueuedGatedFetch = false
+  protected kimiOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -130,6 +130,7 @@ export abstract class RateLimitServiceState {
     reading: ProviderRateLimits | null
   } | null = null
   protected claudeFetchGeneration = 0
+  protected activeClaudeCycle: claudeFresh.ActiveClaudeCycle | null = null
   protected claudeUsageAbortController = new AbortController()
   protected liveClaudeUsage: ProviderRateLimits | null = null
   // Why: cached display receipts cannot establish when the selected account was last checked.
@@ -310,6 +311,7 @@ export abstract class RateLimitServiceState {
 
   protected claudeTargetKey = (t = this.claudeFetchTarget) =>
     t.runtime === 'wsl' ? `wsl:${(t.wslDistro ?? '').toLowerCase()}` : 'host'
+  protected claudeScope = () => ({ k: this.claudeTargetKey(), g: this.claudeFetchGeneration })
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]

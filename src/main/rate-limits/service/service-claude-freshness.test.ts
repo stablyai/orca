@@ -11,8 +11,10 @@ import type {
 import { setMainHttpClient } from '../../network/http-client'
 import * as cliVersion from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { clearClaudeUsageAdmissionForTests } from '../providers/claude/claude-usage-admission'
+import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import type * as ClaudeOAuthCredentials from '../providers/claude/claude-oauth-credentials'
 import { readClaudeOAuthCredentials } from '../providers/claude/claude-oauth-credentials'
+import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { RateLimitService } from './rate-limit-service'
 import { DEFAULT_POLL_MS, MIN_REFETCH_MS } from './service-types'
@@ -85,6 +87,13 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 }))
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../../codex-cli/command', () => ({ resolveClaudeCommandAsync: async () => '/bin/claude' }))
+vi.mock('../providers/claude/claude-non-subscription-auth', () => ({
+  claudeUsesNonSubscriptionAuth: async () => false
+}))
+vi.mock('../../startup/shell-environment/login-shell-environment', () => ({
+  resolveLoginShellEnvironment: async () => ({})
+}))
 
 const START = Date.parse('2026-12-20T12:00:00Z')
 const HOST = { runtime: 'host' as const, wslDistro: null }
@@ -137,6 +146,15 @@ function makeService(enabled: string[] = ['claude', 'codex'], configDir = '/tmp/
         }
   )
   return service
+}
+
+async function holdCodexBusy(service: RateLimitService) {
+  const gate = Promise.withResolvers<ProviderRateLimits>()
+  const started = Promise.withResolvers<void>()
+  vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => (started.resolve(), gate.promise))
+  const busy = service.refreshCodexForTarget(HOST, true)
+  await started.promise
+  return { busy, release: (pct = 30) => gate.resolve(okReading('codex', pct)) }
 }
 
 describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', () => {
@@ -409,6 +427,7 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       // Base settles at T=3s, but slow Codex keeps the cycle open until T=20s (17s > 10s reuse window!).
       vi.setSystemTime(START + 3_000)
       firstBase.resolve(okResponse(37))
+      await vi.advanceTimersByTimeAsync(0)
       vi.setSystemTime(START + 20_000)
       slowCodex.resolve(okReading('codex', 45))
 
@@ -416,6 +435,9 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       expect(r1.claude?.session?.usedPercent).toBe(37)
       expect(r2.claude?.session?.usedPercent).toBe(37)
       expect(r3.claude?.session?.usedPercent).toBe(37)
+      expect(r1.claude?.updatedAt).toBe(START + 3_000)
+      expect(r2.claude?.updatedAt).toBe(START + 3_000)
+      expect(r3.claude?.updatedAt).toBe(START + 3_000)
       expect(baseGets).toBe(1)
 
       // Changed-target refreshClaudeForTarget STILL bumps generation and discards the outgoing host fetch.
@@ -445,6 +467,294 @@ describe('RateLimitService Claude held-auth, freshness gate, and queued reuse', 
       expect((await service.getState()).claude?.session?.usedPercent).toBe(14)
     } finally {
       service.stop()
+    }
+  })
+
+  it('invalidates older-generation queued requestedAt and explicit intent across account switches and host->WSL->host before drain', async () => {
+    vi.spyOn(cliVersion, 'probeRecentClaudeCliVersion').mockResolvedValue('2.1.500')
+    const accounts = {
+      a: { dir: '/tmp/claude-acct-a', prov: 'profile:acct-a', tok: 'tok-a' },
+      b: { dir: '/tmp/claude-acct-b', prov: 'profile:acct-b', tok: 'tok-b' }
+    }
+    let active: 'a' | 'b' = 'b'
+    let [baseGets, grantGets, nextValue] = [0, 0, 1]
+    setMainHttpClient({
+      fetch: async (url) =>
+        String(url).includes('cedar_ember')
+          ? ((grantGets += 1), new Response(JSON.stringify({ grants: [] }), { status: 200 }))
+          : ((baseGets += 1), okResponse(nextValue)),
+      proxySession: () => null
+    })
+    vi.mocked(readClaudeOAuthCredentials).mockImplementation(async (opts) => ({
+      token: opts?.credentialsFileConfigDir === accounts.a.dir ? accounts.a.tok : accounts.b.tok,
+      hasRefreshableCredentials: true,
+      source: 'credentials-file'
+    }))
+    const service = makeService(['claude', 'codex'])
+    service.setClaudeAuthPreparationResolver(async (target) =>
+      target?.runtime === 'wsl'
+        ? {
+            envPatch: {},
+            provenance: 'wsl:Ubuntu:system',
+            runtime: 'wsl',
+            wslDistro: 'Ubuntu',
+            configDir: '/home/u/.claude'
+          }
+        : {
+            envPatch: { CLAUDE_CONFIG_DIR: accounts[active].dir },
+            provenance: accounts[active].prov,
+            runtime: 'host',
+            configDir: accounts[active].dir
+          }
+    )
+    try {
+      // Seed B (value 1) then A (value 2) at T=0.
+      expect((await service.refreshClaudeForTarget(HOST, false)).claude?.session?.usedPercent).toBe(
+        1
+      )
+      ;[active, nextValue] = ['a', 2]
+      expect(
+        (await service.refreshForClaudeAccountChange('acct-b', HOST)).claude?.session?.usedPercent
+      ).toBe(2)
+      expect(baseGets).toBe(2)
+
+      // Hold Codex open; queue explicit A at +2s, switch to B on same host at +20s, then drain.
+      const h1 = await holdCodexBusy(service)
+      vi.setSystemTime(START + 2_000)
+      const explicitA = service.refreshClaudeForTarget(HOST, true)
+      const fullA = service.refresh(['claude'], { explicit: true })
+      vi.setSystemTime(START + 20_000)
+      ;[active, nextValue, grantGets] = ['b', 3, 0]
+      const switchToB = service.refreshForClaudeAccountChange('acct-a', HOST)
+      h1.release(30)
+      await Promise.all([h1.busy, explicitA, fullA, switchToB])
+      expect((await service.getState()).claude?.session?.usedPercent).toBe(3)
+      expect([baseGets, grantGets]).toEqual([3, 0])
+
+      // Host -> WSL -> Host before drain also invalidates the older host generation's queued explicit/requestedAt.
+      const h2 = await holdCodexBusy(service)
+      vi.setSystemTime(START + 22_000)
+      const qHost1 = service.refreshClaudeForTarget(HOST, true)
+      const qFull1 = service.refresh(['claude'], { explicit: true })
+      vi.setSystemTime(START + 30_000)
+      const qWsl = service.refreshClaudeForTarget(WSL, false)
+      vi.setSystemTime(START + 40_000)
+      ;[nextValue, grantGets] = [4, 0]
+      const qHost2 = service.refreshClaudeForTarget(HOST, false)
+      h2.release(31)
+      await Promise.all([h2.busy, qHost1, qFull1, qWsl, qHost2])
+      expect((await service.getState()).claude?.session?.usedPercent).toBe(4)
+      expect([baseGets, grantGets]).toEqual([4, 0])
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('preserves later explicit freshness across an intervening HTTP 400 denial and second explicit click >10s later', async () => {
+    let [baseGets, status, percent] = [0, 200, 25]
+    setMainHttpClient({
+      fetch: async (url) =>
+        String(url).includes('cedar_ember')
+          ? new Response(JSON.stringify({ grants: [] }), { status: 200 })
+          : ((baseGets += 1), status === 200 ? okResponse(percent) : errResponse(status, 'bad')),
+      proxySession: () => null
+    })
+    const service = makeService(['claude', 'codex'])
+    try {
+      expect((await service.refreshClaudeForTarget(HOST, false)).claude?.session?.usedPercent).toBe(
+        25
+      )
+      const h1 = await holdCodexBusy(service)
+      vi.setSystemTime(START + 1_000)
+      const autoQueued = service.refreshClaudeForTarget(HOST, false)
+
+      // T=+11s: independent same-home/token read gets HTTP 400 -> records hold & clears base cache.
+      vi.setSystemTime(START + 11_000)
+      status = 400
+      const denied = await fetchActiveClaudeRateLimits({
+        authPreparation: {
+          envPatch: { CLAUDE_CONFIG_DIR: '/tmp/claude-host' },
+          provenance: 'profile:acct-1',
+          runtime: 'host',
+          configDir: '/tmp/claude-host'
+        }
+      })
+      expect([denied.status, baseGets]).toEqual(['error', 2])
+
+      // T=+22s (>10s after 400): explicit click must NOT reuse 0s cache and must dispatch retry.
+      vi.setSystemTime(START + 22_000)
+      ;[status, percent] = [200, 66]
+      const explicitClick = service.refreshClaudeForTarget(HOST, true)
+      h1.release(40)
+      await Promise.all([h1.busy, autoQueued, explicitClick])
+      const afterRetry = (await service.getState()).claude
+      expect([afterRetry?.status, afterRetry?.session?.usedPercent, afterRetry?.updatedAt]).toEqual(
+        ['ok', 66, START + 22_000]
+      )
+      expect(baseGets).toBe(3)
+
+      // Second explicit click >= 10s after first queued explicit click uses the newer click time.
+      const h2 = await holdCodexBusy(service)
+      vi.setSystemTime(START + 24_000)
+      const click1 = service.refreshClaudeForTarget(HOST, true)
+      vi.setSystemTime(START + 35_000)
+      percent = 77
+      const click2 = service.refreshClaudeForTarget(HOST, true)
+      h2.release(41)
+      await Promise.all([h2.busy, click1, click2])
+      expect((await service.getState()).claude?.session?.usedPercent).toBe(77)
+      expect(baseGets).toBe(4)
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('admits a due 15-min regular poll while another provider is busy without bypassing Retry-After', async () => {
+    let [baseGets, percent] = [0, 20]
+    let retryAfterHeader: string | null = null
+    setMainHttpClient({
+      fetch: async () => {
+        baseGets += 1
+        return retryAfterHeader
+          ? new Response('', { status: 429, headers: { 'retry-after': retryAfterHeader } })
+          : okResponse(percent)
+      },
+      proxySession: () => null
+    })
+    const service = makeService(['claude', 'codex'])
+    const releaseViewer = service.addUsageViewer()
+    service.start({ fetchImmediately: false })
+    try {
+      expect((await service.refresh()).claude?.session?.usedPercent).toBe(20)
+      await vi.advanceTimersByTimeAsync(DEFAULT_POLL_MS - 1_000)
+      const h1 = await holdCodexBusy(service)
+      percent = 52
+      await vi.advanceTimersByTimeAsync(2_000)
+      h1.release(50)
+      await h1.busy
+      await vi.waitFor(async () => {
+        expect((await service.getState()).claude?.session?.usedPercent).toBe(52)
+      })
+      expect(baseGets).toBe(2)
+
+      // Same busy-lane scheduled poll must still respect Retry-After (force stays false).
+      await vi.advanceTimersByTimeAsync(11_000)
+      retryAfterHeader = '1800'
+      expect((await service.refreshClaudeForTarget(HOST, true)).claude?.status).toBe('error')
+      const getsAfter429 = baseGets
+
+      await vi.advanceTimersByTimeAsync(DEFAULT_POLL_MS - 1_000)
+      const h2 = await holdCodexBusy(service)
+      await vi.advanceTimersByTimeAsync(2_000)
+      h2.release(51)
+      await h2.busy
+      await vi.advanceTimersByTimeAsync(0)
+      expect(baseGets).toBe(getsAfter429)
+    } finally {
+      releaseViewer()
+      service.stop()
+    }
+  })
+
+  it('suppresses automatic requestUsageReading churn on unavailable missing-credentials until MIN_REFETCH_MS', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-claude-unavail-'))
+    const credRead = vi.mocked(readClaudeOAuthCredentials)
+    credRead.mockResolvedValue({ token: null, hasRefreshableCredentials: false, source: 'none' })
+    setMainHttpClient({ fetch: async () => okResponse(41), proxySession: () => null })
+    const service = makeService(['claude', 'codex'], dir)
+    service.setClaudeAuthPreparationResolver(async () => ({
+      envPatch: {},
+      provenance: 'system',
+      runtime: 'host',
+      configDir: dir
+    }))
+    try {
+      const first = await service.refresh()
+      expect([first.claude?.status, first.claude?.usageMetadata?.failureKind]).toEqual([
+        'unavailable',
+        'missing-credentials'
+      ])
+      const readsAfterFirst = credRead.mock.calls.length
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(service.requestUsageReading('claude')).toBe(false)
+      expect(service.requestUsageReading('claude', { notWithinMs: 10_000 })).toBe(false)
+      await vi.advanceTimersByTimeAsync(MIN_REFETCH_MS - 30_001)
+      expect(service.requestUsageReading('claude')).toBe(false)
+      expect(credRead).toHaveBeenCalledTimes(readsAfterFirst)
+
+      credRead.mockResolvedValue({
+        token: 'tok-signed-in',
+        hasRefreshableCredentials: true,
+        source: 'credentials-file'
+      })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(service.requestUsageReading('claude')).toBe(true)
+      await vi.waitFor(async () => {
+        expect((await service.getState()).claude?.session?.usedPercent).toBe(41)
+      })
+      expect(credRead).toHaveBeenCalledTimes(readsAfterFirst + 1)
+    } finally {
+      service.stop()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('deduplicates overlapping same-target explicit refreshes to 1 store write and 0 duplicate broadcasts while preserving explicit upgrades', async () => {
+    vi.spyOn(cliVersion, 'probeRecentClaudeCliVersion').mockResolvedValue('2.1.500')
+    let [baseGets, grantGets] = [0, 0]
+    let deferred = Promise.withResolvers<Response>()
+    let started = Promise.withResolvers<void>()
+    setMainHttpClient({
+      fetch: async (url) =>
+        String(url).includes('cedar_ember')
+          ? ((grantGets += 1), new Response(JSON.stringify({ grants: [] }), { status: 200 }))
+          : ((baseGets += 1), started.resolve(), deferred.promise),
+      proxySession: () => null
+    })
+    const storeDir = mkdtempSync(join(tmpdir(), 'orca-claude-store-'))
+    const store = new UsageReadingsStore(join(storeDir, 'readings.json'))
+    const recordSpy = vi.spyOn(store, 'recordProviderLimits')
+    const published: (number | undefined)[] = []
+    const service = makeService(['claude'])
+    service.setReadingsStore(store)
+    service.attach(createFocusedWindow(), (s) => published.push(s.claude?.session?.usedPercent))
+    try {
+      const seed = service.refreshClaudeForTarget(HOST, true)
+      await started.promise
+      deferred.resolve(okResponse(37))
+      await seed
+      await vi.advanceTimersByTimeAsync(0)
+
+      // Overlapping same-target explicit pair at +90s -> 1 GET, 1 store write, 1 broadcast (0 duplicates).
+      vi.setSystemTime(START + 90_000)
+      recordSpy.mockClear()
+      ;[published.length, baseGets] = [0, 0]
+      ;[deferred, started] = [Promise.withResolvers<Response>(), Promise.withResolvers<void>()]
+      const p1 = service.refreshClaudeForTarget(HOST, true)
+      await started.promise
+      const p2 = service.refreshClaudeForTarget(HOST, true)
+      vi.setSystemTime(START + 110_000)
+      deferred.resolve(okResponse(44))
+      await Promise.all([p1, p2])
+      await vi.advanceTimersByTimeAsync(0)
+      const okCalls = recordSpy.mock.calls.filter(
+        ([, l]) => l?.provider === 'claude' && l.status === 'ok'
+      )
+      expect([baseGets, okCalls.length, published]).toEqual([1, 1, [44]])
+
+      // Automatic in-flight cycle + overlapping explicit click MUST still queue the stronger explicit cycle.
+      vi.setSystemTime(START + 200_000)
+      grantGets = 0
+      ;[deferred, started] = [Promise.withResolvers<Response>(), Promise.withResolvers<void>()]
+      const autoFlight = service.refreshClaudeForTarget(HOST, false)
+      await started.promise
+      const explicitUpgrade = service.refreshClaudeForTarget(HOST, true)
+      deferred.resolve(okResponse(58))
+      await Promise.all([autoFlight, explicitUpgrade])
+      expect(grantGets).toBe(1)
+    } finally {
+      service.stop()
+      rmSync(storeDir, { recursive: true, force: true })
     }
   })
 })

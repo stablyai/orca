@@ -5,6 +5,7 @@ import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 
@@ -164,12 +165,15 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       this.trackActiveFailureStreak('minimax', miniMax)
     }
 
+    const nextClaude = shouldApplyClaude
+      ? this.resolveClaudeFetchApply(claude, previousState.claude)
+      : this.state.claude
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
       ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude,
+      claude: isIdenticalClaudeObservation(this.state.claude, nextClaude)
+        ? this.state.claude
+        : nextClaude,
       codex: shouldApplyCodex
         ? this.applyStalePolicy(codex, previousState.codex)
         : codexBecameUnavailable

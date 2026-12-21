@@ -90,7 +90,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       this.fullFetchQueued = claudeFresh.requeueFullFetchOnGenerationChange(
         this.fullFetchQueued,
         options,
-        this.claudeTargetKey(),
+        this.claudeScope(),
         claudeGenChanged
       )
       return null
@@ -165,7 +165,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     // Live display does not waive automated Retry-After or 5-min freshness gates.
     const cp = claudeFresh.resolveFullCycleClaudePlan(
       options,
-      this.claudeTargetKey(claudeTarget),
+      { k: this.claudeTargetKey(claudeTarget), g: claudeGeneration },
       claudeDisabled,
       this.isClaudeOAuthUsageEnabled(),
       claudeFreshSkipped ||

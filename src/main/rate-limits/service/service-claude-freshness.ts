@@ -1,7 +1,7 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export const MIN_REFETCH_MS = 5 * 60 * 1000
-
+const CLAUDE_REUSE_WINDOW_MS = 10_000
 const CLAUDE_HELD_AUTH_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'stale-token',
   'missing-credentials',
@@ -9,11 +9,12 @@ const CLAUDE_HELD_AUTH_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'usage-unavailable'
 ])
 
+export type ClaudeQueueScope = { k: string; g: number }
+export type ActiveClaudeCycle = ClaudeQueueScope & { explicit: boolean; allowDisabled: boolean }
 export type AutomaticReadingMark = {
   at: number
   source: { home: string; provenance: string } | undefined
 }
-
 export type FullFetchOptions = {
   force?: boolean
   scheduled?: boolean
@@ -21,17 +22,9 @@ export type FullFetchOptions = {
   explicitTargetKey?: string
   requestedAt?: number
   requestedTargetKey?: string
+  claudeGen?: number
 }
-
-export type QueuedFullFetch = {
-  force: boolean
-  scheduled?: boolean
-  explicit?: boolean
-  explicitTargetKey?: string
-  requestedAt?: number
-  requestedTargetKey?: string
-}
-
+export type QueuedFullFetch = FullFetchOptions & { force: boolean }
 export type QueuedGatedFetch =
   | false
   | {
@@ -39,15 +32,18 @@ export type QueuedGatedFetch =
       explicit?: boolean
       targetKey?: string
       requestedAt?: number
+      claudeGen?: number
     }
 
-export function isClaudeHeldAuthError(limits: ProviderRateLimits | null | undefined): boolean {
-  return (
-    limits?.status === 'error' &&
-    typeof limits.usageMetadata?.failureKind === 'string' &&
-    CLAUDE_HELD_AUTH_FAILURE_KINDS.has(limits.usageMetadata.failureKind)
-  )
-}
+export const isClaudeHeldAuthError = (limits: ProviderRateLimits | null | undefined): boolean =>
+  limits?.status === 'error' &&
+  typeof limits.usageMetadata?.failureKind === 'string' &&
+  CLAUDE_HELD_AUTH_FAILURE_KINDS.has(limits.usageMetadata.failureKind)
+
+export const isClaudeMissingCredentialsUnavailable = (
+  limits: ProviderRateLimits | null | undefined
+): boolean =>
+  limits?.status === 'unavailable' && limits.usageMetadata?.failureKind === 'missing-credentials'
 
 export function isNonRetryableScheduledFailure(
   provider: string,
@@ -63,13 +59,11 @@ export function isNonRetryableScheduledFailure(
   )
 }
 
-export function isFreshRefetchDue(
+export const isFreshRefetchDue = (
   now: number,
   checkedAt: number | null,
   minRefetchMs: number
-): boolean {
-  return checkedAt === null || now < checkedAt || now - checkedAt >= minRefetchMs
-}
+): boolean => checkedAt === null || now < checkedAt || now - checkedAt >= minRefetchMs
 
 export function isFreshClaudeFullCycle(
   options: FullFetchOptions | undefined,
@@ -98,12 +92,15 @@ export function canRequestUsageReading(
   currentSource: { home: string; provenance: string } | undefined,
   notWithinMs: number | undefined
 ): boolean {
-  const heldClaudeAuth = provider === 'claude' && isClaudeHeldAuthError(limits)
-  if (limits?.status === 'error') {
-    const due = heldClaudeAuth ? isFreshRefetchDue(now, checkedAt, MIN_REFETCH_MS) : failureRetryDue
-    if (!due) {
+  const heldClaudeAuth =
+    provider === 'claude' &&
+    (isClaudeHeldAuthError(limits) || isClaudeMissingCredentialsUnavailable(limits))
+  if (heldClaudeAuth) {
+    if (!isFreshRefetchDue(now, checkedAt, MIN_REFETCH_MS)) {
       return false
     }
+  } else if (limits?.status === 'error' && !failureRetryDue) {
+    return false
   }
   if (notWithinMs !== undefined) {
     const effectiveCheckedAt = limits?.status === 'ok' || heldClaudeAuth ? checkedAt : null
@@ -120,125 +117,204 @@ export function canRequestUsageReading(
   return true
 }
 
-function mergeRequestedAt(a: number | undefined, b: number | undefined): number | undefined {
-  if (a === undefined) {
-    return b
+function mergeClaudeRequestedAt(
+  existingAt: number | undefined,
+  existingExplicit: boolean,
+  incomingAt: number | undefined,
+  incomingExplicit: boolean
+): number | undefined {
+  if (existingAt === undefined || incomingAt === undefined) {
+    return existingAt ?? incomingAt
   }
-  return b === undefined ? a : Math.min(a, b)
+  const preferIncoming =
+    incomingExplicit && (!existingExplicit || incomingAt - existingAt >= CLAUDE_REUSE_WINDOW_MS)
+  return preferIncoming ? incomingAt : Math.min(existingAt, incomingAt)
 }
+
+const scopedExplicit = (e: FullFetchOptions | null | undefined, scope: ClaudeQueueScope) =>
+  Boolean(e?.claudeGen === scope.g && e.explicit && (e.explicitTargetKey ?? scope.k) === scope.k)
+
+const scopedRequestedAt = (e: FullFetchOptions | null | undefined, scope: ClaudeQueueScope) =>
+  e?.claudeGen === scope.g &&
+  e.requestedAt !== undefined &&
+  (e.requestedTargetKey ?? scope.k) === scope.k
+    ? e.requestedAt
+    : undefined
+
+const buildFullEntry = (
+  force: boolean,
+  scheduled: boolean,
+  explicitKey: string,
+  requestedAt: number | undefined,
+  scope: ClaudeQueueScope,
+  reqTargetKey = scope.k,
+  alwaysStampGen = false
+): QueuedFullFetch => ({
+  force,
+  ...(scheduled ? { scheduled: true } : {}),
+  explicit: Boolean(explicitKey),
+  ...(explicitKey ? { explicitTargetKey: explicitKey } : {}),
+  ...(requestedAt !== undefined ? { requestedAt, requestedTargetKey: reqTargetKey } : {}),
+  ...(alwaysStampGen || explicitKey || requestedAt !== undefined ? { claudeGen: scope.g } : {})
+})
+
+export const matchesClaudeQueueScope = (
+  entry: { targetKey?: string; claudeGen?: number },
+  scope: ClaudeQueueScope
+): boolean => entry.targetKey === scope.k && entry.claudeGen === scope.g
 
 export function buildImmediateFullFetchOptions(
   options: FullFetchOptions | undefined,
-  currentTargetKey: string,
+  scope: ClaudeQueueScope,
   startedAt: number
 ): FullFetchOptions {
-  const explicitKey = options?.explicit ? options.explicitTargetKey || currentTargetKey : undefined
+  const explicitKey = options?.explicit ? options.explicitTargetKey || scope.k : ''
   const requestedAt = options?.requestedAt ?? (options?.force ? startedAt : undefined)
-  return {
-    force: Boolean(options?.force),
-    ...(options?.scheduled ? { scheduled: true } : {}),
-    explicit: Boolean(explicitKey),
-    ...(explicitKey ? { explicitTargetKey: explicitKey } : {}),
-    ...(requestedAt !== undefined
-      ? { requestedAt, requestedTargetKey: options?.requestedTargetKey || currentTargetKey }
-      : {})
-  }
+  const reqTarget = options?.requestedTargetKey || scope.k
+  return buildFullEntry(
+    Boolean(options?.force),
+    Boolean(options?.scheduled),
+    explicitKey,
+    requestedAt,
+    scope,
+    reqTarget,
+    true
+  )
 }
 
 export function mergeQueuedFullFetch(
   existing: QueuedFullFetch | null,
   incoming: FullFetchOptions,
-  currentTargetKey: string,
+  scope: ClaudeQueueScope,
   now: number
 ): QueuedFullFetch {
-  const keepExplicit =
-    existing?.explicit && existing.explicitTargetKey === currentTargetKey ? currentTargetKey : ''
-  const explicitKey = incoming.explicit
-    ? incoming.explicitTargetKey || currentTargetKey
-    : keepExplicit
-  const sameRequestedTarget =
-    existing?.requestedAt !== undefined &&
-    (existing.requestedTargetKey ?? currentTargetKey) === currentTargetKey
-  const requestedAt = mergeRequestedAt(
-    sameRequestedTarget ? existing.requestedAt : undefined,
-    incoming.requestedAt ?? now
+  const existingExplicit = scopedExplicit(existing, scope)
+  const incomingExplicit = Boolean(incoming.explicit)
+  const explicitKey = incomingExplicit
+    ? incoming.explicitTargetKey || scope.k
+    : existingExplicit
+      ? scope.k
+      : ''
+  const incomingAt = incoming.requestedAt ?? (incoming.force || incoming.explicit ? now : undefined)
+  const requestedAt = mergeClaudeRequestedAt(
+    scopedRequestedAt(existing, scope),
+    existingExplicit,
+    incomingAt,
+    incomingExplicit
   )
-  return {
-    force: Boolean(existing?.force || incoming.force),
-    ...(existing?.scheduled || incoming.scheduled ? { scheduled: true } : {}),
-    explicit: Boolean(explicitKey),
-    ...(explicitKey ? { explicitTargetKey: explicitKey } : {}),
-    ...(requestedAt !== undefined ? { requestedAt, requestedTargetKey: currentTargetKey } : {})
-  }
+  return buildFullEntry(
+    Boolean(existing?.force || incoming.force),
+    Boolean(existing?.scheduled || incoming.scheduled),
+    explicitKey,
+    requestedAt,
+    scope
+  )
 }
 
 export function requeueFullFetchOnGenerationChange(
   existing: QueuedFullFetch | null,
   current: FullFetchOptions | undefined,
-  currentTargetKey: string,
+  scope: ClaudeQueueScope,
   claudeGenerationChanged: boolean
 ): QueuedFullFetch {
-  const matchesTarget = (entry?: { explicit?: boolean; explicitTargetKey?: string } | null) =>
-    Boolean(entry?.explicit && (entry.explicitTargetKey ?? currentTargetKey) === currentTargetKey)
-  const explicit = matchesTarget(existing) || (!claudeGenerationChanged && matchesTarget(current))
-  const existingReqAt =
-    existing?.requestedAt !== undefined &&
-    (existing.requestedTargetKey ?? currentTargetKey) === currentTargetKey
-      ? existing.requestedAt
-      : undefined
-  const currentReqAt =
-    !claudeGenerationChanged &&
-    current?.requestedAt !== undefined &&
-    (current.requestedTargetKey ?? currentTargetKey) === currentTargetKey
-      ? current.requestedAt
-      : undefined
-  const requestedAt = mergeRequestedAt(existingReqAt, currentReqAt)
-  return {
-    force: Boolean(existing?.force || current?.force),
-    ...(existing?.scheduled || current?.scheduled ? { scheduled: true } : {}),
-    explicit,
-    ...(explicit ? { explicitTargetKey: currentTargetKey } : {}),
-    ...(requestedAt !== undefined ? { requestedAt, requestedTargetKey: currentTargetKey } : {})
-  }
+  const existingExplicit = scopedExplicit(existing, scope)
+  const currentExplicit = !claudeGenerationChanged && scopedExplicit(current, scope)
+  const requestedAt = mergeClaudeRequestedAt(
+    claudeGenerationChanged ? undefined : scopedRequestedAt(current, scope),
+    currentExplicit,
+    scopedRequestedAt(existing, scope),
+    existingExplicit
+  )
+  return buildFullEntry(
+    Boolean(existing?.force || current?.force),
+    Boolean(existing?.scheduled || current?.scheduled),
+    existingExplicit || currentExplicit ? scope.k : '',
+    requestedAt,
+    scope
+  )
 }
 
 export function mergeQueuedGatedFetch(
   existing: QueuedGatedFetch,
   incoming: { allowDisabled?: boolean; explicit?: boolean; requestedAt?: number },
-  targetKey: string,
+  scope: ClaudeQueueScope | null,
   now: number
 ): Exclude<QueuedGatedFetch, false> {
-  const compatible = existing && (!targetKey || existing.targetKey === targetKey) ? existing : null
-  const requestedAt = targetKey
-    ? mergeRequestedAt(compatible?.requestedAt, incoming.requestedAt ?? now)
+  const compatible =
+    existing && (!scope || matchesClaudeQueueScope(existing, scope)) ? existing : null
+  const requestedAt = scope
+    ? mergeClaudeRequestedAt(
+        compatible?.requestedAt,
+        Boolean(compatible?.explicit),
+        incoming.requestedAt ?? now,
+        Boolean(incoming.explicit)
+      )
     : undefined
   return {
     allowDisabled: Boolean(compatible?.allowDisabled || incoming.allowDisabled),
     explicit: Boolean(compatible?.explicit || incoming.explicit),
-    targetKey,
-    ...(requestedAt !== undefined ? { requestedAt } : {})
+    targetKey: scope?.k ?? '',
+    ...(requestedAt !== undefined ? { requestedAt } : {}),
+    ...(scope ? { claudeGen: scope.g } : {})
   }
 }
 
 export function resolveFullCycleClaudePlan(
   options: FullFetchOptions | undefined,
-  targetKey: string,
+  scope: ClaudeQueueScope,
   disabled: boolean,
   oauthEnabled: boolean,
   blocked: boolean
-): {
-  gated: boolean
-  keepStartState: boolean
-  explicit: boolean
-  requestedAt: number | undefined
-} {
+) {
   const gated = disabled || !oauthEnabled || blocked
-  const explicit = Boolean(
-    options?.explicit && (options.explicitTargetKey ?? targetKey) === targetKey
+  return {
+    gated,
+    keepStartState: gated && (disabled || oauthEnabled),
+    explicit: scopedExplicit(options, scope),
+    requestedAt: scopedRequestedAt(options, scope)
+  }
+}
+
+export const canJoinActiveClaudeCycle = (
+  active: ActiveClaudeCycle | null,
+  scope: ClaudeQueueScope,
+  explicit: boolean,
+  allowDisabled = explicit
+): boolean =>
+  Boolean(
+    active &&
+    active.g === scope.g &&
+    active.k === scope.k &&
+    (!explicit || active.explicit) &&
+    (!allowDisabled || active.allowDisabled)
   )
-  const requestedAt =
-    options?.requestedAt !== undefined && (options.requestedTargetKey ?? targetKey) === targetKey
-      ? options.requestedAt
-      : undefined
-  return { gated, keepStartState: gated && (disabled || oauthEnabled), explicit, requestedAt }
+
+const claudePayloadKey = (r: ProviderRateLimits) =>
+  JSON.stringify([r.session, r.weekly, r.fableWeekly, r.extraUsage, r.claudeResetGrants])
+
+export function isIdenticalClaudeObservation(
+  prev: ProviderRateLimits | null,
+  next: ProviderRateLimits | null
+): boolean {
+  if (prev === next || !prev || !next) {
+    return prev === next
+  }
+  const [am, bm] = [prev.usageMetadata, next.usageMetadata]
+  const [ar, br] = [am?.readingAccount, bm?.readingAccount]
+  const sameMeta =
+    am?.failureKind === bm?.failureKind &&
+    am?.authProvenance === bm?.authProvenance &&
+    am?.retryAtMs === bm?.retryAtMs &&
+    am?.source === bm?.source &&
+    ar?.accountId === br?.accountId &&
+    ar?.runtime === br?.runtime &&
+    ar?.wslDistro === br?.wslDistro
+  return (
+    sameMeta &&
+    prev.status === next.status &&
+    prev.updatedAt === next.updatedAt &&
+    prev.error === next.error &&
+    prev.planType === next.planType &&
+    claudePayloadKey(prev) === claudePayloadKey(next)
+  )
 }
