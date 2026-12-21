@@ -81,7 +81,6 @@ function CardTitle({
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
-      dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
       className="text-[13px] leading-5"
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
@@ -252,7 +251,7 @@ function CardTitlePrSlot({
 }
 
 export const CARD_IDENTITY_PARTS = {
-  Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
+  Title: part(['tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
       {card.pinnedFolderGroupName &&
