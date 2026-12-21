@@ -12,8 +12,10 @@ import type {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as acqLifecycle from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import { createCodexSessionDispatchEchoes } from '../session-lifecycle/codex-structured-session-journal'
-import { createCodexSessionJournalTranslator } from '../session-lifecycle/codex-structured-session-journal'
+import {
+  createCodexSessionDispatchEchoes,
+  createCodexSessionJournalTranslator
+} from '../session-lifecycle/codex-structured-session-journal'
 import * as connOpener from './codex-structured-connection-opener'
 import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
 import * as sessionClose from '../session-lifecycle/codex-structured-session-close'
