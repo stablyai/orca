@@ -525,10 +525,11 @@ describe('native-chat staged remote uploads', () => {
         uploadMocks.upload.mockRejectedValueOnce(new Error('Second upload failed'))
       }
       uploadMocks.upload.mockResolvedValueOnce(uploaded('/client/语 音.mp3', '/host/语 音.mp3'))
+      const sourceScope = stop ? 'pending:before-transfer' : scope
       for (const { path } of pickedAudio) {
-        stageNativeChatDraftFile(scope, path)
+        stageNativeChatDraftFile(sourceScope, path)
       }
-      const captured = captureNativeChatStagedInput(scope, { text }, pickedAudio)
+      const captured = captureNativeChatStagedInput(sourceScope, { text }, pickedAudio)
       const prepare = Object.assign(
         () => captured.prepare({ text }, session, { codexAudio: true }),
         { pickedAudio }
@@ -536,6 +537,7 @@ describe('native-chat staged remote uploads', () => {
       const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, { prepare })
       try {
         if (stop) {
+          expect(hasNativeChatStagedFiles(scope)).toBe(false)
           takeBackLegacyStructuredLaunchPrompts(sessionId)
         } else {
           const result = await settleStructuredAgentLaunchPrompt({
@@ -565,6 +567,9 @@ describe('native-chat staged remote uploads', () => {
         expect(resent.audioRefs?.map((ref) => ref.path)).toEqual(['/host/a.wav', '/host/语 音.mp3'])
         again.release()
       } finally {
+        if (sourceScope !== scope) {
+          releaseNativeChatStagedFiles(sourceScope)
+        }
         releaseNativeChatStagedFiles(scope)
         resetStructuredAgentSessionSendsForTests()
       }
