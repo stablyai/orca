@@ -29,11 +29,15 @@ import {
 import { discoverRetiredWorktreeNames } from './worktree-retirement-discovery'
 import { runRetirementBackfillScan } from './worktree-retirement-backfill-scan'
 import { hasCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
+import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
+import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getWorktreeMirrorDistro } from '../../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../../execution-host/local-project-runtime-resolution'
 
 const RETIREMENT_PROBE_NAME = 'orca-retirement-probe'
+
+type WslHomeRead = (distro: string) => Promise<string | null>
 
 type RetirementRuntimeStore = {
   getProjects?: ProjectRuntimeResolutionStore['getProjects']
@@ -87,14 +91,15 @@ export function failedWorktreeCreationNeedsRetirement(error: unknown): boolean {
 
 async function getRetirementProbePath(
   repo: Repo,
-  settings: RetirementPathSettings
+  settings: RetirementPathSettings,
+  readHome: WslHomeRead
 ): Promise<string> {
   const pathSettings = getWorktreePathSettings(repo, settings)
   return repo.connectionId
     ? computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, pathSettings, {
         useConfiguredAbsolutePath: hasRepoWorktreeBasePath(repo)
       })
-    : computeWorktreePathAsync(RETIREMENT_PROBE_NAME, repo.path, pathSettings)
+    : computeWorktreePathAsync(RETIREMENT_PROBE_NAME, repo.path, pathSettings, readHome)
 }
 
 export function getRemoteRetirementNamespaceKey(
@@ -119,7 +124,8 @@ const collisionKeyCache = new Map<string, string>()
 async function getRetirementCollisionKey(
   repo: Repo,
   settings: RetirementPathSettings,
-  lookupSshTarget?: SshTargetLookup
+  lookupSshTarget?: SshTargetLookup,
+  readHome: WslHomeRead = getWslHomeAsync
 ): Promise<string> {
   const hostIdentity = retirementHostIdentity(repo, lookupSshTarget)
   const cacheKey = [
@@ -134,7 +140,10 @@ async function getRetirementCollisionKey(
   if (cached !== undefined) {
     return cached
   }
-  const key = retirementNamespaceKey(hostIdentity, await getRetirementProbePath(repo, settings))
+  const key = retirementNamespaceKey(
+    hostIdentity,
+    await getRetirementProbePath(repo, settings, readHome)
+  )
   // Do not cache a stopped distro's fallback namespace; a later successful home probe can change it.
   const wsl = parseWslPath(repo.path)
   if (wsl && !hasCachedWslHome(wsl.distro)) {
@@ -177,22 +186,27 @@ export async function getRetiredNameRegistryForRepo(
   store: RetirementReadStore & RetirementBackfillStore,
   repo: Repo,
   repos: readonly Repo[],
-  settings: RetirementPathSettings
+  settings: RetirementPathSettings,
+  /** A listing (the new-workspace dialog) is no user act: it never probes a stopped distro's home (E9). */
+  options: { passive?: boolean } = {}
 ): Promise<RetiredNameRegistry> {
   if (isFolderRepo(repo)) {
     return EMPTY_RETIRED_NAME_REGISTRY
   }
   const lookup = sshTargetLookup(store)
   const pathSettings = withMirrorDistro(store, repo, settings)
+  const readHome = options.passive ? wslHomeUnlessStopped : getWslHomeAsync
   let collisionKey: string | null = null
   try {
-    collisionKey = await ensureRetiredWorktreeNamesBackfilled(store, repo, pathSettings)
+    collisionKey = await ensureRetiredWorktreeNamesBackfilled(store, repo, pathSettings, {
+      passive: options.passive
+    })
   } catch (error) {
     console.warn(`[worktrees] retirement backfill failed for repo ${repo.id}:`, error)
   }
   let registry = store.getRetiredWorktreeNameRegistry(repo.id)
   if (store.getRetiredWorktreeNameRegistryForNamespace) {
-    collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup)
+    collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup, readHome)
     registry = mergeRetiredNameRegistries(
       registry,
       readNamespaceRegistry(store, repo, collisionKey, lookup)
@@ -206,12 +220,13 @@ export async function getRetiredNameRegistryForRepo(
     if (isEmptyRetiredNameRegistry(candidateRegistry)) {
       continue
     }
-    collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup)
+    collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup, readHome)
     if (
       (await getRetirementCollisionKey(
         candidate,
         withMirrorDistro(store, candidate, settings),
-        lookup
+        lookup,
+        readHome
       )) !== collisionKey
     ) {
       continue
@@ -259,17 +274,30 @@ function parentPath(path: string): string {
 export async function ensureRetiredWorktreeNamesBackfilled(
   store: RetirementBackfillStore,
   repo: Repo,
-  settings: RetirementPathSettings
+  settings: RetirementPathSettings,
+  options: { passive?: boolean } = {}
 ): Promise<string | null> {
   // Agent state belongs to the execution host; a missing connectionId does not make a runtime repo local.
   if (isFolderRepo(repo) || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     return null
   }
+  let homeHeld = false
   const probePath = await computeWorktreePathAsync(
     RETIREMENT_PROBE_NAME,
     repo.path,
-    getWorktreePathSettings(repo, settings, settings.wslMirrorDistro)
+    getWorktreePathSettings(repo, settings, settings.wslMirrorDistro),
+    options.passive
+      ? async (distro) => {
+          const home = await wslHomeUnlessStopped(distro)
+          homeHeld = home === null
+          return home
+        }
+      : getWslHomeAsync
   )
+  // Without the home the probe path is a fallback root; a later open scans the real one.
+  if (homeHeld) {
+    return null
+  }
   const scanKey = `${getRepoExecutionHostId(repo)}:${worktreePathComparisonKey(probePath)}`
   const names = await runRetirementBackfillScan(store, scanKey, () =>
     discoverRetiredWorktreeNames({ workspaceRoots: [parentPath(probePath)] })
