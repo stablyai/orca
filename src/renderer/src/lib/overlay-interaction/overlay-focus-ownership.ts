@@ -4,8 +4,6 @@ const NON_OWNING_SURFACES =
   '[data-focus-behavior="page"], [data-focus-behavior="composer-suggestions"]'
 const overlayParents = new WeakMap<HTMLElement, () => HTMLElement | null>()
 const dismissedOwners = new WeakSet<HTMLElement>()
-let hideGeneration = 0
-const exitGenerations = new WeakMap<Element, number | 'interrupted'>()
 const listeners = new Set<() => void>()
 
 type FocusEventHandler = (event: Event) => void
@@ -121,52 +119,11 @@ export function registerOverlayFocusOwner(
     overlayParents.delete(owner)
   }
   dismissedOwners.delete(owner)
-  exitGenerations.delete(owner)
   queueMicrotask(() => listeners.forEach((listener) => listener()))
-}
-
-export function markOverlayWindowHidden(): void {
-  hideGeneration += 1
-}
-
-export function markOverlayExitInterrupted(owner: Element): void {
-  exitGenerations.set(owner, 'interrupted')
-}
-
-// Radix dispatches unmount autofocus on a timer, after the owner has left the document.
-export function recordOverlayFocusScopeCleanup(owner: HTMLElement): void {
-  if (!exitGenerations.has(owner)) {
-    exitGenerations.set(owner, hideGeneration)
-  }
-}
-
-// Only override Radix's focus return. Callers must still run cleanup after a canceled close.
-export function restoreFocusOnClose(event: Event, restore: () => void): void {
-  if (event.defaultPrevented) {
-    return
-  }
-  event.preventDefault()
-  restore()
 }
 
 export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHandler): void {
   const owner = event.target
-  // A freeze can defer Radix's unmount autofocus until another surface has claimed focus.
-  if (owner instanceof HTMLElement) {
-    const generation = exitGenerations.get(owner)
-    exitGenerations.delete(owner)
-    const { activeElement, body, documentElement } = owner.ownerDocument
-    if (
-      generation !== undefined &&
-      generation !== hideGeneration &&
-      activeElement?.isConnected &&
-      activeElement !== body &&
-      activeElement !== documentElement &&
-      !overlayFocusContains(owner, activeElement)
-    ) {
-      event.preventDefault()
-    }
-  }
   handler?.(event)
   // Radix restores the trigger after this callback returns; deliver the handoff afterward.
   queueMicrotask(() => {

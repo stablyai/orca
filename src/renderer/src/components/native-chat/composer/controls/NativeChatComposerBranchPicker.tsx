@@ -15,7 +15,6 @@ export function NativeChatComposerBranchPicker({
   branch,
   turnActive,
   textClassName,
-  onCopyBranch,
   fallback
 }: {
   worktreeId: string
@@ -26,7 +25,6 @@ export function NativeChatComposerBranchPicker({
   /** This chat's own turn; the picker names it instead of a generic agent. */
   turnActive: boolean
   textClassName: string
-  onCopyBranch: () => void
   /** Shown while the copy's owner is unresolved, so no git call can reach another host's copy. */
   fallback: React.ReactNode
 }): React.JSX.Element | null {
@@ -57,7 +55,7 @@ export function NativeChatComposerBranchPicker({
           : undefined
       }
       refreshOnOpen
-      onCopyBranch={onCopyBranch}
+      showCopyBranch
       onLanded={onLanded}
       trigger={
         <Button

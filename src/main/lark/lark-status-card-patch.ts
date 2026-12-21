@@ -66,6 +66,8 @@ export function acquireStatusCardUpdate(
   }
 }
 
+export type LarkLivePatchOutcome = 'sent' | 'rejected' | 'skipped'
+
 /** Serializes intermediate activity patches per card so a final answer patch can wait for them. */
 export async function patchLiveStatusCard(
   client: LarkRestClient,
@@ -73,7 +75,7 @@ export async function patchLiveStatusCard(
   appId: string,
   messageId: string,
   card: LarkCard2
-): Promise<void> {
+): Promise<LarkLivePatchOutcome> {
   let active = activityPatchesInFlight.get(stateStore)
   if (!active) {
     active = new Map<string, Promise<void>>()
@@ -81,6 +83,7 @@ export async function patchLiveStatusCard(
   }
   const key = pairKey(appId, messageId)
   const prev = active.get(key)
+  let outcome: LarkLivePatchOutcome = 'skipped'
   const run = (prev ? prev.then(() => undefined) : Promise.resolve()).then(async () => {
     if (
       !stateStore.hasPendingStatusCard(appId, messageId) ||
@@ -88,11 +91,15 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
-    await client.patchCardMessage(messageId, card).catch(() => undefined)
+    outcome = await client.patchCardMessage(messageId, card).then(
+      () => 'sent' as const,
+      () => 'rejected' as const
+    )
   })
   active.set(key, run)
   try {
     await run
+    return outcome
   } finally {
     if (active.get(key) === run) {
       active.delete(key)

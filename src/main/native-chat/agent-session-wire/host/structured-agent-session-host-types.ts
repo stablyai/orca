@@ -1,3 +1,5 @@
+import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
+import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
@@ -13,13 +15,10 @@ import type {
   OpenedStructuredAgentSessionConversation,
   StructuredAgentSessionConversationOpenOptions
 } from './structured-agent-session-conversation-open'
-import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
+import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
-import type {
-  StructuredAgentSessionIdleDeath,
-  StructuredAgentSessionRequestFailure
-} from '../observations/structured-agent-session-request-failures'
+import type * as failures from '../observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
 import type { ProviderSwitchedHook } from '../operations/structured-agent-session-provider-switch-commit'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -178,6 +177,9 @@ export type StructuredAgentSessionHostSession = {
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
   lastEndedChild?: StructuredAgentSessionEndedChild
+  replayProgress?: ReplayProgress
+  /** A pick made during startup wins even if the user picks the launch value again. */
+  permissionPickedAtFence?: number
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
@@ -229,7 +231,7 @@ export type StructuredAgentSessionHostDeps = {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
+    isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -283,9 +285,9 @@ export type StructuredAgentSessionHostDeps = {
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
-  onRequestFailure?: (failure: StructuredAgentSessionRequestFailure) => void
+  onRequestFailure?: (failure: failures.StructuredAgentSessionRequestFailure) => void
   /** A provider died on its own with no running or failed request to carry the news. */
-  onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
+  onIdleProviderDeath?: (death: failures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
@@ -296,7 +298,7 @@ export type StructuredAgentSessionHostDeps = {
   ) => StructuredAgentSessionTargetSelection | undefined
   /** The mode `agent` starts this chat in when nothing sets one: its bot's Permissions, else the
    *  Settings default. Absent: Ask. */
-  configuredPermissionMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
+  configuredPermissionMode?: ConfiguredPermissionModeReader
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
@@ -401,9 +403,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
 }
 
-export type StructuredAgentSessionConversationLifetime = ReturnType<
-  typeof createStructuredAgentSessionConversationLifetime
->
+export type StructuredAgentSessionConversationLifetime = ReturnType<typeof createLifetime>
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop

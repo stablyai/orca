@@ -123,7 +123,8 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       managedHomePaths: this.managedHomePaths,
       managedHomes: this.managedHomes,
-      login: (managedHomePath) => this.runCodexLogin(managedHomePath)
+      login: (managedHomePath) => this.runCodexLogin(managedHomePath),
+      onAccountReauthenticated: lifecycle.onAccountReauthenticated
     })
     // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
     void this.configMirror.safeSyncToManagedHomes()

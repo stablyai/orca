@@ -29,7 +29,6 @@ import {
 import { recordLarkSentReply } from './lark-topic-history'
 import {
   buildDirectLarkTurnReply,
-  doneLarkTurnStepFields,
   resolveLarkAnswerFooter,
   resolveLarkSettledStatusKind,
   resolveLarkSettledTurnFields
@@ -80,16 +79,17 @@ export async function deliverLarkTurnReply(params: {
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
-    const stoppedCard = buildSettledStatusCard({
-      kind: 'stopped',
-      ...resolveLarkSettledTurnFields(fill, claimed),
-      footerText: `${markdown} · ${target.botName}`
-    })
-    await deliverLarkCard(client, target, stoppedCard, {
-      ...replyOpts,
-      statusCardMessageId: claimed?.messageId,
-      updateStatusCard: updater()
-    })
+    const settled = resolveLarkSettledTurnFields(fill, claimed)
+    const update = updater()
+    if (update && (await update(buildSettledStatusCard({ kind: 'stopped', ...settled })))) {
+      return
+    }
+    await deliverLarkCard(
+      client,
+      target,
+      buildSettledStatusCard({ kind: 'stopped', ...settled, footerText: target.botName }),
+      replyOpts
+    )
     return
   }
   let folded = false
@@ -166,7 +166,6 @@ export async function deliverDirectLarkTurnEnd(params: {
           messageId: cardId,
           alreadyPatched: false,
           createdAt: ended.startedAt,
-          ...doneLarkTurnStepFields(ended),
           release: acquireStatusCardUpdate(stateStore, ended.appId, cardId)
         }
       : undefined

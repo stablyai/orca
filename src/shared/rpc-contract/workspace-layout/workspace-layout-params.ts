@@ -9,7 +9,11 @@ import {
 } from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
-import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
+import {
+  SetDrawnGroupRatiosCommand,
+  SetGroupRatiosCommand,
+  SetPaneRatiosCommand
+} from './workspace-layout-ratio-params'
 import {
   ApplyDefaultTabsCommand,
   CreateTerminalTabCommand,
@@ -240,6 +244,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.CreateEmptyGroupCommand,
       pane.CloseEmptyGroupCommand,
       SetGroupRatiosCommand,
+      SetDrawnGroupRatiosCommand,
       pane.CloseTabsCommand,
       pane.RenameTabCommand,
       RenameTabsCommand,
