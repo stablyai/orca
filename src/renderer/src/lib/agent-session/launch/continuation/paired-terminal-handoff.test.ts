@@ -55,6 +55,10 @@ it.each([
   ['available with a masked create', 'unconfirmed', 1, true],
   ['available after lookup of masked create', true, 1, true],
   ['available after lookup of unknown create', true, 1, true],
+  ['available after lookup of malformed identity', true, 1, true],
+  ['available with malformed identity', 'unconfirmed', 1, true],
+  ['available after a dropped request and malformed identity', 'unconfirmed', 1],
+  ['available with malformed legacy identity', 'unconfirmed', 1],
   ['available with unknown create on an older host', 'unconfirmed', 1],
   ['available with unsupported lookup', 'unconfirmed', 1, true],
   ['available but disconnected before dispatch', false, 0],
@@ -216,6 +220,9 @@ it.each([
           }
         }
         terminals.add(id)
+        if (destination.includes('malformed identity')) {
+          return { ok: true, result: { terminal: { tabId: 42 } } }
+        }
         if (destination === 'available with invalid response after dispatch') {
           return {
             ok: false,

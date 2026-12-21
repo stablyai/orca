@@ -142,24 +142,20 @@ export async function createWebRuntimeSessionTerminalResult(
           : async () =>
               await createAgentSessionCreateOperation().run(
                 async (clientOperationId) =>
-                  readCreatedAgentTerminalIdentity(
-                    unwrapRuntimeRpcResult(
-                      await create.callAgentCreate({
-                        method: 'terminal.createAgentSession',
-                        params: withAgentSessionCreateOperationId(
-                          {
-                            ...(await terminalOptions(environmentId)),
-                            ...(args.trustWorktreeId ? await trustOptions(environmentId) : {}),
-                            ...agentSessionCreateRequest({ ...args, agent }),
-                            ...(args.cwd ? { startupCwd: args.cwd } : {}),
-                            ...(args.viewMode ? { viewMode: args.viewMode } : {})
-                          },
-                          clientOperationId
-                        ),
-                        timeoutMs: 15_000
-                      })
-                    )
-                  ),
+                  await create.callAgentCreate({
+                    method: 'terminal.createAgentSession',
+                    params: withAgentSessionCreateOperationId(
+                      {
+                        ...(await terminalOptions(environmentId)),
+                        ...(args.trustWorktreeId ? await trustOptions(environmentId) : {}),
+                        ...agentSessionCreateRequest({ ...args, agent }),
+                        ...(args.cwd ? { startupCwd: args.cwd } : {}),
+                        ...(args.viewMode ? { viewMode: args.viewMode } : {})
+                      },
+                      clientOperationId
+                    ),
+                    timeoutMs: 15_000
+                  }),
                 create.recoverAgentCreate
               )
       const resumeHostAuthorityCapability =
@@ -177,7 +173,7 @@ export async function createWebRuntimeSessionTerminalResult(
           : {}),
         legacy: async () => {
           const legacyAgentLaunch = await args.legacyAgentLaunch?.()
-          const response = await create.callAgentCreate({
+          const legacyCreated = await create.callAgentCreate({
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
               args,
@@ -186,16 +182,8 @@ export async function createWebRuntimeSessionTerminalResult(
             ),
             timeoutMs: 15_000
           })
-          const legacyCreated = unwrapRuntimeRpcResult(
-            response as RuntimeRpcResponse<RuntimeMobileSessionCreateTerminalResult>
-          )
           legacyAlreadyPlacedInGroup = true
-          return {
-            terminal: {
-              tabId: legacyCreated.tab.id,
-              leafId: legacyCreated.tab.leafId
-            }
-          }
+          return legacyCreated
         }
       })
       hostCreated = true

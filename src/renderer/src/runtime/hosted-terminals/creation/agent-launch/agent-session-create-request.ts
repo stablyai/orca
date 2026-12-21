@@ -21,9 +21,13 @@ import type { captureRuntimeEnvironmentCall } from '../../../web-session-tabs-sy
 
 import {
   RuntimeConnectionChangedBeforeSendError,
-  RuntimeRpcCallError
+  RuntimeRpcCallError,
+  unwrapRuntimeRpcResult
 } from '../../../rpc/calls/runtime-rpc-result'
-import { readCreatedAgentTerminalIdentity } from '../web-runtime-terminal-identity'
+import {
+  readCreatedAgentTerminalIdentity,
+  readLegacyAgentTerminalIdentity
+} from '../web-runtime-terminal-identity'
 import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '../terminal-create-contracts'
 
 type StructuredCreateCall = {
@@ -58,6 +62,33 @@ export function guardAgentCreate(
     }
     return call({ ...original, params: { ...original.params, clientOperationReplayOnly: true } })
   }
+  const readIdentity = (method: AgentCreateCall['method'], id: string, result: unknown) => {
+    try {
+      const identity =
+        method === 'terminal.createAgentSession'
+          ? readCreatedAgentTerminalIdentity(result)
+          : readLegacyAgentTerminalIdentity(result)
+      if (handoffReceipt) {
+        handoffReceipt.createUnconfirmed = false
+      }
+      return identity
+    } catch (error) {
+      if (!handoffReceipt) {
+        throw error
+      }
+      // An accepted create with unreadable coordinates permits lookup, never another spawn.
+      handoffReceipt.createUnconfirmed = true
+      throw new RuntimeRpcCallError({
+        id,
+        ok: false,
+        error: {
+          code: 'invalid_runtime_response',
+          message: error instanceof Error ? error.message : String(error),
+          data: { createUnconfirmed: true }
+        }
+      })
+    }
+  }
   const callAgentCreate = async (request: AgentCreateCall) => {
     if (!isCancelled?.()) {
       if (request.method === 'terminal.createAgentSession') {
@@ -65,12 +96,7 @@ export function guardAgentCreate(
       }
       try {
         const response = await call(request)
-        if (handoffReceipt) {
-          handoffReceipt.createUnconfirmed =
-            !response.ok &&
-            isUnconfirmedAgentCreateFailure(response.error, handoffReceipt.createUnconfirmed)
-        }
-        return response
+        return readIdentity(request.method, response.id, unwrapRuntimeRpcResult(response))
       } catch (error) {
         // A pre-dispatch stop cannot resolve a previous attempt whose reply was lost.
         if (
@@ -91,7 +117,7 @@ export function guardAgentCreate(
     ) {
       const recovered = await replay()
       if (recovered?.ok) {
-        return recovered
+        return readIdentity(request.method, recovered.id, recovered.result)
       }
     }
     throw new DOMException('Agent launch cancelled', 'AbortError')
@@ -105,9 +131,7 @@ export function guardAgentCreate(
     if (!recovered?.ok) {
       throw error
     }
-    const identity = readCreatedAgentTerminalIdentity(recovered.result)
-    handoffReceipt.createUnconfirmed = false
-    return identity
+    return readIdentity('terminal.createAgentSession', recovered.id, recovered.result)
   }
   return { callAgentCreate, recoverAgentCreate }
 }

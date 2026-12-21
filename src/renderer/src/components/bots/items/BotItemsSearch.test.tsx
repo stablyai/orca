@@ -172,6 +172,21 @@ describe('BotItemsSearch', () => {
     expect(document.querySelector('[data-bot-item="403"]')).toBeNull()
   })
 
+  it('shows titles from the first word without front-clipping when a match starts past character 10', () => {
+    render(<Harness />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
+      target: { value: 'webhook' }
+    })
+
+    const row = document.querySelector('[data-bot-item="7"]')!
+    const mark = row.querySelector('mark')!
+    expect(mark.textContent).toBe('webhook')
+    expect(mark.parentElement?.textContent).toBe(
+      'Approve retry backoff policy for Stripe billing webhook batch 1'
+    )
+  })
+
   it('keeps the active filter intact on Esc, and X clears text while keeping the bar open and focused', () => {
     render(<Harness initialFilter={{ chatIds: null, botIds: null, needsYou: true }} />, {
       wrapper: TooltipProvider

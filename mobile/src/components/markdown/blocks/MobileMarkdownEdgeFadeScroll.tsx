@@ -6,13 +6,12 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type StyleProp,
   type ViewStyle
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { hexToRgb } from '../../../../../src/shared/color/rgba-contrast'
-import { radii } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
 
 const SCROLL_EDGE_TOLERANCE = 2
@@ -79,8 +78,31 @@ export function MobileMarkdownTable({
   styles: MarkdownStyles
   children: ReactNode
 }): React.JSX.Element {
+  return (
+    <MobileMarkdownEdgeFadeScroll
+      frameStyle={styles.tableFrame}
+      contentContainerStyle={styles.tableScroll}
+      fadeColor={String(styles.tableFade.backgroundColor)}
+    >
+      {children}
+    </MobileMarkdownEdgeFadeScroll>
+  )
+}
+
+/** A horizontal scroll that fades at whichever edge hides more: a table's columns, a code block's
+ *  long lines. `fadeColor` is the opaque ground under it. */
+export function MobileMarkdownEdgeFadeScroll({
+  frameStyle,
+  contentContainerStyle,
+  fadeColor,
+  children
+}: {
+  frameStyle?: StyleProp<ViewStyle>
+  contentContainerStyle?: StyleProp<ViewStyle>
+  fadeColor: string
+  children: ReactNode
+}): React.JSX.Element {
   const localStyles = useThemedStyles(tableStylesSheet)
-  const colors = useMobileColors()
   const metricsRef = useRef({ containerWidth: 0, contentWidth: 0, scrollX: 0 })
   const [edges, setEdges] = useState({ left: false, right: false })
 
@@ -126,13 +148,13 @@ export function MobileMarkdownTable({
   )
 
   return (
-    <View style={localStyles.frame}>
+    <View style={[localStyles.frame, frameStyle]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         style={Platform.OS === 'web' ? WEB_TABLE_SCROLL_STYLE : undefined}
-        contentContainerStyle={styles.tableScroll}
+        contentContainerStyle={contentContainerStyle}
         onLayout={handleLayout}
         onContentSizeChange={handleContentSizeChange}
         onScroll={handleScroll}
@@ -141,20 +163,15 @@ export function MobileMarkdownTable({
       >
         {children}
       </ScrollView>
-      {edges.left ? <TableEdgeFade edge="left" color={colors.chatPanel} /> : null}
-      {edges.right ? <TableEdgeFade edge="right" color={colors.chatPanel} /> : null}
+      {edges.left ? <TableEdgeFade edge="left" color={fadeColor} /> : null}
+      {edges.right ? <TableEdgeFade edge="right" color={fadeColor} /> : null}
     </View>
   )
 }
 
-const tableStylesSheet = themedStyleSheet((colors) => ({
+const tableStylesSheet = themedStyleSheet(() => ({
   frame: {
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: colors.chatPanel
+    position: 'relative'
   },
   edgeFade: {
     position: 'absolute',

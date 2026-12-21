@@ -27,3 +27,17 @@ export function readCreatedAgentTerminalIdentity(value: unknown): {
   }
   return { terminal: { tabId, paneKey } }
 }
+
+export function readLegacyAgentTerminalIdentity(value: unknown): {
+  terminal: CreatedAgentTerminalIdentity
+} {
+  const tab = typeof value === 'object' && value !== null && 'tab' in value ? value.tab : null
+  if (!tab || typeof tab !== 'object' || !('id' in tab) || typeof tab.id !== 'string') {
+    throw new Error('Host returned an invalid terminal tab')
+  }
+  const leafId = 'leafId' in tab ? tab.leafId : undefined
+  if (leafId !== undefined && typeof leafId !== 'string') {
+    throw new Error('Host returned an invalid terminal leaf')
+  }
+  return { terminal: { tabId: tab.id, leafId } }
+}

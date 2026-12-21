@@ -3,7 +3,9 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { isRefOf } from '../../shared/connector-place-names'
 import {
+  CHAT_APPS,
   CORE_CHAT_VERBS,
+  isLocalChatAppSource,
   wrongSourceRefusal,
   type ChatAppSource,
   type CoreChatVerb
@@ -233,6 +235,12 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         : isCoreNonAttachVerb(verb)
           ? await coreChatActionArgs(verb, flags, cwd)
           : {}
+      if (args.download && isLocalChatAppSource(reg.source) && client.isRemote) {
+        throw new RuntimeClientError(
+          'invalid_environment',
+          `Downloading ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host.`
+        )
+      }
       const answer = await callChatAct(
         client,
         { sessionId, source: reg.source, verb, ...(ref ? { ref } : {}), args },
@@ -240,12 +248,27 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
       )
       const { result } = answer
       if (result.download) {
-        const { data: _data, url: _url, ticket: _ticket, ...file } = result.download
-        const savedTo = await saveDownload(cwd, out, result.download)
+        const {
+          data: _data,
+          url: _url,
+          ticket: _ticket,
+          filePath: _path,
+          ...file
+        } = result.download
+        const download = isLocalChatAppSource(reg.source)
+          ? result.download
+          : { ...result.download, filePath: undefined }
+        const savedTo = await saveDownload(cwd, out, download)
         printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
           formatSaved(file, savedTo)
         )
         return
+      }
+      if (args.download) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          `The running Orca app is too old for \`orca ${reg.command} read --download\`; update Orca and try again.`
+        )
       }
       const shown = result.matches
         ? { ...result, matches: result.matches.filter((match) => isRefOf(reg.source, match.ref)) }
