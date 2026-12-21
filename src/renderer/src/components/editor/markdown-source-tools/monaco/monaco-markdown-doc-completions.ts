@@ -1,11 +1,12 @@
 import type { OnMount } from '@monaco-editor/react'
-import type { IDisposable, editor } from 'monaco-editor'
+import type { IDisposable, editor, languages } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import {
   getMarkdownDocCompletionContext,
-  getMarkdownDocCompletionMatches
+  getMarkdownDocCompletionMatches,
+  getMarkdownSourceDocCompletionTarget
 } from '../../markdown/documents/markdown-doc-completions'
-import { getMarkdownDocCompletionTarget } from '../../markdown/documents/markdown-doc-links'
+import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
 
 type MonacoApi = Parameters<OnMount>[1]
 
@@ -47,20 +48,35 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
         endColumn: position.column
       }
 
-      return {
-        suggestions: getMarkdownDocCompletionMatches(documents, context.partial).map(
-          ({ document, filterText }) => ({
+      const matches = getMarkdownDocCompletionMatches(documents, context.partial)
+      if (matches.length === 0) {
+        return { suggestions: [] }
+      }
+      const index = getMarkdownDocumentIndex(documents)
+      const pathPrefix = context.partial.includes('/') ? context.partial.toLowerCase() : null
+      const suggestions: languages.CompletionItem[] = []
+      for (const { document, filterText } of matches) {
+        const target = getMarkdownSourceDocCompletionTarget(document, index)
+        if (target !== null) {
+          // Monaco filters the whole replacement range, including any folder prefix.
+          const path = document.relativePath
+          const matchText =
+            pathPrefix === null
+              ? filterText
+              : path.toLowerCase().startsWith(pathPrefix)
+                ? path
+                : path.normalize('NFC')
+          suggestions.push({
             label: document.name,
-            filterText,
+            filterText: matchText,
             kind: monaco.languages.CompletionItemKind.File,
             detail: document.relativePath,
-            insertText:
-              getMarkdownDocCompletionTarget(document, document.name) +
-              (hasClosingBrackets ? '' : ']]'),
+            insertText: target + (hasClosingBrackets ? '' : ']]'),
             range
           })
-        )
+        }
       }
+      return { suggestions }
     }
   })
 }

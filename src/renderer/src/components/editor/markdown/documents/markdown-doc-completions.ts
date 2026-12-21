@@ -1,6 +1,12 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import {
+  getMarkdownDocCompletionTarget,
+  parseMarkdownDocLink,
+  resolveMarkdownDocLink,
+  type MarkdownDocumentIndex
+} from './markdown-doc-links'
 
 export type MarkdownDocCompletionContext = {
   partial: string
@@ -155,4 +161,26 @@ export function getMarkdownDocCompletionDocuments(
   partial: string
 ): MarkdownDocument[] {
   return getMarkdownDocCompletionMatches(documents, partial).map((entry) => entry.document)
+}
+
+/** Use a short Source completion only when clicking it opens the selected document. */
+export function getMarkdownSourceDocCompletionTarget(
+  document: MarkdownDocument,
+  index: MarkdownDocumentIndex
+): string | null {
+  const shortTarget = getMarkdownDocCompletionTarget(document, document.name)
+  for (const target of [shortTarget, document.relativePath]) {
+    if (parseMarkdownDocLink(target)?.target !== target) {
+      continue
+    }
+    const resolution = resolveMarkdownDocLink(target, index)
+    if (
+      resolution.status === 'resolved' &&
+      resolution.document === document &&
+      !resolution.heading
+    ) {
+      return target
+    }
+  }
+  return null
 }

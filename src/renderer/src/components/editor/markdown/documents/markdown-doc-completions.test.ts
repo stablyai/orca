@@ -2,8 +2,30 @@ import { describe, expect, it } from 'vitest'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import {
   getMarkdownDocCompletionDocuments,
-  getMarkdownDocCompletionMatches
+  getMarkdownDocCompletionMatches,
+  getMarkdownSourceDocCompletionTarget
 } from './markdown-doc-completions'
+import { getMarkdownDocumentIndex, resolveMarkdownDocLink } from './markdown-doc-links'
+
+it('keeps a Source completion linked to the selected note when names collide', () => {
+  const root = {
+    filePath: '/repo/Notes.md',
+    relativePath: 'Notes.md',
+    basename: 'Notes.md',
+    name: 'Notes'
+  }
+  const nested = {
+    ...root,
+    filePath: '/repo/project/Notes.md',
+    relativePath: 'project/Notes.md'
+  }
+  const index = getMarkdownDocumentIndex([root, nested])
+
+  const target = getMarkdownSourceDocCompletionTarget(nested, index)
+  expect(target).toBe('project/Notes.md')
+  expect(resolveMarkdownDocLink(target!, index)).toMatchObject({ document: nested, heading: null })
+  expect(getMarkdownSourceDocCompletionTarget(root, index)).toBe('Notes')
+})
 
 describe('getMarkdownDocCompletionDocuments', () => {
   it('offers a note stored decomposed for a composed prefix and keeps its stored matches', () => {
