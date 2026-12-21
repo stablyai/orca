@@ -194,7 +194,7 @@ import {
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   getBranchNameOverrideCandidate,
@@ -1045,7 +1045,7 @@ async function performLocalWorktreeCreate(
   const worktreePathSettings = getWorktreePathSettings(
     repo,
     settings,
-    getWorktreeMirrorDistro(store, repo)
+    getWorktreeCreationMirrorDistro(store, repo)
   )
   const localGitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
