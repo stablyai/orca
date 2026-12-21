@@ -8,13 +8,13 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 import {
   assertWslUncPathRunning,
-  noteWslDistroWokenForPath,
   runAsWslUserAct,
   wslBlockedDistroError,
   wslDistrosForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import { noteWslDistrosRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
@@ -47,20 +47,16 @@ export async function collectAuthorizedMultiRepoStatus(
     (entry): entry is string => !!entry
   )
   await Promise.all(paths.map((entry) => refreshWslMappedDriveForUserAct(entry)))
-  const actStartedAt = performance.now()
   const snapshot = await runAsWslUserAct(
     paths.flatMap((entry) => wslDistrosForPath(entry)),
     () => collectStatus(store, args)
   )
-  // Only a read that succeeded proves its distro runs; that ends a hold from an earlier stopped read.
-  for (const readPath of [
-    root,
-    ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)
-  ]) {
-    if (readPath) {
-      noteWslDistroWokenForPath(readPath, null, actStartedAt)
-    }
-  }
+  // The act's settle already ends the stopped holds; work deferred until these distros run is not drained by it.
+  noteWslDistrosRunning(
+    [root, ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)].flatMap(
+      (readPath) => (readPath ? wslDistrosForPath(readPath) : [])
+    )
+  )
   return snapshot
 }
 

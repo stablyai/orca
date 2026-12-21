@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, GitPullRequest } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
-import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslNotRunningRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -168,7 +168,7 @@ export function TaskFolderRepoCard({
           <p className="select-text border-l-2 border-status-warning-border pl-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">
             {repo.error}
           </p>
-          {onRetryStopped && isWslDistroNotRunningRefusal(repo.error) ? (
+          {onRetryStopped && wslNotRunningRefusalDistro(repo.error) !== null ? (
             <Button variant="outline" size="xs-tight" onClick={onRetryStopped}>
               {t('common.retry', 'Retry')}
             </Button>
