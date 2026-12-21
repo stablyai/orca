@@ -124,7 +124,14 @@ export function ProviderPanel({
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const blocked = p ? getBlockedUsageWindows(p) : null
-  const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
+  const intlLocale = useIntlLocale()
+  const reset = embedded && p?.provider === 'claude' ? p.fableLimitResetAt : undefined
+  const times = windowSections.map((section) => section.window?.resetsAt)
+  if (reset) {
+    times.push(reset)
+  }
+  const now = useResetCountdownClock(times)
+  const limited = reset !== undefined && reset > now
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
   const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
@@ -243,7 +250,7 @@ export function ProviderPanel({
       {windowSections.map((s) => (
         <ProviderRateLimitWindowSection
           key={s.label}
-          window={s.window}
+          window={limited && s.window === p.fableWeekly ? null : s.window}
           label={s.label}
           textClass={textClass}
           mutedClass={mutedClass}
@@ -258,6 +265,21 @@ export function ProviderPanel({
         />
       ))}
 
+      {limited ? (
+        <div className="flex flex-wrap items-baseline gap-x-1">
+          <span className="font-semibold">
+            {t(
+              'components.native-chat.usageLimitActions.titleModelLimitHit',
+              '{{model}} limit hit',
+              { model: 'Fable' }
+            )}
+          </span>
+          <span className={`inline-block max-w-full ${mutedClass}`}>
+            {' · '}
+            {formatResetsInCaption(reset, now, intlLocale, t)}
+          </span>
+        </div>
+      ) : null}
       {p.extraUsage ? (
         <ProviderExtraUsageSection
           balance={p.extraUsage}

@@ -28,7 +28,6 @@ type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
-  protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
     this.acceptLiveClaudeRateLimits(event)
@@ -54,6 +53,31 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       configDir !== snapshot.configDir ||
       (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host')
     ) {
+      return
+    }
+    const reset = event.fableLimitResetAt
+    if (reset && slot?.selectedOnHost && configDir && slot.account.accountId) {
+      const accountId = slot.account.accountId
+      const revision = slot.credentialRevision
+      const prior = this.fableLimit
+      if (prior?.accountId === accountId && prior.revision === revision) {
+        if (prior.reset === reset) {
+          prior.observedAt = Date.now()
+        }
+        if (prior.reset >= reset) {
+          return
+        }
+      }
+      this.fableLimit = { home: configDir, accountId, revision, reset, observedAt: Date.now() }
+      const rateLimits = this.publishedClaude()
+      if (rateLimits?.fableLimitResetAt) {
+        this.queueAccountUsage({
+          provider: 'claude',
+          accountId: null,
+          rateLimits,
+          isFetching: false
+        })
+      }
       return
     }
     const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null

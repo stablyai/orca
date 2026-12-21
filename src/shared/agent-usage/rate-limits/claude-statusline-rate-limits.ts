@@ -20,6 +20,8 @@ export type ClaudeStatusLineRateLimits = {
   paneKey?: string | null
   /** Reporting Claude session (payload session_id); null when the payload omits it. */
   sessionId?: string | null
+  /** Structured subscription rejection only, never accepted via the status line. */
+  fableLimitResetAt?: number
   fiveHour: ClaudeStatusLineWindow | null
   sevenDay: ClaudeStatusLineWindow | null
 }

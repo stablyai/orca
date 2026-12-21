@@ -1,3 +1,4 @@
+import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
@@ -86,6 +87,34 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
   return {
     ...launch,
     reportUsage(message) {
+      if (
+        message.type === 'assistant' &&
+        message.api_error === 'usage_limit_reached' &&
+        isRootClaudeFrame(message)
+      ) {
+        const info = claudeRecord(claudeRecord(message.api_error_params)?.rate_limit_info)
+        if (
+          info?.rateLimitType !== 'seven_day_overage_included' ||
+          info.status !== 'rejected' ||
+          info.overageStatus === 'allowed' ||
+          info.overageStatus === 'allowed_warning' ||
+          info.isUsingOverage === true ||
+          info.overageInUse === true ||
+          typeof info.resetsAt !== 'number'
+        ) {
+          return
+        }
+        const now = Date.now()
+        const reset = usageLimitResetsAt(info.resetsAt * 1000, now)
+        if (reset && reset > now) {
+          report({
+            configDir: recipe.home,
+            fiveHour: null,
+            sevenDay: null,
+            fableLimitResetAt: reset
+          })
+        }
+      }
       if (message.type === 'rate_limit_event' && isRootClaudeFrame(message)) {
         const windows = readClaudeRateLimitEventWindows(message)
         if (windows) {
