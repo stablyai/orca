@@ -79,6 +79,7 @@ export async function getWorkItemDetails(
     return null
   }
   await acquire()
+  const startedReads: Promise<unknown>[] = []
   try {
     if (type === 'issue') {
       return await fetchIssueDetails(
@@ -87,14 +88,24 @@ export async function getWorkItemDetails(
         iid,
         connectionId,
         localGitOptions,
-        options.markViewerComments !== false
+        options.markViewerComments !== false,
+        startedReads
       )
     }
-    return await fetchMRDetails(repoPath, projectRef, iid, connectionId, localGitOptions, options)
+    return await fetchMRDetails(
+      repoPath,
+      projectRef,
+      iid,
+      connectionId,
+      localGitOptions,
+      options,
+      startedReads
+    )
   } catch {
     return null
   } finally {
-    release()
+    // A failure reports at once, but the slot stays held until every started glab read exits.
+    void Promise.allSettled(startedReads).then(release)
   }
 }
 
@@ -104,9 +115,10 @@ async function fetchIssueDetails(
   iid: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  markViewerComments = true
+  markViewerComments = true,
+  startedReads: Promise<unknown>[] = []
 ): Promise<GitLabWorkItemDetails | null> {
-  const [issueRes, comments] = await Promise.all([
+  const reads = [
     glabExecFileAsync(
       [
         'api',
@@ -124,7 +136,9 @@ async function fetchIssueDetails(
       localGitOptions,
       markViewerComments
     )
-  ])
+  ] as const
+  startedReads.push(...reads)
+  const [issueRes, comments] = await Promise.all(reads)
   const issueRaw = JSON.parse(issueRes.stdout) as GitLabRawIssue
   const item: Omit<GitLabWorkItem, 'repoId'> = (() => {
     const full = mapIssueToWorkItem(issueRaw, projectRef.path, projectRef)
@@ -148,7 +162,8 @@ async function fetchMRDetails(
   iid: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { includeReviewDetails?: boolean; markViewerComments?: boolean } = {}
+  options: { includeReviewDetails?: boolean; markViewerComments?: boolean } = {},
+  startedReads: Promise<unknown>[] = []
 ): Promise<GitLabWorkItemDetails | null> {
   // Only pipeline jobs need the MR reply (its head_pipeline ID), so every other read starts now.
   const mrRequest = glabExecFileAsync(
@@ -216,13 +231,9 @@ async function fetchMRDetails(
       : []
   ])
   const reads = [mrRequest, commentsRequest, pipelineJobsRequest, reviewRequest] as const
-  const [mrRaw, comments, pipelineJobs, [reviewers, approvalState, files]] = await Promise.all(
-    reads
-  ).catch(async (error: unknown) => {
-    // Keep the caller's admission slot until every started glab read has exited.
-    await Promise.allSettled(reads)
-    throw error
-  })
+  startedReads.push(...reads)
+  const [mrRaw, comments, pipelineJobs, [reviewers, approvalState, files]] =
+    await Promise.all(reads)
   const item: Omit<GitLabWorkItem, 'repoId'> = (() => {
     const full = mapMRToWorkItem(mrRaw, projectRef.path, projectRef)
     const { repoId: _repoId, ...rest } = full

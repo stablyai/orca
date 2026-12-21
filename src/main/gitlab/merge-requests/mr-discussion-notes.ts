@@ -76,21 +76,23 @@ export async function fetchDiscussionComments(
   const resource = type === 'mr' ? 'merge_requests' : 'issues'
   const hostArgs = glabHostnameArgs(projectRef, connectionId)
   const options = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
-  const [discussions, viewerUsername] = await Promise.all([
-    fetchAllGitLabPages<GitLabRawDiscussion>(
-      repoPath,
-      projectRef,
-      `projects/${encodedProject(projectRef.path)}/${resource}/${iid}/discussions`,
-      connectionId,
-      localGitOptions
-    ),
-    // Notes carry no authorship flag, so ask the reading account who it is.
-    markViewer
-      ? readGlabViewer(hostArgs, options).then(
-          ({ username }) => (typeof username === 'string' ? username : null),
-          () => null
-        )
-      : null
-  ])
-  return flattenDiscussions(discussions, viewerUsername)
+  // Notes carry no authorship flag, so ask the reading account who it is.
+  const viewerRequest = markViewer
+    ? readGlabViewer(hostArgs, options).then(
+        ({ username }) => (typeof username === 'string' ? username : null),
+        () => null
+      )
+    : null
+  const discussions = await fetchAllGitLabPages<GitLabRawDiscussion>(
+    repoPath,
+    projectRef,
+    `projects/${encodedProject(projectRef.path)}/${resource}/${iid}/discussions`,
+    connectionId,
+    localGitOptions
+  ).catch(async (error: unknown) => {
+    // The caller's admission slot must outlive the viewer lookup's glab read.
+    await viewerRequest
+    throw error
+  })
+  return flattenDiscussions(discussions, await viewerRequest)
 }
