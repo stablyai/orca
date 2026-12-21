@@ -1,9 +1,18 @@
 import {
+  getOrcadSshDeployment,
   runtimePairingRepairRoute,
   type PublicKnownRuntimeEnvironment,
   type RuntimePairingRepairRoute
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { resolveHostDisplayLabelOverride } from '../../../../../../shared/execution-host/host-display-label-identity'
 import { resolveHostDisplay } from '../../../../../../shared/execution-host/host-display-resolution'
+import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
@@ -40,15 +49,44 @@ export type RuntimeServerRowState = {
   descriptorStatus: RuntimeStatus | null | undefined
   hostDescriptorText: string | null
   title: string
+  derivedTitle: string
+  renameHostId: ExecutionHostId
 }
 
 const selectEntry = (entry: RuntimeEnvironmentStatus | undefined) => entry
 
 export function useRuntimeServerRowState(
   environment: PublicKnownRuntimeEnvironment,
-  details: RuntimeHostDetails | undefined
+  details: RuntimeHostDetails | undefined,
+  sshTargets: readonly SshTarget[] = []
 ): RuntimeServerRowState {
   const t = useTranslate()
+  const deployment = getOrcadSshDeployment(environment)
+  const managedSshTargetId = deployment?.sshTargetId ?? null
+  const managedSshTarget = managedSshTargetId
+    ? sshTargets.find((target) => target.id === managedSshTargetId)
+    : undefined
+  const storeSshTargetLabel = useAppStoreKey('sshTargetLabels', (labels) =>
+    managedSshTargetId ? labels.get(managedSshTargetId) : undefined
+  )
+  const runtimeHostId = toRuntimeExecutionHostId(environment.id)
+  const hasTwinSshTarget = Boolean(
+    managedSshTargetId && (managedSshTarget !== undefined || storeSshTargetLabel !== undefined)
+  )
+  const renameHostId: ExecutionHostId =
+    hasTwinSshTarget && managedSshTargetId
+      ? toSshExecutionHostId(managedSshTargetId)
+      : runtimeHostId
+  const labelIdentity = hasTwinSshTarget
+    ? { canonicalHostId: renameHostId, legacyRuntimeHostIds: [runtimeHostId] }
+    : { canonicalHostId: runtimeHostId, legacyRuntimeHostIds: [] }
+  const savedDisplayLabel = useAppStoreKey('settings', (settings) =>
+    resolveHostDisplayLabelOverride(settings, labelIdentity)
+  )
+  const derivedTitle = deployment
+    ? (managedSshTarget?.label ?? storeSshTargetLabel ?? environment.name)
+    : environment.name
+  const effectiveName = savedDisplayLabel ?? derivedTitle
   const runtimeStatusEntry = useRuntimeHostStatusSelector(environment.id, selectEntry)
   // Share the host verdict across Settings surfaces: an unverifiable probe can leave transport connected, so raw entry.status would offer Connect while repository setup still reports reachability.
   const entryReachable =
@@ -85,7 +123,7 @@ export function useRuntimeServerRowState(
   // Keep last verified descriptors across lost probes; latest status alone can be absent.
   const descriptorStatus = lastVerifiedRuntimeStatus(runtimeStatusEntry)
   const hostDisplay = resolveHostDisplay({
-    name: environment.name,
+    name: effectiveName,
     machineName: descriptorStatus?.machineName,
     platform: descriptorStatus?.hostPlatform
   })
@@ -102,12 +140,12 @@ export function useRuntimeServerRowState(
     accessRevoked,
     repairRoute,
     problem: accessRevoked
-      ? getRevokedDescription(environment.name, repairRoute, t)
+      ? getRevokedDescription(effectiveName, repairRoute, t)
       : serverReplaced
         ? t(
             'auto.components.settings.RuntimeEnvironmentsPane.serverReplaced',
             '{{value0}} is not the Orca server this computer paired with: Orca connects to the host as a different SSH user, or its server was reinstalled. Open the ⋯ menu here and choose Forget…, then connect the SSH host to pair with its current server.',
-            { value0: environment.name }
+            { value0: effectiveName }
           )
         : getHostDetailsDescription(effectiveDetails, t),
     probeFailed:
@@ -116,7 +154,9 @@ export function useRuntimeServerRowState(
     serverReplaced,
     descriptorStatus,
     hostDescriptorText: hostDisplay.descriptorLine,
-    title: hostDisplay.title
+    title: hostDisplay.title,
+    derivedTitle,
+    renameHostId
   }
 }
 

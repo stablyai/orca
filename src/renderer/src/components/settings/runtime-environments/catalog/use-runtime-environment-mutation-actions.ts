@@ -3,6 +3,9 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { clearRemovedHostDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -92,7 +95,13 @@ export function useRuntimeEnvironmentMutationActions({
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.serverAlreadyPaired',
             'This server is already paired as {{value0}}; updated its connection.',
-            { value0: result.environment.name }
+            {
+              value0: selectExecutionHostDisplayLabel(
+                useAppStore.getState(),
+                toRuntimeExecutionHostId(result.environment.id),
+                { t }
+              )
+            }
           )
         )
       }
@@ -110,7 +119,13 @@ export function useRuntimeEnvironmentMutationActions({
             t(
               'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
               'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
-              { value0: result.environment.name }
+              {
+                value0: selectExecutionHostDisplayLabel(
+                  useAppStore.getState(),
+                  toRuntimeExecutionHostId(result.environment.id),
+                  { t }
+                )
+              }
             )
           )
         }
@@ -152,14 +167,18 @@ export function useRuntimeEnvironmentMutationActions({
         }
         return false
       }
+      const hostId = toRuntimeExecutionHostId(environment.id)
+      const displayName = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId, { t })
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
+      // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
+      clearRemovedHostDisplayLabel(useAppStore.getState(), hostId)
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".
       if (mountedRef.current && !warnWslHostServerStop(removal?.serverStop)) {
         toast.success(
           t('auto.components.settings.RuntimeEnvironmentsPane.b5b5114cb0', 'Removed {{value0}}.', {
-            value0: environment.name
+            value0: displayName
           })
         )
       }

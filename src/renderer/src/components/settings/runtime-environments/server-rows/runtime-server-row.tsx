@@ -3,6 +3,7 @@ import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
@@ -77,6 +78,12 @@ type RuntimeServerRowProps = {
   ) => void
   /** Desktop only: send new projects back to this computer from the default server's menu. */
   onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
+  onRename?: (
+    environment: PublicKnownRuntimeEnvironment,
+    hostId: ExecutionHostId,
+    derivedTitle: string,
+    trigger: HTMLButtonElement | null
+  ) => void
   onCheckForUpdates?: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
   onChanged?: () => void
   /** Re-reads SSH hosts; the route dialog lists them. */
@@ -106,6 +113,7 @@ export function RuntimeServerRow({
   onRemove,
   onMakeDefault,
   onMakeLocalDefault,
+  onRename,
   onCheckForUpdates,
   onChanged,
   onRefreshSshTargets,
@@ -119,14 +127,14 @@ export function RuntimeServerRow({
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const row = useRuntimeServerRowState(environment, details)
+  const deployment = getOrcadSshDeployment(environment)
+  const row = useRuntimeServerRowState(environment, details, sshTargets)
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
   // Revoked access-link tokens fail every Connect; only Re-pair can restore access.
   const canConnect = !(row.accessRevoked && repairable)
   const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
-  const deployment = getOrcadSshDeployment(environment)
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
 
@@ -298,12 +306,7 @@ export function RuntimeServerRow({
     <>
       <ServerListRow
         sectionId={environment.id}
-        name={
-          deployment
-            ? (sshTargets.find((target) => target.id === deployment.sshTargetId)?.label ??
-              environment.name)
-            : row.title
-        }
+        name={row.title}
         descriptor={row.hostDescriptorText}
         layout="inline-status"
         chips={
@@ -351,6 +354,17 @@ export function RuntimeServerRow({
             onDisconnect={() => onDisconnect(environment)}
             onMakeDefault={() => onMakeDefault?.(environment, menuTriggerRef.current)}
             onMakeLocalDefault={() => onMakeLocalDefault?.(menuTriggerRef.current)}
+            onRename={
+              onRename
+                ? () =>
+                    onRename(
+                      environment,
+                      row.renameHostId,
+                      row.derivedTitle,
+                      menuTriggerRef.current
+                    )
+                : undefined
+            }
             onCheckForUpdates={
               onCheckForUpdates
                 ? (options) => onCheckForUpdates(options, menuTriggerRef.current)
@@ -370,7 +384,7 @@ export function RuntimeServerRow({
         open={repairOpen}
         onOpenChange={setRepairOpen}
         environmentId={environment.id}
-        name={environment.name}
+        name={row.title}
         onCloseAutoFocus={(event) => {
           const trigger = repairTriggerRef.current ?? menuTriggerRef.current
           if (trigger?.isConnected) {
@@ -384,6 +398,7 @@ export function RuntimeServerRow({
           open={sshDialogOpen}
           api={sshAccessApi}
           environment={environment}
+          displayName={row.title}
           targets={sshTargets}
           onOpenChange={setSshDialogOpen}
           onChanged={() => onChanged?.()}

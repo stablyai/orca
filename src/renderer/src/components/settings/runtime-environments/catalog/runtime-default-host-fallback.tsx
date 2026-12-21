@@ -1,5 +1,8 @@
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
@@ -24,17 +27,24 @@ export function RuntimeDefaultHostFallback({
   const savedEnvironments = useAppStoreKey('runtimeEnvironments')
   // Before the catalog loads every saved id looks missing; say nothing until it settles.
   const catalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
-  if (
-    !catalogHydrated ||
-    activeValue === LOCAL_RUNTIME_VALUE ||
-    activeValue === NO_RUNTIME_VALUE ||
-    environments.some((environment) => environment.id === activeValue)
-  ) {
+  const shouldShow =
+    catalogHydrated &&
+    activeValue !== LOCAL_RUNTIME_VALUE &&
+    activeValue !== NO_RUNTIME_VALUE &&
+    !environments.some((environment) => environment.id === activeValue)
+  const activeSaved =
+    shouldShow && savedEnvironments.some((environment) => environment.id === activeValue)
+  const displayLabel = useAppStore((state) =>
+    activeSaved
+      ? selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(activeValue), { t })
+      : null
+  )
+  if (!shouldShow) {
     return null
   }
   // Saved hosts the list filters out (such as WSL) keep their name; a missing id reads as unavailable.
   const name =
-    savedEnvironments.find((environment) => environment.id === activeValue)?.name ??
+    displayLabel ??
     t('auto.components.settings.SettingsHostScopePicker.unavailable', '{{value0}} (unavailable)', {
       value0: activeValue
     })

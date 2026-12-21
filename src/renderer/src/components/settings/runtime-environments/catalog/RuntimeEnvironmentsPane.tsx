@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { HostRenameDialog } from '../../../sidebar/host-lifecycle/HostRenameDialog'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
@@ -52,6 +58,12 @@ export function RuntimeEnvironmentsPane({
   const [pendingSwitchValue, setPendingSwitchValue] = useState<string | null>(null)
   const switchTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
+  const [renamingTarget, setRenamingTarget] = useState<{
+    environmentId: string
+    hostId: ExecutionHostId
+    derivedLabel: string
+  } | null>(null)
+  const renameTriggerRef = useRef<HTMLButtonElement | null>(null)
   const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStoreKey('remoteServerUpdatesRunning')
   const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
@@ -74,10 +86,10 @@ export function RuntimeEnvironmentsPane({
       return t('auto.components.settings.RuntimeEnvironmentsPane.b07070ed3c', 'No server connected')
     }
     // The default may be WSL, which this listed-server subset omits.
-    return (
-      useAppStore.getState().runtimeEnvironments.find((environment) => environment.id === value)
-        ?.name ?? 'remote server'
-    )
+    const state = useAppStore.getState()
+    return state.runtimeEnvironments.some((environment) => environment.id === value)
+      ? selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(value), { t })
+      : 'remote server'
   }
   const {
     connectingId,
@@ -156,6 +168,18 @@ export function RuntimeEnvironmentsPane({
   const removingActiveServer = pendingRemove
     ? isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, pendingRemove.id)
     : false
+  // Dismiss if the row leaves the list while the rename dialog is open.
+  const activeRenaming =
+    renamingTarget && environments.some((env) => env.id === renamingTarget.environmentId)
+      ? renamingTarget
+      : null
+  const pendingRemoveDisplayName = pendingRemove
+    ? selectExecutionHostDisplayLabel(
+        useAppStore.getState(),
+        toRuntimeExecutionHostId(pendingRemove.id),
+        { t }
+      )
+    : undefined
   const searchEntry = canGeneratePairingUrl
     ? getRuntimeEnvironmentsSearchEntry()
     : getWebRuntimeEnvironmentsSearchEntry()
@@ -230,6 +254,10 @@ export function RuntimeEnvironmentsPane({
           onMakeLocalDefault={
             allowLocalRuntime ? (trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger) : undefined
           }
+          onRename={(environment, hostId, derivedLabel, trigger) => {
+            renameTriggerRef.current = trigger
+            setRenamingTarget({ environmentId: environment.id, hostId, derivedLabel })
+          }}
           onCheckForUpdates={(options, trigger) =>
             openRemoteServerUpdateDialog(
               () => (trigger?.isConnected ? trigger : addButtonRef.current),
@@ -325,6 +353,7 @@ export function RuntimeEnvironmentsPane({
 
       <RuntimeEnvironmentRemoveDialog
         pendingRemove={pendingRemove}
+        displayName={pendingRemoveDisplayName}
         removingId={removingId}
         removeError={removeError}
         removingActiveServer={removingActiveServer}
@@ -340,6 +369,18 @@ export function RuntimeEnvironmentsPane({
         }}
         onConfirm={confirmRemove}
       />
+
+      {activeRenaming ? (
+        <HostRenameDialog
+          key={activeRenaming.hostId}
+          open
+          onOpenChange={(open) => !open && setRenamingTarget(null)}
+          hostId={activeRenaming.hostId}
+          derivedLabel={activeRenaming.derivedLabel}
+          returnFocusRef={renameTriggerRef}
+          fallbackFocusRef={addButtonRef}
+        />
+      ) : null}
     </SearchableSetting>
   )
 }

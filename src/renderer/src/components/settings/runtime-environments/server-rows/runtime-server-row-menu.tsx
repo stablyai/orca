@@ -2,6 +2,7 @@ import {
   ArrowUpCircle,
   Info,
   Monitor,
+  Pencil,
   RefreshCw,
   Server,
   ServerOff,
@@ -37,6 +38,7 @@ type RuntimeServerRowMenuProps = {
   onDisconnect: () => void
   onMakeDefault: () => void
   onMakeLocalDefault?: () => void
+  onRename?: () => void
   onCheckForUpdates?: (options: UpdateCheckOptions) => void
   onSshAccess: () => void
   onToggleDetails: () => void
@@ -61,6 +63,7 @@ export function RuntimeServerRowMenuItems({
   onDisconnect,
   onMakeDefault,
   onMakeLocalDefault,
+  onRename,
   onCheckForUpdates,
   onSshAccess,
   onToggleDetails,
@@ -100,6 +103,12 @@ export function RuntimeServerRowMenuItems({
             'auto.components.settings.serverList.makeLocalDefault',
             'Open new projects on this computer'
           )}
+        </DropdownMenuItem>
+      ) : null}
+      {onRename ? (
+        <DropdownMenuItem onSelect={onRename}>
+          <Pencil />
+          {t('auto.components.sidebar.HostSectionHeaderMenu.8d1e2f3a4b', 'Rename…')}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

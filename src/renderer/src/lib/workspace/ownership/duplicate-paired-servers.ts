@@ -30,7 +30,8 @@ export type DuplicateServerState = {
 
 export function duplicatePairedServerNames(
   environments: readonly DuplicateServerEnvironment[],
-  environmentId: string
+  environmentId: string,
+  getLabel: (environment: DuplicateServerEnvironment) => string = (environment) => environment.name
 ): string[] {
   const self = environments.find((environment) => environment.id === environmentId)
   const key = self?.hostKeyFingerprint
@@ -40,7 +41,7 @@ export function duplicatePairedServerNames(
           (environment) =>
             environment.id !== environmentId && environment.hostKeyFingerprint === key
         )
-        .map((environment) => environment.name)
+        .map(getLabel)
     : []
 }
 

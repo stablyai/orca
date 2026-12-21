@@ -16,6 +16,7 @@ export function RuntimeSshAccessDialog({
   open,
   api,
   environment,
+  displayName,
   targets,
   onOpenChange,
   onChanged
@@ -23,6 +24,7 @@ export function RuntimeSshAccessDialog({
   open: boolean
   api: Pick<ManagedOrcadPreloadApi, 'linkSshAccess' | 'unlinkSshAccess'>
   environment: PublicKnownRuntimeEnvironment
+  displayName?: string
   targets: SshTarget[]
   onOpenChange: (open: boolean) => void
   onChanged: () => void
@@ -36,7 +38,7 @@ export function RuntimeSshAccessDialog({
             {t(
               'auto.components.settings.serverList.sshDialogTitle',
               'Connect {{name}} through SSH',
-              { name: environment.name }
+              { name: displayName ?? environment.name }
             )}
           </DialogTitle>
           <DialogDescription>

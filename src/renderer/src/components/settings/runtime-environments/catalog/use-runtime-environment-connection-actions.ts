@@ -58,7 +58,7 @@ export function useRuntimeEnvironmentConnectionActions({
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.disconnectedServer',
             'Disconnected from {{value0}}.',
-            { value0: environment.name }
+            { value0: getEnvironmentLabel(environment.id) }
           )
         )
       }
@@ -122,7 +122,7 @@ export function useRuntimeEnvironmentConnectionActions({
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.runtimeReachable',
             '{{value0}} is reachable.',
-            { value0: environment.name }
+            { value0: getEnvironmentLabel(environment.id) }
           )
         )
       }

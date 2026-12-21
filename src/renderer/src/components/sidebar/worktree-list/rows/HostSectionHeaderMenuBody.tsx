@@ -48,6 +48,7 @@ import {
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
@@ -339,12 +340,20 @@ export function HostSectionHeaderMenuBody({
           </>
         )}
       </DropdownMenuContent>
-      <HostRenameDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        hostId={row.hostId}
-        derivedLabel={row.label}
-      />
+      {renameOpen ? (
+        <HostRenameDialog
+          key={row.hostId}
+          open
+          onOpenChange={setRenameOpen}
+          hostId={row.hostId}
+          derivedLabel={
+            selectExecutionHostDisplayLabel(useAppStore.getState(), row.hostId, {
+              t,
+              ignoreOverride: true
+            }) || row.label
+          }
+        />
+      ) : null}
       {runtimeEnvironmentId && (
         <RuntimeRepairDialog
           open={repairOpen}

@@ -1,4 +1,5 @@
-import { FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
+import { useRef } from 'react'
+import { FolderInput, Pencil, TerminalSquare, Trash2 } from 'lucide-react'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
@@ -6,6 +7,8 @@ import {
   type WslHostPastLiveTerminals,
   type WslHostStatus
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadWslDeploymentLink } from '../../../../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
 import { translate } from '@/i18n/i18n'
@@ -90,6 +93,7 @@ export type WslHostRowProps = {
     pastLiveTerminals?: WslHostPastLiveTerminals
   ) => Promise<void>
   onRestart: (environment: PublicKnownRuntimeEnvironment) => void
+  onRename?: (environment: PublicKnownRuntimeEnvironment, trigger: HTMLButtonElement | null) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
   connectOnLaunch: boolean
   /** Null while the switch can't be saved (an older main). */
@@ -107,11 +111,20 @@ export function WslHostRow({
   setConfirmingForceId,
   connect,
   onRestart,
+  onRename,
   onRemove,
   connectOnLaunch,
   onConnectOnLaunchChange
 }: WslHostRowProps): React.JSX.Element {
   const t = useTranslate()
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const hostId = toRuntimeExecutionHostId(environment.id)
+  const savedDisplayLabel = useAppStoreKey('settings', (settings) =>
+    getHostSettingOverride(settings, hostId, 'displayLabel')
+  )
+  const displayTitle = savedDisplayLabel ?? environment.name
+  const descriptor =
+    savedDisplayLabel && savedDisplayLabel !== environment.name ? environment.name : null
   const desktopSignedIn = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'connected'
@@ -162,8 +175,10 @@ export function WslHostRow({
   return (
     <ServerListRow
       sectionId={environment.id}
-      name={environment.name}
+      name={displayTitle}
+      descriptor={descriptor}
       icon={<TerminalSquare className="size-4" />}
+      menuTriggerRef={menuTriggerRef}
       chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
       meta={
         <span className="truncate">
@@ -255,6 +270,12 @@ export function WslHostRow({
               onSelect={() => void connect(environment.id)}
             >
               {t('auto.components.settings.wslHosts.connect', 'Connect')}
+            </DropdownMenuItem>
+          ) : null}
+          {onRename ? (
+            <DropdownMenuItem onSelect={() => onRename(environment, menuTriggerRef.current)}>
+              <Pencil />
+              {t('auto.components.sidebar.HostSectionHeaderMenu.8d1e2f3a4b', 'Rename…')}
             </DropdownMenuItem>
           ) : null}
           {!offersMove ? null : (

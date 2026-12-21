@@ -18,7 +18,9 @@ import { isRepoOnProjectsHiddenHost } from '../project/catalog/hidden-projects'
 import { annotateManagedOrcadExecutionHosts } from './managed-orcad-execution-host'
 import {
   annotateRelayedWslHosts,
-  readRelayedWslHosts
+  formatRelayedWslHostLabel,
+  readRelayedWslHosts,
+  relayedWslHostOf
 } from '../remote-runtime/relay/relayed-wsl-hosts'
 import {
   foldRelayedWslDirectCopies,
@@ -248,13 +250,34 @@ export function buildExecutionHostRegistry(args: {
   if (!overrides || overrides.size === 0) {
     return [...hosts.values()]
   }
+  const resolveOverride = (host: ExecutionHostRegistryEntry): string | undefined => {
+    const visible = host.mergedIntoHostId ? (hosts.get(host.mergedIntoHostId) ?? host) : host
+    // Managed twins prefer the SSH override, then a legacy runtime override, on both routes.
+    const sshAliasId = visible.aliasHostIds?.find((aliasHostId) => aliasHostId.startsWith('ssh:'))
+    return (
+      (sshAliasId ? overrides.get(sshAliasId) : undefined) ??
+      overrides.get(visible.id) ??
+      visible.aliasHostIds?.map((aliasHostId) => overrides.get(aliasHostId)).find(Boolean)
+    )
+  }
   return [...hosts.values()].map((host) => {
-    // A rename on a merged-away alias still names the merged row.
-    const label =
-      overrides.get(host.id) ??
-      host.aliasHostIds?.map((aliasHostId) => overrides.get(aliasHostId)).find(Boolean)
-    return label
-      ? { ...host, label, ...(host.kind === 'local' ? { isDefaultLocalLabel: false } : {}) }
-      : host
+    const directLabel = resolveOverride(host)
+    if (directLabel) {
+      return {
+        ...host,
+        label: directLabel,
+        ...(host.kind === 'local' ? { isDefaultLocalLabel: false } : {})
+      }
+    }
+    const relayed = relayedWslHostOf(host.id)
+    if (relayed) {
+      const parentHostId = toRuntimeExecutionHostId(relayed.pairedEnvironmentId)
+      const parent = hosts.get(parentHostId)
+      const parentLabel = parent ? resolveOverride(parent) : overrides.get(parentHostId)
+      if (parentLabel) {
+        return { ...host, label: formatRelayedWslHostLabel(relayed.distro, parentLabel) }
+      }
+    }
+    return host
   })
 }

@@ -37,6 +37,19 @@ export function clearHostRename(
   return clearHostSettingOverride(settings, hostId, 'displayLabel')
 }
 
+/** Drop only the departed host's displayLabel override; skips writing when none exists. */
+export function clearRemovedHostDisplayLabel(
+  state: {
+    settings: OverridesSlice | null | undefined
+    updateSettings: (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => Promise<void> | void
+  },
+  hostId: ExecutionHostId
+): void {
+  if (getHostDisplayLabelOverride(state.settings, hostId) !== undefined) {
+    void state.updateSettings({ hostSettingOverrides: clearHostRename(state.settings, hostId) })
+  }
+}
+
 export type HostRemovalTarget =
   | { kind: 'ssh'; targetId: string }
   | { kind: 'runtime'; environmentId: string }
