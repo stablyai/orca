@@ -145,12 +145,16 @@ export async function resolveLarkTopicTurnContext(params: {
       loggedHistoryFailure.delete(routed.app.appId)
       const buffered = routed.teammateContext.filter(
         (line) =>
-          !history.items.some(
-            (item) =>
-              (item.kind === 'earlier' || item.kind === 'no_access') &&
-              item.userId === line.userId &&
-              item.text === line.text
-          )
+          !history.items.some((item, idx) => {
+            if (
+              (item.kind !== 'earlier' && item.kind !== 'no_access') ||
+              item.userId !== line.userId
+            ) {
+              return false
+            }
+            const base = history.baseTexts?.[idx]
+            return item.text === line.text || (Boolean(base) && base === line.text)
+          })
       )
       context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
       senderName = history.senderName ?? senderName
