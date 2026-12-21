@@ -36574,6 +36574,10 @@
     },
     "dropHighlight": {
       "dropHere": "Déposer ici",
+      "dropNamed": "Déposer {{name}} ici",
+      "dropBots": "Déposer {{count}} bots ici",
+      "dropWorkspaces": "Déposer {{count}} espaces de travail ici",
+      "dropItems": "Déposer {{count}} éléments ici",
       "cannotDropHere": "Impossible de déposer ici"
     }
   },

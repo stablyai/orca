@@ -35893,6 +35893,10 @@
     },
     "dropHighlight": {
       "dropHere": "여기에 놓기",
+      "dropNamed": "여기에 {{name}} 놓기",
+      "dropBots": "여기에 봇 {{count}}개 놓기",
+      "dropWorkspaces": "여기에 워크스페이스 {{count}}개 놓기",
+      "dropItems": "여기에 항목 {{count}}개 놓기",
       "cannotDropHere": "여기에 놓을 수 없음"
     }
   },

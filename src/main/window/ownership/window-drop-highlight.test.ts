@@ -12,6 +12,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
+  type WindowDropHighlight,
   type WindowDropHighlightItem
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -32,15 +33,19 @@ function addWindow(args: {
   minimized?: boolean
 }) {
   const sent: unknown[] = []
+  const labels: unknown[] = []
   let destroyed = false
   let crashed = false
   const webContents = Object.assign(new EventEmitter(), {
     id: nextWcId++,
     isDestroyed: () => destroyed,
     isCrashed: () => crashed,
-    send: (ch: string, payload: unknown) => {
+    send: (ch: string, payload: (WindowDropHighlight & { label?: unknown }) | null) => {
       if (ch === OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL) {
-        sent.push(payload)
+        sent.push(payload && payload.state)
+        if (payload && 'label' in payload) {
+          labels.push(payload.label)
+        }
       }
     }
   })
@@ -70,7 +75,7 @@ function addWindow(args: {
     restore: 'window-list',
     windowKey: args.windowKey
   })
-  return { entry, win, sent }
+  return { entry, win, sent, labels }
 }
 
 const HOST = LOCAL_EXECUTION_HOST_ID
@@ -330,7 +335,8 @@ describe('window-drop-highlight', () => {
     })
 
     try {
-      coordinator.update(main.entry, { x: 5000, y: 200, items: [{ claim: WS_A }] })
+      const label = { kind: 'name', name: 'Release Notes' } as const
+      coordinator.update(main.entry, { x: 5000, y: 200, items: [{ claim: WS_A }], label })
       expect(ws.sent).toEqual([])
       expect(bot.sent).toEqual([])
 
@@ -341,6 +347,9 @@ describe('window-drop-highlight', () => {
       coordinator.update(main.entry, { x: 1700, y: 200 })
       expect(ws.sent).toEqual(['allowed', null])
       expect(bot.sent).toEqual(['refused'])
+      // Only the window that accepts the drop learns what is dragged.
+      expect(ws.labels).toEqual([label])
+      expect(bot.labels).toEqual([])
 
       coordinator.update(main.entry, { x: 5000, y: 200 })
       expect(bot.sent).toEqual(['refused', null])

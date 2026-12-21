@@ -36574,6 +36574,10 @@
     },
     "dropHighlight": {
       "dropHere": "Soltar aquí",
+      "dropNamed": "Soltar {{name}} aquí",
+      "dropBots": "Soltar {{count}} bots aquí",
+      "dropWorkspaces": "Soltar {{count}} espacios de trabajo aquí",
+      "dropItems": "Soltar {{count}} elementos aquí",
       "cannotDropHere": "No se puede soltar aquí"
     }
   },

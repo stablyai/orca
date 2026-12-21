@@ -35847,6 +35847,10 @@
     },
     "dropHighlight": {
       "dropHere": "Drop here",
+      "dropNamed": "Drop {{name}} here",
+      "dropBots": "Drop {{count}} bots here",
+      "dropWorkspaces": "Drop {{count}} workspaces here",
+      "dropItems": "Drop {{count}} items here",
       "cannotDropHere": "Can't drop here"
     }
   },

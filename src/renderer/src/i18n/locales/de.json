@@ -35909,6 +35909,10 @@
     },
     "dropHighlight": {
       "dropHere": "Hier ablegen",
+      "dropNamed": "{{name}} hier ablegen",
+      "dropBots": "{{count}} Bots hier ablegen",
+      "dropWorkspaces": "{{count}} Arbeitsbereiche hier ablegen",
+      "dropItems": "{{count}} Elemente hier ablegen",
       "cannotDropHere": "Ablegen hier nicht möglich"
     }
   },

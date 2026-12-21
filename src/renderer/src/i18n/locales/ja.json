@@ -35898,6 +35898,10 @@
     },
     "dropHighlight": {
       "dropHere": "ここにドロップ",
+      "dropNamed": "{{name}} をここにドロップ",
+      "dropBots": "{{count}} 個のボットをここにドロップ",
+      "dropWorkspaces": "{{count}} 個のワークスペースをここにドロップ",
+      "dropItems": "{{count}} 個の項目をここにドロップ",
       "cannotDropHere": "ここにはドロップできません"
     }
   },

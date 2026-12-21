@@ -2,6 +2,7 @@ import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-f
 import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
+  windowDropLabel,
   type WindowDropHighlightSource
 } from '@/lib/workspace/ownership/window-drop'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
@@ -174,7 +175,14 @@ export function useBotSidebarReorder(
       const draggedIds = draggedIdsFor(id)
       return {
         deps: [draggedIds, entries, readLiveBotHostIds()],
-        build: () => buildBotDropItems(draggedIds)
+        build: () => buildBotDropItems(draggedIds),
+        label: () => {
+          const dragged = entries.filter((entry) => draggedIds.includes(entry.id))
+          return windowDropLabel(
+            dragged.map((entry) => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)),
+            dragged.every((entry) => entry.kind === 'bot') ? 'bots' : 'items'
+          )
+        }
       }
     },
     [buildBotDropItems, draggedIdsFor, entries]

@@ -35704,6 +35704,10 @@
     },
     "dropHighlight": {
       "dropHere": "拖放到此處",
+      "dropNamed": "將 {{name}} 拖放到此處",
+      "dropBots": "將 {{count}} 個 bot 拖放到此處",
+      "dropWorkspaces": "將 {{count}} 個工作區拖放到此處",
+      "dropItems": "將 {{count}} 個項目拖放到此處",
       "cannotDropHere": "無法拖放到此處"
     }
   },

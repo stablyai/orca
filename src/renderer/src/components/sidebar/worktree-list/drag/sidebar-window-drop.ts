@@ -2,6 +2,7 @@ import { readBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
+  windowDropLabel,
   type WindowDropHighlightSource
 } from '@/lib/workspace/ownership/window-drop'
 import { useAppStore } from '@/store'
@@ -19,8 +20,16 @@ import type { WindowDropHighlightItem } from '../../../../../../shared/window-ow
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
-export function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
+function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
   return [{ claim: { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id } }]
+}
+
+export function projectDropHighlightSource(repo: Repo): WindowDropHighlightSource {
+  return {
+    deps: [repo],
+    build: () => buildProjectDropItems(repo),
+    label: () => windowDropLabel([repo.displayName], 'items')
+  }
 }
 
 export function workspaceDropHighlightSource(
@@ -29,8 +38,17 @@ export function workspaceDropHighlightSource(
   const state = useAppStore.getState()
   return {
     deps: [copies, selectWorktreesByRepo(state), selectFolderWorkspaces(state), readBots()],
-    build: () => buildWorkspaceDropItems(copies)
+    build: () => buildWorkspaceDropItems(copies),
+    label: () => windowDropLabel(workspaceDropNames(copies), 'workspaces')
   }
+}
+
+function workspaceDropNames(copies: DraggedWorktreeCopies): readonly string[] {
+  const rows = dropWriteRows(useAppStore.getState(), copies)
+  return copies.map(
+    (copy) =>
+      rows.status(copy.id).find((candidate) => candidate.hostId === copy.hostId)?.displayName ?? ''
+  )
 }
 
 export function buildWorkspaceDropItems(

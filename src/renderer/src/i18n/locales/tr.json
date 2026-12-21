@@ -35912,6 +35912,10 @@
     },
     "dropHighlight": {
       "dropHere": "Buraya bırak",
+      "dropNamed": "{{name}} öğesini buraya bırak",
+      "dropBots": "{{count}} botu buraya bırak",
+      "dropWorkspaces": "{{count}} çalışma alanını buraya bırak",
+      "dropItems": "{{count}} öğeyi buraya bırak",
       "cannotDropHere": "Buraya bırakılamaz"
     }
   },

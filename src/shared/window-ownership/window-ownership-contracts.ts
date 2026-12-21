@@ -70,7 +70,20 @@ export type WindowDropPoint = { readonly x: number; readonly y: number }
 export const OWNERSHIP_DROP_HIGHLIGHT_CHANNEL = 'ownership:dropHighlight'
 export const OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL = 'ownership:dropHighlightChanged'
 
-export type WindowDropHighlightState = 'allowed' | 'refused'
+/** Names what is dropped; only a window that accepts the drop ever receives it. */
+export type WindowDropLabel =
+  | { readonly kind: 'name'; readonly name: string }
+  | {
+      readonly kind: 'count'
+      readonly of: 'bots' | 'workspaces' | 'items'
+      readonly count: number
+    }
+
+export const WINDOW_DROP_LABEL_MAX_CHARS = 40
+
+export type WindowDropHighlight =
+  | { readonly state: 'allowed'; readonly label?: WindowDropLabel }
+  | { readonly state: 'refused' }
 
 export type WindowMovePlanAvailability = {
   readonly available: boolean
@@ -89,6 +102,8 @@ export type WindowDropHighlightRequest = {
   readonly y: number
   /** Sent on the first outside frame or when dragged items change; omitted on coordinate-only moves. */
   readonly items?: readonly WindowDropHighlightItem[]
+  /** Sent only alongside `items`. */
+  readonly label?: WindowDropLabel
 }
 
 export type ClaimOptions = {

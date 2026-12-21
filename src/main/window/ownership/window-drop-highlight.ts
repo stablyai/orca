@@ -7,9 +7,11 @@ import { planWindowMoveAction } from '../../../shared/window-ownership/window-mo
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
+  WINDOW_DROP_LABEL_MAX_CHARS,
+  type WindowDropHighlight,
   type WindowDropHighlightItem,
   type WindowDropHighlightRequest,
-  type WindowDropHighlightState,
+  type WindowDropLabel,
   type WindowMovePlanAvailability
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -30,17 +32,38 @@ type HighlightCore = {
 type ActiveHighlight = {
   readonly sourceWebContentsId: number
   readonly targetWindowKey: string
-  readonly state: WindowDropHighlightState
+  readonly highlight: WindowDropHighlight
   readonly detachWatchers: () => void
 }
 
 type DragSession = {
   readonly sourceWebContentsId: number
   readonly items: readonly WindowDropHighlightItem[]
+  readonly label?: WindowDropLabel
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function parseWindowDropLabel(raw: unknown): WindowDropLabel | null {
+  if (!isRecord(raw)) {
+    return null
+  }
+  if (raw.kind === 'name') {
+    const name = raw.name
+    return typeof name === 'string' && name && name.length <= WINDOW_DROP_LABEL_MAX_CHARS
+      ? { kind: 'name', name }
+      : null
+  }
+  const { of, count } = raw
+  return raw.kind === 'count' &&
+    (of === 'bots' || of === 'workspaces' || of === 'items') &&
+    typeof count === 'number' &&
+    Number.isInteger(count) &&
+    count > 1
+    ? { kind: 'count', of, count }
+    : null
+}
 
 export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlightRequest | null {
   if (
@@ -87,7 +110,8 @@ export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlig
     }
     items.push(availability ? { claim, availability } : { claim })
   }
-  return { x: raw.x, y: raw.y, items }
+  const label = parseWindowDropLabel(raw.label)
+  return { x: raw.x, y: raw.y, items, ...(label ? { label } : {}) }
 }
 
 function evaluateTargetHighlight(args: {
@@ -96,7 +120,7 @@ function evaluateTargetHighlight(args: {
   readonly items: readonly WindowDropHighlightItem[]
   readonly snapshot: WindowOwnershipSnapshot
   readonly isWindowLive: (windowKey: string) => boolean
-}): WindowDropHighlightState {
+}): WindowDropHighlight['state'] {
   if (args.items.length === 0) {
     return 'refused'
   }
@@ -130,13 +154,13 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     return entry !== null && !isAppWindowRendererCrashed(entry) && !core.isWindowClosing(windowKey)
   }
 
-  const sendState = (windowKey: string, state: WindowDropHighlightState | null): void => {
+  const sendState = (windowKey: string, highlight: WindowDropHighlight | null): void => {
     const entry = appWindowByKey(windowKey)
     if (!entry || isAppWindowRendererCrashed(entry)) {
       return
     }
     try {
-      entry.window.webContents.send(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, state)
+      entry.window.webContents.send(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, highlight)
     } catch {}
   }
 
@@ -191,7 +215,11 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         return
       }
       if (request.items !== undefined) {
-        session = { sourceWebContentsId: source.webContentsId, items: request.items }
+        session = {
+          sourceWebContentsId: source.webContentsId,
+          items: request.items,
+          label: request.label
+        }
       }
       const items =
         session?.sourceWebContentsId === source.webContentsId ? session.items : undefined
@@ -214,7 +242,7 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
       if (
         active?.sourceWebContentsId === source.webContentsId &&
         active.targetWindowKey === target &&
-        active.state === state
+        active.highlight.state === state
       ) {
         return
       }
@@ -229,13 +257,15 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
       if (previousTarget && previousTarget !== target) {
         sendState(previousTarget, null)
       }
+      const highlight: WindowDropHighlight =
+        state === 'refused' ? { state } : { state, label: session?.label }
       active = {
         sourceWebContentsId: source.webContentsId,
         targetWindowKey: target,
-        state,
+        highlight,
         detachWatchers: attachWatchers(source, targetEntry)
       }
-      sendState(target, state)
+      sendState(target, highlight)
     },
     clearFromSender: (webContentsId: number): void => {
       if (session?.sourceWebContentsId === webContentsId) {

@@ -22,7 +22,7 @@ import {
   type OwnershipMoveFailedNotice,
   type OwnershipMovedNotice,
   type OwnershipReleaseRequest,
-  type WindowDropHighlightState
+  type WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipApi } from './ownership-api'
 
@@ -35,10 +35,8 @@ export const ownershipApi: WindowOwnershipApi = {
     ipcRenderer.send(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, request)
   },
   onDropHighlightChanged: (callback) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      state: WindowDropHighlightState | null
-    ): void => callback(state)
+    const listener = (_event: Electron.IpcRendererEvent, state: WindowDropHighlight | null): void =>
+      callback(state)
     return subscribeToIpc(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, listener)
   },
   listOtherWindowTabs: () => ipcRenderer.invoke('ownership:listOtherWindowTabs'),

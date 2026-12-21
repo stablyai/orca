@@ -37090,6 +37090,10 @@
     },
     "dropHighlight": {
       "dropHere": "Перетащите сюда",
+      "dropNamed": "Перетащите {{name}} сюда",
+      "dropBots": "Перетащите сюда ботов: {{count}}",
+      "dropWorkspaces": "Перетащите сюда рабочие пространства: {{count}}",
+      "dropItems": "Перетащите сюда элементы: {{count}}",
       "cannotDropHere": "Нельзя перетащить сюда"
     }
   },

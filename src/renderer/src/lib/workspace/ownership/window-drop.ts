@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type {
-  ClaimResult,
-  WindowDropHighlightItem,
-  WindowDropPoint,
-  WindowMoveAction
+import {
+  WINDOW_DROP_LABEL_MAX_CHARS,
+  type ClaimResult,
+  type WindowDropHighlightItem,
+  type WindowDropLabel,
+  type WindowDropPoint,
+  type WindowMoveAction
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   claimWindowItems,
@@ -56,6 +58,27 @@ type HighlightPointerEvent = Pick<
 export type WindowDropHighlightSource = {
   readonly deps: readonly unknown[]
   readonly build: () => readonly WindowDropHighlightItem[] | null
+  readonly label?: () => WindowDropLabel | undefined
+}
+
+/** `names` carries the dragged names; one is shown cut to length, several only as a count. */
+export function windowDropLabel(
+  names: readonly string[],
+  of: 'bots' | 'workspaces' | 'items'
+): WindowDropLabel | undefined {
+  if (names.length > 1) {
+    return { kind: 'count', of, count: names.length }
+  }
+  const name = names[0]?.trim()
+  if (!name) {
+    return undefined
+  }
+  if (name.length <= WINDOW_DROP_LABEL_MAX_CHARS) {
+    return { kind: 'name', name }
+  }
+  // A cut through a surrogate pair would leave a broken character before the ellipsis.
+  const cut = name.slice(0, WINDOW_DROP_LABEL_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')
+  return { kind: 'name', name: `${cut.trimEnd()}…` }
 }
 
 export type WindowDropHighlightTracker = {
@@ -110,7 +133,7 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       }
       cachedDeps = current.source.deps
       lastSent = { x: current.x, y: current.y }
-      updateDropHighlight({ x: current.x, y: current.y, items })
+      updateDropHighlight({ x: current.x, y: current.y, items, label: current.source.label?.() })
       return
     }
     if (lastSent?.x === current.x && lastSent.y === current.y) {
