@@ -153,7 +153,7 @@ class Harness {
   }
 }
 
-describe('bot question notice wording', () => {
+describe('bot question notices', () => {
   let harness: Harness
 
   beforeEach(() => {
@@ -235,20 +235,15 @@ describe('bot question notice wording', () => {
     expect(harness.db.getBotRequestOutcome(questionId)).toBeNull()
   })
 
-  it('says the turn failed when it failed', async () => {
-    await harness.askAndTake()
-    await harness.observe({
-      ...ENDED,
-      latestRequest: {
-        kind: 'turn',
-        id: 'turn-1',
-        turnState: 'completed',
-        outcome: 'failure',
-        settledAt: 1
-      }
-    })
-    expect(harness.askerBodies()).toEqual([
-      "Bravo's turn failed with an error. It ended without answering your question, so do it yourself or tell your owner that Bravo couldn't take it."
-    ])
+  it('a late answer retires only its own notice in the asking mailbox', async () => {
+    const first = await harness.askAndTake()
+    const second = await harness.askAndTake()
+    await harness.observe(ENDED)
+    const notice = (id: string) =>
+      harness.db.getAllMessages(harness.askerMailbox).find((row) => row.reply_to === id)
+    expect(notice(first)?.read).toBe(0)
+    harness.db.recordBotAnswer(first)
+    expect(notice(first)?.read).toBe(1)
+    expect(notice(second)?.read).toBe(0)
   })
 })

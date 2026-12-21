@@ -60,12 +60,11 @@ export function botAnswerOf(
   }
   // A later reply (the result after an acceptance) is an answer too: the asker reads it the same way,
   // and the card shows the newest. Only the first records the outcome.
-  return {
-    botAnswer: {
-      requestId: original.id,
-      view: botAnswerView(record, answer?.posted ?? false, shownInRoom)
-    }
+  const view = botAnswerView(record, answer?.posted ?? false, shownInRoom)
+  if (answer?.supersededNotice) {
+    view.correction = 'This answer supersedes the earlier notice that this request went unanswered.'
   }
+  return { botAnswer: { requestId: original.id, view } }
 }
 
 /** The room turn a group member's answer to a request shows on, read before the reply is written;

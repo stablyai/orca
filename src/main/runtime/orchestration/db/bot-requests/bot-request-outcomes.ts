@@ -45,7 +45,7 @@ function settleAwaitedQuestion(db: OrchestrationDb, messageId: string): void {
 export function recordBotAnswer(
   this: OrchestrationDb,
   messageId: string
-): { posted: boolean } | null {
+): { posted: boolean; supersededNotice?: true } | null {
   const before = this.getBotRequestOutcome(messageId)
   if (before === 'answered') {
     return null
@@ -57,6 +57,20 @@ export function recordBotAnswer(
     )
     .run(messageId)
   settleAwaitedQuestion(this, messageId)
+  if (before === 'unanswered' || before === 'dropped') {
+    const request = this.getMessageById(messageId)
+    const route = this.getPeerMailMessage(messageId)
+    const peer = route && this.getPeerMailConversation(route.conversation_id)?.role === 'peer'
+    if (
+      peer ||
+      (request &&
+        retireBotRequestNotice(this, messageId, request.thread_id ?? messageId, {
+          sender: request.to_handle
+        }))
+    ) {
+      return { posted: false, supersededNotice: true }
+    }
+  }
   return { posted: before === 'posted' }
 }
 
@@ -191,4 +205,29 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     listOpenBotHandoffs,
     hasOpenChildBotRequest
   })
+}
+
+/** A bot's replies carry an answer payload. Its terminal notice alone names the request without one. */
+export function retireBotRequestNotice(
+  db: OrchestrationDb,
+  requestId: string,
+  threadId: string,
+  route: { sender: string } | { conversationId: string }
+): boolean {
+  const notice = db.db
+    .prepare(`SELECT m.id FROM messages m INDEXED BY idx_thread
+    LEFT JOIN peer_mail_messages peer ON peer.message_id=m.id
+    WHERE m.thread_id=? AND m.reply_to=? AND m.payload IS NULL AND m.type='status'
+      AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)`)
+    .get(
+      threadId,
+      requestId,
+      'conversationId' in route ? route.conversationId : null,
+      'sender' in route ? route.sender : null
+    )
+  if (typeof notice?.id !== 'string') {
+    return false
+  }
+  db.markAsReadAndDelivered([notice.id], { kind: 'reply' })
+  return true
 }

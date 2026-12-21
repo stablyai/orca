@@ -12,6 +12,7 @@ import {
   stripPeerMailSenderBotIdentity,
   type PeerMailSenderSnapshotOptions
 } from './peer-mail-sender-snapshot'
+import { retireBotRequestNotice } from '../../db/bot-requests/bot-request-outcomes'
 import { settlePeerQuestionsOut } from './peer-questions-out'
 
 /** Stores a reply on a conversation this Orca opened, once; a replay finds the stored row. Pulled
@@ -62,7 +63,15 @@ export function storePeerReply(
       ...carried
     },
     // The reply and the question it settles commit together, so a replay finds both done.
-    onFirstStore: () => settlePeerQuestionsOut(db, conversation.conversation_id, payload)
+    onFirstStore: () => {
+      if (payload.botAnswer) {
+        const { requestId } = payload.botAnswer
+        retireBotRequestNotice(db, requestId, payload.threadId ?? requestId, {
+          conversationId: conversation.conversation_id
+        })
+      }
+      settlePeerQuestionsOut(db, conversation.conversation_id, payload)
+    }
   })
   return stored.duplicate ? undefined : stored.message
 }
