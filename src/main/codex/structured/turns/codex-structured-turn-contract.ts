@@ -37,7 +37,7 @@ export type CodexTurnInput = {
   signal?: AbortSignal
   isCurrent?: () => boolean
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
-  audio?: { paths: ReadonlySet<string>; models: ReadonlySet<string> }
+  audio?: { paths: ReadonlyMap<string, number>; models: ReadonlySet<string> }
   /** The chat's MCP App context, taken for this turn; it leads the input Codex reads. */
   mcpAppContext?: string
 }

@@ -1,3 +1,4 @@
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../shared/agent-session/agent-session-attachments'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-request-error'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
@@ -146,23 +147,23 @@ async function prepareAudio(
   if (!store) {
     return reject('attachmentUnreadable')
   }
-  const paths = new Set<string>()
+  const sizes = new Map<string, number>()
   for (const block of body.blocks) {
     if (signal?.aborted) {
       return undefined
     }
-    if (
-      block.type === 'text' &&
-      block.audioPath &&
-      !paths.has(block.audioPath) &&
-      (await store
-        .isAudioUpload(sessionId, block.audioPath)
-        .catch(() => reject('attachmentUnreadable')))
-    ) {
-      paths.add(block.audioPath)
+    if (block.type !== 'text' || !block.audioPath) {
+      continue
+    }
+    const path = block.audioPath
+    const bytes =
+      sizes.get(path) ??
+      (await store.audioUploadBytes(sessionId, path).catch(() => reject('attachmentUnreadable')))
+    if (bytes) {
+      sizes.set(path, bytes)
     }
   }
-  if (!paths.size) {
+  if (!sizes.size) {
     return undefined
   }
   // Ask the bound child, since cached choices may belong to an older CLI.
@@ -184,7 +185,7 @@ async function prepareAudio(
     }
     return reject('writeFailed')
   })
-  return listing ? { paths, models: listing.audioModels } : undefined
+  return listing ? { paths: sizes, models: listing.audioModels } : undefined
 }
 
 export function turnInputFor(
@@ -192,16 +193,28 @@ export function turnInputFor(
   body: AgentJournalMessageItem,
   /** Leads the person's words, as the first text Codex reads. */
   mcpAppContext?: string,
-  audioPaths?: ReadonlySet<string>
+  audioPaths?: ReadonlyMap<string, number>
 ): Record<string, unknown>[] {
   const input: Record<string, unknown>[] = mcpAppContext
     ? [{ type: 'text', text: mcpAppContext }]
     : []
-  const remaining = audioPaths && new Set(audioPaths)
+  let audioBytes = 0
   let text = ''
   for (const block of body.blocks) {
-    if (block.type === 'text' && block.audioPath && remaining?.delete(block.audioPath)) {
-      input.push({ type: 'localAudio', path: block.audioPath })
+    const path = block.type === 'text' && block.audioPath
+    const size = path && audioPaths?.get(path)
+    if (path && size) {
+      audioBytes += size
+      if (audioBytes > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        throw new StructuredAgentSessionInputNotAdmitted({
+          state: 'rejected',
+          ...codexDispatchRejection({
+            ...agentSessionFailureFact('attachmentUnreadable'),
+            neverReachedAgent: true
+          })
+        })
+      }
+      input.push({ type: 'localAudio', path })
     } else if (block.type === 'text' && block.text.length > 0) {
       input.push({ type: 'text', text: block.text })
       text += `${block.text}\n`

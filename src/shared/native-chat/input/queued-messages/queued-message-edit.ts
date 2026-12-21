@@ -239,14 +239,17 @@ export function queuedMessageWithEdit(
   )
   if (images || audioPaths.length) {
     // A plain-text edit cannot disambiguate repeated copies of one attachment.
-    const selected = (path: string) => audioPaths.includes(path)
-    const original = nativeChatAttachmentSpans(editable, selected)
-    const edited = nativeChatAttachmentSpans(text, selected)
-    const audioRefs = edited.filter(
-      ({ path }) =>
-        original.filter((span) => span.path === path).length === 1 &&
-        edited.filter((span) => span.path === path).length === 1
-    )
+    const selected = new Set(audioPaths)
+    const unique = (value: string) => {
+      const spans = nativeChatAttachmentSpans(value, (path) => selected.has(path))
+      const counts = new Map<string, number>()
+      for (const { path } of spans) {
+        counts.set(path, (counts.get(path) ?? 0) + 1)
+      }
+      return spans.filter(({ path }) => counts.get(path) === 1)
+    }
+    const original = new Set(unique(editable).map(({ path }) => path))
+    const audioRefs = unique(text).filter(({ path }) => original.has(path))
     const blocks: AgentJournalMessageItem['blocks'] = [
       ...structuredAgentSessionSendBody(text, [], [], audioRefs).blocks,
       ...(images ?? imageBlocks(body))

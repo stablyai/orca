@@ -31,18 +31,18 @@ export async function markAudioUpload(upload: {
   return owner
 }
 
-export async function isSessionAudioUpload(
+export async function sessionAudioUploadBytes(
   root: string,
   sessionId: string,
   path: string
-): Promise<boolean> {
+): Promise<number> {
   const stored = parseAgentSessionAttachmentStorePath(root, path)
   if (
     !stored ||
     !CODEX_AUDIO_FILE.test(stored.name) ||
     path !== join(root, stored.uploadId, stored.name)
   ) {
-    return false
+    return 0
   }
   const dir = join(root, stored.uploadId)
   const marker = await lstat(audioOwnerMarker(dir, sessionId, stored.name)).catch(
@@ -57,15 +57,15 @@ export async function isSessionAudioUpload(
     !marker?.isFile() ||
     (await realpath(path)) !== join(await realpath(root), stored.uploadId, stored.name)
   ) {
-    return false
+    return 0
   }
   const stat = await lstat(path)
   if (!stat.isFile() || stat.nlink !== 1 || stat.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-    return false
+    return 0
   }
   const file = await open(path, 'r')
   try {
-    return await matchesAudioFormat(file, stat.size, stored.name)
+    return (await matchesAudioFormat(file, stat.size, stored.name)) ? stat.size : 0
   } finally {
     await file.close()
   }

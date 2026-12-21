@@ -43,6 +43,43 @@ async function isMp3(file: FileHandle, sizeBytes: number) {
   return true
 }
 
+function waveFrameBytes(fmt: Buffer): number {
+  if (fmt.length < 16) {
+    return 0
+  }
+  let tag = fmt.readUInt16LE(0)
+  const channels = fmt.readUInt16LE(2)
+  const rate = fmt.readUInt32LE(4)
+  const align = fmt.readUInt16LE(12)
+  const bits = fmt.readUInt16LE(14)
+  if (tag === 0xfffe) {
+    // WAVEFORMATEXTENSIBLE embeds the codec in the first DWORD of the subtype GUID.
+    if (
+      fmt.length !== 40 ||
+      fmt.readUInt16LE(16) !== 22 ||
+      fmt.toString('hex', 28) !== '00001000800000aa00389b71'
+    ) {
+      return 0
+    }
+    const valid = fmt.readUInt16LE(18)
+    if (!valid || valid > bits) {
+      return 0
+    }
+    tag = fmt.readUInt32LE(24)
+  } else if (fmt.length !== 16 && !(fmt.length === 18 && fmt.readUInt16LE(16) === 0)) {
+    return 0
+  }
+  const supported =
+    (tag === 1 && [8, 16, 24, 32].includes(bits)) || (tag === 3 && [32, 64].includes(bits))
+  return supported &&
+    channels &&
+    rate &&
+    align === (channels * bits) / 8 &&
+    fmt.readUInt32LE(8) === rate * align
+    ? align
+    : 0
+}
+
 function isWave(bytes: Buffer, size: number) {
   if (
     bytes.toString('latin1', 0, 4) !== 'RIFF' ||
@@ -51,7 +88,7 @@ function isWave(bytes: Buffer, size: number) {
   ) {
     return false
   }
-  let format = false
+  let frame = 0
   for (let i = 12; i + 8 <= bytes.length;) {
     const tag = bytes.toString('latin1', i, i + 4)
     const length = bytes.readUInt32LE(i + 4)
@@ -59,12 +96,17 @@ function isWave(bytes: Buffer, size: number) {
     if (i + length > size) {
       return false
     }
-    if (tag === 'fmt ' && length >= 16 && i + 16 <= bytes.length) {
-      format =
-        bytes.readUInt16LE(i) > 0 && bytes.readUInt16LE(i + 2) > 0 && bytes.readUInt32LE(i + 4) > 0
+    if (tag === 'fmt ') {
+      if (frame || i + length > bytes.length) {
+        return false
+      }
+      frame = waveFrameBytes(bytes.subarray(i, i + length))
+      if (!frame) {
+        return false
+      }
     }
     if (tag === 'data') {
-      return format && length > 0
+      return frame > 0 && length > 0 && length % frame === 0
     }
     i += length + (length % 2)
   }

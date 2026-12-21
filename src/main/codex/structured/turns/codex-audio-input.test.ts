@@ -1,3 +1,4 @@
+import { combinedQueueBody } from '../../../native-chat/agent-session-journal/journal-domain-queue-batch-body'
 import { nativeChatAttachmentSpans } from '../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { matchesAudioFormat } from '../../../native-chat/agent-session-attachments/agent-session-audio-format'
 import {
@@ -50,9 +51,9 @@ it('only promotes explicit MP3 uploads owned by this chat, including after resta
       { type: 'image-ref', path: 'pic.jpg' }
     ])
     const restored = new AgentSessionAttachmentStore(root, options)
-    expect(await restored.isAudioUpload('two', path)).toBe(false)
-    expect(await restored.isAudioUpload('one', path)).toBe(true)
-    const authorized = new Set([path])
+    expect(await restored.audioUploadBytes('two', path)).toBe(0)
+    expect(await restored.audioUploadBytes('one', path)).toBe(bytes.length)
+    const authorized = new Map([[path, bytes.length]])
     const content = turnInputFor({}, body, undefined, authorized)
     expect(content).toEqual([
       { type: 'text', text: 'listen ' },
@@ -69,12 +70,27 @@ it('only promotes explicit MP3 uploads owned by this chat, including after resta
         .success
     ).toBe(false)
     await truncate(path, 52428801)
-    expect(await restored.isAudioUpload('one', path)).toBe(false)
+    expect(await restored.audioUploadBytes('one', path)).toBe(0)
     await writeFile(path, 'not MP3 data')
-    expect(await restored.isAudioUpload('one', path)).toBe(false)
+    expect(await restored.audioUploadBytes('one', path)).toBe(0)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('keeps independent selections of one upload in a batch without promoting typed copies', () => {
+  const path = '/clips/a.wav'
+  const text = 'play @/clips/a.wav then mention @/clips/a.wav'
+  const body = structuredAgentSessionSendBody(text, [], [], nativeChatAttachmentSpans(text))
+  const batch = combinedQueueBody([{ body }, { body }])
+  expect(() => turnInputFor({}, batch, undefined, new Map([[path, 26 * 1024 * 1024]]))).toThrow()
+  expect(turnInputFor({}, batch, undefined, new Map([[path, 100]]))).toEqual([
+    { type: 'text', text: 'Queued #1\n\nplay ' },
+    { type: 'localAudio', path },
+    { type: 'text', text: ' then mention @/clips/a.wav\n\n---\n\nQueued #2\n\nplay ' },
+    { type: 'localAudio', path },
+    { type: 'text', text: ' then mention @/clips/a.wav' }
+  ])
 })
 
 it('preserves the selected file and surrounding text through edits and context injection', () => {
@@ -99,7 +115,7 @@ it('preserves the selected file and surrounding text through edits and context i
     withRideAlong(body, ['note']),
     withStoppedHistory(body, [{ words: 'old', clientMessageId: 'one' }])
   ]) {
-    expect(turnInputFor({}, carried, undefined, new Set([path])).slice(1)).toEqual([
+    expect(turnInputFor({}, carried, undefined, new Map([[path, 100]])).slice(1)).toEqual([
       { type: 'text', text: 'listen ' },
       { type: 'localAudio', path },
       { type: 'text', text: ' now!!' }
@@ -149,8 +165,18 @@ it('rejects multiplexed or relabeled containers while recognizing streaming audi
     )
     expect(await check(wave, 'one.WAV')).toBe(true)
     expect(await check(wave.subarray(0, -1), 'short.wav')).toBe(false)
+    for (const tag of [0x1234, 3, 0xfffe]) {
+      const invalid = Buffer.from(wave)
+      invalid.writeUInt16LE(tag, 20)
+      expect(await check(invalid, 'bad.wav')).toBe(false)
+    }
     expect(await check(webm(false), 'a.webm')).toBe(true)
     expect(await check(webm(true), 'mixed.webm')).toBe(false)
+    for (const tag of [0x1234, 3, 0xfffe]) {
+      const invalid = Buffer.from(wave)
+      invalid.writeUInt16LE(tag, 20)
+      expect(await check(invalid, 'bad.wav')).toBe(false)
+    }
     expect(await check(webm(false), 'renamed.m4a')).toBe(false)
     const page = (serial: number, index: number, flags: number, data: string) => {
       const header = Buffer.alloc(28)

@@ -1,6 +1,6 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
-import { markAudioUpload, isSessionAudioUpload } from './agent-session-audio-upload'
+import { markAudioUpload, sessionAudioUploadBytes } from './agent-session-audio-upload'
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import {
   createInFlightUpload,
@@ -177,8 +177,8 @@ export class AgentSessionAttachmentStore {
     return { receivedBytes: settledBytes }
   }
 
-  isAudioUpload(sessionId: string, path: string): Promise<boolean> {
-    return isSessionAudioUpload(this.rootDir, sessionId, path)
+  audioUploadBytes(sessionId: string, path: string): Promise<number> {
+    return sessionAudioUploadBytes(this.rootDir, sessionId, path)
   }
 
   async commitUpload(args: OwnedUpload): Promise<AgentSessionAttachmentUploadCommitResult> {
