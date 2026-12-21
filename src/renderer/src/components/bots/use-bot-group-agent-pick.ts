@@ -7,7 +7,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupDraftAudience } from '../../../../shared/bots/bot-group-mentions'
 import type { NativeChatHarnessSwitchControl } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
-import { type PickSave, trackPickSave, watchPickSaves } from './bot-group-pick-saves'
+import { nextPickMade, type PickSave, trackPickSave, watchPickSaves } from './bot-group-pick-saves'
 import type { BotGroupSession } from './BotGroupSessionReader'
 
 /** The picks still being saved, or null when there are none; rejects with the words to show when
@@ -53,10 +53,18 @@ export function useBotGroupAgentPick(
         addressed.map(({ sessionId }) => ({ hostId: group.hostId, sessionId }))
       )
       const passed = new Set<PickSave>()
-      const next = (): PickSave | undefined => latest().find((save) => !passed.has(save))
+      const pending = (): PickSave[] => latest().filter((save) => !passed.has(save))
       const settle = async (): Promise<void> => {
-        for (let save = next(); save; save = next()) {
-          const saved = await save.done
+        for (let saves = pending(); saves.length > 0; saves = pending()) {
+          // Whichever settles first, so one bot's slow save never hides another's failure.
+          const settled = await Promise.race([
+            ...saves.map(async (save) => ({ save, saved: await save.done })),
+            nextPickMade()
+          ])
+          if (!settled) {
+            continue
+          }
+          const { save, saved } = settled
           if (!saved && latest().includes(save)) {
             throw new Error(
               t(
@@ -69,7 +77,7 @@ export function useBotGroupAgentPick(
           passed.add(save)
         }
       }
-      return () => (next() ? settle() : null)
+      return () => (pending().length > 0 ? settle() : null)
     },
     [t]
   )

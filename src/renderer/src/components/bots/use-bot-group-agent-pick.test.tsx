@@ -169,6 +169,30 @@ describe('useBotGroupAgentPick', () => {
     expect(host.posts).toEqual(['@Scout again'])
   })
 
+  it.each(['before the post', 'while the post waits'])(
+    "stops a post to both bots when one's pick, made %s, fails before the other's settles",
+    async (made) => {
+      const room = openRoom()
+      await room.pick('codex')
+      room.address('sage')
+      await room.pick('codex')
+      await answer(1, true)
+      if (made === 'before the post') {
+        await room.pick('pi')
+      }
+      const post = await room.post('hello')
+      if (made === 'while the post waits') {
+        await room.pick('pi')
+      }
+      await answer(2, false)
+      expect(post.sent).toBe(false)
+      expect(host.errors).toEqual([expect.stringContaining('Codex')])
+
+      await answer(0, true)
+      expect(host.posts).toEqual([])
+    }
+  )
+
   it('stops a post whose pick fails while its files upload', async () => {
     const room = openRoom()
     await room.pick('codex')
