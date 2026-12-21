@@ -42,10 +42,10 @@ import {
   getHostedReviewCreationEligibility
 } from '../../../source-control/hosted-review-creation'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import { createStackedHostedReview } from '../../../source-control/stacked-hosted-review-creation'
+import { runCreateStackedHostedReview } from './create-stacked-hosted-review-command'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
-type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
-type RuntimeHostedReviewCommandsDeps = {
+export type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
+export type RuntimeHostedReviewCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
   resolveTarget: (args: HostedReviewTargetArgs) => Promise<{ repo: Repo; repoPath: string }>
   getExecutionOptions: (
@@ -286,28 +286,9 @@ export class RuntimeHostedReviewCommands {
       : result
   }
 
-  async createStackedHostedReview(
+  createStackedHostedReview(
     args: CreateStackedHostedReviewInput & HostedReviewTargetArgs
   ): Promise<CreateStackedHostedReviewResult> {
-    const { repo, repoPath } = await this.deps.resolveTarget(args)
-    const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
-    const result = await createStackedHostedReview(
-      repoPath,
-      {
-        provider: args.provider,
-        base: args.base,
-        head: args.head,
-        title: args.title,
-        body: args.body,
-        draft: args.draft,
-        ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
-      },
-      getStoredRepoExecutionHostId(repo),
-      executionOptions
-    )
-    return result.ok
-      ? (this.deps.recordCreated(repo.id, result.number, result.url), result)
-      : result
+    return runCreateStackedHostedReview(this.deps, args)
   }
 }
-/* oxlint-disable max-lines */
