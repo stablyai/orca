@@ -216,7 +216,7 @@ export class RuntimeRpcCallQueuePool {
         // Start queued work immediately but route synchronous validation failures through cleanup.
         runPromise = Promise.reject(error)
       }
-      void runPromise.then(call.resolve, call.reject).finally(() => {
+      const release = () => {
         this.retainedCallBytes = Math.max(0, this.retainedCallBytes - call.retainedBytes)
         queue.active = Math.max(0, queue.active - 1)
         queue.reads.count(call.read, -1)
@@ -228,7 +228,8 @@ export class RuntimeRpcCallQueuePool {
           return
         }
         this.pump(selector, queue)
-      })
+      }
+      void runPromise.finally(release).then(call.resolve, call.reject)
     }
   }
 
