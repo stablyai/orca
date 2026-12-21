@@ -3,7 +3,9 @@ import type { OrchestrationMailContent } from '../../journal/agent-session-messa
 import { isInternalMailPayload } from './mail-payload-display-text'
 import {
   computeMailFencedLines,
+  findNextMailSeparator,
   isClosedMailNote,
+  isCompletePayloadEnvelope,
   isMailBannerAt,
   isMailPaddingLine,
   MAIL_AGENT_PREFIX,
@@ -57,7 +59,7 @@ function payloadLineRemoval(
 
 function collectFallbackPayloadRemovals(text: string): TextRemoval[] {
   const lines = text.split('\n')
-  const fenced = computeMailFencedLines(lines)
+  const { fenced } = computeMailFencedLines(lines)
   const offsets = lineOffsets(lines)
   const removals: TextRemoval[] = []
   let index = 0
@@ -70,10 +72,13 @@ function collectFallbackPayloadRemovals(text: string): TextRemoval[] {
   while (index < lines.length && isMailBannerAt(lines, index)) {
     index += 2
     const bodyStart = index
-    while (index < lines.length && !(lines[index] === MAIL_BANNER_SEPARATOR && !fenced[index])) {
-      index += 1
-    }
-    let end = index
+    const { separatorIndex, nextBannerIndex } = findNextMailSeparator(
+      lines,
+      bodyStart,
+      fenced,
+      false
+    )
+    let end = separatorIndex
     if (
       end > bodyStart &&
       !fenced[end - 1] &&
@@ -100,7 +105,8 @@ function collectFallbackPayloadRemovals(text: string): TextRemoval[] {
         if (!line.startsWith(MAIL_PAYLOAD_PREFIX)) {
           continue
         }
-        if (i === end - 1 || !line.endsWith(']')) {
+        const rawBlock = lines.slice(i, end).join('\n')
+        if (isCompletePayloadEnvelope(rawBlock)) {
           const pStart = offsets[i]! + MAIL_PAYLOAD_PREFIX.length
           const pEnd = offsets[end - 1]! + lines[end - 1]!.length - 1
           if (isInternalMailPayload(text.slice(pStart, pEnd))) {
@@ -113,11 +119,7 @@ function collectFallbackPayloadRemovals(text: string): TextRemoval[] {
         break
       }
     }
-    let next = index + 1
-    while (next < lines.length && isMailPaddingLine(lines[next]!, false)) {
-      next += 1
-    }
-    index = next
+    index = nextBannerIndex
   }
   return removals
 }

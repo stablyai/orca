@@ -5,6 +5,7 @@ import type {
 } from '../../journal/agent-session-message-source'
 import { agentMessageTranscriptText } from './agent-message-display-text'
 import { foldedMailCard } from './folded-mail-card'
+import { mailPayloadDisplayText } from './mail-payload-display-text'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
 import { withoutInternalMailPayloads } from './strip-internal-mail-payloads'
 
@@ -244,6 +245,168 @@ describe('mail payload on a message card', () => {
     expect(nextMail?.content?.payload).toBeUndefined()
     expect(orchestrationMailDisplayText(nextText, nextMail!, false)).toBe(
       'Where is the guide\n\nPlease answer.'
+    )
+  })
+
+  it('keeps generic approval/orchestration user payloads visible while hiding Orca shapes', () => {
+    const userApproval = '{"approval":"pending","invoice":42}'
+    const userApprovalObj = '{"approval":{"status":"approved","reviewer":"Alice"}}'
+    const userOrchestration = '{"orchestration":"kubernetes","team":"infra"}'
+    const realApproval = JSON.stringify({
+      approval: {
+        v: 1,
+        approvalId: 'apr_1',
+        state: 'open',
+        worker: { handle: 'term_w', dispatchId: 'd1', taskId: 't1' },
+        summary: { title: 'Run bash', detail: null, reason: null },
+        allowedActions: ['allow', 'deny']
+      }
+    })
+    expect(single(userApproval)).toBe(
+      `Where is the guide\n\nPlease answer.\n\n${fenced(userApproval)}`
+    )
+    expect(single(userApprovalObj)).toBe(
+      `Where is the guide\n\nPlease answer.\n\n${fenced(userApprovalObj)}`
+    )
+    expect(single(userOrchestration)).toBe(
+      `Where is the guide\n\nPlease answer.\n\n${fenced(userOrchestration)}`
+    )
+    expect(single(realApproval)).toBe('Where is the guide\n\nPlease answer.')
+    expect(mailPayloadDisplayText('{"approval":"pending","invoi', { truncated: true })).toBe(
+      fenced('{"approval":"pending","invoi')
+    )
+    expect(mailPayloadDisplayText('{"approval":{"v":1,"approvalI', { truncated: true })).toBeNull()
+  })
+
+  it('hides unambiguous truncated internal key prefixes without hiding truncated custom keys', () => {
+    expect(mailPayloadDisplayText('{"botRe', { truncated: true })).toBeNull()
+    expect(
+      mailPayloadDisplayText('{"status":"accepted","outcome":"succeeded","repor', {
+        truncated: true
+      })
+    ).toBeNull()
+    expect(mailPayloadDisplayText('{"custom', { truncated: true })).toBe(fenced('{"custom'))
+    expect(mailPayloadDisplayText('{"invoi', { truncated: true })).toBe(fenced('{"invoi'))
+  })
+
+  it('distinguishes JSON array brackets from [Payload: ...] envelope closure in fallback mode', () => {
+    const missingSource: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'orca_session_id:11111111-1111-4111-8111-111111111111',
+        dispatchId: null,
+        messages: [{ messageId: 'msg_arr', runId: 'run_1', from: FROM }]
+      }
+    }
+    const truncatedArray = [
+      `──── From: ${FROM.toUpperCase()} (${FROM}) (status) ────`,
+      'Subject: Items',
+      'Body.',
+      '[Payload: {"botItems":[]…'
+    ].join('\n')
+    expect(
+      agentMessageTranscriptText([{ type: 'text', text: truncatedArray }], missingSource, true)
+    ).toBe('Items\n\nBody.\n\n…')
+
+    const multilineInternal = [
+      `──── From: ${FROM.toUpperCase()} (${FROM}) (status) ────`,
+      'Subject: Items',
+      'Body.',
+      '[Payload: {"botItems":[]',
+      ',"other":1}]',
+      "[Reply: orca orchestration reply --id msg_arr --body '...']",
+      '─'.repeat(60)
+    ].join('\n')
+    expect(
+      agentMessageTranscriptText([{ type: 'text', text: multilineInternal }], missingSource)
+    ).toBe('Items\n\nBody.')
+    const stripped = withoutInternalMailPayloads({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: multilineInternal }],
+      from: missingSource
+    })
+    const strippedText = stripped.blocks[0]?.type === 'text' ? stripped.blocks[0].text : ''
+    expect(strippedText).not.toContain('botItems')
+    expect(strippedText).not.toContain('"other"')
+  })
+
+  it('keeps in-body 60-dash lines and strips tails past an unclosed body fence while protecting closed fences', () => {
+    const sep = '─'.repeat(60)
+    const missingSource: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'orca_session_id:11111111-1111-4111-8111-111111111111',
+        dispatchId: null,
+        messages: [{ messageId: 'msg_sep', runId: 'run_1', from: FROM }]
+      }
+    }
+    const withBodyRule = [
+      `──── From: ${FROM.toUpperCase()} (${FROM}) (status) ────`,
+      'Subject: Rule',
+      'Before',
+      sep,
+      'After',
+      '[Payload: {"taskId":"t1"}]',
+      "[Reply: orca orchestration reply --id msg_sep --body '...']",
+      sep
+    ].join('\n')
+    expect(agentMessageTranscriptText([{ type: 'text', text: withBodyRule }], missingSource)).toBe(
+      `Rule\n\nBefore\n${sep}\nAfter`
+    )
+    const strippedRule = withoutInternalMailPayloads({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: withBodyRule }],
+      from: missingSource
+    })
+    const strippedRuleText =
+      strippedRule.blocks[0]?.type === 'text' ? strippedRule.blocks[0].text : ''
+    expect(strippedRuleText).toContain('After')
+    expect(strippedRuleText).not.toContain('taskId')
+
+    const withClosedThenUnclosedFence = [
+      `──── From: ${FROM.toUpperCase()} (${FROM}) (status) ────`,
+      'Subject: Fences',
+      '```json',
+      '[Payload: {"taskId":"doc-example"}]',
+      '```',
+      '```ts',
+      'const open = 1',
+      '[Payload: {"taskId":"real-internal"}]',
+      "[Reply: orca orchestration reply --id msg_sep --body '...']",
+      sep,
+      '',
+      `──── From: ${FROM.toUpperCase()} (${FROM}) (status) ────`,
+      'Subject: Second',
+      'Next body.',
+      sep
+    ].join('\n')
+    expect(
+      agentMessageTranscriptText(
+        [{ type: 'text', text: withClosedThenUnclosedFence }],
+        missingSource
+      )
+    ).toBe(
+      [
+        'Fences',
+        '',
+        '```json',
+        '[Payload: {"taskId":"doc-example"}]',
+        '```',
+        '```ts',
+        'const open = 1',
+        '',
+        '---',
+        '',
+        'Second',
+        '',
+        'Next body.'
+      ].join('\n')
     )
   })
 })

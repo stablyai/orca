@@ -63,9 +63,30 @@ export function isMailBannerAt(lines: readonly string[], index: number): boolean
   )
 }
 
-export function computeMailFencedLines(lines: readonly string[]): Uint8Array {
+/** True when a `[Payload: ...]` wrapper is genuinely closed rather than ending on a JSON array `]`. */
+export function isCompletePayloadEnvelope(rawBlock: string): boolean {
+  if (!rawBlock.startsWith(MAIL_PAYLOAD_PREFIX) || !rawBlock.endsWith(']')) {
+    return false
+  }
+  const inner = rawBlock.slice(MAIL_PAYLOAD_PREFIX.length, -1).trim()
+  if (inner.startsWith('{') || inner.startsWith('[')) {
+    try {
+      JSON.parse(inner)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+export function computeMailFencedLines(lines: readonly string[]): {
+  fenced: Uint8Array
+  fenceOpenAtEnd: boolean
+} {
   const fenced = new Uint8Array(lines.length)
   let opener: string | undefined
+  let openerIndex = -1
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!
     const match = FENCE_MARKER.exec(line)
@@ -76,11 +97,13 @@ export function computeMailFencedLines(lines: readonly string[]): Uint8Array {
         fenced[i] = 1
         if (marker[0] === opener[0] && marker.length >= opener.length && /^[ \t]*$/.test(suffix)) {
           opener = undefined
+          openerIndex = -1
         }
         continue
       }
       if (marker[0] === '~' || (marker[0] === '`' && !suffix.includes('`'))) {
         opener = marker
+        openerIndex = i
         fenced[i] = 1
         continue
       }
@@ -89,7 +112,34 @@ export function computeMailFencedLines(lines: readonly string[]): Uint8Array {
       fenced[i] = 1
     }
   }
-  return fenced
+  const fenceOpenAtEnd = opener !== undefined
+  if (fenceOpenAtEnd && openerIndex !== -1) {
+    // Keep earlier closed fences protected while letting trailing envelope parsing ignore an unclosed fence.
+    fenced.fill(0, openerIndex)
+  }
+  return { fenced, fenceOpenAtEnd }
+}
+
+/** Find the next real envelope separator (followed by another banner, padding/notes, or EOF). */
+export function findNextMailSeparator(
+  lines: readonly string[],
+  start: number,
+  fenced: Uint8Array,
+  shortened: boolean
+): { separatorIndex: number; nextBannerIndex: number } {
+  for (let i = start; i < lines.length; i += 1) {
+    if (lines[i] !== MAIL_BANNER_SEPARATOR || fenced[i]) {
+      continue
+    }
+    let next = i + 1
+    while (next < lines.length && isMailPaddingLine(lines[next]!, shortened)) {
+      next += 1
+    }
+    if (next === lines.length || isMailBannerAt(lines, next)) {
+      return { separatorIndex: i, nextBannerIndex: next }
+    }
+  }
+  return { separatorIndex: lines.length, nextBannerIndex: lines.length }
 }
 
 function trimBlankLines(lines: readonly string[], start = 0, end = lines.length): string {
@@ -137,12 +187,11 @@ function stripBannerTail(
       if (!line.startsWith(MAIL_PAYLOAD_PREFIX)) {
         continue
       }
-      const lastLine = lines[end - 1]!
-      const isComplete = lastLine.endsWith(']') && (index === end - 1 || !line.endsWith(']'))
+      const rawBlock = lines.slice(index, end).join('\n')
+      const isComplete = isCompletePayloadEnvelope(rawBlock)
       if (!isComplete && !shortened) {
         break
       }
-      const rawBlock = lines.slice(index, end).join('\n')
       const inner = isComplete
         ? rawBlock.slice(MAIL_PAYLOAD_PREFIX.length, -1)
         : rawBlock.slice(MAIL_PAYLOAD_PREFIX.length)
@@ -170,7 +219,7 @@ export function fallbackOrchestrationMailDisplayText(
   if (!isMailBannerAt(lines, index)) {
     return undefined
   }
-  const fenced = computeMailFencedLines(lines)
+  const { fenced } = computeMailFencedLines(lines)
   const banners: string[] = []
   while (index < lines.length && isMailBannerAt(lines, index)) {
     const subject = collapseRepeatedReplyPrefixes(
@@ -184,25 +233,25 @@ export function fallbackOrchestrationMailDisplayText(
       index += 1
     }
     const bodyStart = index
-    let nextBanner = lines.length
-    while (index < lines.length) {
-      if (lines[index] === MAIL_BANNER_SEPARATOR && !fenced[index]) {
-        let next = index + 1
-        while (next < lines.length && isMailPaddingLine(lines[next]!, shortened)) {
-          next += 1
-        }
-        nextBanner = next
-        break
-      }
-      index += 1
-    }
-    const { bodyEnd, payloadDisplay } = stripBannerTail(lines, bodyStart, index, fenced, shortened)
+    const { separatorIndex, nextBannerIndex } = findNextMailSeparator(
+      lines,
+      bodyStart,
+      fenced,
+      shortened
+    )
+    const { bodyEnd, payloadDisplay } = stripBannerTail(
+      lines,
+      bodyStart,
+      separatorIndex,
+      fenced,
+      shortened
+    )
     const body = trimBlankLines(lines, bodyStart, bodyEnd)
     const entry = [subject, body, payloadDisplay].filter(Boolean).join('\n\n')
     if (entry) {
       banners.push(entry)
     }
-    index = nextBanner
+    index = nextBannerIndex
   }
   if (banners.length === 0) {
     return shortened ? '…' : ''
