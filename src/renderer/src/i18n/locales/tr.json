@@ -35909,6 +35909,10 @@
       "reparentedTitle": "{{name}} üst öğesiyle birlikte {{window}} penceresine taşındı",
       "moveFailedNoActiveWorkspace": "Yeni pencereye taşımadan önce bir çalışma alanı seçin",
       "moveFailedArchived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz"
+    },
+    "dropHighlight": {
+      "dropHere": "Buraya bırak",
+      "cannotDropHere": "Buraya bırakılamaz"
     }
   },
   "ownership": {

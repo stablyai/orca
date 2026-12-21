@@ -46,11 +46,7 @@ export function buildWorkspaceDropItems(
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {
   return dropOutsideWindow(event, (target, point) =>
-    dispatchWindowDropClaims(
-      buildProjectDropItems(repo).map((item) => item.claim),
-      target,
-      point
-    )
+    dispatchWindowDropClaims(buildProjectDropItems(repo), target, point)
   )
 }
 
@@ -58,16 +54,7 @@ export function dropWorkspacesOutsideWindow(
   event: PointerEvent,
   copies: DraggedWorktreeCopies
 ): boolean {
-  return dropOutsideWindow(event, (target, point) => {
-    const items = buildWorkspaceDropItems(copies)
-    const availabilityByClaim = new Map(items.map((item) => [item.claim, item.availability]))
-    return dispatchWindowDropClaims(
-      items.map((item) => item.claim),
-      target,
-      point,
-      {
-        planOptions: (claim) => availabilityByClaim.get(claim) ?? {}
-      }
-    )
-  })
+  return dropOutsideWindow(event, (target, point) =>
+    dispatchWindowDropClaims(buildWorkspaceDropItems(copies), target, point)
+  )
 }

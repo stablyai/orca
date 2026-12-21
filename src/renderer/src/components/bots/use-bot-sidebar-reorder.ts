@@ -166,19 +166,9 @@ export function useBotSidebarReorder(
     const clearSelection = batchRef.current.clearSelection
     return dropOutsideWindow(event, (target, dropPoint) => {
       const items = buildBotDropItems(id)
-      if (!items) {
-        return undefined
-      }
-      const availabilityByClaim = new Map(items.map((item) => [item.claim, item.availability]))
-      return dispatchWindowDropClaims(
-        items.map((item) => item.claim),
-        target,
-        dropPoint,
-        {
-          planOptions: (claim) => availabilityByClaim.get(claim) ?? {},
-          onSuccess: clearSelection
-        }
-      )
+      return items
+        ? dispatchWindowDropClaims(items, target, dropPoint, { onSuccess: clearSelection })
+        : undefined
     })
   }
 

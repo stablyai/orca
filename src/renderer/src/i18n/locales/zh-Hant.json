@@ -35701,6 +35701,10 @@
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
       "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此處",
+      "cannotDropHere": "無法拖放到此處"
     }
   },
   "ownership": {

@@ -35906,6 +35906,10 @@
       "reparentedTitle": "{{name}} wurde mit dem übergeordneten Element nach {{window}} verschoben",
       "moveFailedNoActiveWorkspace": "Wähle einen Arbeitsbereich aus, bevor du ihn in ein neues Fenster verschiebst",
       "moveFailedArchived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden"
+    },
+    "dropHighlight": {
+      "dropHere": "Hier ablegen",
+      "cannotDropHere": "Ablegen hier nicht möglich"
     }
   },
   "ownership": {

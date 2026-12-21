@@ -36581,6 +36581,10 @@
       "reparentedTitle": "{{name}} foi movido para {{window}} com seu item pai",
       "moveFailedNoActiveWorkspace": "Selecione um espaço de trabalho antes de movê-lo para uma nova janela",
       "moveFailedArchived": "Espaços de trabalho arquivados não podem ser abertos em uma nova janela"
+    },
+    "dropHighlight": {
+      "dropHere": "Soltar aqui",
+      "cannotDropHere": "Não é possível soltar aqui"
     }
   },
   "ownership": {

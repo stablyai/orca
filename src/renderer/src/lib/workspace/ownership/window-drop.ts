@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { WindowClaim } from '../../../../../shared/window-ownership/window-claims'
 import type {
   ClaimResult,
   WindowDropHighlightItem,
@@ -12,8 +11,7 @@ import {
   currentWindowKey,
   planWindowMoveFromSnapshot,
   releaseWindowItemsToTarget,
-  releaseWindowItemToTarget,
-  type WindowMoveDestinationsOptions
+  releaseWindowItemToTarget
 } from './window-ownership-client'
 
 type DropResult = ClaimResult | boolean | undefined
@@ -49,14 +47,14 @@ export function classifyWindowDropRelease(args: {
   return 'cancel'
 }
 
-export type WindowDropHighlightPointerEvent = Pick<
+type HighlightPointerEvent = Pick<
   PointerEvent,
   'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
 >
 
 export type WindowDropHighlightTracker = {
   update: (
-    event: WindowDropHighlightPointerEvent,
+    event: HighlightPointerEvent,
     getItems: () => readonly WindowDropHighlightItem[] | null
   ) => void
   clear: () => void
@@ -70,52 +68,38 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
     readonly y: number
     readonly getItems: () => readonly WindowDropHighlightItem[] | null
   } | null = null
-  let sentActive = false
-  let lastSentX: number | null = null
-  let lastSentY: number | null = null
+  let lastSent: { readonly x: number; readonly y: number } | null = null
 
-  const cancelFrame = (): void => {
+  const clear = (): void => {
     if (frameId !== null) {
       window.cancelAnimationFrame(frameId)
       frameId = null
     }
-  }
-
-  const sendClearIfActive = (): void => {
-    if (!sentActive) {
-      return
+    pending = null
+    if (lastSent) {
+      lastSent = null
+      window.api?.ownership?.updateDropHighlight?.(null)
     }
-    sentActive = false
-    lastSentX = null
-    lastSentY = null
-    window.api?.ownership?.updateDropHighlight?.(null)
   }
 
   const flush = (): void => {
     frameId = null
     const current = pending
     pending = null
-    if (!current) {
-      return
-    }
     const updateDropHighlight = window.api?.ownership?.updateDropHighlight
-    if (!updateDropHighlight) {
-      sentActive = false
-      lastSentX = null
-      lastSentY = null
+    if (!current || !updateDropHighlight) {
+      lastSent = null
       return
     }
-    if (sentActive && lastSentX === current.x && lastSentY === current.y) {
+    if (lastSent?.x === current.x && lastSent.y === current.y) {
       return
     }
     const items = current.getItems()
     if (!items) {
-      sendClearIfActive()
+      clear()
       return
     }
-    sentActive = true
-    lastSentX = current.x
-    lastSentY = current.y
+    lastSent = { x: current.x, y: current.y }
     updateDropHighlight({ x: current.x, y: current.y, items })
   }
 
@@ -130,16 +114,12 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight
       })
-      if (decision === 'local') {
-        cancelFrame()
-        pending = null
-        sendClearIfActive()
-        return
-      }
-      if (!Number.isFinite(event.screenX) || !Number.isFinite(event.screenY)) {
-        cancelFrame()
-        pending = null
-        sendClearIfActive()
+      if (
+        decision === 'local' ||
+        !Number.isFinite(event.screenX) ||
+        !Number.isFinite(event.screenY)
+      ) {
+        clear()
         return
       }
       pending = { x: event.screenX, y: event.screenY, getItems }
@@ -147,32 +127,25 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         frameId = window.requestAnimationFrame(flush)
       }
     },
-    clear: () => {
-      cancelFrame()
-      pending = null
-      sendClearIfActive()
-    }
+    clear
   }
 }
 
-/** Plan and execute a window drop for one or more claims; returns undefined if any claim is refused. */
-export function dispatchWindowDropClaims<T extends Exclude<WindowClaim, { kind: 'group' }>>(
-  claims: readonly T[],
+/** Plan and execute a window drop for one or more items; returns undefined if any item is refused. */
+export function dispatchWindowDropClaims(
+  items: readonly WindowDropHighlightItem[],
   target: string | null,
   dropPoint: WindowDropPoint,
-  options?: {
-    readonly planOptions?: (claim: T) => WindowMoveDestinationsOptions
-    readonly onSuccess?: () => void
-  }
+  options?: { readonly onSuccess?: () => void }
 ): Promise<ClaimResult> | undefined {
-  if (claims.length === 0) {
+  if (items.length === 0) {
     return undefined
   }
   const sourceWindowKey = currentWindowKey()
   const planned: WindowMoveAction[] = []
-  for (const claim of claims) {
-    const action = planWindowMoveFromSnapshot(claim, target, {
-      ...options?.planOptions?.(claim),
+  for (const item of items) {
+    const action = planWindowMoveFromSnapshot(item.claim, target, {
+      ...item.availability,
       sourceWindowKey
     })
     if (action.action === 'refuse') {
@@ -181,6 +154,7 @@ export function dispatchWindowDropClaims<T extends Exclude<WindowClaim, { kind: 
     planned.push(action)
   }
 
+  const claims = items.map((item) => item.claim)
   const move =
     target === null
       ? claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })

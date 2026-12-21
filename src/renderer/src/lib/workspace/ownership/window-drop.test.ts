@@ -288,14 +288,8 @@ describe('createWindowDropHighlightTracker', () => {
   const originalInnerHeight = window.innerHeight
   const originalRaf = window.requestAnimationFrame
   const originalCancelRaf = window.cancelAnimationFrame
-  const sampleItems: readonly WindowDropHighlightItem[] = [
-    {
-      claim: {
-        kind: 'workspace',
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        workspaceKey: 'repo-a::/a'
-      }
-    }
+  const items: readonly WindowDropHighlightItem[] = [
+    { claim: { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-a::/a' } }
   ]
 
   afterEach(() => {
@@ -306,54 +300,45 @@ describe('createWindowDropHighlightTracker', () => {
     window.cancelAnimationFrame = originalCancelRaf
   })
 
-  function installTrackerHarness() {
+  it('throttles outside updates per frame, matches the 36 px margin rule, and clears on re-entry or cancel', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
     const sent: (WindowDropHighlightRequest | null)[] = []
-    const updateDropHighlight = vi.fn((request: WindowDropHighlightRequest | null) => {
-      sent.push(request)
-    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker only reads window.api.ownership.updateDropHighlight
-    window.api = { ownership: { updateDropHighlight } } as unknown as typeof window.api
+    window.api = {
+      ownership: { updateDropHighlight: (req: WindowDropHighlightRequest | null) => sent.push(req) }
+    } as unknown as typeof window.api
 
-    let nextFrameId = 1
+    let nextId = 1
     const frames = new Map<number, FrameRequestCallback>()
-    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
-      const id = nextFrameId++
+    window.requestAnimationFrame = (cb) => {
+      const id = nextId++
       frames.set(id, cb)
       return id
-    })
-    window.cancelAnimationFrame = vi.fn((id: number) => {
-      frames.delete(id)
-    })
-    const flushFrame = (): void => {
-      const pending = [...frames.entries()]
+    }
+    window.cancelAnimationFrame = (id) => frames.delete(id)
+    const flush = () => {
+      const pending = [...frames.values()]
       frames.clear()
-      for (const [, cb] of pending) {
+      for (const cb of pending) {
         cb(16)
       }
     }
-    return { sent, updateDropHighlight, flushFrame, pendingFrameCount: () => frames.size }
-  }
 
-  it('throttles outside updates to one per frame, skips duplicate coordinates, and clears on re-entry or cancel', () => {
-    const { sent, flushFrame, pendingFrameCount } = installTrackerHarness()
     const tracker = createWindowDropHighlightTracker()
+    const getItems = () => items
 
-    // Inside source viewport and touch input send nothing.
-    tracker.update(makePointerEvent({ clientX: 500, clientY: 300 }), () => sampleItems)
+    // Inside viewport and touch send nothing.
+    tracker.update(makePointerEvent({ clientX: 500, clientY: 300 }), getItems)
     tracker.update(
       makePointerEvent({ clientX: -120, clientY: 300, pointerType: 'touch' }),
-      () => sampleItems
+      getItems
     )
-    expect(pendingFrameCount()).toBe(0)
+    expect(frames.size).toBe(0)
     expect(sent).toEqual([])
 
-    // Multiple outside moves within one frame coalesce into a single IPC with the latest coordinates.
-    tracker.update(
-      makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
-      () => sampleItems
-    )
+    // Multiple outside moves in one frame coalesce to one IPC; stationary move skips resend.
+    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), getItems)
     tracker.update(
       makePointerEvent({
         clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX + 20,
@@ -361,15 +346,10 @@ describe('createWindowDropHighlightTracker', () => {
         screenX: 1400,
         screenY: 320
       }),
-      () => sampleItems
+      getItems
     )
-    expect(pendingFrameCount()).toBe(1)
-    expect(sent).toEqual([])
-
-    flushFrame()
-    expect(sent).toEqual([{ x: 1400, y: 320, items: sampleItems }])
-
-    // Identical screen coordinates on the next frame do not resend.
+    expect(frames.size).toBe(1)
+    flush()
     tracker.update(
       makePointerEvent({
         clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX + 20,
@@ -377,41 +357,23 @@ describe('createWindowDropHighlightTracker', () => {
         screenX: 1400,
         screenY: 320
       }),
-      () => sampleItems
+      getItems
     )
-    flushFrame()
-    expect(sent).toHaveLength(1)
+    flush()
+    expect(sent).toEqual([{ x: 1400, y: 320, items }])
 
-    // Re-entering the source viewport clears immediately, and repeated inside moves stay silent.
-    tracker.update(makePointerEvent({ clientX: 999, clientY: 320 }), () => sampleItems)
-    tracker.update(makePointerEvent({ clientX: 900, clientY: 320 }), () => sampleItems)
-    expect(sent).toEqual([{ x: 1400, y: 320, items: sampleItems }, null])
+    // Re-entering source viewport clears immediately without redundant clears.
+    tracker.update(makePointerEvent({ clientX: 999, clientY: 320 }), getItems)
+    tracker.update(makePointerEvent({ clientX: 900, clientY: 320 }), getItems)
+    expect(sent).toEqual([{ x: 1400, y: 320, items }, null])
 
-    // Inside the 36 px edge margin still queries main so adjacent windows highlight (matching release).
-    tracker.update(
-      makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
-      () => sampleItems
-    )
-    flushFrame()
-    expect(sent).toEqual([
-      { x: 1400, y: 320, items: sampleItems },
-      null,
-      { x: 1012, y: 300, items: sampleItems }
-    ])
-
-    // Clear (drop / Escape / cancel) sends null once and cancels any queued frame.
-    tracker.update(
-      makePointerEvent({ clientX: 1100, clientY: 300, screenX: 1100, screenY: 300 }),
-      () => sampleItems
-    )
+    // Inside the 36 px edge margin still queries main for adjacent windows; clear cancels pending frame.
+    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), getItems)
+    flush()
+    tracker.update(makePointerEvent({ clientX: 1100, clientY: 300 }), getItems)
     tracker.clear()
-    flushFrame()
+    flush()
     tracker.clear()
-    expect(sent).toEqual([
-      { x: 1400, y: 320, items: sampleItems },
-      null,
-      { x: 1012, y: 300, items: sampleItems },
-      null
-    ])
+    expect(sent).toEqual([{ x: 1400, y: 320, items }, null, { x: 1012, y: 300, items }, null])
   })
 })

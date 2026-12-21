@@ -22,54 +22,24 @@ import {
 } from '../app-window-registry'
 import { resolveWindowDropTarget } from './window-drop-target'
 
-export type ResolvedWindowDropHighlight = {
-  readonly windowKey: string
-  readonly state: WindowDropHighlightState
-}
-export type WindowDropHighlightCoordinatorCore = {
+type HighlightCore = {
   currentClaimsSnapshot(): WindowOwnershipSnapshot
   isWindowClosing(windowKey: string): boolean
 }
-export type WindowDropHighlightCoordinator = {
-  update(source: AppWindowEntry | null, request: WindowDropHighlightRequest): void
-  clearFromSender(webContentsId: number): void
-  dispose(): void
-}
-type ActiveWindowDropHighlight = {
+
+type ActiveHighlight = {
   readonly sourceWebContentsId: number
   readonly targetWindowKey: string
   readonly state: WindowDropHighlightState
   readonly detachWatchers: () => void
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function parseAvailability(raw: unknown): WindowDropHighlightAvailability | null | undefined {
-  if (raw === undefined) {
-    return undefined
-  }
-  if (!isPlainObject(raw) || typeof raw.available !== 'boolean') {
-    return null
-  }
-  const { available, allowReleaseWhenUnavailable: allowRelease, isBotHome } = raw
-  if (
-    (allowRelease !== undefined && typeof allowRelease !== 'boolean') ||
-    (isBotHome !== undefined && typeof isBotHome !== 'boolean')
-  ) {
-    return null
-  }
-  return {
-    available,
-    ...(allowRelease ? { allowReleaseWhenUnavailable: true } : {}),
-    ...(isBotHome ? { isBotHome: true } : {})
-  }
-}
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlightRequest | null {
   if (
-    !isPlainObject(raw) ||
+    !isRecord(raw) ||
     typeof raw.x !== 'number' ||
     !Number.isFinite(raw.x) ||
     typeof raw.y !== 'number' ||
@@ -80,16 +50,30 @@ export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlig
   }
   const items: WindowDropHighlightItem[] = []
   for (const entry of raw.items) {
-    if (!isPlainObject(entry)) {
+    if (!isRecord(entry)) {
       return null
     }
     const claim = parseWindowClaim(entry.claim)
     if (!claim || claim.kind === 'group') {
       return null
     }
-    const availability = parseAvailability(entry.availability)
-    if (availability === null) {
-      return null
+    let availability: WindowDropHighlightAvailability | undefined
+    if (entry.availability !== undefined) {
+      const a = entry.availability
+      if (
+        !isRecord(a) ||
+        typeof a.available !== 'boolean' ||
+        (a.allowReleaseWhenUnavailable !== undefined &&
+          typeof a.allowReleaseWhenUnavailable !== 'boolean') ||
+        (a.isBotHome !== undefined && typeof a.isBotHome !== 'boolean')
+      ) {
+        return null
+      }
+      availability = {
+        available: a.available,
+        ...(a.allowReleaseWhenUnavailable ? { allowReleaseWhenUnavailable: true } : {}),
+        ...(a.isBotHome ? { isBotHome: true } : {})
+      }
     }
     items.push(availability ? { claim, availability } : { claim })
   }
@@ -104,7 +88,7 @@ export function resolveWindowDropHighlight(args: {
   readonly items: readonly WindowDropHighlightItem[]
   readonly snapshot: WindowOwnershipSnapshot
   readonly isWindowLive: (windowKey: string) => boolean
-}): ResolvedWindowDropHighlight | null {
+}): { readonly windowKey: string; readonly state: WindowDropHighlightState } | null {
   const target = resolveWindowDropTarget(args.source, args.x, args.y)
   if (!target || target === args.source.windowKey) {
     return null
@@ -132,11 +116,9 @@ export function resolveWindowDropHighlight(args: {
   return { windowKey: target, state: 'allowed' }
 }
 
-export function createWindowDropHighlightCoordinator(deps: {
-  readonly core: WindowDropHighlightCoordinatorCore
-}): WindowDropHighlightCoordinator {
+export function createWindowDropHighlightCoordinator(deps: { readonly core: HighlightCore }) {
   const { core } = deps
-  let active: ActiveWindowDropHighlight | null = null
+  let active: ActiveHighlight | null = null
 
   const isWindowLive = (windowKey: string): boolean => {
     const entry = appWindowByKey(windowKey)
@@ -150,9 +132,7 @@ export function createWindowDropHighlightCoordinator(deps: {
     }
     try {
       entry.window.webContents.send(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, state)
-    } catch {
-      // Ignore send to a closing or disposing window.
-    }
+    } catch {}
   }
 
   const clearActive = (notifyTarget: boolean): void => {
@@ -167,53 +147,19 @@ export function createWindowDropHighlightCoordinator(deps: {
     }
   }
 
+  // Close/destroy are already tracked via onAppWindowsChanged; only watch crashes and target minimize here.
   const attachWatchers = (source: AppWindowEntry, target: AppWindowEntry): (() => void) => {
-    const cleanups: (() => void)[] = []
     const onSourceGone = (): void => clearActive(true)
     const onTargetGone = (): void => clearActive(false)
-    const onSourceNavigate = (
-      _event: unknown,
-      _url: string,
-      isInPlace: boolean,
-      isMainFrame: boolean
-    ): void => {
-      if (isMainFrame && !isInPlace) {
-        clearActive(true)
-      }
-    }
-
-    const bind = (entry: AppWindowEntry, onGone: () => void, watchMinimize: boolean): void => {
-      const { window: win } = entry
-      const contents = win.webContents
-      if (typeof win.once === 'function') {
-        win.once('closed', onGone)
-        cleanups.push(() => win.off?.('closed', onGone))
-        if (watchMinimize) {
-          win.once('minimize', onSourceGone)
-          cleanups.push(() => win.off?.('minimize', onSourceGone))
-        }
-      }
-      if (typeof contents.once === 'function') {
-        contents.once('destroyed', onGone)
-        contents.once('render-process-gone', onGone)
-        cleanups.push(() => {
-          contents.off?.('destroyed', onGone)
-          contents.off?.('render-process-gone', onGone)
-        })
-      }
-    }
-
-    bind(source, onSourceGone, false)
-    bind(target, onTargetGone, true)
-    if (typeof source.window.webContents.on === 'function') {
-      source.window.webContents.on('did-start-navigation', onSourceNavigate)
-      cleanups.push(() => source.window.webContents.off?.('did-start-navigation', onSourceNavigate))
-    }
-
+    const srcWc = source.window.webContents
+    const tgtWc = target.window.webContents
+    srcWc.once?.('render-process-gone', onSourceGone)
+    tgtWc.once?.('render-process-gone', onTargetGone)
+    target.window.once?.('minimize', onSourceGone)
     return () => {
-      for (const cleanup of cleanups) {
-        cleanup()
-      }
+      srcWc.off?.('render-process-gone', onSourceGone)
+      tgtWc.off?.('render-process-gone', onTargetGone)
+      target.window.off?.('minimize', onSourceGone)
     }
   }
 
@@ -229,7 +175,7 @@ export function createWindowDropHighlightCoordinator(deps: {
   })
 
   return {
-    update: (source, request) => {
+    update: (source: AppWindowEntry | null, request: WindowDropHighlightRequest): void => {
       if (!source || isAppWindowRendererCrashed(source)) {
         clearActive(true)
         return
@@ -247,8 +193,7 @@ export function createWindowDropHighlightCoordinator(deps: {
         return
       }
       if (
-        active &&
-        active.sourceWebContentsId === source.webContentsId &&
+        active?.sourceWebContentsId === source.webContentsId &&
         active.targetWindowKey === next.windowKey &&
         active.state === next.state
       ) {
@@ -259,13 +204,11 @@ export function createWindowDropHighlightCoordinator(deps: {
         clearActive(true)
         return
       }
-      if (active) {
-        const previousTarget = active.targetWindowKey
-        active.detachWatchers()
-        active = null
-        if (previousTarget !== next.windowKey) {
-          sendState(previousTarget, null)
-        }
+      const previousTarget = active?.targetWindowKey
+      active?.detachWatchers()
+      active = null
+      if (previousTarget && previousTarget !== next.windowKey) {
+        sendState(previousTarget, null)
       }
       active = {
         sourceWebContentsId: source.webContentsId,
@@ -275,21 +218,19 @@ export function createWindowDropHighlightCoordinator(deps: {
       }
       sendState(next.windowKey, next.state)
     },
-    clearFromSender: (webContentsId) => {
+    clearFromSender: (webContentsId: number): void => {
       if (active?.sourceWebContentsId === webContentsId) {
         clearActive(true)
       }
     },
-    dispose: () => {
+    dispose: (): void => {
       unsubscribeRegistry()
       clearActive(true)
     }
   }
 }
 
-export function registerWindowDropHighlightIpc(
-  core: WindowDropHighlightCoordinatorCore
-): () => void {
+export function registerWindowDropHighlightIpc(core: HighlightCore): () => void {
   const coordinator = createWindowDropHighlightCoordinator({ core })
   const onDropHighlight = (event: IpcMainEvent, raw: unknown): void => {
     if (!isFullTrustWindowSender(event.sender)) {
@@ -300,10 +241,9 @@ export function registerWindowDropHighlightIpc(
       return
     }
     const request = parseWindowDropHighlightRequest(raw)
-    if (!request) {
-      return
+    if (request) {
+      coordinator.update(windowOfSender(event.sender), request)
     }
-    coordinator.update(windowOfSender(event.sender), request)
   }
   ipcMain.removeAllListeners(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL)
   ipcMain.on(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, onDropHighlight)
