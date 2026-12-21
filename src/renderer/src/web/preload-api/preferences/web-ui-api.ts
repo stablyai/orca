@@ -104,12 +104,12 @@ export function createWebUiApi(): WebUiApi {
         const hostKey = activeHostKey()
         const result = await callRuntimeResult<UiResult>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
         statusBarCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
         if (hostKey !== activeHostKey()) {
-          return readLocalWebUIState()
+          throw new Error('Environment changed during UI hydration')
         }
         const beforeReplay =
           readPendingShowBothQuotas(environmentId) === undefined ? undefined : readLocalWebUIState()
