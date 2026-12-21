@@ -2,7 +2,7 @@
 
 Phased, PR-sized task backlog for building **Quibo** (`https://github.com/omarjesusperezortiz/quibo`), a public fork of `stablyai/orca` (MIT, v1.4.214) acting as the control app for Omar's multi-agent software factory (`Learning-Heroes/learning-heroes-ai`).
 
-- **Total tasks:** 118 across 13 phases (0–12)
+- **Total tasks:** 118 across 13 phases (0–12), plus Phase 13 (Q-322, Q-330–Q-339) and Phase 14 (Q-340–Q-347)
 - **Usable MVP (~21 Dec):** 26 tasks (`Q-001, Q-002, Q-003, Q-004, Q-005, Q-006, Q-008, Q-012, Q-013, Q-014, Q-015, Q-016, Q-018, Q-022, Q-023, Q-024, Q-025, Q-026, Q-032, Q-033, Q-034, Q-035, Q-036, Q-043, Q-044, Q-045`)
 - **Autonomous tasks:** 110
 - **Tasks needing Omar:** 8 (`Q-004, Q-027, Q-058, Q-086, Q-093, Q-094, Q-103, Q-118`)
@@ -320,6 +320,28 @@ Mounts and connects the UI and engine pieces that merged as standalone component
 | Q-332 | Wire Q-319 Notion sync into the renderer and Kanban                        | Synced Notion tickets appear on the Kanban board and refresh on sync                | Q-319               | M    |
 | Q-333 | Mount Q-328 HostsTree in the live Workspaces sidebar                       | Workspaces sidebar shows hosts and their workspaces; folder workspaces still render | Q-328               | M    |
 | Q-334 | Wire Q-324, Q-325 and Q-326 into the engine dispatcher and runtime         | A ticket moving to ready is routed, dispatched and run end to end in fixture mode   | Q-324, Q-325, Q-326 | L    |
+| Q-335 | Mount Insights tab in Factory view wired to OTel parser                    | Factory view shows an Insights tab fed by the OpenTelemetry parser                  | —                   | M    |
+| Q-336 | Show ticket detail as Overview, Timeline and Trace tabs                    | Ticket detail shows the three tabs with Trace rendering the ticket's spans          | Q-322               | S    |
+| Q-337 | Wire LibraryPage to the library indexer with sample items                  | Library screen lists items returned by the library indexer                          | Q-327               | M    |
+| Q-338 | Show OrgSwitcher with sample orgs and a default org fallback               | Switcher lists sample orgs and falls back to a default org when none is selected    | Q-317               | S    |
+| Q-339 | Remote Notion board, per-step env test, real memberId                      | Notion board loads remotely, per-step environment test passes, memberId is real     | Q-332               | M    |
+
+Merged PRs: Q-336 #318, Q-338 #319, Q-335 #320, Q-337 #321, Q-339 #322.
+
+## Phase 14 — Quibo Self-Build Backlog
+
+Quibo self-build tickets, managed natively in the Quibo engine. Titles and sizing are pending definition.
+
+| ID    | Task | Done when | Depends on | Size |
+| ----- | ---- | --------- | ---------- | ---- |
+| Q-340 | TBD  | TBD       | TBD        | TBD  |
+| Q-341 | TBD  | TBD       | TBD        | TBD  |
+| Q-342 | TBD  | TBD       | TBD        | TBD  |
+| Q-343 | TBD  | TBD       | TBD        | TBD  |
+| Q-344 | TBD  | TBD       | TBD        | TBD  |
+| Q-345 | TBD  | TBD       | TBD        | TBD  |
+| Q-346 | TBD  | TBD       | TBD        | TBD  |
+| Q-347 | TBD  | TBD       | TBD        | TBD  |
 
 ## Out of Scope for Now (Future Notes)
 
