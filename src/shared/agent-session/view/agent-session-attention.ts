@@ -187,6 +187,21 @@ export function agentSessionPromptAttentionKey(
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}prompt:${encodeURIComponent(promptId)}`
 }
 
+export function agentSessionQuestionAttentionPrefix(
+  scope: AgentSessionExecutionLocation,
+  sessionId: string
+): string {
+  return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}question:`
+}
+
+export function agentSessionQuestionAttentionKey(
+  scope: AgentSessionExecutionLocation,
+  sessionId: string,
+  questionId: string
+): string {
+  return `${agentSessionQuestionAttentionPrefix(scope, sessionId)}${encodeURIComponent(questionId)}`
+}
+
 /** Share edge wording across surfaces; blocked means needs input, and null carries no news. */
 export function agentSessionAttentionNews(
   edge: AgentSessionAttentionEdge

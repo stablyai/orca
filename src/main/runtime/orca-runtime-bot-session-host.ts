@@ -156,7 +156,9 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       isBotHome: (workspaceId: string) =>
         this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
       isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
-      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
+      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id),
+      reconcileQuestion: (scope: Muted[1], sessionId: string, questionId: string | null) =>
+        this.mobileNotifications.reconcileStructuredQuestionAttention(scope, sessionId, questionId)
     }
   }
 }

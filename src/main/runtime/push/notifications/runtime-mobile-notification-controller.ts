@@ -10,10 +10,9 @@ import {
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
-  type StructuredAttentionState
+import type {
+  StructuredAttentionOrigin,
+  StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
@@ -28,7 +27,8 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
-import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
+import { reconcilePrompt, reconcileQuestion } from './structured-attention-reconcile'
+import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -236,7 +236,7 @@ export class RuntimeMobileNotificationController {
     this.dispatch({ type: 'dismiss', notificationId })
   }
 
-  private retireDelivery(delivery: DeliveredNotificationIdentity): void {
+  private retireDelivery = (delivery: DeliveredNotificationIdentity): void => {
     this.dispatch({
       type: 'dismiss',
       notificationId: delivery.notificationId,
@@ -267,18 +267,21 @@ export class RuntimeMobileNotificationController {
   }
 
   reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
-    const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
-    const next =
-      workspaceId === state.scope.workspaceId
-        ? state
-        : { ...state, scope: { ...state.scope, workspaceId } }
-    for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
-      if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
-      ) {
-        this.retireDelivery(delivery)
-      }
-    }
+    reconcilePrompt(this.dismissalStore?.liveDeliveries() ?? [], state, this.retireDelivery)
+  }
+
+  reconcileStructuredQuestionAttention(
+    scope: AgentSessionExecutionLocation,
+    sessionId: string,
+    questionId: string | null
+  ): void {
+    reconcileQuestion(
+      this.dismissalStore?.liveDeliveries() ?? [],
+      scope,
+      sessionId,
+      questionId,
+      this.retireDelivery
+    )
   }
 
   async dispatchPlugin(input: {

@@ -3,6 +3,7 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   agentSessionAttentionKey,
+  agentSessionQuestionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
   type StructuredAttentionState,
@@ -40,6 +41,7 @@ import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
 import { isQuietBotResult } from '../../../../shared/bot-quiet-result'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { agentSessionPendingQuestionFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+import { createStructuredQuestionAttention } from './structured-agent-session-question-attention'
 
 export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -72,13 +74,18 @@ export type StructuredAttentionMobileDeliveryDeps = {
   dispatch: (event: MobileNotificationDispatchEvent) => void
   /** Withdraws a notification this host delivered; a no-op for one it never sent. */
   reconcile: (state: StructuredAttentionState) => void
+  reconcileQuestion?: (
+    scope: AgentSessionExecutionLocation,
+    sessionId: string,
+    questionId: string | null
+  ) => void
   now?: () => number
 }
 
 export type StructuredAttentionMobileDelivery = {
   deliver: (edge: AgentSessionAttentionEdge, summary: AgentSessionStatusSummary | undefined) => void
   reconcile: (state: StructuredAttentionState) => void
-}
+} & ReturnType<typeof createStructuredQuestionAttention>
 
 /** Read display labels from persisted host metadata without disk/Git lookups. */
 export function readStructuredAttentionWorkspaceLabels(
@@ -157,8 +164,12 @@ function tapDestination(
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
-  return {
-    deliver: (edge, summary) => {
+  const delivery = {
+    deliver: (
+      edge: AgentSessionAttentionEdge,
+      summary: AgentSessionStatusSummary | undefined,
+      questionId?: string
+    ): void => {
       const news = agentSessionAttentionNews(edge)
       if (!news) {
         return
@@ -203,7 +214,9 @@ export function createStructuredAttentionMobileDelivery(
         return
       }
       const settings = deps.readNotificationSettings()!
-      const attentionKey = agentSessionAttentionKey(edge)
+      const attentionKey = questionId
+        ? agentSessionQuestionAttentionKey(scope, sessionId, questionId)
+        : agentSessionAttentionKey(edge)
       const request: NotificationDispatchRequest = {
         source: 'agent-task-complete',
         surface: 'agent-session',
@@ -216,7 +229,11 @@ export function createStructuredAttentionMobileDelivery(
           : {}),
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
-        ...(news.agentState === 'blocked' ? agentSessionPendingQuestionFields(summary) : {}),
+        ...(questionId
+          ? { agentPendingPrompt: { question: summary?.awaitsQuestion?.text ?? '' } }
+          : news.agentState === 'blocked'
+            ? agentSessionPendingQuestionFields(summary)
+            : {}),
         ...(summary?.lastAssistantMessage
           ? { agentLastAssistantMessage: summary.lastAssistantMessage }
           : {}),
@@ -234,6 +251,7 @@ export function createStructuredAttentionMobileDelivery(
         'agent-task-complete',
         news.agentState
       )
+      const origin = questionId ? undefined : structuredAttentionOrigin(edge)
       deps.dispatch({
         type: 'notification',
         emittedAt: (deps.now ?? Date.now)(),
@@ -244,12 +262,19 @@ export function createStructuredAttentionMobileDelivery(
         ...tapDestination(groupRoom, scope, paneKey),
         notificationId: attentionKey,
         attentionKey,
-        ...(structuredAttentionOrigin(edge)
-          ? { structuredOrigin: structuredAttentionOrigin(edge) }
-          : {}),
+        ...(origin ? { structuredOrigin: origin } : {}),
         agentState: news.agentState
       })
     },
     reconcile: deps.reconcile
+  }
+  return {
+    ...delivery,
+    ...createStructuredQuestionAttention({
+      deliver: delivery.deliver,
+      reconcile: (scope, sessionId, questionId) =>
+        deps.reconcileQuestion?.(scope, sessionId, questionId),
+      now: deps.now ?? Date.now
+    })
   }
 }
