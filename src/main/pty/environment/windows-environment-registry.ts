@@ -18,6 +18,8 @@ import {
 
 // Path is owned by windows-environment-path.ts; TEMP/TMP keep Windows' 8.3 short paths.
 const SKIPPED_REGISTRY_ENV_KEYS = new Set(['PATH', 'TEMP', 'TMP'])
+const HKCU_PROTECTED_KEYS = new Set(['USERNAME'])
+const INDEXED_GIT_CONFIG_ENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
 
 type RegistryLoader = () => WindowsNativeRegistryModule
 
@@ -42,8 +44,8 @@ function isReadableStringEntry(
   entry: WindowsNativeRegistryValue | undefined
 ): entry is { type: number; value: string } {
   return (
-    Boolean(entry) &&
-    (entry?.type === WINDOWS_REG_SZ || entry?.type === WINDOWS_REG_EXPAND_SZ) &&
+    !!entry &&
+    (entry.type === WINDOWS_REG_SZ || entry.type === WINDOWS_REG_EXPAND_SZ) &&
     typeof entry.value === 'string'
   )
 }
@@ -57,11 +59,9 @@ function parseHiveEntries(
     return entries
   }
   for (const [name, entry] of Object.entries(hive.values)) {
-    if (!isValidEnvironmentVariableName(name)) {
-      continue
-    }
     const upper = name.toUpperCase()
     if (
+      !isValidEnvironmentVariableName(name) ||
       SKIPPED_REGISTRY_ENV_KEYS.has(upper) ||
       protectedKeys?.has(upper) ||
       !isReadableStringEntry(entry)
@@ -99,7 +99,7 @@ function readSnapshot(options?: WindowsRegistryEnvironmentOptions): {
     return null
   }
   const hklm = parseHiveEntries(snapshot.hklm, snapshot.volatileKeys)
-  const hkcu = parseHiveEntries(snapshot.hkcu)
+  const hkcu = parseHiveEntries(snapshot.hkcu, HKCU_PROTECTED_KEYS)
   const merged = new Map(hklm)
   for (const [upper, entry] of hkcu) {
     merged.set(upper, entry)
@@ -116,11 +116,10 @@ function readSnapshot(options?: WindowsRegistryEnvironmentOptions): {
 
 function recordKnownPersistedKeys(merged: ReadonlyMap<string, WindowsRegistryEnvEntry>): void {
   // Retain every key ever seen so subsequent spawns copying frozen process.env still delete removed ones.
-  const known = moduleKnownPersistedKeys ?? new Set<string>()
+  const known = (moduleKnownPersistedKeys ??= new Set())
   for (const upper of merged.keys()) {
     known.add(upper)
   }
-  moduleKnownPersistedKeys = known
 }
 
 /** Captures startup registry keys and expanded values so later additions, changes, and deletions are detected. */
@@ -132,6 +131,9 @@ export function primeWindowsEnvironmentRegistryBaseline(options?: {
   now?: number
 }): void {
   if ((options?.platform ?? process.platform) !== 'win32') {
+    return
+  }
+  if (options?.loader === undefined && moduleBaselineValues !== undefined) {
     return
   }
   const snapshot = readSnapshot(options)
@@ -177,12 +179,9 @@ export function applyWindowsRegistryEnvironment(
     const existingKeysByUpper = new Map<string, string[]>()
     for (const key of Object.keys(env)) {
       const upper = key.toUpperCase()
-      const keys = existingKeysByUpper.get(upper)
-      if (keys) {
-        keys.push(key)
-      } else {
-        existingKeysByUpper.set(upper, [key])
-      }
+      const keys = existingKeysByUpper.get(upper) ?? []
+      keys.push(key)
+      existingKeysByUpper.set(upper, keys)
     }
 
     const explicitKeysByUpper = new Map<string, string>()
@@ -264,25 +263,49 @@ export function applyWindowsRegistryEnvironmentDelta(
   }
   try {
     const { hklmOk, hkcuOk, hives, merged, useModuleState } = snapshot
-    const resolved = resolveMergedRegistryValues(hives, inheritedBaseEnv)
-    if (!useModuleState) {
+    if (!useModuleState || !hklmOk || !hkcuOk) {
       return
     }
+    const registryResolved = resolveMergedRegistryValues(hives, inheritedBaseEnv)
     if (moduleBaselineValues === undefined) {
-      if (hklmOk && hkcuOk) {
-        moduleBaselineValues = resolved
-        recordKnownPersistedKeys(merged)
-      }
+      moduleBaselineValues = registryResolved
+      recordKnownPersistedKeys(merged)
       return
     }
+    const inheritedByUpper = new Map<string, string>()
+    for (const [key, value] of Object.entries(inheritedBaseEnv)) {
+      const upper = key.toUpperCase()
+      if (value !== undefined && !inheritedByUpper.has(upper)) {
+        inheritedByUpper.set(upper, value)
+      }
+    }
+    const effectiveOverrides = new Map<string, string>()
+    for (const [upper, entry] of merged) {
+      const inheritedValue = inheritedByUpper.get(upper)
+      const currentValue = registryResolved.get(upper) ?? entry.value
+      if (
+        inheritedValue !== undefined &&
+        moduleBaselineValues.has(upper) &&
+        moduleBaselineValues.get(upper) === currentValue
+      ) {
+        effectiveOverrides.set(upper, inheritedValue)
+      }
+    }
+    for (const [key, value] of Object.entries(targetEnv)) {
+      effectiveOverrides.set(key.toUpperCase(), value)
+    }
+    const finalResolved =
+      effectiveOverrides.size > 0
+        ? resolveMergedRegistryValues(hives, inheritedBaseEnv, effectiveOverrides)
+        : registryResolved
     const existingUppers = new Set(Object.keys(targetEnv).map((key) => key.toUpperCase()))
     for (const [upper, entry] of merged) {
-      if (existingUppers.has(upper)) {
+      if (existingUppers.has(upper) || INDEXED_GIT_CONFIG_ENV_KEY_RE.test(upper)) {
         continue
       }
-      const nextValue = resolved.get(upper) ?? entry.value
-      if (!moduleBaselineValues.has(upper) || moduleBaselineValues.get(upper) !== nextValue) {
-        targetEnv[entry.name] = nextValue
+      const currentValue = registryResolved.get(upper) ?? entry.value
+      if (!moduleBaselineValues.has(upper) || moduleBaselineValues.get(upper) !== currentValue) {
+        targetEnv[entry.name] = finalResolved.get(upper) ?? entry.value
       }
     }
   } catch {

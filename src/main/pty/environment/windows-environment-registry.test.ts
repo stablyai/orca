@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDaemonPtyEnvironment } from '../../daemon/pty-subprocess/spawn-environment'
-import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
+import {
+  buildInheritedLocalPtyEnvironment,
+  enforceLocalPtySpawnEnvironmentOverrides
+} from '../../providers/local-pty/local-pty-spawn-environment'
+import {
+  discoveryQueue,
+  type WorkerThreadServerEvent
+} from '../../worker-thread-child-process/worker-thread-child-process-protocol'
 import { readValidGitConfigEnvCount } from '../../../shared/git/commands/git-credential-prompt-env'
 import {
   loadWindowsNativeRegistry,
@@ -559,5 +566,156 @@ describe('windows-environment-registry', () => {
     )
     const partialLocal = buildInheritedLocalPtyEnvironment({ my_var: 'pane' }, ['my_var'])
     expect(Object.keys(partialLocal).filter((key) => key.toUpperCase() === 'MY_VAR')).toEqual([])
+  })
+
+  it('ignores HKCU USERNAME while keeping other HKCU variables in full apply and delta', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = {
+      USERNAME: regSz('USERNAME', 'initial-user'),
+      CUSTOM_VAR: regSz('CUSTOM_VAR', 'v1')
+    }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = {
+      USERNAME: regSz('USERNAME', 'spoofed-user'),
+      CUSTOM_VAR: regSz('CUSTOM_VAR', 'v2')
+    }
+    invalidatePersistedWindowsPathCache()
+
+    const fullEnv: NodeJS.ProcessEnv = { USERNAME: 'real-user' }
+    applyWindowsRegistryEnvironment(fullEnv)
+    expect(fullEnv).toEqual({ USERNAME: 'real-user', CUSTOM_VAR: 'v2' })
+
+    const missingEnv: NodeJS.ProcessEnv = {}
+    applyWindowsRegistryEnvironment(missingEnv)
+    expect(missingEnv).toEqual({ CUSTOM_VAR: 'v2' })
+
+    const deltaEnv: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(deltaEnv, { USERNAME: 'real-user' })
+    expect(deltaEnv).toEqual({ CUSTOM_VAR: 'v2' })
+  })
+
+  it('keeps the first captured baseline across re-primes and retries after an unreadable read', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = new Error('ERROR_ACCESS_DENIED')
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = { FOO: regSz('FOO', 'old') }
+    invalidatePersistedWindowsPathCache()
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = { FOO: regSz('FOO', 'new') }
+    invalidatePersistedWindowsPathCache()
+    primeWindowsEnvironmentRegistryBaseline()
+
+    const fullEnv: NodeJS.ProcessEnv = { FOO: 'old' }
+    applyWindowsRegistryEnvironment(fullEnv)
+    expect(fullEnv.FOO).toBe('new')
+
+    const deltaEnv: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(deltaEnv, { FOO: 'old' })
+    expect(deltaEnv).toEqual({ FOO: 'new' })
+  })
+
+  it('expands delta REG_EXPAND_SZ entries against preserved inherited and explicit values', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = { FOO: regSz('FOO', 'persistent') }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = {
+      FOO: regSz('FOO', 'persistent'),
+      BAR: regExpandSz('BAR', '%FOO%\\x')
+    }
+    invalidatePersistedWindowsPathCache()
+
+    const inheritedDelta: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(inheritedDelta, { FOO: 'launch' })
+    expect(inheritedDelta).toEqual({ BAR: 'launch\\x' })
+
+    const explicitDelta: Record<string, string> = { FOO: 'explicit' }
+    applyWindowsRegistryEnvironmentDelta(explicitDelta, { FOO: 'launch' })
+    expect(explicitDelta).toEqual({ FOO: 'explicit', BAR: 'explicit\\x' })
+  })
+
+  it('skips indexed GIT_CONFIG_* keys when computing deltas', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = {
+      GIT_CONFIG_COUNT: regSz('GIT_CONFIG_COUNT', '1'),
+      GIT_CONFIG_KEY_0: regSz('GIT_CONFIG_KEY_0', 'core.autocrlf'),
+      GIT_CONFIG_VALUE_0: regSz('GIT_CONFIG_VALUE_0', 'true'),
+      OTHER_VAR: regSz('OTHER_VAR', 'v1')
+    }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = {
+      GIT_CONFIG_COUNT: regSz('GIT_CONFIG_COUNT', '2'),
+      GIT_CONFIG_KEY_0: regSz('GIT_CONFIG_KEY_0', 'core.autocrlf'),
+      GIT_CONFIG_VALUE_0: regSz('GIT_CONFIG_VALUE_0', 'false'),
+      GIT_CONFIG_KEY_1: regSz('GIT_CONFIG_KEY_1', 'pull.rebase'),
+      GIT_CONFIG_VALUE_1: regSz('GIT_CONFIG_VALUE_1', 'true'),
+      OTHER_VAR: regSz('OTHER_VAR', 'v2')
+    }
+    invalidatePersistedWindowsPathCache()
+
+    const deltaEnv: Record<string, string> = {}
+    applyWindowsRegistryEnvironmentDelta(deltaEnv, {})
+    expect(deltaEnv).toEqual({ OTHER_VAR: 'v2' })
+  })
+
+  it('enforces envToDelete case-insensitively on win32 for differing registry key casing', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    vi.stubEnv('FOO', 'old')
+    let hkcu: MockHive = { Foo: regSz('Foo', 'v1') }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = { Foo: regSz('Foo', 'v2') }
+    invalidatePersistedWindowsPathCache()
+
+    const inherited = buildInheritedLocalPtyEnvironment(undefined, ['FOO'])
+    expect(Object.keys(inherited).filter((key) => key.toUpperCase() === 'FOO')).toEqual([])
+
+    const finalized: Record<string, string> = { Foo: 'v2', Keep: '1' }
+    enforceLocalPtySpawnEnvironmentOverrides(
+      { cols: 80, rows: 24, envToDelete: ['FOO'] },
+      finalized
+    )
+    expect(finalized).toEqual({ Keep: '1' })
+  })
+
+  it('bypasses the registry hive cache in worker discovery queries', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = { Path: regSz('Path', 'C:\\old') }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+
+    expect(readWindowsPathRegistry()).toEqual([
+      { failed: false, value: '' },
+      { failed: false, value: 'C:\\old' }
+    ])
+
+    hkcu = { Path: regSz('Path', 'C:\\new') }
+    const message = await new Promise<WorkerThreadServerEvent>((resolve) => {
+      const enqueue = discoveryQueue({ on: () => undefined, postMessage: (msg) => resolve(msg) })
+      enqueue({
+        type: 'discover',
+        id: 1,
+        deadlineAt: Date.now() + 5_000,
+        query: { kind: 'registry' }
+      })
+    })
+
+    expect(message.type).toBe('discovered')
+    if (message.type !== 'discovered' || message.result?.kind !== 'registry') {
+      throw new Error('Expected registry discovery result')
+    }
+    expect(message.result.reads).toEqual([
+      { failed: false, segments: [] },
+      { failed: false, segments: ['C:\\new'] }
+    ])
   })
 })

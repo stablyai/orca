@@ -54,6 +54,27 @@ export function buildLocalPtySpawnEnvironment(args: {
   })
 }
 
+function deleteEnvironmentKeys(
+  env: Record<string, string>,
+  keys: readonly string[] | undefined
+): void {
+  if (!keys || keys.length === 0) {
+    return
+  }
+  if (process.platform !== 'win32') {
+    for (const key of keys) {
+      delete env[key]
+    }
+    return
+  }
+  const deletedUppers = new Set(keys.map((key) => key.toUpperCase()))
+  for (const key of Object.keys(env)) {
+    if (deletedUppers.has(key.toUpperCase())) {
+      delete env[key]
+    }
+  }
+}
+
 export function buildInheritedLocalPtyEnvironment(
   explicitEnv: Record<string, string> | undefined,
   envToDelete: readonly string[] = []
@@ -82,9 +103,7 @@ export function buildInheritedLocalPtyEnvironment(
   removeChromiumDisabledSessionBus(spawnEnv)
   removeInheritedNoColor(spawnEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
-  for (const key of envToDelete) {
-    delete spawnEnv[key]
-  }
+  deleteEnvironmentKeys(spawnEnv, envToDelete)
   if (explicitEnv?.TERM) {
     spawnEnv.TERM = explicitEnv.TERM
   }
@@ -105,9 +124,7 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
     launchEnv: spawn.env,
     envToDelete: spawn.envToDelete
   })
-  for (const key of spawn.envToDelete ?? []) {
-    delete finalEnv[key]
-  }
+  deleteEnvironmentKeys(finalEnv, spawn.envToDelete)
   if (spawn.env?.TERM) {
     finalEnv.TERM = spawn.env.TERM
   }
