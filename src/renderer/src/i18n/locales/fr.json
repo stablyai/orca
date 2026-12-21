@@ -2824,6 +2824,8 @@
         "notSetUp": "Non configuré",
         "manage": "Gérer",
         "setUp": "Configurer",
+        "saveFailed": "Impossible d’enregistrer les paramètres du fournisseur. Réessayez.",
+        "disconnectFailed": "Impossible de déconnecter le fournisseur. Réessayez.",
         "cloudSandboxesConnect": "Sandboxes cloud :"
       },
       "env": {
@@ -3002,6 +3004,7 @@
           "disableTitle": "Redémarrer pour restaurer le runtime standard",
           "readyTitle": "Runtime Bun AOT prêt",
           "downloadTitle": "Téléchargement du runtime Bun AOT",
+          "pausedTitle": "Runtime Bun AOT en pause",
           "disableDesc": "Orca reviendra au runtime auxiliaire Electron standard au redémarrage.",
           "readyDesc": "Redémarrez Orca pour lancer les processus auxiliaires avec le runtime Bun AOT compilé.",
           "downloadDesc": "Récupération du binaire auxiliaire natif Bun AOT pour votre machine. Vous pouvez annuler à tout moment pour rester sur le runtime standard."
@@ -3014,6 +3017,10 @@
         "later": "Redémarrer plus tard",
         "escapeHatch": "Annuler et utiliser le runtime standard",
         "retry": "Relancer le téléchargement",
+        "bundledCopy": "Utilisez le runtime natif Bun AOT intégré pour accélérer le démarrage des processus auxiliaires en arrière-plan et réduire leur consommation de mémoire. Redémarrez pour appliquer la modification. Désactivez cette option pour revenir à Electron.",
+        "killSwitched": "Mise en pause temporaire par une politique de sécurité à distance. Orca utilisera le runtime standard d’Electron.",
+        "disabledAfterFailure": "Mise en pause automatique pour cette version après l’échec du démarrage d’un processus auxiliaire. Réactivez cette option pour réessayer.",
+        "stayOnStandard": "Conserver le runtime standard",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -14847,6 +14854,10 @@
           "plainClickLabel": "Clic simple",
           "plainClickDescriptionV2": "Choisissez l’action d’un clic. Cmd/Ctrl-clic ouvre toujours le lien directement.",
           "plainClickAriaLabelV2": "Comportement des liens avec un clic simple",
+          "requireCmdClickForFilesLabel": "Exiger un ⌘-clic pour ouvrir les fichiers",
+          "requireCtrlClickForFilesLabel": "Exiger un Ctrl-clic pour ouvrir les fichiers",
+          "plainClickNoneWebLinkHintMac": "Les liens web du terminal nécessitent aussi un ⌘-clic. Dans les discussions, les liens web s’ouvrent toujours d’un simple clic.",
+          "plainClickNoneWebLinkHintNonMac": "Les liens web du terminal nécessitent aussi un Ctrl-clic. Dans les discussions, les liens web s’ouvrent toujours d’un simple clic.",
           "middleClickLabel": "Clic du milieu",
           "middleClickDescription": "Choisissez ce que fait un clic avec la molette de la souris sur une URL de terminal détectée.",
           "middleClickAriaLabel": "Clic du milieu",
@@ -25468,7 +25479,8 @@
           "botWorkActiveBlocker": "Travail du bot en cours",
           "botWorkspaceSharedBlocker": "Nécessaire à un bot",
           "botStorageUnverifiedBlocker": "État du bot non vérifié",
-          "openPrBlocker": "Pull request ouverte"
+          "openPrBlocker": "Pull request ouverte",
+          "wslStoppedBlocker": "Distribution WSL indisponible"
         },
         "confirm": {
           "title_one": "Supprimer {{count}} espace de travail ?",
@@ -25505,7 +25517,8 @@
           "uncommittedFiles_other": "{{count}} fichiers non commités",
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
-          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer."
+          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
+          "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible."
         },
         "group": {
           "nothingLocal": "Rien en local"
@@ -30949,6 +30962,9 @@
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
       "driveRefusal": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
+      "driveProjectRefusal": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Supprimez l’espace de travail ou ouvrez-le depuis un terminal WSL pour garder ses modifications.",
+      "workspaceTitle": "Hors ligne : dans {{distro}}",
+      "workspaceWhy": "Orca n’ouvre plus les dossiers de WSL depuis Windows. Supprimez cet espace de travail ou ouvrez-le depuis un terminal WSL pour garder ses modifications.",
       "folderRestartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ces espaces de travail de dossier depuis Windows, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
       "restartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ce projet depuis Windows, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "folderWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ces espaces de travail de dossier vers son hôte, ou retirez-les d’Orca.",
@@ -32781,7 +32797,6 @@
         "previous": "Élément précédent",
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
-        "subWhere": "Élément {{number}} · {{chat}}",
         "showEarlier": "Afficher les précédents",
         "loading": "Chargement de l’élément…"
       },
@@ -33050,7 +33065,12 @@
         "pick": "Responsable : {{name}}",
         "paused": "En pause"
       },
-      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez."
+      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez.",
+      "search": {
+        "label": "Rechercher des éléments",
+        "placeholder": "Rechercher des éléments…",
+        "noMatches": "Aucun élément ne correspond à « {{query}} »."
+      }
     },
     "search": {
       "open": "Rechercher des bots",
@@ -36404,7 +36424,8 @@
       "selected_one": "{{count}} sur {{total}}",
       "selected_many": "{{count}} sur {{total}}",
       "selected_other": "{{count}} sur {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "« {{member}} » se trouve sur {{memberPlace}}, mais le dossier de cet espace de travail est sur {{rootPlace}}, où son checkout ne fonctionnerait pas. Choisissez un dossier d’espaces de travail sur {{memberPlace}} dans les paramètres de ce projet, ou retirez « {{member}} », puis réessayez."
   },
   "orchestration": {
     "progressNote": {
@@ -36732,5 +36753,9 @@
     "agentIcon": "Icône de l’agent",
     "timestamp": "Heure de la dernière activité",
     "status": "Indicateur d’état"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
+    "startAndRetry": "Démarrer et réessayer"
   }
 }

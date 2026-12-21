@@ -72,7 +72,7 @@ export function assertWorkspaceAcceptsNewPty(
   if (offline) {
     return isDaemonSessionProvenLive(sessionId).then((live) => {
       if (!live) {
-        throw new WslBridgeOfflineError(offline.distro, offline.drive)
+        throw new WslBridgeOfflineError(offline.distro, offline.drive, offline.driveProject)
       }
     })
   }
@@ -166,7 +166,7 @@ async function checkFolderWorkspacePtyPath(
   if (passiveWslRestore) {
     const blocked = await blockedWslDistroForPath(workspace.folderPath)
     if (blocked?.state === 'offline') {
-      throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
+      throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
     }
     if (blocked) {
       throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
