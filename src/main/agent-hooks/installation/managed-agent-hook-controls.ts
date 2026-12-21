@@ -294,7 +294,10 @@ async function applyHooks(
   settings: ManagedHookSettings,
   options: ApplyOptions
 ): Promise<AgentHookInstallStatus[]> {
-  if (!enabled) {
+  const admission = settings?.agentHookAdmission
+  const automaticOff =
+    admission?.version === 3 && (admission.autoOff || admission.phase === 'waiting')
+  if (!enabled && !automaticOff) {
     return options.keepSharedEntries
       ? await getManagedAgentHookStatuses()
       : await removeHooks({
@@ -305,7 +308,7 @@ async function applyHooks(
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
-  const installed = options.cleanupOnly ? [] : await installHooks(settings, options)
+  const installed = options.cleanupOnly || automaticOff ? [] : await installHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled

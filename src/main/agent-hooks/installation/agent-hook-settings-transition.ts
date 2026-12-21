@@ -1,11 +1,13 @@
 import {
   AGENT_HOOK_WRITE_TARGETS,
+  isAgentHookInstallFailure,
   readAgentHookAdmission,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentHookTarget,
-  type AgentHookInstallStatus
+  type AgentHookInstallStatus,
+  type AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   agentHookMasterPatch,
@@ -13,18 +15,20 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { nativeChatPreferenceFor } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { normalizeNativeChatProviderChoices } from '../../../shared/native-chat/settings/native-chat-providers'
+import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { REGISTERED_STRUCTURED_AGENTS } from '../../agent-launch/agent-launch-support-place'
 import type { Store } from '../../persistence/loading-store/store'
-import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
+import {
+  applyAgentStatusHooksEnabled,
+  installManagedAgentHooks,
+  removeManagedAgentHooks
+} from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 
-export type AgentHookEditResult = {
-  targets: AgentHookWriteTarget[]
-  statuses: AgentHookInstallStatus[]
-}
+export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
 type RowCommand = { agent: AgentHookWriteTarget; enabled: boolean }
 type HookChange = {
   patch: Partial<GlobalSettings>
@@ -73,9 +77,7 @@ export function agentHookTransition(
       agentDefaultSurface:
         'agentDefaultSurface' in edit ? edit.agentDefaultSurface : before.agentDefaultSurface,
       nativeChatProviders:
-        'nativeChatProviders' in edit
-          ? normalizeNativeChatProviderChoices(edit.nativeChatProviders)
-          : before.nativeChatProviders
+        'nativeChatProviders' in edit ? edit.nativeChatProviders : before.nativeChatProviders
     }
     targets = AGENT_HOOK_WRITE_TARGETS.filter(
       (agent) =>
@@ -129,37 +131,54 @@ export function prepareAgentHookEdit(
     change = agentHookTransition(current, edit, row)
     return change.patch
   }
-  async function dispatch(result: GlobalSettings) {
+  async function dispatch(
+    previous: GlobalSettings,
+    result: GlobalSettings,
+    runtime?: { keepSharedEntries: boolean }
+  ) {
     const agents = change.targets.filter(isAgentHookTarget)
-    if (!agents.length) {
-      return []
-    }
-    const { installManagedAgentHooks, removeManagedAgentHooks } =
-      await import('./managed-agent-hook-controls')
     if (change.remove) {
-      if (isWslHostOrcadProcess()) {
-        return []
-      }
-      return removeManagedAgentHooks({ agents, launchSettings: result })
+      return runtime?.keepSharedEntries || !agents.length
+        ? []
+        : removeManagedAgentHooks({ agents, launchSettings: result })
     }
-    return installManagedAgentHooks(result, {
-      agents,
-      userInitiated: true,
+    const reconcileAll =
+      edit.agentStatusHooksEnabled === true ||
+      (edit.agentStatusHooksEnabled === false && previous.agentStatusHooksEnabled !== false) ||
+      (edit.disabledTuiAgents !== undefined &&
+        !haveSameDisabledTuiAgents(previous.disabledTuiAgents, result.disabledTuiAgents))
+    const options = {
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
-      shouldContinue: (agent) =>
+      shouldContinue: (agent: AgentHookTarget) =>
         !isHookStartupQuitting(store) &&
         isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-    })
+    }
+    if (reconcileAll) {
+      return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+        ...options,
+        ...(runtime ?? { userInitiated: true })
+      })
+    }
+    if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
+      agents.push('hermes')
+    }
+    return agents.length
+      ? installManagedAgentHooks(result, { ...options, agents, userInitiated: true })
+      : []
   }
   return {
     deriveUpdates,
-    async finish(result: GlobalSettings) {
-      return {
-        before: before ?? result,
-        result,
-        hookResult: { targets: change.targets, statuses: await dispatch(result) }
-      }
+    finish(result: GlobalSettings, runtime?: { keepSharedEntries: boolean }) {
+      const previous = before ?? result
+      // Queue in commit order, before Agent View or any other side effect can yield.
+      const hookResult = dispatch(previous, result, runtime)
+        .then((statuses) => statuses.filter(isAgentHookInstallFailure))
+        .catch((error: unknown) => {
+          console.warn('[settings] failed to reconcile managed agent hooks:', error)
+          return []
+        })
+      return { before: previous, result, hookResult }
     }
   }
 }
@@ -167,7 +186,8 @@ export function prepareAgentHookEdit(
 export async function saveAgentHookEdit(
   store: HookStore,
   edit: Partial<GlobalSettings>,
-  row?: RowCommand
+  row?: RowCommand,
+  runtime?: { keepSharedEntries: boolean }
 ) {
   if (!store.updateSettingsAndFlush) {
     throw new Error('runtime_unavailable')
@@ -177,5 +197,5 @@ export async function saveAgentHookEdit(
     notifyListeners: true,
     deriveUpdates: prepared.deriveUpdates
   })
-  return prepared.finish(result)
+  return prepared.finish(result, runtime)
 }
