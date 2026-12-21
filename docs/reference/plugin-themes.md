@@ -41,8 +41,9 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
   fails is dropped and keeps Orca's built-in colors. A pair you set only half of is checked
   against what the other half falls back to. Some checks drop only your token: `--text-link`
   needs 4.5:1 on `--editor-surface`, `--editor-selection`, `--editor-line-highlight` and
-  `--editor-word-highlight` (over the line highlight, or `--accent` when the line token is
-  omitted) 4.5:1 under `--foreground`, each `--git-decoration-*` 3:1 on
+  `--editor-word-highlight` 4.5:1 under `--foreground` (a word highlight is checked both over
+  `--editor-surface` and over the line highlight, or `--accent` when the line token is omitted),
+  each `--git-decoration-*` 3:1 on
   `--sidebar`, `--chat-bold-foreground` 4.5:1 on the chat background and on
   `--chat-user-message`, `--chat-muted-foreground` 4.5:1 on the chat background and on code
   blocks, and

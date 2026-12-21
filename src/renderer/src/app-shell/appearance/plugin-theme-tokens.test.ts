@@ -137,4 +137,19 @@ describe('safePluginThemeTokens', () => {
     }
     expect(safePluginThemeTokens(tokens, 'dark', {}, hexProbe)).toEqual(tokens)
   })
+
+  it('also checks a word highlight on lines without the current-line highlight', () => {
+    const base = {
+      '--background': '#303030',
+      '--editor-surface': '#303030',
+      '--foreground': '#ffffff',
+      '--editor-line-highlight': '#000000'
+    }
+    // Passes over the line highlight (5.7:1) but not over the surface on other lines (3.8:1).
+    const unreadableOffLine = { ...base, '--editor-word-highlight': '#ffffff66' }
+    expect(safePluginThemeTokens(unreadableOffLine, 'dark', {}, hexProbe)).toEqual(base)
+
+    const readableOnBoth = { ...base, '--editor-word-highlight': '#ffffff40' }
+    expect(safePluginThemeTokens(readableOnBoth, 'dark', {}, hexProbe)).toEqual(readableOnBoth)
+  })
 })

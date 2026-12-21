@@ -135,6 +135,8 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
     ...editorHighlight('--editor-word-highlight'),
     over: ['--editor-line-highlight', '--editor-surface']
   },
+  // Word highlights on other lines sit only on the editor surface.
+  editorHighlight('--editor-word-highlight'),
   chatPair('--chat-user-message', '--chat-link', ['--chat-user-message']),
   ...GIT_DECORATIONS.map((status): ContrastRule => ({
     surface: '--sidebar',
