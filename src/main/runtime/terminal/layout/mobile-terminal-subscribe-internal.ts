@@ -111,7 +111,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     this.setDriver(ptyId, { kind: 'mobile', clientId })
 
     // The first transition has no layout entry yet; admit it through the fresh-subscribe guard.
-    this.freshSubscribeGuard.add(ptyId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
     try {
       await this.enqueueLayout(ptyId, {
         kind: 'phone',
@@ -120,7 +120,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
         ownerClientId: clientId
       })
     } finally {
-      this.freshSubscribeGuard.delete(ptyId)
+      releaseFreshLayout()
     }
 
     return true

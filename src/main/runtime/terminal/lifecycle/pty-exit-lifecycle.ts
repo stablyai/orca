@@ -217,7 +217,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         retirement = this.flushRetainedPaneGrid(ptyId)
       }
       this.dropLayoutQueue(ptyId)
-      this.freshSubscribeGuard.delete(ptyId)
+      this.freshSubscribeGuard.clear(ptyId)
       this.cancelPendingDriverMutations(ptyId)
       // Cold restore can reuse ids during delayed Enter; revoke it before it injects into a replacement.
       this.orchestrationMailboxNotifications.retirePty(ptyId)

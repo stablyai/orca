@@ -112,18 +112,22 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
         const restoreRows =
           subscriber.previousRows ?? fallback?.rows ?? this.getTerminalSize(ptyId)?.rows ?? 24
         const timer = setTimeout(() => {
+          if (this.pendingRestoreTimers.get(ptyId)?.timer !== timer) {
+            return
+          }
           this.pendingRestoreTimers.delete(ptyId)
-          if (this.isMobileSubscriberActive(ptyId)) {
+          if (this.isMobileSubscriberActive(ptyId) || !this.terminalFitOverrides.has(ptyId)) {
             return
           }
           if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
             void this.applyRemoteDesktopLayout(ptyId)
             return
           }
+          const latestRendererSize = this.lastRendererSizes.get(ptyId)
           void this.enqueueLayout(ptyId, {
             kind: 'desktop',
-            cols: restoreCols,
-            rows: restoreRows
+            cols: latestRendererSize?.cols ?? restoreCols,
+            rows: latestRendererSize?.rows ?? restoreRows
           })
         }, autoRestoreMs)
         // Pending mobile restores must not keep Electron alive after its windows/transports stop.

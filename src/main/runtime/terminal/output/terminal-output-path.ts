@@ -61,7 +61,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
         })
       }
 
-      this.freshSubscribeGuard.add(ptyId)
+      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
       let result: ApplyLayoutResult
       try {
         result = await this.enqueueLayout(ptyId, {
@@ -71,7 +71,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
           ownerClientId: clientId
         })
       } finally {
-        this.freshSubscribeGuard.delete(ptyId)
+        releaseFreshLayout()
       }
       if (!result.ok) {
         throw new Error('resize_failed')

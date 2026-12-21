@@ -35,11 +35,11 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
     // Mobile input clears temporary desktop holds and passive defaults while preserving explicit width choices.
     if (pinnedDesktop) {
       if (this.savedPhoneFitBaseline(ptyId)) {
-        this.freshSubscribeGuard.add(ptyId)
+        const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
         try {
           await this.enqueueLayout(ptyId, this.remoteDesktopFloor.getDesktopWidthTarget(ptyId))
         } finally {
-          this.freshSubscribeGuard.delete(ptyId)
+          releaseFreshLayout()
         }
       } else if (this.layouts.get(ptyId)?.kind === 'phone') {
         await this.applyMobileDisplayMode(ptyId)
@@ -109,10 +109,9 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
     // Refresh the current driver's lastActedAt ordering for later actor selection.
     this.setDriver(ptyId, { kind: 'mobile', clientId })
 
-    const needsFreshSubscribeGuard = !this.layouts.has(ptyId)
-    if (needsFreshSubscribeGuard) {
-      this.freshSubscribeGuard.add(ptyId)
-    }
+    const releaseFreshLayout = !this.layouts.has(ptyId)
+      ? this.freshSubscribeGuard.acquire(ptyId)
+      : undefined
     let result: ApplyLayoutResult
     try {
       result = await this.enqueueLayout(ptyId, {
@@ -122,9 +121,7 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
         ownerClientId: winner.clientId
       })
     } finally {
-      if (needsFreshSubscribeGuard) {
-        this.freshSubscribeGuard.delete(ptyId)
-      }
+      releaseFreshLayout?.()
     }
     return { updated: true, applied: result.ok }
   }

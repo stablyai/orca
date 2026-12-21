@@ -112,7 +112,7 @@ it('retries a refused saved-grid Desktop restore through overlapping input witho
     }
   })
   let size = { cols: 48, rows: 24 }
-  let refused = 2
+  let refused = 3
   runtime.setPtyController({
     write: () => true,
     kill: () => true,
@@ -132,21 +132,95 @@ it('retries a refused saved-grid Desktop restore through overlapping input witho
     await runtime.handleMobileSubscribe(PTY_A, 'phone', { cols: 48, rows: 24 })
     runtime.setMobileDisplayMode(PTY_A, 'desktop')
     expect(await runtime.applyMobileDisplayMode(PTY_A)).toBe(false)
-    await Promise.all([
-      runtime.mobileTookFloor(PTY_A, 'phone'),
-      runtime.mobileTookFloor(PTY_A, 'phone'),
-      runtime.mobileTookFloor(PTY_A, 'phone')
-    ])
+    const first = runtime.mobileTookFloor(PTY_A, 'phone')
+    const secondViewer = runtime.updateRemoteDesktopViewer(
+      PTY_A,
+      'B',
+      'dashboard-preview:B',
+      119,
+      36
+    )
+    const second = runtime.mobileTookFloor(PTY_A, 'phone')
+    const thirdViewer = runtime.updateRemoteDesktopViewer(
+      PTY_A,
+      'C',
+      'dashboard-preview:C',
+      144,
+      42
+    )
+    const third = runtime.mobileTookFloor(PTY_A, 'phone')
+    await Promise.all([first, second, third, secondViewer, thirdViewer])
     expect([runtime.getDriver(PTY_A), runtime.getMobileDisplayMode(PTY_A), size]).toEqual([
       { kind: 'mobile', clientId: 'phone' },
       'desktop',
-      { cols: 118, rows: 35 }
+      { cols: 144, rows: 42 }
     ])
   } finally {
     runtime.intentionalPtyStops.mark(PTY_A, 'reversible', null)
     await runtime.onPtyExit(PTY_A, 0)
   }
 })
+
+it.each(['measurement', 'released fit', 'queued refit', 'queued release'])(
+  'keeps a newer desktop grid after a pending restore sees %s',
+  async (ordering) => {
+    vi.useFakeTimers()
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getSettings: () => ({ mobileAutoRestoreFitMs: 5000 }) })
+    )
+    let size = { cols: 120, rows: 40 }
+    let refused = 0
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      getSize: () => size,
+      resize: (_, cols, rows) => {
+        if (refused > 0) {
+          refused -= 1
+          return false
+        }
+        size = { cols, rows }
+        return true
+      }
+    })
+    runtime.registerPty('pty-1', 'wt-1')
+    try {
+      await runtime.handleMobileSubscribe('pty-1', 'phone', { cols: 48, rows: 24 })
+      refused = 2
+      runtime.setMobileDisplayMode('pty-1', 'desktop')
+      await runtime.applyMobileDisplayMode('pty-1')
+      await runtime.mobileTookFloor('pty-1', 'phone')
+      const queuedRefit = ordering === 'queued refit' || ordering === 'queued release'
+      const pendingLayouts: Promise<unknown>[] = []
+      if (queuedRefit) {
+        runtime.setMobileDisplayMode('pty-1', 'auto')
+        pendingLayouts.push(runtime.updateMobileViewport('pty-1', 'phone', { cols: 50, rows: 25 }))
+        if (ordering === 'queued release') {
+          runtime.setMobileDisplayMode('pty-1', 'desktop')
+          pendingLayouts.push(runtime.applyMobileDisplayMode('pty-1'))
+          runtime.setMobileDisplayMode('pty-1', 'auto')
+        }
+        pendingLayouts.push(runtime.updateMobileViewport('pty-1', 'phone', { cols: 52, rows: 26 }))
+      }
+      runtime.handleMobileUnsubscribe('pty-1', 'phone')
+      await Promise.all(pendingLayouts)
+      if (ordering === 'released fit') {
+        await runtime.mobileTookFloor('pty-1', 'phone')
+        await vi.advanceTimersByTimeAsync(1000)
+      }
+      expect(await runtime.updateDesktopViewport('pty-1', { cols: 144, rows: 42 })).toBe(true)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect([runtime.getMobileDisplayMode('pty-1'), size]).toEqual([
+        queuedRefit ? 'auto' : 'desktop',
+        { cols: 144, rows: 42 }
+      ])
+    } finally {
+      await runtime.onPtyExit('pty-1', 0)
+      vi.useRealTimers()
+    }
+  }
+)
 
 it('keeps a committed phone input floor over an older Restore while preserving Desktop width', async () => {
   const runtime = new OrcaRuntimeService()
