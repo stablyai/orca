@@ -311,5 +311,24 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
     await vi.waitFor(() => expect(deliveries).toHaveLength(8))
     const quotedFbExtId = larkConversationExternalId(APP_ID, 'om_fb_quoted')
     expect(deliveries.slice(6, 8).map((d) => d.externalId)).toEqual([quotedFbExtId, quotedFbExtId])
+
+    // 7) Fallback sharing root_id with an earlier omt_* thread is not hidden by the native record.
+    await pushMsg('om_fb_same_root', '@_user_1 fallback on tracked root', {
+      parent_id: 'om_tracked_root',
+      root_id: 'om_tracked_root'
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(9))
+    await pushMsg(
+      'om_fb_same_root_followup',
+      'follow up on shared root',
+      { parent_id: 'om_fb_same_root', root_id: 'om_tracked_root' },
+      false
+    )
+    await vi.waitFor(() => expect(deliveries).toHaveLength(10))
+    const sharedRootFbExtId = larkConversationExternalId(APP_ID, 'om_fb_same_root')
+    expect(deliveries.slice(8, 10).map((d) => d.externalId)).toEqual([
+      sharedRootFbExtId,
+      sharedRootFbExtId
+    ])
   })
 })
