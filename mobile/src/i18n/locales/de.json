@@ -2501,6 +2501,11 @@
       "shortcuts": "Tastenkürzel",
       "paste": "Einfügen",
       "history": "Verlauf"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude-Konto",
+      "codex": "Codex-Konto",
+      "followSelection": "Ausgewähltem Konto folgen"
     }
   },
   "connection": {

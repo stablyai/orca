@@ -1,4 +1,4 @@
-import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { withClaudeProfileTerminalEnvAfterPin } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -108,10 +108,17 @@ export async function prepareRuntimePtySpawn(
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
-  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  args.env = await withClaudeProfileTerminalEnvAfterPin(
+    args.env,
+    ctx.codexSelectionTarget,
+    args.worktreeId
+  )
   ctx.claudeAuth =
     ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
-      ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
+      ? await ctx.deps.prepareClaudeAuth({
+          ...ctx.codexSelectionTarget,
+          worktreeId: args.worktreeId
+        })
       : null
 
   ctx.shouldPersistHostSessionBinding = args.persistHostSessionBinding === true
@@ -174,6 +181,7 @@ export async function prepareRuntimePtySpawn(
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
+    ...(args.worktreeId ? { worktreeId: args.worktreeId } : {}),
     provider: ctx.provider,
     deps:
       codexAccountRestart && 'prepared' in codexAccountRestart

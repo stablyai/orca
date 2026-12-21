@@ -42,10 +42,8 @@ import type {
   NewWorktreeModalProps,
   SetupRunPolicy
 } from '../forms/new-worktree-modal-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { admitFolderCreate } from './new-workspace-folder-launch'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { NewWorktreeDrawerView } from '../modal/use-new-worktree-drawer-navigation'
 import { suggestCreatureNameForPaths as getSuggestedCreatureName } from '../../../../../src/shared/worktree/naming/worktree-name-suggestion'
@@ -59,6 +57,8 @@ export function useNewWorkspaceCreateSubmit(args: {
   repos: readonly MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
   selectedAgent: NewWorktreeAgentOption
+  /** Worker accounts (#9496): the account the new worktree's agent starts on. */
+  accountPins?: Parameters<typeof createBlankWorkspace>[0]['accountPins']
   setSelectedAgent: (agent: NewWorktreeAgentOption) => void
   setAgentOverridden: (overridden: boolean) => void
   runtimeSettings: NewWorktreeRuntimeSettings | null
@@ -118,12 +118,7 @@ export function useNewWorkspaceCreateSubmit(args: {
     setCreating(true)
     args.setError('')
     const folder = args.folderLaunch
-    // Admitted for the repo actually picked, before anything is sent; the folder screen owns it until it settles.
-    const admission = folder
-      ? getRepoExecutionHostId(selectedRepo) === folder.executionHostId
-        ? folder.begin(selectedRepo)
-        : null
-      : undefined
+    const admission = admitFolderCreate(folder, selectedRepo)
     const presenting = (): boolean => folder?.presenting() ?? true
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
     try {
@@ -229,7 +224,8 @@ export function useNewWorkspaceCreateSubmit(args: {
         worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
         agentLaunchSupported: args.getAgentLaunchSupport(),
         repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
-        parent: folder?.parent
+        parent: folder?.parent,
+        accountPins: args.accountPins
       }
       const result = selection
         ? await createWorkspaceFromComposerSource({

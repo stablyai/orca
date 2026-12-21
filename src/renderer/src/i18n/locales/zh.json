@@ -28198,7 +28198,8 @@
         "reasonHooksOff": "Claude 状态钩子已关闭",
         "reviewBody_one": "有 {{count}} 个 Claude 会话未切换至 {{next}}。",
         "body_one": "{{count}} 个 Claude 会话仍在使用 {{previous}} 运行。重启后将在 {{next}} 上继续对话。忙碌中的会话会停止当前工作并立即重启。",
-        "restartCount_one": "重启 {{count}} 个会话"
+        "restartCount_one": "重启 {{count}} 个会话",
+        "reasonPinnedWorktree": "工作区使用自己的账号"
       },
       "oauthUsage": {
         "title": "检查 Claude 用量",
@@ -28335,6 +28336,11 @@
       "openBrowser": "打开浏览器",
       "approveAccess": "授权后，Orca 会自动添加此账户。",
       "googleCode": "输入 Google 提供的代码"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude 账号",
+      "codexSubmenu": "Codex 账号",
+      "followSelection": "跟随所选账号"
     }
   },
   "osDocumentOpen": {

@@ -14,7 +14,7 @@ import {
 import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
-import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
+import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-name'
 import {
   appendFederationSetupEffect,
   appendFederationTerminalEffects,

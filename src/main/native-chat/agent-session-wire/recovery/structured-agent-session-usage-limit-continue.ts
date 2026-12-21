@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   UsageLimitSweepSchedule,
   publishScheduledUsageLimits
@@ -145,7 +146,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private warn = (message: string, error: unknown): void =>
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
-  private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
+  private enabled = (record?: AgentSessionRecord): boolean =>
+    this.deps.host.usageLimitAutoContinue?.isEnabled(record) === true
   private switchingOn = (): boolean =>
     this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
   private activeCut = (id: string, read: HostUsageLimitCut | null) =>

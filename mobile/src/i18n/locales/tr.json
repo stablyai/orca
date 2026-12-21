@@ -2501,6 +2501,11 @@
       "shortcuts": "Kısayollar",
       "paste": "Yapıştır",
       "history": "Geçmiş"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude hesabı",
+      "codex": "Codex hesabı",
+      "followSelection": "Seçili hesabı izle"
     }
   },
   "connection": {

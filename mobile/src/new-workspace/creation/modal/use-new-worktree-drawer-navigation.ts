@@ -7,6 +7,7 @@ export type NewWorktreeDrawerView =
   | 'project'
   | 'runTarget'
   | 'agent'
+  | 'account'
   | 'trust'
   // Add project's views: the form's own drawer shows them in place of the form.
   | 'addChoose'

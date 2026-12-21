@@ -12,6 +12,7 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue
@@ -80,9 +81,10 @@ export function usageLimitCutContinuable(
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    host.usageLimitAutoContinue?.isEnabled() === true &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Pinned worker workspaces (#9496) continue even with the global setting off.
+    host.usageLimitAutoContinue?.isEnabled(record) === true &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) &&
@@ -193,7 +195,7 @@ export function readUsageLimitCutDispositionForController(
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  isEnabled: () => boolean
+  isEnabled: (record?: AgentSessionRecord) => boolean
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true).then((raw) => {
     const record = deps.host.store.getRecord(id)
@@ -205,7 +207,7 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        isEnabled() &&
+        isEnabled(record ?? undefined) &&
         deps.host.ephemeralSession?.(id) !== true &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&

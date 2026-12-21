@@ -1,9 +1,10 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { resolveAccountPins } from '../../../../../../../../shared/worktree-account-pin-settings'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { suggestCreatureNameForPaths } from '../../../../../../../../shared/worktree/naming/worktree-name-suggestion'
+import { resolveWorkerWorktreeName } from './worker-worktree-name'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
@@ -97,38 +98,12 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   }
 }
 
-/** No --name gets the creature name a nameless UI create gets, so first-work rename can replace it. */
-export async function resolveWorkerWorktreeName(
-  runtime: {
-    listManagedWorktrees(
-      repoSelector: undefined,
-      limit: number
-    ): Promise<{ worktrees: readonly { path: string }[] }>
-    listRetiredWorktreeNames(repoSelector: string): Promise<{
-      retiredNamesByRepo: Record<string, readonly string[]>
-      retiredNameTiersByRepo: Record<string, number>
-    }>
-  },
-  repoSelector: string,
-  name: string | undefined
-): Promise<{ name: string; nameWasGenerated?: true }> {
-  if (name) {
-    return { name }
+function accountPinsFor(runtime: OrcaRuntimeService, agent: TuiAgent, account?: string) {
+  if (!account) {
+    return {}
   }
-  // Live names dedupe across projects like the sidebar's; retired names only within this one.
-  const [listed, retired] = await Promise.all([
-    runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER),
-    runtime.listRetiredWorktreeNames(repoSelector)
-  ])
-  const generated = suggestCreatureNameForPaths(
-    listed.worktrees.map((worktree) => worktree.path),
-    undefined,
-    {
-      names: Object.values(retired.retiredNamesByRepo).flat(),
-      exhaustedTiers: Math.max(0, ...Object.values(retired.retiredNameTiersByRepo))
-    }
-  )
-  return { name: generated, nameWasGenerated: true }
+  const { pins } = resolveAccountPins(runtime.requireStore().getSettings(), agent, account)
+  return pins ? { accountPins: pins } : {}
 }
 
 const SESSION_ADDRESS = 'orca_session_id:'
@@ -146,6 +121,7 @@ export async function createWorkerWorktree(args: {
     baseBranch?: string
     displayName?: string
     comment?: string
+    account?: string
     setup?: 'run' | 'skip' | 'inherit'
     from: string
   }
@@ -191,6 +167,8 @@ export async function createWorkerWorktree(args: {
     displayName: params.displayName,
     ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
     comment: params.comment,
+    // Validated before dispatch, so a match is certain here.
+    ...accountPinsFor(runtime, args.agent, params.account),
     // setupDecision runs setup without the legacy runHooks activation side effect.
     runHooks: false,
     setupDecision: setupLaunch.decision,

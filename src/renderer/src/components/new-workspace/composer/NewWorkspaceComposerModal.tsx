@@ -34,6 +34,8 @@ import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWor
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
+import { useNewWorkspaceAgentAccount } from '@/components/new-workspace/composer/NewWorkspaceAgentAccountField'
+import { composerRecoverySnapshot } from './composer-recovery-snapshot'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
@@ -218,6 +220,13 @@ function QuickTabBody({
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
   const createDisabled = formDisabled || !launchSelection.ready
+  // Worker accounts (#9496): the account the new worktree's agent starts on.
+  const agentAccount = useNewWorkspaceAgentAccount(
+    quickAgent,
+    observation.model.state === 'settled' &&
+      observation.model.pickerContext?.executionHostId === 'local',
+    createDisabled
+  )
 
   const handleQuickAgentChange = useCallback(
     (
@@ -239,27 +248,13 @@ function QuickTabBody({
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null,
+      accountPins: agentAccount.accountPins,
       launchChoice: launchSelection.choice,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
           return
         }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
+        const snapshot = composerRecoverySnapshot(modalData, cardProps, quickAgentPick, quickAgent)
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
@@ -286,7 +281,8 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    cardProps,
+    agentAccount.accountPins
   ])
   const addProject = useComposerHostedAddProject({
     nameInputRef,
@@ -391,6 +387,7 @@ function QuickTabBody({
             : undefined
         }
         primaryActionLabel={primaryActionLabel}
+        agentAccountField={agentAccount.field}
         onOpenAgentSettings={(invoker) => {
           agentSettingsInvoker.current = invoker
           setAgentSettingsOpen(true)

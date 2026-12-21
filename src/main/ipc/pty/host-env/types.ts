@@ -49,6 +49,8 @@ export type BuildPtyHostEnvOptions = {
 export type CodexHomeLaunchContext = {
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
+  /** The launch's worktree; a pinned one runs its own account instead of the selection (#9496). */
+  worktreeId?: string
   /** False skips the 30-min Windows elevated-sandbox marker poll when launching a non-Codex chat. */
   pollWindowsSandboxMarker?: boolean
 }

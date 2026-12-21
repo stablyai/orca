@@ -2497,6 +2497,11 @@
       "shortcuts": "ショートカット",
       "paste": "貼り付け",
       "history": "履歴"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude アカウント",
+      "codex": "Codex アカウント",
+      "followSelection": "選択中のアカウントに従う"
     }
   },
   "connection": {

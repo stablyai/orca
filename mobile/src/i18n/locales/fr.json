@@ -2569,6 +2569,11 @@
       "shortcuts": "Raccourcis",
       "paste": "Coller",
       "history": "Historique"
+    },
+    "newWorktreeAccount": {
+      "claude": "Compte Claude",
+      "codex": "Compte Codex",
+      "followSelection": "Suivre le compte sélectionné"
     }
   },
   "connection": {

@@ -1,4 +1,5 @@
-import { OrcaRuntimeWithAgentTransitions } from '../../construction/orca-runtime-agent-transitions'
+import type { OrcaRuntimeWithAgentTransitions } from '../../construction/orca-runtime-agent-transitions'
+import { OrcaRuntimeWithTerminalUsageLimitPauses } from '../../terminal/usage-limit/orca-runtime-terminal-usage-limit-pauses'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   WorkspaceActivityFactsSnapshot,
@@ -14,7 +15,7 @@ import {
 type Runtime = OrcaRuntimeWithAgentTransitions
 
 /** Refresh from coalesced session publications, graph attribution changes and PTY exits/verdicts/inventory sweeps that have no following publication. */
-export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeWithAgentTransitions {
+export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeWithTerminalUsageLimitPauses {
   readonly sidebarClock = new SidebarClock()
   readonly workspaceActivityFacts = new WorkspaceActivityFactsProducer({
     readSurfaces: (worktreeId) => this.readWorkspaceSurfaceActivity(worktreeId),

@@ -2569,6 +2569,11 @@
       "shortcuts": "Atalhos",
       "paste": "Colar",
       "history": "Histórico"
+    },
+    "newWorktreeAccount": {
+      "claude": "Conta do Claude",
+      "codex": "Conta do Codex",
+      "followSelection": "Seguir a conta selecionada"
     }
   },
   "connection": {

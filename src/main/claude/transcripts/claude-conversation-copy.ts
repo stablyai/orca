@@ -7,7 +7,8 @@ import type { StructuredAgentSessionConversationCopyInput } from '../../native-c
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import {
   claudeLaunchAccountHome,
-  followsDesktopClaudeSelection
+  followsDesktopClaudeSelection,
+  pinnableWorktreeId
 } from '../structured/launch/claude-launch-account'
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { materializeClaudeConversationTranscript } from './claude-rewind-transcript'
@@ -39,7 +40,8 @@ export async function copyClaudeConversation(
     router,
     launchEnv,
     recordHome,
-    await followsDesktopClaudeSelection(launchEnv)
+    await followsDesktopClaudeSelection(launchEnv),
+    pinnableWorktreeId(input.record?.location)
   )
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([

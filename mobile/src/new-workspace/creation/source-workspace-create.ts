@@ -19,6 +19,7 @@ import {
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../src/shared/worktree/create-types'
 import {
   createWorktreeWithNameRetry,
+  type CreateWorktreeWithNameRetryArgs,
   type WorktreeCreateParent,
   type WorktreeCreateResult
 } from './worktree-create-retry'
@@ -49,6 +50,7 @@ export type CreateWorkspaceFromComposerArgs = {
   branchIntentSupported?: boolean | Promise<boolean>
   repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
+  accountPins?: CreateWorktreeWithNameRetryArgs['accountPins']
 }
 
 export async function createWorkspaceFromComposerSource(
@@ -122,6 +124,14 @@ export function composerSetupHooksCreateSource(
   }
 }
 
+// Every name attempt of one create lands in the same place, on the same accounts and approved setup.
+const sameOnEveryAttempt = ({
+  repoChoices,
+  parent,
+  accountPins,
+  approvedSetupHash
+}: CreateWorkspaceFromComposerArgs) => ({ repoChoices, parent, accountPins, approvedSetupHash })
+
 function resolveComposerAgentLaunch(
   agentId: TuiAgent | undefined,
   supported: WorktreeCreateAgentLaunch['supported'],
@@ -161,9 +171,7 @@ async function createWorkItemWorkspace(
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({
-    repoChoices: args.repoChoices,
-    parent: args.parent,
-    approvedSetupHash: args.approvedSetupHash,
+    ...sameOnEveryAttempt(args),
     client,
     baseName: String(params.name),
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
@@ -215,9 +223,7 @@ async function createBranchWorkspace(
       fallback: selection.localBranchName
     })
     return createWorktreeWithNameRetry({
-      repoChoices: args.repoChoices,
-      parent: args.parent,
-      approvedSetupHash: args.approvedSetupHash,
+      ...sameOnEveryAttempt(args),
       client,
       baseName,
       worktreeCreateIdempotency: args.worktreeCreateIdempotency,
@@ -244,9 +250,7 @@ async function createBranchWorkspace(
     fallback: selection.branchNameOverride || selection.localBranchName
   })
   return createWorktreeWithNameRetry({
-    repoChoices: args.repoChoices,
-    parent: args.parent,
-    approvedSetupHash: args.approvedSetupHash,
+    ...sameOnEveryAttempt(args),
     client,
     baseName,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
@@ -294,9 +298,7 @@ async function createNewBranchWorkspace(
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   // Preserve typed git branch names, including slashes; sanitize only the folder, and retry suffixes against the branch name.
   return createWorktreeWithNameRetry({
-    repoChoices: args.repoChoices,
-    parent: args.parent,
-    approvedSetupHash: args.approvedSetupHash,
+    ...sameOnEveryAttempt(args),
     client,
     baseName: selection.branchName,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,

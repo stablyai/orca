@@ -6,6 +6,11 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
+import {
+  PinnedClaudePointers,
+  pinnedClaudeTerminalEnv,
+  preparePinnedClaudeLaunch
+} from './claude-worktree-account-pin'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -53,6 +58,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'claudeManagedAccounts'
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
+  | 'claudeAccountPinsByWorktree'
   | 'agentStatusHooksEnabled'
   | 'agentHookAdmission'
   | 'disabledTuiAgents'
@@ -61,13 +67,14 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
-  private readonly setup: profileLifecycle.ClaudeProfileSetup
+  readonly setup: profileLifecycle.ClaudeProfileSetup
+  readonly pinnedPointers = new PinnedClaudePointers(this)
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
-  private readonly envReady: Promise<unknown>
+  readonly envReady: Promise<unknown>
   private envResolved: boolean
   constructor(
-    private readonly args: {
+    readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
       dataRoot: string
       userHome?: string
@@ -157,6 +164,9 @@ export class ClaudeProfileRouter {
 
   /** Publish the pointer before starting background setup. */
   publish(): void {
+    void this.pinnedPointers.publishAll().catch((error: unknown) => {
+      console.warn('[claude-profile] Could not update worktree account pointers:', error)
+    })
     if (!this.writePointer()) {
       return
     }
@@ -182,7 +192,11 @@ export class ClaudeProfileRouter {
   }
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
-  async prepareLaunch(): Promise<ClaudeRuntimeAuthPreparation> {
+  async prepareLaunch(worktreeId?: string): Promise<ClaudeRuntimeAuthPreparation> {
+    const pinned = await preparePinnedClaudeLaunch(this, worktreeId)
+    if (pinned) {
+      return pinned
+    }
     const selected = this.selectedProfile()
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
@@ -237,7 +251,7 @@ export class ClaudeProfileRouter {
     return readUserClaudeConfigDir(this.env)
   }
 
-  private describe(accountId: string): ClaudeProfileDescriptor {
+  describe(accountId: string): ClaudeProfileDescriptor {
     return describeClaudeProfile(this.args.dataRoot, accountId, {
       executionHostId: 'local',
       runtime: 'host'
@@ -253,7 +267,7 @@ export class ClaudeProfileRouter {
   }
 
   /** A broken account selection must not prevent opening a terminal. */
-  terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
+  terminalEnv(target?: ClaudeAccountSelectionTarget, worktreeId?: string): ClaudeEnvPatch {
     // Pass the pointer without waiting on the guest.
     if (target?.runtime === 'wsl') {
       return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }
@@ -264,9 +278,10 @@ export class ClaudeProfileRouter {
       [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
+    const pinned = pinnedClaudeTerminalEnv(this, base, worktreeId)
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved) {
-      return base
+    if (pinned || !this.envResolved) {
+      return pinned ?? base
     }
     try {
       this.writePointer()

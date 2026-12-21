@@ -2637,6 +2637,11 @@
       "shortcuts": "Сочетания клавиш",
       "paste": "Вставить",
       "history": "История"
+    },
+    "newWorktreeAccount": {
+      "claude": "Аккаунт Claude",
+      "codex": "Аккаунт Codex",
+      "followSelection": "Следовать выбранному аккаунту"
     }
   },
   "connection": {

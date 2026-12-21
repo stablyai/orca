@@ -28986,7 +28986,8 @@
         "heldFreshOther": "{{count}} sessões não têm chat salvo para retomar e continuaram em execução.",
         "restartNowOne": "Reiniciar agora",
         "restartNowOther": "Reiniciar {{count}}",
-        "reasonHooksOff": "Os hooks de status do Claude estão desativados"
+        "reasonHooksOff": "Os hooks de status do Claude estão desativados",
+        "reasonPinnedWorktree": "O espaço de trabalho mantém sua própria conta"
       },
       "oauthUsage": {
         "title": "Verificar uso do Claude",
@@ -29135,6 +29136,11 @@
       "openBrowser": "Abrir navegador",
       "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
       "googleCode": "Digite o código do Google"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Conta do Claude",
+      "codexSubmenu": "Conta do Codex",
+      "followSelection": "Seguir a conta selecionada"
     }
   },
   "fileSearch": {

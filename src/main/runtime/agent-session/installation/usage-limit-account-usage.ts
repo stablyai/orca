@@ -18,7 +18,8 @@ import {
 } from './account-recovery-turn-feed'
 import {
   continuesAfterUsageLimit,
-  lowerSwitchFloorForCut
+  lowerSwitchFloorForCut,
+  type UsageLimitContinueChat
 } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
@@ -258,7 +259,7 @@ export function usageLimitAutoContinueSwitchDeps(
   type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
   const cache = new Map<string, CE>()
   return {
-    isEnabled: () => continuesAfterUsageLimit(settings()),
+    isEnabled: (chat?: UsageLimitContinueChat) => continuesAfterUsageLimit(settings(), chat),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {

@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../../../src/shared/worktree/create-
 import { readSetupTrustMismatch } from './created-worktree-setup-review'
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
 import { translate } from '../../i18n/mobile-i18n'
+import type { WorktreeAccountPins } from '../../../../src/shared/worktree-account-pin-settings'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -73,6 +74,7 @@ export type CreateWorktreeWithNameRetryArgs = {
   /** The workspace the new worktree is attached to, on every attempt. */
   repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
+  accountPins?: WorktreeAccountPins
   /** Pins setup to the content the user approved; repo trust sends none. */
   approvedSetupHash?: string
   mintMutationId?: () => string
@@ -101,6 +103,8 @@ export async function createWorktreeWithNameRetry(
       ...buildParams(candidateName, attempt),
       ...args.repoChoices,
       ...args.parent,
+      // Worker accounts (#9496): the host pins the new worktree before its agent starts.
+      ...(args.accountPins ? { accountPins: args.accountPins } : {}),
       ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {})
     }
     if (attempt === 0 && candidateParams.branchIntent) {

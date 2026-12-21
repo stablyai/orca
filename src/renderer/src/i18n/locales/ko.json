@@ -28174,7 +28174,8 @@
         "heldFreshOther": "세션 {{count}}개는 재개할 저장된 채팅이 없어 계속 실행됩니다.",
         "restartNowOne": "지금 다시 시작",
         "restartNowOther": "{{count}}개 다시 시작",
-        "reasonHooksOff": "Claude 상태 훅이 꺼져 있음"
+        "reasonHooksOff": "Claude 상태 훅이 꺼져 있음",
+        "reasonPinnedWorktree": "작업 공간이 자체 계정을 유지함"
       },
       "oauthUsage": {
         "title": "Claude 사용량 확인",
@@ -28311,6 +28312,11 @@
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
       "googleCode": "Google에서 받은 코드 입력"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude 계정",
+      "codexSubmenu": "Codex 계정",
+      "followSelection": "선택한 계정 따르기"
     }
   },
   "osDocumentOpen": {

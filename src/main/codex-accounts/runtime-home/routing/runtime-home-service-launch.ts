@@ -11,6 +11,8 @@ import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configurati
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { workspacePinnedAccount } from '../../../../shared/worktree-account-pin-settings'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import {
   markCodexSessionBackfillMarkerNeedsFullScan,
@@ -36,6 +38,25 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       : normalizeCodexRuntimeSelection(settings).host
   }
 
+  /** A worktree pinned to a host account (#9496), unless that account is gone or lives in WSL. */
+  private pinnedHostAccount(worktreeId: string | undefined): CodexManagedAccount | null {
+    const settings = this.store.getSettings()
+    const accountId = worktreeId
+      ? workspacePinnedAccount(settings, 'codex', { workspaceId: worktreeId, wslDistro: null })
+      : undefined
+    const account = settings.codexManagedAccounts.find((candidate) => candidate.id === accountId)
+    return account && !this.getWslManagedHomePath(account) ? account : null
+  }
+
+  /** Its own home or nothing: a pinned launch never falls back to another account. */
+  private pinnedHomePath(account: CodexManagedAccount): string {
+    const resolved = this.resolveSelfContainedManagedHome(account)
+    if (resolved.kind !== 'owned') {
+      throw new ManagedCodexHomeTemporarilyUnavailableError()
+    }
+    return resolved.homePath
+  }
+
   /** Prepare the launch home without waiting for background history bridging. */
   prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
@@ -50,6 +71,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
       void this.prepareWslAccountHistory(wslTarget, homePath)
       return homePath
+    }
+    const pinned = this.pinnedHostAccount(options?.worktreeId)
+    if (pinned) {
+      // Why not prepareSelfContainedManagedHomeForLaunch: that one also syncs the selection's state.
+      const home = this.pinnedHomePath(pinned)
+      this.materializeAccountHome(home, options?.deferConfigSync)
+      return home
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
@@ -93,7 +121,14 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Resolve the launch home without side effects for catalog reads; null means real ~/.codex. */
-  resolveHostCodexHomePathForLaunchReadOnly(launchEnv?: NodeJS.ProcessEnv): string | null {
+  resolveHostCodexHomePathForLaunchReadOnly(
+    launchEnv?: NodeJS.ProcessEnv,
+    worktreeId?: string
+  ): string | null {
+    const pinned = this.pinnedHostAccount(worktreeId)
+    if (pinned) {
+      return this.pinnedHomePath(pinned)
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
@@ -125,7 +160,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       // selection or the setting may change while it runs, so prepare until both held still.
       let prepared: string | null = null
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const account = this.getSelfContainedManagedHostAccount()
+        // A pinned worktree's Codex starts on its own account's linked history (#9496).
+        const account =
+          this.pinnedHostAccount(options?.worktreeId) ?? this.getSelfContainedManagedHostAccount()
         const accountHome = account ? this.getTrustedSelfContainedManagedHomePath(account) : null
         const shared = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
         if (!accountHome || `${accountHome}\0${shared}` === prepared) {

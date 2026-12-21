@@ -2497,6 +2497,11 @@
       "shortcuts": "快速鍵",
       "paste": "貼上",
       "history": "歷史記錄"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude 帳號",
+      "codex": "Codex 帳號",
+      "followSelection": "跟隨所選帳號"
     }
   },
   "connection": {

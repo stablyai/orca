@@ -2497,6 +2497,11 @@
       "shortcuts": "단축키",
       "paste": "붙여넣기",
       "history": "기록"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude 계정",
+      "codex": "Codex 계정",
+      "followSelection": "선택한 계정 따르기"
     }
   },
   "connection": {

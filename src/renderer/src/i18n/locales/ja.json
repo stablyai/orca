@@ -28185,7 +28185,8 @@
         "reasonHooksOff": "Claude のステータスフックがオフです",
         "reviewBody_one": "{{count}} 件の Claude セッションは {{next}} に移動されませんでした。",
         "body_one": "{{count}} 件の Claude セッションが {{previous}} でまだ実行中です。再起動すると {{next}} で会話を続行します。処理中のセッションは現在の作業を停止して今すぐ再起動します。",
-        "restartCount_one": "{{count}} 件のセッションを再起動"
+        "restartCount_one": "{{count}} 件のセッションを再起動",
+        "reasonPinnedWorktree": "ワークスペースは専用アカウントを使用"
       },
       "oauthUsage": {
         "title": "Claude の使用量を確認",
@@ -28322,6 +28323,11 @@
       "openBrowser": "ブラウザを開く",
       "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
       "googleCode": "Google のコードを入力"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude アカウント",
+      "codexSubmenu": "Codex アカウント",
+      "followSelection": "選択中のアカウントに従う"
     }
   },
   "osDocumentOpen": {

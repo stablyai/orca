@@ -29522,7 +29522,8 @@
         "heldFreshOther": "У {{count}} сессий нет сохранённого чата для продолжения — они остались открытыми.",
         "restartNowOne": "Перезапустить",
         "restartNowOther": "Перезапустить ({{count}})",
-        "reasonHooksOff": "Хуки статуса Claude отключены"
+        "reasonHooksOff": "Хуки статуса Claude отключены",
+        "reasonPinnedWorktree": "Рабочая область использует свой аккаунт"
       },
       "unnamedAccount": "Учётная запись Claude",
       "oauthUsage": {
@@ -29672,6 +29673,11 @@
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
       "googleCode": "Введите код от Google"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Аккаунт Claude",
+      "codexSubmenu": "Аккаунт Codex",
+      "followSelection": "Следовать выбранному аккаунту"
     }
   },
   "fileSearch": {

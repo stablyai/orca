@@ -224,7 +224,8 @@ export type StructuredAgentSessionHostDeps = {
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
-    isEnabled: () => boolean
+    /** With a chat, also true where its workspace runs that agent on its own account (#9496). */
+    isEnabled: (record?: AgentSessionRecord) => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean

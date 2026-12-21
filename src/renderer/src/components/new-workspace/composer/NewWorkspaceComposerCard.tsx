@@ -327,6 +327,7 @@ export default function NewWorkspaceComposerCard(
             import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
           )}
         />
+        {props.agentAccountField}
         <NewWorkspaceComposerAdvancedSection
           {...props}
           onSparseDraftStateChange={setSparseDraftState}

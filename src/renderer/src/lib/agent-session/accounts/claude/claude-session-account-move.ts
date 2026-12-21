@@ -61,6 +61,7 @@ export type ClaudeSessionCantMoveReason =
   | 'no-session'
   | 'hooks-off'
   | 'shared-session'
+  | 'pinned-worktree'
 
 /** Running Claude sessions a switch can see, by what a restart would do for them. */
 export type ClaudeSwitchSessions = {
@@ -88,6 +89,7 @@ function scanPane(
     saved: readonly ClaudeManagedAccount[]
     host: ClaudeHostFolders | undefined
     hostSwitch: boolean
+    pins: Readonly<Record<string, string>>
     fromAccountId: string | null
     toAccountId: string | null
     hooksEnabled: boolean
@@ -98,6 +100,10 @@ function scanPane(
     return args.hostSwitch && isWslLane(pane.laneKey)
       ? { group: 'cantMove', pane, reason: 'wsl-terminal' }
       : null
+  }
+  // Why: a pinned worktree keeps launching on its own account, so the selection must not restart it.
+  if (args.hostSwitch && args.pins[pane.worktreeId]) {
+    return { group: 'cantMove', pane, reason: 'pinned-worktree' }
   }
   if (!pane.resumable) {
     // Why: only status hooks name a running session, so with them off panes with no saved record land here.
@@ -173,6 +179,7 @@ export async function findClaudeSwitchSessions(args: {
     saved: state.settings?.claudeManagedAccounts ?? [],
     host: hostSwitch ? args.host : undefined,
     hostSwitch,
+    pins: state.settings?.claudeAccountPinsByWorktree ?? {},
     fromAccountId: args.fromAccountId,
     toAccountId: args.toAccountId,
     hooksEnabled: isAgentStatusHooksEnabledForAgent(state.settings, 'claude')

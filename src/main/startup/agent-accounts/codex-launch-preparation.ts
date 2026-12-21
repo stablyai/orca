@@ -10,22 +10,29 @@ export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPrep
 export const codexStructuredLaunchHomeResolvers = {
   prepareCodexStructuredLaunch: ({
     launchEnv,
+    worktreeId,
     pollWindowsSandboxMarker
   }: {
     launchEnv: NodeJS.ProcessEnv
+    worktreeId?: string
     pollWindowsSandboxMarker?: boolean
   }) =>
-    prepareCodexRuntimeHomeForLaunch(
-      undefined,
-      launchEnv,
-      pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
-    ),
+    prepareCodexRuntimeHomeForLaunch(undefined, launchEnv, {
+      ...(worktreeId ? { worktreeId } : {}),
+      ...(pollWindowsSandboxMarker === undefined ? {} : { pollWindowsSandboxMarker })
+    }),
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
-  resolveCodexStructuredLaunchHome: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) => {
+  resolveCodexStructuredLaunchHome: ({
+    launchEnv,
+    worktreeId
+  }: {
+    launchEnv: NodeJS.ProcessEnv
+    worktreeId?: string
+  }) => {
     const runtimeHome = state.core.codexRuntimeHome
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
+    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv, worktreeId)
   }
 }

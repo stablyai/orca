@@ -59,7 +59,7 @@ export type QuickCreationRequestInput = {
   promptDelivery: 'draft' | 'auto-submit'
   quickTelemetry: AgentStartedTelemetry | null
   suppressTerminalFocusOnCompletion: boolean
-  setupOnly: boolean
+  options: Pick<QuickSubmitOptions, 'setupOnly' | 'accountPins'> | undefined
 }
 
 export type QuickSubmitOptions = {
@@ -68,6 +68,7 @@ export type QuickSubmitOptions = {
   launchChoice?: AgentLaunchChoice
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
+  accountPins?: WorktreeCreationRequest['accountPins']
 }
 
 export function buildQuickCreationRequest(
@@ -146,6 +147,7 @@ export function buildQuickCreationRequest(
     promptDelivery: input.promptDelivery,
     quickTelemetry: input.quickTelemetry,
     ...(input.suppressTerminalFocusOnCompletion ? { suppressTerminalFocusOnCompletion: true } : {}),
-    ...(input.agent === null ? { setupOnly: input.setupOnly } : {})
+    ...(input.agent === null ? { setupOnly: input.options?.setupOnly === true } : {}),
+    ...(input.options?.accountPins ? { accountPins: input.options.accountPins } : {})
   }
 }

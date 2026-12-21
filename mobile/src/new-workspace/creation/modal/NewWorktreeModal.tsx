@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useNewWorktreeAgentAccount } from './use-new-worktree-agent-account'
+import { folderLaunchCreateArgs } from '../runtime/new-workspace-folder-launch'
 import { Keyboard } from 'react-native'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
@@ -175,6 +177,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     runtimeSettings: runtime.runtimeSettings,
     detection: executionTarget.agentDetection
   })
+  // Worker accounts (#9496): only a worktree on the desktop itself can be pinned to its accounts.
+  const agentAccount = useNewWorktreeAgentAccount(
+    props,
+    agentSelection.selectedAgent.id,
+    !repoServer && !selectedRepoConnectionId
+  )
   const retiredNamesRefreshKey = useMemo(
     () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
     [existingWorktreePaths]
@@ -200,6 +208,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     repos: repoCatalog.allRepos,
     selectedRepo: groupPick.pickedName != null ? null : selectedRepo,
     selectedAgent: agentSelection.selectedAgent,
+    accountPins: agentAccount?.accountPins,
     setSelectedAgent: agentSelection.setSelectedAgent,
     setAgentOverridden: agentSelection.setAgentOverridden,
     runtimeSettings: runtime.runtimeSettings,
@@ -228,18 +237,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       onCreated(worktreeId, name, warning, repoServer)
     },
     onClose,
-    ...(folderLaunch
-      ? {
-          folderLaunch: {
-            ...folderLaunch.submit,
-            executionHostId: folderLaunch.executionHostId,
-            parent: {
-              parentWorkspace: folderLaunch.parentWorkspace,
-              parentWorkspaceOrigin: 'manual' as const
-            }
-          }
-        }
-      : {})
+    ...folderLaunchCreateArgs(folderLaunch)
   })
 
   const groupCreate = useGroupWorkspaceCreate({
@@ -289,7 +287,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         (!needsSetupChoice || setupScript.setupDecisionChoice != null) &&
         !groupPick.missingName)
 
-  function openPicker(view: 'project' | 'runTarget' | 'agent'): void {
+  function openPicker(view: 'project' | 'runTarget' | 'agent' | 'account'): void {
     Keyboard.dismiss()
     navigation.transitionDrawer(view)
   }
@@ -346,6 +344,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         sshGate={executionTarget.sshGate}
         composer={composer}
         selectedAgent={agentSelection.selectedAgent}
+        account={agentAccount}
         agentDetectionNotice={agentSelection.formNotice}
         showAdvanced={showOptions}
         note={note}
@@ -367,6 +366,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onClearError={() => setError('')}
         onConnect={lockWith(() => void executionTarget.connect())}
         onOpenAgent={() => openPicker('agent')}
+        onOpenAccount={() => openPicker('account')}
         onShowAdvancedChange={lockWith((show) => {
           if (!show) {
             setNoteOptions('folded')
@@ -397,6 +397,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         selectedProjectId={groupPick.pickedName ? groupPick.selectedOptionId : selectedProjectId}
         runTargetPickerItems={runTargetPickerItems}
         agentPicker={agentSelection.picker}
+        account={agentAccount}
         setupTrustPrompt={createSubmit.setupTrustPrompt}
         creating={createSubmit.creating}
         onSourceRepoChange={(repo) => selectRepo(repo, false)}

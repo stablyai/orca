@@ -239,6 +239,8 @@ export type AutomaticSwitchAdapter = {
   stateKey(now: number): string
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
+  /** A workspace pinned to its own account (#9496): its chats wait for that account, never switch. */
+  excludesWorkspace?: (workspaceId: string) => boolean
   holdsAcquire?: boolean
   /** Join a concurrent host move without starting another selection. */
   followHostMove?: (

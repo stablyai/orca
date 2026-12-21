@@ -28538,7 +28538,8 @@
         "heldFreshOne": "1 session has no saved chat to resume and stayed running.",
         "heldFreshOther": "{{count}} sessions have no saved chat to resume and stayed running.",
         "restartNowOne": "Restart now",
-        "restartNowOther": "Restart {{count}}"
+        "restartNowOther": "Restart {{count}}",
+        "reasonPinnedWorktree": "Workspace keeps its own account"
       },
       "oauthUsage": {
         "title": "Check Claude usage",
@@ -28659,6 +28660,11 @@
         "keyring": "API key saved by Vibe in the system keyring",
         "oidc": "Vibe browser sign-in"
       }
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude Account",
+      "codexSubmenu": "Codex Account",
+      "followSelection": "Follow selected account"
     }
   },
   "fileSearch": {

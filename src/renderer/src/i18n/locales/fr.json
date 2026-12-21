@@ -28735,7 +28735,8 @@
         "heldFreshOther": "{{count}} sessions n'ont aucune discussion enregistrée à reprendre et sont restées actives.",
         "restartNowOne": "Redémarrer maintenant",
         "restartNowOther": "Redémarrer {{count}}",
-        "reasonHooksOff": "Les hooks de statut Claude sont désactivés"
+        "reasonHooksOff": "Les hooks de statut Claude sont désactivés",
+        "reasonPinnedWorktree": "L’espace de travail garde son propre compte"
       },
       "oauthUsage": {
         "title": "Vérifier l’utilisation de Claude",
@@ -28872,6 +28873,11 @@
       "openBrowser": "Ouvrir le navigateur",
       "approveAccess": "Orca ajoute le compte une fois l’accès autorisé.",
       "googleCode": "Saisissez le code fourni par Google"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Compte Claude",
+      "codexSubmenu": "Compte Codex",
+      "followSelection": "Suivre le compte sélectionné"
     }
   },
   "osDocumentOpen": {

@@ -2497,6 +2497,11 @@
       "shortcuts": "快捷键",
       "paste": "粘贴",
       "history": "历史记录"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude 账号",
+      "codex": "Codex 账号",
+      "followSelection": "跟随所选账号"
     }
   },
   "connection": {

@@ -28426,7 +28426,8 @@
         "heldFreshOther": "{{count}} Sitzungen haben keinen gespeicherten Chat zum Fortsetzen und laufen weiter.",
         "restartNowOne": "Jetzt neu starten",
         "restartNowOther": "{{count}} neu starten",
-        "reasonHooksOff": "Claude-Status-Hooks sind deaktiviert"
+        "reasonHooksOff": "Claude-Status-Hooks sind deaktiviert",
+        "reasonPinnedWorktree": "Arbeitsbereich behält sein eigenes Konto"
       },
       "oauthUsage": {
         "title": "Claude-Nutzung prüfen",
@@ -28575,6 +28576,11 @@
       "openBrowser": "Browser öffnen",
       "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
       "googleCode": "Code von Google eingeben"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude-Konto",
+      "codexSubmenu": "Codex-Konto",
+      "followSelection": "Ausgewähltem Konto folgen"
     }
   },
   "fileSearch": {

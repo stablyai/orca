@@ -1,4 +1,8 @@
 import {
+  workspacePinnedAccount,
+  type WorktreeAccountPinSettings
+} from '../../worktree-account-pin-settings'
+import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchFloors
 } from '../../settings/host-owned-settings'
@@ -13,15 +17,29 @@ export type NativeChatUsageLimitAutoContinueSettings = {
 }
 
 type UsageLimitContinueSettingsInput =
-  | (Partial<NativeChatUsageLimitAutoContinueSettings> & { automaticAccountSwitching?: boolean })
+  | (Partial<NativeChatUsageLimitAutoContinueSettings> & {
+      automaticAccountSwitching?: boolean
+    } & WorktreeAccountPinSettings)
   | null
   | undefined
 
-/** A chat continues by itself after a usage limit when either auto-continue or automatic switching is on. */
-export function continuesAfterUsageLimit(settings: UsageLimitContinueSettingsInput): boolean {
+export type UsageLimitContinueChat = {
+  provider: string
+  location: { workspaceId: string; wslDistro: string | null }
+}
+
+/** A chat continues by itself after a usage limit when either auto-continue or automatic switching is on;
+ *  a chat in a workspace pinned to its own account (#9496) always waits for that account's reset. */
+export function continuesAfterUsageLimit(
+  settings: UsageLimitContinueSettingsInput,
+  chat?: UsageLimitContinueChat
+): boolean {
   return (
     settings?.nativeChatAutoContinueAfterUsageLimit === true ||
-    settings?.automaticAccountSwitching === true
+    settings?.automaticAccountSwitching === true ||
+    (!!settings &&
+      !!chat &&
+      workspacePinnedAccount(settings, chat.provider, chat.location) !== undefined)
   )
 }
 

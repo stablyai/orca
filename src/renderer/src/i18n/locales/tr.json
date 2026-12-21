@@ -28429,7 +28429,8 @@
         "heldFreshOther": "{{count}} oturumda devam edilecek kayıtlı sohbet yok ve çalışmaya devam etti.",
         "restartNowOne": "Şimdi yeniden başlat",
         "restartNowOther": "{{count}} oturumu yeniden başlat",
-        "reasonHooksOff": "Claude durum kancaları kapalı"
+        "reasonHooksOff": "Claude durum kancaları kapalı",
+        "reasonPinnedWorktree": "Çalışma alanı kendi hesabını kullanıyor"
       },
       "oauthUsage": {
         "title": "Claude kullanımını kontrol et",
@@ -28578,6 +28579,11 @@
       "openBrowser": "Tarayıcıyı aç",
       "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
       "googleCode": "Google kodunu girin"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude hesabı",
+      "codexSubmenu": "Codex hesabı",
+      "followSelection": "Seçili hesabı izle"
     }
   },
   "fileSearch": {

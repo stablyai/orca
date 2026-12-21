@@ -2245,6 +2245,11 @@
       "shortcuts": "Shortcuts",
       "paste": "Paste",
       "history": "History"
+    },
+    "newWorktreeAccount": {
+      "claude": "Claude Account",
+      "codex": "Codex Account",
+      "followSelection": "Follow selected account"
     }
   },
   "pullRequest": {

@@ -28416,7 +28416,8 @@
         "reasonHooksOff": "Claude 狀態掛鉤已關閉",
         "reviewBody_one": "{{count}} 個 Claude 工作階段未移至 {{next}}。",
         "body_one": "{{count}} 個 Claude 工作階段仍在 {{previous}} 上執行。重新啟動後，對話將在 {{next}} 上繼續。忙碌的工作階段會中斷目前的工作並立即重新啟動。",
-        "restartCount_one": "重新啟動 {{count}} 個工作階段"
+        "restartCount_one": "重新啟動 {{count}} 個工作階段",
+        "reasonPinnedWorktree": "工作區使用自己的帳號"
       },
       "oauthUsage": {
         "title": "檢查 Claude 用量",
@@ -28565,6 +28566,11 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。",
       "googleCode": "輸入 Google 提供的代碼"
+    },
+    "worktreeAccount": {
+      "claudeSubmenu": "Claude 帳號",
+      "codexSubmenu": "Codex 帳號",
+      "followSelection": "跟隨所選帳號"
     }
   },
   "fileSearch": {
