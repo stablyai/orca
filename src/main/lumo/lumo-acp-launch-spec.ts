@@ -71,8 +71,9 @@ const LUMO_SESSION_HISTORY: StructuredAgentSessionHistory = {
     if (args.includes('--fork-session')) {
       return null
     }
+    const normalized = args.map((arg) => arg.replace(/^-r(?=[^=])/, '--resume='))
     return titleSearchResumeAsTargetless(
-      resumeInvocationFromOptions(args, {
+      resumeInvocationFromOptions(normalized, {
         targetless: ['-c', '--continue'],
         markers: ['-r', '--resume']
       })

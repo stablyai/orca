@@ -15,7 +15,7 @@ import {
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { runProcess } from '@orca/process-host'
 import {
-  buildWslCapturedLoginShellCommand,
+  buildWslCapturedEnvironmentProbe,
   buildWslExecArgs
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
@@ -23,7 +23,7 @@ import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executabl
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 
 async function readWslLumoHome(distro: string): Promise<string | null> {
-  const capture = buildWslCapturedLoginShellCommand('printf %s "${LUMO_HOME:-}"')
+  const capture = buildWslCapturedEnvironmentProbe('printf %s "${LUMO_HOME:-}"')
   const result = await runProcess({
     program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', capture.command]),
