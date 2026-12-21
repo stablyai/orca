@@ -31,7 +31,7 @@ vi.mock('@/lib/bot-group-rpc', () => ({
   }
 }))
 
-const group = { id: 'g', hostId: 'local' as const }
+const group = { id: 'g', hostId: 'local' as const, members: [] }
 const ids = (from: number, to: number): string[] =>
   Array.from({ length: to - from + 1 }, (_, index) => `m${from + index}`)
 

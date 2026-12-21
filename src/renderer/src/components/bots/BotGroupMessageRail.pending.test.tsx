@@ -66,7 +66,7 @@ it('reports a pending older-history jump so the room can offer to cancel it at t
     <div ref={scrollRef} data-native-chat-scroll>
       <BotGroupMessageRail
         roomId="room"
-        group={{ id: 'g', hostId: 'local' }}
+        group={{ id: 'g', hostId: 'local', members: [] }}
         threadId={undefined}
         messages={loaded}
         ownerRows={ownerRows}
