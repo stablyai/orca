@@ -65,6 +65,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   await writeFile(join(to, 'config.toml'), 'model = "synthetic-b"\n')
   const runtime = {
     accounts: { prepareHostAgentLaunch: async () => {} },
+    getOrchestrationDbIfAvailable: () => undefined,
     requireStore: () => ({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
     structuredAgentLaunchEnv: () => ({}),
     prepareCodexStructuredLaunchFn: async ({
@@ -91,6 +92,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
       )
   }
 
+  Object.setPrototypeOf(runtime, AccountRuntime.prototype)
   const resolve = composeStructuredLaunch(
     CODEX_STRUCTURED_AGENT,
     {
