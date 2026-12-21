@@ -18,15 +18,18 @@ export async function remoteRetryResources(
   runtime: Partial<
     Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'>
   >,
-  params: { retryOf?: string; on?: string; skill?: string; account?: string },
+  params: { retryOf?: string; on?: string; worktree?: string; skill?: string; account?: string },
   environmentId: string
 ): Promise<{ skill?: string; account?: string }> {
   if (params.skill !== undefined && params.account !== undefined) {
     return { skill: params.skill, account: params.account }
   }
+  // Placement rejects cross-host retries without a workspace before reading the old host.
   if (
     params.on &&
-    (await runtime.resolveOrchestrationWorkerServer?.(params.on))?.environmentId === environmentId
+    ((await runtime.resolveOrchestrationWorkerServer?.(params.on))?.environmentId ===
+      environmentId ||
+      params.worktree === undefined)
   ) {
     return {}
   }
