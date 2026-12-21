@@ -273,7 +273,7 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 const CHRT_PRIORITY = /^\d+$/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
-export function commandProgramIndex(words: readonly string[]): number {
+export function commandProgramIndex(words: readonly string[], nativeOnly = false): number {
   let launcher = ''
   let launcherIndex = -1
   let launcherValuesLeft = 0
@@ -307,6 +307,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index
+    }
+    if (nativeOnly && (name === 'wsl' || name === 'wsl.exe')) {
+      return -1
     }
     launcher = name
     launcherIndex = index

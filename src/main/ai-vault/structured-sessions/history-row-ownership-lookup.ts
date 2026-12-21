@@ -261,7 +261,7 @@ export function parseResumeInvocations(command: string | readonly string[]): Res
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
   for (const words of typeof command === 'string' ? shellCommands(command) : [command]) {
-    const program = commandProgramIndex(words)
+    const program = commandProgramIndex(words, process.platform === 'win32')
     const binary = commandName(words[program] ?? '')
     const teams = words[program + 1] === 'claude-teams' && ORCA_CLI_BASENAME.test(binary)
     const args = words.slice(program + (teams ? 2 : 1))

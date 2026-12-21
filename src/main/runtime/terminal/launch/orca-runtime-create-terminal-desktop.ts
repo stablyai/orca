@@ -49,9 +49,13 @@ export async function createDesktopTerminal(
       undefined,
       { readOnly: true }
     )
-    await runtime.checkFreshTerminalStart(workspace, opts.cwd || workspace.path, undefined, {
-      command: opts.command
-    })
+    await runtime.checkFreshTerminalStart(
+      workspace,
+      opts.cwd || workspace.path,
+      undefined,
+      opts,
+      opts
+    )
   }
   const response = await request({
     ...(worktreeId ? { worktreeId } : {}),
@@ -60,6 +64,7 @@ export async function createDesktopTerminal(
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
     ...(opts.resumeProviderSession ? { resumeProviderSession: opts.resumeProviderSession } : {}),
+    ...(opts.checkResume === 'saved' ? { resumeOrigin: 'saved' } : {}),
     ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
     ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
     ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),

@@ -22,11 +22,9 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     params: AgentTeamsPrepareLaunch,
     handler: async ({ paneKey, env, argv, prepareAuth }, { runtime }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
-      if (argv?.length) {
+      const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN
-        const handle = token && runtime.getTerminalHandleForPaneKey(paneKey)
-        const ptyId = handle && runtime.resolveLiveLeafForHandle(handle)?.ptyId
-        const launch = ptyId ? runtime.getTerminalLaunchResult(ptyId) : undefined
+        const launch = runtime.getTerminalLaunchResult(ptyId)
         const saved =
           token && token === launch?.launchToken ? launch.savedResumeDecision : undefined
         // The shell can outlive its original admission. Check the same saved session again.
@@ -41,12 +39,17 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         const admission = restore && (await admitResumeSpawn(runtime, restore, null))
         await assertTerminalStartAllowed(
           runtime,
-          ['claude', ...argv],
+          ['claude', ...(argv ?? [])],
           admission?.verdict === 'admitted' ? restore : undefined
         )
       }
       return {
-        launch: await runtime.prepareClaudeAgentTeamsLeader({ paneKey, baseEnv: env, prepareAuth })
+        launch: await runtime.prepareClaudeAgentTeamsLeader({
+          paneKey,
+          baseEnv: env,
+          prepareAuth,
+          admit: argv?.length ? admit : undefined
+        })
       }
     }
   })
