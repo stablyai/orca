@@ -80,7 +80,10 @@ export function appendNormalizedToTailBuffer(
 
   // Why: status UIs redraw one line via CR/backspace/erase; retain the latest redraw segment instead of appending every spinner frame.
   const segments = splitRetainedTerminalTailSegments(combinedChunk)
-  const newlyCompletedLines = consumeTerminalTailCompleteSegments(segments.completeSegments)
+  const newlyCompletedLines = consumeTerminalTailCompleteSegments(
+    segments.completeSegments,
+    combinedChunk
+  )
   for (let index = 0; index < newlyCompletedLines.length; index += 1) {
     // Why own: every retained row is sliced from this chunk but outlives it by up to
     // MAX_TAIL_LINES chunks, so an un-owned row would pin its parent chunk.
@@ -203,8 +206,12 @@ function appendNormalizedToMultilineTailBuffer(
       nextLines.replaceAll(unwindowed.lines, MAX_TAIL_LINES, MAX_TAIL_CHARS, null)
     }
     return {
-      ...unwindowed,
-      lines: nextLines
+      lines: nextLines,
+      partialLine: unwindowed.partialLine,
+      redrawCursor: unwindowed.redrawCursor,
+      truncated: unwindowed.truncated,
+      newCompleteLines: unwindowed.newCompleteLines,
+      newlyCompletedLines: unwindowed.newlyCompletedLines
     }
   }
   const prefixLength = previousLines.length - windowRows
@@ -219,13 +226,16 @@ function appendNormalizedToMultilineTailBuffer(
   const nextLines = previousLines.isReadonlyEmpty
     ? createTerminalLineRing({ trackSentinels: true, owner })
     : previousLines
-  const builtTruncated = nextLines.replaceSuffix(
-    prefixLength,
-    windowed.lines,
-    MAX_TAIL_LINES,
-    MAX_TAIL_CHARS,
-    windowed.partialLine.length
-  )
+  // Why replaceAll: once the window trimmed its leading rows, an unwindowed pass drops every prefix row too.
+  const builtTruncated = windowed.droppedLeadingRows
+    ? nextLines.replaceAll(windowed.lines, MAX_TAIL_LINES, MAX_TAIL_CHARS, null)
+    : nextLines.replaceSuffix(
+        prefixLength,
+        windowed.lines,
+        MAX_TAIL_LINES,
+        MAX_TAIL_CHARS,
+        windowed.partialLine.length
+      )
   return {
     lines: nextLines,
     partialLine: windowed.partialLine,

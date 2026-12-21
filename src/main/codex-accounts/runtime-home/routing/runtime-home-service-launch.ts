@@ -1,3 +1,4 @@
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -42,6 +43,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): string | null {
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
@@ -53,15 +55,26 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
+      if (
+        options?.reusePreparedLaunch &&
+        !this.accountHistoryPasses.isPreparedForLaunch(
+          selfContainedAccount.managedHomePath,
+          isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+        )
+      ) {
+        throw launchAccountFencedError()
+      }
       const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
         selfContainedAccount,
         options?.unavailableManagedHomePath,
-        options?.deferConfigSync
+        options?.reusePreparedLaunch ? () => {} : options?.deferConfigSync,
+        options?.assertHome
       )
       if (perAccountHome) {
         return perAccountHome
       }
     }
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
       this.copyMirrorLoginIntoEmptySystemHome()
@@ -70,7 +83,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     this.invalidateBackfillAfterManagedSystemDefaultLaunch(launchEnv)
     this.syncForCurrentSelection(target, launchEnv)
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     syncSystemCodexResourcesIntoManagedHome()
+    if (options?.reusePreparedLaunch) {
+      return this.getRuntimeHomePath()
+    }
     if (options?.deferConfigSync) {
       options.deferConfigSync({
         runtimeHomePath: getOrcaManagedCodexHomePath(),
@@ -120,6 +137,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
+    if (options?.reusePreparedLaunch) {
+      if (target?.runtime === 'wsl') {
+        throw launchAccountFencedError()
+      }
+      return this.prepareForCodexLaunch(target, launchEnv, options)
+    }
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.
@@ -131,6 +155,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         if (!accountHome || `${accountHome}\0${shared}` === prepared) {
           break
         }
+        options?.assertHome?.(accountHome)
         await this.prepareAccountHistory(accountHome, { forLaunch: true })
         prepared = `${accountHome}\0${shared}`
       }

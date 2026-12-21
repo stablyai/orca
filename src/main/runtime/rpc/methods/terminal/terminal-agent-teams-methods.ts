@@ -1,0 +1,73 @@
+import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { admitResumeSpawn } from '../../../../ipc/pty/host-env/saved-resume-admission'
+import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
+import { notShared, defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
+import {
+  AgentTeamsPrepareLaunch,
+  AgentTeamsTmuxCompat
+} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+
+export const TERMINAL_AGENT_TEAMS_METHODS = [
+  defineLayoutWriteMethod({
+    name: 'agentTeams.tmuxCompat',
+    ...notShared('workspace'),
+    params: AgentTeamsTmuxCompat,
+    handler: async (params, { runtime, signal }) => ({
+      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
+    })
+  }),
+  defineMethod({
+    name: 'agentTeams.prepareLaunch',
+    ...notShared('workspace'),
+    params: AgentTeamsPrepareLaunch,
+    handler: async ({ paneKey, env, argv, prepareAuth }, { runtime }) => {
+      // A launcher typed directly into a shell never passes through terminal.send.
+      const admit = async (ptyId: string) => {
+        const token = env?.ORCA_AGENT_LAUNCH_TOKEN
+        const launch = runtime.getTerminalLaunchResult(ptyId)
+        const saved =
+          token && token === launch?.launchToken ? launch.savedResumeDecision : undefined
+        // The shell can outlive its original admission. Check the same saved session again.
+        const session =
+          saved?.verdict === 'admitted' && saved.agent === 'claude'
+            ? normalizeAgentProviderSession(saved.providerSession)
+            : null
+        const command = ['claude', ...(argv ?? [])]
+        const matches =
+          session &&
+          parseResumeInvocations(command).some(
+            ({ target }) =>
+              target &&
+              (target.toLowerCase() === session.id.toLowerCase() ||
+                target === session.transcriptPath)
+          )
+        const restore = matches
+          ? ({
+              launchAgent: 'claude',
+              resumeProviderSession: session,
+              resumeOrigin: 'saved'
+            } as const)
+          : undefined
+        const admission = restore && (await admitResumeSpawn(runtime, restore, null))
+        if (admission && admission.verdict !== 'admitted') {
+          throw new Error(
+            admission.verdict === 'unverifiable'
+              ? 'agent_session_ownership_unknown'
+              : 'agent_session_conflict'
+          )
+        }
+        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined)
+      }
+      return {
+        launch: await runtime.prepareClaudeAgentTeamsLeader({
+          paneKey,
+          baseEnv: env,
+          prepareAuth,
+          admit: argv?.length ? admit : undefined
+        })
+      }
+    }
+  })
+]

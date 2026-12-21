@@ -18,6 +18,10 @@ import {
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
+import {
+  isWorkerTaskOpenRefusal,
+  workerTaskOpenToastMessage
+} from '@/components/tab-bar/session-actions/cli-chat-resume-worker-guard'
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { agentSessionWriteFailureText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
@@ -202,6 +206,10 @@ function notifyAiVaultSessionResumeInChatFailure(
             'Another chat is already holding this conversation.'
           )
     )
+    return
+  }
+  if (isWorkerTaskOpenRefusal(failure)) {
+    toast.error(workerTaskOpenToastMessage())
     return
   }
   if (
