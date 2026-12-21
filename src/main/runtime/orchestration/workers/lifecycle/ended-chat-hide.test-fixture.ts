@@ -20,7 +20,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
-import { settleClosingChats, type ChatWorkDeps } from './ended-chat'
+import { settleChatWork, type ChatWorkDeps } from './ended-chat'
 
 export type HideRig = {
   dir: string
@@ -67,7 +67,8 @@ export async function openHideRig(seed: {
       deps: {
         store: rig.store,
         logger: { warn: () => {}, error: () => {} },
-        onSessionTabsHiding: (ids: readonly string[]) => settleClosingChats(db, 'epoch', ids, deps)
+        onSessionTabsHiding: (ids: readonly string[]) =>
+          settleChatWork(db, 'epoch', ids, 'closed', deps)
       },
       restartResume: { dismiss: async () => 0 },
       getSessionTabId: (id: string) => rig.store.getSessionTabId(id),

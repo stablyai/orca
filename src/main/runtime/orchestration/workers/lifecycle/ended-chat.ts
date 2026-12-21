@@ -7,8 +7,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   clearedInto,
-  conversationRecordReader,
-  lineageLiveSession
+  conversationRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -108,10 +107,14 @@ export function settleChatWork(
       return home
     }
     for (const { sessionId, root, workspaceId } of chats) {
-      if ((root && !holding.has(root)) || isBotHome(workspaceId)) {
-        continue
+      try {
+        if ((root && !holding.has(root)) || isBotHome(workspaceId)) {
+          continue
+        }
+        settleOneChat(db, runtimeId, sessionId, root, end, deps)
+      } catch (error) {
+        console.warn('[orchestration] a chat was not settled as it ended', sessionId, error)
       }
-      settleOneChat(db, runtimeId, sessionId, root, end, deps)
     }
   } catch (error) {
     console.warn('[orchestration] a chat was not settled as it ended', sessionIds[0], error)
@@ -146,31 +149,4 @@ function settleOneChat(
   if (root) {
     retireCoordinatorChatRuns(db, root, (run) => !db.getPeerRun(run.id))
   }
-}
-
-// Chats between a passed hide check and its publication: still listed open, taking no new work.
-const closingChats = new Set<string>()
-
-/** Settles the chats a hide is about to close and fences them from new work until `release`. */
-export function settleClosingChats(
-  db: OrchestrationDb | null,
-  runtimeId: string,
-  sessionIds: readonly string[],
-  deps: ChatWorkDeps
-): () => void {
-  const fenced = sessionIds.filter((id) => !closingChats.has(id))
-  fenced.forEach((id) => closingChats.add(id))
-  if (db) {
-    settleChatWork(db, runtimeId, sessionIds, 'closed', deps)
-  }
-  return () => fenced.forEach((id) => closingChats.delete(id))
-}
-
-/** Whether the chat running `sessionId`'s lineage is closing or closed, so it takes no new work. */
-export function isChatEnding(sessionId: string): boolean {
-  const records = getStructuredAgentSessionHost()?.deps.store
-  const live = records
-    ? (lineageLiveSession(conversationRecordReader(records), sessionId)?.sessionId ?? sessionId)
-    : sessionId
-  return closingChats.has(live) || records?.isSessionExplicitlyClosed?.(live) === true
 }

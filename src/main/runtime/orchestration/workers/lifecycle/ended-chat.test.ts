@@ -10,7 +10,6 @@ import {
   orchestrationRows,
   type HideRig
 } from './ended-chat-hide.test-fixture'
-import { isChatEnding } from './ended-chat'
 
 const id = (n: number) => testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a${20 + n}`)
 const [coordinator, worker, other, background, leftover] = [1, 2, 3, 4, 5].map(id)
@@ -71,7 +70,7 @@ it("settles a chat's work inside its hide, before the commit, and nothing a hide
   expect(work.coordinatorOf(work.runs[background])).toBe(background)
   expect(work.coordinatorOf(work.parent.id)).toBe(coordinator)
 
-  // The worker's hide is held at its journal write: its work is settled and it takes none meanwhile.
+  // The worker's hide is held at its journal write: its work is settled before the commit.
   const journal = await openTestAgentSessionDatabase(r.dir)
   const write = journal.effects.bind(journal)
   let commit!: () => void
@@ -85,8 +84,6 @@ it("settles a chat's work inside its hide, before the commit, and nothing a hide
   expect(work.reports()).toBe(1)
   expect(work.coordinatorOf(work.runs[worker])).toBeNull()
   expect(r.store.isSessionTabVisible(worker)).toBe(true)
-  expect(isChatEnding(worker)).toBe(true)
-  expect(isChatEnding(other)).toBe(false)
   commit()
   await hiding
   expect(r.store.isSessionTabVisible(worker)).toBe(false)
@@ -110,7 +107,6 @@ it('a failed hide commit leaves the chat open with its work settled once; a read
 
   await expect(r.hide(worker)).rejects.toThrow('disk full')
   expect(r.db.getDispatchContextById(work.dispatch.id)?.status).toBe('failed')
-  expect(isChatEnding(worker)).toBe(false)
 
   await r.reopen()
   expect(r.store.isSessionTabVisible(worker)).toBe(true)

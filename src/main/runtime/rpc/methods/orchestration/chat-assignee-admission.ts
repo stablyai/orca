@@ -11,7 +11,6 @@ import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { isChatEnding } from '../../../orchestration/workers/lifecycle/ended-chat'
 import {
   refuseUndeliverableSessionRecipient,
   resolveTerminalAgentRecipient
@@ -56,19 +55,7 @@ export async function admitChatAssignee(
       { effectsApplied: false }
     )
   }
-  refuseEndingChat(observed.session.sessionId)
   return observed.session
-}
-
-/** A chat whose close has passed its check takes no new work: its work was just settled. */
-export function refuseEndingChat(sessionId: string, noEffects = NO_EFFECTS): void {
-  if (isChatEnding(sessionId)) {
-    throw new OrchestrationError(
-      CODES.notLive,
-      `Agent session ${sessionId} is closing or closed in Orca and takes no new work. ${noEffects}`,
-      { effectsApplied: false }
-    )
-  }
 }
 
 /** A coordinator can't be its own worker: it would answer its own task forever. */

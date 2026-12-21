@@ -250,9 +250,8 @@ async function retireCapturedWorkspaceTabs(
   runtime?: StructuredSessionSurfaceRuntime
 ): Promise<void> {
   let admitted: CapturedWorkspaceTab[] = []
-  let release: (() => void) | undefined
-  const hidden = await host.deps.store
-    .hideSessionTabs(() => {
+  try {
+    await host.deps.store.hideSessionTabs(() => {
       admitted = surfaces.filter(
         ({ sessionId, surface }) =>
           getStructuredAgentSessionHost() === host &&
@@ -260,15 +259,12 @@ async function retireCapturedWorkspaceTabs(
       )
       const ids = admitted.map(({ sessionId }) => sessionId)
       // The same pre-commit settle as a single hide (setStructuredAgentSessionTabVisibility).
-      release = ids.length ? host.deps.onSessionTabsHiding?.(ids) : undefined
+      if (ids.length) {
+        host.deps.onSessionTabsHiding?.(ids)
+      }
       return ids
     })
-    .then(
-      () => true,
-      () => false
-    )
-  release?.()
-  if (!hidden) {
+  } catch {
     for (const { sessionId, surface } of admitted) {
       await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, false, true)
     }
