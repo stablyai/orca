@@ -12,13 +12,14 @@ import {
   moveMobileTerminalClaudeAccount,
   readMobileClaudeSessionAccount,
   type MobileClaudeAccountChoice,
+  type MobileClaudeMoveTarget,
   type MobileTerminalClaudeAccountMove
 } from './mobile-terminal-claude-account-move'
 
 type LoadedAccounts = {
   choices: MobileClaudeAccountChoice[]
   current: string | undefined
-  sessionId: string
+  target: MobileClaudeMoveTarget
 }
 
 /** A move the host refused because Claude is mid-turn; the picker has already closed. */
@@ -26,8 +27,8 @@ type StopRequest = {
   client: RpcClient
   move: MobileTerminalClaudeAccountMove
   choice: MobileClaudeAccountChoice
-  /** The conversation the picker opened on, so Stop and move leaves a newer one alone. */
-  sessionId: string
+  /** The conversation and terminal the picker opened on, so Stop and move leaves newer ones alone. */
+  target: MobileClaudeMoveTarget
 }
 
 /** Lists the paired computer's Claude accounts with the one its host says the terminal runs on
@@ -68,14 +69,14 @@ export function MobileClaudeAccountMoveSheet({
           return
         }
         // A move binds to one conversation; reopening the menu reads the terminal's anew.
-        if (session.sessionId === null) {
+        if (session.sessionId === null || session.terminal === null) {
           showToast(mobileClaudeAccountMoveRefusalText(t, 'no_session'), 4000)
           onClose()
         } else {
           setLoaded({
             choices: mobileClaudeAccountChoices(claude, session, t),
             current: mobileClaudeAccountChoiceOf(session.folder),
-            sessionId: session.sessionId
+            target: { sessionId: session.sessionId, terminal: session.terminal }
           })
         }
       },
@@ -102,7 +103,7 @@ export function MobileClaudeAccountMoveSheet({
         request.move,
         request.choice.value,
         stopWork,
-        request.sessionId
+        request.target
       )
       if (result.ok) {
         showToast(
@@ -146,7 +147,7 @@ export function MobileClaudeAccountMoveSheet({
         onSelect={(value) => {
           const choice = loaded?.choices.find((candidate) => candidate.value === value)
           if (move && client && loaded && choice && value !== loaded.current) {
-            void runMove({ client, move, choice, sessionId: loaded.sessionId }, false)
+            void runMove({ client, move, choice, target: loaded.target }, false)
           }
         }}
         onClose={() => {
@@ -160,7 +161,7 @@ export function MobileClaudeAccountMoveSheet({
         title={t('session.claudeAccountMove.working', 'Claude is working in this terminal')}
         message={t(
           'session.claudeAccountMove.workingDescription',
-          'Moving it now stops the current turn.'
+          "Moving it now stops Claude's work in this terminal."
         )}
         confirmLabel={t('session.claudeAccountMove.stopAndMove', 'Stop and move')}
         destructive

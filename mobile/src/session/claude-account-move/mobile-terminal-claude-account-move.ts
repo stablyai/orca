@@ -11,7 +11,8 @@ import type { ClaudePaneFolder } from '../../../../src/shared/agent-accounts/cla
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
-  ClaudeSessionMoveResult
+  ClaudeSessionMoveResult,
+  ClaudeSessionTerminal
 } from '../../../../src/shared/agent-accounts/claude/claude-session-move'
 import { SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
@@ -65,6 +66,7 @@ const ClaudeSessionAccountSchema = z.looseObject({
     z.looseObject({ kind: z.literal('own-folder') })
   ]),
   sessionId: z.string().nullable(),
+  terminal: z.looseObject({ ptyId: z.string(), incarnationId: z.string().nullable() }).nullable(),
   otherOrganization: z.array(z.string().nullable()),
   systemDefaultNeedsSignIn: z.boolean()
 })
@@ -116,11 +118,17 @@ export async function readMobileClaudeSessionAccount(
   client: UnvalidatedRpcRequestPort,
   move: MobileTerminalClaudeAccountMove
 ): Promise<ClaudeSessionAccount> {
-  const { folder, sessionId, otherOrganization, systemDefaultNeedsSignIn } =
+  const { folder, sessionId, terminal, otherOrganization, systemDefaultNeedsSignIn } =
     claudeSessionAccount.interpret(
       await claudeSessionAccount.request(client, { paneKey: move.paneKey })
     )
-  return { folder, sessionId, otherOrganization, systemDefaultNeedsSignIn }
+  return {
+    folder,
+    sessionId,
+    terminal: terminal && { ptyId: terminal.ptyId, incarnationId: terminal.incarnationId },
+    otherOrganization,
+    systemDefaultNeedsSignIn
+  }
 }
 
 /** Offered for a Claude terminal with a known conversation on the paired computer itself, whose
@@ -202,13 +210,15 @@ export function mobileClaudeAccountChoiceOf(folder: ClaudePaneFolder | null): st
       : undefined
 }
 
-/** `sessionId` is the conversation the picker opened on; the host leaves a newer one alone. */
+/** The conversation and terminal the picker opened on; the host leaves a newer one alone. */
+export type MobileClaudeMoveTarget = { sessionId: string; terminal: ClaudeSessionTerminal }
+
 export async function moveMobileTerminalClaudeAccount(
   client: UnvalidatedRpcRequestPort,
   move: MobileTerminalClaudeAccountMove,
   choice: string,
   stopWork: boolean,
-  sessionId: string
+  target: MobileClaudeMoveTarget
 ): Promise<ClaudeSessionMoveResult> {
   return claudeSessionMove.interpret(
     await claudeSessionMove.request(
@@ -217,7 +227,8 @@ export async function moveMobileTerminalClaudeAccount(
         paneKey: move.paneKey,
         accountId: choice === CLAUDE_SYSTEM_DEFAULT_CHOICE ? null : choice,
         ...(stopWork ? { stopWork: true as const } : {}),
-        sessionId
+        sessionId: target.sessionId,
+        terminal: target.terminal
       },
       { timeoutMs: MOVE_TIMEOUT_MS }
     )
@@ -244,7 +255,7 @@ export function mobileClaudeAccountMoveRefusalText(
     case 'session_changed':
       return t(
         'session.claudeAccountMove.sessionChanged',
-        'This terminal now runs another conversation. Open the menu again to move it.'
+        'This terminal restarted or now runs another conversation. Open the menu again to move it.'
       )
     case 'history_elsewhere':
       return t(
