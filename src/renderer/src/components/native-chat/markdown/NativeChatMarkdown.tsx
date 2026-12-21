@@ -38,11 +38,10 @@ import {
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import {
-  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
-  readNativeChatCopyAppLink,
+  NATIVE_CHAT_LINK_PROPERTIES,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
-import { NativeChatCopyAppLink } from './NativeChatCopyAppLink'
+import { renderNativeChatCopyAppLink } from './NativeChatCopyAppLink'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
@@ -137,7 +136,7 @@ function withFileDestinations(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
-      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
+      a: NATIVE_CHAT_LINK_PROPERTIES,
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
@@ -285,9 +284,9 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
-        const copyUri = readNativeChatCopyAppLink(props.href)
-        if (copyUri) {
-          return <NativeChatCopyAppLink copyUri={copyUri}>{props.children}</NativeChatCopyAppLink>
+        const copyLink = renderNativeChatCopyAppLink(props, renderImages)
+        if (copyLink) {
+          return copyLink
         }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =

@@ -57,6 +57,10 @@ type OscLinkDeps = Pick<LinkHandlerDeps, 'worktreeId' | 'worktreePath'> &
     actionDestinations?: TerminalHttpLinkActionDestinations
   }
 
+export function isCopyableTerminalAppLink(uri: string): boolean {
+  return !uri.endsWith('�') && isCopyOnlyAppLink(uri)
+}
+
 export function handleOscLink(
   rawText: string,
   event: TerminalLinkEvent | undefined,
@@ -76,7 +80,7 @@ export function handleOscLink(
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.
   const mouseEvent = event as MouseEvent
-  if (isCopyOnlyAppLink(rawText)) {
+  if (isCopyableTerminalAppLink(rawText)) {
     const context = deps.linkActionContext
     if (
       !isTerminalLinkActionActivation(event) ||

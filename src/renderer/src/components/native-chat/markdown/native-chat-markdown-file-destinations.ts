@@ -4,7 +4,6 @@ import {
 } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { formatFileLinkLocation } from '../../../../../shared/file-links/file-link-location'
 import { isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
-import { encodeWellFormedURIComponent } from '../../../../../shared/text/well-formed-uri-component'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
   authoredNativeChatLinkUrl,
@@ -23,24 +22,16 @@ type MarkdownNode = {
 
 const SCHEME_PREFIX_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
 const NETWORK_PATH_PATTERN = /^[\\/]{2}/
-const COPY_APP_LINK_PREFIX = '#orca-copy-app-link='
-
-export function readNativeChatCopyAppLink(href: string | undefined): string | null {
-  if (!href?.startsWith(COPY_APP_LINK_PREFIX)) {
-    return null
-  }
-  try {
-    const uri = decodeURIComponent(href.slice(COPY_APP_LINK_PREFIX.length))
-    return isCopyOnlyAppLink(uri) ? uri : null
-  } catch {
-    return null
-  }
-}
 
 type FileRewrite = { link: string; image: string }
 
 /** Set on a link whose image is drawn under its paragraph, so no hover card repeats it. */
-export const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
+const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
+export const NATIVE_CHAT_COPY_APP_LINK_PROPERTY = 'dataNativeChatCopyAppLink'
+export const NATIVE_CHAT_LINK_PROPERTIES = [
+  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+  NATIVE_CHAT_COPY_APP_LINK_PROPERTY
+]
 
 /** A definition's destination, resolved once however many references share it. */
 type ResolvedDefinition = {
@@ -158,7 +149,11 @@ function rewriteFileDestinations(
   const href = definition?.url ?? node.url
   if ((node.type === 'link' || node.type === 'linkReference') && href && isCopyOnlyAppLink(href)) {
     node.type = 'link'
-    node.url = COPY_APP_LINK_PREFIX + encodeWellFormedURIComponent(href)
+    node.url = href
+    node.data = {
+      ...node.data,
+      hProperties: { ...node.data?.hProperties, [NATIVE_CHAT_COPY_APP_LINK_PROPERTY]: href }
+    }
   }
   const rewrite = definition
     ? definition.rewrite
