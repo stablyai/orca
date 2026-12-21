@@ -68,6 +68,20 @@ export function isUsageLimitCutStillBlocked(
   return hold.unknownReset || hold.resetsAt > now
 }
 
+export function usageLimitAsleep(
+  auto: UsageLimitContinueDeps['host']['usageLimitAutoContinue'],
+  record: ReturnType<UsageLimitContinueDeps['host']['store']['getRecord']>
+): boolean {
+  return (
+    !!record &&
+    auto?.isWorkspaceAsleep(
+      record.location.workspaceId,
+      undefined,
+      record.sleptAt === undefined
+    ) === true
+  )
+}
+
 /** Everything but a reset to wait for: Orca would continue this cut once it has one. */
 export function usageLimitCutContinuable(
   host: Pick<
@@ -85,11 +99,7 @@ export function usageLimitCutContinuable(
     record !== null &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
-    !host.usageLimitAutoContinue?.isWorkspaceAsleep(
-      record.location.workspaceId,
-      undefined,
-      record.sleptAt === undefined
-    ) &&
+    !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
     host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
     isUsageLimitChatOpen(host.store, id) &&
     !cancelsCut(record.usageLimitContinueCancel, cut)

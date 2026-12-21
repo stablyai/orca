@@ -253,7 +253,11 @@ export function NativeChatNoticeRow({
             )
     const payload = block.providerFrame?.payload
     return (
-      <Details.NativeChatDetailsDisclosure summary={summary} bodyClassName={toneClass(look.tone)}>
+      <Details.NativeChatDetailsDisclosure
+        summary={summary}
+        bodyClassName={toneClass(look.tone)}
+        revealChevronOnHover
+      >
         {block.text}
         {payload ? '\n\n' : ''}
         {payload?.truncated
@@ -325,6 +329,7 @@ export function NativeChatNoticeRow({
         block={block}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
+        revealChevronOnHover
       />
     ) : null
   const row = (resolved: boolean): React.JSX.Element => (
@@ -374,6 +379,7 @@ export function NativeChatNoticeRow({
               block={block}
               detail={signInDetail}
               summary={t('components.native-chat.notices.details', 'Details')}
+              revealChevronOnHover
             />
           ) : null
         }

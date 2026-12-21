@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 const REFRESH_SPINNER_DELAY_MS = 200
 
-export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>): {
+export function useFileExplorerManualRefresh(
+  refreshTree: () => Promise<unknown>,
+  onRefresh: () => void
+): {
   isRefreshing: boolean
   showRefreshSpinner: boolean
   handleRefresh: () => void
@@ -40,6 +43,7 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
       () => setShowRefreshSpinner(true),
       REFRESH_SPINNER_DELAY_MS
     )
+    onRefresh()
     void refreshTree().finally(() => {
       clearSpinnerTimer()
       isRefreshingRef.current = false
@@ -49,7 +53,7 @@ export function useFileExplorerManualRefresh(refreshTree: () => Promise<unknown>
       setShowRefreshSpinner(false)
       setIsRefreshing(false)
     })
-  }, [clearSpinnerTimer, refreshTree])
+  }, [clearSpinnerTimer, onRefresh, refreshTree])
 
   return { isRefreshing, showRefreshSpinner, handleRefresh }
 }
