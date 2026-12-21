@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAgentHookInstallFailures } from '@/components/agent-hooks/agent-hook-install-failures'
 import { Switch } from '@/components/ui/switch'
@@ -41,7 +42,10 @@ export function AgentStatusHooksSetting({
   const title = getAgentStatusHooksTitle(t)
   const toggle = (): void => {
     setOpen(false)
-    void updateSettings({ agentStatusHooksEnabled: !enabled })
+    const save = Promise.resolve(updateSettings({ agentStatusHooksEnabled: !enabled }))
+    if (listed && enabled) {
+      void save.then(() => toast.success(t('agentHooks.disabledAll', 'Disabled CLI hooks')))
+    }
   }
   return (
     <>
