@@ -38,10 +38,10 @@ import {
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import {
-  NATIVE_CHAT_LINK_PROPERTIES,
+  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
-import { renderNativeChatCopyAppLink } from './NativeChatCopyAppLink'
+import { appLinkProtocols, renderNativeChatCopyAppLink } from './NativeChatCopyAppLink'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
@@ -136,13 +136,14 @@ function withFileDestinations(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
-      a: NATIVE_CHAT_LINK_PROPERTIES,
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
         ...(items.sanitizeAttributes.span ?? [])
       ]
     },
+    extraHrefProtocols: appLinkProtocols,
     components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
 }

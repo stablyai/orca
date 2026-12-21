@@ -26,12 +26,7 @@ const NETWORK_PATH_PATTERN = /^[\\/]{2}/
 type FileRewrite = { link: string; image: string }
 
 /** Set on a link whose image is drawn under its paragraph, so no hover card repeats it. */
-const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
-export const NATIVE_CHAT_COPY_APP_LINK_PROPERTY = 'dataNativeChatCopyAppLink'
-export const NATIVE_CHAT_LINK_PROPERTIES = [
-  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
-  NATIVE_CHAT_COPY_APP_LINK_PROPERTY
-]
+export const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
 
 /** A definition's destination, resolved once however many references share it. */
 type ResolvedDefinition = {
@@ -148,12 +143,8 @@ function rewriteFileDestinations(
       : undefined
   const href = definition?.url ?? node.url
   if ((node.type === 'link' || node.type === 'linkReference') && href && isCopyOnlyAppLink(href)) {
-    node.type = 'link'
-    node.url = href
-    node.data = {
-      ...node.data,
-      hProperties: { ...node.data?.hProperties, [NATIVE_CHAT_COPY_APP_LINK_PROPERTY]: href }
-    }
+    // Keep the authored spelling for the clipboard instead of percent-encoding the address.
+    node.data = { ...node.data, hProperties: { ...node.data?.hProperties, href } }
   }
   const rewrite = definition
     ? definition.rewrite

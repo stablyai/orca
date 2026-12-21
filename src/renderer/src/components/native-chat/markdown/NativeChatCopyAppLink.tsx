@@ -1,25 +1,24 @@
 import type { ReactNode } from 'react'
-import type { ExtraProps } from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyAppLink, copyOnlyAppLinkLabel, isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
 import { NativeChatMarkdownImageLinkContext } from '../media/images/native-chat-markdown-image-link-context'
-import { NATIVE_CHAT_COPY_APP_LINK_PROPERTY } from './native-chat-markdown-file-destinations'
+
+export const appLinkProtocols = { schemes: ['notion', 'viking'], accepts: isCopyOnlyAppLink }
 
 export function renderNativeChatCopyAppLink(
-  { node, children }: ExtraProps & { children?: ReactNode },
+  { href, children }: { href?: string; children?: ReactNode },
   renderImages: boolean
 ): ReactNode {
-  const uri = node?.properties[NATIVE_CHAT_COPY_APP_LINK_PROPERTY]
-  if (typeof uri !== 'string' || !isCopyOnlyAppLink(uri)) {
+  if (!href || !isCopyOnlyAppLink(href)) {
     return null
   }
   return (
-    <NativeChatCopyAppLink copyUri={uri}>
+    <NativeChatCopyAppLink copyUri={href}>
       {renderImages ? (
         children
       ) : (
-        <NativeChatMarkdownImageLinkContext.Provider value={uri}>
+        <NativeChatMarkdownImageLinkContext.Provider value={href}>
           {children}
         </NativeChatMarkdownImageLinkContext.Provider>
       )}

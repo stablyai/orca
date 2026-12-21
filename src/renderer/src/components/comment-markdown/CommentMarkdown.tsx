@@ -85,6 +85,7 @@ export type CommentMarkdownExtension = {
   /** Extra flow syntax requires one of these markers; omitted means unknown grammar. */
   extraFlowSyntaxMarkers?: readonly string[]
   sanitizeAttributes: Record<string, readonly string[]>
+  extraHrefProtocols?: { schemes: readonly string[]; accepts: (href: string) => boolean }
   components: Components
 }
 
@@ -101,9 +102,20 @@ function extensionRehypePlugins(
   if (trackCodeFences) {
     attributes.code = [...(attributes.code ?? []), MARKDOWN_CLOSING_FENCE]
   }
+  const protocols = commentMarkdownSanitizeSchema.protocols
+  const schemes = extension?.extraHrefProtocols?.schemes
   return [
     rehypeRaw,
-    [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    [
+      rehypeSanitize,
+      {
+        ...commentMarkdownSanitizeSchema,
+        attributes,
+        protocols: schemes
+          ? { ...protocols, href: [...(protocols?.href ?? []), ...schemes] }
+          : protocols
+      }
+    ],
     rehypeTaskCheckboxGap
   ]
 }
@@ -215,6 +227,18 @@ const CommentMarkdown = React.memo(
           : rehypePlugins,
       [extension, trackCodeFences]
     )
+    const extraHrefProtocols = extension?.extraHrefProtocols
+    const urlTransform = React.useMemo<UrlTransform>(() => {
+      const fallback = allowFileUriLinks
+        ? commentMarkdownFileUriUrlTransform
+        : commentMarkdownUrlTransform
+      return extraHrefProtocols
+        ? (value, key, node) =>
+            key === 'href' && node?.tagName === 'a' && extraHrefProtocols.accepts(value)
+              ? value
+              : fallback(value, key, node)
+        : fallback
+    }, [allowFileUriLinks, extraHrefProtocols])
     const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
@@ -318,11 +342,7 @@ const CommentMarkdown = React.memo(
                           }
                         : {})}
                       components={blockComponents}
-                      urlTransform={
-                        allowFileUriLinks
-                          ? commentMarkdownFileUriUrlTransform
-                          : commentMarkdownUrlTransform
-                      }
+                      urlTransform={urlTransform}
                     >
                       {markdownBlockContent(displayed)}
                     </MemoizedMarkdown>
