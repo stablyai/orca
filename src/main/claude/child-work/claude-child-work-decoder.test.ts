@@ -192,10 +192,16 @@ describe('SendMessage resumes under the same task ID', () => {
     const saved = new ClaudeTaskInvocations({
       background: () => undefined,
       parent: () => undefined,
+      isSubagent: (id) => id === OWNER,
       canonical: (run) => (run === 'previous' ? OWNER : null)
     })
     const decoder = new ClaudeChildWorkDecoder(saved)
-    observe(decoder, start(OWNER, 'launch'))
+    observe(decoder, {
+      ...start(OWNER, 'launch'),
+      subtype: 'task_updated',
+      patch: { task_type: 'local_agent', is_backgrounded: true, status: 'running' }
+    })
+    expect(decoder.live.has(OWNER)).toBe(true)
     expect(observe(decoder, notification(OWNER, 'previous', 'completed'))).toEqual([])
     observe(decoder, { ...start(OWNER, 'resume'), subtype: 'task_progress' })
     expect(observe(decoder, notification(OWNER, 'resume', 'completed'))).toMatchObject([

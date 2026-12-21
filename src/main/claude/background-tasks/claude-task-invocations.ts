@@ -177,7 +177,7 @@ export class ClaudeTaskInvocations {
         // SendMessage rotates the tool ID before the prior ending, and a reattach can miss the start.
         const resume =
           mayResume &&
-          task.current.subagent &&
+          (task.current.subagent ?? this.savedAsSubagent(id)) &&
           !task.current.excluded &&
           !task.current.ended &&
           !invocation.ended &&
