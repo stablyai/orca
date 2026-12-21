@@ -18,23 +18,60 @@ export const NATIVE_EXE_SUFFIX = new RegExp(
   `(?:^|/)agent-hooks/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
 )
 
-export function isManagedScriptPathValue(
+const NATIVE_EXE_NAMES = new Set([WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME])
+const RUNTIME_HOME_MANAGED_DIR = '${HOME-}/.orca/agent-hooks'
+
+function matchesManagedPathInDir(
   pathValue: string,
-  scriptNames: ReadonlySet<string>
+  expectedNames: ReadonlySet<string>,
+  managedDir: string,
+  allowRuntimeHome: boolean
 ): boolean {
   const normalized = pathValue.replaceAll('\\', '/')
-  const match = normalized.match(/(?:^|\/)agent-hooks\/([^/]+)$/)
+  const slashIdx = normalized.lastIndexOf('/')
+  if (slashIdx === -1 || !expectedNames.has(normalized.slice(slashIdx + 1))) {
+    return false
+  }
+  const dir = normalized.slice(0, slashIdx)
+  const target = managedDir.replaceAll('\\', '/').replace(/\/+$/, '')
+  const foldCase = process.platform === 'win32' || /^[A-Za-z]:\//.test(dir)
+  return (
+    (foldCase ? dir.toLowerCase() === target.toLowerCase() : dir === target) ||
+    (allowRuntimeHome && dir === RUNTIME_HOME_MANAGED_DIR)
+  )
+}
+
+export function isManagedScriptPathValue(
+  pathValue: string,
+  scriptNames: ReadonlySet<string>,
+  managedDir?: string
+): boolean {
+  if (managedDir !== undefined) {
+    return matchesManagedPathInDir(pathValue, scriptNames, managedDir, true)
+  }
+  const match = pathValue.replaceAll('\\', '/').match(/(?:^|\/)agent-hooks\/([^/]+)$/)
   return match !== null && scriptNames.has(match[1])
 }
 
-function isManagedScriptPath(rawPath: string, scriptNames: ReadonlySet<string>): boolean {
+export function isManagedNativeExePathValue(exePath: string, managedDir?: string): boolean {
+  return managedDir !== undefined
+    ? matchesManagedPathInDir(exePath, NATIVE_EXE_NAMES, managedDir, false)
+    : NATIVE_EXE_SUFFIX.test(exePath.replaceAll('\\', '/'))
+}
+
+function isManagedScriptPath(
+  rawPath: string,
+  scriptNames: ReadonlySet<string>,
+  managedDir?: string
+): boolean {
   const unquoted = unquoteSinglePosixToken(rawPath)
-  return unquoted !== null && isManagedScriptPathValue(unquoted, scriptNames)
+  return unquoted !== null && isManagedScriptPathValue(unquoted, scriptNames, managedDir)
 }
 
 function parseManagedDirectShellCommand(
   command: string,
-  scriptNames: ReadonlySet<string>
+  scriptNames: ReadonlySet<string>,
+  managedDir?: string
 ): { env: Record<string, string> } | null {
   let rest = command.trim()
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
@@ -56,10 +93,14 @@ function parseManagedDirectShellCommand(
     rest = rest.slice(0, -' || :'.length).trimEnd()
   }
   const withoutShell = rest.replace(DIRECT_POSIX_SHELL_PREFIX, '')
-  return isManagedScriptPath(withoutShell, scriptNames) ? { env } : null
+  return isManagedScriptPath(withoutShell, scriptNames, managedDir) ? { env } : null
 }
 
-function isManagedNativeExecutableCommand(command: string, agentName: string): boolean {
+function isManagedNativeExecutableCommand(
+  command: string,
+  agentName: string,
+  managedDir?: string
+): boolean {
   const trimmed = command.trim()
   if (!trimmed || SHELL_METACHAR_PATTERN.test(trimmed)) {
     return false
@@ -81,7 +122,7 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
     exeToken = trimmed.slice(0, splitIdx)
     rest = trimmed.slice(splitIdx)
   }
-  if (!NATIVE_EXE_SUFFIX.test(exeToken.replaceAll('\\', '/'))) {
+  if (!isManagedNativeExePathValue(exeToken, managedDir)) {
     return false
   }
   const args = rest.trim().split(/\s+/).filter(Boolean)
@@ -95,24 +136,27 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
 export function isOwnedManagedHookCommand(
   command: string,
   scriptNames: ReadonlySet<string>,
-  agentName: string
+  agentName: string,
+  managedDir?: string
 ): boolean {
   const ctx: ManagedPathOwnershipContext = {
     scriptNames,
     agentName,
     nativeExeSuffix: NATIVE_EXE_SUFFIX,
-    isManagedScriptPathValue
+    isManagedScriptPathValue: (pathValue, names) =>
+      isManagedScriptPathValue(pathValue, names, managedDir),
+    isManagedNativeExePath: (exePath) => isManagedNativeExePathValue(exePath, managedDir)
   }
   return (
-    parseManagedDirectShellCommand(command, scriptNames) !== null ||
-    isManagedNativeExecutableCommand(command, agentName) ||
+    parseManagedDirectShellCommand(command, scriptNames, managedDir) !== null ||
+    isManagedNativeExecutableCommand(command, agentName, managedDir) ||
     isManagedWindowsCmdCommand(command, ctx) ||
     isManagedPowerShellEncodedCommand(command, ctx) ||
     // `shell: 'powershell'` entries carry the script unencoded.
     isManagedPowerShellScript(command, ctx) ||
     isManagedPosixWrapperCommand(command, ctx, {
-      isManagedScriptPath,
-      parseDirectShell: parseManagedDirectShellCommand
+      isManagedScriptPath: (rawPath, names) => isManagedScriptPath(rawPath, names, managedDir),
+      parseDirectShell: (cmd, names) => parseManagedDirectShellCommand(cmd, names, managedDir)
     })
   )
 }
