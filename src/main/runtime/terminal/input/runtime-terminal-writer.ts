@@ -51,16 +51,15 @@ export class RuntimeTerminalWriter {
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
+    // Once any bytes went out, a later refusal or failure cannot take them back.
     let acknowledgedPrefix = false
-    const guardedOptions = options.requireWriteSettlement
-      ? {
-          ...options,
-          afterWrite: async (id: string): Promise<void> => {
-            acknowledgedPrefix = true
-            await options.afterWrite?.(id)
-          }
-        }
-      : options
+    const guardedOptions = {
+      ...options,
+      afterWrite: async (id: string): Promise<void> => {
+        acknowledgedPrefix = true
+        await options.afterWrite?.(id)
+      }
+    }
     try {
       const settlement = await this.writeActionWithinLimit(ptyId, action, payload, guardedOptions)
       return acknowledgedPrefix && settlement?.outcome === 'refused'
