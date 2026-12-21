@@ -3250,7 +3250,6 @@
     },
     "feed": {
       "nothingNeedsYou": "Rien ne nécessite votre attention",
-      "finishedInSessions": "Le travail terminé se trouve dans Sessions.",
       "moreInSessions": "{{count}} de plus dans Sessions",
       "ask": {
         "question": "A une question pour vous",

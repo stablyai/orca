@@ -3167,7 +3167,6 @@
     },
     "feed": {
       "nothingNeedsYou": "確認が必要なものはありません",
-      "finishedInSessions": "完了した作業はセッションにあります。",
       "moreInSessions": "セッションにあと {{count}} 件",
       "ask": {
         "question": "質問があります",

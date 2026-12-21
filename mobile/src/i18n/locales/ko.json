@@ -3167,7 +3167,6 @@
     },
     "feed": {
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
-      "finishedInSessions": "완료된 작업은 세션에 있습니다.",
       "moreInSessions": "세션에 {{count}}개 더",
       "ask": {
         "question": "질문이 있습니다",

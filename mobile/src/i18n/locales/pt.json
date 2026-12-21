@@ -3250,7 +3250,6 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada precisa de você",
-      "finishedInSessions": "O trabalho concluído está em Sessões.",
       "moreInSessions": "Mais {{count}} em Sessões",
       "ask": {
         "question": "Tem uma pergunta para você",

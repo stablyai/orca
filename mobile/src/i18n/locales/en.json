@@ -1102,7 +1102,6 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
-      "finishedInSessions": "Finished work is in Sessions.",
       "moreInSessions": "{{count}} more in Sessions",
       "ask": {
         "question": "Has a question for you",

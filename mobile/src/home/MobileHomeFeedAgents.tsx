@@ -31,8 +31,8 @@ const noToggle = () => {}
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
- * someone asking to use a bot), then what's working and where. With nothing waiting, one line says so;
- * finished work is in Sessions.
+ * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
+ * with nothing at all, one muted line says so.
  */
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   rows: readonly AgentListRow[]
@@ -173,22 +173,15 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             />
           ) : null}
         </>
-      ) : (
-        <View style={styles.calm}>
-          <Text style={styles.calmTitle}>
-            {t('home.feed.nothingNeedsYou', 'Nothing needs you')}
-          </Text>
-          <Text style={styles.calmDetail}>
-            {t('home.feed.finishedInSessions', 'Finished work is in Sessions.')}
-          </Text>
-        </View>
-      )}
+      ) : working.length === 0 ? (
+        <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
+      ) : null}
       {working.length > 0 ? (
         <>
           <MobileHomeSectionHeading
             prominent
             title={t('agents.sections.working', 'Working')}
-            first={false}
+            first={props.first && asks.length === 0}
           />
           {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent, 'place'))}
           {moreWorking > 0 ? (
@@ -223,14 +216,14 @@ function MoreRow(props: { label: string; onPress: () => void }) {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // On the rows' text edge, as quiet as a footnote: an empty Feed shouldn't shout that it's empty.
   calm: {
-    paddingHorizontal: spacing.lg,
+    ...type.rowSubtitle,
+    color: colors.textMuted,
     paddingTop: spacing.lg,
-    paddingBottom: spacing.xs,
-    gap: 2
+    paddingLeft: spacing.lg + LIST_LEADING_SLOT + spacing.md,
+    paddingRight: spacing.lg
   },
-  calmTitle: { ...type.detailTitle, color: colors.textPrimary },
-  calmDetail: { ...type.rowSubtitle, color: colors.textMuted },
   more: {
     flexDirection: 'row',
     alignItems: 'center',

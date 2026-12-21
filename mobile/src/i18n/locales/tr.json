@@ -3171,7 +3171,6 @@
     },
     "feed": {
       "nothingNeedsYou": "Sizi bekleyen bir şey yok",
-      "finishedInSessions": "Tamamlanan işler Oturumlar'da.",
       "moreInSessions": "Oturumlar'da {{count}} tane daha",
       "ask": {
         "question": "Size bir sorusu var",

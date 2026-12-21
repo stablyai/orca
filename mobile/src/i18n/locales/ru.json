@@ -3329,7 +3329,6 @@
     },
     "feed": {
       "nothingNeedsYou": "Ничего не ждёт вас",
-      "finishedInSessions": "Завершённая работа — в разделе «Сессии».",
       "moreInSessions": "Ещё {{count}} в «Сессиях»",
       "ask": {
         "question": "Есть вопрос к вам",

@@ -3171,7 +3171,6 @@
     },
     "feed": {
       "nothingNeedsYou": "Nichts benötigt dich",
-      "finishedInSessions": "Abgeschlossenes findest du unter Sitzungen.",
       "moreInSessions": "{{count}} weitere unter Sitzungen",
       "ask": {
         "question": "Hat eine Frage an dich",

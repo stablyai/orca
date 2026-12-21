@@ -3167,7 +3167,6 @@
     },
     "feed": {
       "nothingNeedsYou": "目前沒有需要你處理的事項",
-      "finishedInSessions": "已完成的工作在「工作階段」中。",
       "moreInSessions": "「工作階段」中還有 {{count}} 個",
       "ask": {
         "question": "有問題要問你",
