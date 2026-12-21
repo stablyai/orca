@@ -53,6 +53,18 @@ function samePosixPath(left: string, right: string): boolean {
   return fold(left) === fold(right)
 }
 
+/** Why a retained local row stays, or `eligible`; the planner purges only `eligible` rows. */
+export type WslMovedRowPurgeVerdict =
+  | 'eligible'
+  | 'not_held'
+  | 'grace'
+  | 'unsettled'
+  | 'mapped_drive'
+  | 'folder'
+  | 'unrecorded'
+  | 'no_guid'
+  | 'no_fresh_answer'
+
 /**
  * The answer came from the move's distro as it is registered now, and after the move last changed:
  * a stale catalog from a replaced or re-imported distro proves nothing.
@@ -61,15 +73,13 @@ function isCurrentAnswer(
   stamp: HostCatalogAnswerStamp | undefined,
   host: WslMovedRowPurgeHost,
   owner: Readonly<WslMoveCutover>,
-  acceptedGuid: string | undefined
+  movedGuid: string
 ): boolean {
-  const movedGuid = acceptedGuid ?? owner.manifest.source.distroGuid
   return (
     !!stamp &&
     !!stamp.runtimeId &&
     !!host.distroId &&
     stamp.distroId === host.distroId &&
-    !!movedGuid &&
     movedGuid.toLowerCase().replace(/[{}]/g, '') === host.distroId &&
     Date.parse(stamp.at) >= Date.parse(owner.updatedAt)
   )
@@ -80,7 +90,7 @@ function hostListsProject(
   host: WslMovedRowPurgeHost,
   owner: Readonly<WslMoveCutover>,
   ref: WslMoveRowRef,
-  acceptedGuid: string | undefined
+  movedGuid: string
 ): boolean {
   const { payload } = owner.manifest
   const { snapshot } = host
@@ -88,7 +98,7 @@ function hostListsProject(
     const taken = payload.repositories.find((entry) => entry.id === ref.id)
     return (
       !!taken &&
-      isCurrentAnswer(snapshot.reposAnswered, host, owner, acceptedGuid) &&
+      isCurrentAnswer(snapshot.reposAnswered, host, owner, movedGuid) &&
       snapshot.repos.some(
         (repo) =>
           repo.id === ref.id &&
@@ -100,7 +110,7 @@ function hostListsProject(
   const taken = payload.folderWorkspaces.find((entry) => entry.id === ref.id)
   return (
     !!taken &&
-    isCurrentAnswer(snapshot.folderWorkspacesAnswered, host, owner, acceptedGuid) &&
+    isCurrentAnswer(snapshot.folderWorkspacesAnswered, host, owner, movedGuid) &&
     (snapshot.folderWorkspaces ?? []).some(
       (folder) =>
         folder.id === ref.id &&
@@ -111,63 +121,80 @@ function hostListsProject(
 }
 
 /**
- * The rows to purge now. Each must be a local row its newest retained move still holds, unchanged
- * since (its mark has no `sourceChangedAt`), past the grace, in the readable record and fence, and
- * listed by that move's own host. `released` alone never counts: an older build may strip it, so
- * the host's own listing is what proves the project is there.
+ * Each retained local row's verdict; null while the record or fence is unprovable, when nothing is purged.
+ * A row is eligible only if it is one its newest retained move still holds, unchanged since (its
+ * mark has no `sourceChangedAt`), past the grace, in the readable record and fence, and listed by
+ * that move's own host. `released` alone never counts: an older build may strip it, so the host's
+ * own listing is what proves the project is there.
  */
-export function planWslMovedRowPurge(input: WslMovedRowPurgeInput): WslMoveRowRef[] {
+export function wslMovedRowPurgeVerdicts(
+  input: WslMovedRowPurgeInput
+): { ref: WslMoveRowRef; verdict: WslMovedRowPurgeVerdict }[] | null {
   if (!canProveRepoIdsNotWslMoved()) {
-    return []
+    return null
   }
   const byId = new Map(input.cutovers.map((cutover) => [cutover.migrationId, cutover]))
-  const refs: WslMoveRowRef[] = []
-  const visit = (ref: WslMoveRowRef, row: Repo | FolderWorkspace): void => {
+  const verdictOf = (ref: WslMoveRowRef, row: Repo | FolderWorkspace): WslMovedRowPurgeVerdict => {
     const mark = row.orcadRetained
     const owner = mark && !mark.sourceChangedAt ? byId.get(mark.migrationId) : undefined
     const { distro } = owner?.manifest.source ?? {}
-    const retainedSince = owner ? Date.parse(owner.updatedAt) : Number.NaN
     if (
       !owner ||
       !distro ||
       owner.phase !== 'retained' ||
-      !(input.now - retainedSince >= WSL_MOVED_ROW_PURGE_GRACE_MS) ||
-      input.unsettledDistroKeys.has(wslMoveJournalKey(distro)) ||
-      // Until downgrade targets pass the floor (#74345), which keeps a mapped-drive or folder move's chats; remove then.
-      (owner.mappedDrives?.length ?? 0) > 0 ||
-      ref.kind === 'folder' ||
       !wslMoveScopeRefs(owner).some((scoped) => wslMoveRowKey(scoped) === wslMoveRowKey(ref))
     ) {
-      return
+      return 'not_held'
+    }
+    if (!(input.now - Date.parse(owner.updatedAt) >= WSL_MOVED_ROW_PURGE_GRACE_MS)) {
+      return 'grace'
+    }
+    if (input.unsettledDistroKeys.has(wslMoveJournalKey(distro))) {
+      return 'unsettled'
+    }
+    // Until downgrade targets pass the floor (#74345), which keeps a mapped-drive or folder move's chats; remove then.
+    if ((owner.mappedDrives?.length ?? 0) > 0) {
+      return 'mapped_drive'
+    }
+    if (ref.kind === 'folder') {
+      return 'folder'
     }
     const projectRef = ref.kind === 'repo' ? { repoId: ref.id } : { folderWorkspaceId: ref.id }
     const recorded =
       ref.kind === 'repo' ? isRecordedWslMovedRepo(ref.id) : isRecordedWslMovedFolder(ref.id)
+    if (!recorded || wslMoveHostDistro(projectRef)?.toLowerCase() !== distro.toLowerCase()) {
+      return 'unrecorded'
+    }
+    const movedGuid =
+      input.acceptedDistroGuids.get(owner.migrationId) ?? owner.manifest.source.distroGuid
+    if (!movedGuid) {
+      return 'no_guid'
+    }
     const host = input.hosts.find(
       (entry) =>
         entry.environmentId === owner.destinationEnvironmentId &&
         entry.distro.toLowerCase() === distro.toLowerCase()
     )
-    if (
-      recorded &&
-      wslMoveHostDistro(projectRef)?.toLowerCase() === distro.toLowerCase() &&
-      host &&
-      hostListsProject(host, owner, ref, input.acceptedDistroGuids.get(owner.migrationId))
-    ) {
-      refs.push(ref)
-    }
+    return host && hostListsProject(host, owner, ref, movedGuid) ? 'eligible' : 'no_fresh_answer'
   }
-  for (const repo of input.repos) {
-    if (isLocalWslMoveRow(repo)) {
-      visit({ kind: 'repo', id: repo.id }, repo)
-    }
-  }
-  for (const folder of input.folderWorkspaces) {
-    if (isLocalWslMoveRow(folder)) {
-      visit({ kind: 'folder', id: folder.id }, folder)
-    }
-  }
-  return refs
+  return [
+    ...input.repos
+      .filter((repo) => repo.orcadRetained && isLocalWslMoveRow(repo))
+      .map((repo) => ({ kind: 'repo' as const, id: repo.id, row: repo })),
+    ...input.folderWorkspaces
+      .filter((folder) => folder.orcadRetained && isLocalWslMoveRow(folder))
+      .map((folder) => ({ kind: 'folder' as const, id: folder.id, row: folder }))
+  ].map(({ kind, id, row }) => {
+    const ref: WslMoveRowRef = { kind, id }
+    return { ref, verdict: verdictOf(ref, row) }
+  })
+}
+
+/** The rows to purge now: every eligible one (see `wslMovedRowPurgeVerdicts`). */
+export function planWslMovedRowPurge(input: WslMovedRowPurgeInput): WslMoveRowRef[] {
+  return (wslMovedRowPurgeVerdicts(input) ?? []).flatMap(({ ref, verdict }) =>
+    verdict === 'eligible' ? [ref] : []
+  )
 }
 
 /** Drops only the local rows named, saving through `save` on change; returns how many went. */

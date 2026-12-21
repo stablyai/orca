@@ -7,6 +7,7 @@ import type {
   AgentCompletionIdentityScope,
   LastCompletionIdentity
 } from './agent-completion-identity-store'
+import { sameAgentIdentity } from '../../../../../shared/agent-status/title/agent-title-owner'
 import { isPiCompatibleAgentType } from '../../../../../shared/agent-launch/catalog/pi-agent-kind'
 import {
   AGENT_DONE_QUIET_MS,
@@ -129,7 +130,7 @@ export function createAgentCompletionNotificationController({
     return (
       previous.agentIdentity !== null &&
       completionIdentity.agentIdentity !== null &&
-      previous.agentIdentity === completionIdentity.agentIdentity &&
+      sameAgentIdentity(previous.agentIdentity, completionIdentity.agentIdentity) &&
       !identityScope.previousTurnRetired()
     )
   }

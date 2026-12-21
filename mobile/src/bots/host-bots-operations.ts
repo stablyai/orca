@@ -10,6 +10,7 @@ import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mi
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLOUD_STATUSES } from '../../../src/shared/bots/connector-cloud-status'
+import { PairedServerServersResult } from '../../../src/shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow
 // public agent lists that grow with each release, so a host's new one never drops a bot.
@@ -252,6 +253,17 @@ export const botChatsRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('bot-chats', z.looseObject({ chats: salvagingArray(botChatRowSchema) }))
+  })
+)
+
+/** Paired servers known to a host, for cross-host `@` mentions; older hosts skip it. */
+export const pairedServerAsksServersRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'paired-server-asks.servers-or-skip',
+    method: 'pairedServerAsks.servers',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('paired-server-asks-servers', PairedServerServersResult)
   })
 )
 
