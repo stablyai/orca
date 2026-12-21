@@ -1,5 +1,4 @@
-import { resolve } from 'node:path'
-import { getSystemCodexHomePath } from './codex-home-paths'
+import { resolveCustomCodexHome } from './codex-home-override'
 import {
   readBashStartupEnvVar,
   readShellStartupEnvVar
@@ -10,19 +9,14 @@ export function hasCustomCodexHomeOverride(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  const codexHome = readOwnEnvValue(env, 'CODEX_HOME', platform)?.trim()
-  const orcaCodexHome = readOwnEnvValue(env, 'ORCA_CODEX_HOME', platform)?.trim()
-  const normalizedCodexHome = codexHome
-    ? normalizePathForComparison(codexHome, platform)
-    : undefined
-  const normalizedOrcaCodexHome = orcaCodexHome
-    ? normalizePathForComparison(orcaCodexHome, platform)
-    : undefined
-  // Custom native homes need ownership tracking before Orca can safely mutate and clean them.
   return Boolean(
-    normalizedCodexHome &&
-    normalizedCodexHome !== normalizedOrcaCodexHome &&
-    normalizedCodexHome !== normalizePathForComparison(getSystemCodexHomePath(), platform)
+    resolveCustomCodexHome(
+      {
+        CODEX_HOME: readOwnEnvValue(env, 'CODEX_HOME', platform),
+        ORCA_CODEX_HOME: readOwnEnvValue(env, 'ORCA_CODEX_HOME', platform)
+      },
+      platform
+    )
   )
 }
 
@@ -112,9 +106,4 @@ function getLaunchEnvValue(
     }
   }
   return process.env[key]
-}
-
-function normalizePathForComparison(value: string, platform: NodeJS.Platform): string {
-  const normalized = resolve(value)
-  return platform === 'win32' ? normalized.toLowerCase() : normalized
 }

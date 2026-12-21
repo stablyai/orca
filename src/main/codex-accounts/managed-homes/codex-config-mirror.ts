@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import {
@@ -32,11 +32,11 @@ export type CanonicalCodexConfig = {
 
 export class CodexConfigMirror {
   private readonly hostSkipsOpenAiAuth = createIntegrationStateFileCache({
-    filePath: () => join(homedir(), '.codex', 'config.toml'),
+    filePath: () => join(getSystemCodexHomePath(), 'config.toml'),
     readFromDisk: () => {
       try {
         return codexModelProviderSkipsOpenAiAuth(
-          this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
+          this.readHostConfigContents(join(getSystemCodexHomePath(), 'config.toml'))
         )
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
@@ -109,16 +109,17 @@ export class CodexConfigMirror {
   }
 
   assertOAuthAccountAddAllowed(canonicalConfig: CanonicalCodexConfig | null): void {
-    const modelProvider = canonicalConfig
-      ? readCodexTopLevelModelProvider(canonicalConfig.contents)
-      : null
+    if (!canonicalConfig) {
+      return
+    }
+    const modelProvider = readCodexTopLevelModelProvider(canonicalConfig.contents)
     if (!modelProvider || modelProvider === 'openai') {
       return
     }
 
     // A custom-provider pin would prevent the new OAuth credentials from being used.
     throw new Error(
-      `Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider ${JSON.stringify(modelProvider)}. Keep using the system-default account for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.`
+      `Orca cannot add a Codex OAuth account while ${join(canonicalConfig.sourceHomePath, 'config.toml')} pins the custom provider ${JSON.stringify(modelProvider)}. Keep using the system-default account for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.`
     )
   }
 
@@ -238,7 +239,7 @@ export class CodexConfigMirror {
   }
 
   private readHostConfig(): CanonicalCodexConfig | null {
-    const sourceHomePath = join(homedir(), '.codex')
+    const sourceHomePath = getSystemCodexHomePath()
     const primaryConfigPath = join(sourceHomePath, 'config.toml')
     if (!existsSync(primaryConfigPath)) {
       return null

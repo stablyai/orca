@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { resolveCustomCodexHome } from './codex-home-override'
 import {
   clearCopiedResourceMarker,
   markCopiedResource,
@@ -42,8 +43,8 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY
 ] as const
 
-export function getSystemCodexHomePath(): string {
-  return join(homedir(), '.codex')
+export function getSystemCodexHomePath(home: string = homedir()): string {
+  return resolveCustomCodexHome(process.env, process.platform, home) ?? join(home, '.codex')
 }
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
@@ -66,7 +67,7 @@ export function getLocalCodexTrustConfigFiles(
     join(getOrcaManagedCodexHomePath(), 'config.toml'),
     // Managed accounts launch on their own CODEX_HOME, the only config that launch reads (#27235).
     ...(launchCodexHome ? [join(launchCodexHome, 'config.toml')] : []),
-    join(agentHome, '.codex', 'config.toml')
+    join(getSystemCodexHomePath(agentHome), 'config.toml')
   ]
   return [...new Set(files)]
 }

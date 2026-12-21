@@ -28,12 +28,12 @@ export function setRealHomeRoutableForTest(enabled: boolean): void {
   if (enabled) {
     delete process.env.CODEX_HOME
   } else {
-    process.env.CODEX_HOME = join(tmpdir(), 'orca-test-custom-codex-home')
+    process.env.CODEX_HOME = getSystemCodexHomePath()
   }
 }
 
 export function getSystemCodexHomePath(): string {
-  return join(testState.fakeHomeDir, '.codex')
+  return join(testState.fakeHomeDir, 'custom-codex-home')
 }
 
 export function getSystemCodexAuthPath(): string {

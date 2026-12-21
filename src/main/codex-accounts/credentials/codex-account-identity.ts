@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/managed-account-types'
 import {
@@ -105,11 +105,10 @@ export class CodexAccountIdentity {
     return identity
   }
 
-  // Resolve the system default live from ~/.codex rather than stored managed-account identity.
   resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
     let contents: string
     try {
-      contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')
+      contents = readFileSync(join(getSystemCodexHomePath(), 'auth.json'), 'utf-8')
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | null)?.code
       if (code === 'ENOENT' || code === 'ENOTDIR') {
