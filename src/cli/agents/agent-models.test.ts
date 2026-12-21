@@ -367,6 +367,61 @@ describe('orca agent models --refresh', () => {
     expect(log).toHaveBeenCalled()
   })
 
+  it('sends the caller-named --request-id and prints the proof that echoes it', async () => {
+    const { client, seen } = createRefreshClient({ proof: 'refreshed' })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await AGENT_MODEL_HANDLERS['agent models']!({
+      flags: new Map([
+        ['agent', 'alpha-agent'],
+        ['refresh', 'true'],
+        ['request-id', 'router-req-42']
+      ]),
+      client,
+      cwd: '/',
+      json: true
+    })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({
+      agent: 'alpha-agent',
+      relist: true,
+      requestId: 'router-req-42'
+    })
+    const printed = JSON.parse(String(log.mock.calls.at(-1)?.[0]))
+    expect(printed.result.observation).toMatchObject({
+      requestId: 'router-req-42',
+      refreshed: true
+    })
+  })
+
+  it.each([
+    ['without --refresh', [['request-id', 'router-req-42']]],
+    [
+      'empty',
+      [
+        ['refresh', 'true'],
+        ['request-id', '']
+      ]
+    ],
+    [
+      'longer than 128 characters',
+      [
+        ['refresh', 'true'],
+        ['request-id', 'x'.repeat(129)]
+      ]
+    ]
+  ] as const)('refuses --request-id %s before any RPC call', async (_label, extra) => {
+    const { client, seen } = createRefreshClient({ proof: 'refreshed' })
+    await expect(
+      AGENT_MODEL_HANDLERS['agent models']!({
+        flags: new Map<string, string | boolean>([['agent', 'alpha-agent'], ...extra]),
+        client,
+        cwd: '/',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(seen).toHaveLength(0)
+  })
+
   it.each([
     ['no observation', 'none'],
     ['observation without refreshed', 'stale'],

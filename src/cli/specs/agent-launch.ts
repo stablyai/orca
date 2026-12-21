@@ -47,13 +47,15 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'models'],
     summary: 'List the provider model IDs installed agents can use at launch',
-    usage: 'orca agent models [--agent <id>] [--worktree <selector>] [--refresh] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree', 'refresh'],
+    usage:
+      'orca agent models [--agent <id>] [--worktree <selector>] [--refresh [--request-id <id>]] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree', 'refresh', 'request-id'],
     booleanFlags: ['refresh'],
     notes: [
       'Omit --agent to list models across every installed agent that supports model listing, grouped by agent. Pass --agent <id> to query one agent (find IDs with `orca agent installed`).',
       'Use a listed model ID with --model in `orca agent launch` or `orca orchestration worker-start`.',
       '--refresh lists the provider again for --agent and fails unless Orca confirms a listing completed after the request began (JSON result.observation.refreshed is true).',
+      '--request-id <id> (with --refresh) sets the ID Orca must echo in result.observation.requestId, so a caller can match the proof to its own request. Without it, the CLI generates one.',
       'Pass --worktree to read the catalog where that workspace runs agents. An Orca terminal uses its caller workspace by default. Other shells and explicitly selected remote servers use the connected host catalog.',
       'On the first query, Orca waits for the provider to list models. Some providers open a temporary discovery session. With --agent, JSON includes result.models[].id, the catalog origin and its timestamp; without --agent, JSON returns an array of `{ agent, models }` entries.'
     ],
