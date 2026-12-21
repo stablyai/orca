@@ -47,11 +47,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
         return false
       }
-      if (
-        !restored &&
-        this.mobileDisplayModes.get(ptyId) === 'desktop' &&
-        !this.lastRendererSizes.has(ptyId)
-      ) {
+      if (!restored) {
         this.setDriver(ptyId, { kind: 'desktop' })
         return false
       }
@@ -71,14 +67,12 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
         return false
       }
       if (!converged) {
-        // Explicit take-back always clears the lock; resize convergence is
-        // best-effort and the desktop renderer will retry on its next frame.
-        this.releaseDesktopTakeBack(ptyId)
+        this.setDriver(ptyId, { kind: 'desktop' })
         // Mobile toggles from the observed grid. Keep Desktop size available for retry on either entry point.
         if (savedBaseline && this.savedPhoneFitBaseline(ptyId)) {
           this.notifyMobileModeChange(ptyId, 'phone')
         }
-        return savedBaseline === undefined
+        return false
       }
       this.setDriver(ptyId, { kind: 'desktop' })
       return true
@@ -91,8 +85,12 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       const rows = renderer?.rows ?? heldOverride.previousRows ?? fallback.rows
       // Why: set before the await so a resubscribe landing mid-resize reads 'desktop' and stays passive.
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
-      await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
+      const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
       if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
+        return false
+      }
+      if (!result.ok) {
+        this.setDriver(ptyId, { kind: 'desktop' })
         return false
       }
       this.releaseDesktopTakeBack(ptyId)
@@ -121,7 +119,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     }
   }
 
-  // Explicit take-back clears both lock and held-fit banners now; a failed resize clears optimistically with desktop-fit 0x0 and refits next frame.
+  // Successful take-back clears the input lock and any remaining held-fit banner.
   protected releaseDesktopTakeBack(ptyId: string): void {
     this.setDriver(ptyId, { kind: 'desktop' })
     if (this.terminalFitOverrides.has(ptyId)) {
