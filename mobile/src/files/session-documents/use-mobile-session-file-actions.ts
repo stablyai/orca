@@ -29,34 +29,35 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     handleTerminalTap,
     handleTerminalInput
   } = scope
-  const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
-    client,
-    hostId,
-    worktreeId,
-    worktreeName: routeWorktreeName,
-    nativeChatSessionId: resolveMobileNativeChatSessionId(activeSessionTab),
-    structuredAttachments: activeSessionTab?.type === 'agent-session',
-    activeHandleRef,
-    terminalCwdRef,
-    fetchSessionTabs,
-    getSessionTabs: () => sessionTabsRef.current,
-    getActiveSessionTabId: () => activeSessionTabIdRef.current,
-    getActiveSessionTabType: () => activeSessionTabTypeRef.current,
-    switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
-    scheduleDelayedAction,
-    reportChatTapFailure: nativeChatSendError.show,
-    getSendCompletionGeneration,
-    getTerminalInteractionGeneration,
-    getLiveInteractionGeneration,
-    onUnresolvedTerminalTap: handleTerminalTap,
-    onUnresolvedTerminalClick: (handle, bytes) => {
-      // Drop deferred click bytes if the TUI exited mouse tracking while the host probe ran.
-      if (!isGestureMouseTrackingMode(ptyModesRef.current.get(handle)?.mouseTrackingMode)) {
-        return
+  const { handleFileTap, handleNativeChatFileTap, resolveNativeChatShareableFile } =
+    useMobileFileTapHandlers<MobileSessionTab>({
+      client,
+      hostId,
+      worktreeId,
+      worktreeName: routeWorktreeName,
+      nativeChatSessionId: resolveMobileNativeChatSessionId(activeSessionTab),
+      structuredAttachments: activeSessionTab?.type === 'agent-session',
+      activeHandleRef,
+      terminalCwdRef,
+      fetchSessionTabs,
+      getSessionTabs: () => sessionTabsRef.current,
+      getActiveSessionTabId: () => activeSessionTabIdRef.current,
+      getActiveSessionTabType: () => activeSessionTabTypeRef.current,
+      switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
+      scheduleDelayedAction,
+      reportChatTapFailure: nativeChatSendError.show,
+      getSendCompletionGeneration,
+      getTerminalInteractionGeneration,
+      getLiveInteractionGeneration,
+      onUnresolvedTerminalTap: handleTerminalTap,
+      onUnresolvedTerminalClick: (handle, bytes) => {
+        // Drop deferred click bytes if the TUI exited mouse tracking while the host probe ran.
+        if (!isGestureMouseTrackingMode(ptyModesRef.current.get(handle)?.mouseTrackingMode)) {
+          return
+        }
+        void handleTerminalInput(handle, bytes, { click: true })
       }
-      void handleTerminalInput(handle, bytes, { click: true })
-    }
-  })
+    })
 
   useProvideSessionScreenHandlers(hostId, worktreeId, {
     onResumedTerminal: switchTab
@@ -64,7 +65,8 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
 
   return {
     handleFileTap,
-    handleNativeChatFileTap
+    handleNativeChatFileTap,
+    resolveNativeChatShareableFile
   }
 }
 

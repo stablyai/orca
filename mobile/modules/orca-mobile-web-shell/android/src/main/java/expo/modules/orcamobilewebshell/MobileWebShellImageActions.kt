@@ -53,3 +53,32 @@ internal fun saveImageToGallery(context: Context, uri: Uri, mime: String) {
     throw CodedException("native_verb_failed", "Could not save the image", error)
   }
 }
+
+/** Copies any file into Download/Orca under its own name; MediaStore renames a clash. Needs no permission from Android 10. */
+internal fun saveFileToDownloads(context: Context, uri: Uri, mime: String, name: String) {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+    throw CodedException("native_verb_failed", "Saving files needs Android 10 or later", null)
+  }
+  val resolver = context.contentResolver
+  val pending = ContentValues().apply {
+    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Orca")
+    put(MediaStore.MediaColumns.IS_PENDING, 1)
+  }
+  val target = resolver.insert(
+    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+    pending
+  ) ?: throw CodedException("native_verb_failed", "Downloads refused the file", null)
+  try {
+    val input = resolver.openInputStream(uri) ?: throw IllegalStateException("the file is gone")
+    input.use { source ->
+      val output = resolver.openOutputStream(target) ?: throw IllegalStateException("the download entry is not writable")
+      output.use { source.copyTo(it) }
+    }
+    resolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+  } catch (error: Exception) {
+    resolver.delete(target, null, null)
+    throw CodedException("native_verb_failed", "Could not save the file", error)
+  }
+}

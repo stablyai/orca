@@ -1714,6 +1714,15 @@
       "waitingOnCommands_other": "명령어 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_one": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중"
+    },
+    "fileLinkActions": {
+      "download": "다운로드",
+      "downloadFailed": "{{name}}을(를) 다운로드할 수 없습니다",
+      "missing": "이 파일은 더 이상 존재하지 않습니다",
+      "folder": "폴더는 다운로드할 수 없습니다",
+      "saved": "{{name}} 저장됨",
+      "shareFailed": "{{name}}을(를) 공유할 수 없습니다",
+      "folderShare": "폴더는 공유할 수 없습니다"
     }
   },
   "common": {
@@ -2869,7 +2878,8 @@
       "shareHostOutdated": "파일을 공유하려면 이 워크스페이스가 실행되는 곳의 Orca를 업데이트하세요",
       "uploadHere": "여기에 업로드",
       "uploadFiles": "파일 업로드",
-      "noFreeCopyName": "{{name}} 사본에 쓸 수 있는 이름이 없습니다"
+      "noFreeCopyName": "{{name}} 사본에 쓸 수 있는 이름이 없습니다",
+      "shareNeedsAppUpdate": "최신 버전의 Orca Mobile이 필요합니다"
     },
     "fileExplorerUpload": {
       "waiting": "대기 중",

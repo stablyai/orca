@@ -88,6 +88,7 @@ export function canPresentDocument(mime: string): Promise<boolean> {
 type ImageModule = {
   shareImage: (uri: string, mime: string) => Promise<void>
   saveImageToPhotos: (uri: string, mime: string) => Promise<void>
+  saveFileToDownloads: (uri: string, mime: string, name: string) => Promise<void>
 }
 
 // The system share sheet for any file (named for its first use, images). iOS takes a file:// URI;
@@ -99,6 +100,11 @@ export function shareFile(uri: string, mime: string): Promise<void> {
 // iOS asks for add-only Photos access; Android writes to Pictures/Orca. Rejects with code native_image_permission_denied when refused.
 export function saveImageToPhotos(uri: string, mime: string): Promise<void> {
   return requireNativeModule<ImageModule>('OrcaMobileWebShell').saveImageToPhotos(uri, mime)
+}
+
+// Android only: copies any file into Download/Orca under its own name, which needs no permission from Android 10.
+export function saveFileToDownloads(uri: string, mime: string, name: string): Promise<void> {
+  return requireNativeModule<ImageModule>('OrcaMobileWebShell').saveFileToDownloads(uri, mime, name)
 }
 
 // iOS only: starts WebKit's helper processes ahead of the first page. Later calls are no-ops.

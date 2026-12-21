@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { chatFolderFileReference } from '../../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
 import { nativeChatPathBase } from '../../../../../src/shared/native-chat/file-access/native-chat-path-base'
+import type { ShareableFile } from '../../../platform/file-sharing/file-sharer-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-mobile-structured-session-host-execution'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
@@ -18,7 +19,8 @@ export function useMobileNativeChatFiles({
   worktreeHostId,
   imageSource,
   connState,
-  onOpenFile
+  onOpenFile,
+  onResolveShareableFile
 }: {
   controller: MobileNativeChatController
   hostId?: string
@@ -28,6 +30,7 @@ export function useMobileNativeChatFiles({
   imageSource: MobileNativeChatImageSource | undefined
   connState: ConnectionState
   onOpenFile: (pathText: string, cwd?: string) => void
+  onResolveShareableFile?: (pathText: string, cwd?: string) => Promise<ShareableFile>
 }) {
   // Set only for a structured chat on a host with item detail; hosts that pin sub-folders also have
   // the status feed, and an older host's refusal leaves the workspace as the base.
@@ -58,7 +61,7 @@ export function useMobileNativeChatFiles({
     connState,
     enabled: controller.showNativeChat && worktreePath !== null
   })
-  const markdownLinks = useMobileNativeChatMarkdownLinks({
+  const links = useMobileNativeChatMarkdownLinks({
     enabled: controller.showNativeChat,
     client: imageSource?.client ?? null,
     connState,
@@ -72,6 +75,16 @@ export function useMobileNativeChatFiles({
   const openFile = useCallback(
     (pathText: string) => onOpenFile(pathText, pathBase ?? undefined),
     [onOpenFile, pathBase]
+  )
+  // Rides with the links so a held file link anywhere in the chat can offer Download.
+  const markdownLinks = useMemo(
+    () => ({
+      ...links,
+      resolveShareableFile: onResolveShareableFile
+        ? (pathText: string) => onResolveShareableFile(pathText, pathBase ?? undefined)
+        : null
+    }),
+    [links, onResolveShareableFile, pathBase]
   )
   return { mentionFiles, markdownLinks, openFile }
 }

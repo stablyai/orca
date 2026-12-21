@@ -1718,6 +1718,15 @@
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "fileLinkActions": {
+      "download": "Herunterladen",
+      "downloadFailed": "{{name}} konnte nicht heruntergeladen werden",
+      "missing": "Diese Datei ist nicht mehr vorhanden",
+      "folder": "Ordner können nicht heruntergeladen werden",
+      "saved": "{{name}} gespeichert",
+      "shareFailed": "{{name}} konnte nicht geteilt werden",
+      "folderShare": "Ordner können nicht geteilt werden"
     }
   },
   "common": {
@@ -2873,7 +2882,8 @@
       "shareHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Dateien zu teilen",
       "uploadHere": "Hierher hochladen",
       "uploadFiles": "Dateien hochladen",
-      "noFreeCopyName": "Kein freier Name für eine Kopie von {{name}}"
+      "noFreeCopyName": "Kein freier Name für eine Kopie von {{name}}",
+      "shareNeedsAppUpdate": "Dafür ist eine neuere Version von Orca Mobile erforderlich"
     },
     "fileExplorerUpload": {
       "waiting": "Wartet",
