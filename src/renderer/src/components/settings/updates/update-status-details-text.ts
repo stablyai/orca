@@ -13,8 +13,14 @@ export function detailsText(
   switch (model.details) {
     case null:
       return null
-    case 'message':
-      return status.state === 'error' ? updaterMessageText(status) : null
+    case 'message': {
+      if (status.state !== 'error') {
+        return null
+      }
+      const message = updaterMessageText(status)
+      const detail = status.detail?.trim()
+      return detail && detail !== message ? `${message}\n${detail}` : message
+    }
     case 'install-block': {
       if (status.state !== 'error' || !status.installBlock) {
         return null

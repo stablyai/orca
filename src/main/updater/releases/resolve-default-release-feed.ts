@@ -79,11 +79,18 @@ export async function resolveDefaultReleaseFeed(
     return { kind: 'cancelled' }
   }
 
+  const feedDetail =
+    releaseTagsResult.state === 'unavailable' ? releaseTagsResult.detail : undefined
   const releaseDelay = releaseTagsResult.releaseDelay
   const delayedUpdate = toDelayedUpdate(releaseDelay?.heldRelease, delayDays)
   params.onDelayResolved?.(delayedUpdate)
   if (delayDays > 0 && !releaseDelay) {
-    throw new ReleaseFeedPreflightError('manifest-unavailable', variant, 'Unknown release age')
+    throw new ReleaseFeedPreflightError(
+      'manifest-unavailable',
+      variant,
+      'Unknown release age',
+      feedDetail
+    )
   }
 
   const newerTag = releaseTagsResult.tags[0] ?? null
@@ -143,7 +150,8 @@ export async function resolveDefaultReleaseFeed(
     throw new ReleaseFeedPreflightError(
       'manifest-unavailable',
       'default',
-      'Unable to find latest version on GitHub'
+      'Unable to find latest version on GitHub',
+      feedDetail
     )
   }
   if (isPerfCheck || minimumVersion) {
@@ -167,9 +175,10 @@ export async function resolveDefaultReleaseFeed(
     return { kind: 'not-available', delayedUpdate }
   }
 
-  const { tag: stableTag, daemonProtocolHeldTag } = params.signal
+  const stableResult = params.signal
     ? await fetchLatestStableReleaseTag(params.currentVersion, undefined, { signal: params.signal })
     : await fetchLatestStableReleaseTag(params.currentVersion)
+  const { tag: stableTag, daemonProtocolHeldTag } = stableResult
   if (isCancelled()) {
     return { kind: 'cancelled' }
   }
@@ -184,7 +193,8 @@ export async function resolveDefaultReleaseFeed(
     throw new ReleaseFeedPreflightError(
       'manifest-unavailable',
       'default',
-      'Unable to resolve a ready stable release on GitHub'
+      'Unable to resolve a ready stable release on GitHub',
+      stableResult.detail ?? feedDetail
     )
   }
   return {

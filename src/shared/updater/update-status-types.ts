@@ -122,6 +122,8 @@ export type UpdateStatus = (
   | {
       state: 'error'
       message: string
+      /** Sanitized diagnostic cause (error code, HTTP status, timeout, host/path) for "Show details"; optional for older hosts. */
+      detail?: string
       failurePhase?: 'download' | 'install'
       /** Translation code for `message`; older hosts omit it and newer ones may send unknown codes. */
       messageCode?: string

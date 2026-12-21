@@ -3,6 +3,7 @@ import { ReleaseFeedPreflightError } from './updater-state'
 import type { CheckFailureSource } from './updater-state'
 import { UpdaterReleaseFeed } from '../releases/updater-release-feed'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { formatUpdaterCheckDetail } from './updater-check-diagnostic'
 
 export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
   protected isRetryableReleaseFeedPreflightFailure(sourceError: unknown): boolean {
@@ -74,19 +75,27 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
         isBenignCheckFailure(message) ||
         this.isRetryableReleaseFeedPreflightFailure(sourceError)
       ) {
+        const isStableNotReady = this.isStableReleaseNotReadyFailure(sourceError)
+        const coded = updaterCodedMessage(
+          isStableNotReady ? 'releaseNotReady' : 'updateServerUnreachable'
+        )
+        const rawDetail =
+          sourceError instanceof ReleaseFeedPreflightError && sourceError.detail
+            ? sourceError.detail
+            : (sourceError ?? message)
+        const formattedDetail = isStableNotReady ? undefined : formatUpdaterCheckDetail(rawDetail)
+        const detail =
+          formattedDetail && formattedDetail !== coded.message ? formattedDetail : undefined
         // Transient feed failures need retries; persisting their timestamp would suppress the next startup check.
-        console.warn('[updater] benign check failure:', message)
+        console.warn('[updater] benign check failure:', detail ?? message)
         this.clearAvailableUpdateContext()
         this.scheduleAutomaticUpdateCheck(this.getAutomaticRetryInterval())
         if (userInitiated) {
           // User clicks need visible feedback distinguishing incomplete releases from transport failure.
           this.sendSettledCheckStatus({
             state: 'error',
-            ...updaterCodedMessage(
-              this.isStableReleaseNotReadyFailure(sourceError)
-                ? 'releaseNotReady'
-                : 'updateServerUnreachable'
-            ),
+            ...coded,
+            ...(detail ? { detail } : {}),
             userInitiated: true
           })
         } else {
@@ -103,7 +112,13 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
       if (!userInitiated) {
         this.scheduleAutomaticUpdateCheck(this.getAutomaticRetryInterval())
       }
-      this.sendSettledCheckStatus({ state: 'error', message, userInitiated })
+      const sanitized = formatUpdaterCheckDetail(sourceError ?? message)
+      this.sendSettledCheckStatus({
+        state: 'error',
+        message,
+        ...(sanitized && sanitized !== message.trim() ? { detail: sanitized } : {}),
+        userInitiated
+      })
     }
 
     this.pendingCheckFailureKey = failureKey

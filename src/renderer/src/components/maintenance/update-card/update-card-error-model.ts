@@ -58,6 +58,7 @@ export function buildUpdateCardErrorModel(
       // Coded messages are retry instructions with no cause; only uncoded host text is a diagnostic.
       detail:
         installError ??
+        (status.state === 'error' ? status.detail?.trim() || undefined : undefined) ??
         (status.state === 'error' && !status.messageCode ? status.message : undefined),
       compactActions: true,
       primaryAction: {
@@ -86,6 +87,7 @@ export function buildUpdateCardErrorModel(
   }
   // Raw checks below match the host's English; display text translates known codes.
   const message = updaterMessageText(status)
+  const diagnosticDetail = status.detail?.trim() || undefined
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
     return {
       variant: 'waiting',
@@ -109,7 +111,7 @@ export function buildUpdateCardErrorModel(
     return {
       title: t('auto.components.UpdateCard.4cf109845a', 'Update Error'),
       summary: message,
-      detail: installError ?? message,
+      detail: installError ?? diagnosticDetail ?? message,
       releaseUrl: isLocalBuild
         ? undefined
         : getReleaseNotesUrlForVersion(status.version ?? cachedVersion),
@@ -127,14 +129,17 @@ export function buildUpdateCardErrorModel(
       summary: cachedVersion
         ? t('auto.components.UpdateCard.b1e390250d', 'Could not complete the local build switch.')
         : t('auto.components.UpdateCard.d29740d175', 'The selected build could not be used.'),
-      detail: message,
+      detail: diagnosticDetail ?? message,
       primaryAction: {
         label: t('auto.components.UpdateCard.37d45c9ec1', 'Choose Another Build'),
         onClick: onChooseLocalBuild
       }
     }
   }
-  if (isHttp2ProtocolError(status.message)) {
+  if (
+    isHttp2ProtocolError(status.message) ||
+    (diagnosticDetail ? isHttp2ProtocolError(diagnosticDetail) : false)
+  ) {
     return {
       variant: 'http1Compatibility',
       title: t('auto.components.UpdateCard.1339b82cee', 'HTTP/2 Download Blocked'),
@@ -146,7 +151,7 @@ export function buildUpdateCardErrorModel(
         'auto.components.UpdateCard.90559b14e3',
         'This turns on a process-wide Electron networking switch after restart. Use it for corporate VPNs or proxies that reject HTTP/2 update downloads.'
       ),
-      detail: compatibilitySetupError ?? message,
+      detail: compatibilitySetupError ?? diagnosticDetail ?? message,
       releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
       primaryAction: {
         label: t('auto.components.UpdateCard.933c6fdf5b', 'Enable & Restart'),
@@ -164,7 +169,7 @@ export function buildUpdateCardErrorModel(
         'auto.components.UpdateCard.092f09fc14',
         "The installer's publisher doesn't match Orca, so we stopped the update. Don't install this download; check official releases for a corrected version."
       ),
-      detail: message,
+      detail: diagnosticDetail ?? message,
       releaseUrl: getReleaseNotesUrlForVersion(null),
       manualLabel: t('auto.components.UpdateCard.c9ff9b9ec2', 'Check official releases')
     }
@@ -176,7 +181,7 @@ export function buildUpdateCardErrorModel(
         'auto.components.UpdateCard.a05992a26b',
         "The signature check couldn't run — usually because antivirus software blocked it. Retry the download, or get the installer from our official releases."
       ),
-      detail: message,
+      detail: diagnosticDetail ?? message,
       releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
       primaryAction: {
         label: t('auto.components.UpdateCard.48565a32bc', 'Retry Download'),
@@ -202,12 +207,14 @@ export function buildUpdateCardErrorModel(
       ? t('auto.components.UpdateCard.4cf109845a', 'Update Error')
       : t('auto.components.UpdateCard.updateCheckFailed', 'Update Check Failed'),
     summary:
-      cachedVersion && status.retryable === false
+      !cachedVersion && status.messageCode && diagnosticDetail
         ? message
-        : cachedVersion
-          ? t('auto.components.UpdateCard.updateIncomplete', 'Could not complete the update.')
-          : t('auto.components.UpdateCard.checkFailed', 'Could not check for updates.'),
-    detail: message,
+        : cachedVersion && status.retryable === false
+          ? message
+          : cachedVersion
+            ? t('auto.components.UpdateCard.updateIncomplete', 'Could not complete the update.')
+            : t('auto.components.UpdateCard.checkFailed', 'Could not check for updates.'),
+    detail: diagnosticDetail ?? message,
     releaseUrl: getReleaseNotesUrlForVersion(cachedVersion),
     primaryAction:
       cachedVersion && status.retryable !== false

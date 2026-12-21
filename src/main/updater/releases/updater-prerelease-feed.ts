@@ -74,6 +74,7 @@ type FetchNewerReleaseTagsBaseResult =
       state: 'unavailable'
       unavailableReason: 'feed' | 'manifest'
       codedFailure?: UpdaterCodedMessage
+      detail?: string
     }
 
 export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
@@ -109,9 +110,25 @@ export async function fetchNewerReleaseTagsWithReadiness(
   if (maxTags <= 0) {
     return { tags: [], state: 'no-newer' }
   }
-  const tags = await fetchReleaseFeedTags(signal)
+  const minNeeded =
+    !options.minReleaseAgeMs && !options.releaseFilter && !options.minimumVersion
+      ? Math.min(Math.max(maxTags + 1, 2), MAX_MANIFEST_PROBE_CANDIDATES)
+      : null
+  let feedDetail: string | undefined
+  const tags = await fetchReleaseFeedTags(signal, {
+    ...(minNeeded !== null && {
+      shouldStop: (p) =>
+        selectChannelCandidates(p, includePrerelease, options.releaseFilter).length >= minNeeded
+    }),
+    onFailure: (d) => (feedDetail = d)
+  })
   if (!tags || signal?.aborted) {
-    return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    return {
+      tags: [],
+      state: 'unavailable',
+      unavailableReason: 'feed',
+      ...(feedDetail && !signal?.aborted ? { detail: feedDetail } : {})
+    }
   }
 
   const minimum = options.minimumVersion
@@ -213,7 +230,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
 
 // Perf builds require explicit opt-in, even when semver considers them newer.
 function selectChannelCandidates(
-  tags: ReleaseFeedTag[],
+  tags: readonly ReleaseFeedTag[],
   includePrerelease: boolean,
   releaseFilter: FetchNewerReleaseTagOptions['releaseFilter']
 ): ReleaseFeedTag[] {
@@ -263,7 +280,14 @@ async function resolveNewerReleaseTags(
         manifest.readiness === 'not-ready' &&
         releasedAt !== null &&
         now - releasedAt >= ABANDONED_RELEASE_AGE_MS
-      return { tag, version, readiness: manifest.readiness, held, abandoned }
+      return {
+        tag,
+        version,
+        readiness: manifest.readiness,
+        detail: manifest.detail,
+        held,
+        abandoned
+      }
     })
   )
   // Held and abandoned releases are skipped outright so they never become the offer, fallback, or
@@ -282,20 +306,20 @@ async function resolveNewerReleaseTags(
     ({ readiness, version }) =>
       readiness === 'ready' && compareVersions(version, currentVersion) > 0
   )
-  if (primaryIndex === -1) {
-    if (manifestResults[0]?.readiness === 'unavailable') {
-      return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
+  if (primaryIndex !== 0 && manifestResults[0]?.readiness === 'unavailable') {
+    const detail = manifestResults[0].detail
+    return {
+      tags: [],
+      state: 'unavailable',
+      unavailableReason: 'manifest',
+      ...(detail && { detail })
     }
-    const lastGoodTag = manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
-    return lastGoodTag
-      ? { tags: [], state: 'not-ready', lastGoodTag }
-      : { tags: [], state: 'not-ready' }
   }
-
+  if (primaryIndex === -1) {
+    const lastGoodTag = manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
+    return { tags: [], state: 'not-ready', ...(lastGoodTag ? { lastGoodTag } : {}) }
+  }
   if (primaryIndex > 0) {
-    if (manifestResults[0]?.readiness === 'unavailable') {
-      return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
-    }
     return { tags: [], state: 'not-ready', lastGoodTag: manifestResults[primaryIndex].tag }
   }
 

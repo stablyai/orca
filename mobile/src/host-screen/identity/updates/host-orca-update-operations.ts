@@ -26,6 +26,7 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
       version: z.string().optional().catch(undefined),
       percent: z.number().optional().catch(undefined),
       message: z.string().optional().catch(undefined),
+      detail: z.string().optional().catch(undefined),
       // Older hosts omit the code; a malformed one keeps the English message instead of failing the read.
       messageCode: z.string().optional().catch(undefined),
       messageParams: z
@@ -45,6 +46,7 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
     version,
     percent,
     message,
+    detail,
     messageCode,
     messageParams,
     installing,
@@ -68,6 +70,7 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
       return {
         state: 'error',
         message: message ?? '',
+        ...(detail ? { detail } : {}),
         ...(messageCode ? { messageCode } : {}),
         ...(messageParams ? { messageParams } : {}),
         ...(failurePhase ? { failurePhase } : {}),

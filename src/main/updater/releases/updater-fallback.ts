@@ -82,6 +82,7 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
       return (
         right.state === 'error' &&
         left.message === right.message &&
+        left.detail === right.detail &&
         left.failurePhase === right.failurePhase &&
         left.version === right.version &&
         left.retryable === right.retryable &&

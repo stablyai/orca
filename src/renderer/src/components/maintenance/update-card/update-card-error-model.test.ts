@@ -45,5 +45,22 @@ describe('buildUpdateCardErrorModel', () => {
     expect(model?.variant).toBeUndefined()
     expect(model?.closeKind).toBeUndefined()
     expect(model?.title).toBe('Update Check Failed')
+    expect(model?.summary).toBe('Could not check for updates.')
+    expect(model?.detail).toBe('net::ERR_INTERNET_DISCONNECTED')
+  })
+
+  it('keeps the friendly summary and shows diagnostic detail for coded check failures', () => {
+    const model = buildModel({
+      state: 'error',
+      message: "Couldn't reach the update server. Try again in a few minutes.",
+      messageCode: 'updateServerUnreachable',
+      detail:
+        'Release feed stalled while downloading (5s idle, https://github.com/stablyai/orca/releases.atom)'
+    })
+    expect(model?.title).toBe('Update Check Failed')
+    expect(model?.summary).toBe("Couldn't reach the update server. Try again in a few minutes.")
+    expect(model?.detail).toBe(
+      'Release feed stalled while downloading (5s idle, https://github.com/stablyai/orca/releases.atom)'
+    )
   })
 })

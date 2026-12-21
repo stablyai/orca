@@ -54,4 +54,44 @@ describe('fetchNewerReleaseTagsWithReadiness publishing window', () => {
     ])
     await expect(resolve('1.4.313')).resolves.toMatchObject({ state: 'no-newer' })
   })
+
+  it('cancels early after two stable candidates even when preceded by an RC and followed by a stalled stream', async () => {
+    const encoder = new TextEncoder()
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `<feed>` +
+              `<entry><updated>2026-12-18T19:00:00Z</updated><link href="${RELEASES}/tag/v1.4.313-rc.1"/></entry>` +
+              `<entry><updated>2026-12-18T18:00:00Z</updated><link href="${RELEASES}/tag/v1.4.312"/></entry>` +
+              `<entry><updated>2026-12-17T18:00:00Z</updated><link href="${RELEASES}/tag/v1.4.311"/></entry>`
+          )
+        )
+      },
+      cancel() {
+        cancelled = true
+      }
+    })
+    mainHttpFetchMock.mockResolvedValue(new Response(body, { status: 200 }))
+    await expect(
+      fetchNewerReleaseTagsWithReadiness('1.4.311', 1, {
+        includePrerelease: false,
+        now: NOW,
+        probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null })
+      })
+    ).resolves.toMatchObject({ state: 'ready', tags: ['v1.4.312'] })
+    expect(cancelled).toBe(true)
+  })
+
+  it('propagates feed failure diagnostic detail', async () => {
+    mainHttpFetchMock.mockResolvedValue(new Response('not found', { status: 404 }))
+    await expect(
+      fetchNewerReleaseTagsWithReadiness('1.4.311', 1, { includePrerelease: false, now: NOW })
+    ).resolves.toMatchObject({
+      state: 'unavailable',
+      unavailableReason: 'feed',
+      detail: 'Release feed returned HTTP 404 (https://github.com/stablyai/orca/releases.atom)'
+    })
+  })
 })

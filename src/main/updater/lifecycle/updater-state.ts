@@ -54,7 +54,8 @@ export class ReleaseFeedPreflightError extends Error {
   constructor(
     readonly reason: ReleaseFeedPreflightFailure,
     readonly releaseChannel: UpdateCheckVariant,
-    message: string
+    message: string,
+    readonly detail?: string
   ) {
     super(message)
     this.name = 'ReleaseFeedPreflightError'

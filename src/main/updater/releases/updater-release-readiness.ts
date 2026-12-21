@@ -11,8 +11,13 @@ import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
 import { isWindowsArm64 } from '../../windows-arm64'
 import { raceWithAbort } from './updater-release-delay'
+import {
+  describeFetchDiagnostic,
+  sanitizeUrlForDiagnostic
+} from '../lifecycle/updater-check-diagnostic'
 
-const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
+type AssetReadinessResult = { readiness: ReleaseReadiness; detail?: string }
+const inFlightAssetHeads = new Map<string, Promise<AssetReadinessResult>>()
 
 const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
 export const FETCH_TIMEOUT_MS = 5000
@@ -72,6 +77,7 @@ type ReleaseReadiness = 'ready' | 'not-ready' | 'unavailable'
 export type PlatformManifestStatus = {
   readiness: ReleaseReadiness
   daemonProtocolVersion: number | null
+  detail?: string
 }
 
 type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
@@ -79,7 +85,8 @@ type ReleaseHeadResponse = { statusCode: number; redirectUrl?: string }
 export function requestReleaseHead(
   assetUrl: string,
   redirect: 'manual' | 'follow' = 'manual',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onError?: (detail: string) => void
 ): Promise<ReleaseHeadResponse | null> {
   if (signal?.aborted) {
     return Promise.resolve(null)
@@ -91,7 +98,10 @@ export function requestReleaseHead(
       answerProxyLoginOnce(request, proxySession)
     }
     let settled = false
-    const onAbort = (): void => {
+    const onAbort = (timedOut = false): void => {
+      if (timedOut && !settled) {
+        onError?.(describeFetchDiagnostic(assetUrl, undefined, `${FETCH_TIMEOUT_MS / 1000}s`))
+      }
       try {
         request.abort()
       } catch {
@@ -99,17 +109,18 @@ export function requestReleaseHead(
       }
       settle(null)
     }
+    const onSignalAbort = (): void => onAbort(false)
     const settle = (response: ReleaseHeadResponse | null): void => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timeout)
-      signal?.removeEventListener('abort', onAbort)
+      signal?.removeEventListener('abort', onSignalAbort)
       resolve(response)
     }
-    signal?.addEventListener('abort', onAbort, { once: true })
-    const timeout = setTimeout(onAbort, FETCH_TIMEOUT_MS)
+    signal?.addEventListener('abort', onSignalAbort, { once: true })
+    const timeout = setTimeout(() => onAbort(true), FETCH_TIMEOUT_MS)
 
     if (redirect === 'manual') {
       request.on('redirect', (statusCode, _method, redirectUrl) => {
@@ -122,10 +133,18 @@ export function requestReleaseHead(
       // Release the unread response: a later loader error (e.g. a proxy 407's tunnel failure) would be unhandled on it.
       request.abort()
     })
-    request.on('error', () => settle(null))
+    request.on('error', (err) => {
+      if (!settled) {
+        onError?.(describeFetchDiagnostic(assetUrl, err))
+      }
+      settle(null)
+    })
     try {
       request.end()
-    } catch {
+    } catch (err) {
+      if (!settled) {
+        onError?.(describeFetchDiagnostic(assetUrl, err))
+      }
       settle(null)
     }
   })
@@ -136,14 +155,14 @@ async function getReleaseAssetReadiness(
   assetName: string,
   forceManualRedirect = false,
   signal?: AbortSignal
-): Promise<ReleaseReadiness> {
+): Promise<AssetReadinessResult> {
   if (signal?.aborted) {
-    return 'unavailable'
+    return { readiness: 'unavailable' }
   }
   const key = `${tag}\0${assetName}\0${forceManualRedirect ? 1 : 0}`
   const existing = inFlightAssetHeads.get(key)
   if (existing) {
-    return (await raceWithAbort(existing, signal)) ?? 'unavailable'
+    return (await raceWithAbort(existing, signal)) ?? { readiness: 'unavailable' }
   }
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
@@ -154,17 +173,34 @@ async function getReleaseAssetReadiness(
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
-  const load = (async (): Promise<ReleaseReadiness> => {
+  const load = (async (): Promise<AssetReadinessResult> => {
+    let headError: string | undefined
     // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
-    const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
+    const response = await requestReleaseHead(
+      assetUrl,
+      isGitHubReleaseAsset ? 'manual' : 'follow',
+      undefined,
+      (detail) => {
+        headError = detail
+      }
+    )
     if (!response) {
-      return 'unavailable'
+      return { readiness: 'unavailable', ...(headError ? { detail: headError } : {}) }
     }
     const ready =
       response.redirectUrl !== undefined
         ? response.statusCode >= 300 && response.statusCode < 400
         : response.statusCode >= 200 && response.statusCode < 300
-    return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+    if (response.statusCode === 404) {
+      return { readiness: 'not-ready' }
+    }
+    if (ready) {
+      return { readiness: 'ready' }
+    }
+    return {
+      readiness: 'unavailable',
+      detail: `HTTP ${response.statusCode} fetching ${sanitizeUrlForDiagnostic(assetUrl)}`
+    }
   })()
   inFlightAssetHeads.set(key, load)
   void load.finally(() => {
@@ -172,7 +208,7 @@ async function getReleaseAssetReadiness(
       inFlightAssetHeads.delete(key)
     }
   })
-  return (await raceWithAbort(load, signal)) ?? 'unavailable'
+  return (await raceWithAbort(load, signal)) ?? { readiness: 'unavailable' }
 }
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
@@ -200,28 +236,38 @@ export async function probeRemoteServerTagReadiness(
   const results = await Promise.all(
     assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, true, signal))
   )
-  const readiness: ReleaseReadiness = results.includes('ready')
+  const unavailable = results.find((result) => result.readiness === 'unavailable')
+  const readiness: ReleaseReadiness = results.some((result) => result.readiness === 'ready')
     ? 'ready'
-    : results.includes('unavailable')
+    : unavailable
       ? 'unavailable'
       : 'not-ready'
-  return { readiness, daemonProtocolVersion: null }
+  return {
+    readiness,
+    daemonProtocolVersion: null,
+    ...(readiness === 'unavailable' && unavailable?.detail ? { detail: unavailable.detail } : {})
+  }
 }
 
 export async function getPlatformManifestStatus(
   tag: string,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  const status = (readiness: ReleaseReadiness, daemonProtocolVersion: number | null = null) => ({
+  const status = (
+    readiness: ReleaseReadiness,
+    daemonProtocolVersion: number | null = null,
+    detail?: string
+  ): PlatformManifestStatus => ({
     readiness,
-    daemonProtocolVersion
+    daemonProtocolVersion,
+    ...(readiness === 'unavailable' && detail ? { detail } : {})
   })
   if (signal?.aborted) {
     return status('unavailable')
   }
+  const manifestUrl = getReleaseManifestUrl(tag)
   try {
     // Feed entries may precede manifests or installer assets; do not offer downloads that would 404.
-    const manifestUrl = getReleaseManifestUrl(tag)
     const fetchSignal = signal
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
       : AbortSignal.timeout(FETCH_TIMEOUT_MS)
@@ -230,7 +276,11 @@ export async function getPlatformManifestStatus(
       return status('not-ready')
     }
     if (!res.ok) {
-      return status('unavailable')
+      return status(
+        'unavailable',
+        null,
+        `HTTP ${res.status} fetching ${sanitizeUrlForDiagnostic(manifestUrl)}`
+      )
     }
     const manifestText = await res.text()
     let manifest: Parameters<typeof getManifestAssetNames>[0]
@@ -248,12 +298,20 @@ export async function getPlatformManifestStatus(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))
     )
     const daemonProtocolVersion = readManifestDaemonProtocolVersion(manifest)
-    return assetResults.includes('not-ready')
+    const unavailableAsset = assetResults.find((result) => result.readiness === 'unavailable')
+    return assetResults.some((result) => result.readiness === 'not-ready')
       ? status('not-ready', daemonProtocolVersion)
-      : assetResults.includes('unavailable')
-        ? status('unavailable', daemonProtocolVersion)
+      : unavailableAsset
+        ? status('unavailable', daemonProtocolVersion, unavailableAsset.detail)
         : status('ready', daemonProtocolVersion)
-  } catch {
-    return status('unavailable')
+  } catch (err) {
+    if (signal?.aborted) {
+      return status('unavailable')
+    }
+    const detail =
+      err instanceof Error && err.name === 'TimeoutError'
+        ? describeFetchDiagnostic(manifestUrl, err, `${FETCH_TIMEOUT_MS / 1000}s`)
+        : describeFetchDiagnostic(manifestUrl, err)
+    return status('unavailable', null, detail)
   }
 }
