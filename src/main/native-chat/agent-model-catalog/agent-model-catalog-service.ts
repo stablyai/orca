@@ -35,6 +35,8 @@ import {
   waitWithinAgentModelCatalogRead
 } from './agent-model-catalog-listing-waiters'
 
+type CatalogProof = { scope: string; observationSeq: number; confirmedAt: number }
+
 export function createAgentModelCatalogService(
   deps: AgentModelCatalogServiceDeps
 ): AgentModelCatalogService {
@@ -103,36 +105,52 @@ export function createAgentModelCatalogService(
     binding ? deps.store.observation(binding.fingerprint) : null
   const observationSeqOf = (binding: AgentModelCatalogBinding | undefined): number | undefined =>
     observedScope(binding)?.observationSeq
-  const withObservation = (
+  // The proof of the exact entry the rows came from, read in the same synchronous turn as the rows so
+  // no probe can publish in between. Rows borrowed from another scope (the account list) carry none.
+  const proofFor = (
     answer: AgentSessionModelCatalogResult,
-    params: AgentModelCatalogReadParams,
-    started: { at: number; seq: number | undefined; scope: string | undefined } | undefined
-  ): AgentSessionModelCatalogResult => {
+    result: AgentSessionModelCatalogResult,
+    params: AgentModelCatalogReadParams
+  ): CatalogProof | undefined => {
     const binding = memoryBinding(params)
     const entry = observedScope(binding)
     if (
+      answer !== result ||
       answer.origin === 'unknown' ||
       !binding ||
       !entry ||
+      entry.fetchedAt !== answer.fetchedAt ||
       entry.observationSeq === undefined ||
       entry.confirmedAt === undefined
     ) {
+      return undefined
+    }
+    const { observationSeq, confirmedAt } = entry
+    return { scope: binding.fingerprint, observationSeq, confirmedAt }
+  }
+  const withObservation = (
+    answer: AgentSessionModelCatalogResult,
+    params: AgentModelCatalogReadParams,
+    started: { at: number; seq: number | undefined; scope: string | undefined } | undefined,
+    proof: CatalogProof | undefined
+  ): AgentSessionModelCatalogResult => {
+    if (!proof || answer.origin === 'unknown') {
       return answer
     }
     // Strictly later than the standing observation, and completed after this request began.
     const refreshed =
       started !== undefined &&
-      entry.confirmedAt >= started.at &&
+      proof.confirmedAt >= started.at &&
       // No scope was bound when the request began, so no baseline exists and the completed-after-start probe is the proof.
       (started.scope === undefined ||
         // A scope that changed during the request has no baseline here; that refresh is unproven.
-        (started.scope === binding.fingerprint && (started.seq ?? 0) < entry.observationSeq))
+        (started.scope === proof.scope && (started.seq ?? 0) < proof.observationSeq))
     return {
       ...answer,
       observation: {
-        scope: binding.fingerprint,
-        observationSeq: entry.observationSeq,
-        confirmedAt: entry.confirmedAt,
+        scope: proof.scope,
+        observationSeq: proof.observationSeq,
+        confirmedAt: proof.confirmedAt,
         ...(params.requestId !== undefined ? { requestId: params.requestId } : {}),
         ...(refreshed ? { refreshed: true as const } : {})
       }
@@ -140,7 +158,7 @@ export function createAgentModelCatalogService(
   }
   const readCatalogAnswer = async (
     params: AgentModelCatalogReadParams
-  ): Promise<AgentSessionModelCatalogResult> => {
+  ): Promise<{ answer: AgentSessionModelCatalogResult; proof: CatalogProof | undefined }> => {
     const waits = !params.savedOnly && params.waitForListing
     const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
     if (waits) {
@@ -169,11 +187,12 @@ export function createAgentModelCatalogService(
           result,
           () => memoryBinding({ agent: params.agent })?.base
         )
+    const proof = proofFor(answer, result, answerParams)
     if (!expired || !answer.listingInProgress) {
-      return answer
+      return { answer, proof }
     }
     // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
-    return { ...answer, waitExpired: true }
+    return { answer: { ...answer, waitExpired: true }, proof }
   }
   return {
     captureRead,
@@ -208,7 +227,8 @@ export function createAgentModelCatalogService(
             scope: memoryBinding(params)?.fingerprint
           }
         : undefined
-      return withObservation(await readCatalogAnswer(params), params, started)
+      const { answer, proof } = await readCatalogAnswer(params)
+      return withObservation(answer, params, started, proof)
     },
     async demandAndRead(params) {
       const operation = params.operation ?? captureRead(params)
