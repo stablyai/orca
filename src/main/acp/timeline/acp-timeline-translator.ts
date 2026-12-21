@@ -7,7 +7,7 @@ import {
 } from '../protocol/acp-session-events'
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
-import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-background-task-timeline'
+import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
@@ -30,21 +30,12 @@ import { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpTurnFailures } from './acp-turn-failures'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
-import type { AcpTextDrop } from './acp-turn-messages'
 import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { AcpPrefilledThinkAssistant } from './acp-prefilled-think-assistant'
+import type { AcpTimelineTranslatorOptions } from './acp-timeline-translator-options'
 
-export type AcpTimelineTranslatorOptions = {
-  sessionId: string
-  dialect?: AcpDialect
-  agentName?: string
-  onTextDropped?: (drop: AcpTextDrop) => void
-  /** Number every turn's messages: a relayed agent's rows outlive the acquisition, and its
-   *  replay rewrites the rows it saved. */
-  numbersMessages?: boolean
-  /** Present only when the provider child shares this OS PID namespace. */
-  probeLocalPid?: AcpLocalPidProbe
-}
+export type { AcpTimelineTranslatorOptions } from './acp-timeline-translator-options'
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
 export class AcpTimelineTranslator {
@@ -69,9 +60,11 @@ export class AcpTimelineTranslator {
   beforeRequest?: (request: AcpSteerReadRequest) => void
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
+  private readonly prefilledThink: AcpPrefilledThinkAssistant
 
   constructor(private readonly options: AcpTimelineTranslatorOptions) {
     this.dialect = options.dialect ?? GENERIC_ACP_DIALECT
+    this.prefilledThink = new AcpPrefilledThinkAssistant(options, this.emitStandardUpdate)
     this.ownership = new AcpTimelineOwnership(this.dialect)
     this.providerSessionId = options.sessionId
     this.injectsPromptIdentity = this.dialect.injectedPromptIdentity === true
@@ -98,6 +91,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
+    this.prefilledThink.dispose()
     this.failures.provisional.dispose()
     this.ownership.dispose()
     this.children.dispose()
@@ -149,6 +143,8 @@ export class AcpTimelineTranslator {
     const end = this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
     return [...end, ...this.context.promptResult(_meta, at, this.dialect, this.providerSessionId)]
   }
+
+  flushPendingAssistantText = (): ProviderTimelineEvent[] => this.prefilledThink.flush()
 
   /** Only agent-authored failures supply diagnostic text; connection loss is handled separately. */
   promptFailed(clientMessageId: string, error: Error, at: number): ProviderTimelineEvent[] {
@@ -247,6 +243,7 @@ export class AcpTimelineTranslator {
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
+    events.unshift(...this.prefilledThink.beforeUpdate(update, extension))
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
@@ -267,7 +264,7 @@ export class AcpTimelineTranslator {
       return events
     }
     if (standard) {
-      return [...events, ...this.emitStandardUpdate({ standard, turn, at, join })]
+      return [...events, ...this.prefilledThink.emit({ standard, update, turn, at, join })]
     }
     if (method === 'session/update') {
       events.push({ type: 'provider.frame', frameKind: method, payload: params, join })
@@ -302,6 +299,7 @@ export class AcpTimelineTranslator {
       ...this.failures.ended(turn, ending),
       ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
     ]
+    events.unshift(...this.prefilledThink.flush())
     this.end(turn)
     if (this.prompts.current?.turn === turn) {
       this.prompts.finish()
@@ -327,6 +325,7 @@ export class AcpTimelineTranslator {
     let preempted: ProviderTimelineEvent[] = []
     if (this.activeTurn && this.activeTurn !== turn) {
       preempted = this.agentTurns.preempt(this.activeTurn, at, this.options.sessionId)
+      preempted.unshift(...this.prefilledThink.flush())
       this.end(this.activeTurn)
     }
     operation.open(turn)

@@ -262,6 +262,8 @@ export type AcpDialect = AcpHiddenCommands & {
   childSessionStop?: { supported(initialized: InitializeResponse): boolean }
   backgroundTaskStop?: AcpBackgroundTaskStop
   injectedPromptIdentity?: true
+  /** A model reply can start with only a prefilled closing think tag; split that leading thought out. */
+  splitPrefilledThink?: true
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
