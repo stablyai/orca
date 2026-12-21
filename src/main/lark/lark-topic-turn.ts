@@ -66,10 +66,14 @@ export async function openOrReuseLarkContainer(params: {
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
+    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
+    const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
-      rootMessageId: routed.event.rootId ?? routed.event.messageId,
+      rootMessageId: mintedThread
+        ? routed.event.messageId
+        : (routed.event.rootId ?? routed.event.messageId),
       chatId: routed.event.chatId,
       botId: routed.bot.id,
       now

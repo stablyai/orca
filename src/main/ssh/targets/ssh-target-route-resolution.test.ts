@@ -114,3 +114,41 @@ describe('findSshRouteDuplicates', () => {
     expect(duplicates.get('beta')).toBe(GATEWAY)
   })
 })
+
+it('uses the first compatible saved label per route without matching other inserts', async () => {
+  const targets = [
+    alias('first', '/dummy/a'),
+    alias('same', '/dummy/b'),
+    alias('repeat', '/dummy/b'),
+    { ...alias('fallback', '/dummy/c'), identitiesOnly: false },
+    alias('late', '/dummy/d'),
+    { ...alias('another', '/dummy/e'), identitiesOnly: false }
+  ]
+  const incoming = [
+    alias('exact', '/dummy/b'),
+    alias('after', '/dummy/d'),
+    alias('missing', '/dummy/x'),
+    { ...alias('any', '/dummy/x'), identitiesOnly: false },
+    ...['other', 'also-other'].map((name) => ({
+      ...alias(name, '/dummy/b'),
+      host: 'other.invalid'
+    }))
+  ]
+  const outputs = Object.fromEntries(
+    [...targets, ...incoming].map((target) => [
+      target.label,
+      sshG([target.identityFile!], Boolean(target.identitiesOnly)).replace(GATEWAY, target.host)
+    ])
+  )
+  const duplicates = await findSshRouteDuplicates(
+    incoming.map((candidate) => ({ alias: candidate.label, candidate })),
+    targets,
+    resolversFor(outputs)
+  )
+  expect([...duplicates]).toEqual([
+    ['exact', 'same'],
+    ['after', 'fallback'],
+    ['missing', 'fallback'],
+    ['any', 'first']
+  ])
+})
