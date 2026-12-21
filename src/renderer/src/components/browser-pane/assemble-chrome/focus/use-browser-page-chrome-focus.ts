@@ -62,6 +62,11 @@ export function useBrowserPageChromeFocus({
   // Pending requests wait in the queue while another grid view cell owns the keyboard.
   const ownsWorkspaceFocus = useOwnsWorkspaceFocus(worktreeId)
   const canClaimFocus = isActive && ownsWorkspaceFocus
+  // The render-time value can lag a cell switch, so ownership is read again right before consuming.
+  const claimsFocusNow = useCallback(
+    () => canClaimFocus && mayTakeWorkspaceFocus(worktreeId),
+    [canClaimFocus, worktreeId]
+  )
   const keepAddressBarFocusRef = useRef(false)
   const addressBarFocusGrabRef = useRef<(() => void) | null>(null)
   // Why a layout effect: it lands before the previous render's passive cleanups read it.
@@ -147,7 +152,7 @@ export function useBrowserPageChromeFocus({
   )
 
   useEffect(() => {
-    if (!canClaimFocus) {
+    if (!claimsFocusNow()) {
       return
     }
     // Why: one-shot, so revisiting the tab later doesn't steal focus from the page again.
@@ -155,7 +160,7 @@ export function useBrowserPageChromeFocus({
       return
     }
     return startAddressBarFocusGrab()
-  }, [browserTabId, canClaimFocus, consumeAddressBarFocusRequest, startAddressBarFocusGrab])
+  }, [browserTabId, claimsFocusNow, consumeAddressBarFocusRequest, startAddressBarFocusGrab])
 
   useEffect(() => {
     if (!isActive) {
@@ -240,7 +245,7 @@ export function useBrowserPageChromeFocus({
   )
 
   useEffect(() => {
-    if (!canClaimFocus) {
+    if (!claimsFocusNow()) {
       return
     }
     const focusTarget = consumeBrowserFocusRequest(browserTabId)
@@ -257,7 +262,7 @@ export function useBrowserPageChromeFocus({
     return () => void cancelGuestFocus()
   }, [
     browserTabId,
-    canClaimFocus,
+    claimsFocusNow,
     cancelAddressBarFocusGrab,
     startAddressBarFocusGrab,
     startGuestFocusRetry
