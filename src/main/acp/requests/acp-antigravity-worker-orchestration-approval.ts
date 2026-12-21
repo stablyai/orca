@@ -22,10 +22,11 @@ const flags = (value: string, bool = 'json'): SubcommandFlags => ({
 })
 
 // Closed worker orchestration surface (excludes --to, --on, --on-client, --chat, --item, --file,
-// --body-file, --note-file, --payload, --run, --status, --ack, --pairing-code, --environment).
+// --note-file, --payload, --run, --status, --ack, --pairing-code, --environment). `send --body-file`
+// takes a path (auditable); the stdin form `-` still requires approval (piped input is unreviewable).
 const ALLOWED_WORKER_ORCHESTRATION_SUBCOMMANDS: Readonly<Record<string, SubcommandFlags>> = {
   send: flags(
-    'from subject body type priority thread-id task-id dispatch-id outcome files-modified report-path phase retry-request'
+    'from subject body body-file type priority thread-id task-id dispatch-id outcome files-modified report-path phase retry-request'
   ),
   ask: flags(
     'from question resume options timeout-ms dispatch-capability retry-request',
@@ -203,6 +204,10 @@ function validateWorkerOrchestrationArgv(args: readonly string[]): boolean {
       continue
     }
     if (subcommand.valueFlags.has(flag)) {
+      // '-' as a flag value (the stdin convention) is unreviewable here; fall back to approval.
+      if (inlineValue === '-' || args[index + 1] === '-') {
+        return false
+      }
       if (inlineValue !== undefined) {
         index += 1
         continue
