@@ -9,6 +9,8 @@ import {
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-hook-local-maintenance'
+import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
 import { KiroHookService } from '../../kiro/hook-service'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -369,6 +371,72 @@ describe('hook repairs on disk', () => {
     expect(readFileSync(configPath, 'utf8')).toBe(repaired)
     expect(readFileSync(backup)).toEqual(good)
     expect(readAgentHookFailures(store.getSettings())).toEqual([])
+  })
+
+  it('keeps and retries an inactive Codex account failure when the launch home is empty', async () => {
+    const { store } = profile(admitted([]))
+    const active = join(home.path, 'active')
+    const inactive = join(home.path, 'inactive')
+    mkdirSync(inactive)
+    const file = join(inactive, 'hooks.json')
+    writeFileSync(file, '{')
+    const status = () => readCodexHookHomeStatus(active, null)
+    const remove = () => removeCodexAccountHooks([active, inactive], async () => status())
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [status()])
+    vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [await remove()])
+    recordAgentHookOutcomes([await remove()], true)
+    const read = () => readAgentHookRows(store, ['codex'])
+    const retry = { agent: 'codex', enabled: false, retry: true }
+    const failed = [{ failure: { removing: true, status: { state: 'error' } } }]
+    expect(await read()).toMatchObject(failed)
+    await setAgentHookRow(store, retry)
+    expect(await read()).toMatchObject(failed)
+    writeFileSync(file, '{}')
+    await setAgentHookRow(store, retry)
+    expect(await read()).toMatchObject([{ failure: undefined }])
+  })
+
+  function useKiro() {
+    const kiro = new KiroHookService()
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [kiro.getStatus()])
+    vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [kiro.remove()])
+    return kiro
+  }
+
+  it('removes known Kiro hooks despite a malformed custom agent', async () => {
+    const { store } = profile(admitted([]))
+    const kiro = useKiro()
+    kiro.install()
+    const dir = join(home.path, '.kiro', 'agents')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'bad.json')
+    writeFileSync(file, '{')
+    expect(kiro.getStatus()).toMatchObject({ state: 'error', managedHooksPresent: true })
+    await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })
+    expect(existsSync(join(home.path, '.kiro', 'hooks', 'orca-agent-status.json'))).toBe(false)
+    expect(readFileSync(file, 'utf8')).toBe('{')
+    expect(kiro.getStatus()).toMatchObject({ state: 'error', managedHooksPresent: false })
+  })
+
+  it('keeps a failed Kiro removal across reopen and retry while the standalone file is malformed', async () => {
+    const { store } = profile(admitted([]))
+    const kiro = useKiro()
+    const dir = join(home.path, '.kiro', 'hooks')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'orca-agent-status.json')
+    writeFileSync(file, '{')
+    const status = kiro.getStatus()
+    expect(status).toMatchObject({
+      state: 'not_installed',
+      detail: expect.stringContaining('parse')
+    })
+    recordAgentHookOutcomes([{ ...status, state: 'error' }], true)
+    const read = () => readAgentHookRows(store, ['kiro'])
+    expect(await read()).toMatchObject([{ failure: { removing: true } }])
+    await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })
+    expect(await read()).toMatchObject([{ failure: { removing: true } }])
+    renameSync(file, `${file}.moved`)
+    expect(await read()).toMatchObject([{ failure: undefined }])
   })
 
   it('reads Kiro status once across leftover removal and the open list refresh', async ({

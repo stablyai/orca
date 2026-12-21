@@ -29,7 +29,11 @@ import {
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { readAgentHookFailures, recordAgentHookOutcomes } from './agent-hook-outcomes'
+import {
+  isCodexLaunchHomeAbsent,
+  readAgentHookFailures,
+  recordAgentHookOutcomes
+} from './agent-hook-outcomes'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
 type RowCommand = {
@@ -160,9 +164,9 @@ export function prepareAgentHookEdit(
       if (!status || isAgentStatusHooksEnabledForAgent(store.getSettings(), change.checkLeftover)) {
         return []
       }
-      // Confirmed absence completes the retry. An unreadable home must still report its error.
-      if (!status.managedHooksPresent || status.state === 'error' || status.failureKind) {
-        return [status]
+      // Even with a read error, the remover can clean up known entries.
+      if (!status.managedHooksPresent && !isCodexLaunchHomeAbsent(status)) {
+        return status.componentError ? [] : [status]
       }
     }
     if (change.remove) {

@@ -61,6 +61,11 @@ export function readAgentHookFailures(settings: AgentStatusHooksSettings): Agent
   return [...failures.values()]
 }
 
+// Codex reads only the next launch home, but removal covers every account and shared hooks.
+export function isCodexLaunchHomeAbsent(status: AgentHookInstallStatus): boolean {
+  return status.agent === 'codex' && status.state === 'not_installed' && !status.failureKind
+}
+
 /** An older read must never erase a write failure recorded while it was in flight. */
 export function reconcileAgentHookFailure(
   live: AgentHookInstallStatus,
@@ -76,6 +81,8 @@ export function reconcileAgentHookFailure(
   }
   if (
     !live.failureKind &&
+    !live.componentError &&
+    !isCodexLaunchHomeAbsent(live) &&
     (failure.removing
       ? live.state === 'not_installed' && !live.managedHooksPresent
       : live.state === 'installed' && live.managedHooksPresent)

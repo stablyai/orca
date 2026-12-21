@@ -192,11 +192,11 @@ export class KiroHookService {
 
   getStatus(): AgentHookInstallStatus {
     const agentsDir = getKiroAgentsDir()
-    const combined = combineLocalStatus(
-      agentsDir,
-      readLocalAgentFiles(agentsDir),
-      getKiroStandaloneHooksStatus()
-    )
+    const standalone = getKiroStandaloneHooksStatus()
+    const combined = combineLocalStatus(agentsDir, readLocalAgentFiles(agentsDir), standalone)
+    if (combined.state === 'not_installed' && standalone.state === 'error') {
+      return { ...combined, componentError: true }
+    }
     if (!combined.managedHooksPresent || existsSync(getKiroManagedScriptPath())) {
       return combined
     }
