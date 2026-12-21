@@ -48,6 +48,7 @@ on:
       - 'tests/e2e/desktop/computer-use/computer-linux.e2e.ts'
       - 'tests/e2e/desktop/computer-use/computer-windows.e2e.ts'
       - 'tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts'
+      - 'tests/e2e/desktop/computer-use/computer-windows-screenshot.e2e.ts'
       - 'tests/e2e/desktop/computer-use/windows-semantic-controls-fixture.*'
       - 'tests/e2e/desktop/computer-use/computer-cli-driver.ts'
       - 'tests/e2e/desktop/computer-use/computer-driver.ts'
@@ -200,4 +201,4 @@ jobs:
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
       - run: pnpm run build:electron-vite:parallel
-      - run: pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-windows.e2e.ts tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts
+      - run: pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-windows.e2e.ts tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts tests/e2e/desktop/computer-use/computer-windows-screenshot.e2e.ts
