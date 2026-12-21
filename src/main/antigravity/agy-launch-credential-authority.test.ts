@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment, type AppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   agyLaunchIsForeign,
   agySharesHostCredentialInputs
@@ -154,6 +155,7 @@ it('reads a home by what it is, not how it is spelled', async () => {
 })
 
 it('decides a launch is foreign before anything about saved accounts, even with none selected', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   const environment: AppEnvironment = {
     getPath: () => '/home/u',
     getAppPath: () => '/app',

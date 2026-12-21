@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../../../shared/shell/launch/agents/agy-shell-function'
 import {
   fetchInactiveAntigravityAccountUsage,
   isEligibleInactiveAntigravityCredential,
@@ -43,6 +44,7 @@ let realHome = ''
 let usageRoot = ''
 
 beforeEach(async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   tempDir = await mkdtemp(join(tmpdir(), 'orca-agy-inactive-'))
   realHome = join(tempDir, 'real-home')
   usageRoot = join(tempDir, 'usage-root')
@@ -52,6 +54,7 @@ beforeEach(async () => {
 const installIdPath = (): string => join(realHome, '.gemini', 'antigravity-cli', 'installation_id')
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await rm(tempDir, { recursive: true, force: true })
 })
 

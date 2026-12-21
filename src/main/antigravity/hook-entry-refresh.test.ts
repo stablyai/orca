@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
 import type * as HooksJsonWrite from '../agent-hooks/installation/configuration/hooks-json-write'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (original) => {
@@ -57,11 +58,15 @@ function seedWindowsLaunchers(): void {
   }
 }
 
+let gateSpy: { mockRestore(): void } | undefined
+
 beforeEach(() => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   home.dir = mkdtempSync(join(tmpdir(), 'antigravity-entry-refresh-'))
 })
 
 afterEach(() => {
+  gateSpy?.mockRestore()
   vi.mocked(fsPromises.readFile).mockRestore()
   vi.mocked(writeHooksJson).mockClear()
   rmSync(home.dir, { recursive: true, force: true })

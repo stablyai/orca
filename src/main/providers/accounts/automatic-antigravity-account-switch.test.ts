@@ -10,6 +10,7 @@ import {
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import { credential } from '../../antigravity/native-account-test-fixtures'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
@@ -61,10 +62,12 @@ const exchangeSupported =
     .catch(() => false))
 
 let root: string
+let gateSpy: { mockRestore(): void } | undefined
 const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
   createHarness(root, options)
 
 beforeEach(async () => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   // Match the fixture's file-backed login on hosts with a keyring.
   vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
@@ -80,6 +83,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  gateSpy?.mockRestore()
   stopAgyHarnessRateLimits()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })

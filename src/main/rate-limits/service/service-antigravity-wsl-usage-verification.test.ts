@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import { credential } from '../../antigravity/native-account-test-fixtures'
 import * as usageFetcher from '../providers/antigravity/antigravity-usage-fetcher'
 import { okUsageEnvelope } from '../providers/antigravity/antigravity-usage-fetcher.test-fixture'
@@ -193,6 +194,7 @@ it.each(vaultStates)(
     onTestFinished(() => {
       vi.restoreAllMocks()
     })
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
     const stat = fs.stat
     vi.spyOn(fs, 'stat').mockImplementation(async (path, options) => {
       if (path !== '/test/vault') {

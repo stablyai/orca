@@ -7,6 +7,7 @@ import {
   START
 } from './service-antigravity-accounts.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
@@ -82,6 +83,7 @@ function antigravityOk(usedPercent: number): ProviderRateLimits {
 const recorderFor = createAntigravityAccountUsageRecorderForService
 
 beforeEach(() => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   vi.useFakeTimers()
   vi.setSystemTime(START)
   fetchAntigravityRateLimits.mockReset()

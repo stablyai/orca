@@ -36,6 +36,7 @@ async function setupFileStoreHost(existingDir?: string) {
   vi.stubEnv('AGY_ADC_AUTH', '')
 
   const [
+    agyGate,
     { setAppEnvironment },
     { setSecretStore },
     { AGY_HOST_SELECTION },
@@ -43,6 +44,7 @@ async function setupFileStoreHost(existingDir?: string) {
     { antigravityTerminalAccountNotice, prepareAntigravityAccountForTerminalLaunch },
     { agyTerminalIsForeign }
   ] = await Promise.all([
+    import('../../shared/shell/launch/agents/agy-shell-function'),
     import('../../shared/app-lifecycle/app-environment'),
     import('../../shared/secure-storage/secret-store'),
     import('./agy-account-selection'),
@@ -50,6 +52,7 @@ async function setupFileStoreHost(existingDir?: string) {
     import('./native-account-launch'),
     import('./agy-terminal-authority')
   ])
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
 
   const secretStore = {
     isEncryptionAvailable: () => true,
@@ -121,6 +124,7 @@ async function setupKeyringHost() {
   vi.stubEnv('AGY_ADC_AUTH', '')
 
   const [
+    agyGate,
     { setAppEnvironment },
     { setSecretStore },
     { setWindowsSecurityForTests },
@@ -129,6 +133,7 @@ async function setupKeyringHost() {
     { antigravityTerminalAccountNotice, prepareAntigravityAccountForTerminalLaunch },
     { agyTerminalIsForeign }
   ] = await Promise.all([
+    import('../../shared/shell/launch/agents/agy-shell-function'),
     import('../../shared/app-lifecycle/app-environment'),
     import('../../shared/secure-storage/secret-store'),
     import('../../shared/secure-storage/windows-security-addon'),
@@ -137,6 +142,7 @@ async function setupKeyringHost() {
     import('./native-account-launch'),
     import('./agy-terminal-authority')
   ])
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
 
   const fakeSecurity = createFakeWindowsSecurity()
   const rawRead = fakeSecurity.readGenericCredential

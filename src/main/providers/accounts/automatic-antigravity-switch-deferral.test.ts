@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import {
   AntigravityAutomaticSelectionBlocked,
   AntigravitySelectionSuperseded,
@@ -45,8 +46,10 @@ vi.mock(
 )
 
 let root: string
+let gateSpy: { mockRestore(): void } | undefined
 
 beforeEach(async () => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-deferral-'))
   setAppEnvironment({
@@ -61,6 +64,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  gateSpy?.mockRestore()
   stopAgyHarnessRateLimits()
   vi.mocked(fetchInactiveAntigravityAccountUsage).mockReset()
   vi.unstubAllEnvs()

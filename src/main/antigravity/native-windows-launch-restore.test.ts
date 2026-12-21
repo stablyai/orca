@@ -33,6 +33,7 @@ async function setupWindowsRestoreHarness() {
   vi.stubEnv('USERPROFILE', homeDir)
   // Dynamic imports keep Windows singletons and AGY_HOST_SELECTION isolated inside bun-shared.
   const [
+    agyGate,
     { setAppEnvironment },
     { setSecretStore },
     { setWindowsSecurityForTests },
@@ -41,6 +42,7 @@ async function setupWindowsRestoreHarness() {
     { prepareAntigravityAccountForLaunch, restoreSelectedAntigravityAccount },
     { createAntigravityWindowsCredentialBackend }
   ] = await Promise.all([
+    import('../../shared/shell/launch/agents/agy-shell-function'),
     import('../../shared/app-lifecycle/app-environment'),
     import('../../shared/secure-storage/secret-store'),
     import('../../shared/secure-storage/windows-security-addon'),
@@ -49,6 +51,7 @@ async function setupWindowsRestoreHarness() {
     import('./native-account-launch'),
     import('./native-windows-credentials')
   ])
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   const fakeSecurity = createFakeWindowsSecurity()
   const rawRead = fakeSecurity.readGenericCredential
   const rawWrite = fakeSecurity.writeGenericCredential

@@ -14,16 +14,19 @@ vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () =>
 }))
 
 import { AntigravityHookService } from './hook-service'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 
 const originalPlatform = process.platform
 const scriptPath = (): string => join(home.dir, '.orca', 'agent-hooks', 'antigravity-hook.cmd')
 
 beforeEach(() => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   home.dir = mkdtempSync(join(tmpdir(), 'antigravity-runtime-path-'))
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
   rmSync(home.dir, { recursive: true, force: true })
 })

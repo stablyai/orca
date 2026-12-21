@@ -66,6 +66,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
     vi.stubEnv('USERPROFILE', homeDir)
 
     const [
+      agyGate,
       { setAppEnvironment },
       { setSecretStore },
       { setWindowsSecurityForTests },
@@ -77,6 +78,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
       { configureLocalPtyProvider },
       { localProvider }
     ] = await Promise.all([
+      import('../../shared/shell/launch/agents/agy-shell-function'),
       import('../../shared/app-lifecycle/app-environment'),
       import('../../shared/secure-storage/secret-store'),
       import('../../shared/secure-storage/windows-security-addon'),
@@ -88,6 +90,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
       import('../ipc/pty/provider/local-configure'),
       import('../ipc/pty/provider/registry')
     ])
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
 
     const fakeSecurity = createFakeWindowsSecurity()
     let readCount = 0

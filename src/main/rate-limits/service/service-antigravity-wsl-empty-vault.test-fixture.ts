@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, vi } from 'vitest'
+import * as agyGate from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as secrets from '../../../shared/secure-storage/secret-store'
 import * as windowsFiles from '../../../shared/secure-storage/windows-credential-file-io'
 import * as accountHost from '../../antigravity/native-account-host'
@@ -36,6 +37,7 @@ export async function setupWslUsage(
   vault: VaultState,
   liveTarget: typeof ubuntu | typeof host | typeof defaultWsl = ubuntu
 ) {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   const service = new RateLimitService()
   const dir = mkdtempSync(join(tmpdir(), 'orca-agy-wsl-usage-'))
   onTestFinished(() => {
