@@ -1726,7 +1726,7 @@
           ]
         },
         "title": {
-          "description": "What the links stand for, shown on the plugin page.",
+          "description": "What the links stand for, for people reading the manifest; Orca does not show it yet.",
           "x-orca-since": "1.4.317",
           "type": "string",
           "maxLength": 64
