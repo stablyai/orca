@@ -1,3 +1,8 @@
+import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
+import {
+  editsAgentHooks,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -38,6 +43,7 @@ export async function handleSettingsSet(
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
+  hookResult?: AgentHookEditResult
 }> {
   const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
   // Generic settings writers cannot change the server preference owned by Advanced controls.
@@ -143,8 +149,21 @@ export async function handleSettingsSet(
     }
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
-  const before = store.getSettings()
+  const hookEdit = editsAgentHooks(sanitizedArgs)
+  const proof =
+    typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean' ? pendingAgentHookBirthProof() : null
+  if (proof) {
+    await proof
+  }
+  let before = store.getSettings()
+  const hooks =
+    hookEdit && before.agentHookAdmission?.version === 3
+      ? (
+          await import('../../agent-hooks/installation/agent-hook-settings-transition')
+        ).prepareAgentHookEdit(store, sanitizedArgs)
+      : undefined
   const updateOptions = {
+    deriveUpdates: hooks?.deriveUpdates,
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
@@ -152,7 +171,7 @@ export async function handleSettingsSet(
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
   if (saveConsent) {
-    result = await saveConsent(event.sender.id)
+    result = await saveConsent(event.sender.id, hooks?.deriveUpdates)
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()
@@ -189,12 +208,17 @@ export async function handleSettingsSet(
       throw new Error('App rail preferences changed while saving')
     }
   } else if (
+    hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {
     result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
+  }
+  const saved = hooks ? await hooks.finish(result) : undefined
+  if (saved) {
+    before = saved.before
   }
   if (args.theme) {
     nativeTheme.themeSource = store.getSettings().theme
@@ -203,9 +227,10 @@ export async function handleSettingsSet(
   await applySettingsUpdateSideEffects({
     store,
     sanitizedArgs,
+    heldProof: proof,
     before,
     result,
     originWebContentsId: event.sender.id
   })
-  return { sanitizedArgs, before, result }
+  return { sanitizedArgs, before, result, ...(saved && { hookResult: saved.hookResult }) }
 }

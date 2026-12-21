@@ -1,4 +1,8 @@
-import { normalizeAgentHookWriteTarget, readAgentHookAdmission } from './agent-hook-consent'
+import {
+  normalizeAgentHookWriteTarget,
+  readAgentHookAdmission,
+  parseAgentHookAdmission
+} from './agent-hook-consent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
@@ -40,4 +44,22 @@ export function isAgentStatusHooksEnabledForAgent(
       isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
     (!admission.selectedHookIds || (target !== null && admission.selectedHookIds.includes(target)))
   )
+}
+
+// A master command owns the whole selection, even when it repeats the current value.
+export function agentHookMasterPatch(
+  record: unknown,
+  enabled: boolean
+): Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookAdmission'> {
+  const admission = parseAgentHookAdmission(record)
+  if (!admission) {
+    return { agentStatusHooksEnabled: enabled }
+  }
+  return {
+    agentStatusHooksEnabled: enabled,
+    agentHookAdmission: {
+      version: 3,
+      phase: enabled && admission.phase === 'awaiting_launch' ? 'awaiting_launch' : 'settled'
+    }
+  }
 }

@@ -11,6 +11,7 @@ import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-instal
 
 type ReconcileConfig = {
   isEnabled: () => boolean
+  onDisabled?: () => void
   isAdmitted?: () => boolean
   resolveAccountHomes?: () => string[]
   prepareManagedHome?: (home: string) => Promise<void>
@@ -171,6 +172,7 @@ async function runUntilSettled(): Promise<void> {
 async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   const current = config
   if (!current?.isEnabled()) {
+    current?.onDisabled?.()
     return
   }
   if (!realHomeLaunch && resolveHome(current).kind !== 'real') {

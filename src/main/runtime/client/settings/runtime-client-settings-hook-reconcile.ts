@@ -6,6 +6,7 @@ import {
   type AgentStatusHooksSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
+  editsAgentHooks,
   isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
@@ -17,7 +18,11 @@ import {
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import {
+  buildRuntimeClientSettingsPatch,
+  type RuntimeClientSettingsUpdate
+} from './runtime-client-settings-shape'
 
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
 type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>['reconcile']>[0]
@@ -27,6 +32,35 @@ type HookStore = {
 }
 
 export const pendingBirthProof = pendingAgentHookBirthProof
+
+export type SettingsStore = Pick<
+  RuntimeStore,
+  | 'getSettings'
+  | 'updateSettings'
+  | 'updateSettingsAndFlush'
+  | 'runDurableMutation'
+  | 'isWritesFrozen'
+>
+type Snapshot = ReturnType<SettingsStore['getSettings']>
+
+export function saveRuntimeSettings(
+  store: SettingsStore,
+  updates: RuntimeClientSettingsUpdate,
+  proof: Promise<void> | null
+): Snapshot | Promise<Snapshot> {
+  if (proof && typeof updates.agentStatusHooksEnabled === 'boolean') {
+    return proof.then(() => saveRuntimeSettings(store, updates, null))
+  }
+  const before = store.getSettings()
+  const patch = buildRuntimeClientSettingsPatch(before, updates, process.platform)
+  if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
+    return import('../../../agent-hooks/installation/agent-hook-settings-transition').then(
+      async ({ saveAgentHookEdit }) => (await saveAgentHookEdit(store, patch)).before
+    )
+  }
+  store.updateSettings?.(patch, { notifyListeners: true })
+  return before
+}
 
 export async function runManagedHookReconcile(args: {
   owner: object
@@ -63,7 +97,9 @@ export async function runManagedHookReconcile(args: {
       const current = store?.getSettings?.()
       return (
         current !== undefined &&
-        (!heldProof || cleanupOnly || !isHookStartupQuitting(store ?? undefined)) &&
+        ((!heldProof && settings.agentHookAdmission?.version !== 3) ||
+          cleanupOnly ||
+          !isHookStartupQuitting(store ?? undefined)) &&
         isAgentStatusHooksEnabledForAgent(current, agent)
       )
     }
@@ -77,9 +113,9 @@ export function reconcileAgentView(
   before: HookReconcileSettings & AgentViewSettings,
   after: HookReconcileSettings & AgentViewSettings,
   updates: RuntimeClientSettingsUpdate,
-  store?: { getSettings?: () => AgentViewSettings; isWritesFrozen?: () => boolean } | null
+  store?: { getSettings?: () => AgentViewSettings; isWritesFrozen?: () => boolean } | null,
+  birthProof = pendingAgentHookBirthProof()
 ): Promise<void> {
-  const birthProof = pendingAgentHookBirthProof()
   if (!birthProof) {
     return getClaudeAgentViewService().reconcile(after)
   }

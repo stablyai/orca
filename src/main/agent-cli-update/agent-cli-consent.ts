@@ -149,7 +149,10 @@ export function prepareAgentCliConsent(
     throw new Error(denied)
   }
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
-  return async (originWebContentsId?: number) => {
+  return async (
+    originWebContentsId?: number,
+    deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings>
+  ) => {
     if (uncertain.has(store)) {
       await reconcile(store)
     }
@@ -162,6 +165,7 @@ export function prepareAgentCliConsent(
       const result = await store.updateSettingsAndFlush(updates, {
         notifyListeners: true,
         originWebContentsId,
+        deriveUpdates,
         shouldUpdate: (current) => {
           // Throwing inside a durable mutation freezes all profile writes.
           refused = refusal()
