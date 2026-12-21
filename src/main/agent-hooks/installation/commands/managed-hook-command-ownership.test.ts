@@ -423,4 +423,37 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const editedClaudeNoAlias = currentClaude.replace('${ORCA_AGENT_PANE-}', '')
     expect(matchesClaude(editedClaudeNoAlias)).toBe(false)
   })
+
+  it('keeps user-edited Cursor PowerShell hooks when the reply is moved after stdin drain', () => {
+    const generated = getCursorWindowsManagedCommand(
+      'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+      'beforeSubmitPrompt'
+    )
+    expect(isCursorManagedCommand(generated)).toBe(true)
+
+    const encodedMatch = generated.match(/^(.*-EncodedCommand\s+)([A-Za-z0-9+/=]+)$/i)
+    expect(encodedMatch).not.toBeNull()
+    const [, prefix, encoded] = encodedMatch!
+    const decoded = Buffer.from(encoded, 'base64').toString('utf16le')
+    const secondWrite = `; Write-Output '{"continue":true}'; if (`
+    expect(decoded).toContain(secondWrite)
+    const editedDecoded = decoded
+      .replace(secondWrite, '; if (')
+      .replace(
+        '[Console]::In.ReadToEnd() | Out-Null; ',
+        `[Console]::In.ReadToEnd() | Out-Null; Write-Output '{"continue":true}'; `
+      )
+    expect(editedDecoded).not.toBe(decoded)
+
+    const userEdited = `${prefix}${Buffer.from(editedDecoded, 'utf16le').toString('base64')}`
+    expect(isCursorManagedCommand(userEdited)).toBe(false)
+    expect(removeManagedCommands([{ command: userEdited }], isCursorManagedCommand)).toEqual([
+      { command: userEdited }
+    ])
+
+    // Runtime-home PowerShell hooks keep their post-drain `{}` spelling owned.
+    const matchesQwen = createManagedCommandMatcher('qwen-code-hook.cmd')
+    const runtimeHomePostDrain = `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { Write-Output '{}'; exit 0 }; $scriptPath = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\qwen-code-hook.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; [Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0`
+    expect(matchesQwen(runtimeHomePostDrain)).toBe(true)
+  })
 })
