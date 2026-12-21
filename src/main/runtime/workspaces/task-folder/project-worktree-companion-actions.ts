@@ -35,7 +35,7 @@ export function findCompanionGitMember(
   )
 }
 
-/** A member commit or push is the user's act: it may start the member's stopped WSL distro (E9). */
+/** A member commit, push or opened diff is the user's act: it may start the member's stopped WSL distro (E9). */
 const asMemberUserAct = <T>(member: TaskFolderMemberCheckout, act: () => Promise<T>) =>
   guardWslUncPathAccess(member.checkoutPath, act, { wake: true })
 
@@ -239,80 +239,82 @@ export async function getCompanionFileDiff(args: {
   if (!member) {
     throw new Error('Repository not found in this workspace')
   }
-  await assertMemberIdentity(member)
-  const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
-  if (args.untracked) {
-    const rootReal = await fs.realpath(member.checkoutPath)
-    const candidate = path.join(rootReal, ...normalizedRel.split('/'))
-    // Resolve parent links for containment, but preview a final symlink as Git stores it.
-    const parent = await fs.realpath(path.dirname(candidate))
-    const fileReal = path.join(parent, path.basename(candidate))
-    const rel = path.relative(rootReal, fileReal)
-    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      throw new Error('File path outside repository root')
+  return asMemberUserAct(member, async () => {
+    await assertMemberIdentity(member)
+    const normalizedRel = checkedDiffPath(args.filePath, member.checkoutPath)
+    if (args.untracked) {
+      const rootReal = await fs.realpath(member.checkoutPath)
+      const candidate = path.join(rootReal, ...normalizedRel.split('/'))
+      // Resolve parent links for containment, but preview a final symlink as Git stores it.
+      const parent = await fs.realpath(path.dirname(candidate))
+      const fileReal = path.join(parent, path.basename(candidate))
+      const rel = path.relative(rootReal, fileReal)
+      if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+        throw new Error('File path outside repository root')
+      }
+      const stat = await fs.lstat(fileReal)
+      const truncated = stat.size > MAX_DIFF_PREVIEW_BYTES
+      const text = stat.isSymbolicLink()
+        ? await fs.readlink(fileReal)
+        : stat.isFile()
+          ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
+          : null
+      if (text === null) {
+        return { diff: '' }
+      }
+      const suffix = truncated ? '\n... (file preview truncated)' : ''
+      const lines = text.split('\n').map((line) => `+${line}`)
+      return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
     }
-    const stat = await fs.lstat(fileReal)
-    const truncated = stat.size > MAX_DIFF_PREVIEW_BYTES
-    const text = stat.isSymbolicLink()
-      ? await fs.readlink(fileReal)
-      : stat.isFile()
-        ? await readUntrackedTextPreview(fileReal, MAX_DIFF_PREVIEW_BYTES, truncated, stat)
-        : null
-    if (text === null) {
-      return { diff: '' }
-    }
-    const suffix = truncated ? '\n... (file preview truncated)' : ''
-    const lines = text.split('\n').map((line) => `+${line}`)
-    return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
-  }
 
-  const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
-  const stagedPaths = [pathspec]
-  if (args.oldPath) {
-    stagedPaths.push(
-      literalPathspec(checkedDiffPath(args.oldPath, member.checkoutPath), member.checkoutPath, {})
-    )
-  }
-  const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, [
-      '-c',
-      'core.quotePath=false',
-      '-c',
-      'diff.mnemonicPrefix=false',
-      '-c',
-      'diff.noprefix=false',
-      'diff',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--cached',
-      '--',
-      ...stagedPaths
-    ]),
-    runTaskFolderGit(member.checkoutPath, [
-      '-c',
-      'core.quotePath=false',
-      '-c',
-      'diff.mnemonicPrefix=false',
-      '-c',
-      'diff.noprefix=false',
-      'diff',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--no-color',
-      '--',
-      pathspec
+    const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
+    const stagedPaths = [pathspec]
+    if (args.oldPath) {
+      stagedPaths.push(
+        literalPathspec(checkedDiffPath(args.oldPath, member.checkoutPath), member.checkoutPath, {})
+      )
+    }
+    const [stagedDiff, unstagedDiff] = await Promise.all([
+      runTaskFolderGit(member.checkoutPath, [
+        '-c',
+        'core.quotePath=false',
+        '-c',
+        'diff.mnemonicPrefix=false',
+        '-c',
+        'diff.noprefix=false',
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--cached',
+        '--',
+        ...stagedPaths
+      ]),
+      runTaskFolderGit(member.checkoutPath, [
+        '-c',
+        'core.quotePath=false',
+        '-c',
+        'diff.mnemonicPrefix=false',
+        '-c',
+        'diff.noprefix=false',
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--',
+        pathspec
+      ])
     ])
-  ])
-  const diff =
-    stagedDiff.trim() && unstagedDiff.trim()
-      ? `=== Staged (will be committed) ===\n${stagedDiff.trimEnd()}\n\n=== Unstaged (not in commit) ===\n${unstagedDiff.trimEnd()}`
-      : stagedDiff.trim()
-        ? stagedDiff
-        : unstagedDiff
-  const trimmed =
-    diff.length > MAX_DIFF_PREVIEW_BYTES
-      ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
-      : diff
-  return { diff: trimmed }
+    const diff =
+      stagedDiff.trim() && unstagedDiff.trim()
+        ? `=== Staged (will be committed) ===\n${stagedDiff.trimEnd()}\n\n=== Unstaged (not in commit) ===\n${unstagedDiff.trimEnd()}`
+        : stagedDiff.trim()
+          ? stagedDiff
+          : unstagedDiff
+    const trimmed =
+      diff.length > MAX_DIFF_PREVIEW_BYTES
+        ? `${sliceAtCodeUnitLimit(diff, MAX_DIFF_PREVIEW_BYTES)}\n... (diff truncated)`
+        : diff
+    return { diff: trimmed }
+  })
 }

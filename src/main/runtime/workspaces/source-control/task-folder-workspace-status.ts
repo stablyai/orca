@@ -6,7 +6,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
-import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  assertWslUncPathRunning,
+  wslBlockedDistroError
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
@@ -71,6 +74,8 @@ export async function collectAuthorizedMultiRepoStatus(
     return real
   }
 
+  // Members in a blocked WSL distro, by memberId; the collector reports these without touching them (E9).
+  const refusedMembers = new Map<string, Error>()
   const authorizeMembers = async (
     members: readonly TaskFolderMemberCheckout[] | undefined
   ): Promise<TaskFolderMemberCheckout[] | undefined> => {
@@ -81,12 +86,15 @@ export async function collectAuthorizedMultiRepoStatus(
       members
         .filter((member) => member.kind === 'git')
         .map(async (member) => {
-          // Kept from its path alone, so the status reports the stopped distro without touching it (E9).
-          if (await blockedWslDistroForPath(member.checkoutPath)) {
-            const target = path.resolve(member.checkoutPath)
-            return canonicalRoots.some((root) => isCanonicalPathContained(target, root))
-              ? member
-              : null
+          const blocked = await blockedWslDistroForPath(member.checkoutPath)
+          if (blocked) {
+            // Kept from its path alone; blocked only on Windows, so its path is a Windows one.
+            const target = path.win32.resolve(member.checkoutPath)
+            if (!canonicalRoots.some((root) => isCanonicalPathContained(target, root))) {
+              return null
+            }
+            refusedMembers.set(member.memberId, wslBlockedDistroError(blocked))
+            return member
           }
           const authorized = await authorizeAsync(member.checkoutPath, { allowMissing: true })
           // Preserve the caller's checkoutPath spelling so symlinked ancestors (e.g. /var -> /private/var)
@@ -114,7 +122,8 @@ export async function collectAuthorizedMultiRepoStatus(
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
       discoverNested: args.discoverNested,
-      discoveryOptions
+      discoveryOptions,
+      refusedMembers
     })
   }
   // Plain folder workspaces may be registered via a symlink path; authorize its canonical target.
@@ -124,6 +133,7 @@ export async function collectAuthorizedMultiRepoStatus(
     workspaceRoot: path.resolve(args.workspaceRoot),
     explicitMembers: authorizedMembers,
     discoverNested: args.discoverNested,
-    discoveryOptions
+    discoveryOptions,
+    refusedMembers
   })
 }
