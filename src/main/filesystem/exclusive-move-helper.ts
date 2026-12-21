@@ -1,20 +1,19 @@
 import { access, constants } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { signalProcessTree } from '@orca/process-host/process-tree-termination'
 import { nativeFileLockBinaryPath } from './native-file-lock-binary'
 
 export const EXCLUSIVE_MOVE_MAX_PATHS = 32
-const READY_LINE = 'ready exclusive-move-v1'
-const FAILED_LINE = /^failed ([a-z]+) ([A-Za-z0-9_]+)$/
-const MOVE_ERR_KINDS: Readonly<Record<string, ExclusiveMoveErrorKind>> = {
-  occupied: 'occupied',
-  busy: 'busy',
-  unsupported: 'unsupported',
-  other: 'other'
+const READY = 'ready exclusive-move-v1'
+const FAILED_RE = /^failed ([a-z]+) ([A-Za-z0-9_]+)$/
+const ERR_RE = /^err (occupied|busy|unsupported|other) ([A-Za-z0-9_]+)$/
+const EXIT_MAP: Record<number, [ExclusiveMoveFailureKind, string]> = {
+  2: ['protocol', 'helper rejected exclusive-move'],
+  4: ['unsupported', 'unsupported storage or lock'],
+  6: ['busy', 'exclusive lock busy']
 }
-
 export type ExclusiveMoveErrorKind = 'occupied' | 'busy' | 'unsupported' | 'other'
 export type ExclusiveMoveResult =
   | { ok: true }
@@ -27,24 +26,6 @@ export type ExclusiveMoveFailureKind =
   | 'timeout'
   | 'aborted'
   | 'failed'
-
-export class ExclusiveMoveSessionError extends Error {
-  readonly kind: ExclusiveMoveFailureKind
-  readonly step?: string
-  readonly code?: string
-  constructor(
-    kind: ExclusiveMoveFailureKind,
-    message: string,
-    details?: { step?: string; code?: string }
-  ) {
-    super(message)
-    this.name = 'ExclusiveMoveSessionError'
-    this.kind = kind
-    this.step = details?.step
-    this.code = details?.code
-  }
-}
-
 export type ExclusiveMoveSession = {
   held: () => boolean
   move: (fromPath: string, toPath: string) => Promise<ExclusiveMoveResult>
@@ -58,33 +39,42 @@ export type OpenExclusiveMoveSessionOptions = {
   program?: string
   spawn?: PipedProcessSpawner
 }
-
-const isAbs = (v: string) => Boolean(v && isAbsolute(v) && !/[\0\r\n]/.test(v))
-const err = (k: ExclusiveMoveFailureKind, m: string, d?: { step?: string; code?: string }) =>
-  new ExclusiveMoveSessionError(k, m, d)
-const EXIT_MAP: Record<number, [ExclusiveMoveFailureKind, string]> = {
-  2: ['protocol', 'helper rejected exclusive-move'],
-  4: ['unsupported', 'unsupported storage or lock'],
-  6: ['busy', 'exclusive lock busy']
+export class ExclusiveMoveSessionError extends Error {
+  readonly step?: string
+  readonly code?: string
+  constructor(
+    readonly kind: ExclusiveMoveFailureKind,
+    message: string,
+    d?: { step?: string; code?: string }
+  ) {
+    super(message)
+    this.name = 'ExclusiveMoveSessionError'
+    this.step = d?.step
+    this.code = d?.code
+  }
 }
 
-/** Spawns one locked native helper process for serialized exclusive non-replacing moves. */
+const isAbs = (v: string) => Boolean(v && isAbsolute(v) && !/[\0\r\n]/.test(v))
+const keyOf = (v: string) => (process.platform === 'win32' ? resolve(v).toLowerCase() : resolve(v))
+const err = (k: ExclusiveMoveFailureKind, m: string, d?: { step?: string; code?: string }) =>
+  new ExclusiveMoveSessionError(k, m, d)
+
 export async function openExclusiveMoveSession(
-  options: OpenExclusiveMoveSessionOptions
+  opts: OpenExclusiveMoveSessionOptions
 ): Promise<ExclusiveMoveSession> {
-  const { lockPath, signal, spawn = spawnProcess, commandTimeoutMs: timeoutMs = 5_000 } = options
-  const uniquePaths = [...new Set(options.paths)]
-  const count = uniquePaths.length
-  if (
-    !isAbs(lockPath) ||
-    count < 2 ||
-    count > EXCLUSIVE_MOVE_MAX_PATHS ||
-    !uniquePaths.every(isAbs)
-  ) {
-    throw err('protocol', 'lockPath and 2..32 paths must be absolute')
+  const { lockPath, signal, spawn = spawnProcess, commandTimeoutMs: timeoutMs = 5_000 } = opts
+  const unique = [...new Set(opts.paths)]
+  const lockKey = isAbs(lockPath) ? keyOf(lockPath) : ''
+  const bad =
+    !lockKey ||
+    unique.length < 2 ||
+    unique.length > EXCLUSIVE_MOVE_MAX_PATHS ||
+    unique.some((p) => !isAbs(p) || keyOf(p) === lockKey)
+  if (bad) {
+    throw err('protocol', 'lockPath and 2..32 distinct non-lock paths must be absolute')
   }
-  const indexByPath = new Map(uniquePaths.map((p, i) => [p, i]))
-  const program = options.program ?? (await nativeFileLockBinaryPath())
+  const indexByPath = new Map(unique.map((p, i) => [p, i]))
+  const program = opts.program ?? (await nativeFileLockBinaryPath())
   if (!isAbs(program)) {
     throw err('protocol', 'program must be absolute')
   }
@@ -95,32 +85,30 @@ export async function openExclusiveMoveSession(
   if (signal?.aborted) {
     throw err('aborted', 'session aborted')
   }
-
   const child = spawn({
     program,
-    args: ['--exclusive-move-v1', lockPath, ...uniquePaths],
+    args: ['--exclusive-move-v1', lockPath, ...unique],
     stdio: 'pipe',
     detached: process.platform !== 'win32'
   })
-  ;[child.stdin, child.stdout, child.stderr].forEach((s) => s.on('error', () => {}))
+  child.stderr.on('error', () => {})
   child.stderr.resume()
-
   let state: 'starting' | 'ready' | 'closed' = 'starting'
   let exited = false
   let closing: Promise<void> | undefined
-  let buffer = ''
-  let lastFailure: { step: string; code: string } | undefined
+  let fatal: Error | undefined
+  let buf = ''
+  let lastFail: { step: string; code: string } | undefined
   let pending: PromiseWithResolvers<string> | null = null
   const ready = Promise.withResolvers<void>()
-
   const kill = (): void => {
     if (!exited) {
-      void signalProcessTree(child, 'SIGKILL')
-        .then((ok) => !ok && !exited && child.kill('SIGKILL'))
-        .catch(() => !exited && child.kill('SIGKILL'))
+      const fb = () => !exited && child.kill('SIGKILL')
+      void signalProcessTree(child, 'SIGKILL').then((ok) => !ok && fb(), fb)
     }
   }
   const failAll = (error: Error): void => {
+    fatal ??= error
     const starting = state === 'starting'
     state = 'closed'
     pending?.reject(error)
@@ -129,30 +117,24 @@ export async function openExclusiveMoveSession(
       ready.reject(error)
     }
   }
-  const done = new Promise<void>((resolve) => {
+  const done = new Promise<void>((res) => {
     child.once('error', (e) => {
       failAll(err('failed', e.message))
       if (!child.pid) {
         exited = true
-        resolve()
+        res()
       }
     })
     child.once('close', (code) => {
       exited = true
       if (state === 'starting') {
         const hit = code !== null && Object.hasOwn(EXIT_MAP, code) ? EXIT_MAP[code] : null
-        failAll(
-          err(
-            hit ? hit[0] : 'failed',
-            hit ? hit[1] : `helper exited (${String(code)})`,
-            lastFailure
-          )
-        )
+        failAll(err(hit?.[0] ?? 'failed', hit?.[1] ?? `helper exited (${String(code)})`, lastFail))
       } else if (pending) {
         failAll(err('failed', `helper exited (${String(code)})`))
       }
       state = 'closed'
-      resolve()
+      res()
     })
   })
   const close = (force = false): Promise<void> =>
@@ -167,50 +149,61 @@ export async function openExclusiveMoveSession(
         signal?.removeEventListener('abort', onAbort)
       }
     })())
-  const onAbort = (): void => {
-    failAll(err('aborted', 'session aborted'))
+  const abortWith = (error: Error): void => {
+    failAll(error)
     void close(true)
   }
-  signal?.addEventListener('abort', onAbort, { once: true })
-
-  child.stdout.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8')
-    if (buffer.length > 256 && !buffer.includes('\n')) {
-      failAll(err('protocol', 'stdout line exceeded bound'))
-      return kill()
+  const onAbort = (): void => abortWith(err('aborted', 'session aborted'))
+  const onPipe = (e: Error): void => {
+    if (state !== 'closed') {
+      abortWith(err('failed', e.message || 'helper pipe error'))
     }
-    for (let nl = buffer.indexOf('\n'); nl !== -1; nl = buffer.indexOf('\n')) {
-      const line = buffer.slice(0, nl).replace(/\r$/, '')
-      buffer = buffer.slice(nl + 1)
+  }
+  child.stdin.on('error', onPipe)
+  child.stdout.on('error', onPipe)
+  signal?.addEventListener('abort', onAbort, { once: true })
+  child.stdout.on('data', (chunk: Buffer) => {
+    if (state === 'closed') {
+      return
+    }
+    buf += chunk.toString('utf8')
+    for (let nl = buf.indexOf('\n'); nl !== -1; nl = buf.indexOf('\n')) {
+      const line = buf.slice(0, nl).replace(/\r$/, '')
+      buf = buf.slice(nl + 1)
+      if (line.length > 256) {
+        return abortWith(err('protocol', 'stdout line exceeded bound'))
+      }
       if (state === 'starting') {
-        const m = FAILED_LINE.exec(line)
-        if (line === READY_LINE) {
+        const m = FAILED_RE.exec(line)
+        if (line === READY) {
           state = 'ready'
           ready.resolve()
         } else if (m) {
-          lastFailure = { step: m[1], code: m[2] }
+          lastFail = { step: m[1], code: m[2] }
         } else {
-          failAll(err('protocol', `unexpected ready: ${line}`))
-          return kill()
+          return abortWith(err('protocol', `unexpected ready: ${line}`))
         }
       } else if (pending) {
         const cur = pending
         pending = null
         cur.resolve(line)
       } else {
-        failAll(err('protocol', 'unsolicited output'))
-        return kill()
+        return abortWith(err('protocol', 'unsolicited output'))
       }
     }
+    if (buf.length > 256 || (buf.length > 0 && state === 'ready' && !pending)) {
+      const msg = buf.length > 256 ? 'stdout line exceeded bound' : 'unsolicited output'
+      abortWith(err('protocol', msg))
+    }
   })
-
   const bounded = async <T>(p: Promise<T>, label: string): Promise<T> => {
-    const t = setTimeout(() => {
-      failAll(err('timeout', `${label} timed out`))
-      kill()
-    }, timeoutMs)
+    const t = setTimeout(() => abortWith(err('timeout', `${label} timed out`)), timeoutMs)
     try {
-      return await p
+      const v = await p
+      if (fatal) {
+        throw fatal
+      }
+      return v
     } catch (e) {
       await close(true)
       throw e
@@ -219,7 +212,6 @@ export async function openExclusiveMoveSession(
     }
   }
   await bounded(ready.promise, 'startup')
-
   const held = (): boolean => state === 'ready' && !exited && !signal?.aborted
   return {
     held,
@@ -229,16 +221,18 @@ export async function openExclusiveMoveSession(
       if (!held() || pending || fi === undefined || ti === undefined || fi === ti) {
         throw err('protocol', 'invalid move state or paths')
       }
-      pending = Promise.withResolvers<string>()
+      const req = Promise.withResolvers<string>()
+      pending = req
+      const wait = bounded(req.promise, 'command')
       child.stdin.write(`move ${fi} ${ti}\n`)
-      const line = await bounded(pending.promise, 'command')
+      const line = await wait
       if (line === 'ok') {
         return { ok: true }
       }
-      const m = /^err ([a-z]+) ([A-Za-z0-9_]+)$/.exec(line)
-      const kind = m && Object.hasOwn(MOVE_ERR_KINDS, m[1]) ? MOVE_ERR_KINDS[m[1]] : null
-      if (m && kind) {
-        return { ok: false, kind, code: m[2] }
+      const m = ERR_RE.exec(line)
+      const k = m?.[1]
+      if (m && (k === 'occupied' || k === 'busy' || k === 'unsupported' || k === 'other')) {
+        return { ok: false, kind: k, code: m[2] }
       }
       await close(true)
       throw err('protocol', `invalid ack: ${line}`)

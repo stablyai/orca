@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ensureWslNativeFileLock,
@@ -10,6 +12,7 @@ import {
 } from './wsl-native-file-lock'
 import type { WslRuntimeCommand } from './wsl-pinned-runtime'
 
+const execFileAsync = promisify(execFile)
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
@@ -144,44 +147,83 @@ describe('resolveWslNativeFileLockHostBinary', () => {
 })
 
 describe('ensureWslNativeFileLock', () => {
-  it('stages verified binary privately into guest cache and fails closed when absent', async () => {
-    const tpl = await makeTempDir()
-    const digest = (await writeTemplate(tpl, 'standalone-bun', ['linux-arm64-glibc'])).get(
-      'linux-arm64-glibc'
-    )!.digest
-    const dest = `/home/tester/.cache/orca/native-tools/journal-file-lock-${digest.slice(0, 16)}/journal-file-lock`
-    const run: WslRuntimeCommand = async (spec) => {
-      if (spec.program === 'uname') {
-        return 'aarch64'
-      }
-      if (spec.script?.includes('ldd')) {
-        return 'ldd (GNU libc) 2.39'
-      }
-      if (spec.script === 'printf %s "$HOME"') {
-        return '/home/tester'
-      }
-      if (spec.program === 'wslpath') {
-        return '/mnt/c/orca/journal-file-lock'
-      }
-      if (spec.script?.includes('umask 077')) {
-        expect(spec.args).toEqual(['/mnt/c/orca/journal-file-lock', dest, digest])
-        return 'ok'
-      }
-      return ''
+  it.skipIf(process.platform === 'win32')(
+    'executes real STAGE_SCRIPT under /bin/sh and fails closed on missing verifier, dir dest, or symlink cache dir',
+    async () => {
+      const [tpl, guestHome, emptyBin] = await Promise.all([
+        makeTempDir(),
+        makeTempDir(),
+        makeTempDir()
+      ])
+      const entry = (await writeTemplate(tpl, 'standalone-bun', ['linux-arm64-glibc'])).get(
+        'linux-arm64-glibc'
+      )!
+      const cacheDir = join(
+        guestHome,
+        '.cache/orca/native-tools',
+        `journal-file-lock-${entry.digest.slice(0, 16)}`
+      )
+      const dest = join(cacheDir, 'journal-file-lock')
+      const opts = { templateCandidates: [tpl], prebuildsCandidates: [], envOverride: '' }
+      const makeRunner =
+        (pathEnv: string): WslRuntimeCommand =>
+        async (spec) => {
+          if (spec.program === 'uname') {
+            return 'aarch64'
+          }
+          if (spec.script?.includes('ldd')) {
+            return 'ldd (GNU libc) 2.39'
+          }
+          if (spec.script === 'printf %s "$HOME"') {
+            return guestHome
+          }
+          if (spec.program === 'wslpath') {
+            return entry.path
+          }
+          if (spec.script?.includes('umask 077')) {
+            return execFileAsync('/bin/sh', ['-c', spec.script, '_', ...(spec.args ?? [])], {
+              env: { PATH: pathEnv }
+            })
+              .then((r) => r.stdout)
+              .catch(() => '')
+          }
+          return ''
+        }
+
+      // 1. Empty PATH (no sha256sum/shasum) + tampered executable bytes at dest -> MUST fail closed!
+      await mkdir(cacheDir, { recursive: true })
+      await writeFile(dest, 'bad')
+      await chmod(dest, 0o700)
+      expect(await ensureWslNativeFileLock(makeRunner(emptyBin), opts)).toBeNull()
+      expect(await readFile(dest, 'utf8')).toBe('bad')
+
+      // 2. Existing directory at dest -> MUST fail closed and leave NO .stage.* inside dest!
+      await rm(dest, { force: true })
+      await mkdir(dest)
+      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
+      expect(await readdir(dest)).toEqual([])
+
+      // 3. Symlinked cache dir -> MUST fail closed and leave target untouched!
+      await rm(cacheDir, { recursive: true, force: true })
+      const decoy = await makeTempDir()
+      await symlink(decoy, cacheDir)
+      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
+      expect(await readdir(decoy)).toEqual([])
+
+      // 4. Valid bytes with working sha256sum -> promotes & verifies cleanly, and cache hit reuses!
+      await rm(cacheDir, { force: true })
+      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBe(dest)
+      expect(await readFile(dest, 'utf8')).toBe('elf-standalone-bun-linux-arm64-glibc')
+      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBe(dest)
+
+      // 5. Missing host binary -> fails closed.
+      expect(
+        await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), {
+          templateCandidates: [],
+          prebuildsCandidates: [],
+          envOverride: ''
+        })
+      ).toBeNull()
     }
-    expect(
-      await ensureWslNativeFileLock(run, {
-        templateCandidates: [tpl],
-        prebuildsCandidates: [],
-        envOverride: ''
-      })
-    ).toBe(dest)
-    expect(
-      await ensureWslNativeFileLock(run, {
-        templateCandidates: [],
-        prebuildsCandidates: [],
-        envOverride: ''
-      })
-    ).toBeNull()
-  })
+  )
 })
