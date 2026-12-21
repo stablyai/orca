@@ -2,7 +2,8 @@ import {
   prepareGuestCdpInput,
   scaleGuestCdpInput,
   submitGuestCdpInputScale,
-  type Owner
+  type Owner,
+  type Confirmation
 } from './guest-cdp-input-scale'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -132,7 +133,8 @@ export function clearGuestViewportMetrics(
   guest: WebContents,
   deadlineAt?: number,
   isCurrent = (): boolean => true,
-  owner?: Owner
+  owner?: Owner,
+  sharedReset?: Confirmation
 ): Promise<void> {
   return changeOffscreenPageViewport(guest, async () => {
     if (!isCurrent()) {
@@ -147,7 +149,8 @@ export function clearGuestViewportMetrics(
       {},
       () => guest.debugger.sendCommand('Emulation.clearDeviceMetricsOverride', {}),
       undefined,
-      owner
+      owner,
+      sharedReset
     )
   })
 }
@@ -158,7 +161,8 @@ async function submitViewportCommand<T>(
   params: Record<string, unknown> | undefined,
   send: () => Promise<T>,
   sessionId?: string,
-  owner?: Owner
+  owner?: Owner,
+  sharedReset?: Confirmation
 ): Promise<T> {
   invalidateWheelRouteCache(guest, true)
   try {
@@ -172,7 +176,8 @@ async function submitViewportCommand<T>(
             : params.scale,
           send,
           owner,
-          method === 'Emulation.clearDeviceMetricsOverride'
+          method === 'Emulation.clearDeviceMetricsOverride',
+          sharedReset
         )
       : await send()
   } finally {

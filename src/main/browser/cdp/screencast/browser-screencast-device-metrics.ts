@@ -64,8 +64,14 @@ export function createBrowserScreencastDeviceMetrics(
   options: BrowserScreencastOptions
 ): BrowserScreencastDeviceMetrics {
   const owner: Owner = {
-    recover: (isCurrent) =>
-      void clearGuestViewportMetrics(webContents, undefined, isCurrent).catch(() => {})
+    recover: (isCurrent, sharedReset) =>
+      void waitForOffscreenCaptureBeforeViewportChange(webContents)
+        .then((settled) =>
+          settled
+            ? clearGuestViewportMetrics(webContents, undefined, isCurrent, undefined, sharedReset)
+            : undefined
+        )
+        .catch(() => {})
   }
   let mobileEmulated = false
   let appliedMetrics: AppliedDeviceMetrics | null = null

@@ -6,25 +6,45 @@ const wheelFits = new WeakMap<WebContents, number>()
 export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): void {
   wheelFits.set(guest, scale)
 }
-export type Owner = { disposed?: boolean; recover?: (isCurrent: () => boolean) => void }
-type Scale = { scale: number; ready: boolean; failed?: Scale; detach?: () => void; owner?: Owner }
+export type Confirmation = { ready: boolean }
+export type Owner = {
+  disposed?: boolean
+  recover?: (isCurrent: () => boolean, sharedReset?: Confirmation) => void
+}
+type Scale = {
+  scale: number
+  confirmation: Confirmation
+  reset: boolean
+  failed?: Scale
+  detach?: () => void
+  owner?: Owner
+}
 const scales = new WeakMap<WebContents, Scale>()
 export async function submitGuestCdpInputScale<T>(
   guest: WebContents,
   scale: number,
   send: () => Promise<T>,
   owner?: Owner,
-  reset = false
+  reset = false,
+  sharedReset?: Confirmation
 ): Promise<T> {
   if (owner?.disposed) {
     throw new Error('Browser stream ended.')
   }
-  let before = scales.get(guest) ?? { scale: 1, ready: true }
-  const attempt = { scale, ready: before.ready && before.scale === scale, owner }
+  let before = scales.get(guest) ?? { scale: 1, confirmation: { ready: true }, reset: false }
+  const attempt = {
+    scale,
+    confirmation:
+      reset && sharedReset
+        ? sharedReset
+        : { ready: before.confirmation.ready && before.scale === scale },
+    owner,
+    reset
+  }
   rememberScale(guest, attempt)
   try {
     const result = await send()
-    attempt.ready = true
+    attempt.confirmation.ready = true
     if (reset) {
       attempt.owner = undefined
     }
@@ -54,16 +74,19 @@ export function recoverGuestCdpScale(guest: WebContents): void {
   if (owner?.disposed && owner.recover) {
     const recover = owner.recover
     owner.recover = undefined
-    recover(() => {
-      if (scales.get(guest) === current && current?.owner === owner) {
-        return true
-      }
-      owner.recover = recover
-      if (guestOwner(guest) === owner) {
-        recoverGuestCdpScale(guest)
-      }
-      return false
-    })
+    recover(
+      () => {
+        if (scales.get(guest) === current && current?.owner === owner) {
+          return true
+        }
+        owner.recover = recover
+        if (guestOwner(guest) === owner) {
+          recoverGuestCdpScale(guest)
+        }
+        return false
+      },
+      current?.reset ? current.confirmation : undefined
+    )
   }
 }
 export function clearGuestCdpInputScale(guest: WebContents): void {
@@ -109,7 +132,7 @@ export function prepareGuestCdpInput(
   }
   const current = !sessionId ? scales.get(guest) : undefined
   if (
-    current?.ready === false &&
+    current?.confirmation.ready === false &&
     ('x' in params ||
       'y' in params ||
       (Array.isArray(params.touchPoints) && params.touchPoints.length > 0)) &&
@@ -138,7 +161,7 @@ export function scaleGuestCdpInput(
   }
   params = prepareGuestCdpInput(guest, method, params, sessionId)!
   const current = !sessionId ? scales.get(guest) : undefined
-  const scale = current?.ready ? current.scale : 1
+  const scale = current?.confirmation.ready ? current.scale : 1
   const wheelFit =
     method === 'Input.dispatchMouseEvent' && params.type === 'mouseWheel'
       ? (wheelFits.get(guest) ?? 1)
