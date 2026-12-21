@@ -27,7 +27,16 @@ import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-serv
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
-import { journals, RANGER_THREAD, withChat } from '../messaging/bot-recipient.test-fixture'
+import {
+  DOCS_REQUEST,
+  DOCS_THREAD,
+  journals,
+  RANGER_CHAT,
+  RANGER_THREAD,
+  setUserConversationName,
+  startBotSession,
+  withChat
+} from '../messaging/bot-recipient.test-fixture'
 import { DANA_ASKER, DANA_OPENER, runningTurnItems } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
 import {
@@ -790,5 +799,113 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'allow' })
 
     await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+  })
+
+  it('starts a new chat for --chat new when allowed and routes replies and follow-ups to that chat', async () => {
+    const newChatAddress = `orca_session_id:${DOCS_REQUEST}`
+    await allowed()
+    const sent = await ask({
+      chat: 'new',
+      type: 'question',
+      subject: 'Audit release notes'
+    })
+
+    await vi.waitFor(() =>
+      expect(rig.computer.db.getUnreadMessages(newChatAddress)).toHaveLength(1)
+    )
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(startBotSession).toHaveBeenCalledTimes(1)
+    expect(withChat).not.toHaveBeenCalled()
+    expect(setUserConversationName).toHaveBeenCalledWith(
+      DOCS_REQUEST,
+      'Ranger on Build Box: Audit release notes',
+      'rename'
+    )
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    await ORCHESTRATION_REPLY_METHOD.handler({ id: sent.message.id, body: 'Notes look clean.' }, {
+      runtime: rig.computer.runtime,
+      orchestrationCaller: sessionCaller(newChatAddress)
+    } as RpcContext)
+
+    await vi.waitFor(() => expect(askerMail()).toEqual(['Notes look clean.']))
+    expect(awaiting(sent.message.id)).toBeNull()
+
+    const [answer] = rig.server.db.getUnreadMessages(ASKER)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    await ORCHESTRATION_REPLY_METHOD.handler({ id: answer!.id, body: 'Thanks, ship it.' }, {
+      runtime: rig.server.runtime,
+      orchestrationCaller: sessionCaller(ASKER)
+    } as RpcContext)
+
+    await vi.waitFor(() =>
+      expect(rig.computer.db.getUnreadMessages(newChatAddress).map((mail) => mail.body)).toContain(
+        'Thanks, ship it.'
+      )
+    )
+  })
+
+  it('waits for approval before creating a chat for --chat new when always-allow is off', async () => {
+    const newChatAddress = `orca_session_id:${DOCS_REQUEST}`
+    await listening()
+    const sent = await ask({ chat: 'new', type: 'handoff', subject: 'Run checks' })
+
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+    expect(startBotSession).not.toHaveBeenCalled()
+    expect(rig.computer.db.getUnreadMessages(newChatAddress)).toEqual([])
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+
+    expect(
+      await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'once' })
+    ).toEqual({ decided: true })
+
+    await vi.waitFor(() =>
+      expect(rig.computer.db.getUnreadMessages(newChatAddress)).toHaveLength(1)
+    )
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(startBotSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('delivers --chat <id> to that existing bot chat and routes its reply back to the asker', async () => {
+    const targetAddress = `orca_session_id:${DOCS_THREAD}`
+    const chat = `chat:${DOCS_THREAD}`
+    await allowed()
+    const sent = await ask({ chat, type: 'question', subject: 'Continue thread' })
+
+    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(targetAddress)).toHaveLength(1))
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(withChat).not.toHaveBeenCalled()
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    await ORCHESTRATION_REPLY_METHOD.handler({ id: sent.message.id, body: 'Continued.' }, {
+      runtime: rig.computer.runtime,
+      orchestrationCaller: sessionCaller(targetAddress)
+    } as RpcContext)
+
+    await vi.waitFor(() => expect(askerMail()).toEqual(['Continued.']))
+    expect(awaiting(sent.message.id)).toBeNull()
+  })
+
+  it('declines --chat <id> with a missing-chat notice when the chat is missing or belongs to another bot', async () => {
+    vi.mocked(rig.computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({ id: 'docs', name: 'Docs' }),
+      makeTestBot({ id: 'ranger', name: 'Ranger' })
+    ])
+    const wrongBotChat = `chat:${RANGER_CHAT}`
+    const missingChat = 'chat:99999999-9999-4999-8999-999999999999'
+    await allowed()
+    const wrong = await ask({ chat: wrongBotChat, type: 'question', subject: 'Wrong bot chat' })
+    const missing = await ask({ chat: missingChat, type: 'question', subject: 'Missing chat' })
+
+    await vi.waitFor(() =>
+      expect(askerMail()).toEqual([
+        `No chat ${wrongBotChat} for bot docs on Alice's Mac.`,
+        `No chat ${missingChat} for bot docs on Alice's Mac.`
+      ])
+    )
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(rig.computer.db.getUnreadMessages(`orca_session_id:${RANGER_CHAT}`)).toEqual([])
+    expect(awaiting(wrong.message.id)).toBeNull()
+    expect(awaiting(missing.message.id)).toBeNull()
   })
 })

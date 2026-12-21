@@ -178,17 +178,74 @@ describe('agents here messaging agents on a paired computer', () => {
     expect(clientAsks).toEqual({ seenAs: 'fp_a' })
     expect(items).toHaveLength(1)
     expect(items[0]!.kind).toBe('client_ask')
-    expect(JSON.parse(items[0]!.payload)).toMatchObject({
+    const payload = JSON.parse(items[0]!.payload)
+    expect(payload).toMatchObject({
       to: 'bot:Literature',
       subject: 'Check the citations',
       type: 'question',
       rootSession: 'term_s'
     })
+    expect(payload).not.toHaveProperty('chat')
 
     await fromClient('orchestration.peerMailAck', {
       acknowledgments: [
         { conversationId: items[0]!.conversationId, throughSequence: items[0]!.sequence }
       ]
+    })
+    expect((await pull()).items).toEqual([])
+  })
+
+  it('forwards --chat new for question and handoff, and --chat <id> for question and status', async () => {
+    await pull()
+    const targetChat = 'chat:33333333-3333-4333-8333-333333333333'
+    expect(await ask({ type: 'question', chat: 'new', subject: 'Fresh question' })).toMatchObject({
+      ok: true
+    })
+    expect(await ask({ type: 'handoff', chat: 'new', subject: 'Fresh handoff' })).toMatchObject({
+      ok: true
+    })
+    expect(
+      await ask({ type: 'question', chat: targetChat, subject: 'Chat question' })
+    ).toMatchObject({ ok: true })
+    expect(await ask({ type: 'status', chat: targetChat, subject: 'Chat status' })).toMatchObject({
+      ok: true
+    })
+
+    const { items } = await pull()
+    expect(
+      items.map((item) => {
+        const payload = JSON.parse(item.payload)
+        return [payload.subject, payload.type, payload.chat]
+      })
+    ).toEqual([
+      ['Fresh question', 'question', 'new'],
+      ['Fresh handoff', 'handoff', 'new'],
+      ['Chat question', 'question', targetChat],
+      ['Chat status', 'status', targetChat]
+    ])
+  })
+
+  it.each([
+    ['chat new without type (defaults to status)', { chat: 'new' }],
+    ['chat new with status', { type: 'status', chat: 'new' }],
+    ['chat new with non-bot recipient', { to: 'term_remote', type: 'question', chat: 'new' }],
+    [
+      'chat id with non-bot recipient',
+      { to: 'term_remote', type: 'question', chat: 'chat:33333333-3333-4333-8333-333333333333' }
+    ],
+    [
+      'chat id with dispatch type',
+      { type: 'dispatch', chat: 'chat:33333333-3333-4333-8333-333333333333' }
+    ],
+    ['blank chat', { type: 'question', chat: '   ' }],
+    ['item selector', { type: 'question', item: '1' }]
+  ])('refuses invalid --on-client %s before queuing anything', async (_label, extra) => {
+    await pull()
+    const sent = await ask(extra)
+
+    expect(sent).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument', data: { effectsApplied: false } }
     })
     expect((await pull()).items).toEqual([])
   })

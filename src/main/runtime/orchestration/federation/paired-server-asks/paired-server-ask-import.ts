@@ -59,19 +59,18 @@ function isSettled(db: OrchestrationDb, conversationId: string, messageId: strin
 
 /** Why an ask was settled without delivery, as its asker reads it; plain "Declined" when no reason helps it. */
 export type PairedServerDeclineReason =
-  | { kind: 'declined' }
-  | { kind: 'no_active_bot' }
-  | { kind: 'unpaired' }
+  | { kind: 'declined' | 'no_active_bot' | 'unpaired' }
+  | { kind: 'no_chat'; chat: string }
 
 function declineBody(machine: string, to: string, reason: PairedServerDeclineReason): string {
-  switch (reason.kind) {
-    case 'no_active_bot':
-      return `No active bot named ${parseBotAddress(to) ?? to} on ${machine}.`
-    case 'unpaired':
-      return `${machine} was unpaired from this computer.`
-    case 'declined':
-      return `Declined on ${machine}.`
-  }
+  const bot = parseBotAddress(to) ?? to
+  const chat = reason.kind === 'no_chat' ? toSafeDisplayLine(reason.chat) : ''
+  return {
+    no_active_bot: `No active bot named ${bot} on ${machine}.`,
+    no_chat: `No chat ${chat} for bot ${bot} on ${machine}.`,
+    unpaired: `${machine} was unpaired from this computer.`,
+    declined: `Declined on ${machine}.`
+  }[reason.kind]
 }
 
 /** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.

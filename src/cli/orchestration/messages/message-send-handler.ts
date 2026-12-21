@@ -89,10 +89,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const payload = getOptionalStructuredMessagePayload(flags)
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
-    // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
+    // With --on or --on-client the recipient lives on that computer, so this Orca's tabs cannot name it.
     const to = toFlag
       ? await resolveRecipientReference(client, toFlag, {
-          remote: Boolean(on)
+          remote: Boolean(on || onClient)
         })
       : toFlag
     if (to) {
