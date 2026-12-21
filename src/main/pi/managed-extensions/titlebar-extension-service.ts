@@ -16,6 +16,12 @@ import { ORCA_PI_EXTENSION_FILE, getPiTitlebarExtensionSource } from './titlebar
 import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 import { migrateLegacyOmpOverlayState } from './legacy-omp-overlay-migration'
 import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
+import {
+  DEFAULT_ASYNC_PLUGIN_FS,
+  writeAtomicFileAsync,
+  type AsyncPluginFs,
+  type PluginAgentHookWriteOutcome
+} from '../../agent-hooks/installation/plugin-agent-hook-install'
 
 const PI_AGENT_SUBDIR = 'agent'
 export const ORCA_MANAGED_EXTENSION_MARKER = '@orca-managed-pi-extension'
@@ -168,6 +174,15 @@ export class PiTitlebarExtensionService {
     kind: PiAgentKind,
     options?: { materializeDefaultHome?: boolean; configDirName?: string; cliOnPath?: boolean }
   ): Record<string, string> {
+    return this.buildPtyEnvWithOutcome(ptyId, existingAgentDir, kind, options).env
+  }
+
+  buildPtyEnvWithOutcome(
+    ptyId: string,
+    existingAgentDir: string | undefined,
+    kind: PiAgentKind,
+    options?: { materializeDefaultHome?: boolean; configDirName?: string; cliOnPath?: boolean }
+  ): { env: Record<string, string>; outcome: PluginAgentHookWriteOutcome } {
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
     if (kind !== 'prime-agent') {
@@ -184,12 +199,22 @@ export class PiTitlebarExtensionService {
     if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
       if (kind === 'omp') {
         const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
-        const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)
-        return statusExtensionPath
-          ? { ...freshConfigEnv, ORCA_OMP_STATUS_EXTENSION: statusExtensionPath }
-          : freshConfigEnv
+        const targetPath = this.writeOmpFallbackStatusExtension(statusSource)
+        return targetPath
+          ? {
+              env: { ...freshConfigEnv, ORCA_OMP_STATUS_EXTENSION: targetPath },
+              outcome: { agent: 'omp', state: 'installed', targetPath, fallbackUsed: true }
+            }
+          : { env: freshConfigEnv, outcome: { agent: 'omp', state: 'failed' } }
       }
-      return {}
+      return {
+        env: {},
+        outcome: {
+          agent: kind,
+          state: 'skipped',
+          reason: options?.cliOnPath === false ? 'cli_not_found' : 'disallowed'
+        }
+      }
     }
 
     if (kind === 'omp') {
@@ -208,7 +233,69 @@ export class PiTitlebarExtensionService {
     } else {
       env.ORCA_PI_SOURCE_AGENT_DIR = installed.sourceAgentDir
     }
-    return env
+    const primary = join(sourceAgentDir, 'extensions', ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+    const targetPath = installed.statusExtensionPath
+    return {
+      env,
+      outcome: targetPath
+        ? {
+            agent: kind,
+            state: 'installed',
+            targetPath,
+            ...(targetPath !== primary ? { fallbackUsed: true } : {})
+          }
+        : {
+            agent: kind,
+            state: installed.extensionDir && kind !== 'prime-agent' ? 'partial' : 'failed',
+            targetPath: primary
+          }
+    }
+  }
+
+  async installStatusFilesAsync(options: {
+    existingAgentDir?: string
+    kind: PiAgentKind
+    configDirName?: string
+    fs?: AsyncPluginFs
+  }): Promise<PluginAgentHookWriteOutcome> {
+    const fs = options.fs ?? DEFAULT_ASYNC_PLUGIN_FS
+    const { kind } = options
+    const sourceDir = options.existingAgentDir || getDefaultPiAgentDir(kind, options.configDirName)
+    const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
+    const write = async (path: string): Promise<ManagedExtensionWriteResult> => {
+      const existing = await fs.readFile(path, 'utf8').catch(() => undefined)
+      if (existing === source) {
+        return 'written'
+      }
+      if (existing !== undefined && !existing.includes(ORCA_MANAGED_EXTENSION_MARKER)) {
+        return 'skipped-user-owned'
+      }
+      return writeAtomicFileAsync(path, source, fs).then(
+        () => 'written',
+        () => 'failed'
+      )
+    }
+    const targetPath = join(sourceDir, 'extensions', ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+    const primary = await write(targetPath)
+    if (primary === 'written') {
+      return { agent: kind, state: 'installed', targetPath }
+    }
+    if (kind === 'omp') {
+      const fb = join(
+        getAppEnvironment().getPath('userData'),
+        OMP_MANAGED_STATUS_EXTENSION_DIR,
+        ORCA_PI_AGENT_STATUS_EXTENSION_FILE
+      )
+      if ((await write(fb)) === 'written') {
+        return { agent: 'omp', state: 'installed', targetPath: fb, fallbackUsed: true }
+      }
+    }
+    return {
+      agent: kind,
+      state: 'failed',
+      targetPath,
+      detail: primary === 'skipped-user-owned' ? 'User-owned extension' : 'Write failed'
+    }
   }
 
   clearPty(ptyId: string): void {

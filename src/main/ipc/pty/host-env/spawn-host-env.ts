@@ -23,6 +23,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import { buildPtyHostEnv } from './assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
+import { waitForPendingPluginHookInstalls } from '../../../agent-hooks/installation/plugin-agent-hook-install'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
@@ -213,6 +214,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
+    if (!isWsl && agentStatusHooksEnabled) {
+      await waitForPendingPluginHookInstalls()
+    }
     const userDataPath = getAppEnvironment().getPath('userData')
     const isHookWriteAllowed = deps.getSettings
       ? (agent: string) =>

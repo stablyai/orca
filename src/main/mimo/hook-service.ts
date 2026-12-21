@@ -27,6 +27,12 @@ import {
   mirrorEntry,
   safeRemoveOverlay
 } from '../pty/scrollback/overlay-mirror'
+import {
+  DEFAULT_ASYNC_PLUGIN_FS,
+  writeAtomicFileAsync,
+  type AsyncPluginFs,
+  type PluginAgentHookWriteOutcome
+} from '../agent-hooks/installation/plugin-agent-hook-install'
 
 const ORCA_MIMOCODE_PLUGIN_FILE = 'orca-mimocode-status.js'
 const MIMOCODE_HOOKS_DIR = 'mimocode-hooks'
@@ -90,32 +96,75 @@ function ensureRealDirectory(path: string): boolean {
 export class MimoCodeHookService {
   clearPty(_ptyId: string): void {}
 
-  /** MIMOCODE_CONFIG_DIR adds a config layer; MIMOCODE_HOME would also move auth and session data. */
   buildPtyEnv(_ptyId: string, existingConfigDir?: string): { MIMOCODE_CONFIG_DIR?: string } {
-    const fallback = { MIMOCODE_CONFIG_DIR: existingConfigDir }
+    return this.buildPtyEnvWithOutcome(_ptyId, existingConfigDir).env
+  }
+
+  buildPtyEnvWithOutcome(
+    _ptyId: string,
+    existingConfigDir?: string
+  ): { env: { MIMOCODE_CONFIG_DIR?: string }; outcome: PluginAgentHookWriteOutcome } {
+    const env = { MIMOCODE_CONFIG_DIR: existingConfigDir }
+    const fail = (detail: unknown) => ({
+      env,
+      outcome: { agent: 'mimo-code' as const, state: 'failed' as const, detail: String(detail) }
+    })
     const root = join(getAppEnvironment().getPath('userData'), MIMOCODE_HOOKS_DIR)
     const overlay = existingConfigDir
       ? join(root, SOURCE_CONFIG_OVERLAYS_DIR, sourceOverlayDirName(existingConfigDir))
       : join(root, PLUGIN_ONLY_CONFIG_DIR)
+    const targetPath = join(overlay, 'plugins', ORCA_MIMOCODE_PLUGIN_FILE)
     try {
       if (!ensureRealDirectory(root) || !ensureRealDirectory(overlay)) {
-        return fallback
+        return fail('Unsafe overlay')
       }
       if (existingConfigDir && existsSync(existingConfigDir)) {
         mirrorConfigDir(existingConfigDir, overlay)
       }
-      const pluginsDir = join(overlay, 'plugins')
-      if (!ensureRealDirectory(pluginsDir)) {
-        return fallback
+      if (!ensureRealDirectory(join(overlay, 'plugins'))) {
+        return fail('Unsafe plugins dir')
       }
       writeFileSync(
-        join(pluginsDir, ORCA_MIMOCODE_PLUGIN_FILE),
+        targetPath,
         getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false })
       )
-    } catch {
-      return fallback
+    } catch (error) {
+      return fail(error)
     }
-    return { MIMOCODE_CONFIG_DIR: overlay }
+    return {
+      env: { MIMOCODE_CONFIG_DIR: overlay },
+      outcome: { agent: 'mimo-code', state: 'installed', targetPath }
+    }
+  }
+
+  async installStatusFilesAsync(options?: {
+    existingConfigDir?: string
+    fs?: AsyncPluginFs
+  }): Promise<PluginAgentHookWriteOutcome> {
+    const fs = options?.fs ?? DEFAULT_ASYNC_PLUGIN_FS
+    const root = join(getAppEnvironment().getPath('userData'), MIMOCODE_HOOKS_DIR)
+    const overlaysRoot = options?.existingConfigDir ? join(root, SOURCE_CONFIG_OVERLAYS_DIR) : null
+    const overlay = overlaysRoot
+      ? join(overlaysRoot, sourceOverlayDirName(options!.existingConfigDir!))
+      : join(root, PLUGIN_ONLY_CONFIG_DIR)
+    const pluginsDir = join(overlay, 'plugins')
+    const targetPath = join(pluginsDir, ORCA_MIMOCODE_PLUGIN_FILE)
+    try {
+      for (const dir of [root, ...(overlaysRoot ? [overlaysRoot] : []), overlay, pluginsDir]) {
+        await fs.mkdir(dir, { recursive: true })
+        if (!isSafeDescendCandidate(await fs.lstat(dir))) {
+          return { agent: 'mimo-code', state: 'failed', detail: 'Unsafe overlay directory' }
+        }
+      }
+      await writeAtomicFileAsync(
+        targetPath,
+        getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false }),
+        fs
+      )
+      return { agent: 'mimo-code', state: 'installed', targetPath }
+    } catch (error) {
+      return { agent: 'mimo-code', state: 'failed', detail: String(error) }
+    }
   }
 
   /** Older builds kept MiMo data under Orca's MIMOCODE_HOME; move a login made there over once, then mark it migrated. */
