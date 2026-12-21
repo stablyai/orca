@@ -305,8 +305,26 @@ describe('BotItemsSearch', () => {
     view.rerender(<Harness items={makeThree([2, 1, 3])} />)
     expect(document.activeElement).toBe(done1Again)
 
+    // Simultaneous removal of a preceding row and the focused row picks the first surviving successor.
+    const four = [1, 2, 3, 4].map((num, idx) =>
+      makeTestBotItem(num, {
+        status: 'needs_you',
+        title: `Review policy ${num}`,
+        lastActivityAt: NOW - (idx + 1) * 1000
+      })
+    )
+    view.rerender(<Harness items={four} />)
+    const done2 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="2"] button[aria-label="Done"]'
+    )!
+    done2.focus()
+    view.rerender(<Harness items={four.slice(2)} />)
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="3"] [data-bot-item-open]')
+    )
+
     // Focus already dropped to the page before removal is not stolen back into the list.
-    done1Again.blur()
+    document.querySelector<HTMLButtonElement>('[data-bot-item="3"] [data-bot-item-open]')!.blur()
     expect(document.activeElement).toBe(document.body)
     view.rerender(<Harness items={makeThree([1, 3, 4]).slice(0, 2)} />)
     expect(document.activeElement).toBe(document.body)

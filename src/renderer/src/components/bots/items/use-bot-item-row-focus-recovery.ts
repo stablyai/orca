@@ -28,6 +28,25 @@ function findRowNode(container: HTMLElement, uid: string): HTMLElement | null {
   return null
 }
 
+function pickSurvivingUid(
+  items: readonly BotItem[],
+  before: readonly string[],
+  held: HeldRowControl
+): string | null {
+  const current = new Set(items.map((item) => item.uid))
+  const at = before.indexOf(held.uid)
+  const candidates =
+    at === -1
+      ? [held.uid]
+      : [held.uid, ...before.slice(at + 1), ...before.slice(0, at).toReversed()]
+  for (const uid of candidates) {
+    if (current.has(uid)) {
+      return uid
+    }
+  }
+  return items[Math.min(held.at, items.length - 1)]?.uid ?? null
+}
+
 export function useBotItemRowFocusRecovery({
   container,
   items,
@@ -43,18 +62,23 @@ export function useBotItemRowFocusRecovery({
   onBlur: (event: React.FocusEvent<HTMLDivElement>) => void
 } {
   const heldRef = useRef<HeldRowControl | null>(null)
+  const prevUidsRef = useRef<readonly string[]>([])
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
 
   const onFocus = (event: React.FocusEvent<HTMLDivElement>): void => {
     const next = readRowControl(event.target instanceof Element ? event.target : null)
     if (next) {
       heldRef.current = next
+      if (all) {
+        prevUidsRef.current = items.map((item) => item.uid)
+      }
     }
   }
 
   const onBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
     if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
       heldRef.current = null
+      prevUidsRef.current = []
     }
   }
 
@@ -66,6 +90,9 @@ export function useBotItemRowFocusRecovery({
     }
     if (el.contains(document.activeElement)) {
       heldRef.current = readRowControl(document.activeElement) ?? held
+      if (all) {
+        prevUidsRef.current = items.map((item) => item.uid)
+      }
       return
     }
     const dropped =
@@ -86,6 +113,9 @@ export function useBotItemRowFocusRecovery({
       held.control.focus({ preventScroll: true })
       if (document.activeElement === held.control) {
         heldRef.current = readRowControl(held.control) ?? held
+        if (all) {
+          prevUidsRef.current = items.map((item) => item.uid)
+        }
         return
       }
     }
@@ -94,14 +124,14 @@ export function useBotItemRowFocusRecovery({
     }
     if (disabled) {
       heldRef.current = null
+      prevUidsRef.current = []
       return
     }
-    const surviving = items.findIndex((item) => item.uid === held.uid)
-    const targetIndex = surviving !== -1 ? surviving : Math.min(held.at, items.length - 1)
-    const targetItem = items[targetIndex]
-    const targetRow = targetItem ? findRowNode(el, targetItem.uid) : null
+    const targetUid = pickSurvivingUid(items, prevUidsRef.current, held)
+    const targetRow = targetUid ? findRowNode(el, targetUid) : null
     if (!targetRow) {
       heldRef.current = null
+      prevUidsRef.current = []
       return
     }
     focusBotItemRow(targetRow, undefined, false, true)
@@ -109,6 +139,7 @@ export function useBotItemRowFocusRecovery({
       document.activeElement && targetRow.contains(document.activeElement)
         ? readRowControl(document.activeElement)
         : null
+    prevUidsRef.current = heldRef.current ? items.map((item) => item.uid) : []
   })
 
   return { onFocus, onBlur }
