@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
@@ -36,4 +37,10 @@ export type RpcClientContextValue = {
   getAllClients: () => { hostId: string; client: RpcClient }[]
   subscribeAllHosts: (listener: () => void) => () => void
   primeHosts: (hosts: HostProfile[]) => void
+}
+
+export const RpcClientContext = createContext<RpcClientContextValue | null>(null)
+
+export function useOptionalRpcClientContext(): RpcClientContextValue | null {
+  return useContext(RpcClientContext)
 }

@@ -51,6 +51,9 @@ type AgentStartupPlanArgs = {
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
   suppressStartupUpdatePrompt?: boolean
+  antigravityAgentViewOnStart?: true
+  /** Orca pastes a prompt or draft into this launch after start rather than carrying it on the line. */
+  pastesPromptAfterStart?: boolean
   acceptedEfforts?: readonly string[]
 }
 
@@ -74,6 +77,10 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote,
     suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
+    // Agent View on Start takes whatever Orca types or pastes after start; an argv prompt reaches the composer.
+    suppressAntigravityAgentView:
+      args.antigravityAgentViewOnStart &&
+      Boolean(args.suppressStartupUpdatePrompt || args.pastesPromptAfterStart),
     acceptedEfforts: args.acceptedEfforts
   })
   if (!baseCommand.ok) {

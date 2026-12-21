@@ -1,9 +1,11 @@
+import { FolderInput, LayoutTemplate, Link2 } from 'lucide-react-native'
 import { botImportNudge } from '../../../src/shared/bots/bot-import'
 import { botTemplateWord } from '../../../src/shared/bots/bot-template-text'
 import type { BotTemplate } from '../../../src/shared/bots/bot-templates'
-import { ListRow } from '../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { BotImportSourcesRead } from './bot-import-host-reads'
 import { MobileBotTextButton } from './MobileBotTextButton'
 
@@ -16,6 +18,7 @@ export function MobileNewBotSources(props: {
   onImport: () => void
   onReceive?: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { creating, template, importRead } = props
   if (template) {
@@ -55,9 +58,10 @@ export function MobileNewBotSources(props: {
           app: nudge.label
         })
   return (
-    <SettingsSection>
+    <SettingsSection separatorInset={LIST_LEADING_INSET}>
       <ListRow
         key="template"
+        leading={<LayoutTemplate size={18} color={colors.textSecondary} />}
         title={t('bots.new.fromTemplate', 'Use template')}
         wrapTitle
         navigates
@@ -67,6 +71,7 @@ export function MobileNewBotSources(props: {
       {importRead.status === 'ready' ? (
         <ListRow
           key="import"
+          leading={<FolderInput size={18} color={colors.textSecondary} />}
           title={t('bots.import.title', 'Import from another app')}
           subtitle={subtitle}
           wrapTitle
@@ -78,6 +83,7 @@ export function MobileNewBotSources(props: {
       {props.onReceive ? (
         <ListRow
           key="link"
+          leading={<Link2 size={18} color={colors.textSecondary} />}
           title={t('bots.share.receive.fromLink', 'From a link')}
           wrapTitle
           navigates

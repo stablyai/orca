@@ -122,3 +122,8 @@ export const CONNECTOR_RESUME_FEATURE = 'resume'
 /** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
  *  Kept unadvertised until activation. */
 export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+/** Listed by a host that periodically refreshes open Slack question cards and handles poll refills. */
+export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
+
+/** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
+export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'

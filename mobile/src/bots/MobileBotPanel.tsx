@@ -29,7 +29,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileBotChatsTab } from './MobileBotChatsTab'
+import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
@@ -253,6 +253,7 @@ export function MobileBotPanel(props: {
           selected={selected}
           onSelected={setSelected}
           onOpen={walk.open}
+          onOpenHome={homeChatAction(tree, props.treeActions)}
           setSheet={setSheet}
           after={after}
           asks={asks}
@@ -424,6 +425,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Groups and pages sit at Settings' inset, as they did in the sheet.
   inset: { flex: 1, paddingHorizontal: layout.groupInset },
   scroll: { flex: 1 },
-  scrollContent: { paddingBottom: spacing.lg },
+  scrollContent: { flexGrow: 1, paddingBottom: spacing.lg },
   scrollSelecting: { paddingBottom: 72 }
 }))
