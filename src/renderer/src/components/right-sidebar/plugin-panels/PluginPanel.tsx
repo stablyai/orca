@@ -99,7 +99,7 @@ function PluginPanel({
         remountGone()
       }
     : onEvict
-  const { onFrameLoad } = usePluginFrameHost({
+  const { onFrameLoad, frameReady } = usePluginFrameHost({
     surface: 'panel',
     frameRef,
     // Why null: a declarative panel's own host wires its hidden guest instead, and a stale
@@ -218,7 +218,10 @@ function PluginPanel({
 
   return (
     <>
-      {entry.sessionToken ? <PluginPanelToast tabKey={tabKey} instanceId={instanceId} /> : null}
+      {/* The srcdoc fallback cannot see navigation start, so it never accepts a toast. */}
+      {guest && entry.sessionToken && frameReady ? (
+        <PluginPanelToast tabKey={tabKey} instanceId={instanceId} />
+      ) : null}
       <PluginFrameView
         key={panelFrameKey}
         frameRef={frameRef}

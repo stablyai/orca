@@ -146,7 +146,7 @@ export function PluginDeclarativePanel({
     send: onEvent,
     sendToGuest
   })
-  usePluginFrameHost({
+  const { frameReady } = usePluginFrameHost({
     surface: 'panel',
     frameRef,
     frameKey,
@@ -189,7 +189,9 @@ export function PluginDeclarativePanel({
         onLoad={() => {}}
         title={title}
       />
-      {sessionToken ? <PluginPanelToast tabKey={tabKey} instanceId={instanceId} /> : null}
+      {sessionToken && frameReady ? (
+        <PluginPanelToast tabKey={tabKey} instanceId={instanceId} />
+      ) : null}
       {issue ? (
         <PluginDeclarativeIssueNotice
           issue={issue}
