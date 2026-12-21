@@ -16,4 +16,5 @@ export type UiActivateWorktreePayload = {
   startup?: WorktreeStartupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch
   providesInitialSurface?: boolean
+  dismissOverlays?: boolean
 }

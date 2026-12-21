@@ -42,10 +42,11 @@ export function revealWorkspaceSurface(
       | 'activeWorkspaceExecutionHostId'
     >,
   worktreeId: string,
-  createdTabIds?: readonly string[]
+  createdTabIds?: readonly string[],
+  options?: { dismissOverlays?: boolean }
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
-    if (revealFloatingWorkspacePanel(state)) {
+    if (revealFloatingWorkspacePanel(state) && options?.dismissOverlays) {
       dismissWorkspaceOverlays(state)
     }
     return
@@ -63,7 +64,9 @@ export function revealWorkspaceSurface(
     return
   }
   state.setActiveView('terminal')
-  dismissWorkspaceOverlays(state)
+  if (options?.dismissOverlays) {
+    dismissWorkspaceOverlays(state)
+  }
   markVisited(state, worktreeId, previousActive)
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(worktreeId)

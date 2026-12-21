@@ -37,7 +37,9 @@ import {
 function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
   // A just-created worktree is not known yet; its own activation reveals it.
   if (useAppStore.getState().getKnownWorktreeById(worktreeId)) {
-    revealWorkspaceSurface(useAppStore.getState(), worktreeId)
+    revealWorkspaceSurface(useAppStore.getState(), worktreeId, undefined, {
+      dismissOverlays: true
+    })
   }
   // Read after the reveal, which can change the workspace's visible tab.
   const store = useAppStore.getState()
@@ -191,10 +193,18 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         scrollToBottomIfOutputSinceLastView
       }) => {
         const store = useAppStore.getState()
+        const fromNotification = Boolean(
+          ackPaneKeyOnSuccess || flashFocusedPane || scrollToBottomIfOutputSinceLastView
+        )
         endSidebarListKeyboardNavigation()
-        revealWorkspaceSurface(store, worktreeId)
+        revealWorkspaceSurface(
+          store,
+          worktreeId,
+          undefined,
+          fromNotification ? { dismissOverlays: true } : undefined
+        )
         store.setActiveTab(tabId)
-        if (ackPaneKeyOnSuccess || flashFocusedPane || scrollToBottomIfOutputSinceLastView) {
+        if (fromNotification) {
           activateTabAndFocusPane(tabId, leafId ?? null, {
             ...(ackPaneKeyOnSuccess ? { ackPaneKeyOnSuccess } : {}),
             ...(flashFocusedPane ? { flashFocusedPane: true } : {}),
@@ -234,18 +244,21 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
-          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-            .then(({ activateAiVaultStructuredSession }) =>
-              activateAiVaultStructuredSession({
-                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+          const openBotSession = (): Promise<void> =>
+            import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+              .then(({ activateAiVaultStructuredSession }) =>
+                activateAiVaultStructuredSession(
+                  { structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId } },
+                  { retry: openBotSession }
+                )
+              )
+              .then((activated) => {
+                if (activated) {
+                  dismissWorkspaceOverlays(useAppStore.getState())
+                }
               })
-            )
-            .then((activated) => {
-              if (activated) {
-                dismissWorkspaceOverlays(useAppStore.getState())
-              }
-            })
-            .catch(() => {})
+              .catch(() => {})
+          void openBotSession()
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
@@ -254,13 +267,23 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         }
         if (browserTarget) {
           // Why: older/mobile fallback snapshots identify browser tabs by workspace id when no unified tab wrapper exists.
-          revealWorkspaceSurface(store, worktreeId)
+          revealWorkspaceSurface(
+            store,
+            worktreeId,
+            undefined,
+            userInitiated ? { dismissOverlays: true } : undefined
+          )
           store.setActiveBrowserTab(browserTarget.workspaceId)
           store.setActiveTabType('browser', worktreeId)
         }
         return
       }
-      revealWorkspaceSurface(store, worktreeId)
+      revealWorkspaceSurface(
+        store,
+        worktreeId,
+        undefined,
+        userInitiated ? { dismissOverlays: true } : undefined
+      )
       store.focusGroup(worktreeId, tab.groupId)
       store.activateTab(tab.id)
       if (tab.contentType === 'agent-session') {

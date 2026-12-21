@@ -49,7 +49,7 @@ export function activateAndRevealWorktreeWithOutcome(
 ): WorkspaceActivationOutcome {
   const state = useAppStore.getState()
   if (isFloatingWorkspaceId(worktreeId)) {
-    if (opts?.fromOwnerRouting) {
+    if (opts?.dismissOverlays) {
       dismissWorkspaceOverlays(state)
     }
     return openFloatingWorkspace(state)
@@ -65,7 +65,7 @@ export function activateAndRevealWorktreeWithOutcome(
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')
-    if (opts?.fromOwnerRouting) {
+    if (opts?.dismissOverlays) {
       dismissWorkspaceOverlays(state)
     }
     return { opened: { primaryTabId: null } }
@@ -99,7 +99,7 @@ export function activateAndRevealWorktreeWithOutcome(
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
-  if (opts?.fromOwnerRouting) {
+  if (opts?.dismissOverlays) {
     dismissWorkspaceOverlays(state)
   }
   noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)

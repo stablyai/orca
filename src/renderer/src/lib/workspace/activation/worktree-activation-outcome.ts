@@ -29,6 +29,7 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   clearSidebarFilters?: boolean
   /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */
   fromOwnerRouting?: boolean
+  dismissOverlays?: boolean
 }
 
 export type FolderWorkspaceActivationOptions = Omit<

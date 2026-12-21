@@ -86,7 +86,7 @@ export async function openNotificationClickRoute(
   await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
     focus: true,
     ...(repoId !== null ? { repoId } : {}),
-    ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
+    ...(paneTarget ? { ownerTabId: paneTarget.tabId } : { dismissOverlays: true }),
     afterSelect: (win) => {
       if (!paneTarget) {
         return

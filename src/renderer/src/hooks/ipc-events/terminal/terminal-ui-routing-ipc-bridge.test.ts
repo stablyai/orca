@@ -307,11 +307,34 @@ describe('overlay dismissal on notification focus (#14419)', () => {
 
       listeners.get('onFocusTerminal')!({
         tabId: 'tab-target',
-        worktreeId: targetId
+        worktreeId: targetId,
+        flashFocusedPane: true
       })
 
       expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(false)
       expect(onCloseBoard).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, onCloseBoard)
+    }
+  })
+
+  it('leaves Dashboard drawer and Workspace Board open for non-notification terminal focus', () => {
+    const onCloseBoard = vi.fn()
+    window.addEventListener(CLOSE_WORKSPACE_BOARD_EVENT, onCloseBoard)
+    try {
+      useAppStore.setState({
+        activeWorktreeId: 'repo-1::/active',
+        activeView: 'terminal',
+        agentDashboardDrawerOpen: true
+      })
+
+      listeners.get('onFocusTerminal')!({
+        tabId: 'tab-target',
+        worktreeId: 'repo-2::/other'
+      })
+
+      expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(true)
+      expect(onCloseBoard).not.toHaveBeenCalled()
     } finally {
       window.removeEventListener(CLOSE_WORKSPACE_BOARD_EVENT, onCloseBoard)
     }

@@ -89,7 +89,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
-  if (opts?.fromOwnerRouting) {
+  if (opts?.dismissOverlays) {
     dismissWorkspaceOverlays(state)
   }
 
