@@ -147,14 +147,17 @@ export class Session extends SessionProcessInspection {
   }
 
   /** No viewer is left to blur, so tell a ?1004 program focus is gone unless it already heard so. */
-  reportFocusLost(): void {
+  reportFocusLost = (): void => this.writeFocusReport('loss')
+
+  /** A viewer driving input never focuses (mobile), so tell a ?1004 program focus is back unless it already heard so. */
+  reportFocusGained = (): void => this.writeFocusReport('gain')
+
+  private writeFocusReport(kind: 'loss' | 'gain'): void {
     if (!this.isAlive || this._disposed) {
       return
     }
-    const focusOut = this.focusReport.takeFocusLoss(this.recoveryBarrier.focusReportingArming)
-    if (focusOut) {
-      this.subprocess.write(focusOut)
-    }
+    const arming = this.recoveryBarrier.focusReportingArming
+    this.focusReport.emitFocusReport(arming, kind, (focus) => this.subprocess.write(focus))
   }
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */

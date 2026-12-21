@@ -170,6 +170,13 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
         /* best effort: an older daemon rejects the request */
       }
     },
+    reportFocusGained: async (ptyId) => {
+      try {
+        await getProviderForPty(ptyId).reportFocusGained?.(ptyId)
+      } catch {
+        /* best effort: an older daemon rejects the request */
+      }
+    },
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
     awaitLocalPtyProviderStartup: async () => {

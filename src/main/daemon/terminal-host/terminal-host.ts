@@ -230,6 +230,10 @@ export class TerminalHost {
     this.sessions.get(sessionId)?.reportFocusLost()
   }
 
+  reportFocusGained(sessionId: string): void {
+    this.sessions.get(sessionId)?.reportFocusGained()
+  }
+
   requestRepaint(sessionId: string): void {
     this.sessions.get(sessionId)?.requestRepaint()
   }

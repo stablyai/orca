@@ -74,6 +74,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     }
   }
 
+  protected async reportFocusGained(ptyId: string): Promise<void> {
+    await this.ptyController?.reportFocusGained?.(ptyId)
+  }
+
   protected notifyRemoteTerminalViewPresenceChanged(ptyId: string): void {
     try {
       this.onRemoteTerminalViewPresenceChanged?.(ptyId)

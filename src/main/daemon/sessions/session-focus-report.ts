@@ -24,4 +24,25 @@ export class SessionFocusReport {
     this.focusOutArming = arming
     return FOCUS_OUT
   }
+
+  /** The focus-in a viewer that never focuses (mobile) still owes a ?1004 program that last heard focus-out. */
+  takeFocusGain(arming: number | null): string | null {
+    if (arming === null || this.focusOutArming !== arming) {
+      return null
+    }
+    this.focusOutArming = null
+    return FOCUS_IN
+  }
+
+  /** Emits the loss or gain report for `arming` when the program is owed one. */
+  emitFocusReport(
+    arming: number | null,
+    kind: 'loss' | 'gain',
+    write: (report: string) => void
+  ): void {
+    const focus = kind === 'loss' ? this.takeFocusLoss(arming) : this.takeFocusGain(arming)
+    if (focus) {
+      write(focus)
+    }
+  }
 }

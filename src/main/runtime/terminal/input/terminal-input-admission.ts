@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 
 export type TerminalInputSource = 'desktop' | 'programmatic' | 'mobile' | 'legacy'
 export class TerminalInputPausedError extends Error {}
@@ -20,6 +21,25 @@ export function assertTerminalInputAdmitted(
 ): void {
   if (isTerminalInputPaused(runtime, ptyId, source)) {
     throw new TerminalInputPausedError()
+  }
+}
+
+/** A mobile driver's webview never focuses, so it never emits ESC[I itself; claim focus back before its first driving bytes, after the write's own preconditions pass. */
+export function createMobileFocusGainBeforeWrite(
+  reportFocusGained: (ptyId: string) => Promise<void>,
+  options: {
+    inputSource?: TerminalInputSource
+    inputKind: TerminalInputKind
+    beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
+  }
+): (ptyId: string, data?: string) => Promise<void> {
+  let gained = false
+  return async (ptyId, data) => {
+    await options.beforeWrite?.(ptyId, data)
+    if (!gained && options.inputSource === 'mobile' && options.inputKind === 'driving') {
+      gained = true
+      await reportFocusGained(ptyId)
+    }
   }
 }
 

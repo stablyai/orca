@@ -194,10 +194,10 @@ export type TerminalBufferActionRequest = {
 }
 
 // Viewers live above the daemon on orcad; focus loss is gated by focusLossReportSupport (v56, some
-// v55), a repaint request by REPAINT_REQUEST_PROTOCOL_VERSION.
+// v55), focus gain by FOCUS_GAIN_REPORT_PROTOCOL_VERSION, a repaint request by REPAINT_REQUEST_PROTOCOL_VERSION.
 export type SessionNoticeRequest = {
   id: string
-  type: 'reportFocusLost' | 'requestRepaint'
+  type: 'reportFocusLost' | 'reportFocusGained' | 'requestRepaint'
   payload: {
     sessionId: string
   }
