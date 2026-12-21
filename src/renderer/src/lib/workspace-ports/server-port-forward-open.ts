@@ -224,22 +224,29 @@ async function openThroughEnsuredForward(
     return
   }
   const opened = await openForwardedUrlInSystemBrowser(target.url, target.forward, forwardKind)
-  if (opened && created) {
-    toast.success(
-      translate(
-        'auto.lib.workspace.ports.serverPortForward.forwarded',
-        'Forwarded port {{port}} from {{host}}',
-        { port, host }
-      ),
-      {
-        description: translate(
-          'auto.lib.workspace.ports.serverPortForward.opened',
-          'Opened {{address}} in your default browser.',
-          { address: new URL(opened).host }
-        )
-      }
-    )
+  if (!opened) {
+    return
   }
+  const address = new URL(opened).host
+  // The link's own address needs no announcement; a new forward or a moved local port does —
+  // a restored forward can ride a different port than the clicked link names.
+  if (!created && address === new URL(rawUrl).host) {
+    return
+  }
+  toast.success(
+    translate(
+      'auto.lib.workspace.ports.serverPortForward.forwarded',
+      'Forwarded port {{port}} from {{host}}',
+      { port, host }
+    ),
+    {
+      description: translate(
+        'auto.lib.workspace.ports.serverPortForward.opened',
+        'Opened {{address}} in your default browser.',
+        { address }
+      )
+    }
+  )
 }
 
 function showPortForwardFailure(port: number, host: string, detail?: string): void {
