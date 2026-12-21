@@ -36,7 +36,8 @@ const noopActions = {
   onCancelDownload: vi.fn(),
   onDelete: vi.fn(),
   onSetUpCloud: vi.fn(),
-  onSetUp: vi.fn()
+  onSetUp: vi.fn(),
+  onChooseFile: vi.fn()
 }
 
 describe('VoiceSpeechModelRow localization', () => {
@@ -62,6 +63,8 @@ describe('VoiceSpeechModelRow localization', () => {
           recommended={false}
           setUpPending={false}
           deletePending={false}
+          modelFile={undefined}
+          chooseFilePending={false}
           {...noopActions}
         />
         <VoiceSpeechModelRow
@@ -74,6 +77,8 @@ describe('VoiceSpeechModelRow localization', () => {
           recommended={false}
           setUpPending={false}
           deletePending={false}
+          modelFile={undefined}
+          chooseFilePending={false}
           {...noopActions}
         />
       </TranslationScopeProvider>

@@ -1,5 +1,6 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
+import type { WhisperModelFileChoice } from '../../../shared/speech/models/whisper-model-file'
 import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
@@ -29,6 +30,8 @@ export type SpeechApi = {
   downloadModel: (modelId: string) => Promise<void>
   cancelDownload: (modelId: string) => Promise<void>
   deleteModel: (modelId: string) => Promise<void>
+  /** Opens a file picker and checks the picked Whisper file loads; only a file that does is saved and selected. */
+  chooseWhisperModelFile: () => Promise<WhisperModelFileChoice>
   startDictation: (
     modelId: string,
     context: DictationContext | undefined,

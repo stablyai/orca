@@ -1,5 +1,6 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
+import type { WhisperModelFileChoice } from '../../../shared/speech/models/whisper-model-file'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
@@ -42,6 +43,8 @@ export const speechApi = {
     ipcRenderer.invoke('speech:cancelDownload', modelId),
   deleteModel: (modelId: string): Promise<void> =>
     ipcRenderer.invoke('speech:deleteModel', modelId),
+  chooseWhisperModelFile: (): Promise<WhisperModelFileChoice> =>
+    ipcRenderer.invoke('speech:chooseWhisperModelFile'),
   startDictation: async (
     modelId: string,
     context: DictationContext | undefined,
