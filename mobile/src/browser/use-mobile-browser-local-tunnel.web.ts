@@ -6,6 +6,10 @@ export function canRenderBrowserLocally(_client: RpcClient | null): boolean {
   return false
 }
 
+export function useCanRenderBrowserLocally(_client: RpcClient | null): boolean {
+  return false
+}
+
 export function useMobileBrowserLocalTunnel(): MobileBrowserLocalTunnel {
   return { status: 'unavailable' }
 }

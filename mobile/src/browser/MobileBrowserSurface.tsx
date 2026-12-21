@@ -19,7 +19,7 @@ import { MobileBrowserPane } from './MobileBrowserPane'
 import { MobileBrowserPlacedLocal } from './MobileBrowserPlacedLocal'
 import { MobileLocalBrowser } from './MobileLocalBrowser'
 import {
-  canRenderBrowserLocally,
+  useCanRenderBrowserLocally,
   useMobileBrowserLocalTunnel
 } from './use-mobile-browser-local-tunnel'
 
@@ -38,7 +38,7 @@ function failureMessage(error: unknown): string {
 export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX.Element {
   const { client, worktreeId, tab, onToast } = paneProps
   const mobileBrowserPaneStyles = useThemedStyles(mobileBrowserPaneStylesSheet)
-  const localPossible = canRenderBrowserLocally(client)
+  const localPossible = useCanRenderBrowserLocally(client)
   // A page served into the app shell cannot host native views, so it asks the shell to draw them.
   const shell = useShellLocalBrowser()
   const drawing = useBrowserDrawing(localPossible)

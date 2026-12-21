@@ -5,6 +5,8 @@ export type BrowserTunnelFrameChannel = {
   // False when the frame was not written, e.g. while reconnecting.
   send: (frame: Uint8Array) => boolean
   onFrame: (listener: (frame: Uint8Array) => void) => () => void
+  // False while the socket in use cannot carry frames (the relay); absent means always available.
+  isAvailable?: () => boolean
 }
 
 export class BrowserTunnelFrameListeners {
@@ -39,6 +41,10 @@ export class ActiveSessionBrowserTunnel implements BrowserTunnelFrameChannel {
       this.unlisten = source?.onFrame((received) => this.listeners.emit(received))
     }
     return source?.send(frame) ?? false
+  }
+
+  isAvailable(): boolean {
+    return this.activeSession().browserTunnel !== undefined
   }
 
   onFrame(listener: (frame: Uint8Array) => void): () => void {

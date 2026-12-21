@@ -58,7 +58,9 @@ describe('logical client browser tunnel', () => {
 
   it('refuses frames on a socket without a tunnel, such as the relay', async () => {
     const logical = createStableLogicalRpcClient(session().client, 'lan')
+    expect(logical.browserTunnel?.isAvailable?.()).toBe(true)
     await logical.migrateTo(session(false).client, 'relay')
+    expect(logical.browserTunnel?.isAvailable?.()).toBe(false)
     expect(logical.browserTunnel?.send(new Uint8Array([9]))).toBe(false)
   })
 })

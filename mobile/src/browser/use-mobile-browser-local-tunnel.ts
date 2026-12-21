@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import {
   MOBILE_BROWSER_TUNNEL_METHOD,
   type MobileBrowserTunnelEvent
@@ -47,7 +47,29 @@ function tunnelEvent(
 }
 
 export function canRenderBrowserLocally(client: RpcClient | null): boolean {
-  return !!client?.browserTunnel && OrcaProxiedBrowser?.isSupported() === true
+  // The logical client always has a channel; it carries frames only while the active socket does.
+  const tunnel = client?.browserTunnel
+  return (
+    tunnel !== undefined &&
+    (tunnel.isAvailable?.() ?? true) &&
+    OrcaProxiedBrowser?.isSupported() === true
+  )
+}
+
+/** canRenderBrowserLocally, re-read when the connection moves, e.g. to the relay, which carries no tunnel frames. */
+export function useCanRenderBrowserLocally(client: RpcClient | null): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const stopState = client?.onStateChange(onChange)
+      const stopPath = client?.onConnectionPathChange?.(onChange)
+      return () => {
+        stopState?.()
+        stopPath?.()
+      }
+    },
+    [client]
+  )
+  return useSyncExternalStore(subscribe, () => canRenderBrowserLocally(client))
 }
 
 // Each mounted pane gets its own proxy: proxy events carry only the key, so two bridges on one key would both answer
