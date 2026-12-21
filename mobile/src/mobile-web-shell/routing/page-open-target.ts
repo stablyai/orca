@@ -10,8 +10,9 @@ import { readTrail } from '../../navigation/restore/route-trail'
 import { isOverlayPageRoute } from '../../new-workspace/overlay-page-route'
 import {
   pageTrailKey,
+  peekLaunchPageTrail,
   recordPageTrail,
-  takeLaunchPageTrail
+  spendLaunchPageTrail
 } from '../../navigation/restore/page-trail-store'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
@@ -59,7 +60,7 @@ export function usePageOpenTarget(args: {
   // An overlay's page stack is not a place to return to.
   const trailKey = isOverlayPageRoute(route.pathname) ? null : pageTrailKey(route)
   // The stack this screen's page had when the app was last closed.
-  const [launchTrail] = useState(() => (trailKey === null ? null : takeLaunchPageTrail(trailKey)))
+  const [launchTrail] = useState(() => (trailKey === null ? null : peekLaunchPageTrail(trailKey)))
   const [restoreTrail, setRestoreTrail] = useState<readonly string[] | null>(launchTrail)
   useEffect(() => {
     if (trailKey === null) {
@@ -67,6 +68,7 @@ export function usePageOpenTarget(args: {
     }
     // Held until the page reports its own, so a second close before it loads loses nothing.
     if (launchTrail !== null) {
+      spendLaunchPageTrail(trailKey)
       recordPageTrail(trailKey, launchTrail)
     }
     return () => recordPageTrail(trailKey, null)

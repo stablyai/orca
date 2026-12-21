@@ -102,7 +102,7 @@ function planTrailSplice(
   const routes: object[] = []
   const panes: (readonly [string, string])[] = []
   for (const [index, href] of trail.entries()) {
-    const own = index === 0 && href.split('?')[0] === route.pathname
+    const own = index === 0 && decodedPathnameOf(href) === decodedPathnameOf(route.pathname)
     const opened =
       own || opensHere(href) ? stackRouteForHref(href, linking, state.routeNames) : null
     if (opened === null) {

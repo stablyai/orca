@@ -37,11 +37,14 @@ export function seedLaunchPageTrails(trails: Readonly<Record<string, readonly st
   launched = new Map(Object.entries(trails))
 }
 
-/** Once per screen: a later visit to the same screen starts with no stack. */
-export function takeLaunchPageTrail(key: string): readonly string[] | null {
-  const trail = launched.get(key) ?? null
+/** Pure, for a render that React may run twice or discard. */
+export function peekLaunchPageTrail(key: string): readonly string[] | null {
+  return launched.get(key) ?? null
+}
+
+/** Once per screen, when it has mounted: a later visit to the same screen starts with no stack. */
+export function spendLaunchPageTrail(key: string): void {
   launched.delete(key)
-  return trail
 }
 
 export function clearLaunchPageTrails(): void {
