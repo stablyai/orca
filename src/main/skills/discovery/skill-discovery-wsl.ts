@@ -204,8 +204,8 @@ async function executeWslSkillDiscovery(distro: string, script: string): Promise
     timeoutMs: WSL_SCAN_TIMEOUT_MS,
     maxOutputBytes: WSL_SCAN_MAX_OUTPUT_BYTES
   })
-  // Nonzero/timeout must throw: empty stdout would parse as zero installed skills.
-  if (result.code !== 0 || result.timedOut) {
+  // A truncated prefix can parse as a complete but smaller inventory.
+  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     throw new Error('skill-discovery-wsl-scan-failed')
   }
   return result.stdout
