@@ -23,6 +23,10 @@ import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
+import {
+  sameChatDismissZone,
+  type BridgeChatDismissZone
+} from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
 import { sharedAgentBridgeRoutes } from '../../bots/shared-agents/shared-agent-call-routing'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
@@ -82,6 +86,8 @@ export type MobileWebShellBridgeView = {
   readonly sendBack: () => boolean
   /** Hands the mounted host one "Open Orca" connector return link. False with no host or an older page. */
   readonly sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
+  /** Active chat composer bar bounds for native interactive keyboard dismissal, cleared on session change. */
+  readonly chatDismissZone: BridgeChatDismissZone | null
 }
 
 export type MobileWebShellBridgeArgs = {
@@ -152,6 +158,10 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const clientIdRef = useRef(clientId)
   const clientRef = useRef(client)
   const [framesWithoutHost] = useState(createPageFramesWithoutHost)
+  const [chatDismissState, setChatDismissState] = useState<{
+    sessionId: string | null
+    zone: BridgeChatDismissZone | null
+  }>({ sessionId: null, zone: null })
   // Update refs on every commit before host construction; native frames may arrive before passive effects.
   useLayoutEffect(() => {
     argsRef.current = args
@@ -209,7 +219,14 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           recordShellLifecycleLine(latest.hostId, line)
         }
       }),
-      ...latestBridgeCallbacks(argsRef)
+      ...latestBridgeCallbacks(argsRef),
+      onChatDismissZone: (zone) => {
+        setChatDismissState((current) =>
+          current.sessionId === sessionId && sameChatDismissZone(current.zone, zone)
+            ? current
+            : { sessionId, zone }
+        )
+      }
     })
     hostRef.current = { sessionId, host }
     // Reset host-owned drop totals on rebuild so a new lower count cannot look like frames being recovered.
@@ -321,6 +338,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     sendBack: useCallback(() => {
       const mounted = hostRef.current
       return mounted !== null && mounted.sessionId === sessionId && mounted.host.sendBack()
-    }, [sessionId])
+    }, [sessionId]),
+    chatDismissZone: chatDismissState.sessionId === sessionId ? chatDismissState.zone : null
   }
 }

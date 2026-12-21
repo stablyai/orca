@@ -100,6 +100,10 @@ public class OrcaMobileWebShellModule: Module {
         view.setBackEdgeSwipe(value)
       }
 
+      Prop("chatDismissZone") { (view: OrcaMobileWebShellView, value: [String: Double]?) in
+        view.setChatDismissZone(value)
+      }
+
       AsyncFunction("postBridgeMessage") {
         (view: OrcaMobileWebShellView, json: String, promise: Promise) in
         try view.postBridgeMessage(json, promise: promise)

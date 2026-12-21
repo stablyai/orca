@@ -231,6 +231,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       connectorReturn.readReady()
       // Dropped like the Back claim: a page still showing a terminal claims again on this `init`.
       terminalKeyRail.readClaim(false)
+      options.onChatDismissZone?.(null)
       // Every time it is asked, not once: the page re-asks on a backoff, and each ask is answered
       // with the route the shell holds now. That is the whole repair path for a frame that never
       // arrived (ruling 34) — nothing here waits on one, and nothing retries one.
@@ -279,6 +280,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         back.drop()
         connectorReturn.drop()
         terminalKeyRail.readClaim(false)
+        options.onChatDismissZone?.(null)
         return
     }
   }

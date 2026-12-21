@@ -21,6 +21,7 @@ import type {
   ComposerAllocation,
   ComposerAllocationProps
 } from './MobileNativeChatComposerAllocation'
+import { ChatDismissZoneReporter } from '../use-chat-dismiss-zone'
 
 const AllocationContext = createContext<ComposerAllocation | null>(null)
 
@@ -92,7 +93,12 @@ export function MobileNativeChatComposerAllocation({
     () => ({ reserveRef, reservation, fieldMaxHeight, onActiveChange: setActive, onIntrinsic }),
     [reservation, fieldMaxHeight, onIntrinsic]
   )
-  return <AllocationContext value={value}>{children}</AllocationContext>
+  return (
+    <AllocationContext value={value}>
+      {children}
+      <ChatDismissZoneReporter anchorRef={anchorRef} />
+    </AllocationContext>
+  )
 }
 
 export function MobileNativeChatComposerMenuReservation() {
