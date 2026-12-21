@@ -36067,15 +36067,15 @@
     "fixThenRetry": "ファイルを修正してから、もう一度お試しください。",
     "tryAgain": "再試行",
     "copyPath": "パスをコピー",
-    "installFailedTitleCount": "{{n}} 件のエージェントの CLI フックをインストールできませんでした",
+    "installFailedTitleCount": "{{n}} 件のAgentの CLI フックをインストールできませんでした",
     "fixFilesThenRetry": "ファイルを修正してから、もう一度お試しください。",
     "details": "詳細",
     "copyPaths": "パスをコピー",
     "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
-    "liveStatusFailedTitleCount": "{{n}} 件のエージェントのライブステータスをオンにできませんでした",
-    "liveStatusFailedBody": "Orca はフックを使って {{agent}} CLI エージェントのステータスをライブ表示します。<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
-    "liveStatusFailedBodyMany": "Orca はフックを使って CLI エージェントのステータスをライブ表示します。<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
-    "liveStatusFailedBodyGeneric": "Orca はフックを使って {{agent}} CLI エージェントのステータスをライブ表示します。[詳細] を開いて問題を確認してから、もう一度お試しください。",
-    "liveStatusFailedBodyManyGeneric": "Orca はフックを使って CLI エージェントのステータスをライブ表示します。[詳細] を開いて問題を確認してから、もう一度お試しください。"
+    "liveStatusFailedTitleCount": "{{n}} 件のAgentのライブステータスをオンにできませんでした",
+    "liveStatusFailedBody": "Orca はフックを使って {{agent}} CLI Agentのステータスをライブ表示します。<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "liveStatusFailedBodyMany": "Orca はフックを使って CLI Agentのステータスをライブ表示します。<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "liveStatusFailedBodyGeneric": "Orca はフックを使って {{agent}} CLI Agentのステータスをライブ表示します。[詳細] を開いて問題を確認してから、もう一度お試しください。",
+    "liveStatusFailedBodyManyGeneric": "Orca はフックを使って CLI Agentのステータスをライブ表示します。[詳細] を開いて問題を確認してから、もう一度お試しください。"
   }
 }
