@@ -1,5 +1,3 @@
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { taskSourceRuntimeTarget } from '../task-source-runtime-target'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import {
@@ -166,13 +164,10 @@ export function lookupSmartGitHubSubmitItem(
     if (!wakeWslDistro || !cached.passivePending) {
       return cached.promise
     }
-    // Only local IPC carries wake permission. A refused passive read is evicted before this retry.
+    // A failed passive read is evicted first. Active submits share one fresh attempt.
     if (intent.kind === 'hash-number') {
-      if (taskSourceRuntimeTarget(sourceContext).kind === 'environment') {
-        return cached.promise
-      }
       return cached.promise.catch((error) => {
-        if (!isWslDistroNotRunningRefusal(error) || lookup.isCancelled?.()) {
+        if (lookup.isCancelled?.()) {
           throw error
         }
         return lookupSmartGitHubSubmitItem(lookup)

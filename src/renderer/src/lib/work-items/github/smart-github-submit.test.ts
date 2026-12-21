@@ -47,13 +47,15 @@ it('concurrent submits share one waking retry after a stopped distro refuses typ
   expect(workItem).toHaveBeenNthCalledWith(2, expect.objectContaining({ wakeWslDistro: true }))
 })
 
-it('shares ordinary failures and allows immediate explicit retry', async () => {
+it('retries a failed search once before giving up and allows another explicit attempt', async () => {
   const { pending, workItem, lookup } = fixture(13)
-  const both = Promise.allSettled([lookup(), lookup(true)])
+  workItem.mockRejectedValueOnce(new Error('still offline'))
+  const both = Promise.allSettled([lookup(), lookup(true), lookup(true)])
   pending.reject(new Error('offline'))
-  expect((await both).map((result) => result.status)).toEqual(['rejected', 'rejected'])
-  await expect(lookup(true)).resolves.toBeNull()
+  expect((await both).map((result) => result.status)).toEqual(['rejected', 'rejected', 'rejected'])
   expect(workItem).toHaveBeenCalledTimes(2)
+  await expect(lookup(true)).resolves.toBeNull()
+  expect(workItem).toHaveBeenCalledTimes(3)
 })
 
 it('a cancelled submit cannot wake a distro on a late refusal', async () => {

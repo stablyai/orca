@@ -206,6 +206,10 @@ export function useGitHubSubmitResolution(input: GitHubSubmitResolutionInput) {
         )
       }
 
+      if (isCancelled()) {
+        return { kind: 'none' }
+      }
+
       const itemIdentity = resolveGitHubWorkItemIdentity(item)
       const prStartPoint =
         !isProjectGroupTarget && itemIdentity.type === 'pr' && selectedRepo && selectedRepoIsGit
