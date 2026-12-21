@@ -32,6 +32,13 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+const ownVal = (o: Record<string, unknown>, k: string): unknown =>
+  Object.hasOwn(o, k) ? o[k] : undefined
+
+function setOwnProperty(obj: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true })
+}
+
 export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
 }
@@ -131,7 +138,7 @@ export function mergeSettings(
         delete settings.mcpServers
       }
     } else if (Object.hasOwn(defaults, key)) {
-      settings[key] = defaults[key]
+      setOwnProperty(settings, key, defaults[key])
     } else {
       delete settings[key]
     }
@@ -141,7 +148,7 @@ export function mergeSettings(
     const settings: Record<string, unknown> = { ...defaults }
     for (const key of Object.keys(current.value)) {
       if (isPrivateSetting(key)) {
-        settings[key] = current.value[key]
+        setOwnProperty(settings, key, current.value[key])
       }
     }
     for (const key of ['env', 'mcpServers']) {
@@ -154,10 +161,11 @@ export function mergeSettings(
   const last = lastSync.value
   const settings = { ...current.value }
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
+    const prev = ownVal(last, key)
     if (
-      last[key] === digests[key] ||
-      (key === 'env' && typeof last[key] === 'string' && legacy.env.includes(last[key])) ||
-      (key === 'mcpServers' && legacy.mcpServers !== undefined && last[key] === legacy.mcpServers)
+      prev === ownVal(digests, key) ||
+      (key === 'env' && typeof prev === 'string' && legacy.env.includes(prev)) ||
+      (key === 'mcpServers' && legacy.mcpServers !== undefined && prev === legacy.mcpServers)
     ) {
       continue
     }
@@ -284,7 +292,6 @@ export async function syncClaudeProfileSettings(
     const emptyLocal =
       basename(source) === 'settings.local.json' &&
       current.kind === 'absent' &&
-      !Object.keys(defaults).length &&
       !Object.keys(settings).length
     const unchanged =
       current.kind === 'present'

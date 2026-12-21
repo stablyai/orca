@@ -1,8 +1,10 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -15,7 +17,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { getPath: () => '/unused-test-path' } }))
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof NodeFs>()
-  return { ...fs, unlinkSync: vi.fn(fs.unlinkSync) }
+  return {
+    ...fs,
+    lstatSync: vi.fn(fs.lstatSync),
+    readFileSync: vi.fn(fs.readFileSync),
+    renameSync: vi.fn(fs.renameSync),
+    unlinkSync: vi.fn(fs.unlinkSync)
+  }
 })
 import {
   CLAUDE_PROFILE_CLEANUP_VERSION,
@@ -42,6 +50,10 @@ function root(): string {
   return dir
 }
 afterEach(() => {
+  for (const fn of [lstatSync, readFileSync, renameSync, unlinkSync]) {
+    vi.mocked(fn).mockClear()
+  }
+  vi.mocked(renameSync).mockReset()
   vi.mocked(unlinkSync).mockReset()
   for (const dir of roots.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -121,8 +133,8 @@ describe('Claude profile namespace', () => {
     const marker = join(dir, 'claude-profiles/a/profile.json')
     const original = readFileSync(marker, 'utf8')
     rmSync(profile.home, { recursive: true })
-    vi.mocked(unlinkSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    vi.mocked(renameSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('io'), { code: 'EIO' })
     })
     expect(() => prepareClaudeProfileDirectory(dir, profile, userHome)).toThrow()
     expect(existsSync(profile.home)).toBe(false)
@@ -226,5 +238,45 @@ describe('Claude profile namespace', () => {
         'cleanup version invalid'
       )
     }
+  })
+
+  it('uses single-read completed setup and preserves v2 across mid-recreation and mid-publish races', () => {
+    const [dir, userHome] = [root(), root()]
+    const profile = describeClaudeProfile(dir, 'a', local)
+    const marker = claudeProfileMarkerPath(profile)
+    const v2 = { version: 1, accountId: 'a', runtime: 'host', cleanupVersion: 2 }
+    prepareClaudeProfileDirectory(dir, profile, userHome)()
+
+    // Existing completed home performs exactly 1 marker read and 3 marker/home lstats per setup.
+    vi.mocked(readFileSync).mockClear()
+    vi.mocked(lstatSync).mockClear()
+    for (let i = 0; i < 10; i++) {
+      prepareClaudeProfileDirectory(dir, profile, userHome)()
+    }
+    const mReads = vi.mocked(readFileSync).mock.calls.filter(([p]) => p === marker).length
+    const mhStats = vi
+      .mocked(lstatSync)
+      .mock.calls.filter(([p]) => p === marker || p === profile.home).length
+    expect({ mReads, mhStats }).toEqual({ mReads: 10, mhStats: 30 })
+
+    // Installing v2 immediately before missing-home rename or unlink never loses v2.
+    const realRename = vi.mocked(renameSync).getMockImplementation()!
+    rmSync(profile.home, { recursive: true, force: true })
+    vi.mocked(renameSync).mockImplementationOnce((from, to) => {
+      writeFileSync(marker, `${JSON.stringify(v2)}\n`)
+      return realRename(from, to)
+    })
+    prepareClaudeProfileDirectory(dir, profile, userHome)()
+    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(v2)
+
+    // Installing v2 right before sync markSetUp(1) rename over an unversioned marker preserves v2.
+    writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
+    const prepared = prepareClaudeProfileDirectory(dir, profile, userHome)
+    vi.mocked(renameSync).mockImplementationOnce((from, to) => {
+      writeFileSync(marker, `${JSON.stringify(v2)}\n`)
+      return realRename(from, to)
+    })
+    prepared.markSetUp(1)
+    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(v2)
   })
 })

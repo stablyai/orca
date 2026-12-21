@@ -1,119 +1,111 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
 import * as fsp from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import * as br from '../../../../shared/file-content/node-bounded-file-reader'
 import * as ex from '../../../filesystem/exclusive-move-helper'
+import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
+import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
+import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
 import * as paths from '../claude-profile-paths'
 import { ClaudeProfileSurfaceError, type ClaudeProfileWarningCode } from '../claude-profile-report'
 import * as flt from './claude-profile-legacy-filter'
+import { CLEANUP_MAX_BYTES, isPresent, SURFACES } from './claude-profile-cleanup-schema'
 
-export const CLEANUP_MAX_BYTES = 4 * 1024 * 1024
-export const SURFACES: readonly flt.LegacySurface[] = ['settings.json', 'settings.local.json']
-export type SurfaceBaseline = { target: string; sync: string }
+export * from './claude-profile-cleanup-schema'
 export type OwnedTxIdentity = { parentDir: string; parentId: string; dir: string; dirId: string }
-export type ValidationDecision = 'pending' | 'validated' | 'rejected'
-export type ActiveOp = {
-  surface: flt.LegacySurface
-  kind: 'replace' | 'delete' | 'sync-only'
-  step: 'target' | 'sync'
-  stage: 'armed' | 'disarming' | 'committed'
-  expectedTarget: string
-  expectedSync: string
-  stageSnap?: string
-  validationDecision?: ValidationDecision
-  nextSync: Record<string, unknown>
-}
-export type TxRecord = {
-  version: 1
-  txId: string
-  homeIdentity: string
-  status: 'active' | 'done'
-  baseline: Record<flt.LegacySurface, SurfaceBaseline>
-  surfaces: Record<flt.LegacySurface, 'pending' | 'done' | 'conflict'>
-  op: ActiveOp | null
-}
-
-const PRESENT_RE = /^\d+:\d+:\d+:[0-9a-f]{64}$/
-const KNOWN_RE = /^(absent|\d+:\d+:\d+:[0-9a-f]{64})$/
-const SNAP_RE = /^(absent|unestablished|\d+:\d+:\d+:[0-9a-f]{64})$/
-const TX_KEYS = new Set('version txId homeIdentity status baseline surfaces op'.split(' '))
-const BASE_KEYS = new Set(['target', 'sync'])
-const OP_KEYS = new Set(
-  'surface kind step stage expectedTarget expectedSync stageSnap validationDecision nextSync'.split(
-    ' '
-  )
-)
-const SURF_SET = new Set<string>(SURFACES)
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 const isReg = (s: BigIntStats) => s.isFile() && !s.isSymbolicLink() && s.nlink === 1n
 const idOf = (s: BigIntStats) => `${s.dev}:${s.ino}`
 const meta = (s: BigIntStats) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
-const hasKeys = (o: Record<string, unknown>, s: ReadonlySet<string>) =>
-  Object.keys(o).every((k) => s.has(k))
-const isStr = (v: unknown, re: RegExp): v is string => typeof v === 'string' && re.test(v)
 const absentNull = (e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e))
 const statNull = (p: string) => fsp.lstat(p, { bigint: true }).catch(absentNull)
-const errCode = (e: unknown) => (isObj(e) && 'code' in e ? String(e.code) : '')
+const errCode = (e: unknown) => (typeof e === 'object' && e && 'code' in e ? String(e.code) : '')
 const isWin = process.platform === 'win32'
 const noFollow = (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
 const READ_FLAGS = constants.O_RDONLY | (isWin ? 0 : noFollow)
 const HOLD_MAP = { unlinked: 'retired', absent: 'absent', mismatch: 'conflict' } as const
-
+const markerQueues = new Map<string, Promise<void>>()
+const queueKey = (p: string) => (isWin ? resolve(p).toLowerCase() : resolve(p))
+const exactBase = (p: string) => fsp.realpath(p).then((r) => basename(r) === basename(p))
+const [swallow, rand] = [() => {}, () => randomBytes(6).toString('hex')]
 export const createTxId = (): string => randomBytes(16).toString('hex')
-export const isPresent = (s: string) => PRESENT_RE.test(s)
 export const surfErr = (c: ClaudeProfileWarningCode, m: string) =>
   new ClaudeProfileSurfaceError(c, m)
-export const snapsEqual = (a: string, b: string) => a !== 'unestablished' && a === b
 function must(ok: boolean, c: ClaudeProfileWarningCode, m: string): asserts ok {
   if (!ok) {
     throw surfErr(c, m)
   }
 }
-
 export function slotsFor(home: string, dir: string, s: flt.LegacySurface) {
   const [p, y] = [s === 'settings.json' ? 's0' : 's1', s.replace('.json', '-sync.json')]
   const at = (n: string) => join(dir, `${p}-${n}`)
   const sync = join(dirname(home), y)
   return [join(home, s), at('stage'), at('hold'), sync, at('sync-stage'), at('sync-hold')] as const
 }
-
 export async function assertRealDir(dir: string): Promise<string> {
   const st = await fsp.lstat(dir, { bigint: true })
   must(st.isDirectory() && !st.isSymbolicLink(), 'retained-conflict', 'Not a real directory')
   return idOf(st)
 }
-
 export const verifyOwnedTxPaths = (c: OwnedTxIdentity): Promise<boolean> =>
   dirname(c.dir) !== c.parentDir
     ? Promise.resolve(false)
-    : Promise.all([assertRealDir(c.parentDir), assertRealDir(c.dir), fsp.readdir(c.parentDir)])
-        .then(([p, d, l]) => p === c.parentId && d === c.dirId && l.includes(basename(c.dir)))
+    : Promise.all([assertRealDir(c.parentDir), assertRealDir(c.dir), exactBase(c.dir)])
+        .then(([p, d, ok]) => p === c.parentId && d === c.dirId && ok)
         .catch(() => false)
-
-export async function unlinkVerifiedOwnedFile(c: OwnedTxIdentity, p: string, expId: string) {
-  const okDir = dirname(p) === c.dir && basename(p) !== 'tx.lock' && (await verifyOwnedTxPaths(c))
-  const st = okDir ? await statNull(p).catch(() => 'err' as const) : 'err'
-  if (st === null) {
-    return 'absent' as const
+async function moveNoOverwrite(from: string, to: string): Promise<boolean> {
+  try {
+    const ok = await linkWithoutReplacing(from, to)
+    return (await (ok && fsp.unlink(from).catch(swallow)), ok)
+  } catch (e) {
+    if (!isHardLinkUnsupported(e)) {
+      throw e
+    }
+    const free = (await statNull(to).catch(() => 'err')) === null
+    return free ? (await fsp.rename(from, to), true) : false
   }
-  const ok = st !== 'err' && isReg(st) && idOf(st) === expId && (await verifyOwnedTxPaths(c))
-  return ok ? (await fsp.unlink(p), 'unlinked' as const) : ('mismatch' as const)
 }
-
+async function isolateAndUnlinkOwned(
+  c: OwnedTxIdentity,
+  p: string,
+  expId: string,
+  verify?: (q: string) => Promise<boolean>
+): Promise<'unlinked' | 'absent' | 'mismatch'> {
+  const okPre = dirname(p) === c.dir && basename(p) !== 'tx.lock' && (await verifyOwnedTxPaths(c))
+  const pre = okPre ? await statNull(p).catch(() => 'err' as const) : ('err' as const)
+  if (pre === null || pre === 'err' || !isReg(pre) || idOf(pre) !== expId) {
+    return pre === null ? 'absent' : 'mismatch'
+  }
+  const qDir = join(c.parentDir, `.retire-${rand()}`)
+  await fsp.mkdir(qDir, { mode: 0o700 })
+  const [qDirId, q] = [await assertRealDir(qDir), join(qDir, 'item')]
+  try {
+    await fsp.rename(p, q)
+  } catch (e) {
+    return (await fsp.rmdir(qDir).catch(swallow), isDefinitiveAbsence(e) ? 'absent' : 'mismatch')
+  }
+  const pOk = (await assertRealDir(c.parentDir).catch(() => '')) === c.parentId
+  const dOk = (await assertRealDir(qDir).catch(() => '')) === qDirId
+  const qSt = await statNull(q).catch(() => 'err' as const)
+  const idOk = pOk && dOk && qSt !== null && qSt !== 'err' && isReg(qSt) && idOf(qSt) === expId
+  const ok = idOk && (!verify || (await verify(q)))
+  await (ok ? fsp.unlink(q) : moveNoOverwrite(q, p).catch(swallow))
+  return (await fsp.rmdir(qDir).catch(swallow), ok ? 'unlinked' : 'mismatch')
+}
+export const unlinkVerifiedOwnedFile = (c: OwnedTxIdentity, p: string, expId: string) =>
+  isolateAndUnlinkOwned(c, p, expId)
 /** Identity-bound retirement of completed tx metadata; never unlinks `tx.lock` or swapped paths. */
 export async function retireCompletedCleanupTx(
   o: OwnedTxIdentity & { txPath: string; txFileId: string }
 ): Promise<'retired' | 'absent' | 'refused'> {
   const ok = o.txPath === join(o.dir, 'tx.json')
-  const r = ok ? await unlinkVerifiedOwnedFile(o, o.txPath, o.txFileId) : 'mismatch'
+  const r = ok ? await isolateAndUnlinkOwned(o, o.txPath, o.txFileId) : 'mismatch'
   return r === 'unlinked' ? 'retired' : r === 'absent' ? 'absent' : 'refused'
 }
-
 export async function openCleanupSession(
   home: string,
   opts?: { program?: string; spawn?: PipedProcessSpawner }
@@ -134,95 +126,112 @@ export async function openCleanupSession(
     const ctx = { parentDir, parentId, dir, dirId }
     return { ...ctx, homeId, lockPath, lockId: idOf(lSt), txPath: join(dir, 'tx.json'), session }
   } catch (e) {
-    if (e instanceof ClaudeProfileSurfaceError) {
-      throw e
-    }
     const k = e instanceof ex.ExclusiveMoveSessionError ? e.kind : ''
     const c = k === 'busy' ? 'locked' : k === 'unsupported' ? 'cross-filesystem' : 'failed'
-    throw surfErr(c, e instanceof Error ? e.message : String(e))
+    const msg = e instanceof Error ? e.message : String(e)
+    throw e instanceof ClaudeProfileSurfaceError ? e : surfErr(c, msg)
   }
 }
-
 export async function readVerifiedFile(p: string, max = CLEANUP_MAX_BYTES) {
+  const [limit, name] = [Math.min(Math.max(0, max), CLEANUP_MAX_BYTES), basename(p)]
   await assertRealDir(dirname(p))
-  const name = basename(p)
   let fh: fsp.FileHandle | undefined
   try {
     const st = await statNull(p)
     if (!st) {
       return { snap: 'absent' as const }
     }
-    const listed = (await fsp.readdir(dirname(p))).includes(name)
-    must(isReg(st) && listed, 'retained-conflict', `Unsafe: ${name}`)
+    must(isReg(st) && (await exactBase(p)), 'retained-conflict', `Unsafe: ${name}`)
     fh = await fsp.open(p, READ_FLAGS)
     const fSt = await fh.stat({ bigint: true })
     must(isReg(fSt) && idOf(fSt) === idOf(st), 'retained-conflict', `Unsafe: ${name}`)
-    const { buffer } = await br.readNodeFileHandleWithinLimit(fh, max, { regularFileOnly: true })
+    const { buffer } = await br.readNodeFileHandleWithinLimit(fh, limit, { regularFileOnly: true })
     const after = await fsp.lstat(p, { bigint: true })
     const ok = isReg(after) && meta(after) === meta(st) && BigInt(buffer.length) === st.size
     must(ok, 'locked', `Changed: ${name}`)
     return { raw: buffer, fileId: idOf(st), snap: `${idOf(st)}:${buffer.length}:${sha(buffer)}` }
   } catch (e) {
-    if (e instanceof ClaudeProfileSurfaceError) {
-      throw e
-    }
     const bad = e instanceof br.NodeFileNotRegularError || /^(ELOOP|ENOTDIR)$/.test(errCode(e))
     const msg = e instanceof br.NodeFileReadTooLargeError ? e.message : `Read: ${name}`
-    throw surfErr(bad ? 'retained-conflict' : 'unreadable', msg)
+    const c = bad ? 'retained-conflict' : 'unreadable'
+    throw e instanceof ClaudeProfileSurfaceError ? e : surfErr(c, msg)
   } finally {
     await fh?.close()
   }
 }
-
 export async function verifySlot(p: string, exp: string): Promise<'match' | 'absent' | 'mismatch'> {
   if (!isPresent(exp)) {
     const abs = exp === 'absent' && (await statNull(p).catch(() => 'err')) === null
     return abs ? 'match' : 'mismatch'
   }
+  const lim = Math.min(Number(exp.split(':')[2]), CLEANUP_MAX_BYTES)
   const chk = (r: { snap: string }) =>
     r.snap === 'absent' ? 'absent' : r.snap === exp ? 'match' : 'mismatch'
-  return readVerifiedFile(p, Number(exp.split(':')[2])).then(chk, () => 'mismatch')
+  return readVerifiedFile(p, lim).then(chk, () => 'mismatch')
 }
-
 export async function assertNoSourceAlias(src: string, targetSnap: string): Promise<void> {
   const st = isPresent(targetSnap) ? await fsp.stat(src, { bigint: true }).catch(() => null) : null
   must(!st || !targetSnap.startsWith(`${idOf(st)}:`), 'retained-conflict', 'Source/target alias')
 }
-
+const unlinkOwnTemp = async (p: string, expId?: string) => {
+  const st = await statNull(p).catch(() => null)
+  const owned = st && st.isFile() && !st.isSymbolicLink() && (!expId || idOf(st) === expId)
+  await (owned && fsp.unlink(p).catch(swallow))
+}
 export async function writeExclusiveFile(p: string, data: Buffer) {
   must(data.length <= CLEANUP_MAX_BYTES, 'unreadable', 'Staged settings exceed limit')
   const fh = await fsp.open(p, 'wx', 0o600)
+  let fileId: string | undefined
   try {
+    fileId = idOf(await fh.stat({ bigint: true }))
     await fh.writeFile(data)
     await fh.sync()
-    const fileId = idOf(await fh.stat({ bigint: true }))
-    return { fileId, snap: `${fileId}:${data.length}:${sha(data)}` }
-  } finally {
     await fh.close()
+    return { fileId, snap: `${fileId}:${data.length}:${sha(data)}` }
+  } catch (e) {
+    await fh.close().catch(swallow)
+    await unlinkOwnTemp(p, fileId)
+    throw e
   }
 }
-
-async function replaceChecked(target: string, data: Buffer, check: () => Promise<void>) {
-  await check()
-  const tmp = `${target}.${randomBytes(6).toString('hex')}.tmp`
+async function stageTemp<T>(
+  base: string,
+  data: Buffer,
+  check: () => Promise<void>,
+  commit: (tmp: string, id: string) => Promise<T>
+): Promise<T> {
+  const tmp = `${base}.${rand()}.tmp`
   const { fileId } = await writeExclusiveFile(tmp, data)
   try {
     await (!isWin && fsp.chmod(tmp, 0o600))
     await check()
-    await fsp.rename(tmp, target)
-    return fileId
-  } catch (e) {
-    await fsp.rm(tmp, { force: true }).catch(() => {})
-    throw e
+    return await commit(tmp, fileId)
+  } finally {
+    await unlinkOwnTemp(tmp, fileId)
   }
 }
-
-export const writePrivateJsonAtomic = (c: OwnedTxIdentity, p: string, val: unknown) =>
-  replaceChecked(p, Buffer.from(`${JSON.stringify(val)}\n`, 'utf8'), async () => {
+export async function writePrivateJsonAtomic(c: OwnedTxIdentity, p: string, val: unknown) {
+  const ok = async () =>
     must(dirname(p) === c.dir && (await verifyOwnedTxPaths(c)), 'retained-conflict', 'Tx dir')
-  })
-
-/** Identity-safe async marker publication that checks live profile.json and never downgrades. */
+  await ok()
+  const body = Buffer.from(`${JSON.stringify(val)}\n`, 'utf8')
+  return stageTemp(p, body, ok, async (tmp, id) => (await fsp.rename(tmp, p), id))
+}
+async function publishMarker(tmp: string, mPath: string, cur: { raw?: Buffer; snap: string }) {
+  if (!cur.raw) {
+    return moveNoOverwrite(tmp, mPath)
+  }
+  const held = `${mPath}.${rand()}.held`
+  if (!(await fsp.rename(mPath, held).then(() => true, absentNull))) {
+    return false
+  }
+  if ((await verifySlot(held, cur.snap)) !== 'match') {
+    return (await moveNoOverwrite(held, mPath).catch(swallow), false)
+  }
+  const ok = await moveNoOverwrite(tmp, mPath)
+  return (await fsp.unlink(held).catch(swallow), ok)
+}
+/** Serialized, downgrade-safe async marker publication that never overwrites a higher version. */
 export async function publishClaudeProfileMarker(opts: {
   profile: paths.ClaudeProfileDescriptor
   cleanupVersion: number
@@ -235,83 +244,43 @@ export async function publishClaudeProfileMarker(opts: {
     must(!exp || (await assertRealDir(prof.home)) === exp, 'retained-conflict', 'Home changed')
   }
   await check()
-  const mPath = paths.claudeProfileMarkerPath(prof)
-  const raw = (await readVerifiedFile(mPath, 64 * 1024)).raw
-  const live = raw ? paths.validateProfileMarkerObject(flt.parseStrictProfileJson(raw), prof) : null
-  if (live && (live.cleanupVersion ?? 0) >= cv) {
-    return live.cleanupVersion === cv ? 'unchanged' : 'preserved-higher'
-  }
-  const body = Buffer.from(`${paths.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8')
-  return (await replaceChecked(mPath, body, check), 'written')
-}
-
-function isValidOp(o: unknown): o is ActiveOp {
-  if (!isObj(o) || !hasKeys(o, OP_KEYS) || !flt.isValidSyncLedger(o.nextSync)) {
-    return false
-  }
-  const f1 =
-    isStr(o.surface, /^settings(\.local)?\.json$/) && isStr(o.kind, /^(replace|delete|sync-only)$/)
-  const f2 = isStr(o.step, /^(target|sync)$/) && isStr(o.stage, /^(armed|disarming|committed)$/)
-  const f3 = isStr(o.expectedTarget, KNOWN_RE) && isStr(o.expectedSync, KNOWN_RE)
-  const [s, d, dec] = [
-    o.stageSnap !== undefined,
-    o.validationDecision !== undefined,
-    o.validationDecision
+  const [mPath, body] = [
+    paths.claudeProfileMarkerPath(prof),
+    Buffer.from(`${paths.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8')
   ]
-  const delEnd = (o.stage === 'committed' || o.step === 'sync') && dec !== 'validated'
-  const delDec = isPresent(String(o.expectedTarget)) && isStr(dec, /^(pending|validated|rejected)$/)
-  const delOk = delDec && !(o.step === 'target' && s) && !delEnd
-  const okSo = !(o.kind === 'sync-only' && o.step === 'target' && (o.stage !== 'committed' || s))
-  const need =
-    o.stage !== 'committed' && (o.step === 'sync' || (o.step === 'target' && o.kind === 'replace'))
-  const okStg = (!s || isStr(o.stageSnap, PRESENT_RE)) && need === s
-  return f1 && f2 && f3 && (o.kind === 'delete' ? delOk : !d) && okSo && okStg
+  return runKeyedSerializedOperation(markerQueues, queueKey(mPath), () =>
+    withFileTransactionLock(mPath, async () => {
+      for (let i = 0; i < 4; i++) {
+        await check()
+        const cur = await readVerifiedFile(mPath, 64 * 1024)
+        const obj = cur.raw ? flt.parseStrictProfileJson(cur.raw) : null
+        const live = obj ? paths.validateProfileMarkerObject(obj, prof) : null
+        if (live && (live.cleanupVersion ?? 0) >= cv) {
+          return live.cleanupVersion === cv ? 'unchanged' : 'preserved-higher'
+        }
+        if (await stageTemp(mPath, body, check, (tmp) => publishMarker(tmp, mPath, cur))) {
+          return 'written'
+        }
+      }
+      throw surfErr('retained-conflict', 'Claude profile marker kept changing')
+    })
+  )
 }
-
-export function parseTxRecord(raw: unknown, expHomeId: string): TxRecord | null {
-  const h1 = isObj(raw) && hasKeys(raw, TX_KEYS) && raw.version === 1
-  const h2 = h1 && raw.homeIdentity === expHomeId && isStr(raw.txId, /^[0-9a-f]{16,64}$/)
-  const h3 = h2 && isStr(raw.homeIdentity, /^\d+:\d+$/) && isStr(raw.status, /^(active|done)$/)
-  if (!h3 || !isObj(raw.baseline) || !isObj(raw.surfaces)) {
-    return null
-  }
-  const { baseline: base, surfaces: surf, op } = raw
-  const okB = (s: flt.LegacySurface) => {
-    const b = base[s]
-    const bOk = isObj(b) && hasKeys(b, BASE_KEYS) && isStr(b.target, SNAP_RE)
-    return bOk && isStr(b.sync, SNAP_RE) && isStr(surf[s], /^(pending|done|conflict)$/)
-  }
-  const okM = hasKeys(base, SURF_SET) && hasKeys(surf, SURF_SET) && SURFACES.every(okB)
-  const okDone = op === null && SURFACES.every((s) => surf[s] === 'done')
-  const okAct = op === null || (isValidOp(op) && surf[op.surface] === 'pending')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated above.
-  return okM && (raw.status === 'done' ? okDone : okAct) ? (raw as TxRecord) : null
-}
-
 export async function inspectOldDraft(home: string, s: flt.LegacySurface) {
   const b = join(dirname(home), `${s}.provider-cleanup-v1`)
   const pend = await statNull(`${b}.pending`).then(Boolean, () => true)
   const st = pend ? null : await statNull(b).catch(() => 'bad' as const)
   return pend ? 'pending' : !st ? 'none' : st !== 'bad' && isReg(st) ? 'done' : 'pending'
 }
-
 export async function restoreHold(session: ex.ExclusiveMoveSession, hold: string, target: string) {
   const st = await statNull(hold).catch(() => 'bad' as const)
   return st === null || (st !== 'bad' && isReg(st) && (await session.move(hold, target)).ok)
 }
-
-/**
- * Settled POSIX boundary (Adjustment #3): after stage-to-target install succeeds, re-verify held
- * bytes and owned directory/file identity, unlinking only when unchanged. Any change observed
- * before unlink is retained as `'conflict'`. Writes through a non-cooperating already-open POSIX
- * file descriptor strictly after this check are outside the guarantee boundary.
- */
+/** Isolate and re-verify held bytes/identity before unlink; mismatches restore as `'conflict'`. */
 export async function retireHold(ctx: OwnedTxIdentity, hold: string, expSnap: string) {
-  const okDir = isPresent(expSnap) && (await verifyOwnedTxPaths(ctx))
-  const c = !isPresent(expSnap) ? 'absent' : okDir ? await verifySlot(hold, expSnap) : 'mismatch'
-  if (c !== 'match') {
-    return c === 'absent' ? ('absent' as const) : ('conflict' as const)
-  }
   const [dev, ino] = expSnap.split(':')
-  return HOLD_MAP[await unlinkVerifiedOwnedFile(ctx, hold, `${dev}:${ino}`)]
+  const chk = async (q: string) => (await verifySlot(q, expSnap)) === 'match'
+  return !isPresent(expSnap)
+    ? ('absent' as const)
+    : HOLD_MAP[await isolateAndUnlinkOwned(ctx, hold, `${dev}:${ino}`, chk)]
 }

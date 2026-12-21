@@ -412,7 +412,11 @@ it.each(['settings.json', 'settings.local.json'])(
     router.resumeDeferredHooks()
     await installed.promise
     await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toBeUndefined()
+    if (name === 'settings.local.json') {
+      expect(existsSync(target)).toBe(false)
+    } else {
+      expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toBeUndefined()
+    }
     writeFileSync(source, JSON.stringify({ statusLine }))
     router.resumeDeferredHooks()
     await vi.waitFor(() =>
@@ -489,7 +493,8 @@ for (const name of ['settings.json', 'settings.local.json']) {
     const source = join(home, name)
     const target = join(profile.home, name)
     const record = join(profile.home, '..', name.replace('.json', '-sync.json'))
-    const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')).statusLine
+    const read = (path: string) =>
+      existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).statusLine : undefined
     if (initial) {
       writeFileSync(source, JSON.stringify({ statusLine: initial }))
       await setup(false)
@@ -665,4 +670,16 @@ it('keeps an empty filtered settings.local.json absent on subsequent ordinary sy
   expect(existsSync(target)).toBe(false)
   expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
   expect(existsSync(target)).toBe(false)
+})
+
+it('keeps absent settings.local.json absent when only managed statusLine is deferred and resumes', async () => {
+  const source = join(dir, 'settings.local.json')
+  const target = join(dir, 'profile-settings.local.json')
+  const record = join(dir, 'settings.local-sync.json')
+  writeFileSync(source, JSON.stringify({ statusLine }))
+  expect(await syncClaudeProfileSettings(source, target, record, 'defer')).toBe('unchanged')
+  expect(existsSync(target)).toBe(false)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ statusLine: { pending: true } })
+  expect(await syncClaudeProfileSettings(source, target, record, 'resume')).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ statusLine })
 })

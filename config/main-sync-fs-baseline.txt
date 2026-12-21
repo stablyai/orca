@@ -60,7 +60,7 @@
 4 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 2 src/main/browser/site-settings/browser-profile-site-store.ts
 2 src/main/claude-accounts/profiles/claude-profile-homes.ts
-7 src/main/claude-accounts/profiles/claude-profile-paths.ts
+6 src/main/claude-accounts/profiles/claude-profile-paths.ts
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts

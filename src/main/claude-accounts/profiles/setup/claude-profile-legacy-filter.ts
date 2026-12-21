@@ -14,17 +14,14 @@ export type LegacyPlan =
       nextRecord: Rec
       outcome: 'unchanged' | 'synced'
     }
-
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const TOK =
   /[ \t\r\n]*(?:("(?:[^"\\]|\\.)*")|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)|(true|false|null)|([{}[\]:,]))/y
 const TRAIL_WS = /[ \t\r\n]*$/y
 const NUM_PARTS = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/
 const SHA256_RE = /^[0-9a-f]{64}$/
-
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
-const ownRec = (o: Rec, k: string): Rec | undefined =>
-  Object.hasOwn(o, k) && isRec(o[k]) ? o[k] : undefined
+const ownRec = (o: Rec, k: string) => (Object.hasOwn(o, k) && isRec(o[k]) ? o[k] : undefined)
 const bad = (m: string) => new ClaudeProfileSurfaceError('unreadable', m)
 const eqOwn = (o: Rec, k: string, v: unknown) => Object.hasOwn(o, k) && isDeepStrictEqual(v, o[k])
 
@@ -34,26 +31,27 @@ function canonicalDecimal(token: string): string | null {
     return null
   }
   const [, sign, intPart, frac = '', expPart = '0'] = m
-  const digits = `${intPart}${frac}`.replace(/^0+/, '')
-  if (!digits) {
+  const c = `${intPart}${frac}`
+  let [s, e] = [0, c.length]
+  while (s < e && c.charCodeAt(s) === 48) {
+    s++
+  }
+  while (e > s && c.charCodeAt(e - 1) === 48) {
+    e--
+  }
+  if (s === e) {
     return sign === '-' ? '-0' : '0'
   }
-  const trimmed = digits.replace(/0+$/, '')
-  const exp = BigInt(expPart) - BigInt(frac.length) + BigInt(digits.length - trimmed.length)
-  return `${sign}${trimmed}e${exp}`
+  return `${sign}${c.slice(s, e)}e${BigInt(expPart) - BigInt(frac.length) + BigInt(c.length - e)}`
 }
-
 function isLossyJsonNumber(token: string): boolean {
   const n = Number(token)
-  const badInt = /^-?\d+$/.test(token) && !Number.isSafeInteger(n)
-  const underflow = n === 0 && /[1-9]/.test(token.split(/[eE]/)[0] ?? '')
-  if (!Number.isFinite(n) || badInt || underflow) {
+  if (!Number.isFinite(n) || (Number.isInteger(n) && !Number.isSafeInteger(n))) {
     return true
   }
   const raw = canonicalDecimal(token)
   return raw === null || raw !== canonicalDecimal(String(n))
 }
-
 export function parseStrictProfileJson(raw: Buffer): Rec {
   let clean: string
   let parsed: unknown
@@ -78,11 +76,8 @@ export function parseStrictProfileJson(raw: Buffer): Rec {
     const [, str, num, , p] = m
     const top = stk.at(-1)
     if (p) {
-      void (p === '{'
-        ? stk.push(new Set())
-        : p === '['
-          ? stk.push(null)
-          : (p === '}' || p === ']') && stk.pop())
+      const pop = (p === '}' || p === ']') && stk.pop()
+      void (p === '{' ? stk.push(new Set()) : p === '[' ? stk.push(null) : pop)
       expectKey = p === '{' || Boolean(top && p === ',')
     } else if (str && top && expectKey) {
       const key = String(JSON.parse(str))
@@ -101,33 +96,21 @@ export function parseStrictProfileJson(raw: Buffer): Rec {
   }
   return parsed
 }
-
-export function isValidSyncLedger(value: unknown): value is Rec {
-  if (!isRec(value)) {
-    return false
-  }
-  return Object.entries(value).every(([key, entry]) => {
-    if (typeof entry === 'string') {
-      return SHA256_RE.test(entry)
-    }
-    if (key !== 'statusLine' || !isRec(entry)) {
-      return false
-    }
-    return Object.entries(entry).every(([sub, val]) =>
-      sub === 'copied'
-        ? typeof val === 'string' && SHA256_RE.test(val)
-        : sub === 'pending' && val === true
-    )
-  })
-}
-
+const okSl = ([s, x]: [string, unknown]) =>
+  s === 'copied' ? typeof x === 'string' && SHA256_RE.test(x) : s === 'pending' && x === true
+export const isValidSyncLedger = (value: unknown): value is Rec =>
+  isRec(value) &&
+  Object.entries(value).every(([k, v]) =>
+    typeof v === 'string'
+      ? SHA256_RE.test(v)
+      : k === 'statusLine' && isRec(v) && Object.entries(v).every(okSl)
+  )
 export function validateSyncLedger(value: unknown): Rec {
   if (!isValidSyncLedger(value)) {
     throw bad('Invalid sync ledger')
   }
   return value
 }
-
 export function planLegacySettingsMigration(
   surface: LegacySurface,
   curRaw: Buffer | undefined,
@@ -162,7 +145,8 @@ export function planLegacySettingsMigration(
     if (allowDel && !Object.keys(next).length) {
       return { kind: 'delete', nextRecord, outcome: 'synced' }
     }
-    if (cur && JSON.stringify(next) === JSON.stringify(cur)) {
+    const emptyLoc = !cur && local && !Object.keys(next).length
+    if (emptyLoc || (cur && JSON.stringify(next) === JSON.stringify(cur))) {
       return { kind: 'noop', nextRecord, outcome: 'unchanged' }
     }
     const nextText = `${JSON.stringify(next, null, 2)}\n`
@@ -177,9 +161,8 @@ export function planLegacySettingsMigration(
   }
   let base = cur
   if (!local) {
-    const out = new Map(
-      Object.entries(cur).filter(([k, v]) => !(priv.isPrivateSetting(k) && eqOwn(pObj, k, v)))
-    )
+    const keepTop = ([k, v]: [string, unknown]) => !(priv.isPrivateSetting(k) && eqOwn(pObj, k, v))
+    const out = new Map(Object.entries(cur).filter(keepTop))
     const [cEnv, pEnv] = [ownRec(cur, 'env'), ownRec(pObj, 'env')]
     if (cEnv && pEnv) {
       const entries = Object.entries(cEnv)
@@ -195,30 +178,25 @@ export function planLegacySettingsMigration(
         n,
         Object.hasOwn(dMcp, n) && eqOwn(pMcp, n, v) ? dMcp[n] : v
       ]
-      out.set('mcpServers', Object.fromEntries(new Map(Object.entries(cMcp).map(fix))))
+      out.set('mcpServers', Object.fromEntries(Object.entries(cMcp).map(fix)))
     }
     base = Object.fromEntries(out)
   }
   if (!sync) {
     return finish(base, { ...base })
   }
-  const merged = ps.mergeSettings(
-    defs,
-    digs,
-    { kind: 'present', value: base },
-    { kind: 'present', value: sync },
-    leg
-  )
+  const [cRead, sRead] = [
+    { kind: 'present' as const, value: base },
+    { kind: 'present' as const, value: sync }
+  ]
+  const merged = ps.mergeSettings(defs, digs, cRead, sRead, leg)
   const cMcp = ownRec(cur, 'mcpServers')
-  if (cMcp && pMcp) {
-    const div = Object.entries(cMcp).filter(
-      ([n, v]) => Object.hasOwn(pMcp, n) && !isDeepStrictEqual(v, pMcp[n])
-    )
-    if (div.length) {
-      const combined = new Map(Object.entries(ownRec(merged, 'mcpServers') ?? {}))
-      div.forEach(([n, v]) => combined.set(n, v))
-      merged.mcpServers = Object.fromEntries(combined)
-    }
+  const isDiv = ([n, v]: [string, unknown]) =>
+    Boolean(pMcp && Object.hasOwn(pMcp, n) && !isDeepStrictEqual(v, pMcp[n]))
+  const div = cMcp && pMcp ? Object.entries(cMcp).filter(isDiv) : []
+  if (div.length) {
+    const prevMcp = Object.entries(ownRec(merged, 'mcpServers') ?? {})
+    merged.mcpServers = Object.fromEntries([...prevMcp, ...div])
   }
   return finish(base, merged)
 }

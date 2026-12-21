@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, unlinkSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import * as hostPath from 'node:path'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
@@ -9,8 +9,15 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import * as pub from '../../filesystem/atomic-file-publication'
+import * as mk from './claude-profile-marker'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
+
+export {
+  CLAUDE_PROFILE_CLEANUP_VERSION,
+  formatProfileMarkerRecord,
+  validateProfileMarkerObject
+} from './claude-profile-marker'
 
 /** Caller-relative `executionHostId` routes calls but must not be persisted. */
 export type ClaudeProfileTarget =
@@ -25,7 +32,7 @@ export type ClaudeProfileDescriptor = {
 }
 
 export type ClaudeProfileRead<T> =
-  | { kind: 'present'; value: T }
+  | { kind: 'present'; value: T; text?: string }
   | { kind: 'absent' }
   // `text` is set when the file was read but did not parse.
   | { kind: 'unavailable'; error: unknown; text?: string }
@@ -42,7 +49,7 @@ export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<
     if (!isProfileObject(value)) {
       throw new Error('Expected a profile JSON object')
     }
-    return { kind: 'present', value }
+    return { kind: 'present', value, text }
   } catch (error) {
     return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error, text }
   }
@@ -69,7 +76,6 @@ export function describeClaudeProfile(
   }
 }
 
-export const CLAUDE_PROFILE_CLEANUP_VERSION = 1
 export type PreparedClaudeProfile = ((cleanupVersion?: number) => void) & {
   firstSetup: boolean
   cleanupVersion: number | null
@@ -77,48 +83,13 @@ export type PreparedClaudeProfile = ((cleanupVersion?: number) => void) & {
   markSetUp: (cleanupVersion?: number) => void
 }
 
-const isValidCleanupVersion = (cv: unknown): cv is number =>
-  typeof cv === 'number' && Number.isSafeInteger(cv) && cv >= 1
-const surfaceErr = (c: ClaudeProfileSurfaceError['code'], m: string) =>
+const surfErr = (c: ClaudeProfileSurfaceError['code'], m: string) =>
   new ClaudeProfileSurfaceError(c, m)
-const distroOf = (p: ClaudeProfileDescriptor) =>
-  p.target.runtime === 'wsl' ? p.target.distro : undefined
-
-// Persist host-local identity in a stable key order for comparison.
-function ownershipRecord(v: unknown, a: unknown, r: unknown, d: unknown, cv?: number): string {
-  const base = { version: v, accountId: a, runtime: r, distro: d }
-  return JSON.stringify(cv === undefined ? base : { ...base, cleanupVersion: cv })
-}
-
-export const formatProfileMarkerRecord = (p: ClaudeProfileDescriptor, cv?: number): string =>
-  ownershipRecord(p.version, p.accountId, p.target.runtime, distroOf(p), cv)
-
-const comparableOwnership = (v: unknown, a: unknown, r: unknown, d: unknown): string =>
-  ownershipRecord(v, a, r, r === 'wsl' && typeof d === 'string' ? d.trim().toLowerCase() : d)
-
-export function validateProfileMarkerObject(
-  value: unknown,
-  profile: ClaudeProfileDescriptor
-): { cleanupVersion: number | null } {
-  if (!isProfileObject(value)) {
-    throw surfaceErr('unreadable', 'Claude profile marker is unreadable')
-  }
-  const { version: v, accountId: a, target: t } = profile
-  const want = comparableOwnership(v, a, t.runtime, distroOf(profile))
-  if (comparableOwnership(value.version, value.accountId, value.runtime, value.distro) !== want) {
-    throw surfaceErr('invalid-profile', 'Claude profile belongs to another account or target')
-  }
-  const cv = Object.hasOwn(value, 'cleanupVersion') ? value.cleanupVersion : undefined
-  if (cv !== undefined && !isValidCleanupVersion(cv)) {
-    throw surfaceErr('invalid-profile', 'Claude profile cleanup version invalid')
-  }
-  return { cleanupVersion: cv ?? null }
-}
 
 function readOwnershipMarker(file: string, profile: ClaudeProfileDescriptor) {
   try {
     if (!lstatSync(file).isFile()) {
-      throw surfaceErr('invalid-profile', 'Claude profile marker is not a file')
+      throw surfErr('invalid-profile', 'Claude profile marker is not a file')
     }
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -128,9 +99,9 @@ function readOwnershipMarker(file: string, profile: ClaudeProfileDescriptor) {
   }
   const marker = readClaudeProfileObject(file)
   if (marker.kind !== 'present') {
-    throw surfaceErr('unreadable', 'Claude profile marker is unreadable')
+    throw surfErr('unreadable', 'Claude profile marker is unreadable')
   }
-  return validateProfileMarkerObject(marker.value, profile)
+  return { ...mk.validateProfileMarkerObject(marker.value, profile), text: marker.text ?? '' }
 }
 
 // Setup writes this marker only after completing successfully.
@@ -150,61 +121,80 @@ export function prepareClaudeProfileDirectory(
   try {
     expected = describeClaudeProfile(dataRoot, profile.accountId, profile.target)
   } catch (error) {
-    throw surfaceErr('invalid-profile', String(error))
+    throw surfErr('invalid-profile', String(error))
   }
   if (profile.version !== 1 || profile.home !== expected.home) {
-    throw surfaceErr('invalid-profile', 'Claude profile does not match its account namespace')
+    throw surfErr('invalid-profile', 'Claude profile does not match its account namespace')
   }
   assertClaudeProfileDescendant(dataRoot, profile.home)
   assertOutsideDefaultClaudeHomes(profile.home, userHome, userConfigDir)
   const markerPath = claudeProfileMarkerPath(profile)
-  const [readMarker, statHome] = [
-    () => readOwnershipMarker(markerPath, profile),
+  const [readAt, statHome] = [
+    (file: string) => readOwnershipMarker(file, profile),
     () => lstatSync(profile.home, { bigint: true })
   ]
-  const marker = readMarker()
-  let missingHome = false
+  const marker = readAt(markerPath)
+  let existingHome: ReturnType<typeof statHome> | null = null
   try {
-    if (!statHome().isDirectory()) {
-      throw surfaceErr('invalid-profile', 'Claude profile home is not a directory')
+    const st = statHome()
+    if (!st.isDirectory()) {
+      throw surfErr('invalid-profile', 'Claude profile home is not a directory')
     }
+    existingHome = st
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
-    missingHome = true
   }
-  const keepHigher = (marker?.cleanupVersion ?? 0) > CLAUDE_PROFILE_CLEANUP_VERSION
-  if (missingHome && marker !== null && !keepHigher) {
-    unlinkSync(markerPath)
+  const missingHome = existingHome === null
+  const curVer = mk.CLAUDE_PROFILE_CLEANUP_VERSION
+  let keptVersion = (marker?.cleanupVersion ?? 0) > curVer ? marker!.cleanupVersion : null
+  if (missingHome && marker !== null && keptVersion === null) {
+    let cur: ReturnType<typeof readAt> = marker
+    for (let i = 0; i < 4 && cur !== null; i++) {
+      if ((cur.cleanupVersion ?? 0) > curVer) {
+        keptVersion = cur.cleanupVersion
+        break
+      }
+      if (pub.removeFileAtomicallyIfUnchanged(markerPath, cur.text)) {
+        break
+      }
+      cur = readAt(markerPath)
+    }
+    if (keptVersion === null && cur !== null && (cur.cleanupVersion ?? 0) <= curVer) {
+      throw surfErr('retained-conflict', 'Claude profile marker kept changing')
+    }
   }
-  mkdirSync(profile.home, { recursive: true, mode: 0o700 })
-  const initialHome = statHome()
+  const initialHome =
+    existingHome ?? (mkdirSync(profile.home, { recursive: true, mode: 0o700 }), statHome())
   const homeId = `${initialHome.dev}:${initialHome.ino}`
   const firstSetup = marker === null || missingHome
-  const cleanupVersion = keepHigher
-    ? marker!.cleanupVersion
-    : firstSetup
-      ? null
-      : marker.cleanupVersion
+  const cleanupVersion = keptVersion ?? (firstSetup ? null : marker.cleanupVersion)
   const eligibleForCleanup = !firstSetup && cleanupVersion === null
   const markSetUp = (target?: number): void => {
-    const desired = target ?? (firstSetup ? CLAUDE_PROFILE_CLEANUP_VERSION : undefined)
-    if (desired !== undefined && !isValidCleanupVersion(desired)) {
-      throw surfaceErr('invalid-profile', 'Claude profile cleanup version invalid')
+    const desired = target ?? (firstSetup ? curVer : undefined)
+    if (desired !== undefined && !mk.isValidCleanupVersion(desired)) {
+      throw surfErr('invalid-profile', 'Claude profile cleanup version invalid')
+    }
+    if (!firstSetup && desired === undefined) {
+      return
     }
     const cur = statHome()
     if (!cur.isDirectory() || `${cur.dev}:${cur.ino}` !== homeId) {
-      throw surfaceErr('retained-conflict', 'Claude profile home identity changed')
+      throw surfErr('retained-conflict', 'Claude profile home identity changed')
     }
-    const live = readMarker()
-    if (live !== null && (desired === undefined || (live.cleanupVersion ?? 0) >= desired)) {
-      return
+    const text = `${mk.formatProfileMarkerRecord(profile, desired)}\n`
+    for (let i = 0; i < 4; i++) {
+      const live = readAt(markerPath)
+      const skip = live !== null && (desired === undefined || (live.cleanupVersion ?? 0) >= desired)
+      if (
+        skip ||
+        pub.writeFileAtomicallyIfUnchanged(markerPath, live?.text ?? null, text, { mode: 0o600 })
+      ) {
+        return
+      }
     }
-    if (firstSetup || desired !== undefined) {
-      const text = `${formatProfileMarkerRecord(profile, desired)}\n`
-      writeFileAtomically(markerPath, text, { mode: 0o600 })
-    }
+    throw surfErr('retained-conflict', 'Claude profile marker kept changing')
   }
   return Object.assign(markSetUp, { firstSetup, cleanupVersion, eligibleForCleanup, markSetUp })
 }
@@ -273,10 +263,12 @@ function assertOutsideDefaultClaudeHomes(
   userHome: string,
   userConfigDir?: string
 ): void {
-  assertDistinctClaudeProfile(profileHome, join(userHome, '.claude'))
-  assertDistinctClaudeProfile(profileHome, join(userHome, '.config', 'claude'))
+  const defaults = [join(userHome, '.claude'), join(userHome, '.config', 'claude')]
   if (userConfigDir !== undefined) {
-    assertDistinctClaudeProfile(profileHome, userConfigDir)
+    defaults.push(userConfigDir)
+  }
+  for (const defaultHome of defaults) {
+    assertDistinctClaudeProfile(profileHome, defaultHome)
   }
 }
 
