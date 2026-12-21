@@ -149,8 +149,9 @@ export function applyLifecycleHeadResult(
 
 /** A refused Sleep returns a failure value; only a settled attempt clears the old pause. */
 function forcedSleepClearsPause(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null || !('failure' in value)) {
-    return true
-  }
-  return (value as { failure?: unknown }).failure === undefined
+  return !hasFailure(value) || value.failure === undefined
+}
+
+function hasFailure(value: unknown): value is { failure?: unknown } {
+  return typeof value === 'object' && value !== null && 'failure' in value
 }
