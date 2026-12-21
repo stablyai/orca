@@ -76,10 +76,13 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
 
+export const BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL = 'app:stageBeforeUnloadCheckpoint' as const
+
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
-  BACKEND_WINDOW_HOST_CORE_CHANNEL
+  BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
 /** One-way notify channels forwarded from Electron main to the desktop backend. */
@@ -284,6 +287,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('proxySettings'),
       httpProxyUrl: z.string().max(2048).nullable().optional(),
       httpProxyBypassRules: z.string().max(16_384).nullable().optional()
+    }),
+    z.object({
+      op: z.literal('settingsSnapshot'),
+      settings: z.record(z.string(), z.unknown())
     }),
     z.object({
       op: z.literal('window'),

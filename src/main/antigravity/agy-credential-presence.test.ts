@@ -1,4 +1,14 @@
-import { lstat, mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -213,6 +223,198 @@ describe('antigravity keyring fallback window', () => {
       await utimes(target, new Date(NOW + 60_000), new Date(NOW + 60_000))
       await symlink(target, marker)
       expect(await agyCredentialPresence(userHome, { env: {} })).toBe('locked')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'treats an empty token file as absent on a file-store host',
+    async () => {
+      const { userHome, canonical } = await makeRoot('orca-agy-empty-presence-')
+      await mkdir(canonical, { recursive: true })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), '', { mode: 0o600 })
+
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+          trustKeyringFallbackMarker: false,
+          requireConfirmedCredentials: true
+        })
+      ).toBe('absent')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'treats empty Linux fallback legacy and unified token files as absent (#72761)',
+    async () => {
+      const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-empty-linux-')
+      await mkdir(join(canonical, 'cache'), { recursive: true, mode: 0o700 })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), '', { mode: 0o600 })
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+      vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+      const linuxSpy = vi
+        .spyOn(linuxCredentials, 'readAntigravityLinuxCredential')
+        .mockResolvedValue(null)
+      const opts = { env: {}, trustKeyringFallbackMarker: false, requireConfirmedCredentials: true }
+      const missingTool = new linuxCredentials.AntigravityKeyringToolMissingError(
+        'secret-tool',
+        'missing'
+      )
+
+      expect(await agyCredentialPresence(userHome, opts)).toBe('absent')
+      linuxSpy.mockRejectedValue(missingTool)
+      expect(await agyCredentialPresence(userHome, opts)).toBe('keyring-tool-missing')
+
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '', { mode: 0o600 })
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified-session'), '', {
+        mode: 0o600
+      })
+      linuxSpy.mockResolvedValue(null)
+      const slots: string[] = []
+      expect(await agyCredentialPresence(userHome, { ...opts, onSlot: (s) => slots.push(s) })).toBe(
+        'absent'
+      )
+      expect(slots).toEqual(['legacy'])
+      linuxSpy.mockRejectedValue(missingTool)
+      expect(await agyCredentialPresence(userHome, opts)).toBe('keyring-tool-missing')
+
+      await writeFile(join(canonical, 'cache', 'antigravity-keyring-unavailable'), '')
+      expect(await agyCredentialPresence(userHome, opts)).toBe('absent')
+      await writeFile(join(geminiDir, 'antigravity-unified-session'), '', { mode: 0o600 })
+      expect(await agyCredentialPresence(userHome, opts)).toBe('absent')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'detects Linux unified token file on null keyring or missing secret-tool, emits one coherent slot, keeps locked keyrings locked, and never mutates stages (#72761)',
+    async () => {
+      const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-72761-')
+      const stageDir = join(canonical, '.orca-credential-switch')
+      await mkdir(stageDir, { recursive: true, mode: 0o700 })
+      const heldPath = join(stageDir, 'antigravity-oauth-token.deadbeef00000002.held')
+      const stagedBody = credential('stage-intact')
+      await writeFile(heldPath, stagedBody, { mode: 0o600 })
+      const unifiedToken = JSON.stringify({ ...JSON.parse(credential('u72761')), unified: true })
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified'), unifiedToken, {
+        mode: 0o600
+      })
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified-session'), '', {
+        mode: 0o600
+      })
+
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+      const fileStoreSpy = vi
+        .spyOn(fileCredentials, 'antigravityUsesFileStoreAsync')
+        .mockResolvedValue(false)
+      const linuxSpy = vi
+        .spyOn(linuxCredentials, 'readAntigravityLinuxCredential')
+        .mockResolvedValue(null)
+
+      // 1) D-Bus keyring unavailable (null): finds unified file, emits onSlot ONCE, leaves stage untouched.
+      const slotsNull: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsNull.push(s)
+        })
+      ).toBe('present')
+      expect(slotsNull).toEqual(['unified'])
+      expect(await readFile(heldPath, 'utf8')).toBe(stagedBody)
+      await expect(stat(join(geminiDir, 'antigravity-unified-session'))).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
+
+      // 2) Missing secret-tool with unified file + app marker reports present and emits one slot.
+      linuxSpy.mockRejectedValue(
+        new linuxCredentials.AntigravityKeyringToolMissingError(
+          'secret-tool',
+          'secret-tool missing'
+        )
+      )
+      const slotsMissingTool: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsMissingTool.push(s)
+        })
+      ).toBe('present')
+      expect(slotsMissingTool).toEqual(['unified'])
+
+      // 3) Locked keyring MUST stay locked even when unified token file + app marker exist.
+      linuxSpy.mockRejectedValue(new Error('Your Linux keyring is locked'))
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+
+      // 4) Forced-file host with live legacy token + stale desktop unified marker reports legacy once.
+      fileStoreSpy.mockResolvedValue(true)
+      await rm(join(canonical, 'antigravity-oauth-token-unified-session'))
+      await writeFile(join(geminiDir, 'antigravity-unified-session'), '', { mode: 0o600 })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), credential('legacy-live'), {
+        mode: 0o600
+      })
+      const slotsForced: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+          onSlot: (s) => slotsForced.push(s)
+        })
+      ).toBe('present')
+      expect(slotsForced).toEqual(['legacy'])
+      expect(await readFile(heldPath, 'utf8')).toBe(stagedBody)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'reports Linux fallback token stat errors as locked instead of absent, while keeping ENOTDIR absent (#72761)',
+    async () => {
+      const { userHome, canonical } = await makeRoot('orca-agy-72761-stat-')
+      await mkdir(canonical, { recursive: true, mode: 0o700 })
+      const legacyPath = join(canonical, 'antigravity-oauth-token')
+      const unifiedPath = join(canonical, 'antigravity-oauth-token-unified')
+      const appFlagPath = join(canonical, 'antigravity-oauth-token-unified-session')
+      const unifiedToken = JSON.stringify({ ...JSON.parse(credential('u-stat')), unified: true })
+      await writeFile(unifiedPath, unifiedToken, { mode: 0o600 })
+      await writeFile(appFlagPath, '', { mode: 0o600 })
+
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+      vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+      vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+      // 1) Active app unified marker + unified token stays authoritative even if a pre-cleanup legacy file exists.
+      await writeFile(legacyPath, credential('staged-legacy'), { mode: 0o600 })
+      const slotsUnified: string[] = []
+      expect(
+        await agyCredentialPresence(userHome, {
+          env: {},
+          requireConfirmedCredentials: true,
+          onSlot: (s) => slotsUnified.push(s)
+        })
+      ).toBe('present')
+      expect(slotsUnified).toEqual(['unified'])
+
+      // 2) Unreadable unified fallback token (ELOOP) reports locked instead of falling back to legacy.
+      await rm(unifiedPath)
+      await symlink(unifiedPath, unifiedPath)
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+
+      // 3) Without the unified marker, an unreadable legacy token (ELOOP) reports locked instead of absent.
+      await rm(appFlagPath)
+      await rm(legacyPath)
+      await symlink(legacyPath, legacyPath)
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('locked')
+
+      // 4) ENOTDIR (non-directory app-data path) still counts as definitive absence.
+      await rm(canonical, { recursive: true, force: true })
+      await writeFile(canonical, 'not-a-dir', { mode: 0o600 })
+      expect(
+        await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
+      ).toBe('absent')
     }
   )
 })

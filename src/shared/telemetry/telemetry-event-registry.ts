@@ -160,7 +160,6 @@ import {
 import {
   wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
-  wslMoveUndoSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
 
@@ -299,7 +298,6 @@ export const eventSchemas = {
 
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
-  wsl_move_undo: wslMoveUndoSchema,
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
