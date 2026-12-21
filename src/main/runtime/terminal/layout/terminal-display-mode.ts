@@ -10,16 +10,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
 
     if (mode === 'desktop') {
       if (this.savedPhoneFitBaseline(ptyId)) {
-        const restored = await this.reclaimTerminalForDesktop(ptyId)
-        // Mobile learns the mode from its subscription even if the provider refused the resize.
-        if (
-          !restored &&
-          this.getMobileDisplayMode(ptyId) === mode &&
-          this.savedPhoneFitBaseline(ptyId)
-        ) {
-          this.notifyMobileModeChange(ptyId, mode)
-        }
-        return restored
+        return this.reclaimTerminalForDesktop(ptyId)
       }
       // Clear fitted flags for future auto toggles, but retain them for rollback if resize fails.
       const clearedFitSubscribers = inner
@@ -61,13 +52,13 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
     return !this.terminalFitOverrides.has(ptyId)
   }
 
-  private notifyMobileModeChange(ptyId: string, displayMode: 'desktop' | 'auto'): void {
+  protected notifyMobileModeChange(ptyId: string, displayMode: 'desktop' | 'auto' | 'phone'): void {
     const size = this.getTerminalSize(ptyId)
     this.notifyTerminalResize(ptyId, {
       cols: size?.cols ?? 0,
       rows: size?.rows ?? 0,
       displayMode,
-      reason: 'mode-change',
+      reason: displayMode === 'phone' ? 'restore-failed' : 'mode-change',
       seq: this.layouts.get(ptyId)?.seq
     })
   }

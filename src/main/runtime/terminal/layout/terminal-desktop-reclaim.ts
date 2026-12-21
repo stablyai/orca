@@ -8,6 +8,10 @@ const MOBILE_AUTO_RESTORE_FIT_MAX_MS = 60 * 60 * 1000
 export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRuntimeWithMobileTookFloor {
   abstract isMobileSubscriberActive(ptyId: string): boolean
   protected abstract holdMobileDisplayModeForDesktopRestore(ptyId: string): void
+  protected abstract notifyMobileModeChange(
+    ptyId: string,
+    displayMode: 'desktop' | 'auto' | 'phone'
+  ): void
   protected abstract notePaneGrid(ptyId: string, cols: number, rows: number): void
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithMobileTookFloor>) {
@@ -49,7 +53,10 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
         // Explicit take-back always clears the lock; resize convergence is
         // best-effort and the desktop renderer will retry on its next frame.
         this.releaseDesktopTakeBack(ptyId)
-        // Failed resizes leave the persisted grid intact, so a saved hold still needs Restore.
+        // Mobile toggles from the observed grid. Keep Desktop size available for retry on either entry point.
+        if (savedBaseline && this.savedPhoneFitBaseline(ptyId)) {
+          this.notifyMobileModeChange(ptyId, 'phone')
+        }
         return savedBaseline === undefined
       }
       this.setDriver(ptyId, { kind: 'desktop' })
