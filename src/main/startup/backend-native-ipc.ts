@@ -129,35 +129,33 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerFilesystemWatcherHandlers()
 
   const initialSettings = nativeSettings.getSettings()
-  const keybindings = new KeybindingService({
-    homePath: options.homePath ?? app.getPath('home'),
-    getLegacyOverrides: () => nativeSettings.getSettings().keybindings,
-    legacyTabSwitchDefaults: initialSettings.tabSwitchKeybindingSeed === 'legacy',
-    legacySearchDefaults:
-      (process.platform === 'darwin'
-        ? initialSettings.searchKeybindingSeed
-        : initialSettings.nonMacSearchKeybindingSeed) === 'legacy',
-    getFloatingWorkspaceShortcutsActive: () =>
-      areFloatingWorkspaceShortcutsActive(nativeSettings.getSettings()),
-    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(nativeSettings.getSettings())
-  })
+  const createKeybindings = (settings = initialSettings) =>
+    new KeybindingService({
+      homePath: options.homePath ?? app.getPath('home'),
+      getLegacyOverrides: () => nativeSettings.getSettings().keybindings,
+      legacyTabSwitchDefaults: settings.tabSwitchKeybindingSeed === 'legacy',
+      legacySearchDefaults:
+        (process.platform === 'darwin'
+          ? settings.searchKeybindingSeed
+          : settings.nonMacSearchKeybindingSeed) === 'legacy',
+      getFloatingWorkspaceShortcutsActive: () =>
+        areFloatingWorkspaceShortcutsActive(nativeSettings.getSettings()),
+      getUnavailableActionIds: () => getUnavailableKeybindingActionIds(nativeSettings.getSettings())
+    })
+  let keybindings = createKeybindings()
+  let hydratedKeybindings = false
   state.core.keybindings = keybindings
   registerLazyKeybindingHandlers(keybindings)
-  const unsubscribeFloatingKeybindingSync = installFloatingWorkspaceKeybindingSync({
-    store: nativeSettings,
-    keybindings
-  })
+  const syncFloating = () =>
+    installFloatingWorkspaceKeybindingSync({ store: nativeSettings, keybindings })
 
+  const computerAwakeModeOf = (settings = initialSettings) =>
+    normalizeComputerAwakeMode(settings.computerAwakeMode, settings.keepComputerAwakeWhileAgentsRun)
   const agentAwakeService = new AgentAwakeService()
   state.agentAwakeService = agentAwakeService
   agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   agentAwakeService.setKeepScreenOn(initialSettings.keepScreenOn === true)
-  agentAwakeService.setMode(
-    normalizeComputerAwakeMode(
-      initialSettings.computerAwakeMode,
-      initialSettings.keepComputerAwakeWhileAgentsRun
-    )
-  )
+  agentAwakeService.setMode(computerAwakeModeOf())
   agentAwakeService.setStatuses([])
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
@@ -177,6 +175,30 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyCrashReportingHandlers(crashReports)
   registerUpdaterHandlers()
   const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
+    if (!hydratedKeybindings) {
+      hydratedKeybindings = true
+      const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
+      const prevOverrides = JSON.stringify(keybindings.getOverrides())
+      keybindings = createKeybindings(settings)
+      state.core.keybindings = keybindings
+      removeHandlers(KEYBINDINGS_IPC_CHANNELS)
+      registerLazyKeybindingHandlers(keybindings)
+      unsubscribeFloatingKeybindingSync()
+      unsubscribeFloatingKeybindingSync = syncFloating()
+      const next = keybindings.getSnapshot()
+      if (
+        prevFloating !== next.floatingWorkspaceShortcutsActive ||
+        JSON.stringify(keybindings.getOverrides()) !== prevOverrides
+      ) {
+        void import('../keybindings/keybindings-broadcast')
+          .then(({ broadcastKeybindingsChanged }) => {
+            if (!disposed && state.core.keybindings === keybindings) {
+              broadcastKeybindingsChanged(next)
+            }
+          })
+          .catch(() => {})
+      }
+    }
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
@@ -184,18 +206,12 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
     if ('keepScreenOn' in updates || modeChanged) {
       agentAwakeService.applySettings({
-        ...('keepScreenOn' in updates ? { keepScreenOn: updates.keepScreenOn === true } : {}),
-        ...(modeChanged
-          ? {
-              mode: normalizeComputerAwakeMode(
-                updates.computerAwakeMode ?? settings.computerAwakeMode,
-                updates.keepComputerAwakeWhileAgentsRun ?? settings.keepComputerAwakeWhileAgentsRun
-              )
-            }
-          : {})
+        ...('keepScreenOn' in updates ? { keepScreenOn: settings.keepScreenOn === true } : {}),
+        ...(modeChanged ? { mode: computerAwakeModeOf(settings) } : {})
       })
     }
   })
+  let unsubscribeFloatingKeybindingSync = syncFloating()
 
   registerLazyCliHandlers()
   const registeredWslStubs = process.platform !== 'win32'
@@ -254,5 +270,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
     ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
+    void import('./quit/filesystem-watcher-quit-shutdown')
+      .then(({ shutdownWatchersOnce }) => shutdownWatchersOnce())
+      .catch(() => {})
   }
 }

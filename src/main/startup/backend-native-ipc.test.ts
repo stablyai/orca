@@ -10,11 +10,12 @@ const {
   applyAutomaticUpdatesSetting,
   storeCtorSpy,
   isMultiProfileUiEnabled,
-  getCliInstallStatus
+  getCliInstallStatus,
+  shutdownWatchersOnce
 } = vi.hoisted(() => {
   const windows: {
     isDestroyed: () => boolean
-    webContents: { send: ReturnType<typeof vi.fn> }
+    webContents: { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
   }[] = []
   return {
     ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -23,7 +24,8 @@ const {
     applyAutomaticUpdatesSetting: vi.fn(),
     storeCtorSpy: vi.fn(),
     isMultiProfileUiEnabled: vi.fn(() => false),
-    getCliInstallStatus: vi.fn(async () => ({ installed: false, path: null }))
+    getCliInstallStatus: vi.fn(async () => ({ installed: false, path: null })),
+    shutdownWatchersOnce: vi.fn(async () => {})
   }
 })
 
@@ -104,7 +106,10 @@ vi.mock('../ipc/cli', () => ({
   }
 }))
 
+vi.mock('./quit/filesystem-watcher-quit-shutdown', () => ({ shutdownWatchersOnce }))
+
 import { computerAwakeSettingsForMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { LEGACY_TAB_SWITCH_BINDINGS } from '../../shared/keybindings/definitions'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { mainProcessState as state } from './main-process-state'
 import { registerBackendNativeIpc } from './backend-native-ipc'
@@ -119,6 +124,7 @@ describe('registerBackendNativeIpc', () => {
     browserWindows.length = 0
     applyAutomaticUpdatesSetting.mockClear()
     storeCtorSpy.mockClear()
+    shutdownWatchersOnce.mockClear()
     state.store = null
     state.core.keybindings = null
     state.agentAwakeService = null
@@ -132,7 +138,10 @@ describe('registerBackendNativeIpc', () => {
   it('registers Store-free native channels, answers cold-boot invokes, syncs nativeSettings, and cleans up on dispose', async () => {
     const nativeSettings = createDetachedNativeSettingsProjection(tempRoot)
     const winSend = vi.fn()
-    browserWindows.push({ isDestroyed: () => false, webContents: { send: winSend } })
+    browserWindows.push({
+      isDestroyed: () => false,
+      webContents: { isDestroyed: () => false, send: winSend }
+    })
 
     const userDataPath = join(tempRoot, 'user-data')
     mkdirSync(userDataPath, { recursive: true })
@@ -168,7 +177,8 @@ describe('registerBackendNativeIpc', () => {
     try {
       expect(storeCtorSpy).not.toHaveBeenCalled()
       expect(state.store).toBeNull()
-      expect(state.core.keybindings).not.toBeNull()
+      const initialKeybindings = state.core.keybindings
+      expect(initialKeybindings).not.toBeNull()
       expect(state.agentAwakeService).not.toBeNull()
       expect(state.crashReports).not.toBeNull()
 
@@ -220,12 +230,21 @@ describe('registerBackendNativeIpc', () => {
         expect(ipcHandles.get('wslDriveUnc:listPendingRendererRewrites')!(fakeEvent)).toEqual([])
       }
 
-      // Settings snapshots sync updater automatic update policy and agentAwake mode live.
+      // First settings snapshot rebuilds keybindings for legacy seeds and syncs updater/agentAwake.
       nativeSettings.applySettings({
         ...nativeSettings.getSettings(),
+        tabSwitchKeybindingSeed: 'legacy',
         automaticUpdateMode: 'off',
         ...computerAwakeSettingsForMode('auto')
       })
+      const expectedLegacy = expect.objectContaining({
+        overrides: expect.objectContaining(LEGACY_TAB_SWITCH_BINDINGS)
+      })
+      expect(state.core.keybindings).not.toBe(initialKeybindings)
+      await expect(ipcHandles.get('keybindings:get')!(fakeEvent)).resolves.toEqual(expectedLegacy)
+      await vi.waitFor(() =>
+        expect(winSend).toHaveBeenCalledWith('keybindings:changed', expectedLegacy)
+      )
       expect(applyAutomaticUpdatesSetting).toHaveBeenCalledTimes(1)
       expect(ipcHandles.get('agentAwake:getStatus')!(fakeEvent)).toEqual({
         mode: 'auto',
@@ -241,6 +260,7 @@ describe('registerBackendNativeIpc', () => {
     expect(ipcListeners.size).toBe(0)
     expect(state.core.keybindings).toBeNull()
     expect(state.agentAwakeService).toBeNull()
+    await vi.waitFor(() => expect(shutdownWatchersOnce).toHaveBeenCalledTimes(1))
 
     // Disposed subscriptions stop reacting to subsequent settings snapshots.
     applyAutomaticUpdatesSetting.mockClear()
