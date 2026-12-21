@@ -7,6 +7,7 @@ import {
   partialRuntimeStore,
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
+import { getRuntimeFolderWorkspaceInstanceId } from '../../workspaces/catalog/runtime-folder-workspace'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -148,7 +149,7 @@ it('keeps overlapping paired stages on the checkout selected for each user act',
   }
 })
 
-it.each(['folder', 'repo'])(
+it.each(['folder', 'repo', 'session'])(
   'refuses a pending stage after %s removal leaves the checkout intact',
   async (kind) => {
     const folderPath = mkdtempSync(join(tmpdir(), 'paired-folder-'))
@@ -161,18 +162,26 @@ it.each(['folder', 'repo'])(
         folderPath,
         executionHostId: 'local'
       })
-      const repo = targetFor(folderPath, 'git').repo!
-      const selector =
-        kind === 'folder'
-          ? 'folder:one'
-          : ['id:repo-1', folderPath.replaceAll('\\', '/')].join('::')
+      const repo = targetFor(folderPath, kind === 'session' ? 'folder' : 'git').repo!
+      const instanceId = '22222222-2222-2222-2222-222222222222'
+      const sessionId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
+      const worktreeId =
+        kind === 'session' ? sessionId : [repo.id, folderPath.replaceAll('\\', '/')].join('::')
+      const selector = kind === 'folder' ? 'folder:one' : `id:${worktreeId}`
       let registered = true
+      const hasRepo = () => kind === 'session' || (kind === 'repo' && registered)
       const runtime = new OrcaRuntimeService(
         partialRuntimeStore({
           getFolderWorkspaces: () => (registered && kind === 'folder' ? [folder] : []),
-          getRepos: () => (registered && kind === 'repo' ? [repo] : []),
+          getRepos: () => (hasRepo() ? [repo] : []),
           getRepoForHost: (id, host) =>
-            registered && id === repo.id && host === 'local' ? repo : undefined,
+            hasRepo() && id === repo.id && host === 'local' ? repo : undefined,
+          getAllWorktreeMeta: () =>
+            kind === 'session' && registered
+              ? {
+                  [sessionId]: mergeWorktreeMetaForWrite(undefined, { instanceId, hostId: 'local' })
+                }
+              : {},
           setWorktreeMeta: (_target, patch) => mergeWorktreeMetaForWrite(undefined, patch)
         })
       )
