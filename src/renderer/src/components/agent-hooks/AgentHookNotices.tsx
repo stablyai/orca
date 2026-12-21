@@ -20,7 +20,7 @@ const NOTICE_TOAST_ID = 'agent-hooks-on'
 const FAILED_TOAST_ID = 'agent-hooks-install-failed'
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
 const CARD_CLASS =
-  'w-full rounded-xl border border-(--notice-border) bg-popover p-3.5 text-[13px] text-popover-foreground shadow-notice'
+  'ml-auto w-(--width) rounded-xl border border-(--notice-border) bg-popover p-3.5 text-[13px] text-popover-foreground shadow-notice'
 
 function openAgentStatusHooksSetting(): void {
   toast.dismiss(NOTICE_TOAST_ID)

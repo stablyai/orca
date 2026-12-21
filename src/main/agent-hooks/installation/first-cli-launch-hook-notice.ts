@@ -1,21 +1,16 @@
 import { isRestoreSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
-  isAgentHookInstallFailure,
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission,
   type AgentHookAdmission,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  isAgentHookTarget,
-  type AgentHookInstallStatus
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 
@@ -72,41 +67,13 @@ export type FirstCliLaunchDeps = {
 }
 
 let settleChain: Promise<unknown> = Promise.resolve()
-let desktopStore: FirstCliLaunchStore | undefined
+let desktop: Required<FirstCliLaunchDeps> | undefined
 // One failure toast per agent per app session; the phase stays armed for a later launch.
 const failureShown = new Set<string>()
 
-/** Only the desktop app binds its profile; serve mode and headless hosts never show the notice. */
-export function bindFirstCliLaunchStore(store: FirstCliLaunchStore): void {
-  desktopStore = store
-}
-
-// Plugin agents install at launch preparation itself, so their committed launch is their result.
-async function verifyInstall(
-  store: FirstCliLaunchStore,
-  agent: AgentHookWriteTarget
-): Promise<FirstCliLaunchVerdict> {
-  if (!isAgentHookTarget(agent)) {
-    return 'installed'
-  }
-  const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
-  const [status] = await installManagedAgentHooks(store.getSettings(), {
-    agents: [agent],
-    shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-    shouldContinue: (target) =>
-      !isHookStartupQuitting(store) &&
-      isAgentStatusHooksEnabledForAgent(store.getSettings(), target)
-  })
-  return status?.state === 'installed'
-    ? 'installed'
-    : status && isAgentHookInstallFailure(status)
-      ? status
-      : null
-}
-
-async function reportFailureToRows(status: AgentHookInstallStatus): Promise<void> {
-  const { sendAgentHookEnableResult } = await import('./agent-hook-enable-result')
-  sendAgentHookEnableResult([status.agent], [status])
+/** Only the desktop app binds its profile and installers; serve mode and headless hosts never show the notice. */
+export function bindFirstCliLaunch(deps: Required<FirstCliLaunchDeps>): void {
+  desktop = deps
 }
 
 function serialize(run: () => Promise<boolean>): Promise<boolean> {
@@ -136,10 +103,12 @@ export function noteCommittedCliAgentLaunch(
   candidate: CliAgentLaunchCandidate,
   deps: FirstCliLaunchDeps = {}
 ): Promise<boolean> {
-  const store = deps.store ?? desktopStore
+  const store = deps.store ?? desktop?.store
+  const verify = deps.verify ?? desktop?.verify
+  const reportFailure = deps.reportFailure ?? desktop?.reportFailure
   const target = candidate.agent ? normalizeAgentHookWriteTarget(candidate.agent) : null
   const eligible = (): boolean =>
-    Boolean(store && target) &&
+    Boolean(store && target && verify) &&
     readAgentHookAdmission(store!.getSettings())?.phase === 'awaiting_launch' &&
     isAgentStatusHooksEnabledForAgent(store!.getSettings(), target!)
   if (!candidate.eligible || !eligible()) {
@@ -149,11 +118,11 @@ export function noteCommittedCliAgentLaunch(
     if (!eligible()) {
       return false
     }
-    const verdict = await (deps.verify ?? ((agent) => verifyInstall(store!, agent)))(target!)
+    const verdict = await verify!(target!)
     if (verdict !== 'installed') {
       if (verdict && !failureShown.has(target!) && eligible()) {
         failureShown.add(target!)
-        ;(deps.reportFailure ?? reportFailureToRows)(verdict)
+        reportFailure?.(verdict)
         candidate.send({ kind: 'failed', status: verdict })
       }
       return false
@@ -193,6 +162,6 @@ export function noteGlobalCliDefault(
 
 export function resetFirstCliLaunchHookNoticeForTesting(): void {
   settleChain = Promise.resolve()
-  desktopStore = undefined
+  desktop = undefined
   failureShown.clear()
 }
