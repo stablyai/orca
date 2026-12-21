@@ -1,17 +1,14 @@
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 
-/** A table row once quote markers and indentation are off, before a delimiter row makes it one. */
-const PIPE_ROW = /^\|/
-/** A list item's or heading's marker with no word after it yet: `-`, `2.`, `##`, `- [ ]`, `1. **`. */
-const BARE_MARKER = /^(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]+\[[ xX]?\]?)?[ \t*_`~]*$/
-/** What a line holds inside quotes and lists. */
-const unquoted = (line: string): string => line.replace(/^\s*(?:>\s?)*\s*/, '')
+/** A block's words when it has none yet: nothing, a task box, or emphasis markers still opening. */
+const NO_WORDS = /^(?:\[[ xX]?\]?)?[ \t*_`~]*$/
 
 /** The last block's lines without what would draw raw before it forms: a paragraph's trailing
  *  pipe rows, until their delimiter row turns them into a table, and a list item or `#` heading
- *  with no word yet. The parser's own block for the last line decides, so code, a rule (`***`)
- *  and a setext heading stay at any depth. Growing text only. `tokens` are the block's, with
- *  maps in the source's lines; `lines` start at source line `offset`. */
+ *  with no word yet. The parser decides: the block holding the last line, and its own content,
+ *  free of quote and list markers. Code, a rule (`***`) and a setext heading stay at any depth.
+ *  Growing text only. `tokens` are the block's, with maps in the source's lines; `lines` start at
+ *  source line `offset`. */
 export function withoutFormingTail(
   lines: string[],
   tokens: readonly Token[],
@@ -23,29 +20,34 @@ export function withoutFormingTail(
   }
   const lastLine = offset + end - 1
   // Block openers come before what they hold, so the last one covering the line is the deepest.
-  const holder = tokens.findLast(
+  const index = tokens.findLastIndex(
     (token) =>
       token.type !== 'inline' &&
       token.nesting !== -1 &&
-      token.map &&
+      token.map !== null &&
       token.map[0] <= lastLine &&
       lastLine < token.map[1]
   )
+  const holder = tokens[index]
   if (!holder || end === 0) {
     return lines
   }
+  const content = tokens[index + 1]?.type === 'inline' ? tokens[index + 1]!.content : ''
   if (holder.type === 'paragraph_open') {
-    let start = end
-    while (start > holder.map![0] - offset && PIPE_ROW.test(unquoted(lines[start - 1]!))) {
-      start -= 1
+    // A paragraph's content has one line per source line, so its trailing rows map back.
+    const rows = content.split('\n')
+    let pipes = 0
+    while (pipes < rows.length && rows[rows.length - 1 - pipes]!.trimStart().startsWith('|')) {
+      pipes += 1
     }
-    if (start < end) {
-      return lines.slice(0, start)
+    if (pipes > 0) {
+      return lines.slice(0, end - pipes)
     }
   }
-  const bare =
+  const wordless =
     holder.type === 'list_item_open' ||
-    holder.type === 'paragraph_open' ||
-    (holder.type === 'heading_open' && holder.markup.startsWith('#'))
-  return bare && BARE_MARKER.test(unquoted(lines[end - 1]!)) ? lines.slice(0, end - 1) : lines
+    ((holder.type === 'paragraph_open' ||
+      (holder.type === 'heading_open' && holder.markup.startsWith('#'))) &&
+      NO_WORDS.test(content))
+  return wordless ? lines.slice(0, end - 1) : lines
 }

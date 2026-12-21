@@ -39,6 +39,10 @@ describe('forming tail while a reply grows', () => {
     expect(
       drawn('- one\n\n  ```\n  x\n  ```\n- ', true).types.filter((t) => t === 'listItem')
     ).toHaveLength(1)
+    expect(drawn('- one\n\n  ```\n  x\n  ```\n- ', true).text).not.toContain('-')
+    expect(drawn('- | A | B |', true).text).not.toContain('|')
+    expect(drawn('>   > | A | B |', true).text).not.toContain('|')
+    expect(drawn('- ##', true).types).not.toContain('heading')
   })
 
   it('keeps code lines and finished breaks at any depth', () => {
