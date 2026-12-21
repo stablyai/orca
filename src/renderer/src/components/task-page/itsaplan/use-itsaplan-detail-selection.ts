@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
 
 /** Why: issue ids are per server, so a detail opened on another instance must not act on this one. */
 export function useItsaplanDetailSelection() {
-  const instanceId = useAppStore((s) => s.itsaplanStatus?.instance?.id ?? null)
+  const instanceId = useAppStoreKey('itsaplanStatus', (status) => status?.instance?.id ?? null)
   const [selection, setSelection] = useState<{
     issue: ItsaplanIssue
     instanceId: string | null

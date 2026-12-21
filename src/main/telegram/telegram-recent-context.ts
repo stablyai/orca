@@ -1,5 +1,15 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
+import type { Bot } from '../../shared/bot-types'
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import {
+  canIncludeLocalGroupAttachments,
+  localConnectorContextItem,
+  localSenderRole
+} from '../local-connectors/admission'
+import { formatTelegramMessageRef } from './telegram-action-refs'
+import type { TelegramAttachmentEntry } from './telegram-media'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -7,9 +17,11 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 1000
 
 export type TelegramRecentMessage = {
   messageId: number
+  senderId: string
   senderName: string
-  senderUsername?: string
   text: string
+  attachments?: readonly TelegramAttachmentEntry[]
+  migrated?: true
   timestampSec: number
 }
 
@@ -34,7 +46,8 @@ export class TelegramRecentContext {
     entry: TelegramRecentMessage
   ): void {
     const text = entry.text.trim()
-    if (!text) {
+    const attachments = entry.attachments?.length ? [...entry.attachments] : undefined
+    if (!text && !attachments) {
       return
     }
     let rings = this.perBot.get(telegramBotId)
@@ -48,6 +61,7 @@ export class TelegramRecentContext {
     rings.delete(key)
     const clipped: TelegramRecentMessage = {
       ...entry,
+      attachments,
       text:
         text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
           ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
@@ -78,21 +92,47 @@ export class TelegramRecentContext {
       : list.filter((m) => m.messageId !== excludeMessageId)
   }
 
-  formatContextBlock(
+  findMessage(botId: string, chatId: number, topicId: number | undefined, messageId: number) {
+    const list = this.perBot.get(botId)?.get(ringKey(chatId, topicId))
+    return list?.find((m) => m.messageId === messageId && !m.migrated) ?? null
+  }
+
+  readContextItems(
     telegramBotId: string,
     chatId: number,
     topicId: number | undefined,
-    excludeMessageId?: number
-  ): string | null {
-    const items = this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId)
-    if (items.length === 0) {
-      return null
-    }
-    const lines = items.map((item) => {
-      const handle = item.senderUsername ? ` (@${item.senderUsername})` : ''
-      return `- ${item.senderName}${handle}: ${item.text}`
+    excludeMessageId: number | undefined,
+    bot: Pick<Bot, 'members'>,
+    ownerUserId: string | null | undefined
+  ): ConnectorContextItem[] {
+    const chatStr = String(chatId)
+    return this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId).map((m) => {
+      const files = m.attachments?.length
+        ? formatConnectorFileLines(
+            m.attachments.map(({ id, kind, name, mimeType: type }) => ({ id, kind, name, type })),
+            !m.migrated &&
+              canIncludeLocalGroupAttachments(
+                bot,
+                'telegram',
+                telegramBotId,
+                ownerUserId,
+                chatStr,
+                m.senderId
+              )
+              ? formatTelegramMessageRef(telegramBotId, chatId, m.messageId, topicId)
+              : null,
+            'telegram'
+          )
+        : ''
+      return localConnectorContextItem(
+        {
+          userId: m.senderId,
+          name: m.senderName,
+          text: [m.text, files].filter(Boolean).join('\n\n')
+        },
+        localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
+      )
     })
-    return `<recent_context>\n${lines.join('\n')}\n</recent_context>`
   }
 
   migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): void {
@@ -104,7 +144,10 @@ export class TelegramRecentContext {
     const moved: [string, TelegramRecentMessage[]][] = []
     for (const [key, list] of rings.entries()) {
       if (key.startsWith(prefix)) {
-        moved.push([`${newChatId}:${key.slice(prefix.length)}`, list])
+        moved.push([
+          `${newChatId}:${key.slice(prefix.length)}`,
+          list.map((m) => ({ ...m, migrated: true as const }))
+        ])
         rings.delete(key)
       }
     }

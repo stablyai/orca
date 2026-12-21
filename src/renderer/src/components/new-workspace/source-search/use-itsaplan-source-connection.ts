@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import type { ItsaplanConnectionStatus } from '../../../../../shared/itsaplan/itsaplan-types'
@@ -26,7 +26,7 @@ export function useItsaplanSourceConnection({
   enabled: boolean
 }): ItsaplanSourceConnection {
   // A connect or disconnect from Settings changes this, so the repo host's status is read again.
-  const connectionRevision = useAppStore((s) => s.itsaplanStatus)
+  const connectionRevision = useAppStoreKey('itsaplanStatus')
   const hostContext = useMemo(
     () =>
       selectedRepo

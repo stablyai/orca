@@ -21,6 +21,7 @@ function nativeRuntimeModules(platform = process.platform) {
     ...(platform === 'win32'
       ? [
           '@orca/windows-notifications',
+          '@orca/windows-power',
           '@orca/windows-registry',
           '@orca/windows-security',
           '@vscode/windows-process-tree'

@@ -1,4 +1,3 @@
-import { useTranslate } from '@/i18n/use-translate'
 import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import {
   itsaplanConnectForTarget,
@@ -13,7 +12,6 @@ import {
   type ItsaplanConnectionStatus
 } from '../../../../../shared/itsaplan/itsaplan-types'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
-import { getIntegrationHostScope } from '../../provider-accounts/provider-account-scope'
 import type { ItsaplanConnectDialogHost } from '../../itsaplan-connect-dialog'
 import type { IntegrationCardConnection } from './integration-card-connection'
 import { toPickedCardConnection } from './task-tracker-host-adapters'
@@ -57,11 +55,7 @@ const ITSAPLAN_ADAPTER: HostIntegrationAdapter<
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t(
-      'components.integrations.itsaplan.hostUnreachable',
-      "Couldn't read It's a Plan access from {{host}}. Nothing from this computer is shown in its place.",
-      { host }
-    )
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
 }
 
 /** It's a Plan access on the host the Settings picker names. */
@@ -69,18 +63,12 @@ export function usePickedHostItsaplanConnection(
   hostScope: SettingsHostScope
 ): ItsaplanCardConnection {
   const host = useHostIntegrationConnection(hostScope, ITSAPLAN_ADAPTER)
-  const t = useTranslate()
-  return toPickedCardConnection(
-    hostScope,
-    host,
-    {
-      label: host.hostLabel,
-      remote: host.remote,
-      connect: host.connect,
-      // API URL detection runs from the host that will call It's a Plan, not from this computer.
-      detectApiUrl: (appUrl) =>
-        createItsaplanClientForTarget(hostScope.target).detectApiUrl({ appUrl })
-    },
-    getIntegrationHostScope(hostScope.target, host.serverName, t)
-  )
+  return toPickedCardConnection(hostScope, host, {
+    label: host.hostLabel,
+    remote: host.remote,
+    connect: host.connect,
+    // API URL detection runs from the host that will call It's a Plan, not from this computer.
+    detectApiUrl: (appUrl) =>
+      createItsaplanClientForTarget(hostScope.target).detectApiUrl({ appUrl })
+  })
 }

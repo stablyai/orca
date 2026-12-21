@@ -12,6 +12,7 @@ import {
   orderBotsBySavedOrder
 } from '../../../../shared/bots/bot-lookup-index'
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
@@ -23,6 +24,7 @@ type BotRuntime = Pick<StoreRuntimeState, 'state'>
 const BOT_SAVE_DOMAINS = [
   'bots',
   'botsNewerAgents',
+  'botsUnreadable',
   'botOrder',
   'botShares',
   'botsPermissionDefaultMigrated'
@@ -244,6 +246,17 @@ export class BotPersistence {
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { state } = this[botPersistenceContext].runtime
+    if (Array.isArray(state.botsUnreadable)) {
+      // A later build that can read the rejected copy must not resurrect a deleted bot.
+      const kept = state.botsUnreadable.filter(
+        (raw) => !(isRecord(raw) && raw.id === bot.id && raw.hostId === bot.hostId)
+      )
+      if (kept.length > 0) {
+        state.botsUnreadable = kept
+      } else {
+        delete state.botsUnreadable
+      }
+    }
     if (!remaining.some((entry) => entry.id === bot.id)) {
       const botShares = removeBotShares(state.botShares, bot.id)
       if (botShares === undefined) {

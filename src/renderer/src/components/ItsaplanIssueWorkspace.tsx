@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { ArrowRight, ChevronLeft, ExternalLink, LoaderCircle } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -51,8 +51,11 @@ function ItsaplanIssueWorkspaceIssue({
   onReconnect
 }: ItsaplanIssueWorkspaceProps): React.JSX.Element {
   const t = useTranslate()
-  const detail = useAppStore((s) => s.itsaplanIssueDetails[issue.id])
-  const metadata = useAppStore((s) => s.itsaplanProjectMetadata[issue.projectRef])
+  const detail = useAppStoreKey('itsaplanIssueDetails', (details) => details[issue.id])
+  const metadata = useAppStoreKey(
+    'itsaplanProjectMetadata',
+    (metadata) => metadata[issue.projectRef]
+  )
   const loadItsaplanIssueDetail = appStoreActions.loadItsaplanIssueDetail
   const loadItsaplanProjectMetadata = appStoreActions.loadItsaplanProjectMetadata
   const [detailLoading, setDetailLoading] = useState(true)

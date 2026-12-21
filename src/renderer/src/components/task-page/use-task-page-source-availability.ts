@@ -1,6 +1,7 @@
 import type { TaskPageRuntimeHostsModel } from './use-task-page-runtime-hosts'
 import { useCallback, useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -41,7 +42,7 @@ export function useTaskPageSourceAvailabilityPrelude(model: TaskPageRuntimeHosts
     hostRegistryById,
     runtimeStatusByEnvironmentId
   } = model
-  const itsaplanChecked = useAppStore((s) => s.itsaplanStatus !== null)
+  const itsaplanChecked = useAppStoreKey('itsaplanStatus', (status) => status !== null)
   const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   useEffect(() => {
     if (!itsaplanChecked) {

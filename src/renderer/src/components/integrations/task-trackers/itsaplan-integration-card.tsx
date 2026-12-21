@@ -11,15 +11,9 @@ import {
 import { recomputeOn } from '@/lib/recompute-on'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import {
-  getIntegrationHostScope,
-  getProviderAccountScope
-} from '../../provider-accounts/provider-account-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
@@ -42,32 +36,29 @@ export function ItsaplanIntegrationCard({
 }: {
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
   // The default host's access is the app's own (Tasks shows it); only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
-  const ofDefault = useDefaultHostItsaplanConnection(defaultHost, hostScope !== undefined)
+  const ofDefault = useDefaultHostItsaplanConnection(defaultHost)
   const ofPicked = usePickedHostItsaplanConnection(pickedIsDefault ? NO_PICKED_HOST : hostScope)
   return <ItsaplanIntegrationCardView connection={pickedIsDefault ? ofDefault : ofPicked} />
 }
 
 function useDefaultHostItsaplanConnection(
-  defaultHost: RuntimeClientTarget,
-  followsHostPicker: boolean
+  defaultHost: RuntimeClientTarget
 ): ItsaplanCardConnection {
-  const itsaplanStatus = useAppStore((s) => s.itsaplanStatus)
-  const itsaplanStatusContextKey = useAppStore((s) => s.itsaplanStatusContextKey)
+  const itsaplanStatus = useAppStoreKey('itsaplanStatus')
+  const itsaplanStatusContextKey = useAppStoreKey('itsaplanStatusContextKey')
   const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
   const disconnectItsaplan = appStoreActions.disconnectItsaplan
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
-  const t = useTranslate()
-  const serverName = useScopeServerName(defaultHost)
   const recheck = (): void => {
     setRefreshError(null)
     refreshItsaplanStatus().catch((caught: unknown) => setRefreshError(errorMessage(caught)))
@@ -80,14 +71,9 @@ function useDefaultHostItsaplanConnection(
   const current = itsaplanStatus !== null && itsaplanStatusContextKey === providerRuntimeContextKey
   return {
     hostKey: 'default',
-    remote: defaultHost.kind === 'environment',
     status: itsaplanStatus ?? { connected: false, viewer: null, instance: null },
     checking: !current && refreshError === null,
     connected: current && itsaplanStatus.connected,
-    scope: followsHostPicker
-      ? getIntegrationHostScope(defaultHost, serverName, t)
-      : getProviderAccountScope(defaultHost, serverName, t),
-    followsHostPicker,
     unreachableNote: refreshError,
     writeBlockedNote: null,
     recheck,
@@ -118,7 +104,6 @@ function ItsaplanIntegrationCardView({
     return () => void (visits.current += 1)
   }, [hostKey])
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
-  const accountScopeRowClass = useIntegrationSubordinateRowClass('text-xs')
 
   const handleDisconnect = (): void => {
     const visit = hostVisit.current
@@ -172,15 +157,6 @@ function ItsaplanIntegrationCardView({
       }
     >
       <IntegrationCardDetails>
-        <ProviderHostScopeControl
-          labelPrefix={t(
-            'auto.components.settings.task.tracker.integration.cards.account_scope_prefix',
-            'Account scope'
-          )}
-          scope={connection.scope}
-          followsHostPicker={connection.followsHostPicker}
-          className={accountScopeRowClass}
-        />
         {writeBlockedNote ? (
           <p className="text-xs text-muted-foreground">{writeBlockedNote}</p>
         ) : null}

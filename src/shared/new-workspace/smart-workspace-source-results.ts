@@ -6,6 +6,7 @@ import type { LinearIssue } from '../linear/issue-types'
 import type { LinearCollectionResult } from '../linear/workspace-types'
 import type { BaseRefSearchResult } from '../repository/repo-types'
 import { branchRefLabel, branchRefLabels } from '../git/refs/branch-ref-label'
+import { REPO_SEARCH_REFS_MAX_LIMIT } from '../git/refs/repo-search-limits'
 import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 import { buildJiraTextMatchJql } from '../jira/jira-search-input-jql'
 import type { GitHubIssueOrPRLink } from '../github/repositories/links'
@@ -15,6 +16,7 @@ import {
 } from './smart-workspace-url-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 import type { SmartNameMode, SmartWorkspaceSourceRow } from './smart-workspace-source-row-types'
+import { toItsaplanSourceRow } from './smart-workspace-source-row-types'
 
 export {
   SMART_WORKSPACE_SOURCE_QUERY_MAX_BYTES,
@@ -84,7 +86,8 @@ export function getBranchSearchRequest({
   mode,
   selectedRepoId,
   query,
-  limit
+  limit,
+  excludedCount = 0
 }: {
   branchesEnabled?: boolean
   disabled: boolean
@@ -93,6 +96,7 @@ export function getBranchSearchRequest({
   selectedRepoId: string | null
   query: string
   limit: number
+  excludedCount?: number
 }): { repoId: string; query: string; limit: number } | null {
   if (
     branchesEnabled === false ||
@@ -108,7 +112,8 @@ export function getBranchSearchRequest({
   if (!shouldSearchBranches) {
     return null
   }
-  return { repoId: selectedRepoId, query: trimmedQuery, limit }
+  const fetchLimit = Math.min(limit + Math.max(0, excludedCount), REPO_SEARCH_REFS_MAX_LIMIT)
+  return { repoId: selectedRepoId, query: trimmedQuery, limit: fetchLimit }
 }
 
 /** Hold provider results during 200ms debounce, but clear immediately on empty input so stale rows cannot remain selectable. */
@@ -189,6 +194,7 @@ export function shouldHoldSourceResultsForQuery({
 
 export function buildSmartWorkspaceSourceRows({
   branches,
+  excludedBranchNames,
   githubItems,
   githubUrlIntent,
   gitlabAvailable,
@@ -206,6 +212,7 @@ export function buildSmartWorkspaceSourceRows({
   value
 }: {
   branches: BaseRefSearchResult[]
+  excludedBranchNames?: ReadonlySet<string>
   githubItems: GitHubWorkItem[]
   githubUrlIntent?: GitHubIssueOrPRLink | null
   gitlabAvailable: boolean
@@ -274,24 +281,29 @@ export function buildSmartWorkspaceSourceRows({
   }
   const shouldShowBranches = mode === 'branches' || (mode === 'smart' && trimmed.length > 0)
   if (shouldShowBranches) {
-    const branchExactMatch = branches.some(
-      (branch) => branchRefLabel(branch.refName) === trimmed || branch.localBranchName === trimmed
-    )
+    const branchExactMatch =
+      Boolean(excludedBranchNames?.has(trimmed)) ||
+      branches.some((b) => branchRefLabel(b.refName) === trimmed || b.localBranchName === trimmed)
     if (trimmed && mode === 'branches' && !branchExactMatch) {
       nextRows.push({ kind: 'create-branch', value: 'create-branch', name: trimmed })
     }
-    const labels = branchRefLabels(branches.map((branch) => branch.refName))
-    nextRows.push(
-      ...branches.map((branch) => ({
-        kind: 'branch' as const,
-        value: `branch-${branch.refName}`,
-        refName: branch.refName,
-        ...(labels.get(branch.refName) !== branchRefLabel(branch.refName)
-          ? { label: labels.get(branch.refName) }
-          : {}),
-        localBranchName: branch.localBranchName
-      }))
-    )
+    const visibleBranches = excludedBranchNames?.size
+      ? branches.filter(
+          (b) =>
+            !(b.refName.startsWith('refs/heads/') && excludedBranchNames.has(b.localBranchName))
+        )
+      : branches
+    const labels = branchRefLabels(visibleBranches.map((b) => b.refName))
+    for (const b of visibleBranches) {
+      const label = labels.get(b.refName)
+      nextRows.push({
+        kind: 'branch',
+        value: `branch-${b.refName}`,
+        refName: b.refName,
+        ...(label !== branchRefLabel(b.refName) ? { label } : {}),
+        localBranchName: b.localBranchName
+      })
+    }
   }
   if (linearAvailable && (mode === 'smart' || mode === 'linear')) {
     // Recover from mixed-version responses briefly returning paginated collections in this array render path.
@@ -307,13 +319,7 @@ export function buildSmartWorkspaceSourceRows({
     nextRows.push(...jiraIssues.map(toJiraSourceRow))
   }
   if (mode === 'itsaplan') {
-    nextRows.push(
-      ...itsaplanIssues.map((issue) => ({
-        kind: 'itsaplan' as const,
-        value: `itsaplan-${issue.id}`,
-        issue
-      }))
-    )
+    nextRows.push(...itsaplanIssues.map(toItsaplanSourceRow))
   }
   return nextRows.slice(0, resultLimit + 1)
 }

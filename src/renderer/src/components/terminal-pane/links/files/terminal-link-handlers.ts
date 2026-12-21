@@ -18,6 +18,7 @@ import {
   mayCheckFileLinkTargetUnprompted,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
@@ -173,12 +174,18 @@ export function createFilePathLinkProvider(
         buffer,
         bufferLineNumber
       ).flatMap((logicalLine) => {
-        const { links, guesses } = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
+        const { links, guesses, repoRootGuesses } = extractTerminalFileLinkReadings(
+          logicalLine.text,
+          windowsHost
+        )
         // Why guesses too: every reading below is shown only once the host finds its file.
-        return [...links, ...guesses].flatMap((parsed) => {
+        return [
+          ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
+          ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
+        ].flatMap(({ parsed, fromRepoRoot }) => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
-            ? [{ logicalLine, parsed, range }]
+            ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
         })
       })
@@ -190,10 +197,20 @@ export function createFilePathLinkProvider(
       const pathExists = createTerminalPathExistenceBatch()
       const linkHost = paneFileLinkHost(deps, paneId, cwd)
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
+      const repoRootHost = probeRepoRootFileLinkHost(
+        linkHost,
+        rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
+        pathExistsCache,
+        pathExists,
+        terminalHandle
+      )
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
-        rowLinks.map(async ({ logicalLine, parsed, range }): Promise<ProvidedFileLink | null> => {
-          const target = resolveFileLinkTarget(parsed, linkHost)
+        rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
+          const knownHost = fromRepoRoot ? repoRootHost : linkHost
+          // Why: awaiting a host the cache already knew would miss this turn's batched host request.
+          const resolveHost = knownHost instanceof Promise ? await knownHost : knownHost
+          const target = resolveHost && resolveFileLinkTarget(parsed, resolveHost)
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }

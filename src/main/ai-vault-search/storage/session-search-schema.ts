@@ -143,6 +143,10 @@ const FILES_REPAIR_SQL =
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
   ) +
+  sessionFilesRepairSql(
+    'codex_environment_context_files_version',
+    `sessions.agent = 'codex' AND sessions.title GLOB '<environment_context> <cwd>*'`
+  ) +
   // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
   sessionFilesRepairSql(
     'claude_harness_title_files_version',
@@ -159,6 +163,14 @@ const FILES_REPAIR_SQL =
     `sessions.agent = 'claude' AND sessions.id IN (
     SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
     WHERE messages_fts MATCH 'assistant_text: ^"No response requested."'
+  )`
+  ) +
+  // Antigravity transcripts indexed with a user turn the model invented after its reply.
+  sessionFilesRepairSql(
+    'antigravity_invented_user_turn_files_version',
+    `sessions.agent = 'antigravity' AND sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH 'assistant_text: "USER_REQUEST_WAIT_END"'
   )`
   ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
@@ -197,24 +209,33 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         )
         WHERE agent = 'cursor' AND updated_at IS NULL
           AND EXISTS (SELECT 1 FROM files WHERE files.path = sessions.file_path
-            AND files.session_row_id = sessions.id)
+            AND files.session_row_id = sessions.id);
+        PRAGMA analysis_limit = 400;
+        PRAGMA optimize = 0x10002;
       `)
       addSessionSearchPrefixHashColumn(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock so concurrent openers add it once. */
+/** Version 8 indexes predate the column; check under the write lock only when missing. */
 export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
+  const tableInfo = db.prepare('PRAGMA table_info(files)')
+  const hasColumn = (): boolean =>
+    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
+  if (hasColumn()) {
+    return
+  }
   db.exec('BEGIN IMMEDIATE')
   try {
-    const columns = db.prepare('PRAGMA table_info(files)').all()
-    if (!columns.some((column) => asRecord(column)?.name === 'prefix_hash')) {
+    if (!hasColumn()) {
       db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
     }
     db.exec('COMMIT')
   } catch (error) {
-    db.exec('ROLLBACK')
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }

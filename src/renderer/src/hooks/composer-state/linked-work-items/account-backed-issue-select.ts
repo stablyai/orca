@@ -10,10 +10,7 @@ import {
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { IssueSourceActionsInput } from './issue-source-actions'
 
 export function useAccountBackedIssueSelect(input: IssueSourceActionsInput) {
@@ -102,8 +99,7 @@ export function useAccountBackedIssueSelect(input: IssueSourceActionsInput) {
       selectAccountBackedIssue(
         linkedItem,
         sourceContext,
-        getLinkedWorkItemWorkspaceName(linkedItem, getJiraIssueKeyCasingSeedOptions())?.seedName ??
-          getLinkedWorkItemSuggestedName(linkedItem)
+        getLinkedWorkItemWorkspaceName(linkedItem, getJiraIssueKeyCasingSeedOptions()).seedName
       )
     },
     [selectAccountBackedIssue]

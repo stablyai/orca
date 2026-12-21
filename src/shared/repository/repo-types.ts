@@ -42,6 +42,9 @@ export type WorktreeVisibilityDefaults = {
   sourcePreferences?: WorktreeVisibilitySourcePreferences
 }
 
+/** Per-repo default project of each account-backed task tracker. */
+export type RepoTaskTrackerProjectKey = 'defaultJiraProject' | 'defaultItsaplanProject'
+
 export type Repo = {
   id: string
   path: string
@@ -90,6 +93,8 @@ export type Repo = {
   externalWorktreeInboxBaselinePaths?: string[]
   /** External worktree paths explicitly imported while global visibility stays hide. */
   importedExternalWorktreePaths?: string[]
+  /** Worktree paths removed from Orca without deleting their files; hidden until re-imported. */
+  forgottenWorktreePaths?: string[]
   /** Opt-in repo policy for coding-agent scratch worktrees; absent means hide. */
   agentWorktreeVisibility?: ExternalWorktreeVisibility
   /** User-defined roots classified independently from ordinary external worktrees. */
@@ -112,6 +117,8 @@ export type Repo = {
   workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
+  /** Explicit project membership on both hosts, independent of later checkout kind or Git remotes. */
+  linkedFolderProjectId?: string
   /** Local row a WSL host now owns, kept for a downgrade; set only by the mover's retention pass. */
   orcadRetained?: OrcadRetainedMarker
   /** Dictation terms used only in this repo, kept in Orca (on the repo's host), never in the checkout. */

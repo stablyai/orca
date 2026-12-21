@@ -1,6 +1,6 @@
 import type { TaskPageJiraListStateModel } from '../jira/use-task-page-jira-list-state'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { itsaplanIssueListCacheKey } from '@/store/slices/itsaplan/itsaplan-slice-contract'
 import type {
@@ -40,12 +40,13 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     fallbackTaskSourceProjectId,
     providerRuntimeContextKey
   } = model
-  const itsaplanStatus = useAppStore((s) => s.itsaplanStatus)
-  const itsaplanStatusCurrent = useAppStore(
-    (s) => s.itsaplanStatusContextKey === providerRuntimeContextKey
+  const itsaplanStatus = useAppStoreKey('itsaplanStatus')
+  const itsaplanStatusCurrent = useAppStoreKey(
+    'itsaplanStatusContextKey',
+    (contextKey) => contextKey === providerRuntimeContextKey
   )
   const refreshItsaplanStatus = appStoreActions.refreshItsaplanStatus
-  const itsaplanProjects = useAppStore((s) => s.itsaplanProjects)
+  const itsaplanProjects = useAppStoreKey('itsaplanProjects')
   const loadItsaplanProjects = appStoreActions.loadItsaplanProjects
   const loadItsaplanProjectMetadata = appStoreActions.loadItsaplanProjectMetadata
   const loadItsaplanIssues = appStoreActions.loadItsaplanIssues
@@ -104,8 +105,8 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
   }, [chosenItsaplanProjectRef, itsaplanProjects, repoDefaultProjectRef])
   const selectedItsaplanProject =
     itsaplanProjects?.find((project) => project.ref === itsaplanProjectRef) ?? null
-  const itsaplanMetadata = useAppStore((s) =>
-    itsaplanProjectRef ? s.itsaplanProjectMetadata[itsaplanProjectRef] : undefined
+  const itsaplanMetadata = useAppStoreKey('itsaplanProjectMetadata', (metadata) =>
+    itsaplanProjectRef ? metadata[itsaplanProjectRef] : undefined
   )
   useEffect(() => {
     if (!itsaplanActive || !itsaplanConnected || !itsaplanProjectRef || itsaplanMetadata) {
@@ -169,8 +170,8 @@ export function useTaskPageItsaplanListState(model: TaskPageJiraListStateModel) 
     itsaplanStateTypes
   ])
   const itsaplanQueryKey = itsaplanQuery ? itsaplanIssueListCacheKey(itsaplanQuery) : null
-  const itsaplanListEntry = useAppStore((s) =>
-    itsaplanQueryKey ? s.itsaplanIssueLists[itsaplanQueryKey] : undefined
+  const itsaplanListEntry = useAppStoreKey('itsaplanIssueLists', (lists) =>
+    itsaplanQueryKey ? lists[itsaplanQueryKey] : undefined
   )
   const [itsaplanRequestError, setItsaplanRequestError] = useState<{
     key: string

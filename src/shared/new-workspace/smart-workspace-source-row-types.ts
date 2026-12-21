@@ -23,3 +23,7 @@ export type SmartWorkspaceSourceRow =
   | { kind: 'linear'; value: string; issue: LinearIssue }
   | { kind: 'jira'; value: string; issue: JiraIssue }
   | { kind: 'itsaplan'; value: string; issue: ItsaplanIssue }
+
+export function toItsaplanSourceRow(issue: ItsaplanIssue): SmartWorkspaceSourceRow {
+  return { kind: 'itsaplan', value: `itsaplan-${issue.id}`, issue }
+}

@@ -46,19 +46,30 @@ export function guardAutomationRunUpdate(
   return { previous }
 }
 
-/** Rewrites of the same error (e.g. usage writes) keep its code; a different error drops a stale one. */
+/** Rewrites of the same error (e.g. usage writes) keep its code and provider detail; a different
+ *  error drops stale ones. */
 export function resultErrorCodeFields(
   result: AutomationDispatchResult,
   previous: AutomationRun
-): Pick<AutomationRun, 'errorCode' | 'errorParams'> {
+): Pick<AutomationRun, 'errorCode' | 'errorParams' | 'providerDetail'> {
   // A cancelled run keeps its code: a late agent failure's would show over the cancel's.
   const cancelled = previous.error === AUTOMATION_RUN_CANCELLED_ERROR
-  const source =
-    cancelled || (!result.errorCode && result.error === previous.error) ? previous : result
-  return !(cancelled || result.error) || !source.errorCode
-    ? {}
-    : {
-        errorCode: source.errorCode,
-        ...(source.errorParams ? { errorParams: source.errorParams } : {})
-      }
+  if (!(cancelled || result.error)) {
+    return {}
+  }
+  const rewrite = !result.errorCode && result.error === previous.error
+  const source = cancelled || rewrite ? previous : result
+  const providerDetail =
+    cancelled || (rewrite && result.providerDetail === undefined)
+      ? previous.providerDetail
+      : result.providerDetail
+  return {
+    ...(source.errorCode
+      ? {
+          errorCode: source.errorCode,
+          ...(source.errorParams ? { errorParams: source.errorParams } : {})
+        }
+      : {}),
+    ...(providerDetail ? { providerDetail } : {})
+  }
 }

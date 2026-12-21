@@ -24,6 +24,7 @@ export function TaskPageContent({
     dialogWorkItem,
     dialogRepoPath,
     dialogSourceContext,
+    dialogOpenAct,
     accountBackedTaskSourceHostId,
     setDialogWorkItem,
     handleDialogReviewRequestsChange,
@@ -49,6 +50,7 @@ export function TaskPageContent({
     ) : (
       <GitHubItemDialog
         workItem={dialogWorkItem}
+        openAct={dialogOpenAct}
         initialTab={dialogInitialTab}
         repoPath={dialogRepoPath}
         repoId={dialogWorkItem.repoId}
