@@ -19,6 +19,7 @@ const launchSettings = new Set([
   'agentPermissionOverrides',
   'nativeChatInheritShellEnvironment',
   'nativeChatInlineVisuals',
+  'nativeChatVisualDisplayMode',
   'nativeChatShellEnvironmentVariables',
   'terminalWindowsShell',
   'terminalWindowsPowerShellImplementation',
