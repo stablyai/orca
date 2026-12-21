@@ -308,6 +308,19 @@ Prove the whole app end-to-end with hidden CDP checks, verify clean upstream mer
 | Q-117 | Run complete preflight checks (pnpm check:changed, pnpm tc:node, pnpm tc:web, pnpm tc:cli, oxlint, oxfmt)                           | All typecheck, lint, format, and build checks pass with zero errors                                              | Q-110, Q-111                      | S    |
 | Q-118 | **[Needs Omar]** Build local v0.1.0-local unsigned release artifact and present Week-1 demo summary to Omar                         | Omar reviews working local Quibo build, confirms MVP goals, and decides next milestone or final app name         | Q-107, Q-113, Q-117               | S    |
 
+## Phase 13 — Wiring Shipped Components to Live Data
+
+Mounts and connects the UI and engine pieces that merged as standalone components. One PR per ticket.
+
+| ID    | Task                                                                       | Done when                                                                           | Depends on          | Size |
+| ----- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------- | ---- |
+| Q-322 | Ticket page tabs: Overview, Timeline, Trace                                | Ticket page shows three tabs; Trace renders the ticket's OpenTelemetry spans        | Q-321               | M    |
+| Q-330 | Wire Q-317 OrgSwitcher to real org data and remove the old plugin org pill | Switcher lists real orgs, selection persists, the plugin org pill no longer renders | Q-317               | S    |
+| Q-331 | Wire Q-318 Pipeline tab to live ticket and session data                    | Pipeline tab updates from the live store with no fixture data                       | Q-318               | M    |
+| Q-332 | Wire Q-319 Notion sync into the renderer and Kanban                        | Synced Notion tickets appear on the Kanban board and refresh on sync                | Q-319               | M    |
+| Q-333 | Mount Q-328 HostsTree in the live Workspaces sidebar                       | Workspaces sidebar shows hosts and their workspaces; folder workspaces still render | Q-328               | M    |
+| Q-334 | Wire Q-324, Q-325 and Q-326 into the engine dispatcher and runtime         | A ticket moving to ready is routed, dispatched and run end to end in fixture mode   | Q-324, Q-325, Q-326 | L    |
+
 ## Out of Scope for Now (Future Notes)
 
 - **Mobile app / mobile view:** Deferred; Orca's `mobile/` workspace is left untouched for now.
