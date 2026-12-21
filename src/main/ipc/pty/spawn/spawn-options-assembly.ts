@@ -163,6 +163,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     historyIsolationEnabled:
       input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
     ...(input.isNewSession ? { isNewSession: true } : {}),
+    ...(rootLaunch ? { startupNotice: rootLaunch.notice } : {}),
+    ...(launchAgent ? { launchAgent } : {}),
+    ...(args.worktreeId !== undefined ? { worktreeId: args.worktreeId } : {}),
+    ...(input.spawnIntent ? { spawnIntent: input.spawnIntent } : {}),
     envToDelete: input.envToDelete
   }
   if (!connectionId && !input.isDaemonHostSpawn) {
@@ -183,23 +187,11 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         ? withCodexStartupImageCommand(command, shell)
         : command
   }
-  if (rootLaunch) {
-    spawnOptions.startupNotice = rootLaunch.notice
-  }
   if (args.commandDelivery !== undefined) {
     spawnOptions.commandDelivery = args.commandDelivery
   }
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
-  }
-  if (launchAgent) {
-    spawnOptions.launchAgent = launchAgent
-  }
-  if (args.worktreeId !== undefined) {
-    spawnOptions.worktreeId = args.worktreeId
-  }
-  if (input.spawnIntent) {
-    spawnOptions.spawnIntent = input.spawnIntent
   }
   const startupIngress = getStartupTerminalIngressIntent(args)
   if (startupIngress) {
@@ -255,6 +247,14 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       spawnOptions.terminalWindowsPowerShellImplementation = input.getSettings
         ? (input.getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto')
         : undefined
+      // Inherited ORIGINAL_PATH makes login Git Bash discard this launch's prepended PATH.
+      if (
+        shouldResolveLocalGitBash &&
+        spawnOptions.env?.ORIGINAL_PATH === undefined &&
+        !input.envToDelete.includes('ORIGINAL_PATH')
+      ) {
+        input.envToDelete.push('ORIGINAL_PATH')
+      }
     }
   }
   return { spawnOptions, env, launchCommand, terminalMcp: mcp.pane }
