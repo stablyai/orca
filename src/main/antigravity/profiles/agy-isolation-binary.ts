@@ -1,12 +1,48 @@
 import { open, realpath, stat } from 'node:fs/promises'
-import { delimiter, isAbsolute } from 'node:path'
+import { basename, delimiter, isAbsolute } from 'node:path'
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { readLocalFilePrefix } from '../../filesystem/local-file-io/local-regular-file-read'
 
-// Small native launchers can switch runtimes without changing their own generation.
-const MIN_DIRECT_BINARY_SIZE = 16n * 1024n * 1024n
-const SHIMS_DIR = /[\\/]shims[\\/]/i
+const SHIM_DIR = /[\\/](?:shims|(?:\.?volta|\.proto|aquaproj-aqua|\.hermit)[\\/]bin)[\\/]/i
+const SHIM_MANAGER_BASENAME =
+  /^(?:mise|rtx|asdf|volta-shim|proto-shim|aqua|aqua-proxy|anyenv|nodenv|pyenv|rbenv|fnm|hermit|vfox|devbox|flox|direnv|pkgx|pixi|shim)(?:\.exe)?$/i
+
+async function hasWindowsShimSidecar(filePath: string) {
+  if (!/\.exe$/i.test(filePath)) {
+    return false
+  }
+  const stem = filePath.slice(0, -4)
+  for (const ext of ['.shim', '.bunx']) {
+    try {
+      const info = await stat(`${stem}${ext}`)
+      if (info.isFile() && info.size > 0) {
+        return true
+      }
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+async function isShimLauncher(commandPath: string, binaryPath: string) {
+  if (
+    SHIM_DIR.test(commandPath) ||
+    SHIM_DIR.test(binaryPath) ||
+    SHIM_MANAGER_BASENAME.test(basename(commandPath)) ||
+    SHIM_MANAGER_BASENAME.test(basename(binaryPath))
+  ) {
+    return true
+  }
+  if (await hasWindowsShimSidecar(binaryPath)) {
+    return true
+  }
+  return commandPath !== binaryPath && (await hasWindowsShimSidecar(commandPath))
+}
 
 export async function resolveAgyBinary(command: string, pathEnv: string, signal?: AbortSignal) {
   const path = await resolveExecutableCommandAsync(command, {
@@ -26,8 +62,7 @@ export async function resolveAgyBinary(command: string, pathEnv: string, signal?
   const generation = [binaryPath, info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(
     '\0'
   )
-  const cacheable =
-    info.size >= MIN_DIRECT_BINARY_SIZE && !SHIMS_DIR.test(path) && !SHIMS_DIR.test(binaryPath)
+  const cacheable = !(await isShimLauncher(path, binaryPath))
   return { binaryPath, generation, cacheable }
 }
 
