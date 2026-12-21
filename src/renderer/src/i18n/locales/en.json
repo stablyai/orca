@@ -34129,7 +34129,8 @@
         "new": "{{count}} new",
         "showMore": "Show {{count}} more",
         "stale": "Stale",
-        "snoozed": "Snoozed"
+        "snoozed": "Snoozed",
+        "showFewer": "Show fewer"
       },
       "homeChat": "Home Chat",
       "link": {
