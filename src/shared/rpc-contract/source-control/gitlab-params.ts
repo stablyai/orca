@@ -15,7 +15,7 @@ export const RepoSelector = lazyZodSchema(() =>
 
 export const Todos = lazyZodSchema(() =>
   RepoSelector.extend({
-    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })
 )
@@ -49,7 +49,7 @@ export const WorkItemsList = lazyZodSchema(() =>
     page: OptionalFiniteNumber,
     perPage: OptionalFiniteNumber,
     query: OptionalString,
-    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })
 )
@@ -67,7 +67,7 @@ export const IssuesList = lazyZodSchema(() =>
     limit: OptionalFiniteNumber,
     page: OptionalFiniteNumber,
     query: OptionalString,
-    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })
 )
