@@ -48,11 +48,11 @@ export function isSessionInputClosed(session: Session): boolean {
 }
 
 /** Dropping bytes a retired master cannot take would let every caller report delivery. */
-export function writeSessionInput(session: Session, data: string): void {
+export function writeSessionInput(session: Session, data: string, claimFocus?: boolean): void {
   if (isSessionInputClosed(session)) {
     throw new SessionInputClosedError(session.sessionId)
   }
-  session.write(data)
+  session.write(data, claimFocus)
   // A native write failure during this call also retires the master.
   if (isSessionInputClosed(session)) {
     throw new SessionInputClosedError(session.sessionId)

@@ -34,6 +34,30 @@ describe('RuntimeTerminalWriter cancellation after before-write', () => {
     expect(write).not.toHaveBeenCalled()
   })
 
+  it('stamps claimFocus on the first dispatch only and consumes it', async () => {
+    const writes: { data: string; claimFocus?: boolean }[] = []
+    const writer = new RuntimeTerminalWriter((_ptyId, data, _inputKind, claimFocus) => {
+      writes.push({ data, claimFocus })
+      return true
+    })
+    const options = { inputKind: 'driving' as const, claimFocus: true }
+    await writer.writeChunks('pty-1', 'hello', options)
+    expect(writes.length).toBeGreaterThan(0)
+    expect(writes[0]?.claimFocus).toBe(true)
+    expect(writes.slice(1).every((entry) => entry.claimFocus === undefined)).toBe(true)
+    expect(options.claimFocus).toBeUndefined()
+  })
+
+  it('stamps claimFocus on a payload-only dispatch', async () => {
+    const writes: { data: string; claimFocus?: boolean }[] = []
+    const writer = new RuntimeTerminalWriter((_ptyId, data, _inputKind, claimFocus) => {
+      writes.push({ data, claimFocus })
+      return true
+    })
+    await writer.writeAction('pty-1', {}, 'payload', { inputKind: 'driving', claimFocus: true })
+    expect(writes).toEqual([{ data: 'payload', claimFocus: true }])
+  })
+
   it('dispatches normally when the signal stays live through before-write', async () => {
     const write = vi.fn(() => true)
     const writer = new RuntimeTerminalWriter(write)

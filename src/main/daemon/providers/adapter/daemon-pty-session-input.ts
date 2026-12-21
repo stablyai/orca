@@ -19,17 +19,29 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     return this.activeSessionIds.has(id) || this.ptyInventory.has(id)
   }
 
-  write(id: string, data: string): boolean {
+  write(id: string, data: string, claimFocus?: boolean): boolean {
     // Remount recovery cannot reopen a live child's retired PTY master; refuse instead of dropping.
     if (this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))) {
       return false
     }
     const recoverable = this.prepareWrite(id)
-    return this.finishWrite(id, this.client.notify('write', { sessionId: id, data }), recoverable)
+    return this.finishWrite(
+      id,
+      this.client.notify('write', {
+        sessionId: id,
+        data,
+        ...(claimFocus ? { claimFocus: true } : {})
+      }),
+      recoverable
+    )
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
+  async writeWithSettlement(
+    id: string,
+    data: string,
+    claimFocus?: boolean
+  ): Promise<WriteSettlement> {
     if (this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))) {
       return writeRefused('provider_refused_write')
     }
@@ -43,7 +55,11 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       }
       throw error
     }
-    const settlement = await this.client.notifyWithSettlement('write', { sessionId: id, data })
+    const settlement = await this.client.notifyWithSettlement('write', {
+      sessionId: id,
+      data,
+      ...(claimFocus ? { claimFocus: true } : {})
+    })
     if (settlement.outcome !== 'accepted' && recoverable) {
       this.armWriteRecovery(id)
     }

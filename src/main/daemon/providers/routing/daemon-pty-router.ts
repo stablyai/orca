@@ -24,7 +24,6 @@ import { attachOrHold, routeSpawnOrHold } from './daemon-router-newer-daemon-hol
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export class DaemonPtyRouter implements IPtyProvider {
@@ -176,9 +175,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     return await this.ownerResolver.probe(id)
   }
 
-  write = (id: string, data: string): boolean => this.adapterFor(id).write(id, data)
-  writeWithSettlement = (id: string, data: string): Promise<WriteSettlement> =>
-    this.adapterFor(id).writeWithSettlement(id, data)
+  write = (id: string, data: string, claimFocus?: boolean) =>
+    this.adapterFor(id).write(id, data, claimFocus)
+  writeWithSettlement = (id: string, data: string, claimFocus?: boolean) =>
+    this.adapterFor(id).writeWithSettlement(id, data, claimFocus)
   resize: IPtyProvider['resize'] = (id, cols, rows, cell) =>
     this.adapterFor(id).resize(id, cols, rows, cell)
   pauseProducer = (id: string): void => this.adapterFor(id).pauseProducer(id)
@@ -209,14 +209,13 @@ export class DaemonPtyRouter implements IPtyProvider {
   clearBuffer = async (id: string): Promise<void> => this.adapterFor(id).clearBuffer(id)
   resetInputModes = async (id: string): Promise<void> => this.adapterFor(id).resetInputModes(id)
   reportFocusLost = async (id: string): Promise<void> => this.adapterFor(id).reportFocusLost?.(id)
-  reportFocusGained = async (id: string) => this.adapterFor(id).reportFocusGained?.(id)
   requestRepaint = async (id: string): Promise<void> => this.adapterFor(id).requestRepaint?.(id)
   closeStartupQueryAuthority = async (id: string): Promise<number> =>
     (await this.adapterFor(id).closeStartupQueryAuthority?.(id)) ?? 0
   setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void => {
     this.allAdapters().forEach((adapter) => adapter.setColorQueryReplyColors(colors))
   }
-  acknowledgeDataEvent = (id: string, charCount: number) =>
+  acknowledgeDataEvent = (id: string, charCount: number): void =>
     this.adapterFor(id).acknowledgeDataEvent(id, charCount)
   hasChildProcesses = (id: string): Promise<boolean> => this.adapterFor(id).hasChildProcesses(id)
 

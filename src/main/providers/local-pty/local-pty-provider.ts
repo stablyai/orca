@@ -94,12 +94,12 @@ export class LocalPtyProvider implements IPtyProvider {
   }
   getPtyAvailability = (id: string): boolean => this.hasPty(id)
 
-  write(id: string, data: string): boolean {
+  write(id: string, data: string, _claimFocus?: boolean): boolean {
     return writeLocalPty(id, data)
   }
 
   // In-process node-pty owns the write endpoint; its synchronous answer settles delivery.
-  writeWithSettlement(id: string, data: string): WriteSettlement {
+  writeWithSettlement(id: string, data: string, _claimFocus?: boolean): WriteSettlement {
     return writeLocalPty(id, data) ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
   }
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {

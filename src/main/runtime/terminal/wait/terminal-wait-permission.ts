@@ -14,10 +14,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import {
-  createMobileFocusGainBeforeWrite,
-  createTerminalInputReservation
-} from '../input/terminal-input-admission'
+import { createTerminalInputReservation } from '../input/terminal-input-admission'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { resolvePtyWriteHostPlatform } from '../input/pty-write-host-platform'
@@ -284,7 +281,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   private withWriteGuards(options: RuntimeTerminalWriteOptions): RuntimeTerminalWriteOptions {
     return {
       ...options,
-      beforeWrite: createMobileFocusGainBeforeWrite((id) => this.reportFocusGained(id), options),
+      claimFocus:
+        options.claimFocus ?? (options.inputSource === 'mobile' && options.inputKind === 'driving'),
       reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
     }
   }

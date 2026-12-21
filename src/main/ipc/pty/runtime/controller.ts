@@ -137,9 +137,12 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       await awaitLocalPtyStartup(null)
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
-    write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
-    writeWithSettlement: (ptyId, data, inputKind) =>
-      writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
+    write: (ptyId, data, inputKind, claimFocus) =>
+      writePtyFromRuntimeController(deps, ptyId, data, inputKind, claimFocus),
+    writeWithSettlement: (ptyId, data, inputKind, claimFocus) =>
+      writePtyFromRuntimeController(deps, ptyId, data, inputKind, claimFocus, {
+        waitForSettlement: true
+      }),
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
     // Attach-only ingestion serves unmounted daemon sessions without creating/resizing; SSH uses leases and local PTYs already stream.
     attach: (ptyId) => attachPtyFromRuntimeController(deps, ptyId),
@@ -166,13 +169,6 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     reportFocusLost: async (ptyId) => {
       try {
         await getProviderForPty(ptyId).reportFocusLost?.(ptyId)
-      } catch {
-        /* best effort: an older daemon rejects the request */
-      }
-    },
-    reportFocusGained: async (ptyId) => {
-      try {
-        await getProviderForPty(ptyId).reportFocusGained?.(ptyId)
       } catch {
         /* best effort: an older daemon rejects the request */
       }

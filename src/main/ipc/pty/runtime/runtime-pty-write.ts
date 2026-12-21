@@ -40,13 +40,15 @@ export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  claimFocus?: boolean
 ): boolean
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
+  claimFocus: boolean | undefined,
   options: { waitForSettlement: true }
 ): WriteSettlement | Promise<WriteSettlement>
 export function writePtyFromRuntimeController(
@@ -54,6 +56,7 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
+  claimFocus?: boolean,
   options?: { waitForSettlement: true }
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
   const observeAcceptedInput = (): void => {
@@ -75,7 +78,7 @@ export function writePtyFromRuntimeController(
     }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
-      const result = provider.writeWithSettlement(ptyId, data)
+      const result = provider.writeWithSettlement(ptyId, data, claimFocus)
       const observe = (settlement: WriteSettlement): WriteSettlement => {
         if (settlement.outcome === 'accepted') {
           observeAcceptedInput()
@@ -97,7 +100,7 @@ export function writePtyFromRuntimeController(
     }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
-      const accepted = provider.write(ptyId, data) !== false
+      const accepted = provider.write(ptyId, data, claimFocus) !== false
       if (accepted) {
         observeAcceptedInput()
       }

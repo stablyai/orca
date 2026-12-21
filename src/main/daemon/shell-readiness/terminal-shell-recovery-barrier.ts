@@ -1,7 +1,5 @@
 import { TerminalShellCleanExitConfirmation } from './terminal-shell-clean-exit-confirmation'
 import { TerminalShellLifecycleScanner } from './terminal-shell-lifecycle-scanner'
-import type { ArmedInputModesState } from './terminal-armed-input-modes'
-import type { HandoverInputModeState } from '../sessions/session-handover-state'
 import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 
@@ -69,15 +67,6 @@ export class TerminalShellRecoveryBarrier {
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
   get focusReportingArming(): number | null {
     return this.scanner.focusReportingArming
-  }
-
-  snapshotArmedInputModes = (): ArmedInputModesState => this.scanner.snapshotArmedInputModes()
-
-  restoreArmedInputModes = (state: ArmedInputModesState): void =>
-    this.scanner.restoreArmedInputModes(state)
-
-  snapshotInputModeState(focusOutArming: number | null): HandoverInputModeState {
-    return { armed: this.snapshotArmedInputModes(), focusOutArming }
   }
 
   getOwner(): TerminalOwner | undefined {

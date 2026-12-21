@@ -23,8 +23,8 @@ export type RuntimeTerminalWriteOptions = {
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
-  /** Side-effect-free revalidation after async before-write work (the mobile focus-gain report); a throw refuses the write before reservation. */
-  revalidateBeforeWrite?: (ptyId: string) => void | Promise<void>
+  /** Stamp the first dispatch of this write with the daemon focus claim (mobile driving writes); consumed on use. */
+  claimFocus?: boolean
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
@@ -35,14 +35,20 @@ export type RuntimeTerminalWriteOptions = {
 
 export class RuntimeTerminalWriter {
   constructor(
-    private readonly write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean,
+    private readonly write: (
+      ptyId: string,
+      data: string,
+      inputKind: TerminalInputKind,
+      claimFocus?: boolean
+    ) => boolean,
     private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
       process.platform,
     private readonly getAgent: (ptyId: string) => TerminalAgent | null = () => null,
     private readonly writeWithSettlement?: (
       ptyId: string,
       data: string,
-      inputKind: TerminalInputKind
+      inputKind: TerminalInputKind,
+      claimFocus?: boolean
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
   ) {}
@@ -130,7 +136,7 @@ export class RuntimeTerminalWriter {
       }
       this.assertWriteNotAborted(options)
       options.reserveWrite?.(ptyId)
-      const settlement = await this.writeInput(ptyId, suffix, options)
+      const settlement = await this.writeInput(ptyId, suffix, options, this.takeClaimFocus(options))
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
       }
@@ -143,7 +149,7 @@ export class RuntimeTerminalWriter {
     await options.beforeWrite?.(ptyId, payload)
     this.assertWriteNotAborted(options)
     options.reserveWrite?.(ptyId)
-    const settlement = await this.writeInput(ptyId, payload, options)
+    const settlement = await this.writeInput(ptyId, payload, options, this.takeClaimFocus(options))
     if (settlement && settlement.outcome !== 'accepted') {
       return settlement
     }
@@ -162,7 +168,12 @@ export class RuntimeTerminalWriter {
       await options.beforeWrite?.(ptyId, chunk.value)
       this.assertWriteNotAborted(options)
       options.reserveWrite?.(ptyId)
-      const settlement = await this.writeInput(ptyId, chunk.value, options)
+      const settlement = await this.writeInput(
+        ptyId,
+        chunk.value,
+        options,
+        this.takeClaimFocus(options)
+      )
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
       }
@@ -175,7 +186,14 @@ export class RuntimeTerminalWriter {
     return options.requireWriteSettlement ? WRITE_ACCEPTED : undefined
   }
 
-  // Before-write work may await (preconditions, focus-gain report); a cancellation landing there must not dispatch.
+  // Only the first dispatch of an operation claims focus; later chunks queue behind it in the daemon.
+  private takeClaimFocus(options: RuntimeTerminalWriteOptions): boolean {
+    const claimFocus = options.claimFocus === true
+    options.claimFocus = undefined
+    return claimFocus
+  }
+
+  // Before-write work may await (preconditions); a cancellation landing there must not dispatch.
   private assertWriteNotAborted(options: RuntimeTerminalWriteOptions): void {
     if (options.signal?.aborted) {
       throw new Error('request_aborted')
@@ -185,10 +203,11 @@ export class RuntimeTerminalWriter {
   private async writeInput(
     ptyId: string,
     data: string,
-    options: RuntimeTerminalWriteOptions
+    options: RuntimeTerminalWriteOptions,
+    claimFocus: boolean
   ): Promise<WriteSettlement | undefined> {
     if (!options.requireWriteSettlement) {
-      if (!this.write(ptyId, data, options.inputKind)) {
+      if (!this.write(ptyId, data, options.inputKind, claimFocus)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
       return undefined
@@ -197,7 +216,7 @@ export class RuntimeTerminalWriter {
       return writeRefused('provider_cannot_settle')
     }
     try {
-      return await this.writeWithSettlement(ptyId, data, options.inputKind)
+      return await this.writeWithSettlement(ptyId, data, options.inputKind, claimFocus)
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }

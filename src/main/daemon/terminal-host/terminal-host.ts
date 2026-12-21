@@ -171,8 +171,8 @@ export class TerminalHost {
     }
   }
 
-  write(sessionId: string, data: string): void {
-    writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
+  write(sessionId: string, data: string, claimFocus?: boolean): void {
+    writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data, claimFocus)
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
@@ -228,10 +228,6 @@ export class TerminalHost {
   // An exited session has no program left to tell.
   reportFocusLost(sessionId: string): void {
     this.sessions.get(sessionId)?.reportFocusLost()
-  }
-
-  reportFocusGained(sessionId: string): void {
-    this.sessions.get(sessionId)?.reportFocusGained()
   }
 
   requestRepaint(sessionId: string): void {

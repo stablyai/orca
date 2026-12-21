@@ -1,57 +1,92 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SessionFocusReport } from './session-focus-report'
 
 const FOCUS_IN = '\x1b[I'
 const FOCUS_OUT = '\x1b[O'
 
-describe('SessionFocusReport focus gain', () => {
-  it('reports focus-in once after a focus-out arming', () => {
-    const report = new SessionFocusReport()
+function makeReport(): { report: SessionFocusReport; events: string[] } {
+  const events: string[] = []
+  const report = new SessionFocusReport()
+  report.attach(
+    (sent) => events.push(`report:${sent}`),
+    (bytes) => events.push(`flush:${bytes}`)
+  )
+  return { report, events }
+}
+
+describe('SessionFocusReport focus claim', () => {
+  it('emits focus-in and holds driving bytes until the program next outputs', () => {
+    const { report, events } = makeReport()
     report.observeInput(`text${FOCUS_OUT}`, 1)
-    expect(report.takeFocusGain(1)).toBe(FOCUS_IN)
-    expect(report.takeFocusGain(1)).toBeNull()
+    expect(report.writeOrHold('a', true, 1)).toBe(true)
+    expect(events).toEqual([`report:${FOCUS_IN}`])
+    expect(report.writeOrHold('b', true, 1)).toBe(true)
+    expect(events).toEqual([`report:${FOCUS_IN}`])
+    report.releaseHeldOnOutput()
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:ab'])
+    // A later write passes straight through: focus was already claimed.
+    expect(report.writeOrHold('c', true, 1)).toBe(false)
   })
 
-  it('reports nothing when the program never heard focus-out', () => {
-    const report = new SessionFocusReport()
-    expect(report.takeFocusGain(1)).toBeNull()
-    report.observeInput('plain text', 1)
-    expect(report.takeFocusGain(1)).toBeNull()
-  })
-
-  it('does not consume the focus-out while unarmed or armed differently', () => {
-    const report = new SessionFocusReport()
+  it('passes bytes through when unarmed, already focused, or not claiming', () => {
+    const { report, events } = makeReport()
+    expect(report.writeOrHold('a', true, null)).toBe(false)
+    expect(report.writeOrHold('a', true, 1)).toBe(false)
     report.observeInput(FOCUS_OUT, 1)
-    expect(report.takeFocusGain(null)).toBeNull()
-    expect(report.takeFocusGain(2)).toBeNull()
-    expect(report.takeFocusGain(1)).toBe(FOCUS_IN)
+    expect(report.writeOrHold('a', false, 1)).toBe(false)
+    expect(events).toEqual([])
+    // The pending focus-out survives a non-claiming write.
+    expect(report.writeOrHold('a', true, 1)).toBe(true)
+    expect(events).toEqual([`report:${FOCUS_IN}`])
   })
 
-  it('stays silent when focus-in already followed focus-out in the input', () => {
-    const report = new SessionFocusReport()
-    report.observeInput(`${FOCUS_OUT}text${FOCUS_IN}`, 1)
-    expect(report.takeFocusGain(1)).toBeNull()
-  })
-
-  it('carries the focus-out state across a handover snapshot', () => {
-    const report = new SessionFocusReport()
-    expect(report.snapshotFocusOutArming()).toBeNull()
+  it('does not claim for a mismatched arming', () => {
+    const { report, events } = makeReport()
     report.observeInput(FOCUS_OUT, 1)
-    expect(report.snapshotFocusOutArming()).toBe(1)
-
-    const restored = new SessionFocusReport()
-    restored.restoreFocusOutArming(report.snapshotFocusOutArming())
-    expect(restored.takeFocusGain(1)).toBe(FOCUS_IN)
-
-    restored.restoreFocusOutArming(null)
-    expect(restored.takeFocusGain(1)).toBeNull()
+    expect(report.writeOrHold('a', true, 2)).toBe(false)
+    expect(events).toEqual([])
   })
 
-  it('re-arms the loss/gain cycle after a gain', () => {
-    const report = new SessionFocusReport()
+  it('releases held bytes when the fallback cap expires without program output', () => {
+    vi.useFakeTimers()
+    try {
+      const { report, events } = makeReport()
+      report.observeInput(FOCUS_OUT, 1)
+      expect(report.writeOrHold('a', true, 1)).toBe(true)
+      vi.advanceTimersByTime(499)
+      expect(events).toEqual([`report:${FOCUS_IN}`])
+      vi.advanceTimersByTime(1)
+      expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a'])
+      report.releaseHeldOnOutput()
+      expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops held bytes and cancels the cap when cleared', () => {
+    vi.useFakeTimers()
+    try {
+      const { report, events } = makeReport()
+      report.observeInput(FOCUS_OUT, 1)
+      expect(report.writeOrHold('a', true, 1)).toBe(true)
+      report.clearHeld()
+      vi.advanceTimersByTime(1000)
+      report.releaseHeldOnOutput()
+      expect(events).toEqual([`report:${FOCUS_IN}`])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('re-arms the loss/claim cycle after a release', () => {
+    const { report, events } = makeReport()
     report.observeInput(FOCUS_OUT, 1)
-    expect(report.takeFocusGain(1)).toBe(FOCUS_IN)
+    expect(report.writeOrHold('a', true, 1)).toBe(true)
+    report.releaseHeldOnOutput()
     expect(report.takeFocusLoss(1)).toBe(FOCUS_OUT)
-    expect(report.takeFocusGain(1)).toBe(FOCUS_IN)
+    expect(report.takeFocusLoss(1)).toBeNull()
+    expect(report.writeOrHold('b', true, 1)).toBe(true)
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a', `report:${FOCUS_IN}`])
   })
 })

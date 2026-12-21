@@ -4,7 +4,6 @@ import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtySessionControl } from '../adapter/daemon-pty-session-control'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import {
-  FOCUS_GAIN_REPORT_PROTOCOL_VERSION,
   focusLossReportSupport,
   REPAINT_REQUEST_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
@@ -224,12 +223,6 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       }
       // A v55 daemon from 1.4.251 predates the request; its replacement is asked again.
       this.focusLossReportRejected = true
-    }
-  }
-
-  async reportFocusGained(id: string): Promise<void> {
-    if (this.protocolVersion >= FOCUS_GAIN_REPORT_PROTOCOL_VERSION) {
-      await this.client.request('reportFocusGained', { sessionId: id })
     }
   }
 

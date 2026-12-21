@@ -165,9 +165,13 @@ export type IPtyProvider = {
   getPtyAvailability?: (id: string) => boolean | null
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
-  write(id: string, data: string): boolean | void
+  write(id: string, data: string, claimFocus?: boolean): boolean | void
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
-  writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  writeWithSettlement: (
+    id: string,
+    data: string,
+    claimFocus?: boolean
+  ) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
@@ -213,8 +217,6 @@ export type IPtyProvider = {
   resetInputModes(id: string): Promise<void>
   /** Sends ESC [ O to a ?1004 program once no viewer is left to blur; hosts that own no viewers omit it. */
   reportFocusLost?(id: string): Promise<void>
-  /** Sends ESC [ I to a ?1004 program that last heard focus-out when a viewer that never focuses drives it. */
-  reportFocusGained?(id: string): Promise<void>
   /** Redraws the program without input; hosts that cannot leave it alone. */
   requestRepaint?(id: string): Promise<void>
   /** Ends the startup Kitty-query window; OSC 10/11 authority stays with the owner for life. */

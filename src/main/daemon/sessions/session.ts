@@ -10,7 +10,7 @@ import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
 import { SessionProcessInspection } from './session-process-inspection'
-import type { HandoverInputModeState, HandoverSessionRecord } from './session-handover-state'
+import type { HandoverSessionRecord } from './session-handover-state'
 import {
   detachSessionResourcesForHandover,
   disposeSessionResources,
@@ -79,7 +79,10 @@ export class Session extends SessionProcessInspection {
     this.startupIngress = pipeline.startupIngress
     this.historySeeded = this.output.historySeeded
     this.historySeedShellPosition = this.output.historySeedShellPosition
-    this.focusReport.restoreFocusOutArming(opts.handoverInputModeState?.focusOutArming ?? null)
+    this.focusReport.attach(
+      (r) => this.subprocess.write(r),
+      (b) => this.writeInput(b)
+    )
     this.producerPause = new SessionProducerPause(this.subprocess)
     this.termination = new SessionTerminationController({
       sessionId: this.sessionId,
@@ -95,12 +98,15 @@ export class Session extends SessionProcessInspection {
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
+        this.focusReport.releaseHeldOnOutput()
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
           this.shellReady.ingestSubprocessData(data)
         }
       })
-      this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
+      this.subprocess.onExit((code, cause) =>
+        handleSessionSubprocessExit(this.teardownContext(), code, cause)
+      )
     } catch (error) {
       this._disposed = true
       shellReady?.dispose()
@@ -130,34 +136,31 @@ export class Session extends SessionProcessInspection {
   }
   beginTermination = (): boolean => this.termination.beginTermination()
 
-  write(data: string): void {
+  write(data: string, claimFocus = false): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
-      this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
+      const arming = this.recoveryBarrier.focusReportingArming
+      this.focusReport.observeInput(data, arming)
       this.shellReady.observeTypedInput(data)
       this.producerPause.noteInput(data)
-      this.writeInput(data)
+      if (!this.focusReport.writeOrHold(data, claimFocus, arming)) {
+        this.writeInput(data)
+      }
     }
   }
 
   /** No viewer is left to blur, so tell a ?1004 program focus is gone unless it already heard so. */
-  reportFocusLost = (): void => this.writeFocusReport('loss')
-
-  /** A viewer driving input never focuses (mobile), so tell a ?1004 program focus is back unless it already heard so. */
-  reportFocusGained = (): void => this.writeFocusReport('gain')
-
-  private writeFocusReport(kind: 'loss' | 'gain'): void {
+  reportFocusLost(): void {
     if (!this.isAlive || this._disposed) {
       return
     }
-    const arming = this.recoveryBarrier.focusReportingArming
-    this.focusReport.emitFocusReport(arming, kind, (focus) => this.subprocess.write(focus))
+    const focusOut = this.focusReport.takeFocusLoss(this.recoveryBarrier.focusReportingArming)
+    if (focusOut) {
+      this.subprocess.write(focusOut)
+    }
   }
-
-  snapshotInputModeState = (): HandoverInputModeState =>
-    this.recoveryBarrier.snapshotInputModeState(this.focusReport.snapshotFocusOutArming())
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {
@@ -268,7 +271,7 @@ export class Session extends SessionProcessInspection {
       isDisposed: () => this._disposed,
       drainStartupOutput: () => this.drainStartupOutput(),
       wslShellReportedStatus: () => this.wslShellExit?.reportedStatus,
-      teardownSubprocess: () => this.#teardownSubprocess(),
+      teardownSubprocess: () => this.disposeSubprocess(),
       onSessionExit: this.onSessionExit,
       initialOutput: this.initialOutput,
       output: this.output,
@@ -281,7 +284,15 @@ export class Session extends SessionProcessInspection {
 
   dispose = (): void => disposeSessionResources(this.teardownContext())
   disposeSubprocess(): void {
-    this.#teardownSubprocess()
+    if (!this._disposed) {
+      this._disposed = true
+      this.focusReport.clearHeld()
+      this.output.markDisposed()
+      this.producerPause.release({ resume: true, reason: 'exited' })
+      this.termination.cancelForceKillFallback()
+      this.shellReady.dispose()
+      this.termination.disposeSubprocessHandle()
+    }
     this._state = 'exited'
   }
   async forceKillAndDisposeSubprocess(): Promise<void> {
@@ -289,27 +300,11 @@ export class Session extends SessionProcessInspection {
     this.dispose()
   }
 
-  #teardownSubprocess(): void {
-    if (this._disposed) {
-      return
-    }
-    this._disposed = true
-    this.output.markDisposed()
-    this.producerPause.release({ resume: true, reason: 'exited' })
-    this.termination.cancelForceKillFallback()
-    this.shellReady.dispose()
-    this.termination.disposeSubprocessHandle()
-  }
-
   private drainStartupOutput(): void {
     this.shellReady.releaseDeviceAttributes()
     this.shellReady.releaseHeldBytes()
     this.startupIngress.drainAndClose()
     this.recoveryBarrier.flushPending()
-  }
-
-  private handleSubprocessExit(code: number, cause?: TerminalExitCause): void {
-    handleSessionSubprocessExit(this.teardownContext(), code, cause)
   }
 
   exportHandoverRecord = (): Promise<HandoverSessionRecord | null> =>

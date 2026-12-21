@@ -23,7 +23,6 @@ import {
 } from './degraded-daemon-session-routing'
 import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export class DegradedDaemonPtyProvider implements IPtyProvider {
   readonly isDegraded = true
@@ -122,13 +121,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
     )
 
-  write(id: string, data: string): boolean | void {
-    return this.providerFor(id).write(id, data)
-  }
-
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
-  }
+  write = (id: string, data: string, claimFocus?: boolean): boolean | void =>
+    this.providerFor(id).write(id, data, claimFocus)
+  writeWithSettlement = async (id: string, data: string, claimFocus?: boolean) =>
+    await this.providerFor(id).writeWithSettlement(id, data, claimFocus)
 
   resize: IPtyProvider['resize'] = (id, cols, rows, cell) => {
     this.providerFor(id).resize(id, cols, rows, cell)
@@ -179,9 +175,9 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
   resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
 
-  reportFocusLost = async (id: string): Promise<void> => this.providerFor(id).reportFocusLost?.(id)
-  reportFocusGained = async (id: string): Promise<void> =>
-    this.providerFor(id).reportFocusGained?.(id)
+  async reportFocusLost(id: string): Promise<void> {
+    await this.providerFor(id).reportFocusLost?.(id)
+  }
 
   async requestRepaint(id: string): Promise<void> {
     await this.providerFor(id).requestRepaint?.(id)

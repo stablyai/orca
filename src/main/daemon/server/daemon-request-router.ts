@@ -111,7 +111,12 @@ export class DaemonRequestRouter {
         setPtyOwnerHostColors(request.payload.colors)
         return {}
       case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+        return this.write(
+          client,
+          request.payload.sessionId,
+          request.payload.data,
+          request.payload.claimFocus === true
+        )
       case 'resize':
         return this.resize(
           client,
@@ -183,7 +188,6 @@ export class DaemonRequestRouter {
         this.options.host.resetInputModes(request.payload.sessionId)
         return {}
       case 'reportFocusLost':
-      case 'reportFocusGained':
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
         return {}
@@ -224,11 +228,12 @@ export class DaemonRequestRouter {
   private write(
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
-    data: string
+    data: string,
+    claimFocus: boolean
   ): Record<string, never> {
     try {
       this.options.attachments.recordInput(sessionId)
-      this.options.host.write(sessionId, data)
+      this.options.host.write(sessionId, data, claimFocus)
     } catch (error) {
       this.options.attachments.clearInput(sessionId)
       if (error instanceof SessionNotFoundError) {
