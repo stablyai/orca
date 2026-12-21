@@ -1,0 +1,131 @@
+import { afterEach, expect, it } from 'vitest'
+import {
+  installProviderRelayRoute,
+  registerReattachableProviderRelayAgent,
+  setProviderRelayRunPlacement
+} from '../../../../provider-relay/app-provider-relays'
+import { daemon, INSTANCE, relay } from './provider-relay-kept-run.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION as SESSION,
+  hostTestAttachParams,
+  hostTestOperationId
+} from './structured-agent-session-host-test-data.test-fixture'
+
+let rig: QueuedMessageTestRig | undefined
+
+afterEach(async () => {
+  await rig?.dispose()
+  installProviderRelayRoute(null)
+})
+
+it('retains one send across stalled replay, cursor advancement and relay removal', async () => {
+  let retained = false
+  let acquisitions = 0
+  const tail = {
+    ...relay('exited-tail', { code: 143, signal: null }),
+    chatKey: SESSION,
+    nextSeq: 30,
+    outputEnded: true as const
+  }
+  const client = daemon(INSTANCE, () => (retained ? [tail] : []))
+  registerReattachableProviderRelayAgent(tail.agent!, { provider: 'codex', opensEnded: true })
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [client],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: async (input) => {
+        const child = await adapter.acquire(input)
+        if (!retained || input.identity.sessionId !== SESSION) {
+          return child
+        }
+        setProviderRelayRunPlacement(SESSION, {
+          kind: 'relayed',
+          relayId: tail.relayId,
+          daemon: { instance: INSTANCE, pid: 1, startedAtMs: 1 }
+        })
+        return { ...child, acquisitionGeneration: `replay-${++acquisitions}` }
+      },
+      endedBeforeAcquire: (_id, generation) => generation.startsWith('replay-')
+    })
+  })
+  const { sessions, conversationDelivery } = rig.host.collaboratorsForTests()
+  const exit = async (replay: boolean) => {
+    await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+    const child = sessions.get(SESSION)!.child!
+    await rig!.host.handleAdapterEvent({
+      type: 'ended',
+      sessionId: SESSION,
+      cause: 'unexpected-exit',
+      reason: 'synthetic retained exit',
+      fence: child.fence,
+      acquisitionGeneration: child.generation!,
+      observedAt: HOST_TEST_NOW,
+      ...(replay ? { endedBeforeAcquire: true as const } : {})
+    })
+    await eventually(() => expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false))
+  }
+  await exit(false)
+  retained = true
+  const queued = rig.send('waiting for replay', undefined, { internal: true })
+  await queued.result
+  await exit(true)
+  await exit(true)
+  expect(acquisitions).toBe(2)
+  await conversationDelivery.loop.wake(SESSION)
+  expect(acquisitions).toBe(2)
+  expect(sessions.get(SESSION)?.child).toBeNull()
+  expect(await rig.submission(queued.id)).toMatchObject({ dispatchState: 'pending' })
+  expect((await rig.submission(queued.id))?.rejection).toBeUndefined()
+
+  const peer = 'unaffected-chat'
+  await rig.host.attach(
+    QUEUED_RIG_CALLER,
+    hostTestAttachParams(null, {
+      envelope: {
+        sessionId: peer,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      }
+    })
+  )
+  const other = rig.send('unaffected', undefined, { sessionId: peer })
+  await other.result
+  await eventually(async () =>
+    expect((await rig!.submission(other.id, peer))?.handedOverAt).toBeDefined()
+  )
+  const delivered = () => rig!.dispatch.mock.calls.map(([input]) => input.clientMessageId)
+  expect(delivered()).toEqual([other.id])
+
+  tail.ackedSeq++
+  await conversationDelivery.loop.wake(SESSION)
+  expect(acquisitions).toBe(3)
+  await exit(true)
+  expect(acquisitions).toBe(3)
+  tail.nextSeq++
+  await conversationDelivery.loop.wake(SESSION)
+  expect(acquisitions).toBe(4)
+  await exit(true)
+  expect(acquisitions).toBe(4)
+  retained = false
+  await conversationDelivery.loop.wake(SESSION)
+  await eventually(async () =>
+    expect((await rig!.submission(queued.id))?.handedOverAt).toBeDefined()
+  )
+  await eventually(() => expect(delivered()).toEqual([other.id, queued.id]))
+  await conversationDelivery.loop.wake(SESSION)
+  expect(delivered()).toEqual([other.id, queued.id])
+})
