@@ -190,6 +190,28 @@ describe('host-appended chat tab mark', () => {
   })
 })
 
+describe('a chat tab open its opener gave up on', () => {
+  it('shows the chat while still wanted, and nothing once given up', async () => {
+    const runtime = createRuntime()
+    await publishWindowOrder(runtime, ['term-1'], 1)
+    const open = (sessionId: string, wanted: boolean): Promise<void> =>
+      runtime.publishStructuredAgentSessionTab({
+        workspaceId: WORKTREE,
+        sessionId,
+        agent: 'claude',
+        activate: true,
+        person: 'owner',
+        wanted: () => wanted
+      })
+
+    await expect(open('chat-b', false)).rejects.toThrow('Chat tab publication was superseded')
+    expect(stored(runtime).order).toEqual(['term-1'])
+
+    await open('chat-a', true)
+    expect(stored(runtime).order).toEqual(['term-1', A])
+  })
+})
+
 describe('the chat tab a workspace has active', () => {
   it('is the chat its window last published as its active tab', async () => {
     const runtime = createRuntime()

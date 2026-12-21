@@ -10,6 +10,10 @@ import {
 } from './window-relay-guard'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
 import type { RuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import {
+  BOT_CALL_ENDED_CHANNEL,
+  BOT_INCOMING_CALL_CHANNEL
+} from '../../../../shared/bots/bot-voice-call'
 
 const K = 'person:home-1:bot-1:usr_mate'
 const LEAF = '0f8fad5b-d9cb-469f-a165-70867728950e'
@@ -293,17 +297,26 @@ describe('the desktop channel table', () => {
     'agentStatus:set': { kind: 'notice', fields: [] },
     'agentStatus:clear': { kind: 'notice', fields: [] },
     'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
-    'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] }
+    'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] },
+    'bots:startCall': { kind: 'act', fields: ['worktreeId'] },
+    'bots:incomingCall': { kind: 'notice', fields: ['worktreeId'] },
+    'bots:callEnded': { kind: 'notice', fields: ['worktreeId'] },
+    'runtimeEnvironments:browserClientHostViewerChanged': { kind: 'notice', fields: [] },
+    'runtimeEnvironments:browserClientHostLost': { kind: 'notice', fields: [] },
+    'runtimeEnvironments:sharedControlDiagnostics': { kind: 'notice', fields: [] },
+    'runtimeEnvironments:statusChanged': { kind: 'notice', fields: [] }
   }
   const payload = (fields: string[], names: Names) =>
     Object.fromEntries(fields.map((field) => [field, names[PAYLOAD_FIELD[field]!]]))
 
   function desktop() {
     const sent: { channel: string; payload: unknown }[] = []
+    const broadcasts: { channel: string; payload: unknown }[] = []
     const raw: RuntimeDesktopSurface = {
       showNotification: () => true,
       hasWindow: () => true,
       hasLiveRenderer: () => true,
+      sendToRenderers: (channel, payload) => broadcasts.push({ channel, payload }),
       sendToWindow: (_windowId, channel, payload) => (sent.push({ channel, payload }), true),
       requestRenderer: <T>(_windowId: number, request: { channel: string; payload: object }) => (
         sent.push({ channel: request.channel, payload: request.payload }),
@@ -311,7 +324,7 @@ describe('the desktop channel table', () => {
         Promise.resolve({ requestId: 'r' } as T)
       )
     }
-    return { sent, surface: guardDesktopSurface(raw, lists) }
+    return { sent, broadcasts, surface: guardDesktopSurface(raw, lists) }
   }
 
   it('lists exactly the census of channels', () => {
@@ -355,5 +368,26 @@ describe('the desktop channel table', () => {
       /window_relay_refused: terminal:somethingNew names an unlisted channel/
     )
     expect(sent).toEqual([])
+  })
+
+  it('decides a broadcast by the same channel and audience rule', () => {
+    const { broadcasts, surface } = desktop()
+    const ring = (worktreeId: string) => ({ callId: 'c1', botId: 'bot', worktreeId })
+    surface.sendToRenderers?.(BOT_INCOMING_CALL_CHANNEL, ring(owner.worktree))
+    expect(broadcasts, 'the owner’s own bot rings every local window').toHaveLength(1)
+    // A ring naming a teammate's own workspace reaches no window at all.
+    surface.sendToRenderers?.(BOT_INCOMING_CALL_CHANNEL, ring(teammate.worktree))
+    surface.sendToRenderers?.(BOT_CALL_ENDED_CHANNEL, {
+      callId: 'c1',
+      worktreeId: teammate.worktree
+    })
+    expect(broadcasts, 'a teammate’s workspace hears neither the ring nor its end').toHaveLength(1)
+    // A host-wide event names no workspace and goes through as before.
+    surface.sendToRenderers?.('runtimeEnvironments:statusChanged', { hosts: [] })
+    expect(broadcasts, 'the host’s own status reaches every window').toHaveLength(2)
+    expect(() => surface.sendToRenderers?.('bots:somethingNew', {})).toThrow(
+      /window_relay_refused: bots:somethingNew names an unlisted channel/
+    )
+    expect(broadcasts).toHaveLength(2)
   })
 })

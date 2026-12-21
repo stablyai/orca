@@ -6,11 +6,12 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
+import { NativeChatVoiceCallBar } from '../../voice-call/NativeChatVoiceCallBar'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type QueuedMessagesProps = Parameters<typeof NativeChatQueuedMessageList>[0]
 
-/** The structured chat's unified composer tray stack: Tasks slot, Goal, MCP, and Queue. */
+/** The structured chat's unified composer tray stack: Tasks slot, voice call, Goal, MCP, and Queue. */
 export function NativeChatStructuredComposerTrayStack(props: {
   hideTabStrips: boolean
   runtimeContext: NativeChatImageRuntimeContext
@@ -25,6 +26,7 @@ export function NativeChatStructuredComposerTrayStack(props: {
 }): React.JSX.Element {
   return (
     <NativeChatComposerTrayStack>
+      <NativeChatVoiceCallBar />
       {props.hideTabStrips ? null : (
         <NativeChatStructuredComposerTabStrips
           runtimeContext={props.runtimeContext}

@@ -7,6 +7,7 @@ import { piTitlebarExtensionService } from '../../../pi/managed-extensions/title
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPty } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { clearNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
+import { endChatCallTokensForPty } from '../../../runtime/agent-session/environment/shared-tool-process-callers'
 import {
   clearHiddenRendererPtyDeliveryState,
   isHiddenRendererPty
@@ -54,6 +55,7 @@ export function clearProviderPtyState(
     // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
     forgetCodexPaneAccount(id)
     forgetTerminalPaneAccount(id)
+    endChatCallTokensForPty(id)
   }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
   openCodeHookService.clearPty(id)

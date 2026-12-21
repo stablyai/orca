@@ -185,6 +185,17 @@ export class RelayGrants {
     return this.grants.get(hashToken(token))
   }
 
+  /** The owner's current token, without granting one; null when it has none that still works. */
+  tokenOf(owner: string): string | null {
+    const token = this.tokens.get(owner)
+    return token && this.grants.has(hashToken(token)) ? token : null
+  }
+
+  /** The owner's existing token unchanged, or a new one reaching `folders` when it has none. */
+  grantIfAbsent(owner: string, folders: RelayFolders): string {
+    return this.tokenOf(owner) ?? this.grant(owner, folders)
+  }
+
   /** Every token of the owner stops working, kept agents' included. */
   revoke(owner: string): void {
     // Advance generation instead of deleting so in-flight grants captured before revoke stay stale.

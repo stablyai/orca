@@ -135,6 +135,11 @@ export class KeptRelayGrants {
     return this.grants.of(token)
   }
 
+  /** The owner's existing token unchanged, or a new one reaching `folders` when it has none. */
+  grantIfAbsent(owner: string, folders: RelayFolders): string {
+    return this.grants.grantIfAbsent(owner, folders)
+  }
+
   /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */
   dropHost(owner: string): void {
     this.grants.dropHost(owner)

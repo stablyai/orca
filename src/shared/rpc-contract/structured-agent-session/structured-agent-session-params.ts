@@ -120,6 +120,14 @@ export const ToolCallerParams = lazyZodSchema(() =>
   z.object({ token: z.string().min(1).max(256) }).strict()
 )
 
+export const ChatCallTokenParams = lazyZodSchema(() =>
+  z.object({ sessionId: z.string().min(1).max(256) }).strict()
+)
+
+export const EndChatCallTokenParams = lazyZodSchema(() =>
+  z.object({ sessionId: z.string().min(1).max(256), token: z.string().min(1).max(256) }).strict()
+)
+
 // Why optional: only a host advertising the workspace-sleep-mark capability is sent `markAsleep`.
 export const SleepWorkspaceParams = lazyZodSchema(() =>
   z.object({ workspaceId: z.string().min(1), markAsleep: z.literal(true).optional() }).strict()

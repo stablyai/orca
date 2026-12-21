@@ -7,12 +7,12 @@ import { botSessionAgent } from './bot-preamble'
 
 /** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it
  *  visible, so it lists under the bot and comes back after a restart. A chat that is no one's tab (a
- *  removed teammate's) is not shown. */
+ *  removed teammate's) is not shown. Once `wanted` answers false, nothing more is recorded or shown. */
 export async function showBotSessionTab(
   runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string,
-  { activate = false }: { activate?: boolean } = {}
+  { activate = false, wanted }: { activate?: boolean; wanted?: () => boolean } = {}
 ): Promise<void> {
   // The agent shows its own chat: the tab is for whom the chat was created.
   const chatPerson = runtime.chatTabPersonOf(sessionId)
@@ -27,7 +27,8 @@ export async function showBotSessionTab(
       bot.agent,
       readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
     ),
-    activate
+    activate,
+    ...(wanted ? { wanted } : {})
   })
 }
 

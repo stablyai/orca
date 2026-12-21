@@ -126,7 +126,16 @@ export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> 
   'agentStatus:set': { kind: 'notice', fields: [] },
   'agentStatus:clear': { kind: 'notice', fields: [] },
   'agentStatus:migrationUnsupported': { kind: 'notice', fields: [] },
-  'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] }
+  'agentStatus:migrationUnsupportedClear': { kind: 'notice', fields: [] },
+  'bots:startCall': { kind: 'act', fields: ['worktreeId'] },
+  // The ring names the bot's home, so a teammate's workspace hears neither the ring nor its end.
+  'bots:incomingCall': { kind: 'notice', fields: ['worktreeId'] },
+  'bots:callEnded': { kind: 'notice', fields: ['worktreeId'] },
+  // Host-wide broadcasts: no workspace of their own, so every local window hears them.
+  'runtimeEnvironments:browserClientHostViewerChanged': { kind: 'notice', fields: [] },
+  'runtimeEnvironments:browserClientHostLost': { kind: 'notice', fields: [] },
+  'runtimeEnvironments:sharedControlDiagnostics': { kind: 'notice', fields: [] },
+  'runtimeEnvironments:statusChanged': { kind: 'notice', fields: [] }
 }
 
 /** The teammate's workspace a relay names, or null when every target is the window's. */
@@ -245,8 +254,21 @@ export function guardDesktopSurface(
     }
     return target
   }
+  const broadcast = raw.sendToRenderers
   return {
     ...raw,
+    // A broadcast is the same send, to every local window: one decision per channel and payload,
+    // as for a targeted send. An unlisted channel is refused; a teammate's workspace hears nothing.
+    ...(broadcast
+      ? {
+          sendToRenderers: (channel: string, payload: unknown): void => {
+            if (refusedTarget(channel, payload) !== null) {
+              return
+            }
+            broadcast(channel, payload)
+          }
+        }
+      : {}),
     sendToWindow: (windowId, channel, payload) =>
       refusedTarget(channel, payload) === null && raw.sendToWindow(windowId, channel, payload),
     requestRenderer: <T extends RendererReply>(windowId: number, request: RendererRequest) =>

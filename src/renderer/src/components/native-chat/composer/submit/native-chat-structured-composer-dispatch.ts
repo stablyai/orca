@@ -1,3 +1,4 @@
+import { requestNativeChatVoiceCallForCommand } from '../../voice-call/native-chat-voice-call-events'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
@@ -108,6 +109,21 @@ export async function dispatchNativeChatStructuredComposerText(
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
   const { interactionModeCommand, ...sendIntent } = intent
+  if (!interactionModeCommand) {
+    const voiceCall = requestNativeChatVoiceCallForCommand(transport, prompt)
+    if (voiceCall !== 'none') {
+      return voiceCall === 'started'
+        ? { accepted: true, error: null, revealsTranscript: false }
+        : {
+            accepted: false,
+            error: translate(
+              'components.native-chat.voiceCall.notHere',
+              'Calls start from a single chat. Open the chat you want to call.'
+            ),
+            revealsTranscript: false
+          }
+    }
+  }
   if (!interactionModeCommand) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&

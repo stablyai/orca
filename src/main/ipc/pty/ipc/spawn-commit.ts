@@ -15,6 +15,8 @@ import {
   getPtyEffectiveShell,
   recordPtyEffectiveShell
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
+import { ORCA_AGENT_SESSION_TOOL_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { bindChatCallTokenToPty } from '../../../runtime/agent-session/environment/shared-tool-process-callers'
 
 export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawnOutcome> {
   return commitPtyWithOpenCodePromptIntent(ctx, () => {
@@ -35,6 +37,12 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
           ? ctx.effectiveShellOverride
           : undefined
       recordPtyEffectiveShell(ctx.result.id, shellToRecord)
+      const callToken =
+        ctx.spawnEnv?.[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] ??
+        args.env?.[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]
+      if (typeof callToken === 'string' && callToken.length > 0) {
+        bindChatCallTokenToPty(ctx.result.id, callToken)
+      }
     }
     return commitPtySpawn({
       state: ctx,

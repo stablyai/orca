@@ -53,6 +53,99 @@ export function forgetKeptSharedToolCallers(owner: string): void {
   }
 }
 
+/** Each chat's voice call, by its session: the token its copy in a terminal trades for the chat. */
+const chatCalls = new Map<string, string>()
+/** Monotonic sequence per session so a superseded async mint never replaces a newer call's token. */
+const chatCallRequestSeq = new Map<string, number>()
+/** Active chat-call token key -> owning session id (for host-side teardown when its PTY exits). */
+const chatCallSessionOfKey = new Map<string, string>()
+/** Local PTY id -> chat-call token key injected into it, retired automatically on PTY teardown. */
+const chatCallKeyOfPty = new Map<string, string>()
+
+/** Marks the start of a chat-call token issuance before any async work; pass the returned seq to
+ *  `issueChatCallToken` so a late completion never overwrites a successor's token. */
+export function beginChatCallTokenRequest(sessionId: string): number {
+  const next = (chatCallRequestSeq.get(sessionId) ?? 0) + 1
+  chatCallRequestSeq.set(sessionId, next)
+  return next
+}
+
+/**
+ * A token naming `caller` for the copy of a chat that places its voice call: the copy runs in a
+ * terminal, which never inherits a chat's identity, so it trades this instead. One per chat; a new
+ * call's token ends the last one. When `requestSeq` is supplied and a newer request has already
+ * begun for `sessionId`, returns null without disturbing the newer call.
+ */
+export function issueChatCallToken(
+  sessionId: string,
+  caller: Readonly<Record<string, string>>
+): string
+export function issueChatCallToken(
+  sessionId: string,
+  caller: Readonly<Record<string, string>>,
+  requestSeq: number
+): string | null
+export function issueChatCallToken(
+  sessionId: string,
+  caller: Readonly<Record<string, string>>,
+  requestSeq?: number
+): string | null {
+  if (requestSeq !== undefined) {
+    if (chatCallRequestSeq.get(sessionId) !== requestSeq) {
+      return null
+    }
+  } else {
+    beginChatCallTokenRequest(sessionId)
+  }
+  endChatCallToken(sessionId)
+  const token = randomBytes(32).toString('base64url')
+  const key = hashToken(token)
+  callers.set(key, { ...caller })
+  chatCalls.set(sessionId, key)
+  chatCallSessionOfKey.set(key, sessionId)
+  return token
+}
+
+/** Binds an active chat-call token to the local PTY launched with it so host teardown retires it. */
+export function bindChatCallTokenToPty(ptyId: string, token: string): boolean {
+  const key = hashToken(token)
+  if (!chatCallSessionOfKey.has(key)) {
+    return false
+  }
+  chatCallKeyOfPty.set(ptyId, key)
+  return true
+}
+
+/** Retires any chat-call token bound to `ptyId` when that PTY tears down on the host. */
+export function endChatCallTokensForPty(ptyId: string): void {
+  const key = chatCallKeyOfPty.get(ptyId)
+  if (key === undefined) {
+    return
+  }
+  chatCallKeyOfPty.delete(ptyId)
+  const sessionId = chatCallSessionOfKey.get(key)
+  chatCallSessionOfKey.delete(key)
+  callers.delete(key)
+  if (sessionId !== undefined && chatCalls.get(sessionId) === key) {
+    chatCalls.delete(sessionId)
+  }
+}
+
+/** The chat's call hung up: its token names no one from now on. A later call's token stays. */
+export function endChatCallToken(sessionId: string, token?: string): void {
+  const key = chatCalls.get(sessionId)
+  if (key !== undefined && (token === undefined || key === hashToken(token))) {
+    chatCalls.delete(sessionId)
+    chatCallSessionOfKey.delete(key)
+    callers.delete(key)
+    for (const [ptyId, boundKey] of chatCallKeyOfPty) {
+      if (boundKey === key) {
+        chatCallKeyOfPty.delete(ptyId)
+      }
+    }
+  }
+}
+
 /** The caller identity a token was issued for; null for a token this run never issued or ended. */
 export function sharedToolProcessCaller(token: string): Readonly<Record<string, string>> | null {
   return callers.get(hashToken(token)) ?? null
