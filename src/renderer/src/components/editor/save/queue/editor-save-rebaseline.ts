@@ -24,12 +24,13 @@ import { noteEditorConflictReport } from '../../external-changes/editor-conflict
 export function setModelExternalMutation(
   state: AppState,
   fileId: string,
-  mutation: NonNullable<OpenFile['externalMutation']> | null
+  mutation: NonNullable<OpenFile['externalMutation']> | null,
+  conflictingDiskSignature?: string
 ): void {
   if (mutation !== null) {
     noteEditorConflictReport(state.openFiles.find((tab) => tab.id === fileId)?.filePath)
   }
-  state.setExternalMutation(fileId, mutation)
+  state.setExternalMutation(fileId, mutation, conflictingDiskSignature)
 }
 
 /** The banner, deleted tombstone or non-UTF-8 notice explains a refused save and pauses autosave. */
@@ -62,6 +63,12 @@ export function settleEditorRecordAfterWrite(
 ): string[] {
   const resourceKey = editorSaveResourceKey(source, store.getState())
   const signature = getWrittenContentDiskSignature(content)
+  const afterWrite = (record: Pick<OpenFile, 'externalMutation' | 'conflictingDiskSignature'>) => ({
+    lastKnownDiskSignature: signature,
+    conflictingDiskSignature: discarded ? record.conflictingDiskSignature : undefined,
+    externalMutation:
+      !discarded && record.externalMutation === 'changed' ? undefined : record.externalMutation
+  })
   const moved: OpenFile[] = []
   store.setState((state) => {
     let next = state
@@ -95,13 +102,7 @@ export function settleEditorRecordAfterWrite(
       }
       next = {
         ...next,
-        ...writeEditorBuffer(next, file.id, {
-          isDirty,
-          lastKnownDiskSignature: signature,
-          conflictingDiskSignature: discarded ? file.conflictingDiskSignature : undefined,
-          externalMutation:
-            !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation
-        }),
+        ...writeEditorBuffer(next, file.id, { isDirty, ...afterWrite(file) }),
         editorDrafts
       }
     }
@@ -122,7 +123,7 @@ export function settleEditorRecordAfterWrite(
       } else {
         editorBufferKept[key] = {
           ...kept,
-          record: { ...kept.record, lastKnownDiskSignature: signature }
+          record: { ...kept.record, ...afterWrite(kept.record) }
         }
       }
     }
