@@ -33,6 +33,11 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
       clearTimeout(soft.timer)
       this.pendingSoftLeavers.delete(ptyId)
+      // A different phone can take over during the departing phone's grace period.
+      const driver = this.getDriver(ptyId)
+      if (driver.kind === 'mobile' && driver.clientId !== clientId) {
+        continue
+      }
 
       const pending = this.pendingRestoreTimers.get(ptyId)
       if (pending) {
