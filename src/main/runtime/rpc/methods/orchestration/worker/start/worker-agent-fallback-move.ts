@@ -122,15 +122,22 @@ export async function moveWorkerToFallbackAgent(
   })
 }
 
-/** The fallback start that became the Task's latest attempt, if any did, and whether it is known failed. */
+type AttemptedDispatch = { id: string; failed: boolean; circuitBroken?: true }
+
+/** The fallback start that became the Task's latest attempt, if any did, and whether it is known
+ *  failed or broke the Task's circuit. */
 function attemptedDispatch(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   receipt: unknown
-): { id: string; failed: boolean } | undefined {
+): AttemptedDispatch | undefined {
   const fromReceipt = receiptDispatchId(receipt)
   if (fromReceipt && fromReceipt !== dispatch.id) {
-    return { id: fromReceipt, failed: receiptState(receipt) === 'failed' }
+    return {
+      id: fromReceipt,
+      failed: receiptState(receipt) === 'failed',
+      ...(receiptCircuitBroken(receipt) ? { circuitBroken: true as const } : {})
+    }
   }
   const latest = db.getDispatchContext(dispatch.task_id)
   return latest && latest.id !== dispatch.id ? { id: latest.id, failed: false } : undefined
@@ -138,12 +145,16 @@ function attemptedDispatch(
 
 function recoveryAdvice(
   dispatch: DispatchContextRow,
-  attempt: { id: string; failed: boolean } | undefined
+  attempt: AttemptedDispatch | undefined
 ): string {
   const retry = (of: string) =>
     `Start it again with worker-start --task ${dispatch.task_id} --retry-of ${of} --agent <agent>, or tell the user.`
   if (!attempt) {
     return retry(dispatch.id)
+  }
+  // A retry of a circuit-broken Dispatch is refused.
+  if (attempt.circuitBroken) {
+    return `Its start as Dispatch ${attempt.id} tripped the circuit breaker, so a retry of it is refused: tell the user.`
   }
   if (attempt.failed) {
     return retry(attempt.id)
@@ -263,6 +274,15 @@ function receiptDispatchId(receipt: unknown): string | undefined {
     typeof receipt.dispatchId === 'string'
     ? receipt.dispatchId
     : undefined
+}
+
+function receiptCircuitBroken(receipt: unknown): boolean {
+  return Boolean(
+    receipt &&
+    typeof receipt === 'object' &&
+    'circuitBroken' in receipt &&
+    receipt.circuitBroken === true
+  )
 }
 
 function receiptState(receipt: unknown): unknown {

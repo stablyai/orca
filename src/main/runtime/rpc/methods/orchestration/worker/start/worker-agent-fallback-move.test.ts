@@ -240,6 +240,32 @@ describe('worker fallback agents', () => {
     expect(escalation?.body).not.toContain(`--retry-of ${first.dispatchId}`)
   })
 
+  it('tells the coordinator to ask the user, not retry, when the fallback start broke the circuit', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    fixture.db.db
+      .prepare('UPDATE dispatch_contexts SET failure_count = 2 WHERE id = ?')
+      .run(first.dispatchId)
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    vi.mocked(fixture.runtime.createTerminal).mockRejectedValueOnce(new Error('no terminal'))
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report: () => true,
+      deliver: (write) => write()
+    })
+    const attempted = fixture.db.getDispatchContext(first.taskId)!
+    expect(attempted.id).not.toBe(first.dispatchId)
+    expect(attempted.status).toBe('circuit_broken')
+    const escalation = fixture.db.getMessageById(
+      stopReportId(first.dispatchId, 'agent-fallback-failed')
+    )
+    expect(escalation?.body).toContain('circuit breaker')
+    expect(escalation?.body).not.toContain('--retry-of')
+  })
+
   it('keeps the escalation owed when its mail cannot be written', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
@@ -291,6 +317,64 @@ describe('worker fallback agents', () => {
       handoffs.releaseOwedMail()
       await vi.advanceTimersByTimeAsync(5 * 30_000)
       expect(write).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps owed mail after the fast retries run out, until it is written', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let writable = false
+      const write = vi.fn(() => writable)
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        move.deliver(write)
+      })
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)).toBe(true)
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      const calls = write.mock.calls.length
+      expect(calls).toBeGreaterThan(21)
+      writable = true
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(write.mock.results.at(-1)?.value).toBe(true)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(write.mock.calls.length).toBe(calls + 1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops the mail of a move still running when a reset clears the mailbox', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let started!: () => void
+      const starting = new Promise<void>((resolve) => (started = resolve))
+      let moving = false
+      const write = vi.fn(() => false)
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        moving = true
+        await starting
+        move.deliver(write)
+      })
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)).toBe(true)
+      await vi.waitFor(() => expect(moving).toBe(true))
+      handoffs.releaseOwedMail()
+      // Still running: the same stop seen again stays quiet.
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)).toBe(true)
+      started()
+      await vi.advanceTimersByTimeAsync(5 * 30_000)
+      expect(write).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
