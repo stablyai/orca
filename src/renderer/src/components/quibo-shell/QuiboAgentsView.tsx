@@ -1,10 +1,7 @@
 import type React from 'react'
 import { Plus } from 'lucide-react'
-import type {
-  QuiboAgentClaim,
-  QuiboOrgSnapshot,
-  QuiboOrgSummary
-} from '../../../../shared/quibo/control-room-types'
+import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import { ticketForSession } from './quibo-session-ticket'
 import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 
 export type QuiboSessionTab = {
@@ -13,6 +10,8 @@ export type QuiboSessionTab = {
   subtitle: string
   active: boolean
   live: boolean
+  /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */
+  ticketSlug: string | null
 }
 
 type QuiboAgentsViewProps = {
@@ -51,23 +50,8 @@ export function QuiboAgentsView({
   onNavigate,
   terminalSlot
 }: QuiboAgentsViewProps): React.JSX.Element {
-  const activeTab = sessionTabs.find((t) => t.active) ?? sessionTabs[0] ?? null
-  const claims: readonly QuiboAgentClaim[] = snapshot?.claims ?? []
-  const matchedClaim =
-    claims.find(
-      (c) =>
-        activeTab &&
-        (activeTab.label.toLowerCase().includes(c.cardId.toLowerCase()) ||
-          activeTab.id === c.ticketId)
-    ) ??
-    claims[0] ??
-    null
-  const activeStatusSet = new Set(['running', 'stopping', 'needs-approval', 'needs-owner'])
-  const matchedTicket = matchedClaim
-    ? (snapshot?.tickets.find((t) => t.id === matchedClaim.ticketId) ?? null)
-    : sessionTabs.length > 0
-      ? (snapshot?.tickets.find((t) => activeStatusSet.has(t.status)) ?? null)
-      : null
+  const activeTab = sessionTabs.find((t) => t.active) ?? null
+  const matchedTicket = ticketForSession(activeTab, snapshot?.tickets ?? [])
   const stageIdx = stageIndexFor(matchedTicket?.status)
 
   return (
@@ -209,7 +193,7 @@ export function QuiboAgentsView({
           ) : (
             <div className="rounded-lg border border-[#1c1c20] bg-[#131316] p-3.5 text-[12px] text-[#6e6e77]">
               {activeTab
-                ? `Active session: ${activeTab.label} (${activeTab.subtitle})`
+                ? `${activeTab.label} (${activeTab.subtitle}) is not working on a ticket.`
                 : 'Select a session tab or launch a ticket from Tasks to see its context here.'}
             </div>
           )}

@@ -2,12 +2,24 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 
 export type QuiboSectionId = 'home' | 'needs-you' | 'tasks' | 'agents' | 'automations' | 'settings'
 
+export type QuiboComputerConnection = 'connected' | 'connecting' | 'offline'
+export type QuiboComputerTransport =
+  | 'local'
+  | 'ssh'
+  | 'tailnet'
+  | 'wsl'
+  | 'relay'
+  | 'lan'
+  | 'network'
+
 export type QuiboComputerOption = {
   id: string
   label: string
   subtitle: string
   target: RuntimeClientTarget
   online: boolean
+  connection: QuiboComputerConnection
+  transport: QuiboComputerTransport
   isLocal: boolean
   address: string | null
 }

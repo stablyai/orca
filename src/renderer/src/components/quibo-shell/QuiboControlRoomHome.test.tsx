@@ -17,6 +17,8 @@ describe('QuiboControlRoomHome', () => {
           subtitle: 'connected via Tailscale',
           target: { kind: 'environment', environmentId: 'mini' },
           online: true,
+          connection: 'connected',
+          transport: 'tailnet',
           isLocal: false,
           address: '100.110.82.11'
         }}
