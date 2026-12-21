@@ -172,16 +172,17 @@ async function runUntilSettled(): Promise<boolean> {
   }
 }
 
-/** False when the pass changed nothing: hooks off, Codex refused, or no Codex CLI. */
+/** False when the pass changed nothing: hooks off, Codex refused, no Codex CLI, or an unresolved home. */
 async function reconcileOnce(realHomeLaunch: boolean): Promise<boolean> {
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()
     return false
   }
-  // The selected account's home is repaired after the run.
-  if (!realHomeLaunch && resolveHome(current).kind !== 'real') {
-    return true
+  // The selected account's home is repaired after the run; an unresolved home has nothing to repair.
+  const home = realHomeLaunch ? 'real' : resolveHome(current).kind
+  if (home !== 'real') {
+    return home === 'managed'
   }
   findingCodexAnswer = true
   let answer: CodexHookAnswer | null

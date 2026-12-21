@@ -160,6 +160,19 @@ describe('codex real-home hook reconciliation per new terminal', () => {
     await expect(startCodexHooks(start)).resolves.toBe(true)
   })
 
+  it('reports a pass for an unresolved Codex home as no work, so startup reads no Codex status after it', async () => {
+    const unresolved = startCodexHooks({
+      pathReady: Promise.resolve(),
+      startAfter: Promise.resolve(),
+      isEnabled: () => true,
+      resolveLaunchHome: () => {
+        throw new Error('account home unknown')
+      }
+    })
+    await expect(unresolved).resolves.toBe(false)
+    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(0)
+  })
+
   it('uses a single TOML scan on an already-installed home and 0 scans on repeat terminals', async () => {
     const tomlPath = join(rootDir, '.codex', 'config.toml')
     writeFileSync(tomlPath, buildLargeConfigToml(1900), 'utf-8')
