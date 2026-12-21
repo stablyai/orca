@@ -62,7 +62,7 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
-  private readonly replyInThreadDisabled = new Set<string>()
+  readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null

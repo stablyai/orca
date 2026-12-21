@@ -8,7 +8,10 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import type { NativeChatBotMentionTarget } from '../native-chat/native-chat-room-context'
 import { BotAvatar } from './BotAvatar'
-import { botMentionServerHost } from './bot-mention-server'
+import {
+  botMentionServerHost,
+  resolveBotMentionTargetHost
+} from '../../../../shared/bots/bot-mention-targets'
 import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')
@@ -27,11 +30,12 @@ export function useBotMentionTargets(
   const clientHosts = usePairedServerClientHosts(hostId)
   return useCallback(
     (id: string, server?: string, client?: string) => {
-      const host = client
-        ? ([...clientHosts].find(([, installation]) => installation === client)?.[0] ?? null)
-        : server
-          ? botMentionServerHost(server)
-          : hostId
+      const host = resolveBotMentionTargetHost(
+        hostId,
+        clientHosts,
+        { server, client },
+        botMentionServerHost
+      )
       if (!enabled || host === null) {
         return undefined
       }

@@ -127,6 +127,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Cancel any focus request still waiting for a composer before happy-dom removes the document.
+  document.dispatchEvent(new Event('pointerdown'))
   endSharedBotPendingOpen()
   clearRuntimeCompatibilityCache()
 })

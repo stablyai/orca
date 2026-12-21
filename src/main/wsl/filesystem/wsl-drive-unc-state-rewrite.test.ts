@@ -61,6 +61,17 @@ describe('rewriteWslDriveUncState', () => {
     })
   })
 
+  it('rewrites a forgotten checkout elsewhere on the drive, so it stays hidden', () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    before.repos = before.repos.map((row) =>
+      row.id === 'repo-a' ? { ...row, forgottenWorktreePaths: [unc.at('/scratch/old-wt')] } : row
+    )
+    const { state } = convert(before, ['repo-a', 'repo-b'])
+    expect(state.repos.find((row) => row.id === 'repo-a')?.forgottenWorktreePaths).toEqual([
+      drive.at('/scratch/old-wt')
+    ])
+  })
+
   it('refuses a project that would keep an unconverted repo', () => {
     const before = persisted(heavyWslMoverProfile(unc))
     before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]

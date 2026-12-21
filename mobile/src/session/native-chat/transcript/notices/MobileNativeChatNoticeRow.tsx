@@ -21,6 +21,11 @@ import {
   MobileNativeChatNoticeContext
 } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileNativeChatChecklist } from '../../input/tasks/MobileNativeChatTaskList'
+import {
+  planDocumentChecklist,
+  planStepLabelMarkdown
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
   MobileNativeChatAutomaticSwitchDivider,
@@ -274,18 +279,31 @@ export function MobileNativeChatNoticeRow({
               )}
         </MobileNativeChatQuietNotice>
       )
-    case 'plan':
+    case 'plan': {
+      const checklist = planDocumentChecklist(notice.text)
+      const planMarkdown = (content: string) => (
+        <MobileNativeChatMarkdown
+          content={content}
+          rangeSelectable
+          textScale={fontScale}
+          onLongPress={onLongPress}
+        />
+      )
       return (
         <View style={styles.card}>
           <Text style={styles.planTitle}>{copy.plan}</Text>
-          <MobileNativeChatMarkdown
-            content={notice.text}
-            rangeSelectable
-            textScale={fontScale}
-            onLongPress={onLongPress}
-          />
+          {checklist ? (
+            <MobileNativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(planStepLabelMarkdown(text))}
+              fontScale={fontScale}
+            />
+          ) : (
+            planMarkdown(notice.text)
+          )}
         </View>
       )
+    }
     case 'aside':
       return (
         <MobileNativeChatQuietNotice {...quiet}>
@@ -370,11 +388,7 @@ export function MobileNativeChatNoticeRow({
       }
       const Icon = signedIn
         ? CircleCheck
-        : look.tone === 'warning'
-          ? AlertTriangle
-          : look.tone === 'error'
-            ? AlertCircle
-            : Info
+        : { warning: AlertTriangle, error: AlertCircle, notice: Info }[look.tone]
       return (
         <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
           <MobileNativeChatToneIcon

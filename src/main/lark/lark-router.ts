@@ -84,7 +84,13 @@ export class LarkRouter {
     if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
       return
     }
-    this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
+    this.deps.stateStore.recordSeenPerson(
+      app.appId,
+      event.senderOpenId,
+      '',
+      this.now(),
+      event.chatType === 'p2p' ? event.chatId : undefined
+    )
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {

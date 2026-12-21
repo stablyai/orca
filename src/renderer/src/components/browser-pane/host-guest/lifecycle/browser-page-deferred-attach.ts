@@ -10,6 +10,7 @@ import {
   discardKagiPrivateInitialNavigation,
   prepareKagiPrivateInitialNavigation
 } from '@/lib/kagi-private-initial-navigation'
+import * as ref from '@/lib/browser/navigation/browser-page-initial-referrer'
 import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
@@ -179,6 +180,7 @@ export function stopDeferredAttach(webview: Electron.WebviewTag): boolean {
   delete webview.dataset.orcaAttachRequestedUrl
   delete webview.dataset.orcaAttachPending
   discardKagiPrivateInitialNavigation(pending.browserTabId)
+  ref.discardBrowserPageInitialReferrer(pending.browserTabId)
   attachHandlersByWebview.get(webview)?.setRestoring(false)
   return true
 }
@@ -210,17 +212,23 @@ export function startBrowserPageDeferredAttach(args: DeferredAttach): void {
   const prepareLatest = async (): Promise<void> => {
     let first = true
     while (current()) {
+      const modelUrl = readModelUrl()
       const request = prepareKagiPrivateInitialNavigation(
         browserTabId,
-        requestedUrl ?? readModelUrl(),
+        requestedUrl ?? modelUrl,
         requestedUrl ?? initialUrl,
         partition
+      )
+      const pendingRef = ref.prepareBrowserPageInitialReferrer(
+        browserTabId,
+        requestedUrl ? null : modelUrl
       )
       const marker = await window.api.browser.preparePageAttach({
         browserPageId: browserTabId,
         partition,
         url: request.url,
         requested: Boolean(requestedUrl),
+        referrerToken: pendingRef?.token,
         ...(first ? (retry ? { retry: true } : {}) : { waited: true })
       })
       if (!current()) {
@@ -240,6 +248,7 @@ export function startBrowserPageDeferredAttach(args: DeferredAttach): void {
         }
       } else {
         request.consume?.()
+        pendingRef?.consume()
       }
       const queued = webview.dataset.orcaAttachRequestedUrl
       const latest = queued ?? normalizeBrowserGuestSrc(readModelUrl())
@@ -250,12 +259,9 @@ export function startBrowserPageDeferredAttach(args: DeferredAttach): void {
       } else if (!pending) {
         issuedMarkers.set(webview, { marker, requestedUrl })
         delete webview.dataset.orcaAttachWaiting
+        webview.dataset.orcaAttachMarker = marker
         if (webview.isConnected) {
-          guestMetadata.issueBrowserGuestNavigation(webview, () => {
-            webview.src = marker
-          })
-        } else {
-          webview.dataset.orcaAttachMarker = marker
+          resumeParkedBrowserPageAttach(webview)
         }
         pendingAttaches.delete(webview)
         return
@@ -265,28 +271,27 @@ export function startBrowserPageDeferredAttach(args: DeferredAttach): void {
     }
   }
   void prepareLatest().catch((error: unknown) => {
-    if (!current()) {
-      return
+    if (current()) {
+      notifyWebviewAttachFailure(
+        browserTabId,
+        webview,
+        browserPageAttachFailureReason(error),
+        requestedUrl
+      )
     }
-    const reason = browserPageAttachFailureReason(error)
-    notifyWebviewAttachFailure(browserTabId, webview, reason, requestedUrl)
   })
 }
 
 /** No guest to drive or validate until its session and extensions are ready. */
-export function isBrowserPageAttachWaiting(webview: Electron.WebviewTag): boolean {
-  const waiting = webview.dataset.orcaAttachWaiting
-  return waiting === 'true' || waiting === 'restoring' || waiting === 'stopped'
-}
+export const isBrowserPageAttachWaiting = (webview: Electron.WebviewTag): boolean =>
+  ['true', 'restoring', 'stopped'].includes(webview.dataset.orcaAttachWaiting ?? '')
 
 /** A tab remounted after its wait ended while it was out of the document attaches now. */
 export function resumeParkedBrowserPageAttach(webview: Electron.WebviewTag): void {
   const marker = webview.dataset.orcaAttachMarker
   delete webview.dataset.orcaAttachMarker
   if (marker) {
-    guestMetadata.issueBrowserGuestNavigation(webview, () => {
-      webview.src = marker
-    })
+    guestMetadata.issueBrowserGuestNavigation(webview, () => void (webview.src = marker))
   }
 }
 
@@ -302,24 +307,17 @@ export function resumeMountedBrowserPageAttach(args: {
     resumeParkedBrowserPageAttach(args.webview)
   } else if (args.isPaintable && !isBrowserPageAttachWaiting(args.webview)) {
     settleParkedBrowserPageAttach(args.webview)
-    if (args.isRendererRecoveryPending) {
-      args.onRecoverRenderer()
-    } else {
-      args.onValidateAfterResume()
-    }
+    ;(args.isRendererRecoveryPending ? args.onRecoverRenderer : args.onValidateAfterResume)()
   }
 }
 
 /** Attached while parked: its first load may have finished with no listener bound to see it. */
 export function settleParkedBrowserPageAttach(webview: Electron.WebviewTag): void {
-  if (!webview.dataset.orcaAttachPending) {
-    return
-  }
-  try {
-    if (!webview.isLoading()) {
-      delete webview.dataset.orcaAttachPending
-    }
-  } catch {
-    // No guest attached yet.
+  if (webview.dataset.orcaAttachPending) {
+    try {
+      if (!webview.isLoading()) {
+        delete webview.dataset.orcaAttachPending
+      }
+    } catch {}
   }
 }

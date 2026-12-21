@@ -251,7 +251,7 @@ describe('LarkBridge status card recall', () => {
     await bridge.drainReplies(APP)
     expect(sent.has('om_msg_0001')).toBe(true)
 
-    // Turn 2 is still running: its "Thinking…" card with the Stop button must stay.
+    // Turn 2 is still running: its "Working…" card with the Stop button must stay.
     expect(deleted).not.toContain('om_card_2')
     close()
   })
@@ -449,7 +449,7 @@ describe('LarkBridge status card recall', () => {
         patchOrder.push('activity:end')
         return
       }
-      patchOrder.push(content.includes('"expanded":false') ? 'fold' : 'other')
+      patchOrder.push(content.includes('Done') ? 'fold' : 'other')
     })
 
     await bridge.dispatchInbound(routed('om_msg_0001'))
@@ -504,7 +504,14 @@ describe('LarkBridge status card recall', () => {
     expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
       'om_card_1',
       expect.objectContaining({
-        body: { elements: [expect.objectContaining({ tag: 'collapsible_panel', expanded: false })] }
+        body: {
+          elements: [
+            expect.objectContaining({
+              tag: 'div',
+              icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' }
+            })
+          ]
+        }
       })
     )
     expect(
@@ -539,7 +546,7 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it('patches expanded deduplicated steps mid-turn, folds them in place, and posts a clean new answer card', async () => {
+  it('patches 1-line status + inline plan steps mid-turn, settles to 1-line Done, and posts a clean reply card', async () => {
     const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
       outcome: 'accepted'
     })
@@ -552,67 +559,69 @@ describe('LarkBridge status card recall', () => {
             wide_screen_mode: true,
             update_multi: true,
             width_mode: 'compact',
-            summary: { content: 'Thinking…' }
+            summary: { content: 'Working…' }
           },
           body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
         })
       })
     )
 
-    // Throttled activity still records its step; later patches deduplicate repeated phases and plan snapshots.
-    advanceNow(1_000)
-    emitActivity('Reading files')
-    advanceNow(3_000)
-    emitActivity('Searching files', [
-      { title: 'Inspect export query', status: 'in_progress' },
-      { title: 'Summarize root cause', status: 'pending' }
-    ])
-    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
-
+    // Simple turn: raw tool activity updates only the single live status line, never adding a Steps panel.
     advanceNow(3_500)
-    emitActivity('Reading files', [
-      { title: 'Inspect export query', status: 'completed' },
-      { title: 'Summarize root cause', status: 'in_progress' }
+    emitActivity('Editing README.md')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+    expect(raw.patchCardMessage.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({
+        config: {
+          wide_screen_mode: true,
+          update_multi: true,
+          width_mode: 'compact',
+          summary: { content: 'Editing README.md' }
+        },
+        body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
+      })
+    )
+
+    // Explicit plan steps render inline as notation markdown with no raw tool calls mixed in.
+    advanceNow(3_500)
+    emitActivity('Editing README.md', [
+      { title: 'Check Quick Start links in README.md', status: 'completed' },
+      { title: 'Fix typo and broken anchor in README.md', status: 'in_progress' },
+      { title: 'Verify headings in CONTRIBUTING.md', status: 'pending' }
     ])
     await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(2))
-
     expect(raw.patchCardMessage.mock.calls[1]?.[1]).toEqual(
       expect.objectContaining({
         config: {
           wide_screen_mode: true,
           update_multi: true,
           width_mode: 'compact',
-          summary: { content: 'Reading files' }
+          summary: { content: 'Editing README.md' }
         },
         body: {
           elements: [
             expect.objectContaining({ tag: 'column_set' }),
-            expect.objectContaining({
-              tag: 'collapsible_panel',
-              expanded: true,
-              header: expect.objectContaining({
-                title: { tag: 'plain_text', content: 'Steps (4)' }
-              }),
-              elements: [
-                {
-                  tag: 'markdown',
-                  content:
-                    '✓ Searching files\n• **Reading files**\n✓ Inspect export query\n• **Summarize root cause**'
-                }
-              ]
-            })
+            {
+              tag: 'markdown',
+              text_size: 'notation',
+              content: [
+                '<font color="grey">✓ Check Quick Start links in README.md</font>',
+                '▸ **Fix typo and broken anchor in README.md**',
+                '<font color="grey">○ Verify headings in CONTRIBUTING.md</font>'
+              ].join('\n')
+            }
           ]
         }
       })
     )
 
-    // End the turn BEFORE draining replies (shifting the in-memory queue) to verify persisted steps survive into Done.
+    // Turn completion settles to 1-line "Done · 18s" with green check icon (no Steps panel) + reply card below.
     endTurn()
     owed.push({
       ...answeredRow(1, 'oc_dm'),
       fill: {
         outcome: 'answered',
-        prose: 'Root cause: missing date filter on billing rollup.',
+        prose: 'Fixed the typo in README.md and verified the anchor.',
         answerDeliveryId: 'om_msg_0001',
         tookMs: 18_000,
         filledAt: 1_700_000_018_000
@@ -623,23 +632,22 @@ describe('LarkBridge status card recall', () => {
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
     const foldedCard = raw.patchCardMessage.mock.calls[2]?.[1]
     expect(JSON.stringify(foldedCard)).not.toContain('"tag":"button"')
+    expect(JSON.stringify(foldedCard)).not.toContain('collapsible_panel')
     expect(foldedCard).toEqual({
       schema: '2.0',
       config: {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Worked for 18s · 4 steps' }
+        summary: { content: 'Done · 18s' }
       },
       body: {
         elements: [
-          expect.objectContaining({
-            tag: 'collapsible_panel',
-            expanded: false,
-            header: expect.objectContaining({
-              title: { tag: 'plain_text', content: 'Worked for 18s · 4 steps' }
-            })
-          })
+          {
+            tag: 'div',
+            icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
+            text: { tag: 'plain_text', content: 'Done · 18s', lines: 1 }
+          }
         ]
       }
     })
@@ -649,97 +657,15 @@ describe('LarkBridge status card recall', () => {
       config: {
         wide_screen_mode: true,
         update_multi: true,
-        summary: { content: 'Root cause: missing date filter on billing rollup.' }
+        summary: { content: 'Fixed the typo in README.md and verified the anchor.' }
       },
       body: {
         elements: [
-          { tag: 'markdown', content: 'Root cause: missing date filter on billing rollup.' },
+          { tag: 'markdown', content: 'Fixed the typo in README.md and verified the anchor.' },
           { tag: 'markdown', content: '<font color="grey">Scout</font>' }
         ]
       }
     })
-    close()
-  })
-
-  it('keeps the newest 20 steps and persists the full step count past 20 actions into the folded card', async () => {
-    const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
-      outcome: 'accepted'
-    })
-    await bridge.dispatchInbound(routed('om_msg_0001'))
-
-    for (let i = 0; i < 24; i += 1) {
-      advanceNow(100)
-      emitActivity(`Reading file-${i}.ts`)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-    }
-    advanceNow(3_100)
-    emitActivity('Reading file-24.ts')
-    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
-
-    expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
-      expect.objectContaining({
-        body: {
-          elements: [
-            expect.objectContaining({ tag: 'column_set' }),
-            expect.objectContaining({
-              tag: 'collapsible_panel',
-              expanded: true,
-              header: expect.objectContaining({
-                title: { tag: 'plain_text', content: 'Steps (25)' }
-              }),
-              elements: [
-                {
-                  tag: 'markdown',
-                  content: expect.stringMatching(
-                    /^✓ Reading file-5\.ts[\s\S]*\n• \*\*Reading file-24\.ts\*\*$/
-                  )
-                }
-              ]
-            })
-          ]
-        }
-      })
-    )
-
-    endTurn()
-    owed.push({
-      ...answeredRow(1, 'oc_dm'),
-      fill: {
-        outcome: 'answered',
-        prose: 'Reviewed all 25 files.',
-        answerDeliveryId: 'om_msg_0001',
-        tookMs: 80_000,
-        filledAt: 1_700_000_080_000
-      }
-    })
-    await bridge.drainReplies(APP)
-
-    expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
-      expect.objectContaining({
-        config: expect.objectContaining({ width_mode: 'compact' }),
-        body: {
-          elements: [
-            expect.objectContaining({
-              tag: 'collapsible_panel',
-              expanded: false,
-              header: expect.objectContaining({
-                title: { tag: 'plain_text', content: 'Worked for 1m 20s · 25 steps' }
-              })
-            })
-          ]
-        }
-      })
-    )
-    expect(raw.sendMessage.mock.calls.at(-1)?.[0]?.content).toEqual(
-      expect.objectContaining({
-        body: {
-          elements: [
-            { tag: 'markdown', content: 'Reviewed all 25 files.' },
-            { tag: 'markdown', content: '<font color="grey">Scout</font>' }
-          ]
-        }
-      })
-    )
     close()
   })
 
@@ -751,7 +677,7 @@ describe('LarkBridge status card recall', () => {
       })
       await bridge.dispatchInbound(routed('om_msg_0001'))
 
-      // Two steps arrive within the initial 3s throttle window: neither patches immediately, one trailing timer schedules.
+      // Two activities arrive within the initial 3s throttle window: neither patches immediately, one trailing timer schedules.
       advanceNow(1_000)
       emitActivity('Reading package.json')
       await vi.advanceTimersByTimeAsync(500)
@@ -760,31 +686,14 @@ describe('LarkBridge status card recall', () => {
       await vi.advanceTimersByTimeAsync(1_400)
       expect(raw.patchCardMessage).not.toHaveBeenCalled()
 
-      // At the end of the 3s window, a single trailing patch flushes both accumulated steps.
+      // At the end of the 3s window, a single trailing patch flushes the latest 1-line status with no Steps panel.
       advanceNow(1_500)
       await vi.advanceTimersByTimeAsync(150)
       expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
       expect(raw.patchCardMessage.mock.calls[0]?.[1]).toEqual(
         expect.objectContaining({
           config: expect.objectContaining({ summary: { content: 'Running ls -la' } }),
-          body: {
-            elements: [
-              expect.objectContaining({ tag: 'column_set' }),
-              expect.objectContaining({
-                tag: 'collapsible_panel',
-                expanded: true,
-                header: expect.objectContaining({
-                  title: { tag: 'plain_text', content: 'Steps (2)' }
-                }),
-                elements: [
-                  {
-                    tag: 'markdown',
-                    content: '✓ Reading package.json\n• **Running ls -la**'
-                  }
-                ]
-              })
-            ]
-          }
+          body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
         })
       )
 

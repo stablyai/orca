@@ -143,8 +143,11 @@ export async function beginSubmissionHandover(
     await loadProviderHandoff()
     await rideAlong.claim(fence, scope, prepared.personal)
   }
+  let requestedAt: number
   try {
     await prepare(ctx.fence, turnScope)
+    // Preserve handover time so turn-open cannot re-anchor elapsed work.
+    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -169,16 +172,6 @@ export async function beginSubmissionHandover(
       await ensurePreDispatchBaseline(true)
     }
     return outgoing()
-  }
-  // Preserve handover time so turn-open cannot re-anchor elapsed work.
-  let requestedAt: number
-  try {
-    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
-  } catch (error) {
-    attempt?.end()
-    release?.()
-    released()
-    throw error
   }
   return {
     run: async (commit) => {
@@ -277,6 +270,7 @@ export async function beginSubmissionHandover(
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {
+            await rideAlong.uncertain()
             await resolveHandover(
               { ...ctx, fence: ctx.record()?.lease.runtimeFence ?? ctx.fence },
               clientMessageId,
