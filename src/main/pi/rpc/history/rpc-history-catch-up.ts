@@ -91,9 +91,19 @@ export async function catchUpPiSession(input: {
       let answer = anchor ? await readSince(read, anchor) : null
       let branch: { path: PiSessionEntry[]; rewound: boolean } | null =
         answer && anchor ? piBranchSince(answer, anchor) : null
+      // A later idle import can be on an abandoned branch. Try the saved ancestor before the full tree.
+      const fallback =
+        !branch && anchor && input.claim?.entry !== anchor ? input.claim?.entry : undefined
+      if (fallback) {
+        answer = await readSince(read, fallback)
+        branch = answer && piBranchSince(answer, fallback)
+      }
       if (!answer || !branch) {
         answer = await read(null)
-        const inTree = piBranchInTree(answer, anchor)
+        let inTree = piBranchInTree(answer, fallback ?? anchor)
+        if (inTree === 'unknown-claim' && fallback) {
+          inTree = piBranchInTree(answer, anchor)
+        }
         if (inTree === 'unknown-claim') {
           leaf = { entry: answer.leafId }
           return null
@@ -110,7 +120,7 @@ export async function catchUpPiSession(input: {
         epoch: history.cursor().epoch,
         reads: history.reads,
         path: branch.path.filter((entry) => !view.accounted.has(entry.id)),
-        rewound: branch.rewound,
+        rewound: branch.rewound || !!fallback,
         divider: view.hasRows,
         check,
         yieldTurn

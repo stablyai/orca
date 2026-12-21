@@ -25,9 +25,11 @@ export async function readPiSessionBranch(
   file: string,
   anchor: string,
   signal: AbortSignal,
-  yieldTurn: () => Promise<void>
+  yieldTurn: () => Promise<void>,
+  fallback?: string
 ) {
   const entries: PiSessionEntry[] = []
+  let candidate = anchor
   let started = Date.now()
   for await (const line of piSessionTailLines(file, signal)) {
     if (!line.trim()) {
@@ -37,8 +39,16 @@ export async function readPiSessionBranch(
     if (!entry.success) {
       return null
     }
-    if (entry.data.id === anchor) {
-      return piBranchSince({ entries, leafId: entries[0]?.id ?? anchor }, anchor)
+    const id = entry.data.id
+    if (id === candidate) {
+      const branch = piBranchSince({ entries, leafId: entries[0]?.id ?? id }, id)
+      if (branch) {
+        return { ...branch, rewound: id !== anchor }
+      }
+      if (!fallback || candidate === fallback) {
+        return null
+      }
+      candidate = fallback
     }
     entries.push(entry.data)
     if (entries.length > HISTORY_CATCH_UP_MAX_IMPORT_ROWS) {

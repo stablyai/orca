@@ -125,11 +125,18 @@ export function createPiAtRestHistory() {
               return null
             }
             const start = await view()
-            const anchor = piHistoryAnchor(decodePiHistoryClaim(head.resumeCursor), start)
+            const claim = decodePiHistoryClaim(head.resumeCursor)
+            const anchor = piHistoryAnchor(claim, start)
             if (!anchor) {
               return null
             }
-            const branch = await readPiSessionBranch(sessionFile, anchor, signal, yieldTurn)
+            const branch = await readPiSessionBranch(
+              sessionFile,
+              anchor,
+              signal,
+              yieldTurn,
+              claim?.entry
+            )
             if (!branch) {
               return null
             }
@@ -140,7 +147,7 @@ export function createPiAtRestHistory() {
               epoch: history.cursor().epoch,
               reads: history.reads,
               path: path.filter((entry) => !start.accounted.has(entry.id)),
-              rewound: false,
+              rewound: branch.rewound,
               divider: start.hasRows,
               check,
               yieldTurn
