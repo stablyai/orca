@@ -10,6 +10,7 @@ import {
   readUsageLimitCandidateSessions,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
+import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
   usageLimitCutDisposition,
@@ -165,8 +166,7 @@ export function start(
           record?.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&
           !usageLimitAsleep(auto, record) &&
-          binding !== undefined &&
-          binding.witness === auto?.accountWitness?.(record.provider)
+          usageLimitAttributionBindingHolds(id, context.deps, binding)
         if (!eligible || cut.resetsAt === undefined) {
           return false
         }
