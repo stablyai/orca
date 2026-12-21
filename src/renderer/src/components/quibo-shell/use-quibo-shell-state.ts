@@ -122,8 +122,15 @@ export function useQuiboShellState() {
   useEffect(() => {
     computersRef.current = computers
   }, [computers])
-  const { health, automations, claudeLimits, refreshMachineDetails, resetMachineDetails } =
-    useQuiboMachineDetails(target)
+  const {
+    health,
+    healthChecking,
+    automations,
+    claudeLimits,
+    refreshMachineDetails,
+    markHealthChecked,
+    resetMachineDetails
+  } = useQuiboMachineDetails(target)
 
   const refreshAll = useCallback(async () => {
     try {
@@ -161,8 +168,10 @@ export function useQuiboShellState() {
     } catch {
       setOrgsLoading(false)
       setOrgsFailed(true)
+      // Why: an unreachable computer never gets a health request, so end its check here.
+      markHealthChecked()
     }
-  }, [target, selectedHostId, selectedOrgName, refreshMachineDetails])
+  }, [target, selectedHostId, selectedOrgName, refreshMachineDetails, markHealthChecked])
 
   useEffect(() => {
     setOrgsLoading(true)
@@ -233,6 +242,7 @@ export function useQuiboShellState() {
     setSection,
     snapshot,
     health,
+    healthChecking,
     fleet,
     automations,
     claudeLimits,

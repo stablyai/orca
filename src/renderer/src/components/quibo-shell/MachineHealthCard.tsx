@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
+import { computerDotClass } from './quibo-computer-connection'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
 
@@ -45,6 +46,7 @@ function formatUptime(seconds: number): string {
 export type MachineHealthCardProps = {
   computer: QuiboComputerOption
   health: QuiboMachineHealth | null
+  healthChecking?: boolean
   claudeLimits?: QuiboClaudeLimits
   onSelectMachine?: () => void
 }
@@ -52,6 +54,7 @@ export type MachineHealthCardProps = {
 export function MachineHealthCard({
   computer,
   health,
+  healthChecking,
   claudeLimits,
   onSelectMachine
 }: MachineHealthCardProps): React.JSX.Element {
@@ -74,11 +77,7 @@ export function MachineHealthCard({
       <div className="mb-3.5 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className={
-              health?.engineOnline || computer.online
-                ? 'size-2 shrink-0 rounded-full bg-[#34d399]'
-                : 'size-2 shrink-0 rounded-full bg-[#71717a]'
-            }
+            className={`size-2 shrink-0 rounded-full ${computerDotClass(computer.connection, health?.engineOnline)}`}
           />
           {onSelectMachine ? (
             <button
@@ -228,7 +227,9 @@ export function MachineHealthCard({
         <span>
           {health?.engineOnline
             ? t('quibo.shell.engine.online', 'Engine online')
-            : t('quibo.shell.engine.offline', 'Engine offline')}
+            : healthChecking
+              ? t('quibo.shell.engine.checking', 'Checking…')
+              : t('quibo.shell.engine.offline', 'Engine offline')}
         </span>
       </div>
     </section>

@@ -2,6 +2,7 @@ import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { computerDotClass } from './quibo-computer-connection'
 import { ALL_MACHINES_ID, type QuiboMachineOverview } from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
 
@@ -109,11 +110,7 @@ export function QuiboFleetTree({
                 >
                   <span className="truncate">{machineLabel}</span>
                   <span
-                    className={
-                      entry.health?.engineOnline || entry.computer.online
-                        ? 'size-2 shrink-0 rounded-full bg-[#34d399]'
-                        : 'size-2 shrink-0 rounded-full bg-[#52525b]'
-                    }
+                    className={`size-2 shrink-0 rounded-full ${computerDotClass(entry.computer.connection, entry.health?.engineOnline)}`}
                   />
                 </button>
               </div>

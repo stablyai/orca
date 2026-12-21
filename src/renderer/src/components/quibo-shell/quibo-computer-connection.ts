@@ -80,6 +80,20 @@ export function parseComputerConnectionSignature(
   return byId
 }
 
+const CONNECTION_DOT: Record<QuiboComputerConnection, string> = {
+  connected: 'bg-[#34d399]',
+  connecting: 'bg-[#f59e0b]',
+  offline: 'bg-[#71717a]'
+}
+
+/** A running engine proves the computer is reachable, even if its host status lags behind. */
+export function computerDotClass(
+  connection: QuiboComputerConnection,
+  engineOnline = false
+): string {
+  return CONNECTION_DOT[engineOnline ? 'connected' : connection]
+}
+
 export function computerSubtitle(
   connection: QuiboComputerConnection,
   transport: QuiboComputerTransport

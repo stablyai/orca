@@ -36401,6 +36401,7 @@
       "engine": {
         "online": "Engine online",
         "offline": "Engine offline",
+        "checking": "Checking…",
         "synced": "Engine synced",
         "waiting": "Waiting for engine",
         "connected": "Engine connected",
@@ -36506,6 +36507,7 @@
         "refreshEngine": "Refresh engine status",
         "openTasks": "Open Tasks board",
         "notionSynced": "Notion synced",
+        "notionChecking": "Checking Notion…",
         "notionOff": "Notion off",
         "openAgents": "Open Agents terminal",
         "agents_one": "{{count}} agent",

@@ -9,6 +9,7 @@ import type { QuiboClaudeLimits, QuiboComputerOption, QuiboSectionId } from './q
 type QuiboStatusBarProps = {
   activeComputer: QuiboComputerOption
   health: QuiboMachineHealth | null
+  healthChecking: boolean
   claudeLimits: QuiboClaudeLimits
   runningAgentsCount: number
   onNavigate: (section: QuiboSectionId) => void
@@ -19,6 +20,7 @@ type QuiboStatusBarProps = {
 export function QuiboStatusBar({
   activeComputer,
   health,
+  healthChecking,
   claudeLimits,
   runningAgentsCount,
   onNavigate,
@@ -112,7 +114,9 @@ export function QuiboStatusBar({
           />
           {health?.engineOnline
             ? t('quibo.shell.engine.label', 'Engine')
-            : t('quibo.shell.engine.offline', 'Engine offline')}
+            : healthChecking
+              ? t('quibo.shell.engine.checking', 'Checking…')
+              : t('quibo.shell.engine.offline', 'Engine offline')}
         </button>
         <span className="text-[#232327]">|</span>
         <button
@@ -123,7 +127,9 @@ export function QuiboStatusBar({
         >
           {health?.notionConnected
             ? t('quibo.shell.statusBar.notionSynced', 'Notion synced')
-            : t('quibo.shell.statusBar.notionOff', 'Notion off')}
+            : healthChecking
+              ? t('quibo.shell.statusBar.notionChecking', 'Checking Notion…')
+              : t('quibo.shell.statusBar.notionOff', 'Notion off')}
         </button>
         <span className="text-[#232327]">|</span>
         <button
