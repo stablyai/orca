@@ -6,6 +6,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import type * as HostProcessReader from '../../../agent-hooks/server/windows-hook-agent-process'
 import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
@@ -349,14 +350,18 @@ it.skipIf(process.platform === 'win32')(
       stateStartedAt: 1
     }
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
-    // Its start must read as before the stop: the clock steps (macOS: one second) cannot order a start within one.
-    await vi.waitFor(
-      () => expect(agentProcessStartedBefore(agent.identity, stopMomentNow())).toBe(true),
-      {
-        timeout: 3000
-      }
-    )
+    // macOS reads starts in whole seconds, which cannot order a stop within the start's own second.
+    if (process.platform === 'darwin') {
+      await vi.waitFor(
+        () => expect(agentProcessStartedBefore(agent.identity, stopMomentNow())).toBe(true),
+        { timeout: 3000 }
+      )
+    }
     await stopAgent(host, handle)
+    if (process.platform === 'linux') {
+      // The stop's boot-clock read lands a moment later, long before a person could stop the agent again.
+      await readFile('/proc/uptime', 'utf8')
+    }
     reported = agent.identity
     host.onPtyData(PTY, '\x1b]133;C\x07', 3)
     host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)

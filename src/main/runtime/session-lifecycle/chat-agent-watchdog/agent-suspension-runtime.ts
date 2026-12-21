@@ -35,6 +35,7 @@ type StoppedAgent = {
   commandSince: boolean
   stoppedAt: StopMoment
 }
+type PaneAgent = Omit<StoppedAgent, 'stoppedAt'>
 
 /** Which local agent terminals hold a stopped (Ctrl+Z) agent, in chat view or terminal view alike: its session is
  *  still taken, so a Resume would run it twice and a client must not offer one. */
@@ -43,7 +44,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
    *  named it, and a second agent stopped in the same shell must not release the first one's hold. */
   private readonly suspendedAgents = new Map<string, StoppedAgent[]>()
   /** The agent a finish mark found, read before the mark retires its launch. */
-  private readonly agentAtFinish = new Map<string, StoppedAgent | null>()
+  private readonly agentAtFinish = new Map<string, PaneAgent | null>()
   private readonly readHookAgentProcess: ((paneKey: string) => AgentProcessIdentity | null) | null
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
@@ -63,9 +64,10 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     this.agentAtFinish.delete(ptyId)
     super.onShellCommandFinished(ptyId, exitCode)
     if (agent && isChatAgentSuspension(exitCode)) {
+      const stopped = { ...agent, stoppedAt: stopMomentNow() }
       // The same job stopped again (`fg`, then Ctrl+Z before any read) replaces its own record.
-      const others = this.stoppedJobs(ptyId).filter((job) => !isSameJob(job, agent))
-      this.suspendedAgents.set(ptyId, [...others, agent])
+      const others = this.stoppedJobs(ptyId).filter((job) => !isSameJob(job, stopped))
+      this.suspendedAgents.set(ptyId, [...others, stopped])
     }
   }
 
@@ -228,7 +230,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
   /** The agent Orca launched in this local terminal, or the one a live status row names: an exited agent's
    *  resume-only row must not make a later command's Ctrl+Z look like the agent's. With it, the process this
    *  host's hooks reported for it. */
-  private agentOfPty(ptyId: string): StoppedAgent | null {
+  private agentOfPty(ptyId: string): PaneAgent | null {
     const pty = isRemoteRuntimePtyId(ptyId) ? undefined : this.ptysById.get(ptyId)
     if (!pty) {
       return null
@@ -247,7 +249,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       return null
     }
     const process = paneKey ? (this.readHookAgentProcess?.(paneKey) ?? null) : null
-    return { agent, process, commandSince: false, stoppedAt: stopMomentNow() }
+    return { agent, process, commandSince: false }
   }
 }
 

@@ -1,8 +1,9 @@
-import { uptime } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
 
-/** When a stop was recorded, on each clock a process start time is read against. */
-export type StopMoment = { wallMs: number; uptimeTicks: number }
+/** When a stop was recorded, on each clock a process start time is read against, and on a monotonic one.
+ *  `uptimeTicks` arrives a moment later on Linux; until then nothing is proven against it. */
+export type StopMoment = { wallMs: number; monotonicMs: number; uptimeTicks?: number }
 
 /** Linux reports start times in USER_HZ ticks, 100 on every architecture Node runs on. */
 const LINUX_TICKS_PER_SECOND = 100
@@ -23,11 +24,24 @@ const DARWIN_MONTHS = [
 const DARWIN_LSTART = /^\w{3} (\w{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/
 
 export function stopMomentNow(): StopMoment {
-  return { wallMs: Date.now(), uptimeTicks: Math.round(uptime() * LINUX_TICKS_PER_SECOND) }
+  const moment: StopMoment = { wallMs: Date.now(), monotonicMs: performance.now() }
+  if (process.platform === 'linux') {
+    // os.uptime() is whole seconds on some runtimes (Bun); /proc/uptime has the hundredths start ticks count.
+    void readFile('/proc/uptime', 'utf8').then(
+      (text) => {
+        const parts = /^(\d+)\.(\d{2})\s/.exec(text)
+        if (parts) {
+          moment.uptimeTicks = Number(parts[1]) * LINUX_TICKS_PER_SECOND + Number(parts[2])
+        }
+      },
+      () => {}
+    )
+  }
+  return moment
 }
 
-/** Whether the process provably started before the moment. A start within the same clock step, or one this host
- *  cannot read, is no proof. */
+/** Whether the process provably started before the moment. No proof keeps two stopped jobs apart: a hold left
+ *  after its agent exits refuses one Resume, while a merged one could offer a Resume of a session still stopped. */
 export function agentProcessStartedBefore(
   identity: AgentProcessIdentity,
   moment: StopMoment
@@ -36,9 +50,15 @@ export function agentProcessStartedBefore(
     return false
   }
   if (identity.platform === 'linux') {
+    // Start ticks and uptime both count the boot clock in hundredths, which no wall-clock step moves.
     const ticks = /^[^:]+:(\d+)$/.exec(identity.startTime)?.[1]
-    // A second of slack: some runtimes round uptime to whole seconds.
-    return ticks !== undefined && Number(ticks) + LINUX_TICKS_PER_SECOND <= moment.uptimeTicks
+    return (
+      ticks !== undefined && moment.uptimeTicks !== undefined && Number(ticks) < moment.uptimeTicks
+    )
+  }
+  // A wall clock set back since the stop could date a later start before it; a forward step or sleep cannot.
+  if (Date.now() - moment.wallMs < performance.now() - moment.monotonicMs - 1000) {
+    return false
   }
   if (identity.platform === 'darwin') {
     // `ps -o lstart=` in UTC and the C locale, as the hook and the probe read it: whole seconds.
