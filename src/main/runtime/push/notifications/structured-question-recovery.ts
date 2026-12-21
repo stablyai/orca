@@ -118,7 +118,15 @@ export class StructuredQuestionRecovery {
           this.dirty = true
           this.start()
         }, this.retryDelay)
-        this.retryTimer.unref?.()
+        const timer: unknown = this.retryTimer
+        if (
+          typeof timer === 'object' &&
+          timer !== null &&
+          'unref' in timer &&
+          typeof timer.unref === 'function'
+        ) {
+          timer.unref()
+        }
       } else {
         this.retryDelay = 0
       }
