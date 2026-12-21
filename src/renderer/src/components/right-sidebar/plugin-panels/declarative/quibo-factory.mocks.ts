@@ -71,3 +71,13 @@ export const MAIL = {
     status: recipient === 'omar' ? 'notified' : 'acked'
   }))
 }
+
+export const PIPELINE: Record<string, { ci?: string; review?: string; merged?: boolean }> = {
+  'DEMO-108': { ci: 'pending' },
+  'DEMO-110': { ci: 'passing', review: 'pending' },
+  'DEMO-111': { ci: 'failing', review: 'changes' },
+  'DEMO-112': { ci: 'passing', review: 'approved' },
+  'DEMO-113': { ci: 'passing', review: 'approved', merged: true },
+  'DEMO-114': { ci: 'passing', review: 'approved', merged: true },
+  'DEMO-115': { ci: 'passing', review: 'approved', merged: true }
+}

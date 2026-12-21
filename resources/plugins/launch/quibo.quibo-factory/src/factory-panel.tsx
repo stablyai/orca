@@ -10,12 +10,14 @@ import * as members from './members-panel'
 import { hostOrgSwitcher } from './org-switcher'
 import * as board from './panel'
 import * as panels from './panels-panel'
+import * as pipeline from './pipeline-panel'
 import * as projects from './projects-panel'
 import * as workers from './workers-panel'
 import * as workflows from './workflows-panel'
 
 const VIEWS = {
   board,
+  pipeline,
   inbox,
   workers,
   goals,
@@ -78,8 +80,8 @@ function content(view: View, active: string) {
   if (view !== active) {
     return null
   }
-  // The board uses the full width; other views stay at a readable measure.
-  return view === 'board' ? (
+  // The board and pipeline use the full width; other views stay at a readable measure.
+  return view === 'board' || view === 'pipeline' ? (
     <Content />
   ) : (
     <Box maxWidth={READABLE_WIDTH}>
@@ -99,6 +101,9 @@ export default function FactoryPanel() {
       <Tabs label="Factory" value={active} onChange={openTop}>
         <Tab value="inbox" label="Needs you" count={inbox.waitingCount()}>
           {content('inbox', active)}
+        </Tab>
+        <Tab value="pipeline" label="Pipeline">
+          {content('pipeline', active)}
         </Tab>
         <Tab value="board" label="Board">
           {content('board', active)}

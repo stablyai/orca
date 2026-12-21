@@ -14,6 +14,11 @@ export type TicketCard = {
   usage: string
   needsHuman: boolean
   canary: boolean
+  /** Null when the engine reports no CI result for the ticket's PR. */
+  ci?: 'passing' | 'failing' | 'pending' | null
+  /** Null when the engine reports no review state. */
+  review?: 'approved' | 'changes' | 'pending' | null
+  merged?: boolean
   /** Why the engine holds the ticket where it is; empty when it gives none. */
   reason: string
 }
