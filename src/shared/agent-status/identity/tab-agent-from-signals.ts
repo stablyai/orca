@@ -65,6 +65,7 @@ export function resolveTabAgentFromSignals(args: {
   focusedCompletedHookAgent?: TerminalAgent | null
   siblingCompletedHookAgent?: TerminalAgent | null
   processAgent?: TerminalAgent | null
+  reattachLaunchAgent?: TerminalAgent | null
   processShellForeground?: boolean
   sleepingSessionAgent?: TerminalAgent | null
   launchAgent?: TuiAgent
@@ -141,6 +142,8 @@ export function resolveTabAgentFromSignals(args: {
     processShellForeground: args.processShellForeground
   })
   const activeLaunchAgent = launchedAgentExited ? null : launchAgent
+  const activeReattachLaunchAgent =
+    launchedAgentExited || processProvesShell ? null : (args.reattachLaunchAgent ?? null)
   // Why: re-own the foreground process within its title-identity group so OMP's nested pi (shell → omp → pi) can't flip an OMP-owned tab's icon.
   const processAgent = resolveSignalAgentForLaunchOwner(args.processAgent, owner, ownerIsLaunch)
   return (
@@ -150,6 +153,7 @@ export function resolveTabAgentFromSignals(args: {
     idleFocusedIdentity ??
     sleepingSessionAgent ??
     activeLaunchAgent ??
+    activeReattachLaunchAgent ??
     liveSiblingIdentity ??
     idleSiblingIdentity
   )

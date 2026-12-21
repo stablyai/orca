@@ -22,6 +22,10 @@ import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import { appStoreActions } from '@/store/actions'
+import {
+  confirmedForegroundProcessAgent,
+  reattachLaunchRecordAgent
+} from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
 type TabHookAgents = {
   focused: TerminalAgent | null
@@ -78,7 +82,16 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
   const processAgent = useAppStoreKey(
     'paneForegroundAgentByPaneKey',
     (paneForegroundAgentByPaneKey) =>
-      focusedPaneKey ? (paneForegroundAgentByPaneKey[focusedPaneKey]?.agent ?? null) : null
+      focusedPaneKey
+        ? confirmedForegroundProcessAgent(paneForegroundAgentByPaneKey[focusedPaneKey])
+        : null
+  )
+  const reattachLaunchAgent = useAppStoreKey(
+    'paneForegroundAgentByPaneKey',
+    (paneForegroundAgentByPaneKey) =>
+      focusedPaneKey
+        ? reattachLaunchRecordAgent(paneForegroundAgentByPaneKey[focusedPaneKey])
+        : null
   )
   const processShellForeground = useAppStoreKey(
     'paneForegroundAgentByPaneKey',
@@ -208,6 +221,7 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     focusedCompletedHookAgent,
     siblingCompletedHookAgent,
     processAgent,
+    reattachLaunchAgent,
     processShellForeground,
     sleepingSessionAgent,
     launchAgent: tab.launchAgent

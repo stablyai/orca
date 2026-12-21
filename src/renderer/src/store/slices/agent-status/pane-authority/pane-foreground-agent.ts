@@ -93,6 +93,36 @@ export const createPaneForegroundAgentSlice: StateCreator<
   }
 })
 
+/** Live process-read foreground identity; retains Windows ConPTY pending reconfirmation, drops revoked/launch-record entries. */
+export function confirmedForegroundProcessAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  if (
+    !entry?.agent ||
+    entry.shellForeground ||
+    entry.agentEvidence !== 'process-read' ||
+    (entry.routingRevoked === true && entry.routingConfirmationPending !== true)
+  ) {
+    return null
+  }
+  return entry.agent
+}
+
+/** Daemon reattach launch metadata; weaker fallback below titles, completed hooks, sleeping records, and launchAgent. */
+export function reattachLaunchRecordAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  if (
+    !entry?.agent ||
+    entry.shellForeground ||
+    entry.agentEvidence !== 'launch-record' ||
+    entry.routingRevoked === true
+  ) {
+    return null
+  }
+  return entry.agent
+}
+
 export function buildPaneForegroundAgentTabPrefixClearPatch(
   entries: Record<string, PaneForegroundAgentEntry>,
   tabPrefixes: readonly string[]

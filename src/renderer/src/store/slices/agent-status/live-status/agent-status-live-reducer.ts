@@ -9,6 +9,9 @@ import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contra
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { retiresLaunch } from '../launch-config/agent-status-launch-config'
+import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
+import { sameAgentIdentity } from '../../../../../../shared/agent-status/title/agent-title-owner'
+import type { PaneForegroundAgentEntry } from '../pane-authority/pane-foreground-agent'
 
 export type AgentStatusLiveUpdateReduction = {
   patch: Partial<AppState>
@@ -103,8 +106,28 @@ export function reduceAgentStatusLiveUpdate(
     undefined,
     build.conversationSource
   )
+  const incomingIconAgent = agentTypeToIconAgent(entry.agentType)
+  const currentForeground = state.paneForegroundAgentByPaneKey[paneKey]
+  const foregroundReplacement: PaneForegroundAgentEntry | null | undefined =
+    !entry.restoredUnconfirmed &&
+    entry.state !== 'done' &&
+    incomingIconAgent &&
+    currentForeground?.agent &&
+    !sameAgentIdentity(currentForeground.agent, incomingIconAgent)
+      ? currentForeground.routingRevoked === true
+        ? { agent: null, routingRevoked: true, shellForeground: false }
+        : null
+      : undefined
   const patch: Partial<AppState> = {
     agentStatusByPaneKey: nextLive,
+    ...(foregroundReplacement !== undefined
+      ? {
+          paneForegroundAgentByPaneKey: replaceRecordEntries<PaneForegroundAgentEntry>(
+            state.paneForegroundAgentByPaneKey,
+            [[paneKey, foregroundReplacement]]
+          )
+        }
+      : {}),
     ...(nextConversations !== state.agentConversationsByPaneKey
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),

@@ -9,6 +9,7 @@ import { neutralTerminalTitle } from '../../../../../../shared/workspace-layout/
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { recognizeAgentProcessFromCommandLine } from '../../../../../../shared/agent-status/process/agent-process-recognition'
+import { sameAgentIdentity } from '../../../../../../shared/agent-status/title/agent-title-owner'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -172,6 +173,14 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
         // Daemon launch metadata can outlive its process; it requests confirmation without authorizing bytes.
         const state = useAppStore.getState()
         const current = state.paneForegroundAgentByPaneKey[session.cacheKey]
+        if (
+          current?.agentEvidence === 'process-read' &&
+          current.agent &&
+          !current.shellForeground &&
+          !sameAgentIdentity(current.agent, metadata.launchAgent)
+        ) {
+          return
+        }
         // Why: re-mounting a parked pane must not demote this session's own read of the same agent.
         const keepsRead =
           current?.agent === metadata.launchAgent && current.agentEvidence === 'process-read'
