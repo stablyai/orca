@@ -74,7 +74,9 @@ To follow existing native chats from different workspaces in one desktop window:
 3. Right-click another workspace with a selected native chat and choose **Add chat to split view**. Each workspace contributes one chat; workspaces already in the split cannot be added again.
 4. Adding a third chat switches to a grid. Four chats form a 2×2 grid, and more chats add rows and columns. Use **Arrange chats in a grid**, **Stack chats vertically**, or **Show chats side by side** to change the layout. Conversations and unsent drafts stay in place.
 5. Click a chat or its header to activate that workspace. The sidebar, context panels, and workspace shortcuts follow it.
-6. Choose **Remove chat from split view** in a pane header to remove that view without closing its conversation. Removing the active pane focuses a remaining chat. With one chat left, the split ends. **Close split view** returns directly to the active workspace's usual layout.
+6. Choose **Remove chat from split view** to hide a pane without closing its conversation. Removing the active pane moves focus to another available chat. With one chat left, the split ends.
+
+If none of the other workspaces can open, the active pane stays in place. Remove the unavailable pane instead, or choose **Close split view** to return to the active workspace's usual layout. While a control in an inactive pane's header has focus, workspace shortcuts are paused.
 
 Each header identifies the workspace and execution host. Git and folder workspaces can participate; each chat stays on its owning host. Terminal tabs and terminal-backed chats do not qualify for this view.
 
