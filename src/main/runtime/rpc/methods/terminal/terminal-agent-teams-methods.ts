@@ -1,3 +1,5 @@
+import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import { admitResumeSpawn } from '../../../../ipc/pty/host-env/saved-resume-admission'
 import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
 import { notShared, defineMethod } from '../../core'
@@ -28,20 +30,35 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         const saved =
           token && token === launch?.launchToken ? launch.savedResumeDecision : undefined
         // The shell can outlive its original admission. Check the same saved session again.
-        const restore =
+        const session =
           saved?.verdict === 'admitted' && saved.agent === 'claude'
-            ? ({
-                launchAgent: saved.agent,
-                resumeProviderSession: saved.providerSession,
-                resumeOrigin: 'saved'
-              } as const)
-            : undefined
+            ? normalizeAgentProviderSession(saved.providerSession)
+            : null
+        const command = ['claude', ...(argv ?? [])]
+        const matches =
+          session &&
+          parseResumeInvocations(command).some(
+            ({ target }) =>
+              target &&
+              (target.toLowerCase() === session.id.toLowerCase() ||
+                target === session.transcriptPath)
+          )
+        const restore = matches
+          ? ({
+              launchAgent: 'claude',
+              resumeProviderSession: session,
+              resumeOrigin: 'saved'
+            } as const)
+          : undefined
         const admission = restore && (await admitResumeSpawn(runtime, restore, null))
-        await assertTerminalStartAllowed(
-          runtime,
-          ['claude', ...(argv ?? [])],
-          admission?.verdict === 'admitted' ? restore : undefined
-        )
+        if (admission && admission.verdict !== 'admitted') {
+          throw new Error(
+            admission.verdict === 'unverifiable'
+              ? 'agent_session_ownership_unknown'
+              : 'agent_session_conflict'
+          )
+        }
+        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined)
       }
       return {
         launch: await runtime.prepareClaudeAgentTeamsLeader({
