@@ -8,18 +8,22 @@ import { Button } from '@/components/ui/button'
 import { IntegrationCardShell } from '../presentation/integration-card-shell'
 import {
   ProviderAccountScopeDetails,
-  integrationStatusLabel
+  integrationStatusLabel,
+  RecheckButton
 } from './cli-source-control-integration-cards'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useActiveRepo } from '@/store/repos/use-repository-catalog'
 import { gitCodeAccessLabel } from './gitcode-access-label'
+import type { ReviewProviderCardProps } from './source-control-preflight-card-status'
+import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 
 export function GitCodeIntegrationCard({
-  host
-}: {
-  host: PreflightStatusHost | null
-}): React.JSX.Element {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
+  const preflight = usePreflightCardStatuses('gc', pickedPreflight)
+  const { host } = preflight
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
   const repo = useActiveRepo()
   const repoId =
@@ -35,6 +39,11 @@ export function GitCodeIntegrationCard({
       environmentId={environmentId}
       repoId={repoId}
       host={host}
+      hostScope={hostScope}
+      unavailable={preflight.unavailable}
+      unreachableNote={preflight.unreachableNote}
+      canRecheck={preflight.canRecheck}
+      onRecheck={preflight.refresh}
     />
   )
 }
@@ -42,14 +51,24 @@ export function GitCodeIntegrationCard({
 function ConnectionCard({
   environmentId,
   repoId,
-  host
+  host,
+  hostScope,
+  unavailable,
+  unreachableNote,
+  canRecheck,
+  onRecheck
 }: {
   repoId?: string
   environmentId: string | null
   host: PreflightStatusHost | null
+  hostScope?: ReviewProviderCardProps['hostScope']
+  unavailable: boolean
+  unreachableNote?: string | null
+  canRecheck?: boolean
+  onRecheck: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const ready = Boolean(host)
+  const ready = Boolean(host) && !unavailable
   const [revision, refresh] = useState(0)
   const [result, setResult] = useState<GitCodeConnectionStatus | null>(null)
   const [failed, setFailed] = useState(false)
@@ -91,16 +110,23 @@ function ConnectionCard({
       icon={<GitPullRequestArrow className="size-5" />}
       name="GitCode"
       description={t('gitcode.viaCli', 'Via gc CLI')}
+      actions={
+        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : onRecheck} /> : null
+      }
       checking={Boolean(host) && !result && !failed}
       statusLabel={integrationStatusLabel(status, t)}
       statusTone={connected ? 'connected' : 'attention'}
     >
-      {!host && (
-        <p className="text-xs text-muted-foreground">
-          {t('gitcode.unavailable', 'GitCode connection unavailable')}
-        </p>
+      {unreachableNote ? (
+        <p className="text-xs text-muted-foreground">{unreachableNote}</p>
+      ) : (
+        !host && (
+          <p className="text-xs text-muted-foreground">
+            {t('gitcode.unavailable', 'GitCode connection unavailable')}
+          </p>
+        )
       )}
-      <ProviderAccountScopeDetails host={host}>
+      <ProviderAccountScopeDetails host={host} hostScope={hostScope}>
         {(result || failed) && (
           <p className="text-xs text-muted-foreground">
             {[

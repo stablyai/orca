@@ -297,6 +297,7 @@
     "git.blame",
     "git.branchCompare",
     "git.branchDiff",
+    "gitcode.testConnection",
     "git.bulkDiscard",
     "git.bulkStage",
     "git.bulkUnstage",
