@@ -1,3 +1,6 @@
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
+import { join } from 'node:path'
+import { observeResolvedPathEntry } from '../../configuration/codex-path-observation'
 import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -104,14 +107,25 @@ export function codexRunAccount(
   }
 }
 
+function authFileVersion(home: string): string | null {
+  const file = observeResolvedPathEntry(join(home, 'auth.json'), true)
+  if (file.kind !== 'present' || !file.value.isFile()) {
+    return null
+  }
+  return fileStatSignature(file.value)
+}
+
 type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv }
 const replayHome = (launch: ReplayLaunch) =>
   launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
 export function codexReplayAccount(launch: ReplayLaunch): AgentSessionAccountHome {
   const path = replayHome(launch)
   const epoch = codexAuthEpochForHome(path)
-  return bindReplayAccountIdentity(agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path), () =>
-    codexAuthIdentityCurrent(path, epoch)
+  const version = authFileVersion(path)
+  return bindReplayAccountIdentity(
+    agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
+    () =>
+      codexAuthIdentityCurrent(path, epoch) && version !== null && authFileVersion(path) === version
   )
 }
 

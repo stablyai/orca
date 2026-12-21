@@ -60,7 +60,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           getClaudeConfigDirectory: (target) => this.accounts.getClaudeConfigDirectory(target),
           prepareCodexLaunchHome: codexAccount.fencedCodexLaunchPreparer(
             this.prepareCodexStructuredLaunchFn,
-            accountFence
+            agent === 'codex' ? accountFence : undefined
           ),
           readCodexLaunchHome: this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
