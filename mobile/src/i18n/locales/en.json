@@ -9835,6 +9835,12 @@
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
               }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
             }
           },
           "StatusBar": {

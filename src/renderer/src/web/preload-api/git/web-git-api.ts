@@ -60,7 +60,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       bypassEffectiveUpstreamNegativeCache,
       reuseLineStats,
       branchLineTotalMergeBase,
-      requestToken
+      requestToken,
+      wakeWslDistro
     }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       const params = {
@@ -70,7 +71,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         bypassEffectiveUpstreamNegativeCache,
         reuseLineStats,
-        ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {})
+        ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       }
       // Why: no token = nothing to cancel (pooled); a token routes via the subscription bridge so cancelStatus can abort.
       if (!requestToken) {
@@ -157,13 +159,14 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     fetch: ({ worktreePath, pushTarget, forSync }) =>
       callGitWriteRpc('git.fetch', worktreePath, { pushTarget, forSync }),
-    syncFork: async ({ worktreePath, expectedUpstream }) => {
+    syncFork: async ({ worktreePath, expectedUpstream, background }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
         'git.forkSync',
         {
           worktree: toRuntimeWorktreeSelector(worktree.id),
-          expectedUpstream
+          expectedUpstream,
+          ...(background ? { background } : {})
         },
         60_000
       )

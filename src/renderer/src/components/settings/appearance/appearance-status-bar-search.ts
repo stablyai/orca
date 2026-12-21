@@ -10,6 +10,7 @@ import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-co
 import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
 import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
+import { getMistralVibeStatusBarToggleSearchEntry } from './appearance-status-bar-mistral-vibe-toggle-search'
 import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
 import { getHostUsageStatusBarToggleSearchEntry } from './appearance-status-bar-host-usage-toggle-search'
 
@@ -179,6 +180,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
     getZcodeStatusBarToggleSearchEntry(),
     getMuseStatusBarToggleSearchEntry(),
     getDeepSeekStatusBarToggleSearchEntry(),
+    getMistralVibeStatusBarToggleSearchEntry(),
     {
       id: 'ssh',
       title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),

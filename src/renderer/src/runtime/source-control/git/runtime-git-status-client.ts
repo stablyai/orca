@@ -61,7 +61,8 @@ export async function getRuntimeGitStatus(
     'git.status',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...commonArgs
+      ...commonArgs,
+      ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
     },
     {
       timeoutMs: 15_000,

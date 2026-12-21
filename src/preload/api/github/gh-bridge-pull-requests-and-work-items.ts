@@ -129,6 +129,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     type?: 'issue' | 'pr'
     ownerRepo?: GitHubOwnerRepo
     canonical?: boolean
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:workItemDetails', args),
   notifyWorkItemMutated: (args: {
     repoPath: string
@@ -147,6 +148,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     status: string
     headSha: string
     baseSha: string
+    wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('gh:prFileContents', args),
   listIssues: (args: { repoPath: string; repoId?: string; limit?: number }) =>
     ipcRenderer.invoke('gh:listIssues', args),

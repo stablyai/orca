@@ -86,6 +86,8 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
+      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
   notifyWorkItemMutated: (args: {
@@ -142,6 +144,8 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
     includeColors?: boolean
+    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro (E9). */
+    wakeWslDistro?: boolean
   }) => Promise<GitHubLabelListItem[]>
   listAssignableUsers: (args: {
     expectedGhAccount?: GhAccountBinding | null
@@ -149,6 +153,7 @@ export type GithubWorkItemApi = {
     repoId?: string
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
+    wakeWslDistro?: boolean
   }) => Promise<GitHubAssignableUser[]>
   /** Invalidate work-item caches across windows after local mutations. */
   onWorkItemMutated: (

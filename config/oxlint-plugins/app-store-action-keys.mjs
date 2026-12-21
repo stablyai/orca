@@ -41,7 +41,7 @@ const ACTION_KEY_LIST = [
   'confirmPinnedTabClose connectCurrentOrcaProfile connectJira connectLinear',
   'consumeAddressBarFocusRequest consumeCodexRateLimitResetCredit',
   'consumeDiffNotesSendMenuOpenRequest consumeEditorFocusRequest consumeFileSearchFocusRequest',
-  'consumeFileSearchSeedRequest consumePendingColdRestore consumePendingMarkdownAnchor',
+  'consumeFileSearchSeedRequest consumeGitHubOpenAct consumePendingColdRestore consumePendingMarkdownAnchor',
   'consumePendingPaneAccountRestart consumePendingSnapshot consumeSuppressedPtyExit',
   'consumeTabInitialCwd consumeTabIssueCommandSplit consumeTabStartupCommand convertBrowserPage',
   'countWorkItemsAcrossRepos createBrowserPage createBrowserSessionProfile createBrowserTab',
