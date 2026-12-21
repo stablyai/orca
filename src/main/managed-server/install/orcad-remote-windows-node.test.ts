@@ -85,7 +85,7 @@ function createFakeWindowsTransport(
         closed = true
         stream.emit('close', code)
       }
-      const channel = Object.assign(stream, {
+      const channel: RemoteCommandChannel = Object.assign(stream, {
         stdin: new PassThrough(),
         stderr,
         close() {
@@ -93,7 +93,7 @@ function createFakeWindowsTransport(
             emitClose(1)
           })
         }
-      }) as RemoteCommandChannel
+      })
 
       if (step.kind === 'exit') {
         setImmediate(() => {
@@ -256,7 +256,10 @@ describe('orcadWindowsNodeCommandLine', () => {
     expect(standalone).not.toContain('-EncodedCommand')
   })
 
-  it('preserves non-path literal backslashes without rewriting and rejects unsupported or NUL inputs', () => {
+  it('avoids rewriting non-path backslashes or non-UNC prefixes and rejects unsupported or NUL inputs', () => {
+    // Guards WINDOWS_PATH_ARGUMENT against misclassifying device prefixes or shareless `\\server`
+    // as UNC shares (no managed-server caller passes those forms, and we omit `-EncodedCommand`
+    // fallbacks so long launch commands stay within the 8,000-char Windows command-line budget).
     const literal = orcadWindowsNodeCommandLine('C:\\Users\\alice\\node.exe', [
       'foo\\bar',
       '--flag=a\\b',
