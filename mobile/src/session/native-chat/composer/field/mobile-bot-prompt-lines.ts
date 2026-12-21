@@ -177,20 +177,21 @@ export function indexDraftLines(text: string, imageCount: number) {
   const lines = text.split('\n')
   const markers: readonly ImageMarkerSpan[] =
     imageCount > 0 ? imageMarkersAt(text, imageCount) : EMPTY_MARKERS
+  if (markers.length === 0) {
+    return { lines, markers, lineStarts: null, markerEnds: null }
+  }
   const lineStarts: number[] = []
-  const markerEnds: number[] | null = markers.length > 0 ? [] : null
+  const markerEnds: number[] = []
   let offset = 0
   let next = 0
   for (let i = 0; i < lines.length; i++) {
     lineStarts.push(offset)
     const lineEnd = offset + lines[i].length
     offset = lineEnd + 1
-    if (markerEnds) {
-      while (next < markers.length && markers[next].end <= lineEnd) {
-        next++
-      }
-      markerEnds.push(next)
+    while (next < markers.length && markers[next].end <= lineEnd) {
+      next++
     }
+    markerEnds.push(next)
   }
   return { lines, markers, lineStarts, markerEnds }
 }
@@ -200,10 +201,11 @@ export function promptLinesIn(
   text: string,
   imageCount: number,
   from: number,
-  to: number
+  to: number,
+  precomputedMarkers?: readonly ImageMarkerSpan[]
 ): JSONContent[][] {
   const markers: readonly ImageMarkerSpan[] =
-    imageCount > 0 ? imageMarkersAt(text, imageCount) : EMPTY_MARKERS
+    precomputedMarkers ?? (imageCount > 0 ? imageMarkersAt(text, imageCount) : EMPTY_MARKERS)
   const lines = text.slice(from, to).split('\n')
   const result: JSONContent[][] = []
   let next = 0

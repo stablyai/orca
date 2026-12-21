@@ -42,37 +42,99 @@ type Pill = {
   selected: boolean
 }
 
+const EMPTY_PILLS: readonly Pill[] = []
+
 export function createBotPillViews() {
-  let views: readonly Pill[] = []
+  const entries = new Map<number, Pill>()
+  let snapshot: readonly Pill[] | null = EMPTY_PILLS
   const listeners = new Set<() => void>()
   let nextKey = 0
-  const set = (next: readonly Pill[]) => {
-    views = next
+  let dirty = false
+  let microtaskQueued = false
+
+  const flush = () => {
+    if (!dirty) {
+      return
+    }
+    dirty = false
     listeners.forEach((fn) => fn())
   }
+  const notify = () => {
+    snapshot = null
+    if (listeners.size === 0) {
+      dirty = false
+      return
+    }
+    dirty = true
+    if (!microtaskQueued) {
+      microtaskQueued = true
+      queueMicrotask(() => {
+        microtaskQueued = false
+        flush()
+      })
+    }
+  }
+  const read = (): readonly Pill[] =>
+    (snapshot ??= entries.size === 0 ? EMPTY_PILLS : Array.from(entries.values()))
+
   return {
-    read: () => views,
-    subscribe: (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn)),
-    nodeView: ({ node }: NodeViewRendererProps) => {
+    read,
+    flush,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => {
+        listeners.delete(fn)
+        if (listeners.size === 0) {
+          dirty = false
+        }
+      }
+    },
+    nodeView: ({ node }: Pick<NodeViewRendererProps, 'node'>) => {
       const dom = Object.assign(document.createElement('span'), { contentEditable: 'false' })
       const kind = node.type.name
-      if (kind === IMAGE_REFERENCE_NODE) {
-        dom.dataset.mobileImageReference = String(node.attrs.number)
-      } else {
-        dom.dataset.mobileBotMention = String(node.attrs.id)
+      const isImage = kind === IMAGE_REFERENCE_NODE
+      const syncDataset = (attrs: Readonly<Record<string, unknown>>) => {
+        dom.dataset[isImage ? 'mobileImageReference' : 'mobileBotMention'] = String(
+          isImage ? attrs.number : attrs.id
+        )
       }
+      syncDataset(node.attrs)
       const key = nextKey++
-      const patch = (change: Partial<Pill>) =>
-        set(views.map((view) => (view.key === key ? { ...view, ...change } : view)))
-      set([...views, { key, kind, dom, attrs: node.attrs, selected: false }])
+      let currentNode = node
+      const patch = (change: Partial<Pill>) => {
+        const current = entries.get(key)
+        if (
+          !current ||
+          ((change.selected === undefined || change.selected === current.selected) &&
+            (change.attrs === undefined || change.attrs === current.attrs))
+        ) {
+          return
+        }
+        entries.set(key, { ...current, ...change })
+        notify()
+      }
+      entries.set(key, { key, kind, dom, attrs: node.attrs, selected: false })
+      notify()
       return {
         dom,
-        update: (next: ProseMirrorNode) =>
-          next.type === node.type ? (patch({ attrs: next.attrs }), true) : false,
+        update: (next: ProseMirrorNode) => {
+          if (next.type !== currentNode.type) {
+            return false
+          }
+          if (
+            next.attrs !== currentNode.attrs &&
+            !(typeof next.sameMarkup === 'function' && next.sameMarkup(currentNode))
+          ) {
+            currentNode = next
+            syncDataset(next.attrs)
+            patch({ attrs: next.attrs })
+          }
+          return true
+        },
         selectNode: () => patch({ selected: true }),
         deselectNode: () => patch({ selected: false }),
         ignoreMutation: () => true,
-        destroy: () => set(views.filter((view) => view.key !== key))
+        destroy: () => void (entries.delete(key) && notify())
       }
     }
   }
@@ -80,6 +142,7 @@ export function createBotPillViews() {
 
 type FieldState = { skill: string; locked: boolean }
 const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+const pillFlushKey = new PluginKey('mobilePillFlush')
 const SKILL_STYLE =
   'color: var(--mobile-skill-token); background-color: var(--mobile-skill-surface)'
 
@@ -130,9 +193,20 @@ const BaseExtensions = [
 ]
 
 export const mobileBotPromptExtensions = (
-  pillView: ReturnType<typeof createBotPillViews>['nodeView']
+  pillView: ReturnType<typeof createBotPillViews>['nodeView'],
+  onUpdate?: () => void
 ) => [
   ...BaseExtensions,
+  ...(onUpdate
+    ? [
+        Extension.create({
+          name: 'mobilePillFlush',
+          addProseMirrorPlugins: () => [
+            new Plugin({ key: pillFlushKey, view: () => (onUpdate(), { update: onUpdate }) })
+          ]
+        })
+      ]
+    : []),
   Node.create({ ...botMention.botMentionSpec, addNodeView: () => pillView }),
   Node.create({
     name: IMAGE_REFERENCE_NODE,
@@ -182,7 +256,7 @@ export function draftSyncTransaction(
     sameLine(
       block,
       lines[lineIndex],
-      lineStarts[lineIndex],
+      lineStarts ? lineStarts[lineIndex] : 0,
       markers,
       markerEnds && lineIndex > 0 ? markerEnds[lineIndex - 1] : 0,
       markerEnds ? markerEnds[lineIndex] : 0
@@ -220,7 +294,7 @@ export function draftSyncTransaction(
         type: 'paragraph',
         content: lineContent(
           lines[i],
-          lineStarts[i],
+          lineStarts ? lineStarts[i] : 0,
           markers,
           markerEnds && i > 0 ? markerEnds[i - 1] : 0,
           markerEnds ? markerEnds[i] : 0
