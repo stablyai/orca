@@ -44,9 +44,11 @@ export function AgentHookInstallFailedDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CircleAlert className="size-4 shrink-0 text-destructive" />
-            {agentHookFailedTitle(label, t)}
+          <DialogTitle>
+            <span className="flex items-center gap-2">
+              <CircleAlert className="size-4 shrink-0 text-destructive" />
+              {agentHookFailedTitle(label, t)}
+            </span>
           </DialogTitle>
           <DialogDescription>
             {t('agentHooks.fixThenRetry', 'Fix the file, then try again.')}
@@ -80,10 +82,10 @@ export function AgentHookInstallFailedDialog({
               </pre>
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-xs"
                 aria-label={t('agentHooks.copyPath', 'Copy path')}
-                className="absolute top-1.5 right-1.5 text-muted-foreground"
+                className="absolute top-1.5 right-1.5"
                 onClick={() => void window.api.ui.writeClipboardText(status.configPath)}
               >
                 <Copy />

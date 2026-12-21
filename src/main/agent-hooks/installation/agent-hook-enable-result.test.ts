@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { setAgentHookRow } from './agent-hook-enable-result'
 
@@ -9,7 +10,7 @@ vi.mock('electron', () => ({
 
 // Derives each save from whatever is current when it lands, like the profile store's serialized flush.
 function profile(initial: Partial<GlobalSettings>) {
-  let settings = initial as GlobalSettings
+  let settings: GlobalSettings = { ...getDefaultSettings('/home/qa'), ...initial }
   let writes = 0
   const store = {
     getSettings: () => settings,
@@ -57,6 +58,6 @@ describe('setAgentHookRow', () => {
     const { store, saved, writes } = profile({ agentStatusHooksEnabled: true })
     await expect(setAgentHookRow(store, { agent: 'pi', enabled: false })).rejects.toThrow()
     expect(writes()).toBe(0)
-    expect(saved()).toEqual({ agentStatusHooksEnabled: true })
+    expect(saved().agentHookAdmission).toBeUndefined()
   })
 })
