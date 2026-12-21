@@ -27,9 +27,10 @@ export function stopSttDictation(
     return Promise.resolve()
   }
   if (session.phase === 'stopping') {
-    // A cancel after Finish still drops the work whose text it would throw away.
+    // The upload may have already answered, so also detach it before finish delivers its result.
     if (options.discard) {
       session.cloud?.cancel()
+      session.cloud = null
       if (session.engine) {
         discardLocalStream(state, session.engine, session.streamId)
       }
@@ -56,11 +57,13 @@ async function stopCloudSession(
   }
   try {
     const text = await cloud.finish()
-    if (text) {
+    if (session.cloud && text) {
       session.sink({ type: 'final', text })
     }
   } catch (error) {
-    session.sink({ type: 'error', error: errorMessage(error) })
+    if (session.cloud) {
+      session.sink({ type: 'error', error: errorMessage(error) })
+    }
   } finally {
     releaseSttSession(state, session)
     session.sink({ type: 'stopped' })
