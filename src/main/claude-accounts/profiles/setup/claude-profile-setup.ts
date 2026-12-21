@@ -127,8 +127,11 @@ export async function provisionClaudeAccountProfile(args: {
       report,
       args.cleanup,
       async (res) => {
+        if (res.homeLost) {
+          return
+        }
         await runProvision(new Set([...res.handled, ...res.blocked]))
-        await runHooks(res.blocked.has('settings.json'))
+        await runHooks(!res.allDone)
       }
     )
   } else {

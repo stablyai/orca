@@ -14,7 +14,7 @@ import { ensureWslNativeFileLock } from '../../../wsl/execution/wsl-native-file-
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
-import { readWslMarkerState, type WslMarkerState } from './claude-profile-wsl-marker'
+import { raceTimeout, readWslMarkerState, type WslMarkerState } from './claude-profile-wsl-marker'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import {
   claudeProfileMissing,
@@ -147,8 +147,11 @@ export class ClaudeWslProfileRouter {
 
   /** Wait for initial setup; later refreshes run in the background. */
   async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home, selected, profile } = await this.resolve(distro)
-    const st = profile ? await readWslMarkerState(distro, profile) : 'missing'
+    const [{ home, selected, profile }, end] = [await this.resolve(distro), Date.now() + 5_000]
+    const left = () => Math.max(0, end - Date.now())
+    const st = profile
+      ? await readWslMarkerState(distro, profile, Math.min(2_000, left()))
+      : 'missing'
     if (profile && st === 'missing') {
       await this.setUp(distro, home, profile.accountId, st).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
@@ -156,9 +159,7 @@ export class ClaudeWslProfileRouter {
       })
     } else if (profile) {
       const run = this.setUpInBackground(distro, home, profile.accountId, st)
-      if (st === 'pending') {
-        await Promise.race([run, new Promise((r) => setTimeout(r, 5_000).unref())])
-      }
+      await (st === 'pending' && raceTimeout(run, left(), undefined))
     }
     // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
     if (this.accountIn(distro)) {
@@ -276,10 +277,11 @@ async function guestStat(distro: string, linuxPath: string) {
 /** Read over the share first to avoid a guest process when the pointer is unchanged. */
 async function writePointer(distro: string, pointer: string, home: string): Promise<void> {
   // Bound share reads so startup publication can fall back to a guest write.
-  const current = await Promise.race([
+  const current = await raceTimeout(
     readFile(toWindowsWslPath(pointer, distro), 'utf8').catch(() => null),
-    new Promise<null>((resolve) => setTimeout(resolve, 2_000, null).unref())
-  ])
+    2_000,
+    null
+  )
   if (current === home) {
     return
   }

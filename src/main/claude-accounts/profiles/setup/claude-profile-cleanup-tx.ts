@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { runSerializedForClaudeConfig } from '../../../claude/configuration/claude-global-config-lock'
+import * as mk from '../claude-profile-marker'
 import * as paths from '../claude-profile-paths'
 import * as rep from '../claude-profile-report'
 import * as io from './claude-profile-cleanup-io'
 import * as flt from './claude-profile-legacy-filter'
-import * as opsMod from './claude-profile-cleanup-tx-ops'
+import * as recM from './claude-profile-cleanup-recover'
+import * as opsM from './claude-profile-cleanup-tx-ops'
 
 export type CleanupOptions = {
   program?: string
@@ -13,7 +15,38 @@ export type CleanupOptions = {
   onStep?: (s: string) => void | Promise<void>
   beforeMarker?: () => void | Promise<void>
 }
-export type CleanupResult = { allDone: boolean; handled: Set<string>; blocked: Set<string> }
+export type CleanupResult = {
+  allDone: boolean
+  handled: Set<string>
+  blocked: Set<string>
+  homeLost?: boolean
+}
+type Surf = flt.LegacySurface
+type OpK = io.ActiveOp['kind']
+const { readVerifiedFile: rdV, retireHold: retH, snapsEqual: eqS, surfErr: sErr, SURFACES } = io
+const [parseJ, dirId] = [
+  flt.parseStrictProfileJson,
+  (d: string) => io.assertRealDir(d).catch(() => '')
+]
+const mkOp = (
+  s: Surf,
+  k: OpK,
+  st: io.ActiveOp['stage'],
+  b: io.SurfaceBaseline,
+  y: Record<string, unknown>
+): io.ActiveOp =>
+  Object.assign(
+    {
+      surface: s,
+      kind: k,
+      step: 'target' as const,
+      stage: st,
+      expectedTarget: b.target,
+      expectedSync: b.sync,
+      nextSync: y
+    },
+    k === 'delete' ? { validationDecision: 'pending' as const } : {}
+  )
 
 export async function runLegacySettingsCleanup(
   profile: paths.ClaudeProfileDescriptor,
@@ -25,180 +58,130 @@ export async function runLegacySettingsCleanup(
   afterCleanup?: (result: CleanupResult) => Promise<void>
 ): Promise<CleanupResult> {
   const [home, handled, blocked] = [profile.home, new Set<string>(), new Set<string>()]
-  const fail = (s: flt.LegacySurface, e: unknown) => {
-    blocked.add(s)
-    report.surfaces[s] = 'failed'
-    rep.warnClaudeProfile(report, s, e)
-  }
-  const out = (allDone: boolean): CleanupResult => ({ allDone, handled, blocked })
-  const blockAll = (e: unknown) => (io.SURFACES.forEach((s) => fail(s, e)), out(false))
-  const finishWith = async (res: CleanupResult) => (await afterCleanup?.(res), res)
+  let homeLost = false
+  const fail = (s: Surf, e: unknown) =>
+    void (blocked.add(s), (report.surfaces[s] = 'failed'), rep.warnClaudeProfile(report, s, e))
+  const out = (allDone: boolean): CleanupResult => ({ allDone, handled, blocked, homeLost })
+  const blk = (e: unknown) => (SURFACES.forEach((s) => fail(s, e)), out(false))
+  const fin = async (res: CleanupResult) => (await afterCleanup?.(res), res)
   return runSerializedForClaudeConfig(home, async () => {
-    let locked: Awaited<ReturnType<typeof io.openCleanupSession>>
+    let lk: Awaited<ReturnType<typeof io.openCleanupSession>>
     try {
-      locked = await io.openCleanupSession(home, opts)
+      lk = await io.openCleanupSession(home, opts)
     } catch (e) {
-      return await finishWith(blockAll(e))
+      return ((homeLost = homeLost || !(await dirId(home))), await fin(blk(e)))
     }
-    const { dir, txPath, session, homeId, parentDir, parentId, dirId, retireDir, retireDirId } =
-      locked
-    const ctx: io.OwnedTxIdentity = {
-      parentDir,
-      parentId,
-      dir,
-      dirId,
-      retireDir,
-      retireDirId,
-      session
-    }
-    const assertLive = async () => {
-      if (!session.held()) {
-        throw io.surfErr('locked', 'Cleanup session no longer held')
-      }
-      const [h, ok] = await Promise.all([
-        io.assertRealDir(home).catch(() => ''),
-        io.verifyOwnedTxPaths(ctx)
-      ])
-      if (h !== homeId || !ok) {
-        throw io.surfErr('retained-conflict', 'Profile home or transaction directory changed')
-      }
+    const { dir, txPath, session, homeId, retireDir, retireDirId } = lk
+    const ctx: io.OwnedTxIdentity = lk
+    const live = async () => {
+      mk.req(session.held(), 'locked', 'Cleanup session no longer held')
+      const [h, ok] = await Promise.all([dirId(home), io.verifyOwnedTxPaths(ctx)])
+      homeLost = homeLost || h !== homeId
+      mk.req(h === homeId && ok, 'retained-conflict', 'Profile home or tx directory changed')
     }
     let afterRan = false
     try {
-      await assertLive()
-      const mRead = await io.readVerifiedFile(paths.claudeProfileMarkerPath(profile))
-      if (!mRead.raw) {
-        return await finishWith(blockAll(io.surfErr('retained-conflict', 'Marker missing')))
-      }
-      const cv = paths.validateProfileMarkerObject(flt.parseStrictProfileJson(mRead.raw), profile)
-      const txRead = await io.readVerifiedFile(txPath)
+      await live()
+      const mRead = await rdV(paths.claudeProfileMarkerPath(profile))
+      mk.req(Boolean(mRead.raw), 'retained-conflict', 'Marker missing')
+      const cv = paths.validateProfileMarkerObject(parseJ(mRead.raw!), profile)
+      const txRead = await rdV(txPath)
       let txFileId = txRead.fileId ?? ''
-      const parseTx = (raw: Buffer) => io.parseTxRecord(flt.parseStrictProfileJson(raw), homeId)
+      const rawTx = txRead.raw ? parseJ(txRead.raw) : null
+      const parsed = rawTx ? io.parseTxRecord(rawTx, homeId) : null
+      await recM.recoverRetireItem(lk, profile, cv.cleanupVersion, parsed, live)
       if ((cv.cleanupVersion ?? 0) >= paths.CLAUDE_PROFILE_CLEANUP_VERSION) {
-        const p = txRead.raw && txFileId ? parseTx(txRead.raw) : null
-        await (p?.status === 'done' && io.retireCompletedCleanupTx({ ...ctx, txPath, txFileId }))
-        return await finishWith(out(true))
+        const ret = parsed?.status === 'done' && txFileId
+        await (ret && io.retireCompletedCleanupTx({ ...ctx, txPath, txFileId }))
+        return await fin(out(true))
       }
-      const slots = (s: flt.LegacySurface) => io.slotsFor(home, dir, s)
+      const slots = (s: Surf) => io.slotsFor(home, dir, s)
       let rec: io.TxRecord
-      const save = async () => {
-        await assertLive()
-        txFileId = await io.writePrivateJsonAtomic(ctx, txPath, rec)
-      }
+      const save = async () =>
+        void (await live(), (txFileId = await io.writePrivateJsonAtomic(ctx, txPath, rec)))
       if (txRead.raw) {
-        const parsed = parseTx(txRead.raw)
         if (!parsed) {
-          return await finishWith(blockAll(io.surfErr('retained-conflict', 'Invalid tx record')))
+          const badH = typeof rawTx?.homeIdentity === 'string' && rawTx.homeIdentity !== homeId
+          return ((homeLost = homeLost || badH), await fin(blk(sErr('retained-conflict', 'Bad'))))
         }
-        rec = parsed
-        void (rec.status === 'done' && io.SURFACES.forEach((s) => handled.add(s)))
+        await recM.reclaimTxStage(ctx, txPath, homeId, (rec = parsed))
+        void (rec.status === 'done' && SURFACES.forEach((s) => handled.add(s)))
       } else {
-        const fresh = await opsMod.freezeInitialTx({
-          home,
-          dir,
-          homeId,
-          opts,
-          blocked,
-          fail,
-          blockAll
-        })
+        await recM.reclaimTxStage(ctx, txPath, homeId, null)
+        const fresh = await opsM.freezeInitialTx(home, lk, opts, blocked, fail, blk)
         if (!fresh) {
-          return await finishWith(out(false))
+          return await fin(out(false))
         }
-        rec = fresh
-        await save()
+        await ((rec = fresh), save())
       }
       const hook = async (n: string) => void (await opts?.onStep?.(n))
-      const ops = opsMod.createTxOps({ home, dir, ctx, session, rec, assertLive, save, hook })
-      const blockRest = (msg: string) =>
-        io.SURFACES.forEach((r) => {
-          if (!handled.has(r) && !blocked.has(r) && rec.surfaces[r] !== 'done') {
-            fail(r, io.surfErr('locked', msg))
-          }
-        })
-      const recordDone = (s: flt.LegacySurface, outcome: rep.ClaudeProfileSurfaceOutcome) => {
-        handled.add(s)
-        report.surfaces[s] = outcome
+      const ops = opsM.createTxOps(home, lk, rec, live, save, hook)
+      const blkRest = (m: string) => {
+        const open = (r: Surf) => !handled.has(r) && !blocked.has(r) && rec.surfaces[r] !== 'done'
+        SURFACES.forEach((r) => void (open(r) && fail(r, sErr('locked', m))))
       }
+      const recDone = (s: Surf, o: rep.ClaudeProfileSurfaceOutcome) =>
+        void (handled.add(s), (report.surfaces[s] = o))
       if (rec.op) {
         const op = rec.op
         let halted = false
         try {
-          const [, , hd, , , yHd] = slots(op.surface)
-          const tBase = rec.baseline[op.surface].target
+          const [[, , hd, y, , yHd], tB] = [slots(op.surface), rec.baseline[op.surface].target]
           if (op.step === 'sync' && op.stage === 'committed') {
-            const tC = (await io.retireHold(ctx, hd, tBase)) === 'conflict'
-            const sC = (await io.retireHold(ctx, yHd, op.expectedSync)) === 'conflict'
-            await ops.settle(op.surface, tC || sC)
-            recordDone(op.surface, 'synced')
+            const okY = (await rdV(y)).raw?.equals(Buffer.from(`${JSON.stringify(op.nextSync)}\n`))
+            mk.req(Boolean(okY), 'retained-conflict', 'Committed sync ledger mismatch')
+            const [tC, sC] = [await retH(ctx, hd, tB), await retH(ctx, yHd, op.expectedSync)]
+            await ops.settle(op.surface, tC === 'conflict' || sC === 'conflict')
+            recDone(op.surface, 'synced')
           } else {
             const needT = op.step === 'target' && op.stage !== 'committed'
             if (!needT || (await ops.checkStep(op, 'target'))) {
               await (needT &&
                 (Object.assign(op, { stage: 'committed', stageSnap: undefined }), save()))
-              const tC = (await io.retireHold(ctx, hd, tBase)) === 'conflict'
-              const sDone = op.step === 'sync' && (await ops.checkStep(op, 'sync'))
-              await (sDone &&
-                (Object.assign(op, { step: 'sync', stage: 'committed', stageSnap: undefined }),
-                save()))
-              const sC = sDone && (await io.retireHold(ctx, yHd, op.expectedSync)) === 'conflict'
-              await ops.finishSync(op, tC || sC, sDone)
-              recordDone(op.surface, 'synced')
+              const tC = (await retH(ctx, hd, tB)) === 'conflict'
+              const sD = op.step === 'sync' && (await ops.checkStep(op, 'sync'))
+              const sc = { step: 'sync', stage: 'committed', stageSnap: undefined }
+              await (sD && (Object.assign(op, sc), save()))
+              const sC = sD && (await retH(ctx, yHd, op.expectedSync)) === 'conflict'
+              await ops.finishSync(op, tC || sC, sD)
+              recDone(op.surface, 'synced')
             }
           }
         } catch (e) {
-          fail(op.surface, e)
-          halted = true
+          void (fail(op.surface, e), (halted = true))
         }
         if (halted || rec.op !== null) {
-          return (blockRest('Cleanup recovery incomplete'), await finishWith(out(false)))
+          return (blkRest('Cleanup recovery incomplete'), await fin(out(false)))
         }
       }
-      const markDone = async (s: flt.LegacySurface, outcome: rep.ClaudeProfileSurfaceOutcome) => {
-        rec.surfaces[s] = 'done'
-        await save()
-        recordDone(s, outcome)
-      }
-      const syncOnly = async (s: flt.LegacySurface, nextSync: Record<string, unknown>) => {
-        const b = rec.baseline[s]
-        const op: io.ActiveOp = {
-          surface: s,
-          kind: 'sync-only',
-          step: 'target',
-          stage: 'committed',
-          expectedTarget: b.target,
-          expectedSync: b.sync,
-          nextSync
-        }
-        rec.op = op
+      const markDone = async (s: Surf, o: rep.ClaudeProfileSurfaceOutcome) =>
+        void ((rec.surfaces[s] = 'done'), await save(), recDone(s, o))
+      const syncOnly = async (s: Surf, y: Record<string, unknown>) => {
+        const op = (rec.op = mkOp(s, 'sync-only', 'committed', rec.baseline[s], y))
         await save()
         await ops.finishSync(op, false)
       }
-      for (const s of io.SURFACES) {
+      for (const s of SURFACES) {
         if (rec.surfaces[s] !== 'pending') {
-          void (
-            rec.surfaces[s] === 'conflict' &&
-            !blocked.has(s) &&
-            fail(s, io.surfErr('retained-conflict', 'Conflict'))
-          )
+          const cf = rec.surfaces[s] === 'conflict' && !blocked.has(s)
+          void (cf && fail(s, sErr('retained-conflict', 'Conflict')))
           continue
         }
         try {
-          await assertLive()
+          await live()
           const base = rec.baseline[s]
-          if (base.target === 'unestablished' || base.sync === 'unestablished') {
-            throw io.surfErr('unreadable', `Unestablished ${s}`)
-          }
+          mk.req(base.target !== 'unestablished' && base.sync !== 'unestablished', 'unreadable', s)
           const [[t, , , y], src] = [slots(s), join(defaultHome, s)]
-          const tR = await io.readVerifiedFile(t)
-          if (!io.snapsEqual(tR.snap, base.target)) {
-            const seed =
-              base.sync === 'absent' && Boolean(tR.raw) && !(await isPriv(src, 'settings'))
-            const yR = seed ? await io.readVerifiedFile(y) : null
-            const sR = yR?.snap === 'absent' ? await opsMod.readPersonalFile(src) : null
+          const tR = await rdV(t)
+          if (!eqS(tR.snap, base.target)) {
+            const yR = await rdV(y)
+            await (!eqS(yR.snap, base.sync) && ops.settle(s, true, 'Sync ledger changed'))
+            void (yR.raw && flt.validateSyncLedger(parseJ(yR.raw)))
+            const rdP = tR.raw && !(await isPriv(src, 'settings'))
+            const sR = rdP ? await opsM.readPersonalFile(src) : null
             if (sR && !(s === 'settings.local.json' && !sR.raw)) {
-              await syncOnly(s, opsMod.safeBaselineSync(s, tR.raw!, sR.raw, defer))
-              recordDone(s, 'unchanged')
+              await syncOnly(s, opsM.safeBaselineSync(s, tR.raw!, sR.raw, defer))
+              recDone(s, 'unchanged')
             } else {
               await markDone(s, 'unchanged')
             }
@@ -209,9 +192,10 @@ export async function runLegacySettingsCleanup(
             continue
           }
           await io.assertNoSourceAlias(src, tR.snap)
-          const [sR, yR] = await Promise.all([opsMod.readPersonalFile(src), io.readVerifiedFile(y)])
-          await (!io.snapsEqual(yR.snap, base.sync) && ops.settle(s, true, 'Sync ledger changed'))
-          const plan = flt.planLegacySettingsMigration(s, tR.raw, sR.raw, yR.raw, defer)
+          const [sR, yR] = await Promise.all([opsM.readPersonalFile(src), rdV(y)])
+          await (!eqS(yR.snap, base.sync) && ops.settle(s, true, 'Sync ledger changed'))
+          const seeded = recM.seedSyncRaw(tR.raw, sR.raw, yR.raw)
+          const plan = flt.planLegacySettingsMigration(s, tR.raw, sR.raw, seeded, defer)
           if (plan.kind === 'skip') {
             await markDone(s, plan.outcome)
             continue
@@ -219,70 +203,49 @@ export async function runLegacySettingsCleanup(
           if (plan.kind === 'noop') {
             await syncOnly(s, plan.nextRecord)
           } else {
-            const op: io.ActiveOp = {
-              surface: s,
-              kind: plan.kind,
-              step: 'target',
-              stage: 'armed',
-              expectedTarget: base.target,
-              expectedSync: base.sync,
-              ...(plan.kind === 'delete' ? { validationDecision: 'pending' as const } : {}),
-              nextSync: plan.nextRecord
-            }
+            const op = mkOp(s, plan.kind, 'armed', base, plan.nextRecord)
             const reval = async () => {
-              const [rS, rY] = await Promise.all([
-                opsMod.readPersonalFile(src),
-                io.readVerifiedFile(y)
-              ])
-              return (
-                io.snapsEqual(rY.snap, base.sync) &&
-                (sR.raw ? Boolean(rS.raw?.equals(sR.raw)) : !rS.raw)
-              )
+              const [rS, rY] = await Promise.all([opsM.readPersonalFile(src), rdV(y)])
+              return eqS(rY.snap, base.sync) && (sR.raw ? Boolean(rS.raw?.equals(sR.raw)) : !rS.raw)
             }
             const next = plan.nextText ? Buffer.from(plan.nextText, 'utf8') : null
             await ops.finishSync(op, await ops.swapSlot(op, 'target', next, reval))
           }
-          recordDone(s, plan.outcome)
+          recDone(s, plan.outcome)
         } catch (e) {
           fail(s, e)
-          if (!session.held() || rec.op !== null) {
-            blockRest('Cleanup interrupted')
+          if (!session.held() || rec.op !== null || homeLost) {
+            blkRest('Cleanup interrupted')
             break
           }
         }
       }
-      const allDone =
-        rec.op === null && io.SURFACES.every((s) => rec.surfaces[s] === 'done') && session.held()
+      homeLost = homeLost || (await dirId(home)) !== homeId
+      const doneAll = SURFACES.every((s) => rec.surfaces[s] === 'done')
+      const allDone = !homeLost && !rec.op && doneAll && session.held()
       await (allDone && rec.status !== 'done' && ((rec.status = 'done'), save()))
-      const res = out(allDone)
-      afterRan = true
+      const res = ((afterRan = true), out(allDone))
       await afterCleanup?.(res)
       if (allDone) {
         try {
-          await assertLive()
-          await opts?.beforeMarker?.()
-          await assertLive()
-          await io.publishClaudeProfileMarker({
+          await (await live(), await opts?.beforeMarker?.(), live())
+          await recM.reclaimMarkerStage(profile, ctx, live)
+          const pO = {
             profile,
             cleanupVersion: paths.CLAUDE_PROFILE_CLEANUP_VERSION,
-            expectedHomeIdentity: homeId,
-            session,
-            retireDir,
-            retireDirId
-          })
-          if ((await io.retireCompletedCleanupTx({ ...ctx, txPath, txFileId })) === 'refused') {
-            rep.warnClaudeProfile(
-              report,
-              'profile',
-              io.surfErr('retained-conflict', 'Tx retire refused')
-            )
+            expectedHomeIdentity: homeId
           }
+          await io.publishClaudeProfileMarker({ ...pO, session, retireDir, retireDirId })
+          const r = await io.retireCompletedCleanupTx({ ...ctx, txPath, txFileId })
+          void (
+            r === 'refused' &&
+            rep.warnClaudeProfile(report, 'profile', sErr('retained-conflict', 'Tx retire refused'))
+          )
         } catch (e) {
-          if (e instanceof rep.ClaudeProfileSurfaceError) {
-            rep.warnClaudeProfile(report, 'profile', e)
-          } else {
+          if (!(e instanceof rep.ClaudeProfileSurfaceError)) {
             throw e
           }
+          rep.warnClaudeProfile(report, 'profile', e)
         }
       }
       return res
@@ -290,7 +253,7 @@ export async function runLegacySettingsCleanup(
       if (afterRan) {
         throw e
       }
-      return await finishWith(blockAll(e))
+      return await fin(blk(e))
     } finally {
       await session.close().catch(() => {})
     }

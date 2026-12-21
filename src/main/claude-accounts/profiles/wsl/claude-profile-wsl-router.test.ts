@@ -221,4 +221,74 @@ describe('ClaudeWslProfileRouter readingAccount attribution', () => {
       })
     )
   })
+
+  it('coalesces concurrent stalled WSL marker reads under one 5s deadline with 0 dangling timers', async () => {
+    vi.useFakeTimers()
+    try {
+      readClaudeFolderLoginAsync.mockResolvedValue(null)
+      const cfg = {
+        claudeManagedAccounts: [SAVED_ACCOUNT],
+        activeClaudeManagedAccountId: null,
+        activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'acct-1' } }
+      }
+      const [done, stOk] = [
+        JSON.stringify({ cleanupVersion: 1 }),
+        (size: number) => ({ isFile: () => true, isSymbolicLink: () => false, size })
+      ]
+      const mkH = (text: string, gate?: Promise<void>, onClose?: () => void) => {
+        const buf = Buffer.from(text, 'utf8')
+        let sent = false
+        return {
+          stat: async () => ({ isFile: () => true, size: buf.length }),
+          read: async (dst: Buffer, off: number) => {
+            await gate
+            return sent
+              ? { bytesRead: 0 }
+              : ((sent = true), buf.copy(dst, off), { bytesRead: buf.length })
+          },
+          close: async () => onClose?.()
+        }
+      }
+      lstat.mockResolvedValue(stOk(done.length))
+      open.mockResolvedValue(mkH(done))
+      await makeRouter(cfg).prepareLaunch('Ubuntu')
+      expect(vi.getTimerCount()).toBe(0)
+      for (const n of [10, 100]) {
+        lstat.mockReset().mockResolvedValue(stOk(12))
+        open.mockReset()
+        runWslGuestNodeHelper.mockReset()
+        ensureWslNativeFileLock.mockReset().mockResolvedValue('/home/alice/.cache/orca/lock-bin')
+        let [closed, settled] = [0, false]
+        const [rG, gG] = [Promise.withResolvers<void>(), Promise.withResolvers<string>()]
+        open.mockImplementation(async () => mkH(done, rG.promise, () => (closed += 1)))
+        runWslGuestNodeHelper.mockImplementation(() => gG.promise)
+        const [r, t0] = [makeRouter(cfg), Date.now()]
+        const all = Promise.all(Array.from({ length: n }, () => r.prepareLaunch('Ubuntu'))).then(
+          () => (settled = true)
+        )
+        await vi.advanceTimersByTimeAsync(4_999)
+        expect(settled).toBe(false)
+        await (await vi.advanceTimersByTimeAsync(1), all)
+        expect([Date.now() - t0, lstat.mock.calls.length, open.mock.calls.length, closed]).toEqual([
+          5_000, 1, 1, 0
+        ])
+        expect([runWslGuestNodeHelper.mock.calls.length, vi.getTimerCount()]).toEqual([1, 0])
+        void (rG.resolve(), gG.resolve(''))
+        await vi.runAllTimersAsync()
+        expect(closed).toBe(1)
+        lstat.mockReset().mockResolvedValue(stOk(done.length))
+        open.mockReset().mockResolvedValue(mkH(done))
+        ensureWslNativeFileLock.mockReset()
+        runWslGuestNodeHelper.mockReset().mockResolvedValue('')
+        await r.prepareLaunch('Ubuntu')
+        expect([
+          open.mock.calls.length,
+          ensureWslNativeFileLock.mock.calls.length,
+          vi.getTimerCount()
+        ]).toEqual([1, 0, 0])
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

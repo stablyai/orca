@@ -1,6 +1,7 @@
 import { ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
+import * as fsp from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -13,30 +14,35 @@ import { parseStrictProfileJson } from './claude-profile-legacy-filter'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 
 const cleanups: (() => void)[] = []
-afterEach(() =>
-  cleanups
-    .splice(0)
-    .toReversed()
-    .forEach((fn) => fn())
+afterEach(
+  () =>
+    void cleanups
+      .splice(0)
+      .toReversed()
+      .forEach((fn) => fn())
 )
 const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
-const [ex, rd, wr, ren] = [
-  fs.existsSync,
-  (p: string) => fs.readFileSync(p, 'utf8'),
-  fs.writeFileSync,
-  fs.renameSync
-]
+const ex = fs.existsSync
+const rd = (p: string) => fs.readFileSync(p, 'utf8')
+const [wr, ren] = [fs.writeFileSync, fs.renameSync]
 const mkd = (p: string) => fs.mkdirSync(p, { recursive: true })
 const rm = (p: string) => fs.rmSync(p, { recursive: true, force: true })
 const wrJ = (p: string, v: unknown) => wr(p, JSON.stringify(v))
 const rdJ = (p: string) => parseStrictProfileJson(fs.readFileSync(p))
-const makeRoot = (prefix: string, local = false) => {
+const makeRoot = (p: string, local = false) => {
   const base = local && process.platform === 'linux' ? process.cwd() : tmpdir()
-  const d = fs.realpathSync.native(fs.mkdtempSync(join(base, prefix)))
+  const d = fs.realpathSync.native(fs.mkdtempSync(join(base, p)))
   return (cleanups.push(() => rm(d)), d)
 }
-
+const deny = async <T>(p: string, fn: () => Promise<T>) => {
+  fs.chmodSync(p, 0o000)
+  try {
+    return await fn()
+  } finally {
+    fs.chmodSync(p, 0o600)
+  }
+}
 class FakeChild extends ChildProcess {
   override readonly stdin = new PassThrough()
   override readonly stdout = new PassThrough()
@@ -50,7 +56,6 @@ class FakeChild extends ChildProcess {
     return (this.onKill(), true)
   }
 }
-
 function makeFakeSpawner() {
   const held = new Set<string>()
   let spawns = 0
@@ -58,53 +63,59 @@ function makeFakeSpawner() {
     spawns += 1
     const [, lockPath = '', ...paths] = spec.args ?? []
     let closed = false
-    const finish = (code: number | null) => {
+    const fin = (code: number | null) => {
       if (!closed) {
         closed = true
         held.delete(lockPath)
         queueMicrotask(() => child.emit('close', code))
       }
     }
-    const child = new FakeChild(() => finish(null))
+    const child = new FakeChild(() => fin(null))
     if (held.has(lockPath)) {
-      return (queueMicrotask(() => finish(6)), child)
+      return (queueMicrotask(() => fin(6)), child)
     }
     held.add(lockPath)
     queueMicrotask(() => child.stdout.write('ready exclusive-move-v1\n'))
     let buf = ''
-    child.stdin.on('end', () => finish(0))
+    child.stdin.on('end', () => fin(0))
     child.stdin.on('data', (c: Buffer) => {
       buf += c.toString('utf8')
       for (let nl = buf.indexOf('\n'); nl !== -1; nl = buf.indexOf('\n')) {
         const m = /^move (\d+) (\d+)$/.exec(buf.slice(0, nl).trim())
         buf = buf.slice(nl + 1)
         const [f, t] = m ? [paths[Number(m[1])], paths[Number(m[2])]] : ['', '']
-        const reply = !m
+        const mv = () => (ren(f, t), 'ok\n')
+        const r = !m
           ? 'err other EINVAL\n'
           : ex(t)
             ? 'err occupied EEXIST\n'
             : !ex(f)
               ? 'err other ENOENT\n'
-              : (ren(f, t), 'ok\n')
-        child.stdout.write(reply)
+              : mv()
+        child.stdout.write(r)
       }
     })
     return child
   }
   return { spawn, count: () => spawns }
 }
-
 function makeFx(local = false) {
   const root = makeRoot('orca-cleanup-2a2-', local)
   const [dataRoot, userHome] = [join(root, 'data'), join(root, 'user')]
   const defaultHome = join(userHome, '.claude')
-  const target = { runtime: 'host', executionHostId: 'local' } as const
-  const profile = describeClaudeProfile(dataRoot, 'acct-1', target)
+  const tgt = { runtime: 'host', executionHostId: 'local' } as const
+  const profile = describeClaudeProfile(dataRoot, 'acct-1', tgt)
   void (mkd(defaultHome), mkd(profile.home))
   const marker = claudeProfileMarkerPath(profile)
   wrJ(marker, { version: 1, accountId: 'acct-1', runtime: 'host' })
   const [parent, home] = [dirname(profile.home), profile.home]
   const txDir = join(parent, '.cleanup-tx')
+  const [pSet, mSet] = [join(defaultHome, 'settings.json'), join(home, 'settings.json')]
+  const [pLoc, mLoc] = [join(defaultHome, 'settings.local.json'), join(home, 'settings.local.json')]
+  const [sSet, sLoc] = [
+    join(parent, 'settings-sync.json'),
+    join(parent, 'settings.local-sync.json')
+  ]
   return {
     root,
     dataRoot,
@@ -113,15 +124,14 @@ function makeFx(local = false) {
     profile,
     marker,
     txDir,
-    pSet: join(defaultHome, 'settings.json'),
-    mSet: join(home, 'settings.json'),
-    pLoc: join(defaultHome, 'settings.local.json'),
-    mLoc: join(home, 'settings.local.json'),
-    sSet: join(parent, 'settings-sync.json'),
-    sLoc: join(parent, 'settings.local-sync.json')
+    pSet,
+    mSet,
+    pLoc,
+    mLoc,
+    sSet,
+    sLoc
   }
 }
-
 type Fx = ReturnType<typeof makeFx>
 const HOOK_OK = {
   agent: 'claude' as const,
@@ -139,40 +149,31 @@ const run = (fx: Fx, extra?: { cleanup?: CleanupOptions; resume?: boolean; hooks
     resumeHooksOnly: extra?.resume,
     cleanup: extra?.cleanup
   })
+const seed = (fx: Fx, p: unknown, m: unknown, s?: unknown) =>
+  void (wrJ(fx.pSet, p), wrJ(fx.mSet, m), s !== undefined && wrJ(fx.sSet, s))
+const seedL = (fx: Fx, p: unknown, m: unknown, s?: unknown) =>
+  void (wrJ(fx.pLoc, p), wrJ(fx.mLoc, m), s !== undefined && wrJ(fx.sLoc, s))
+const ver = (fx: Fx) => rdJ(fx.marker).cleanupVersion
+const txF = (fx: Fx, n: string) => join(fx.txDir, n)
+const hasC = (r: Awaited<ReturnType<typeof run>>, c: string) => r.warnings.some((w) => w.code === c)
 const onceStep =
   (step: string, fn: () => void, hit = false) =>
-  (s: string) => {
-    if (s === step && !hit) {
-      hit = true
-      fn()
-    }
-  }
+  (s: string) =>
+    void (s === step && !hit && ((hit = true), fn()))
 const boom = (msg: string): never => {
   throw new Error(msg)
 }
-
-const ALL_SUBPHASES = [
-  'after-arm',
-  'after-hold',
-  'after-install',
-  'after-commit',
-  'after-sync-arm',
-  'after-sync-hold',
-  'after-sync-install',
-  'after-sync-commit',
-  'after-delete-hold',
-  'beforeMarker'
-] as const
+const ALL_SUBPHASES =
+  'after-arm after-hold after-install after-commit after-sync-arm after-sync-hold after-sync-install after-sync-commit after-delete-hold beforeMarker'.split(
+    ' '
+  )
 
 describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
   it.each(ALL_SUBPHASES)('recovers cleanly after crash at %s', async (at) => {
     const [fx, fake] = [makeFx(), makeFakeSpawner()]
-    const [pJ, pL] = [
-      { theme: 'dark', apiKeyHelper: '/bin/k' },
-      { env: { ANTHROPIC_API_KEY: 'sk' } }
-    ]
-    void (wrJ(fx.pSet, pJ), wrJ(fx.mSet, pJ), wrJ(fx.sSet, { theme: sha('old') }))
-    void (wrJ(fx.pLoc, pL), wrJ(fx.mLoc, pL))
+    const pJ = { theme: 'dark', apiKeyHelper: '/bin/k' }
+    const pL = { env: { ANTHROPIC_API_KEY: 'sk' } }
+    void (seed(fx, pJ, pJ, { theme: sha('old') }), seedL(fx, pL, pL))
     let hit = false
     const crashOpts: CleanupOptions = {
       program: process.execPath,
@@ -183,271 +184,302 @@ describe('PR 2A-2 legacy settings cleanup transaction engine', () => {
     await (at === 'beforeMarker'
       ? expect(run(fx, { cleanup: crashOpts })).rejects.toThrow('boom:bm')
       : run(fx, { cleanup: crashOpts }))
-    eq([hit, rdJ(fx.marker).cleanupVersion], [true, undefined])
+    eq([hit, ver(fx)], [true, undefined])
     const r = await run(fx, { cleanup: { program: process.execPath, spawn: fake.spawn } })
-    eq([r.outcome, r.warnings, rdJ(fx.marker).cleanupVersion], ['prepared', [], 1])
-    eq(
-      [rdJ(fx.mSet), ex(fx.mLoc), ex(join(fx.txDir, 'tx.json')), ex(join(fx.txDir, 'tx.lock'))],
-      [{ theme: 'dark' }, false, false, true]
-    )
+    eq([r.outcome, r.warnings, ver(fx), rdJ(fx.mSet)], ['prepared', [], 1, { theme: 'dark' }])
+    eq([ex(fx.mLoc), ex(txF(fx, 'tx.json')), ex(txF(fx, 'tx.lock'))], [false, false, true])
   })
 
-  it('preserves changed targets, freezes sync revisions, and skips absent personal local/dir', async () => {
+  it('preserves changed targets, frozen sync ledgers, empty-{} edits, and absent local/dir', async () => {
     const c = { program: process.execPath, spawn: makeFakeSpawner().spawn }
-    // Review #1: malformed personal + no sync -> fix personal + edit account -> preserved across retries.
+    const [orig, ownB] = [
+      { apiKeyHelper: 'old', model: 'a' },
+      { apiKeyHelper: 'own', model: 'b' }
+    ]
     const fx1 = makeFx()
     void (wr(fx1.pSet, '{bad'), wrJ(fx1.mSet, { theme: 'light' }))
     eq((await run(fx1, { cleanup: c })).surfaces['settings.json'], 'failed')
-    void (wrJ(fx1.pSet, { theme: 'dark' }), wrJ(fx1.mSet, { theme: 'light', custom: 1 }))
-    const r1 = await run(fx1, { cleanup: c })
-    eq([r1.warnings, rdJ(fx1.marker).cleanupVersion], [[], 1])
+    seed(fx1, { theme: 'dark' }, { theme: 'light', custom: 1 })
+    eq([(await run(fx1, { cleanup: c })).warnings, ver(fx1)], [[], 1])
     await run(fx1, { cleanup: c })
     eq(rdJ(fx1.mSet), { theme: 'light', custom: 1 })
-
-    // Audit #2: edit target at after-arm with no sync -> preserved across Run 1, Run 2, and Run 3.
-    const [fx2, orig] = [makeFx(), { model: 'a', apiKeyHelper: 'old' }]
-    void (wrJ(fx2.pSet, orig), wrJ(fx2.mSet, orig))
-    const editArm = onceStep('after-arm', () => wrJ(fx2.mSet, { model: 'b', apiKeyHelper: 'own' }))
-    await run(fx2, { cleanup: { ...c, onStep: editArm } })
-    eq((await run(fx2, { cleanup: c })).warnings, [])
-    await run(fx2, { cleanup: c })
-    eq(rdJ(fx2.mSet), { model: 'b', apiKeyHelper: 'own' })
-
-    // Review #1: sync ledger created after freeze cannot authorize destructive merge.
+    const [fxR1, edited] = [makeFx(), { custom: 1, theme: 'light', apiKeyHelper: 'own' }]
+    void (wr(fxR1.pSet, '{bad'), wrJ(fxR1.mSet, { theme: 'dark', apiKeyHelper: 'p' }))
+    wrJ(fxR1.sSet, { theme: sha('old') })
+    await run(fxR1, { cleanup: c })
+    void (rm(fxR1.sSet), seed(fxR1, { theme: 'dark' }, edited))
+    eq([hasC(await run(fxR1, { cleanup: c }), 'retained-conflict'), ver(fxR1)], [true, undefined])
+    await run(fxR1, { cleanup: c })
+    eq(rdJ(fxR1.mSet), edited)
+    for (const isLoc of [false, true]) {
+      for (const mode of ['chmod', 'arm', 'no-ledger'] as const) {
+        const fx = makeFx()
+        const [pF, mF, sF] = isLoc ? [fx.pLoc, fx.mLoc, fx.sLoc] : [fx.pSet, fx.mSet, fx.sSet]
+        void (wrJ(pF, orig), wrJ(mF, orig), mode !== 'no-ledger' && wrJ(sF, {}))
+        if (mode === 'chmod') {
+          await deny(mF, () => run(fx, { cleanup: c }))
+          wrJ(mF, ownB)
+        } else {
+          await run(fx, { cleanup: { ...c, onStep: onceStep('after-arm', () => wrJ(mF, ownB)) } })
+        }
+        eq([(await run(fx, { cleanup: c })).warnings, ver(fx), rdJ(mF)], [[], 1, ownB])
+        await (await run(fx, { cleanup: c }), run(fx, { cleanup: c }))
+        eq(rdJ(mF), ownB)
+      }
+    }
     const fxS = makeFx()
     void (wr(fxS.pSet, '{bad'), wrJ(fxS.mSet, { theme: 'light' }))
     await run(fxS, { cleanup: c })
     void (wrJ(fxS.pSet, { theme: 'dark' }), wrJ(fxS.sSet, { theme: sha('light') }))
-    const rS = await run(fxS, { cleanup: c })
     eq(
-      [rS.warnings.some((w) => w.code === 'retained-conflict'), rdJ(fxS.mSet)],
+      [hasC(await run(fxS, { cleanup: c }), 'retained-conflict'), rdJ(fxS.mSet)],
       [true, { theme: 'light' }]
     )
-
-    // Review #2 + Spec #5: missing personal settings.local.json and missing personal ~/.claude dir.
     const [fx3, hooks] = [makeFx(), vi.fn()]
     void (wrJ(fx3.mLoc, { theme: 'light', model: 'mine' }), wrJ(fx3.sLoc, { theme: sha('light') }))
     rm(fx3.defaultHome)
     const r3 = await run(fx3, { cleanup: c, hooks })
-    eq([r3.warnings, rdJ(fx3.marker).cleanupVersion, hooks.mock.calls.length], [[], 1, 1])
-    eq(rdJ(fx3.mLoc), { theme: 'light', model: 'mine' })
+    eq(
+      [r3.warnings, ver(fx3), hooks.mock.calls.length, rdJ(fx3.mLoc)],
+      [[], 1, 1, { theme: 'light', model: 'mine' }]
+    )
   })
 
-  it('halts on recovery failure, checkpoints sync before retire, and fails closed on delete/reval', async () => {
-    const c = { program: process.execPath, spawn: makeFakeSpawner().spawn }
-    const src = { theme: 'dark', apiKeyHelper: '/bin/k' }
-    // Review #3 + Audit #6: failed recovery on oversized settings-sync.json halts without stamping v1.
-    const fx1 = makeFx()
-    void (wrJ(fx1.pSet, src), wrJ(fx1.mSet, src))
-    await run(fx1, { cleanup: { ...c, onStep: onceStep('after-install', () => boom('x')) } })
-    wr(fx1.sSet, Buffer.alloc(4 * 1024 * 1024 + 1, 0x20))
-    const r1 = await run(fx1, { cleanup: c })
-    eq(
-      [
-        r1.surfaces['settings.json'],
-        rdJ(fx1.marker).cleanupVersion,
-        ex(join(fx1.txDir, 'tx.json'))
-      ],
-      ['failed', undefined, true]
-    )
-    rm(fx1.sSet)
-    eq([(await run(fx1, { cleanup: c })).warnings, rdJ(fx1.marker).cleanupVersion], [[], 1])
-
-    // Review #3: crash after sync-hold retired (post-sync-commit) settles cleanly without conflict.
-    const fx2 = makeFx()
-    void (wrJ(fx2.pSet, src), wrJ(fx2.mSet, src), wrJ(fx2.sSet, { theme: sha('old') }))
-    const dropSyncHold = onceStep(
-      'after-sync-commit',
-      () => (rm(join(fx2.txDir, 's0-sync-hold')), boom('s'))
-    )
-    await run(fx2, { cleanup: { ...c, onStep: dropSyncHold } })
-    eq([(await run(fx2, { cleanup: c })).warnings, rdJ(fx2.marker).cleanupVersion], [[], 1])
-
-    // Review #4: unvalidated delete-hold rolls back on personal change AND target edit between arm & hold.
-    for (const mode of ['personal', 'target'] as const) {
-      const [fx3, priv] = [makeFx(), { apiKeyHelper: '/bin/personal' }]
-      void (wrJ(fx3.pLoc, priv), wrJ(fx3.mLoc, priv))
-      const step = mode === 'personal' ? 'after-delete-hold' : 'after-arm'
-      const act =
-        mode === 'personal'
-          ? () => (wrJ(fx3.pLoc, { apiKeyHelper: '/bin/new' }), boom('del'))
-          : () => wrJ(fx3.mLoc, { apiKeyHelper: '/bin/own' })
-      await run(fx3, { cleanup: { ...c, onStep: onceStep(step, act) } })
-      const r3 = await run(fx3, { cleanup: c })
-      const want = mode === 'personal' ? '/bin/personal' : '/bin/own'
+  it('guards missing stage, recovery faults, delete/reval, home loss, crash stages, and controls', async () => {
+    const [fake, src] = [makeFakeSpawner(), { theme: 'dark', apiKeyHelper: '/bin/k' }]
+    const [c, orig] = [
+      { program: process.execPath, spawn: fake.spawn },
+      { apiKeyHelper: 'old', model: 'a' }
+    ]
+    for (const [isLoc, stg] of [
+      [false, 's0-stage'],
+      [true, 's1-stage']
+    ] as const) {
+      const fx = makeFx()
+      void (isLoc
+        ? seedL(fx, { model: 'new' }, { model: 'old', only: 'unique' }, { model: sha('old') })
+        : seed(fx, orig, { ...orig, only: 'unique' }, {}))
+      await run(fx, { cleanup: { ...c, onStep: onceStep('after-hold', () => boom('h')) } })
+      rm(txF(fx, stg))
+      const want = isLoc ? { model: 'new', only: 'unique' } : { model: 'a', only: 'unique' }
       eq(
-        [r3.warnings, rdJ(fx3.marker).cleanupVersion, rdJ(fx3.mLoc)],
-        [[], 1, { apiKeyHelper: want }]
+        [(await run(fx, { cleanup: c })).warnings, ver(fx), rdJ(isLoc ? fx.mLoc : fx.mSet)],
+        [[], 1, want]
       )
     }
-
-    // Audit #9: absent target still revalidates personal source at after-arm (no stale install).
+    const fSpecs =
+      'after-install:b after-sync-install:c after-sync-install:b after-sync-commit:c after-sync-commit:b'.split(
+        ' '
+      )
+    for (const spec of fSpecs) {
+      const [[at, f], fx, hk] = [spec.split(':'), makeFx(), vi.fn()]
+      seed(fx, orig, orig, at === 'after-install' ? undefined : {})
+      await run(fx, { cleanup: { ...c, onStep: onceStep(at, () => boom('sy')) } })
+      const savedY = ex(fx.sSet) ? rd(fx.sSet) : null
+      const chk = async () => {
+        const r = await run(fx, { cleanup: c, hooks: hk })
+        eq(
+          [r.surfaces['settings.json'], hk.mock.calls.length, ver(fx), ex(txF(fx, 'tx.json'))],
+          ['failed', 0, undefined, true]
+        )
+      }
+      if (f === 'c') {
+        await deny(fx.sSet, chk)
+      } else {
+        wr(fx.sSet, Buffer.alloc(4 * 1024 * 1024 + 1, 0x20))
+        await chk()
+        void (savedY === null ? rm(fx.sSet) : wr(fx.sSet, savedY))
+      }
+      eq(
+        [(await run(fx, { cleanup: c, hooks: hk })).warnings, ver(fx), hk.mock.calls.length],
+        [[], 1, 1]
+      )
+    }
+    const fx2 = makeFx()
+    seed(fx2, src, src, { theme: sha('old') })
+    await run(fx2, {
+      cleanup: {
+        ...c,
+        onStep: onceStep('after-sync-commit', () => (rm(txF(fx2, 's0-sync-hold')), boom('s')))
+      }
+    })
+    eq([(await run(fx2, { cleanup: c })).warnings, ver(fx2)], [[], 1])
+    for (const mode of ['personal', 'target'] as const) {
+      const [fx3, priv] = [makeFx(), { apiKeyHelper: '/bin/personal' }]
+      seedL(fx3, priv, priv)
+      const [step, act] =
+        mode === 'personal'
+          ? ['after-delete-hold', () => (wrJ(fx3.pLoc, { apiKeyHelper: '/bin/new' }), boom('d'))]
+          : ['after-arm', () => wrJ(fx3.mLoc, { apiKeyHelper: '/bin/own' })]
+      await run(fx3, { cleanup: { ...c, onStep: onceStep(step, act) } })
+      const want = { apiKeyHelper: mode === 'personal' ? '/bin/personal' : '/bin/own' }
+      eq([(await run(fx3, { cleanup: c })).warnings, ver(fx3), rdJ(fx3.mLoc)], [[], 1, want])
+    }
     const fx4 = makeFx()
     wrJ(fx4.pSet, { model: 'a' })
-    const chgP = onceStep('after-arm', () => wrJ(fx4.pSet, { model: 'new' }))
-    const r4 = await run(fx4, { cleanup: { ...c, onStep: chgP } })
-    eq([r4.surfaces['settings.json'], ex(fx4.mSet)], ['failed', false])
+    const r4a = await run(fx4, {
+      cleanup: { ...c, onStep: onceStep('after-arm', () => wrJ(fx4.pSet, { model: 'new' })) }
+    })
+    eq([r4a.surfaces['settings.json'], ex(fx4.mSet)], ['failed', false])
     eq([(await run(fx4, { cleanup: c })).warnings, rdJ(fx4.mSet)], [[], { model: 'new' }])
-  })
-
-  it('guards home swap, swapped tx retire, v2 marker, pre-arm stages, conflicts, and controls', async () => {
-    const [fake, src] = [makeFakeSpawner(), { theme: 'dark', apiKeyHelper: '/bin/k' }]
-    const c = { program: process.execPath, spawn: fake.spawn }
-
-    // Audit #5: replacing home mid-tx at after-hold aborts without writing into new empty home.
-    const fx1 = makeFx()
-    void (wrJ(fx1.pSet, src), wrJ(fx1.mSet, { custom: 'old', apiKeyHelper: '/bin/k' }))
-    const swapH = onceStep(
-      'after-hold',
-      () => (ren(fx1.profile.home, join(fx1.root, 'p')), mkd(fx1.profile.home))
-    )
-    const r1 = await run(fx1, { cleanup: { ...c, onStep: swapH } })
-    eq([r1.warnings.some((w) => w.code === 'retained-conflict'), ex(fx1.mSet)], [true, false])
-
-    // Audit #4 & #8: swapped .cleanup-tx preserves foreign sentinels; concurrent v2 never downgrades.
-    const [fx2, foreign] = [makeFx(), join(makeRoot('orca-foreign-'), 'foreign')]
+    for (const spec of ['dir:after-hold', 'sym:after-hold', 'dir:beforeMarker']) {
+      const [[kind, at], fx, hk, repl] = [
+        spec.split(':'),
+        makeFx(),
+        vi.fn(),
+        join(makeRoot('orca-repl-'), 't')
+      ]
+      void (
+        mkd(repl),
+        wr(join(fx.defaultHome, 'CLAUDE.md'), 'm\n'),
+        wr(join(fx.defaultHome, 'history.jsonl'), '{}\n'),
+        seed(fx, orig, orig)
+      )
+      const swap = () => (
+        ren(fx.profile.home, join(fx.root, 'p')),
+        void (kind === 'sym'
+          ? fs.symlinkSync(repl, fx.profile.home, 'junction')
+          : mkd(fx.profile.home))
+      )
+      await run(fx, {
+        cleanup:
+          at === 'beforeMarker'
+            ? { ...c, beforeMarker: swap }
+            : { ...c, onStep: onceStep(at, swap) },
+        hooks: hk
+      })
+      const chk = kind === 'sym' ? repl : fx.profile.home
+      eq([fs.readdirSync(chk), hk.mock.calls.length], [[], at === 'beforeMarker' ? 1 : 0])
+      hk.mockClear()
+      await run(fx, { cleanup: c, hooks: hk })
+      eq([fs.readdirSync(chk), hk.mock.calls.length], [[], 0])
+    }
+    const [fxTx, foreign] = [makeFx(), join(makeRoot('orca-foreign-'), 'foreign')]
     void (mkd(foreign), wr(join(foreign, 'tx.json'), 's-tx'), wr(join(foreign, 'tx.lock'), 's-lk'))
-    const swapTx = () => (
-      ren(fx2.txDir, join(fx2.root, 'ptx')),
-      fs.symlinkSync(foreign, fx2.txDir, 'junction')
+    const swTx = () => (
+      ren(fxTx.txDir, join(fxTx.root, 'ptx')),
+      fs.symlinkSync(foreign, fxTx.txDir, 'junction')
     )
-    const r2 = await run(fx2, { cleanup: { ...c, beforeMarker: swapTx } })
-    eq(
-      [
-        r2.warnings.some((w) => w.code === 'retained-conflict'),
-        rd(join(foreign, 'tx.json')),
-        rd(join(foreign, 'tx.lock'))
-      ],
-      [true, 's-tx', 's-lk']
-    )
-
-    const fx3 = makeFx()
+    const rTx = await run(fxTx, { cleanup: { ...c, beforeMarker: swTx } })
+    eq([hasC(rTx, 'retained-conflict'), rd(join(foreign, 'tx.json'))], [true, 's-tx'])
+    eq(rd(join(foreign, 'tx.lock')), 's-lk')
+    const fxV2 = makeFx()
     const wrV2 = () =>
-      wrJ(fx3.marker, { version: 1, accountId: 'acct-1', runtime: 'host', cleanupVersion: 2 })
-    const r3 = await run(fx3, { cleanup: { ...c, beforeMarker: wrV2 } })
+      wrJ(fxV2.marker, { version: 1, accountId: 'acct-1', runtime: 'host', cleanupVersion: 2 })
+    const rV2 = await run(fxV2, { cleanup: { ...c, beforeMarker: wrV2 } })
+    eq([rV2.warnings, ver(fxV2), ex(txF(fxV2, 'tx.json'))], [[], 2, false])
+    const fxQ = makeFx()
+    void (seed(fxQ, src, src), mkd(fxQ.txDir), wr(txF(fxQ, 's0-stage'), '{"s":1}\n'))
+    wr(txF(fxQ, 's0-sync-stage'), '{"y":1}\n')
+    const rQ = await run(fxQ, { cleanup: c })
     eq(
-      [r3.warnings, rdJ(fx3.marker).cleanupVersion, ex(join(fx3.txDir, 'tx.json'))],
-      [[], 2, false]
+      [rQ.warnings, fs.readdirSync(fxQ.txDir).filter((n) => n.includes('.quarantine-')).length],
+      [[], 2]
     )
-
-    // Review #7 + Audit #6/#7: pre-arm s0-stage & s0-sync-stage recover without EEXIST; stale quarantined.
-    const fx4 = makeFx()
-    void (wrJ(fx4.pSet, src), wrJ(fx4.mSet, src), mkd(fx4.txDir))
-    void (
-      wr(join(fx4.txDir, 's0-stage'), '{"stale":1}\n'),
-      wr(join(fx4.txDir, 's0-sync-stage'), '{"s":1}\n')
-    )
-    const r4 = await run(fx4, { cleanup: c })
-    eq([r4.warnings, rdJ(fx4.marker).cleanupVersion], [[], 1])
-    eq(fs.readdirSync(fx4.txDir).filter((n) => n.includes('.quarantine-')).length, 2)
-
-    // Post-install modified hold preserves evidence as conflict.
     const fxC = makeFx()
-    void (wrJ(fxC.pSet, src), wrJ(fxC.mSet, src))
-    const modH = onceStep('after-install', () => wr(join(fxC.txDir, 's0-hold'), '{"late":true}\n'))
+    seed(fxC, src, src)
+    const modH = onceStep('after-install', () => wr(txF(fxC, 's0-hold'), '{"late":true}\n'))
     const rC = await run(fxC, { cleanup: { ...c, onStep: modH } })
-    eq(
-      [rC.warnings.some((w) => w.code === 'retained-conflict'), rd(join(fxC.txDir, 's0-hold'))],
-      [true, '{"late":true}\n']
-    )
-
-    // Controls: pending resume-only and completed launch spawn ZERO helpers.
+    eq([hasC(rC, 'retained-conflict'), rd(txF(fxC, 's0-hold'))], [true, '{"late":true}\n'])
+    for (const hitAt of [1, 3] as const) {
+      const fx = makeFx()
+      seed(fx, orig, orig)
+      let [n, saved] = [0, Buffer.alloc(0)]
+      const realRen = fsp.rename
+      const spy = (a: fs.PathLike, b: fs.PathLike) =>
+        ++n === hitAt ? ((saved = fs.readFileSync(String(a))), boom('tx')) : realRen(a, b)
+      using sR = vi.spyOn(fsp, 'rename').mockImplementation(spy)
+      await run(fx, { cleanup: c })
+      sR.mockRestore()
+      const txStg = txF(fx, 'tx.json.stage')
+      wr(txStg, saved)
+      eq([(await run(fx, { cleanup: c })).warnings, ver(fx), ex(txStg)], [[], 1, false])
+    }
+    const [fxP, fxR] = [makeFx(), makeFx()]
+    void (seed(fxP, orig, orig), seed(fxR, orig, orig))
+    const [mStage, mLock] = [`${fxP.marker}.stage`, `${fxP.marker}.lock`]
+    const mBody = `${JSON.stringify({ version: 1, accountId: 'acct-1', runtime: 'host', cleanupVersion: 1 })}\n`
+    const crashMk = () => (wr(mStage, mBody), mkd(mLock), fs.utimesSync(mLock, 0, 0), boom('ms'))
+    await run(fxP, { cleanup: { ...c, beforeMarker: crashMk } }).catch(() => {})
+    eq([(await run(fxP, { cleanup: c })).warnings, ver(fxP), ex(mStage)], [[], 1, false])
+    const retItem = join(dirname(fxR.profile.home), '.cleanup-retire', 'item')
+    {
+      const realUnl = fsp.unlink
+      let hitU = false
+      const spyU = (p: fs.PathLike) =>
+        !hitU && String(p) === retItem ? ((hitU = true), boom('ret')) : realUnl(p)
+      using _u = vi.spyOn(fsp, 'unlink').mockImplementation(spyU)
+      await run(fxR, { cleanup: c })
+    }
+    eq(ex(retItem), true)
+    eq([(await run(fxR, { cleanup: c })).warnings, ver(fxR), ex(retItem)], [[], 1, false])
+    const [fxF1, fxF2, fxF3] = [makeFx(), makeFx(), makeFx()]
+    void (mkd(fxF1.txDir), wr(txF(fxF1, 'tx.json.stage'), 'FOREIGN-TX'))
+    await run(fxF1, { cleanup: c })
+    eq([rd(txF(fxF1, 'tx.json.stage')), ver(fxF1)], ['FOREIGN-TX', undefined])
+    wr(`${fxF2.marker}.stage`, 'FOREIGN-MK')
+    await expect(run(fxF2, { cleanup: c })).rejects.toThrow()
+    eq([rd(`${fxF2.marker}.stage`), ver(fxF2)], ['FOREIGN-MK', undefined])
+    const rDir3 = join(dirname(fxF3.profile.home), '.cleanup-retire')
+    void (seed(fxF3, orig, orig), mkd(rDir3), wr(join(rDir3, 'item'), 'FOREIGN-RET'))
+    const rF3 = await run(fxF3, { cleanup: c })
+    eq([hasC(rF3, 'retained-conflict'), rd(join(rDir3, 'item'))], [true, 'FOREIGN-RET'])
     const [fx5, hooks5, before] = [makeFx(), vi.fn(), fake.count()]
     const resP = await run(fx5, { cleanup: c, resume: true, hooks: hooks5 })
-    eq(
-      [resP.outcome, resP.warnings[0]?.code, hooks5.mock.calls.length, fake.count()],
-      ['refused', 'locked', 0, before]
-    )
+    eq([resP.outcome, resP.warnings[0]?.code, hooks5.mock.calls.length], ['refused', 'locked', 0])
+    eq(fake.count(), before)
     wrJ(fx5.marker, { version: 1, accountId: 'acct-1', runtime: 'host', cleanupVersion: 1 })
     const resD = await run(fx5, { cleanup: c, hooks: hooks5 })
     eq([resD.outcome, hooks5.mock.calls.length, fake.count()], ['prepared', 1, before])
   })
 
   it.runIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST === '1' && process.platform === 'linux')(
-    'verifies real Linux Btrfs native journal-file-lock across crash, EACCES, delete, home-swap & pre-arm',
+    'verifies real Linux Btrfs native journal-file-lock across crash, EACCES, missing stage & home-swap',
     async () => {
       const c: CleanupOptions = { program: await nativeFileLockBinaryPath() }
-      const [src, priv] = [
-        { theme: 'dark', apiKeyHelper: '/bin/k' },
-        { env: { ANTHROPIC_API_KEY: 'sk' } }
-      ]
-
-      // 1. Native crash at after-install + EACCES on settings-sync.json halting recovery + convergence.
+      const src = { theme: 'dark', apiKeyHelper: '/bin/k' }
+      const priv = { env: { ANTHROPIC_API_KEY: 'sk' } }
       const fx1 = makeFx(true)
-      void (wrJ(fx1.pSet, src), wrJ(fx1.mSet, src), wrJ(fx1.sSet, { theme: sha('old') }))
-      void (wrJ(fx1.pLoc, priv), wrJ(fx1.mLoc, priv))
+      void (seed(fx1, src, src, { theme: sha('old') }), seedL(fx1, priv, priv))
       await run(fx1, { cleanup: { ...c, onStep: onceStep('after-install', () => boom('n')) } })
-      fs.chmodSync(fx1.sSet, 0o000)
-      try {
-        eq(
-          [
-            (await run(fx1, { cleanup: c })).surfaces['settings.json'],
-            rdJ(fx1.marker).cleanupVersion
-          ],
-          ['failed', undefined]
-        )
-      } finally {
-        fs.chmodSync(fx1.sSet, 0o600)
-      }
+      await deny(fx1.sSet, async () => {
+        const r = await run(fx1, { cleanup: c })
+        eq([r.surfaces['settings.json'], ver(fx1)], ['failed', undefined])
+      })
       const ok1 = await run(fx1, { cleanup: c })
-      eq([ok1.outcome, ok1.warnings, rdJ(fx1.marker).cleanupVersion], ['prepared', [], 1])
-      eq(
-        [
-          rdJ(fx1.mSet),
-          ex(fx1.mLoc),
-          ex(join(fx1.txDir, 'tx.json')),
-          ex(join(fx1.txDir, 'tx.lock'))
-        ],
-        [{ theme: 'dark' }, false, false, true]
-      )
-
-      // 2. Native Audit #7 transient freeze EACCES + Audit #9 EACCES at after-hold rollback + recovery.
+      eq([ok1.outcome, ok1.warnings, ver(fx1)], ['prepared', [], 1])
+      eq([rdJ(fx1.mSet), ex(fx1.mLoc), ex(txF(fx1, 'tx.json'))], [{ theme: 'dark' }, false, false])
+      eq(ex(txF(fx1, 'tx.lock')), true)
       const fx2 = makeFx(true)
-      void (wrJ(fx2.pSet, src), wrJ(fx2.mSet, src), fs.chmodSync(fx2.mSet, 0o000))
+      seed(fx2, src, src)
+      await deny(fx2.mSet, async () => {
+        const r = await run(fx2, { cleanup: c })
+        eq([r.surfaces['settings.json'], ex(txF(fx2, 'tx.json'))], ['failed', false])
+      })
       try {
-        eq(
-          [
-            (await run(fx2, { cleanup: c })).surfaces['settings.json'],
-            ex(join(fx2.txDir, 'tx.json'))
-          ],
-          ['failed', false]
-        )
-      } finally {
-        fs.chmodSync(fx2.mSet, 0o600)
-      }
-      try {
-        const deny = onceStep('after-hold', () => fs.chmodSync(fx2.pSet, 0o000))
-        const rH = await run(fx2, { cleanup: { ...c, onStep: deny } })
+        const denyH = onceStep('after-hold', () => fs.chmodSync(fx2.pSet, 0o000))
+        const rH = await run(fx2, { cleanup: { ...c, onStep: denyH } })
         eq([rH.surfaces['settings.json'], ex(fx2.mSet), rdJ(fx2.mSet)], ['failed', true, src])
       } finally {
         fs.chmodSync(fx2.pSet, 0o600)
       }
-      eq(
-        [(await run(fx2, { cleanup: c })).warnings, rdJ(fx2.mSet), rdJ(fx2.marker).cleanupVersion],
-        [[], { theme: 'dark' }, 1]
-      )
-
-      // 3. Native pre-arm exact s0-stage recovery + home-swap abort.
+      const r2 = await run(fx2, { cleanup: c })
+      eq([r2.warnings, rdJ(fx2.mSet), ver(fx2)], [[], { theme: 'dark' }, 1])
       const fx3 = makeFx(true)
-      void (wrJ(fx3.pSet, src), wrJ(fx3.mSet, src), mkd(fx3.txDir))
-      wr(join(fx3.txDir, 's0-stage'), `${JSON.stringify({ theme: 'dark' }, null, 2)}\n`)
-      eq(
-        [
-          (await run(fx3, { cleanup: c })).warnings,
-          rdJ(fx3.marker).cleanupVersion,
-          ex(join(fx3.txDir, 's0-stage'))
-        ],
-        [[], 1, false]
-      )
-
-      const fx4 = makeFx(true)
-      void (wrJ(fx4.pSet, src), wrJ(fx4.mSet, src))
-      const swapN = onceStep(
+      seed(fx3, src, { ...src, only: 'unique' }, {})
+      await run(fx3, { cleanup: { ...c, onStep: onceStep('after-hold', () => boom('mh')) } })
+      rm(txF(fx3, 's0-stage'))
+      const r3 = await run(fx3, { cleanup: c })
+      eq([r3.warnings, ver(fx3), rdJ(fx3.mSet)], [[], 1, { theme: 'dark', only: 'unique' }])
+      const [fx4, hkN] = [makeFx(true), vi.fn()]
+      void (wr(join(fx4.defaultHome, 'CLAUDE.md'), 'm\n'), seed(fx4, src, src))
+      const swN = onceStep(
         'after-hold',
         () => (ren(fx4.profile.home, join(fx4.root, 'p')), mkd(fx4.profile.home))
       )
-      const r4 = await run(fx4, { cleanup: { ...c, onStep: swapN } })
-      eq([r4.warnings.some((w) => w.code === 'retained-conflict'), ex(fx4.mSet)], [true, false])
+      const r4 = await run(fx4, { cleanup: { ...c, onStep: swN }, hooks: hkN })
+      eq([hasC(r4, 'retained-conflict'), fs.readdirSync(fx4.profile.home)], [true, []])
+      eq(hkN.mock.calls.length, 0)
     }
   )
 })
