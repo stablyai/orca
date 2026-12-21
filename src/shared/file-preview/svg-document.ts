@@ -106,8 +106,11 @@ export function readSvgIntrinsicSize(markup: string): SvgIntrinsicSize | null {
 /** UTF-8 SVG markup from base64 bytes; null when they are not text, such as gzipped `.svgz` data. */
 export function decodeSvgBase64(base64: string): string | null {
   try {
-    const binary = atob(base64.replace(/\s/g, ''))
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    const encoded = base64.replace(/\s/g, '')
+    const bytes =
+      'fromBase64' in Uint8Array && typeof Uint8Array.fromBase64 === 'function'
+        ? Uint8Array.fromBase64(encoded)
+        : Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
     return text.includes('\0') ? null : text
   } catch {

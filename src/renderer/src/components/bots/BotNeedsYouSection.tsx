@@ -316,6 +316,7 @@ export function BotNeedsYouSection({
   renderItem,
   revealUid = null,
   offline = false,
+  showAll = false,
   focusFallback,
   backRow = null
 }: {
@@ -329,6 +330,8 @@ export function BotNeedsYouSection({
   revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
+  /** Shows every row without the 5-row cap, e.g. while searching. */
+  showAll?: boolean
   /** Takes focus when the focused row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
@@ -361,10 +364,11 @@ export function BotNeedsYouSection({
   const { cardRef, onFocus, onBlur } = focus
   // Only a group panel's row faces read whether their row is folded.
   const faces = useContext(BotGroupFacePicturesContext) !== null
-  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
+  const uncapped = offline || showAll
+  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: uncapped })
   const rowKeys = fold.ordered.map((r) => r.key)
   const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
-  if (!fold.folds && expanded && !offline) {
+  if (!fold.folds && expanded && !uncapped) {
     // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
     // every row for now, so an opened group stays open for when the host is back.
     setExpanded(false)

@@ -6,6 +6,7 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
+import { WslOrcadLaunchDeferredError } from './wsl-orcad-connection-errors'
 
 const DISTRO = 'Ubuntu'
 // Settle, stopping-list, verify and first-backoff waits fire at once; heartbeats never.
@@ -30,7 +31,7 @@ function connection(pid: number): WslOrcadConnection {
 }
 
 /** `foreignPort`: another uid's orcad (S2's) answers the slot's port once ours is gone. */
-function harness(visible: boolean, foreignPort = false) {
+function harness(visible: boolean, foreignPort = false, firesBelowMs = FIRES_BELOW_MS) {
   let clock = 0
   // `dead`: the orcad is gone. `refusal`: what each launch throws (null launches orcad).
   const host: { dead: boolean; refusal: Error | null } = { dead: false, refusal: null }
@@ -75,7 +76,7 @@ function harness(visible: boolean, foreignPort = false) {
     monotonicNow: () => clock,
     schedule: (delayMs, task) => {
       let cancelled = false
-      if (delayMs < FIRES_BELOW_MS) {
+      if (delayMs < firesBelowMs) {
         queueMicrotask(() => {
           if (!cancelled) {
             clock += delayMs
@@ -97,16 +98,18 @@ function harness(visible: boolean, foreignPort = false) {
       exitWatch(1)
     }
   }
-  return { supervisor, host, published, launches, settled, kill }
+  return { supervisor, host, published, launches, settled, kill, retired: () => retired }
 }
 
 describe('WSL liveness after a lasting launch refusal', () => {
   it('launches nothing more for background work until the user connects', async () => {
-    const { supervisor, published, launches, settled, kill } = harness(true)
+    const { supervisor, published, launches, settled, kill, retired } = harness(true)
     await supervisor.connect(DISTRO)
     kill()
     await settled()
     expect(published.at(-1)).toMatchObject({ state: 'failed', reason: S2.message })
+    // A dial into the dead server's bridge would spawn wsl.exe on every client reconnect.
+    await vi.waitFor(() => expect(retired()).toBe(true))
 
     launches.length = 0
     published.length = 0
@@ -118,6 +121,27 @@ describe('WSL liveness after a lasting launch refusal', () => {
     const userNoBoot = { noBoot: true, requireRunning: async () => true }
     await expect(supervisor.connect(DISTRO, userNoBoot)).rejects.toBe(S2)
     expect(launches).toEqual([DISTRO])
+    await supervisor.dispose()
+  })
+
+  it('keeps the listener a successful recovery relaunched into', async () => {
+    const { supervisor, settled, kill, retired } = harness(true)
+    await supervisor.connect(DISTRO)
+    kill(null)
+    await settled(['ready'])
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(retired()).toBe(false)
+    await supervisor.dispose()
+  })
+
+  it('retires the listener once the relaunch ladder gives up', async () => {
+    // Every ladder wait fires, up to its 30 s cap; heartbeats still never do.
+    const { supervisor, published, settled, kill, retired } = harness(true, false, 60_000)
+    await supervisor.connect(DISTRO)
+    kill(new Error('connection refused'))
+    await settled()
+    expect(published.at(-1)).toMatchObject({ state: 'failed', reasonCode: 'restartGaveUp' })
+    await vi.waitFor(() => expect(retired()).toBe(true))
     await supervisor.dispose()
   })
 
@@ -166,6 +190,33 @@ describe('WSL liveness after a lasting launch refusal', () => {
     await expect(supervisor.connect(DISTRO)).rejects.toBe(S2)
     launches.length = 0
     await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(S2)
+    expect(launches).toEqual([])
+    await supervisor.dispose()
+  })
+
+  // #72806 QA: an Update deferred because the stopped incumbent's relaunch met S2.
+  it('holds a refusal an update deferral wraps, and keeps its Update/Force hints', async () => {
+    const deferred = new WslOrcadLaunchDeferredError({
+      outcome: 'deferred',
+      distro: DISTRO,
+      candidateVersion: '0.1.0+new',
+      code: 'orcad_update_terminal_census_unavailable',
+      reason: `${S2.message} A terminal daemon is still running.`,
+      forceable: true,
+      incumbentStopped: true,
+      launchBlocked: S2
+    })
+    const { supervisor, published, launches, settled, kill } = harness(true)
+    await supervisor.connect(DISTRO)
+    kill(deferred)
+    await settled()
+    expect(published.at(-1)).toMatchObject({
+      state: 'failed',
+      reason: deferred.message,
+      deferredUpdate: { forceable: true }
+    })
+    launches.length = 0
+    await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(deferred)
     expect(launches).toEqual([])
     await supervisor.dispose()
   })
