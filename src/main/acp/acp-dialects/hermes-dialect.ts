@@ -1,6 +1,8 @@
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
+import { ACP_FORM_ELICITATION_METHOD } from '../requests/acp-form-elicitation'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
+import { isAcpUrlElicitation } from '../requests/acp-url-elicitation'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import type { AcpCompactionReply, AcpDialect, AcpRequestPresentation } from './acp-dialect'
 
@@ -18,7 +20,7 @@ const NO_PROVIDER = /^(?:\u26A0\uFE0F )?Hermes is not connected to any AI provid
 const COMPRESSION_SKIPPED =
   /^(?:No changes from compression|Compression refused|Nothing to compress|Preview\b)/u
 const COMPRESSION_FAILED = /^(?:\u274C |\u26A0\uFE0F )?Compression (?:aborted|failed)\b/u
-// Questions and model-switch confirmations arrive as permission requests; only the person answers.
+// Older Hermes questions and model-switch confirmations use permission requests.
 const DECISION_REQUEST = /^(?:clarify|model-confirm)-/u
 // Hermes's _idle_control refuses edit-policy mutations with -32603 while a turn is running.
 const MODE_CHANGE_BUSY = /\bwhen the session is idle\b/iu
@@ -100,11 +102,15 @@ function decisionRequest(method: string, params: unknown): AcpRequestPresentatio
 // Hermes drops a timed-out approval or question without `$/cancel_request`, and its turn cannot end
 // while one still waits; a model-switch confirmation belongs to no turn.
 function requestEndsWithPrompt(method: string, params: unknown): boolean {
+  if (method === ACP_FORM_ELICITATION_METHOD) {
+    return !isAcpUrlElicitation(params)
+  }
   const toolCallId = permissionToolCallId(method, params)
   return toolCallId !== undefined && !toolCallId.startsWith('model-confirm-')
 }
 
 export const HERMES_ACP_DIALECT: AcpDialect = {
+  clientCapabilities: { elicitation: { form: {} } },
   steerCommand: {
     receipt(text) {
       // Match Python's 80-code-point preview, including astral characters and line breaks.
