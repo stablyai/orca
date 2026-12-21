@@ -12,7 +12,21 @@ import {
   ATTACHMENT_STREAM_WINDOW_BYTES
 } from '../../../shared/agent-session/agent-session-attachment-upload-stream'
 import type { CopyTranslate } from '../../../shared/i18n/english-translate'
-import type { AgentSessionAttachmentUploadTarget } from '../../../shared/agent-session/agent-session-attachments'
+import type {
+  AgentSessionAttachmentUploadStartResult,
+  AgentSessionAttachmentUploadTarget
+} from '../../../shared/agent-session/agent-session-attachments'
+import {
+  getPreferredPairedRuntimeConnection,
+  getRuntimeSshAccess,
+  type KnownRuntimeEnvironment
+} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isOrcadStdioBridgeFull } from '../../managed-server/lifecycle/orcad-stdio-bridge-listener'
+import { sharedControlConnections } from '../runtime-environments/connections/runtime-environment-connection-caches'
+import {
+  getAcceptedRuntimeEnvironmentCapabilityOutcome,
+  runtimeEnvironmentConnectionPairingKey
+} from '../runtime-environments/connections/runtime-environment-capability-evidence'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -29,17 +43,37 @@ export type AttachmentUploadBody = (
   streamed?: true
 ) => Promise<unknown>
 
+function canAvoidFullSshBridge(environment: KnownRuntimeEnvironment): boolean {
+  if (environment.connectionDependency !== 'ssh-tunnel') {
+    return false
+  }
+  const access = getRuntimeSshAccess(environment)
+  if (!access || !isOrcadStdioBridgeFull(access.localPort, access.sshTargetId)) {
+    return false
+  }
+  const shared = sharedControlConnections.get(environment.id)
+  if (!shared?.connection.isReady()) {
+    return false
+  }
+  const paired = getPreferredPairedRuntimeConnection(environment)
+  return (
+    shared.pairingKey === runtimeEnvironmentConnectionPairingKey(paired) &&
+    getAcceptedRuntimeEnvironmentCapabilityOutcome(environment.id, paired, environment.runtimeId)
+      ?.kind === 'supported'
+  )
+}
+
 export async function streamAgentSessionAttachmentUpload(
   context: AgentSessionAttachmentUploadTarget & {
     userDataPath: string
     signal?: AbortSignal
     translate?: CopyTranslate
   },
-  uploadId: string,
+  start: AgentSessionAttachmentUploadStartResult,
   size: number,
   writeBody: AttachmentUploadBody,
   onProgress?: (written: number) => void
-): Promise<void> {
+): Promise<'streamed' | 'use-chunks'> {
   const { environmentId, userDataPath, expectedEnvironmentRuntimeId, translate } = context
   const controller = new AbortController()
   const signal = context.signal
@@ -91,6 +125,10 @@ export async function streamAgentSessionAttachmentUpload(
     if (changed && !changed.ok) {
       throw new Error(changed.error.message)
     }
+    // Pick the transport before dialing so a partial stream can never be replayed.
+    if (start.canAbortOnDisconnect === true && canAvoidFullSshBridge(environment)) {
+      return 'use-chunks'
+    }
     const onClose = (): void => {
       if (!ended) {
         fail(attachmentUploadConnectionClosedMessage(translate))
@@ -100,7 +138,7 @@ export async function streamAgentSessionAttachmentUpload(
       userDataPath,
       environmentId,
       AGENT_SESSION_ATTACHMENT_STREAM_METHOD,
-      { uploadId },
+      { uploadId: start.uploadId },
       ATTACHMENT_STREAM_STALL_MS,
       {
         onEvent: (event) => {
@@ -178,6 +216,7 @@ export async function streamAgentSessionAttachmentUpload(
       true
     )
     await waitFor(() => ended)
+    return 'streamed'
   } finally {
     clearTimeout(stall)
     signal.removeEventListener('abort', notify)

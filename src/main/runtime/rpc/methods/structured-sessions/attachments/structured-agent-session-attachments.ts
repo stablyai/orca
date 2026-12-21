@@ -54,6 +54,10 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     share: SHARE_BY_SESSION,
     params: AttachmentUploadStartParams,
     handler: async (params, ctx) => {
+      const support =
+        ctx.clientKind === 'runtime' && ctx.connectionId && ctx.signal
+          ? { canAbortOnDisconnect: true }
+          : {}
       if ('item' in params) {
         ownerActor(ctx)
         const { runtime } = ctx
@@ -62,10 +66,16 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
           throw new Error('The bot that owns this item is gone')
         }
         const { store, callerKey } = await requireStore(ctx)
-        return store.stageUpload({ callerKey, name: params.name, byteLength: params.byteLength })
+        const start = await store.stageUpload({
+          callerKey,
+          name: params.name,
+          byteLength: params.byteLength
+        })
+        return { ...start, ...support }
       }
       const { store, callerKey } = await requireStore(ctx)
-      return store.startUpload({ callerKey, ...params })
+      const start = await store.startUpload({ callerKey, ...params })
+      return { ...start, ...support }
     }
   }),
   defineMethod({
@@ -75,7 +85,19 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     params: AttachmentUploadAppendParams,
     handler: async (params, ctx) => {
       const { store, callerKey } = await requireStore(ctx)
-      return store.appendChunk({ callerKey, ...params })
+      if (!params.abortOnDisconnect) {
+        return store.appendChunk({ callerKey, ...params })
+      }
+      const { runtime, connectionId, signal } = ctx
+      if (!connectionId || !signal) {
+        throw new Error('Attachment upload needs a live connection')
+      }
+      signal.throwIfAborted()
+      const key = `attachment-upload:${params.uploadId}`
+      return store.appendChunk({ callerKey, ...params }, (abort) => {
+        const watch = runtime.registerOwnedSubscriptionCleanup(key, abort, connectionId)
+        return watch.releaseIfCurrent
+      })
     }
   }),
   defineMethod({

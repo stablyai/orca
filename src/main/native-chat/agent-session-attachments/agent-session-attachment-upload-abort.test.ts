@@ -36,6 +36,7 @@ vi.mock('node:fs/promises', async (original) => {
     rename: held(fs.rename)
   }
 })
+import { RuntimeSubscriptionRegistry } from '../../runtime/client/runtime-subscription-registry'
 import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from './agent-session-attachment-sweep'
@@ -121,6 +122,35 @@ it('undoes an upload aborted mid-append once it settles, and never revives it', 
   expect(await readFile(theirs, 'utf8')).toBe('theirs')
   await expect(append(2)).rejects.toThrow(NOT_FOUND)
   await expect(store.commitUpload({ callerKey: 'phone', uploadId })).rejects.toThrow(NOT_FOUND)
+})
+
+it('retires queued writes on disconnect without cancelling a sibling upload', async () => {
+  const { store, stage, root } = await storeIn()
+  const { uploadId } = await stage('a.png')
+  const sibling = await stage('b.png')
+  const connections = new RuntimeSubscriptionRegistry()
+  const part = join(root, uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE)
+  const release = hold(part)
+  const chunk = { callerKey: 'phone', uploadId, contentBase64: 'bWk=' }
+  await store.appendChunk(
+    { ...chunk, ...sibling, offset: 0 },
+    (abort) => connections.registerOwned(sibling.uploadId, abort, 'socket-b').releaseIfCurrent
+  )
+  const first = store.appendChunk(
+    { ...chunk, offset: 0 },
+    (abort) => connections.registerOwned(uploadId, abort, 'socket-a').releaseIfCurrent
+  )
+  const last = store.appendChunk({ ...chunk, offset: 2 })
+  connections.cleanupForConnection('socket-a')
+  expect(store.isUploadInFlight(uploadId)).toBe(true)
+  release()
+  const writes = await Promise.allSettled([first, last])
+  expect(writes.map((write) => write.status)).toEqual(['rejected', 'rejected'])
+  expect(await exists(part)).toBe(false)
+  expect(store.isUploadInFlight(uploadId)).toBe(false)
+  expect(store.isUploadInFlight(sibling.uploadId)).toBe(true)
+  connections.cleanupForConnection('socket-b')
+  expect(store.isUploadInFlight(sibling.uploadId)).toBe(false)
 })
 
 it('keeps a file whose rename beat an abort unclaimed and protected until it settles', async () => {

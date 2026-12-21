@@ -16,6 +16,12 @@ import { listenForPortForward } from '../../ssh/port-forwarding/ssh2-port-forwar
 export const ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 8
 const ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 
+const bridgeCapacity = new Map<number, (connectionId: string) => boolean>()
+
+export function isOrcadStdioBridgeFull(localPort: number, connectionId: string): boolean {
+  return bridgeCapacity.get(localPort)?.(connectionId) ?? false
+}
+
 type OrcadStdioBridgeChannelFactory = () => Promise<{
   channel: RemoteCommandChannel
   mode: OrcadStdioBridgeMode
@@ -103,6 +109,7 @@ export async function listenOrcadStdioBridge(
   await listenForPortForward(server, options.localHost, options.localPort)
   const address = server.address()
   const localPort = typeof address === 'object' && address ? address.port : options.localPort
+  bridgeCapacity.set(localPort, (id) => id === options.connectionId && open >= maxChannels)
   const entry = {
     id: options.id,
     connectionId: options.connectionId,
@@ -117,6 +124,7 @@ export async function listenOrcadStdioBridge(
       return Promise.resolve()
     }
     closed = true
+    bridgeCapacity.delete(localPort)
     for (const { timer } of waiting.splice(0)) {
       clearTimeout(timer)
     }

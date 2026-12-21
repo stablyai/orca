@@ -42,7 +42,11 @@ export function* agentSessionAttachmentAppends(
   } while (charOffset < contentBase64.length)
 }
 
-export type AgentSessionAttachmentUploadStartResult = { uploadId: string }
+export type AgentSessionAttachmentUploadStartResult = {
+  uploadId: string
+  /** Only these hosts accept abortOnDisconnect on the first chunk. */
+  canAbortOnDisconnect?: boolean
+}
 export type AgentSessionAttachmentUploadCommitResult = {
   path: string
   name: string

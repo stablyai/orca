@@ -30,6 +30,7 @@ export const AttachmentUploadAppendParams = lazyZodSchema(() =>
   z
     .object({
       uploadId: UploadId,
+      abortOnDisconnect: z.literal(true).optional(),
       offset: z.number().int().nonnegative(),
       contentBase64: z
         .string()
