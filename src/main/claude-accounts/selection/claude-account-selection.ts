@@ -1,3 +1,4 @@
+import { removedClaudeAccountSettingsPatch, saveClaudeConfigDir } from './claude-account-config-dir'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
@@ -47,6 +48,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
   | 'automaticAccountSwitchFloors'
+  | 'claudeConfigDirs'
 >
 
 export type ClaudeAccountStore = {
@@ -92,6 +94,13 @@ export class ClaudeAccountSelection {
     (patch) => this.saveSettings(patch),
     (outcome) => this.selectionApplied(outcome)
   )
+
+  /** null accountId addresses System default; a null dir restores the default folder. */
+  saveConfigDir(accountId: string | null, dir: string | null, notifyChanged: () => void) {
+    const refreshSystemDefaultUsage = () => this.refreshUsage(undefined, { runtime: 'host' })
+    const deps = { rateLimits: this.rateLimits, refreshSystemDefaultUsage, notifyChanged }
+    return saveClaudeConfigDir(this.store, () => this.list(), accountId, dir, deps)
+  }
 
   list(mode?: 'folders'): ClaudeRateLimitAccountsState {
     if (!mode) {
@@ -178,14 +187,9 @@ export class ClaudeAccountSelection {
       console.warn('[claude-accounts] Could not delete the account folder:', error)
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
-    const { claudeManagedAccounts, managedAccountDisplayNames: display } = this.store.getSettings()
-    const accounts = claudeManagedAccounts.filter((entry) => entry.id !== accountId)
-    const names = withManagedAccountDisplayName(display, 'claude', accountId, null)
+    const removal = removedClaudeAccountSettingsPatch(this.store.getSettings(), accountId)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
-    this.saveSettings({
-      claudeManagedAccounts: accounts,
-      ...(names ? { managedAccountDisplayNames: names } : {})
-    })
+    this.saveSettings(removal)
     this.rateLimits.evictInactiveClaudeCache(accountId)
     const { router } = this.runtimeAuth
     const toH = (a: ClaudeManagedAccount) => ({
@@ -195,7 +199,7 @@ export class ClaudeAccountSelection {
       wslDistro: a.wslDistro
     })
     const sys = target.runtime === 'wsl' ? [] : [router.systemDefaultHome(), router.userConfigDir()]
-    clearUnsharedClaudeHomeHolds(account, accounts, toH, sys)
+    clearUnsharedClaudeHomeHolds(account, removal.claudeManagedAccounts ?? [], toH, sys)
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)

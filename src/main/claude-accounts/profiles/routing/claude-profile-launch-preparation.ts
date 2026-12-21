@@ -10,18 +10,25 @@ import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
 import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
+import { unsharedMessage } from './claude-profile-launch-route'
 
+export { prepareClaudeAccount, prepareClaudeLaunchRoute } from './claude-profile-launch-route'
+
+/** Names what a folder switch could not share, so the user can fix that item. */
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
   setup: Promise<ClaudeProfileSetupReport>,
   check: Promise<string>,
-  waitMs: number | null = 5_000
+  waitMs: number | null = 5_000,
+  /** A new config folder must be shared from before launch, not after. */
+  sourceChanged = false
 ): Promise<void> {
   const refresh = setup.catch((error: unknown) => {
     console.warn('[claude-profile] Account refresh failed:', error)
@@ -31,11 +38,12 @@ export async function prepareClaudeProfileForLaunch(
   if (status === 'failed') {
     throw claudeProfileSetupFailed()
   }
-  const required = waitMs === null && status !== 'timeout'
+  const required = sourceChanged || (waitMs === null && status !== 'timeout')
   if (required || !isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
     const report = await refresh
-    if (report?.outcome !== 'prepared') {
-      throw claudeProfileSetupFailed()
+    // A usable profile still holding links into its old folder has not finished switching.
+    if (report?.outcome !== 'prepared' || report.switchPending) {
+      throw claudeProfileSetupFailed(unsharedMessage(report))
     }
     return
   }
@@ -47,14 +55,17 @@ export async function prepareClaudeProfileForLaunch(
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
 function createAccountRemovalLock() {
   const removals = new Map<string, Promise<void>>()
+  const generations = new Map<string, number>()
   return {
     wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    generation: (accountId: string): number => generations.get(accountId) ?? 0,
     async remove(
       dataRoot: string,
       accountId: string,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
+      generations.set(accountId, (generations.get(accountId) ?? 0) + 1)
       const previous = removals.get(accountId)
       const run = (async () => {
         await previous?.catch(() => {})
@@ -96,6 +107,10 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
+  waitRemoval(accountId: string): Promise<void> | undefined {
+    return this.removalLock.wait(accountId)
+  }
+
   removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
@@ -134,29 +149,52 @@ export class ClaudeProfileSetup {
     }
   }
 
-  /** Reuse in-flight setup per account. */
+  /** Reuse in-flight setup per account while its config folders are unchanged. */
   setUp(
     profile: ClaudeProfileDescriptor,
-    resumeHooksOnly = false
+    resumeHooksOnly = false,
+    onlyIfExisting = false
   ): Promise<ClaudeProfileSetupReport> {
-    const jobs = resumeHooksOnly ? this.releases : this.setups
-    const running = jobs.get(profile.accountId)
-    if (running) {
-      return running
-    }
-    const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
-      jobs.delete(profile.accountId)
-      if (!resumeHooksOnly && this.deferredHooks.has(profile.accountId)) {
-        this.resumeDeferredHooks()
+    const id = profile.accountId
+    if (resumeHooksOnly) {
+      const running = this.releases.get(id)
+      if (running) {
+        return running
       }
-    })
-    jobs.set(profile.accountId, run)
-    return run
+      const { accountConfigDir } = this.router.configDirs.setupDirs(id)
+      const run = this.runSetup(profile, true, false, accountConfigDir, () => false).finally(() =>
+        this.releases.delete(id)
+      )
+      this.releases.set(id, run)
+      return run
+    }
+    const gen = this.removalLock.generation(id)
+    const cancelled = (): boolean => this.removalLock.generation(id) !== gen
+    return this.router.configDirs
+      .setUpOnce(
+        id,
+        this.setups,
+        (accountConfigDir) =>
+          this.runSetup(profile, false, onlyIfExisting, accountConfigDir, cancelled),
+        () =>
+          cancelled()
+            ? Promise.resolve({ outcome: 'refused', surfaces: {}, warnings: [] })
+            : this.setUp(profile, false, onlyIfExisting),
+        onlyIfExisting
+      )
+      .finally(() => {
+        if (this.deferredHooks.has(id)) {
+          this.resumeDeferredHooks()
+        }
+      })
   }
 
   private async runSetup(
     profile: ClaudeProfileDescriptor,
-    resumeHooksOnly: boolean
+    resumeHooksOnly: boolean,
+    onlyIfExisting: boolean,
+    accountConfigDir: string | undefined,
+    cancelled: () => boolean
   ): Promise<ClaudeProfileSetupReport> {
     // Captured before any await: the job started first never waits on the later one.
     const check = this.router.checkAddress(profile.accountId)
@@ -165,8 +203,14 @@ export class ClaudeProfileSetup {
     if (other) {
       await other.catch(() => {})
     }
+    if (cancelled()) {
+      return { outcome: 'refused', surfaces: {}, warnings: [] }
+    }
+    if (onlyIfExisting && !(await stat(profile.home).catch(() => null))?.isDirectory()) {
+      return { outcome: 'prepared', surfaces: {}, warnings: [] }
+    }
     await this.envReady
-    if ((await withTimeout(check, 60_000, 'timeout')) === 'timeout') {
+    if ((await withTimeout(check, 60_000, 'timeout')) === 'timeout' || cancelled()) {
       return { outcome: 'refused', surfaces: {}, warnings: [] }
     }
     const settings = this.args.getSettings()
@@ -194,7 +238,8 @@ export class ClaudeProfileSetup {
         dataRoot: this.args.dataRoot,
         profile,
         userHome: this.router.userHome,
-        userConfigDir: this.router.userConfigDir(),
+        userConfigDir: this.router.configDirs.setupDirs(profile.accountId).userConfigDir,
+        accountConfigDir,
         hooks,
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),

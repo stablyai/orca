@@ -118,6 +118,7 @@ export function linkClaudeProfileDirectory(
       throw error
     }
   }
+  let removeDir = false
   if (entry?.isSymbolicLink()) {
     try {
       return realpathSync(target) === canonical ? 'unchanged' : 'user-owned'
@@ -125,12 +126,23 @@ export function linkClaudeProfileDirectory(
       if (!isDefinitiveAbsence(error)) {
         throw error
       }
-      unlinkSync(target)
+      try {
+        unlinkSync(target)
+      } catch (unlinkError) {
+        if (platform !== 'win32') {
+          throw unlinkError
+        }
+        // Dangling Windows junctions are removed as directories.
+        removeDir = true
+      }
     }
   } else if (entry) {
     if (!entry.isDirectory() || readdirSync(target).length > 0) {
       return 'user-owned'
     }
+    removeDir = true
+  }
+  if (removeDir) {
     rmdirSync(target)
   }
   mkdirSync(dirname(target), { recursive: true })
@@ -145,7 +157,7 @@ export async function isFilledDirectory(path: string): Promise<boolean> {
 }
 
 /** Names Orca never links; `synced` holds each claude.ai account's own skills. */
-function isReservedSkillName(name: string): boolean {
+export function isReservedSkillName(name: string): boolean {
   return name === 'synced' || name.startsWith('.')
 }
 
@@ -210,7 +222,8 @@ export async function linkClaudeProfileSkills(args: {
 export function copyClaudeProfileFile(
   source: string,
   target: string,
-  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText
+  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText,
+  onManagedBytes?: (bytes: Buffer) => void
 ): ClaudeProfileSurfaceOutcome {
   let desired: Buffer
   let mode: number
@@ -228,6 +241,7 @@ export function copyClaudeProfileFile(
       return 'user-owned'
     }
     if (readFileSync(target).equals(desired)) {
+      onManagedBytes?.(desired)
       return 'unchanged'
     }
   } catch (error) {
@@ -236,5 +250,6 @@ export function copyClaudeProfileFile(
     }
   }
   writeFileAtomically(target, desired, { mode })
+  onManagedBytes?.(desired)
   return 'synced'
 }

@@ -11,8 +11,10 @@ export function claudeProfileMissing(): AgentSessionPreSpawnError {
   })
 }
 
-export function claudeProfileSetupFailed(): AgentSessionPreSpawnError {
-  return new AgentSessionPreSpawnError(new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE), {
+export function claudeProfileSetupFailed(
+  message = CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
+): AgentSessionPreSpawnError {
+  return new AgentSessionPreSpawnError(new Error(message), {
     reason: 'claudeAccountSetupFailed'
   })
 }

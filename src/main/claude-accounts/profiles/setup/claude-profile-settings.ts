@@ -9,13 +9,21 @@ import {
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
+
 import { privateProfileFiles } from './claude-profile-sharing'
+import {
+  digestSettings,
+  digestValue,
+  isSyncedKey,
+  legacyEnvDigests,
+  pendingSyncRecord,
+  type ClaudeProfileSettingsWrite,
+  type LegacyDigests
+} from './claude-profile-settings-digests'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   ClaudeProfileSurfaceError,
@@ -30,15 +38,6 @@ import {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function digestValue(entry: unknown): string {
-  return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
-}
-
-// Digests, not values, so proxy keys in settings are not stored a second time.
-export function digestSettings(value: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
 }
 
 // Keep only the account's managed commands alongside the latest personal user commands.
@@ -78,33 +77,12 @@ function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
   }
 }
 
-// Earlier records hashed either the entire environment or only removed sign-in values.
-function legacyEnvDigests(env: unknown): string[] {
-  if (!isPlainRecord(env)) {
-    return []
-  }
-  const authKeys: readonly string[] = CLAUDE_AUTH_ENV_VARS
-  const filtered = Object.entries(env).filter(([name, value]) => {
-    const key = name.toUpperCase()
-    return (
-      !authKeys.includes(key) &&
-      !(
-        key === 'ANTHROPIC_CUSTOM_HEADERS' &&
-        typeof value === 'string' &&
-        isAuthLikeCustomHeaders(value)
-      )
-    )
-  })
-  const raw = digestValue(env)
-  return filtered.length ? [raw, digestValue(Object.fromEntries(filtered))] : [raw]
-}
-
 function mergeSettings(
   defaults: Record<string, unknown>,
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
   lastSync: ClaudeProfileRead<Record<string, unknown>>,
-  legacy: { env: string[]; mcpServers?: string }
+  legacy: LegacyDigests
 ): Record<string, unknown> {
   if (current.kind !== 'present') {
     return { ...defaults }
@@ -154,11 +132,7 @@ function mergeSettings(
   const last = lastSync.value
   const settings = { ...current.value }
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
-    if (
-      last[key] === digests[key] ||
-      (key === 'env' && typeof last[key] === 'string' && legacy.env.includes(last[key])) ||
-      (key === 'mcpServers' && legacy.mcpServers !== undefined && last[key] === legacy.mcpServers)
-    ) {
+    if (isSyncedKey(key, last, digests, legacy)) {
       continue
     }
     applySharedKey(settings, key)
@@ -207,7 +181,8 @@ export async function syncClaudeProfileSettings(
   target: string,
   record: string,
   mode: 'normal' | 'defer' | 'resume' = 'normal',
-  isPrivateFile = privateProfileFiles(dirname(source))
+  isPrivateFile = privateProfileFiles(dirname(source)),
+  onWrite?: (write: ClaudeProfileSettingsWrite) => void
 ): Promise<ClaudeProfileSurfaceOutcome> {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -240,7 +215,12 @@ export async function syncClaudeProfileSettings(
   const digests = digestSettings(defaults)
   const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
-  let planned: { read: string; settings: Record<string, unknown> } | undefined
+  let planned:
+    | { read: string; before: Record<string, unknown> | null; settings: Record<string, unknown> }
+    | undefined
+  let written: ClaudeProfileSettingsWrite | undefined
+  const writeRecord = (value: unknown): void =>
+    writeFileAtomically(record, `${JSON.stringify(value)}\n`, { mode: 0o600 })
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -258,9 +238,23 @@ export async function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
-      writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
+      // Resume only touches hooks and statusLine, so no shared key is about to change.
+      const pending = mode === 'resume' ? null : pendingSyncRecord(digests, lastSync, legacy)
+      if (pending) {
+        writeRecord(pending)
+        onWrite?.({ before: null, wroteSync: true })
+      }
+      const text = `${JSON.stringify(planned.settings, null, 2)}\n`
+      writeFileAtomically(target, text, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
       })
+      written = {
+        before: planned.before,
+        after: planned.settings,
+        afterBytes: Buffer.from(text),
+        ...(pending ? { wroteSync: true } : {})
+      }
+      onWrite?.(written)
       outcome = 'synced'
       continue
     }
@@ -288,14 +282,18 @@ export async function syncClaudeProfileSettings(
     if (unchanged) {
       outcome = 'unchanged'
     }
-    planned = { read, settings }
+    planned = {
+      read,
+      before: current.kind === 'present' ? current.value : null,
+      settings
+    }
   }
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
   }
-  const serialized = JSON.stringify(next)
-  if (serialized !== JSON.stringify(previous)) {
-    writeFileAtomically(record, `${serialized}\n`, { mode: 0o600 })
+  if (JSON.stringify(next) !== JSON.stringify(previous)) {
+    writeRecord(next)
+    onWrite?.({ ...(written ?? { before: null }), wroteSync: true })
   }
   return outcome
 }

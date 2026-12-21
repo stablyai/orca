@@ -24,6 +24,8 @@ import {
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
+import { ClaudeConfigFolderLine } from './claude-config-folder-line'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails, canOfferAccountReset } from '../account-card-usage'
@@ -239,6 +241,40 @@ export function renderClaudeAccountRow(
       editing={isEditing}
       renaming={isRenaming}
       detail={subtitle}
+      folder={
+        // A login-less account runs on System default, so its own folder would not be used.
+        account.configDir &&
+        !account.runsOnSystemDefault &&
+        !isRemoteAccountScope &&
+        !isWebClientLocation() &&
+        accountRuntimeView.runtime === 'host' ? (
+          <ClaudeConfigFolderLine
+            dir={account.configDir}
+            chosen={account.configDirChosen === true}
+            problem={account.configDirProblem}
+            systemDefault={false}
+            identity={identity}
+            disabled={isBusy}
+            t={t}
+            onChange={() =>
+              void runClaudeAccountAction(
+                `configDir:${account.id}`,
+                async () =>
+                  (await window.api.claudeAccounts.pickConfigDir({ accountId: account.id })) ??
+                  claudeAccounts,
+                accountRuntimeView
+              )
+            }
+            onReset={() =>
+              void runClaudeAccountAction(
+                `configDir:${account.id}`,
+                () => window.api.claudeAccounts.setConfigDir({ accountId: account.id, dir: null }),
+                accountRuntimeView
+              )
+            }
+          />
+        ) : undefined
+      }
       info={
         <>
           {lastSignedInTitle && <div className="text-muted-foreground">{lastSignedInTitle}</div>}
