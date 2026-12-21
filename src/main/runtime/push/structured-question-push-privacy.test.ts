@@ -4,7 +4,7 @@ import type { PushSendNotification } from './push-gateway-client'
 
 it('keeps question gateway alerts generic with the same retirement ID across privacy modes', () => {
   const sent: PushSendNotification[] = []
-  const pushRegistration = { registrationId: 'fixture', expiresAt: Date.now() + 60_000, filter: {} }
+  const pushRegistration = { registrationId: 'fixture', expiresAt: 4_102_444_800_000, filter: {} }
   const devices = [{ deviceId: 'phone', pushRegistration }]
   const options = {
     registry: { listDevices: () => devices, setPushRegistration: () => true },
