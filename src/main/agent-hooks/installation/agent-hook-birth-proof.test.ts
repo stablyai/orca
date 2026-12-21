@@ -41,7 +41,7 @@ import {
   type OrcaRootTrace
 } from './orca-root-trace'
 
-const hookDispatches = vi.hoisted(() => [] as { enabled: boolean; agents?: readonly string[] }[])
+const hookDispatches = vi.hoisted((): { enabled: boolean; agents?: readonly string[] }[] => [])
 const startupManagedDispatches = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
