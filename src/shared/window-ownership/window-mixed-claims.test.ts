@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { assignWindowClaims } from './window-claim-batch-mutations'
+import { assignWindowClaim } from './window-claim-mutations'
 import { pruneRestoredWindowClaims, type RestoreCatalogSnapshot } from './window-claim-restore'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -187,5 +190,96 @@ describe('mixed sidebar window codec and restore', () => {
       hostId: HOST,
       workspaceKey: home1
     })
+  })
+
+  it('never allows a bot and its home workspace to be claimed twice across restore or batch assign', () => {
+    const pairedHost = 'runtime:env-prod' as ExecutionHostId
+    const bot1Home = folderWorkspaceKey('home-1')
+    const bot2Home = folderWorkspaceKey('home-2')
+    const pairedBot1 = {
+      kind: 'bot' as const,
+      hostId: pairedHost,
+      homeWorkspaceKey: bot1Home,
+      botId: 'b1'
+    }
+    const pairedBot2 = {
+      kind: 'bot' as const,
+      hostId: pairedHost,
+      homeWorkspaceKey: bot2Home,
+      botId: 'b2'
+    }
+    const pairedWsHome1 = { kind: 'workspace' as const, hostId: pairedHost, workspaceKey: bot1Home }
+    const pairedWsHome2 = { kind: 'workspace' as const, hostId: pairedHost, workspaceKey: bot2Home }
+    const emptyCatalog: RestoreCatalogSnapshot = {
+      registeredProjects: new Set(),
+      existingFolderWorkspaces: new Set()
+    }
+
+    // 1. Restore: [A: [unrelatedBot, ws(homeOfBot2)], B: [bot2]] drops ws(homeOfBot2) regardless of order.
+    const encodedA = JSON.parse(
+      JSON.stringify(
+        encodeWindowOwnershipPayload({
+          v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+          claims: [pairedBot1, pairedWsHome2],
+          view: EMPTY_VIEW
+        })
+      )
+    )
+    const encodedB = JSON.parse(
+      JSON.stringify(
+        encodeWindowOwnershipPayload({
+          v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+          claims: [pairedBot2],
+          view: EMPTY_VIEW
+        })
+      )
+    )
+    const restoredAB = pruneRestoredWindowClaims(
+      [
+        { windowKey: 'win-a', kind: 'bot', payload: encodedA },
+        { windowKey: 'win-b', kind: 'bot', payload: encodedB }
+      ],
+      emptyCatalog
+    )
+    expect(restoredAB.restorable.find((r) => r.windowKey === 'win-a')?.payload.claims).toEqual([
+      pairedBot1
+    ])
+    expect(restoredAB.restorable.find((r) => r.windowKey === 'win-b')?.payload.claims).toEqual([
+      pairedBot2
+    ])
+
+    // 2. Restore: single mixed record holding both bot and its own home keeps only the bot in either order.
+    for (const pair of [
+      [pairedWsHome1, pairedBot1],
+      [pairedBot1, pairedWsHome1]
+    ] as const) {
+      const encodedSingle = JSON.parse(
+        JSON.stringify(
+          encodeWindowOwnershipPayload({
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: pair,
+            view: EMPTY_VIEW
+          })
+        )
+      )
+      const restoredSingle = pruneRestoredWindowClaims(
+        [{ windowKey: 'win-single', kind: pair[0].kind, payload: encodedSingle }],
+        emptyCatalog
+      )
+      expect(restoredSingle.restorable).toHaveLength(1)
+      expect(restoredSingle.restorable[0].payload.claims).toEqual([pairedBot1])
+    }
+
+    // 3. Batch assign rejects a batch containing both a bot and its own home workspace in either order.
+    expect(assignWindowClaims([], 'win-x', [pairedBot1, pairedWsHome1]).windows).toEqual([])
+    expect(assignWindowClaims([], 'win-x', [pairedWsHome1, pairedBot1]).windows).toEqual([])
+
+    // 4. Single assign of a bot into a window holding its home workspace evicts the stale workspace claim.
+    const evictSameWindow = assignWindowClaim(
+      [{ windowKey: 'win-x', claims: [pairedWsHome1] }],
+      'win-x',
+      pairedBot1
+    )
+    expect(evictSameWindow.windows).toEqual([{ windowKey: 'win-x', claims: [pairedBot1] }])
   })
 })

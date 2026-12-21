@@ -205,18 +205,35 @@ export function pruneRestoredWindowClaims(
   }
 
   const ordered = [...projectRecords, ...botRecords, ...workspaceRecords, ...tabRecords]
+  const prepared = ordered.map((entry) => {
+    const remapped =
+      catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
+        ? remapLocalWorkspacePayload(entry.decoded, catalog.migratedLocalWorktreeIds)
+        : { payload: entry.decoded, changed: false }
+    return { ...entry, payload: remapped.payload, changed: remapped.changed }
+  })
+
   const restorable: RestoredWindowClaimRecord[] = []
   const windowClaims: WindowClaims[] = []
   const restoredWindowKeys = new Set<string>()
   const claimedItems = new Set<ClaimItemIdentity>()
 
-  for (const { record, kind: recordKind, decoded } of ordered) {
-    const remapped =
-      catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
-        ? remapLocalWorkspacePayload(decoded, catalog.migratedLocalWorktreeIds)
-        : { payload: decoded, changed: false }
-    const payload = remapped.payload
+  // K1: reserve every restorable bot home across all saved windows before filtering workspace claims.
+  for (const entry of prepared) {
+    for (const claim of entry.payload.claims) {
+      if (claim.kind === 'bot' && isWindowClaimRestorable(claim, catalog)) {
+        claimedItems.add(
+          claimItemIdentity({
+            kind: 'workspace',
+            hostId: claim.hostId,
+            workspaceKey: claim.homeWorkspaceKey
+          })
+        )
+      }
+    }
+  }
 
+  for (const { record, kind: recordKind, payload, changed } of prepared) {
     const survivingClaims: WindowClaim[] = []
     const prunedClaims: WindowClaim[] = []
     let primarySurvived = false
@@ -266,7 +283,7 @@ export function pruneRestoredWindowClaims(
             claim.homeWorkspaceKey === active.workspaceKey)
       )
     const firstSurviving = survivingClaims[0]
-    const needsActiveRepair = activeWasPruned || (remapped.changed && active === null)
+    const needsActiveRepair = activeWasPruned || (changed && active === null)
     const repairedView = !needsActiveRepair
       ? payload.view
       : firstSurviving?.kind === 'workspace' || firstSurviving?.kind === 'group'
@@ -289,16 +306,6 @@ export function pruneRestoredWindowClaims(
 
     for (const claim of survivingClaims) {
       claimedItems.add(claimItemIdentity(claim))
-      if (claim.kind === 'bot') {
-        // K1: bots restore before workspaces, so reserving the home drops any stale workspace record on it.
-        claimedItems.add(
-          claimItemIdentity({
-            kind: 'workspace',
-            hostId: claim.hostId,
-            workspaceKey: claim.homeWorkspaceKey
-          })
-        )
-      }
     }
 
     const parentWindowKey =

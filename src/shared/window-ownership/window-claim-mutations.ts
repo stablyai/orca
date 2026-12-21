@@ -189,11 +189,14 @@ export function assignWindowClaim(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const existingIndex = entry.claims.findIndex((c) => claimItemIdentity(c) === targetItemId)
+      const retained = entry.claims.filter(
+        (c) => claimItemIdentity(c) === targetItemId || !claimConflictsWith(c, normalizedClaim)
+      )
+      const existingIndex = retained.findIndex((c) => claimItemIdentity(c) === targetItemId)
       const nextClaims =
         existingIndex === -1
-          ? [...entry.claims, normalizedClaim]
-          : entry.claims.map((c, idx) => (idx === existingIndex ? normalizedClaim : c))
+          ? [...retained, normalizedClaim]
+          : retained.map((c, idx) => (idx === existingIndex ? normalizedClaim : c))
       nextWindows.push({ windowKey: entry.windowKey, claims: nextClaims })
       affected.add(entry.windowKey)
       continue

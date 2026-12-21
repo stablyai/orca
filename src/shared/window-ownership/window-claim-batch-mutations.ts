@@ -149,6 +149,11 @@ export function assignWindowClaims(
   }
 
   const targetEntry = windows.find((entry) => entry.windowKey === targetWindowKey)
+  const incomingBotHomes = new Set(
+    normalized
+      .filter((c) => c.kind === 'bot')
+      .map((c) => workspaceIdentityOf(c.hostId, c.homeWorkspaceKey))
+  )
   const simulatedTarget: WindowClaim[] = [...(targetEntry?.claims ?? [])]
   for (const claim of normalized) {
     if (!admitsClaim(simulatedTarget, claim)) {
@@ -156,7 +161,8 @@ export function assignWindowClaims(
     }
     if (
       claim.kind === 'workspace' &&
-      hasBotClaimOnWorkspace(windows, claim.hostId, claim.workspaceKey)
+      (incomingBotHomes.has(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ||
+        hasBotClaimOnWorkspace(windows, claim.hostId, claim.workspaceKey))
     ) {
       return { windows, windowsToClose: [], affectedWindowKeys: [] }
     }
@@ -166,14 +172,10 @@ export function assignWindowClaims(
     }
   }
 
-  const allEvictions: WindowClaim[] = [...normalized]
-  for (const raw of evictedClaims) {
-    const parsed = parseWindowClaim(raw)
-    if (parsed) {
-      allEvictions.push(parsed)
-    }
-  }
-
+  const allEvictions: WindowClaim[] = [
+    ...normalized,
+    ...evictedClaims.map(parseWindowClaim).filter((c): c is WindowClaim => c !== null)
+  ]
   const conflictsWithBatch = (existing: WindowClaim): boolean =>
     allEvictions.some((incoming) => claimConflictsWith(existing, incoming))
 
@@ -185,7 +187,12 @@ export function assignWindowClaims(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const nextClaims = [...entry.claims]
+      const nextClaims = entry.claims.filter(
+        (c) =>
+          !normalized.some(
+            (n) => claimItemIdentity(c) !== claimItemIdentity(n) && claimConflictsWith(c, n)
+          )
+      )
       for (const claim of normalized) {
         const itemId = claimItemIdentity(claim)
         const existingIndex = nextClaims.findIndex((c) => claimItemIdentity(c) === itemId)
@@ -228,17 +235,15 @@ export function releaseWindowClaimItems(
   windows: readonly WindowClaims[],
   items: readonly WindowClaim[]
 ): WindowClaimMutationResult {
-  const itemIds = new Set<ClaimItemIdentity>()
-  for (const raw of items) {
-    const parsed = parseWindowClaim(raw)
-    if (parsed) {
-      itemIds.add(claimItemIdentity(parsed))
-    }
-  }
-  if (itemIds.size === 0) {
-    return { windows, windowsToClose: [], affectedWindowKeys: [] }
-  }
-  return filterWindowClaims(windows, (claim) => itemIds.has(claimItemIdentity(claim)))
+  const itemIds = new Set(
+    items
+      .map(parseWindowClaim)
+      .filter((c): c is WindowClaim => c !== null)
+      .map(claimItemIdentity)
+  )
+  return itemIds.size === 0
+    ? { windows, windowsToClose: [], affectedWindowKeys: [] }
+    : filterWindowClaims(windows, (claim) => itemIds.has(claimItemIdentity(claim)))
 }
 
 /** Shared enclosing parent window when every non-floating workspace claim resolves to the same parent, else undefined. */
