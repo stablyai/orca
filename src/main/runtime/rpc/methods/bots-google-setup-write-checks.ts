@@ -156,6 +156,12 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
   }
 }
 
+/** Loads setup runs off the event loop once and returns this bot's current run. */
+export async function readGoogleSetupRun(botId: string): Promise<GoogleSetupRun | null> {
+  await googleSetupRuns().load()
+  return googleSetupRuns().get(botId)
+}
+
 /** A start, stamped with the caller's Home (an agent's, the chat it ran from: from outside its chats
  *  it's refused, as its cards would have no Home). A person's other change only on a run in theirs. */
 export async function startedIn(
@@ -168,6 +174,7 @@ export async function startedIn(
     await requireSetupCaller(context, 'google', botId)
     return change
   }
+  await googleSetupRuns().load()
   const home = callerSetupHome(context, botId, params.callerSessionId)
   if (!home) {
     throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
@@ -210,6 +217,7 @@ export async function requireGoogleSetupRun(
   botId: string,
   runId?: string
 ): Promise<string> {
+  await googleSetupRuns().load()
   const run = googleSetupRuns().get(botId)
   await requireSetupCaller(context, 'google', botId)
   if (!run || (runId && run.id !== runId) || googleSetupRuns().get(botId)?.id !== run.id) {

@@ -20,6 +20,7 @@ import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { settleGoogleSetupRuns } from '../google/google-setup-runs'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
@@ -189,6 +190,7 @@ export function beginDesktopCoreShutdown(
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
+  const googleSetupRunsFlush = settleGoogleSetupRuns()
   const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
   const botSlackIconRecordsFlush =
@@ -288,6 +290,7 @@ export function beginDesktopCoreShutdown(
     { name: 'notification-dismissals', promise: notificationDismissalClose },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
+    { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
     { name: 'state', promise: storeFlush }

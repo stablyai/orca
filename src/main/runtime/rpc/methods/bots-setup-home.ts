@@ -32,9 +32,9 @@ export function setupHomeOf(kind: SetupKind, botId: string): BotHomeOf | null {
     : composioSetupHomes().get(botId)
 }
 
-/** Composio's Homes are read from their file once, before the first setup call needs them. */
+/** Setup state is read from its file once off the event loop before the first setup call needs it. */
 function setupHomesRead(kind: SetupKind): Promise<void> {
-  return kind === 'composio' ? composioSetupHomes().load() : Promise.resolve()
+  return kind === 'composio' ? composioSetupHomes().load() : googleSetupRuns().load()
 }
 
 /** That Home's chat, once opened; none when the Home isn't known. */

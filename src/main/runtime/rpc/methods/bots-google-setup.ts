@@ -47,6 +47,7 @@ import {
   keyMissing,
   ownerCardOnRefusal,
   OwnerCardRefusedError,
+  readGoogleSetupRun,
   refuseClientDoneWithoutKey,
   refuseUnfinishedDone,
   requireGoogleSetupRun,
@@ -181,7 +182,7 @@ async function routeBotStart(
   callerSessionId: string | undefined
 ): Promise<GoogleSetupStartRouted | null> {
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
-  if (!bot || googleSetupRuns().get(botId)?.state === 'running') {
+  if (!bot || (await readGoogleSetupRun(botId))?.state === 'running') {
     return null
   }
   const state = await hostGoogleBotState(bot)
@@ -224,9 +225,9 @@ export const GOOGLE_SETUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GoogleSetupRead,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const { botId } = whose(params, context)
-      return withBlocker(context, botId, googleSetupRuns().get(botId))
+      return withBlocker(context, botId, await readGoogleSetupRun(botId))
     }
   }),
   defineMethod({
@@ -243,7 +244,7 @@ export const GOOGLE_SETUP_METHODS = [
         }
       }
       if (actor === 'bot') {
-        const checked = googleSetupRuns().get(botId)
+        const checked = await readGoogleSetupRun(botId)
         await ownerCardOnRefusal(context.runtime, botId, async () => {
           if (params.change.action === 'done') {
             await refuseUnfinishedDone(checked)
@@ -301,7 +302,7 @@ export const GOOGLE_SETUP_METHODS = [
         throw new InvalidArgumentError('Only your owner starts Google setup from Orca.')
       }
       const { actor } = whose({ botId }, context)
-      const current = googleSetupRuns().get(botId)
+      const current = await readGoogleSetupRun(botId)
       const home = callerSetupHome(context, botId)!
       joinRunningGoogleSetup(botId, home)
       // Pressing it again goes back to the setup already running, rather than starting over.
@@ -316,12 +317,7 @@ export const GOOGLE_SETUP_METHODS = [
         return { run: googleSetupRuns().get(botId) ?? existing }
       }
       // The person clicks until the owner answers the path card, in the Home of whoever pressed it.
-      const { run } = applied(botId, actor, {
-        action: 'start',
-        mode: 'unchosen',
-        newApp,
-        home
-      })
+      const { run } = applied(botId, actor, { action: 'start', mode: 'unchosen', newApp, home })
       const line = googleSetupStartLine(from, newApp)
       await tellSetupHome(context.runtime, 'google', botId, line, run.id)
       const latest = googleSetupRuns().get(botId)

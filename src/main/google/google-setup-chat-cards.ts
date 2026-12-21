@@ -1,10 +1,6 @@
 // The setup cards Orca writes into a bot's chat as its Google setup run moves. Each is written once,
 // on the change that calls for it; the card then draws from the run, so it locks and updates itself.
-import {
-  googleSetupCardBody,
-  googleSetupCardKey,
-  type GoogleSetupCardRef
-} from '../../shared/google/google-setup-card'
+import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
   googleSetupAwaitsPath,
@@ -13,7 +9,7 @@ import {
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { writeInChatThrough } from '../bots/bot-chat-status-line'
+import { writeReservedSetupCards } from './google-setup-card-delivery'
 import { googleSetupRuns } from './google-setup-runs'
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
@@ -134,6 +130,12 @@ const deliveryKey = (chat: string, card: GoogleSetupCardRef): string =>
   JSON.stringify([chat, card.runId, googleSetupCardKey(card)])
 const latest = new Map<string, Delivery>()
 
+const releasePending = (key: string, card: GoogleSetupCardRef): void => {
+  if (pending.get(key) === card) {
+    pending.delete(key)
+  }
+}
+
 function postCards(
   chat: string,
   run: GoogleSetupRun,
@@ -161,39 +163,69 @@ function postCards(
     rewrittenAt: rewrite ? googleSetupRuns().get(run.botId)?.revision : undefined
   }
   latest.set(run.botId, delivery)
-  for (const card of copies) {
+  const queued = copies.flatMap((card) => {
     const key = deliveryKey(chat, card)
     if (pending.has(key)) {
-      continue
+      return []
     }
     pending.set(key, card)
-    const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
-    void writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:', id).then(
-      (written) => {
-        pending.delete(key)
-        if (!written) {
-          const last = latest.get(run.botId)
-          if (last?.runId === run.id && last.chat === chat) {
-            last.rewrittenAt = undefined
-          }
-          return
+    return [{ card, key }]
+  })
+  if (!queued.length) {
+    return
+  }
+  const clearRewrittenAt = (): void => {
+    const last = latest.get(run.botId)
+    if (last?.runId === run.id && last.chat === chat) {
+      last.rewrittenAt = undefined
+    }
+  }
+  void (async () => {
+    try {
+      const runs = googleSetupRuns()
+      // Wait for the reservation to land on disk so a crash mid-append replays the same messageId.
+      if (!(await runs.landed())) {
+        // Drop latest so recoverGoogleSetupCards retries this run on the next read.
+        if (latest.get(run.botId) === delivery) {
+          latest.delete(run.botId)
+        } else {
+          clearRewrittenAt()
         }
-        const runs = googleSetupRuns()
-        const before = runs.get(run.botId)?.revision
-        try {
-          runs.rememberCardChat(card, chat)
-        } catch (error) {
-          console.warn('[bots] could not remember the Google setup chat', error)
-        } finally {
-          // Earlier writes may finish after the latest rewrite was reserved.
-          const last = latest.get(run.botId)
-          if (last?.runId === run.id && last.rewrittenAt === before) {
-            last.rewrittenAt = runs.get(run.botId)?.revision
-          }
+        return
+      }
+      const results = await writeReservedSetupCards(
+        host,
+        runs.get(run.botId),
+        chat,
+        queued,
+        releasePending
+      )
+      const confirmed = results.filter((entry) => entry.written).map((entry) => entry.card)
+      if (confirmed.length < results.length) {
+        clearRewrittenAt()
+      }
+      if (!confirmed.length) {
+        return
+      }
+      const before = runs.get(run.botId)?.revision
+      try {
+        runs.rememberCardChats(confirmed, chat)
+      } catch (error) {
+        console.warn('[bots] could not remember the Google setup chat', error)
+      } finally {
+        // Earlier writes may finish after the latest rewrite was reserved.
+        const last = latest.get(run.botId)
+        if (last?.runId === run.id && last.rewrittenAt === before) {
+          last.rewrittenAt = runs.get(run.botId)?.revision
         }
       }
-    )
-  }
+    } catch (error) {
+      clearRewrittenAt()
+      console.warn('[bots] could not deliver Google setup cards', error)
+    } finally {
+      queued.forEach(({ card, key }) => releasePending(key, card))
+    }
+  })()
 }
 
 // Replay an interrupted write on the first read after restart. A refusal waits for Continue.

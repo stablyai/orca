@@ -148,6 +148,7 @@ export async function deleteBotHandler(
   }
   await dropUnreadBotRequests(runtime, params.botId, 'deleted')
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
+  await googleSetupRuns().load()
   googleSetupRuns().forget(params.botId)
   await composioSetupHomes().forget(params.botId)
   return deleted

@@ -5,6 +5,10 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import {
+  botChangeConcerns,
+  type BotChangeScope
+} from '../../../../../../shared/bots/bot-change-scope'
+import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -110,9 +114,13 @@ async function read(bot: BotRef): Promise<void> {
   )
 }
 
-function rereadHost(hostId: ExecutionHostId): void {
+function rereadHost(hostId: ExecutionHostId, scope: BotChangeScope | undefined): void {
   for (const entry of entries.values()) {
-    if (entry.readers > 0 && entry.bot.hostId === hostId) {
+    if (
+      entry.readers > 0 &&
+      entry.bot.hostId === hostId &&
+      botChangeConcerns(scope, { botId: entry.bot.id, kinds: ['settings', 'bot'] })
+    ) {
       void read(entry.bot)
     }
   }

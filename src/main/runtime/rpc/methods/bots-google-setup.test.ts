@@ -145,7 +145,10 @@ beforeEach(() => {
   state.cards = []
   state.rewritten = []
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(async () => {
+  await runs.settled()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe('bots.googleSetup.write start with an app already here', () => {
   it('shows the Connect card without --new-app', async () => {
