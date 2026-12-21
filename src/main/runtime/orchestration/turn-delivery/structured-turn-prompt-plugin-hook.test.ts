@@ -334,4 +334,52 @@ describe('structuredTurnPromptPluginHook', () => {
       PluginHookDeniedError
     )
   })
+
+  it('keeps a refusal for the same agent, but asks again once the send goes to another', async () => {
+    let staged = 'gemini'
+    let asked = 0
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        asked += 1
+        const agent = typeof payload === 'object' && payload && 'agent' in payload && payload.agent
+        return Promise.resolve(
+          agent === 'gemini'
+            ? { kind: 'deny', pluginKey: 'guard', reason: 'not gemini' }
+            : { kind: 'continue', payload }
+        )
+      }
+    })
+    const task = {
+      sessionId: 'chat-1',
+      operationId: 'op-task',
+      body: slackMessage,
+      readRecord: () => ({ ...record, stagedTargetSelection: { agent: staged } })
+    }
+
+    await expect(structuredTurnPromptPluginHook(task)).rejects.toBeInstanceOf(PluginHookDeniedError)
+    await expect(structuredTurnPromptPluginHook(task)).rejects.toBeInstanceOf(PluginHookDeniedError)
+    expect(asked).toBe(1)
+    staged = 'codex'
+    await expect(structuredTurnPromptPluginHook(task)).resolves.toBe(slackMessage)
+    expect(asked).toBe(2)
+  })
+
+  it('refuses a rewrite of a message that carries earlier requests', async () => {
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) =>
+        Promise.resolve({
+          kind: 'continue',
+          payload: { ...(typeof payload === 'object' ? payload : {}), prompt: 'only the new one' }
+        })
+    })
+    const carrying: AgentJournalMessageItem = {
+      ...slackMessage,
+      blocks: [{ type: 'text', text: 'earlier request\nmerge PR 7' }],
+      carriedCards: [{ messageId: 'm-1', fingerprint: 'f-1' }]
+    }
+
+    await expect(send(carrying, 'op-carry')).rejects.toBeInstanceOf(PluginHookDeniedError)
+  })
 })

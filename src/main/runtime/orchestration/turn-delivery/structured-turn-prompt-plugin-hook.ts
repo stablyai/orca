@@ -19,6 +19,8 @@ type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location' | 'stagedTarg
 /** The body to send and, when plugins were asked, the agent they decided it for. */
 type PromptDecision = { body: AgentJournalMessageItem; agent?: string }
 const decided = new Map<string, Promise<PromptDecision>>()
+/** The agent a cached refusal was decided for: a retry to another agent asks again. */
+const deniedFor = new Map<string, string>()
 const MAX_REMEMBERED_SENDS = 256
 
 type QuotedSpans = NonNullable<AgentJournalMessageItem['quoted']>
@@ -104,6 +106,14 @@ async function decide(
   if (result.prompt === prompt) {
     return body
   }
+  // Admission settles the earlier requests this message carries, so their text must reach the agent.
+  if (body.carriedCards?.length) {
+    throw new PluginHookDeniedError(
+      'agent.prompt.before',
+      'orca',
+      'A plugin changed a message that carries earlier requests, so Orca could not be sure they reach the agent.'
+    )
+  }
   if (!body.quoted?.length) {
     return withText(body, result.prompt, undefined)
   }
@@ -131,6 +141,7 @@ const sendKey = (sessionId: string, operationId: string) => `${sessionId}\n${ope
 
 function agentChanged(key: string, detail: string): PluginHookDeniedError {
   decided.delete(key)
+  deniedFor.delete(key)
   return new PluginHookDeniedError('agent.prompt.before', 'orca', `The chat's agent ${detail}.`)
 }
 
@@ -154,7 +165,12 @@ async function firstDecision(
       return { body: input.body }
     }
     const target = admitted(record, input.targetSelection)
-    const decision = await decide(input.sessionId, target, input.body, prompt)
+    const decision = await decide(input.sessionId, target, input.body, prompt).catch(
+      (error: unknown) => {
+        deniedFor.set(key, target.provider)
+        throw error
+      }
+    )
     // The staged agent can change while plugins decide: ask again for the one admission will use.
     const now = input.readRecord(input.sessionId)
     if (!now || admitted(now, input.targetSelection).provider === target.provider) {
@@ -205,9 +221,12 @@ export function structuredTurnPromptDecision(input: {
   const key = sendKey(sessionId, input.operationId)
   // Before the subscription check: a plugin toggled since the first try must not change a retry.
   const known = decided.get(key)
-  if (known) {
+  const denied = deniedFor.get(key)
+  const record = known && denied !== undefined ? input.readRecord(sessionId) : null
+  if (known && !(record && admitted(record, input.targetSelection).provider !== denied)) {
     return known
   }
+  deniedFor.delete(key)
   // A connector's message (Slack, Linear, GitHub) is someone's text Orca relays, so it is hooked.
   const typedInOrca = input.personsMessage && body.origin !== 'connector'
   // A bot automation's prompt is its owner's own instructions, like what a person types.
@@ -217,7 +236,9 @@ export function structuredTurnPromptDecision(input: {
   const prompt = textOf(body)
   const next = prompt === null ? Promise.resolve({ body }) : firstDecision(input, prompt)
   if (decided.size >= MAX_REMEMBERED_SENDS) {
-    decided.delete(decided.keys().next().value ?? '')
+    const oldest = decided.keys().next().value ?? ''
+    decided.delete(oldest)
+    deniedFor.delete(oldest)
   }
   decided.set(key, next)
   return next
