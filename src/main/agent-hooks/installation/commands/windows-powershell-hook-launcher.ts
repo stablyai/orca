@@ -222,6 +222,7 @@ export function isManagedPowerShellEncodedCommand(
     rest = rest.slice(m[0].length)
   }
   return (
+    !POWERSHELL_PANE_GUARD_PREFIX.test(rest.trim()) &&
     (!guarded || deps.agentName !== 'cursor' || cursorEnv) &&
     isManagedPowerShellScript(rest, deps, guarded, reply)
   )

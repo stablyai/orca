@@ -13,6 +13,11 @@ import {
   stripManagedCursorHookEntries
 } from '../../../cursor/hook-script'
 import {
+  bundleHasStaleManagedCommand,
+  createAntigravityManagedCommandMatcher,
+  removeInstalledConfig
+} from '../../../antigravity/hooks-json-bundle'
+import {
   definitionHasCurrentCommand,
   definitionHasStaleManagedCommand
 } from '../../../copilot/copilot-managed-hook-definitions'
@@ -436,8 +441,12 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
     const unguardedPwshNative = encodePs(
       `try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; if (Test-Path -LiteralPath '${spHooks}\\orca-agent-hook.exe' -PathType Leaf) { & '${spHooks}\\orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
     ).replace(PS_EXE, 'C:/Tools/pwsh.exe')
+    const envBeforePaneGuard = encodePs(
+      `$env:ORCA_COPILOT_HOOK_EVENT = 'Stop'; ${psBody(`${spHooks}\\copilot-hook.cmd`, { arg: 'Stop', fallback: '{}' })}`
+    ).replace(PS_EXE, 'C:/Tools/pwsh.exe')
     expect(mAgyStop(agyEdited)).toBe(false)
     expect(mClaude(unguardedPwshNative)).toBe(false)
+    expect(mCopilot(envBeforePaneGuard)).toBe(false)
 
     expect(
       mGrok(
@@ -501,6 +510,24 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
         new Map([['stop', 'C:\\current']])
       )
     ).toBe(false)
+    const agyAltCmd = driveRootPs(
+      psBody(`${spHooks}\\antigravity-stop.cmd`, { fallback: '{"decision":""}' })
+    )
+    const agyAltBundle = { PostAgent: [{ bash: agyAltCmd, args: ['mine'] }] }
+    expect(
+      bundleHasStaleManagedCommand(
+        agyAltBundle,
+        createAntigravityManagedCommandMatcher(),
+        new Set(['C:\\current'])
+      )
+    ).toBe(false)
+    const agyAltConfig = {
+      'orca-status': {
+        PostAgent: [{ bash: agyAltCmd, args: ['mine'] }, { bash: agyAltCmd }]
+      }
+    }
+    expect(removeInstalledConfig(agyAltConfig)).toBe(true)
+    expect(agyAltConfig['orca-status'].PostAgent).toEqual([{ bash: agyAltCmd, args: ['mine'] }])
 
     const nestedStringArgsHook: { type: 'command'; command: string; args?: string[] } = JSON.parse(
       JSON.stringify({
