@@ -15,7 +15,6 @@ import {
   readGitPathOutput,
   readGitWorktreeRootCommands,
   runGitRepoCommands,
-  runGitRepoCommandsSync,
   type GitRepoCommands
 } from './repo-detection-command'
 
@@ -164,7 +163,9 @@ function* inspectGitRepoForRegistrationCommands(
             insideWorkTree: true,
             ...location
           })
-          mainRepoPath = mainCheckout ? yield* getGitRepoRootCommands(mainCheckout) : null
+          mainRepoPath = mainCheckout
+            ? yield* getGitRepoRootCommands(mainCheckout, { outsideWorkTree: true })
+            : null
         } else {
           rootPath = rootPathFromMarker(path)
         }
@@ -180,12 +181,15 @@ function* inspectGitRepoForRegistrationCommands(
   return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
 }
 
-function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
+function* getGitRepoRootCommands(
+  path: string,
+  options?: { outsideWorkTree?: boolean }
+): GitRepoCommands<string> {
   try {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       return path
     }
-    const root = yield* readGitWorktreeRootCommands(path)
+    const root = yield* readGitWorktreeRootCommands(path, options)
     if (root) {
       return normalizeGitRepoRootForInputPath(path, root)
     }
@@ -216,19 +220,6 @@ function canonicalizeGitDirPath(path: string): string {
   return resolveRealPathSync(path) ?? path
 }
 
-/** Return the main-checkout path only when `path` is a linked worktree. */
-function* getLinkedWorktreeMainRepoRootCommands(path: string): GitRepoCommands<string | null> {
-  try {
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return null
-    }
-    const mainRepoPath = mainRepoPathFromProbe(path, yield* probeGitRepo(path, true))
-    return mainRepoPath ? yield* getGitRepoRootCommands(mainRepoPath) : null
-  } catch {
-    return null
-  }
-}
-
 function mainRepoPathFromProbe(path: string, probe: GitRepoProbe): string | null {
   if (!probe.insideWorkTree || !probe.gitDir || !probe.commonDir) {
     return null
@@ -253,30 +244,14 @@ export function normalizeGitRepoRootForInputPath(inputPath: string, rootPath: st
   return process.platform === 'win32' ? normalizeRuntimePathSeparators(rootPath) : rootPath
 }
 
-export function isGitRepo(path: string): boolean {
-  return runGitRepoCommandsSync(inspectGitRepoAccessCommands(path)).isRepo
-}
-
 export function inspectGitRepoAccessAsync(path: string): Promise<GitRepoAccess> {
   return runGitRepoCommands(inspectGitRepoAccessCommands(path))
-}
-
-export function inspectGitRepoForRegistration(path: string): GitRepoRegistrationInfo {
-  return runGitRepoCommandsSync(inspectGitRepoForRegistrationCommands(path))
 }
 
 export function inspectGitRepoForRegistrationAsync(path: string): Promise<GitRepoRegistrationInfo> {
   return runGitRepoCommands(inspectGitRepoForRegistrationCommands(path))
 }
 
-export function getGitRepoRoot(path: string): string {
-  return runGitRepoCommandsSync(getGitRepoRootCommands(path))
-}
-
 export function getGitRepoRootAsync(path: string): Promise<string> {
   return runGitRepoCommands(getGitRepoRootCommands(path))
-}
-
-export function getLinkedWorktreeMainRepoRoot(path: string): string | null {
-  return runGitRepoCommandsSync(getLinkedWorktreeMainRepoRootCommands(path))
 }

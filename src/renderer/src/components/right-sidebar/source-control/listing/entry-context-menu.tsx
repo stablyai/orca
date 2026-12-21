@@ -24,6 +24,7 @@ import { OpenInContextSubmenu } from '@/components/file-actions/OpenInContextSub
 import { changedFileOpenLabel, editorChangedFileView } from '@/lib/files/open/changed-file-view'
 import { ChangedFileOpenIcon } from '@/lib/files/open/ChangedFileOpenIcon'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   sourceControlFileOpenActions,
   sourceControlRouting
@@ -127,6 +128,7 @@ export function SourceControlEntryContextMenu({
         {view === 'page' && absolutePath ? (
           <OpenPageMenuItem
             worktreeId={currentWorktreeId}
+            executionHostId={scope?.executionHostId}
             absolutePath={absolutePath}
             onSelect={handleOpenPage}
           />
@@ -188,16 +190,19 @@ export function SourceControlEntryContextMenu({
 /** Mounts with the open menu, so closed rows don't re-check the browser policy on every store update. */
 function OpenPageMenuItem({
   worktreeId,
+  executionHostId,
   absolutePath,
   onSelect
 }: {
   worktreeId: string
+  /** A folder section's host, which settles a worktree id that two hosts share. */
+  executionHostId: ExecutionHostId | undefined
   absolutePath: string
   onSelect: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const canOpenPage = useSourceControlState((s) =>
-    canShowWorkspaceFileBrowserAction(s, worktreeId, absolutePath)
+    canShowWorkspaceFileBrowserAction(s, worktreeId, absolutePath, executionHostId)
   )
   if (!canOpenPage) {
     return null

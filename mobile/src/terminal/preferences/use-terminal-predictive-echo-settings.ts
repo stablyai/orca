@@ -1,5 +1,4 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
@@ -11,6 +10,7 @@ import {
   normalizePredictiveEchoStyle
 } from '../../../../src/shared/terminal/predictive-echo/settings'
 import { useShellStorage } from '../../platform/shell-storage/shell-storage'
+import { multiGetAsyncStorage } from '../../storage/async-storage-batch'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
 
 const MODE_KEY = 'orca:terminalPredictiveEchoMode'
@@ -53,10 +53,9 @@ async function reload(): Promise<void> {
   let rawMode: string | null
   let rawStyle: string | null
   try {
-    ;[rawMode, rawStyle] = await Promise.all([
-      AsyncStorage.getItem(MODE_KEY),
-      AsyncStorage.getItem(STYLE_KEY)
-    ])
+    const [modeValue = null, styleValue = null] = await multiGetAsyncStorage([MODE_KEY, STYLE_KEY])
+    rawMode = modeValue
+    rawStyle = styleValue
   } catch {
     return
   }

@@ -8,6 +8,7 @@ import {
   larkEndpoints,
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
 const REGISTRATION_PATH = '/oauth/v1/app/registration'
@@ -65,7 +66,7 @@ async function postRegistrationForm(
   params: Record<string, string>,
   options?: LarkRegisterOptions
 ): Promise<{ status: number; body: LarkRawRecord }> {
-  const fetchImpl = options?.fetchImpl ?? fetch
+  const fetchImpl = options?.fetchImpl ?? mainSessionFetch
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   timer.unref?.()

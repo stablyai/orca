@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
+import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import {
   botItemHeldAnswer,
@@ -12,7 +12,10 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
-import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '../../native-chat/drafts/native-chat-draft-views'
 import {
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
@@ -27,6 +30,12 @@ import {
   returnBotItemHeldAnswer,
   useBotItemHeldAnswers
 } from './bot-item-held-answers'
+import {
+  botItemOtherDraftsScope,
+  readBotItemLineDrafts,
+  writeBotItemLineDrafts
+} from './bot-item-other-drafts'
+import { botItemSkippedLinesScope, writeBotItemSkippedLines } from './use-bot-item-skipped-lines'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { useBotItemView } from './use-bot-item-view'
 
@@ -60,6 +69,8 @@ vi.mock('../../native-chat/attachments/uploads/native-chat-attachment-owner', ()
         }
       : { kind: 'local' as const }
 }))
+// Why: restored-path resolution imports the store lazily; its cold import outlasts a 5s waitFor.
+vi.mock('@/store/index', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('../bot-host-capability', () => ({ botHostTakes: () => true }))
 vi.mock('../bot-presentation', () => ({ botErrorMessage: (error: unknown) => String(error) }))
@@ -176,6 +187,59 @@ async function replyHeldAcrossReopen(uid: string, typedSince = '') {
   return reopened
 }
 
+it('drops the Other… words of a line once the host has the comment that answered it', async () => {
+  const uid = 'other-words-delivered'
+  const ask = {
+    questions: ['Region?', 'Ship now?'].map((prompt) => ({
+      prompt,
+      options: [{ label: 'Yes' }, { label: 'No' }]
+    }))
+  }
+  const shape = botItemQuestionShape({ text: botItemAskText(ask), ask })
+  const scope = botItemOtherDraftsScope(bot, uid, 'e2')
+  writeNativeChatDraftCache(
+    scope,
+    writeBotItemLineDrafts(shape, [{ words: 'EU only' }, { words: 'after review' }])
+  )
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e3' })
+  const hook = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  act(() =>
+    hook.result.current.send('Region? → Yes', [], 'e2', 'e2', undefined, undefined, undefined, {
+      askId: 'e2',
+      shape,
+      answers: ['Yes', null]
+    })
+  )
+  await waitFor(() =>
+    expect(
+      readBotItemLineDrafts(shape, readNativeChatDraftCache(scope)).map((line) => line.words)
+    ).toEqual(['', 'after review'])
+  )
+})
+
+it('clears persisted skipped lines once the host has the delivered send', async () => {
+  const uid = 'skipped-lines-delivered'
+  const ask = {
+    questions: ['Region?', 'Rollout?', 'Ship now?'].map((prompt) => ({
+      prompt,
+      options: [{ label: 'Yes' }, { label: 'No' }]
+    }))
+  }
+  const shape = botItemQuestionShape({ text: botItemAskText(ask), ask })
+  const skippedScope = botItemSkippedLinesScope(bot, uid, 'e2')
+  writeNativeChatDraftCache(skippedScope, writeBotItemSkippedLines(shape, [false, true, false]))
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e3' })
+  const hook = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  act(() =>
+    hook.result.current.send('Region? → Yes\nShip now? → No', [], 'e2', 'e2', false, [], [1], {
+      askId: 'e2',
+      shape,
+      answers: ['Yes', null, 'No']
+    })
+  )
+  await waitFor(() => expect(readNativeChatDraftCache(skippedScope)).toBe(''))
+})
+
 it('reads the later ask into the view open now when a reply sent from a closed one is refused', async () => {
   const uid = 'reopened'
   hostAsks('other', askEvent('e2', 'Ship the docs?'))
@@ -263,11 +327,12 @@ it('stamps the shared viewer on optimistic pending comments so a teammate sees Y
   expect(botItemActorName(pendingEvent!, view.result.current.view.item!, t, sharedBot)).toBe('You')
 })
 
-it('enables staged remote uploads for bot-item-comment scopes while leaving BotGroupChat non-staged', () => {
+it('enables staged remote uploads for bot-item-comment and bot-group scopes while leaving pane scopes non-staged', () => {
   expect(nativeChatDraftScopeSupportsStagedRemoteUploads(botItemCommentDraftScope(bot, 'i1'))).toBe(
     true
   )
-  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('bot-group:room-1')).toBe(false)
+  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('bot-group:room-1')).toBe(true)
+  expect(nativeChatDraftScopeSupportsStagedRemoteUploads('tab-1:leaf-1')).toBe(false)
 })
 
 const REMOTE_BOT = { id: 'agent', hostId: 'runtime:env-1' } as const

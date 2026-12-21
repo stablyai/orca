@@ -2,26 +2,20 @@ import { isHangWatchdogWorkerData } from './hang-watchdog-worker-protocol'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { createHangWatchdogDetectionLoop } from './hang-watchdog-detection-loop'
 import * as hangMarker from './hang-detection-marker'
-import {
-  asHangObservations,
-  emptyHangObservations,
-  mergeHangObservations,
-  parsePowerReceipt,
-  retainHangObservation,
-  type HangObservation,
-  type HangPowerReceipt
-} from './hang-observations'
+import type { HangObservation } from './hang-observations'
 import { captureHangSnapshot } from './hang-snapshot'
 import { createWatchdogHangCapture, type MenuBarCaptureState } from './watchdog-hang-capture'
-import { heartbeatStallContext } from './hang-blocking-call'
-import { sleepAssociation, type SleepPeriod } from './hang-sleep-association'
 import {
+  buildHangObservationRecord,
+  createHangObservationEnricher,
+  createPowerReceiptState,
   escalationFields,
   recoveredTier,
+  shouldStampHangTick,
   stallRecoveredMessage,
-  suspendedSince,
   tierForSilence,
-  type ObserveOptions
+  type ObserveOptions,
+  type WatchdogEnrichDeps
 } from './hang-stall-tier'
 import type {
   HangWatchdogToMainMessage,
@@ -35,97 +29,74 @@ type HangWatchdogPort = {
   postMessage?: (message: HangWatchdogToMainMessage) => void
 }
 
+export type WatchdogRuntimeDeps = WatchdogEnrichDeps & {
+  monotonicNow?: () => number
+  renameFile?: (from: string, to: string) => Promise<void>
+  captures?: ReturnType<typeof createWatchdogHangCapture>
+}
+
 export function runWatchdog(
   config: HangWatchdogWorkerData,
-  port: HangWatchdogPort | null = parentPort
+  port: HangWatchdogPort | null = parentPort,
+  deps?: WatchdogRuntimeDeps
 ): void {
   if (!port) {
     return
   }
-  const initial = hangMarker.readAvailableHangDetectionMarker(config.markerPath)
-  let observations = asHangObservations(initial) ?? emptyHangObservations()
-  let existingUnavailable = initial === undefined
+  const store = hangMarker.createHangObservationStore(
+    config.markerPath,
+    hangMarker.readAvailableHangDetectionMarker,
+    hangMarker.writeHangDetectionMarker,
+    deps?.renameFile
+  )
   let sequence = 0
   let activeStallId: string | null = null
+  let hangStartedAt: number | null = null
+  let lastHangTickWrittenAt: number | null = null
+  let wroteThisTick = false
   let stopped = false
   const menuBar: MenuBarCaptureState = { showMenuBarIcon: null, menuBarHost: null }
-  let collector: AbortController | null = null
-  let recentPower: HangPowerReceipt[] = []
-  let sleepPeriod: SleepPeriod | null = null
-  let receiptWindow: { id: string; until: number; remaining: number } | null = null
-  const writer = config.markerPath
-    ? hangMarker.createHangMarkerWriter(config.markerPath, hangMarker.writeHangDetectionMarker)
-    : null
-  // Neither the read nor the queued async write throws, so a failure cannot stop the observer.
-  const save = (): void => {
-    const existing =
-      existingUnavailable && config.markerPath
-        ? hangMarker.readAvailableHangDetectionMarker(config.markerPath)
-        : null
-    if (!writer || existing === undefined) {
-      return
-    }
-    if (existingUnavailable) {
-      const stored = asHangObservations(existing) ?? emptyHangObservations()
-      observations = mergeHangObservations(stored, observations, activeStallId)
-      existingUnavailable = false
-    }
-    writer.write(observations)
-  }
-  const find = (id: string): HangObservation | undefined =>
-    observations.observations.find((item) => item.id === id)
+  const power = createPowerReceiptState(config.checkIntervalMs)
+  const shouldCapture = !isMainThread || Boolean(deps?.captures)
   const update = (id: string, change: Partial<HangObservation>): void => {
-    const record = find(id)
-    if (!record) {
-      return
+    if (store.update(id, change, activeStallId)) {
+      wroteThisTick = true
     }
-    observations = retainHangObservation(observations, { ...record, ...change })
-    save()
   }
-  const captures = createWatchdogHangCapture({
-    parentPid: config.parentPid,
-    artifactDirectory: config.artifactDirectory,
-    processMetadata: config.processMetadata,
-    publish: update,
-    onIdle: () => port.close()
+  const clearActive = (): void => {
+    activeStallId = null
+    hangStartedAt = null
+    lastHangTickWrittenAt = null
+  }
+  const captures =
+    deps?.captures ??
+    createWatchdogHangCapture({
+      parentPid: config.parentPid,
+      artifactDirectory: config.artifactDirectory,
+      processMetadata: config.processMetadata,
+      publish: update,
+      onIdle: () => port.close()
+    })
+  const enricher = createHangObservationEnricher({
+    workerEntry: __filename,
+    tracePath: config.tracePath,
+    isStopped: () => stopped,
+    hasRecord: (id) => Boolean(store.find(id)),
+    update,
+    deps
   })
-  const openReceiptWindow = (id: string): void => {
-    receiptWindow = { id, until: Date.now() + config.checkIntervalMs, remaining: 4 }
+  const captureIfActive = (id: string, snapshot: MenuBarCaptureState): void => {
+    const current = store.find(id)
+    if (shouldCapture && activeStallId === id && current) {
+      captures.capture(current, snapshot)
+    }
   }
-  const enrich = (record: HangObservation): void => {
-    if (!find(record.id)) {
-      return
-    }
-    if (collector) {
-      collector.abort()
-      return
-    }
-    const controller = new AbortController()
-    collector = controller
-    void import('./hang-incident-snapshot')
-      .then(async (incident) => {
-        if (controller.signal.aborted || stopped) {
-          return
-        }
-        if (record.kind === 'heartbeat-stall') {
-          const completedSpans = await incident.readCompletedHangContext(config.tracePath)
-          if (!controller.signal.aborted && !stopped) {
-            update(record.id, { completedSpans })
-          }
-        }
-        const machine = await incident.collectHangMachineSnapshot(controller.signal)
-        if (!controller.signal.aborted && !stopped) {
-          update(record.id, { machine })
-        }
-      })
-      .catch(() => {
-        // The durable baseline already records unavailable optional evidence as unknown.
-      })
-      .finally(() => {
-        if (collector === controller) {
-          collector = null
-        }
-      })
+  const afterMarkerPersisted = (run: () => void): void => {
+    void store.waitSettled(hangMarker.HANG_MARKER_PERSIST_WAIT_MS).then(() => {
+      if (!stopped) {
+        run()
+      }
+    })
   }
   const observe = (
     kind: HangObservation['kind'],
@@ -135,75 +106,84 @@ export function runWatchdog(
   ): string => {
     const snapshot = captureHangSnapshot()
     const now = snapshot.wallMs ?? Date.now()
-    const { initialSleepAssociated, powerEvents } = sleepAssociation({
-      kind,
-      startedAt,
-      now,
-      sleepPeriod,
-      recentPower,
-      checkIntervalMs: config.checkIntervalMs
-    })
-    const record: HangObservation = {
+    const { initialSleepAssociated, powerEvents } = power.sleepAssociation(kind, startedAt, now)
+    const record = buildHangObservationRecord({
       id: `${config.parentPid}:${now}:${++sequence}`,
       kind,
-      detectedAt: now,
+      now,
       parentPid: config.parentPid,
       durationMs,
-      selfRecovered: false,
       snapshot,
-      resolution: null,
-      machine: null,
-      completedSpans: null,
       powerEvents,
       initialSleepAssociated,
-      ...(config.processMetadata?.appVersion
-        ? { appVersion: config.processMetadata.appVersion }
-        : {}),
-      ...(kind === 'heartbeat-stall' ? heartbeatStallContext(now, !options.recovered) : {}),
-      ...(options.tier ? { tier: options.tier } : {}),
-      ...(options.recovered ? { selfRecovered: true } : {})
-    }
+      appVersion: config.processMetadata?.appVersion,
+      options
+    })
     const live = kind === 'heartbeat-stall' && !options.recovered
-    observations = retainHangObservation(observations, record, { reserve: live })
     if (live) {
       activeStallId = record.id
+      hangStartedAt = record.tier === 'hang' ? now : null
+      lastHangTickWrittenAt = record.tier === 'hang' ? now : null
     }
-    openReceiptWindow(record.id)
-    // Spawn sample before the marker write: a disk stall that froze main can block the sync write too.
-    if (!isMainThread && live && record.tier === 'hang' && find(record.id)) {
-      captures.capture(record, { ...menuBar })
+    power.openReceiptWindow(record.id)
+    if (store.add(record, live, activeStallId)) {
+      wroteThisTick = true
     }
-    save()
-    enrich(record)
+    // Persist the marker before spawning sample/sysctl/vm_stat so a uv_spawn block cannot lose it.
+    const menuBarSnapshot = { ...menuBar }
+    afterMarkerPersisted(() => {
+      const current = store.find(record.id)
+      if (!current) {
+        return
+      }
+      if (live && record.tier === 'hang') {
+        captureIfActive(record.id, menuBarSnapshot)
+      }
+      enricher.enrich(current)
+    })
     return record.id
   }
   const reportRecovered = (id: string, unresponsiveMs: number, endedAt: number): void => {
-    port.postMessage?.(stallRecoveredMessage(find(id), unresponsiveMs, endedAt))
+    port.postMessage?.(stallRecoveredMessage(store.find(id), unresponsiveMs, endedAt))
   }
+  const monotonicNow =
+    deps?.monotonicNow ?? (process.platform === 'linux' ? () => performance.now() : undefined)
+  const wasSuspendedSince =
+    process.platform === 'darwin' ? (sinceMs: number) => power.suspendedSince(sinceMs) : undefined
   const loop = createHangWatchdogDetectionLoop({
     timeoutMs: config.timeoutMs,
     checkIntervalMs: config.checkIntervalMs,
     now: () => Date.now(),
+    monotonicNow,
+    wasSuspendedSince,
     stallMs: config.stallMs,
     onStallDetected: (durationMs) => {
       const startedAt = Date.now() - durationMs
-      if (suspendedSince(recentPower, startedAt)) {
+      if (power.suspendedSince(startedAt)) {
         return false
       }
       observe('heartbeat-stall', durationMs, startedAt, { tier: 'stall' })
       return true
     },
     onHangDetected: (durationMs) => {
-      const stall = activeStallId ? find(activeStallId) : undefined
+      const now = Date.now()
+      const startedAt = now - durationMs
+      if (power.suspendedSince(startedAt)) {
+        return false
+      }
+      const stall = activeStallId ? store.find(activeStallId) : undefined
       if (!stall) {
-        observe('heartbeat-stall', durationMs, Date.now() - durationMs, { tier: 'hang' })
-        return
+        observe('heartbeat-stall', durationMs, startedAt, { tier: 'hang' })
+        return true
       }
-      if (!isMainThread) {
-        captures.capture(stall, { ...menuBar })
-      }
+      const escalated = escalationFields(stall, durationMs)
+      hangStartedAt = escalated.escalatedAt ?? now
+      lastHangTickWrittenAt = now
       // Same record (and detectedAt) so the native artifact still pairs with it at next launch.
-      update(stall.id, escalationFields(stall, durationMs))
+      update(stall.id, escalated)
+      const menuBarSnapshot = { ...menuBar }
+      afterMarkerPersisted(() => captureIfActive(stall.id, menuBarSnapshot))
+      return true
     },
     onHangResolved: (unresponsiveMs) => {
       const endedAt = Date.now()
@@ -211,16 +191,16 @@ export function runWatchdog(
         return
       }
       const id = activeStallId
-      activeStallId = null
+      clearActive()
       const resolution = captureHangSnapshot()
-      const tier = recoveredTier(find(id), resolution, unresponsiveMs, config.timeoutMs)
+      const tier = recoveredTier(store.find(id), resolution, unresponsiveMs, config.timeoutMs)
       update(id, { selfRecovered: true, resolution, tier })
-      openReceiptWindow(id)
+      power.openReceiptWindow(id)
       reportRecovered(id, unresponsiveMs, endedAt)
     },
     onStallEndedBySleep: (durationMs) => {
-      const stall = activeStallId ? find(activeStallId) : undefined
-      activeStallId = null
+      const stall = activeStallId ? store.find(activeStallId) : undefined
+      clearActive()
       // Marks the stall as ended by the machine, so next launch does not treat it as an unrecovered hang.
       if (stall && !stall.watchdogGap) {
         update(stall.id, {
@@ -230,14 +210,14 @@ export function runWatchdog(
     },
     onStallMissed: (durationMs, startedAt) => {
       const endedAt = Date.now()
-      if (!suspendedSince(recentPower, startedAt)) {
+      if (!power.suspendedSince(startedAt)) {
         const tier = tierForSilence(durationMs, config.timeoutMs)
         const id = observe('heartbeat-stall', durationMs, startedAt, { tier, recovered: true })
         reportRecovered(id, durationMs, endedAt)
       }
     },
     onWatchdogGap: (durationMs, startedAt) => {
-      const overlapping = observations.observations.findLast(
+      const overlapping = store.findLast(
         (item) =>
           item.kind === 'heartbeat-stall' &&
           (item.id === activeStallId || (item.resolution?.wallMs ?? -1) >= startedAt)
@@ -246,18 +226,34 @@ export function runWatchdog(
         update(overlapping.id, {
           watchdogGap: { observedAt: Date.now(), durationMs, snapshot: captureHangSnapshot() }
         })
-        openReceiptWindow(overlapping.id)
+        power.openReceiptWindow(overlapping.id)
       } else {
         observe('watchdog-gap', durationMs, startedAt)
       }
     }
   })
   const checkTimer = setInterval(() => {
+    wroteThisTick = false
     loop.tick()
-    // A last tick that stops short of escalation shows the watchdog itself was blocked.
-    if (activeStallId && find(activeStallId)?.tier === 'stall') {
-      update(activeStallId, { watchdogTickAt: Date.now() })
+    if (wroteThisTick) {
+      return
     }
+    const tickNow = Date.now()
+    const active = activeStallId ? store.find(activeStallId) : undefined
+    if (active?.tier === 'stall') {
+      update(active.id, { watchdogTickAt: tickNow })
+      return
+    }
+    if (active?.tier === 'hang') {
+      const startedAt = hangStartedAt ?? active.escalatedAt ?? active.detectedAt
+      const lastWrittenAt = lastHangTickWrittenAt ?? startedAt
+      if (shouldStampHangTick(tickNow, startedAt, lastWrittenAt)) {
+        lastHangTickWrittenAt = tickNow
+        update(active.id, { watchdogTickAt: tickNow })
+        return
+      }
+    }
+    store.retryIfUnsettled()
   }, config.checkIntervalMs)
   port.on('message', (message) => {
     if (stopped) {
@@ -268,39 +264,19 @@ export function runWatchdog(
     } else if (message.type === 'menu-bar-setting') {
       Object.assign(menuBar, message.state)
     } else if (message.type === 'power-event') {
-      const receipt = parsePowerReceipt({ ...message, receivedAt: Date.now() })
-      if (!receipt) {
-        return
-      }
-      recentPower = [...recentPower, receipt].slice(-4)
-      if (receipt.event === 'suspend') {
-        sleepPeriod = { suspend: receipt, resumeAt: null }
-      } else if (receipt.event === 'resume' && sleepPeriod) {
-        sleepPeriod.resumeAt = receipt.observedAt
-      }
-      if (
-        receiptWindow &&
-        receiptWindow.remaining > 0 &&
-        receipt.receivedAt <= receiptWindow.until
-      ) {
-        const record = find(receiptWindow.id)
-        if (record) {
-          receiptWindow.remaining--
-          update(record.id, { powerEvents: [...record.powerEvents, receipt].slice(-4) })
-        }
-      }
+      power.handlePowerEvent(message, store.find, update)
     } else if (message.type === 'shutdown') {
       // Main sent this, so it answered: a stall still open here ended in a clean quit.
       if (activeStallId) {
         update(activeStallId, { selfRecovered: true, resolution: captureHangSnapshot() })
-        activeStallId = null
+        clearActive()
       }
       // A recovery queued behind an async write would otherwise be lost at exit.
-      writer?.flushPending(observations)
+      store.flushPending()
       stopped = true
-      receiptWindow = null
+      power.clearReceiptWindow()
       clearInterval(checkTimer)
-      collector?.abort()
+      enricher.abort()
       captures.shutdown()
     }
   })
@@ -308,4 +284,8 @@ export function runWatchdog(
 
 if (!isMainThread && isHangWatchdogWorkerData(workerData)) {
   runWatchdog(workerData)
+} else if (!isMainThread && workerData === 'orca-hang-pressure') {
+  void import('./hang-incident-snapshot')
+    .then(({ serveMacPressureProbe }) => serveMacPressureProbe())
+    .catch(() => parentPort?.close())
 }

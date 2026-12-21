@@ -74,9 +74,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: radii.mark
   },
+  // The code face of a link without its fill: the underline marks it.
   inlineCodeLink: {
-    textDecorationLine: 'underline',
-    textDecorationColor: colors.textMuted
+    backgroundColor: 'transparent',
+    paddingHorizontal: 0
   },
   callout: {
     borderLeftWidth: 2,
@@ -131,6 +132,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.xxs,
     paddingBottom: spacing.md
   },
+  // Wrapped mode drops line numbers; column flow avoids web flex-row min-width:auto overflow on Text.
+  codeBodyWrapped: { flexDirection: 'column' },
   codeLineNumbers: {
     paddingHorizontal: spacing.sm,
     color: colors.textMuted,
@@ -139,10 +142,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   codeLines: {
     paddingRight: spacing.md
   },
-  codeLinesWrapped: {
-    flex: 1,
-    paddingLeft: spacing.md
-  },
+  codeLinesWrapped: { minWidth: 0, paddingLeft: spacing.md },
   // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
   codeActions: {
     flexDirection: 'row',

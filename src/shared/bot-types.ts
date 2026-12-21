@@ -10,6 +10,7 @@ import {
   type BotSlackLink,
   type BotTelegramLink
 } from './bots/bot-record-schemas'
+import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
   BOT_HELD_BACK_AGENTS,
@@ -101,6 +102,16 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** "@name" for a linked Telegram bot. */
+export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
+  return `@${normalizeTelegramUsername(tg.botUsername)}`
+}
+
+/** The service a Feishu/Lark app belongs to, by its region. */
+export function botLarkServiceName(app: Pick<BotLarkLink, 'region'>): 'Feishu' | 'Lark' {
+  return app.region === 'feishu' ? 'Feishu' : 'Lark'
 }
 
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
@@ -228,21 +239,38 @@ export function gitHubMembersOf(
   )
 }
 
-/** Drops unreadable records rather than failing the whole profile load. */
-export function normalizePersistedBots(value: unknown): Bot[] {
-  if (!Array.isArray(value)) {
-    return []
-  }
+/** Keep the original rows for share migration and preserve rejected data without exposing it as a Bot. */
+export function partitionPersistedBots(
+  records: readonly unknown[],
+  retry: readonly unknown[]
+): {
+  bots: Bot[]
+  shareRecords: unknown[]
+  unreadable: unknown[]
+} {
   const bots: Bot[] = []
+  const shareRecords: unknown[] = []
+  const unreadable: unknown[] = []
   const seen = new Set<string>()
-  for (const candidate of value) {
-    const parsed = BotSchema.safeParse(candidate)
-    if (parsed.success && !seen.has(parsed.data.id)) {
-      seen.add(parsed.data.id)
-      bots.push(withSlackMembersTagged(parsed.data))
+  for (const source of [records, retry]) {
+    for (const candidate of source) {
+      const parsed = BotSchema.safeParse(candidate)
+      if (!parsed.success) {
+        unreadable.push(candidate)
+        continue
+      }
+      const duplicate = seen.has(parsed.data.id)
+      // Old previews merged shares from duplicate live records, but a recovered copy must not grant access.
+      if (!duplicate || source === records) {
+        shareRecords.push(candidate)
+      }
+      if (!duplicate) {
+        seen.add(parsed.data.id)
+        bots.push(withSlackMembersTagged(parsed.data))
+      }
     }
   }
-  return bots
+  return { bots, shareRecords, unreadable }
 }
 
 export { botFolderName } from './bots/bot-folder-name'

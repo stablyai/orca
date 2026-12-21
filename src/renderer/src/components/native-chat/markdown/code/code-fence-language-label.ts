@@ -43,6 +43,7 @@ const KNOWN_LANGUAGE_ALIASES = new Map<string, string>(
 // Common fence languages outside the quick-pick list, avoiding bundling shiki/langs' 220+ dynamic grammar descriptors.
 const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
   Object.entries({
+    arkts: 'ArkTS',
     asm: 'Assembly',
     assembly: 'Assembly',
     astro: 'Astro',
@@ -68,6 +69,7 @@ const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
     env: 'dotenv',
     erl: 'Erlang',
     erlang: 'Erlang',
+    ets: 'ArkTS',
     ex: 'Elixir',
     exs: 'Elixir',
     fish: 'Fish',
@@ -84,6 +86,9 @@ const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
     hs: 'Haskell',
     http: 'HTTP',
     ini: 'INI',
+    j2: 'Jinja',
+    jinja: 'Jinja',
+    jinja2: 'Jinja',
     jl: 'Julia',
     json5: 'JSON5',
     jsonc: 'JSONC',
@@ -106,6 +111,7 @@ const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
     'objective-c': 'Objective-C',
     'objective-cpp': 'Objective-C++',
     ocaml: 'OCaml',
+    odin: 'Odin',
     perl: 'Perl',
     php: 'PHP',
     pl: 'Perl',
