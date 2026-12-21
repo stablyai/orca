@@ -1,5 +1,9 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
-import { GIT_NETWORK_RPC_METHODS } from '../../git/commands/git-write-rpc-timeout'
+import {
+  isLongWaitRuntimeMethod,
+  isWholeFileRead,
+  isBulkReadRuntimeMethod
+} from './runtime-rpc-read-lanes'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
@@ -66,29 +70,6 @@ export function isTimedPRRead(method: string, params: unknown): boolean {
   )
 }
 
-// Slow worktree removal, git network sync, model listing, usage and session-history scans get a
-// separate lane so foreground refresh/send slots remain free; background slots belong to status.
-function isLongWaitRuntimeMethod(method: string): boolean {
-  return (
-    method === 'worktree.rm' ||
-    method === 'agentSession.modelCatalog' ||
-    method === 'usage.call' ||
-    method === 'aiVault.listSessions' ||
-    GIT_NETWORK_RPC_METHODS.has(method)
-  )
-}
-
-// Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.
-function isBulkReadRuntimeMethod(method: string): boolean {
-  return (
-    method === 'files.readChunk' ||
-    method === 'files.readDocPreviewChunk' ||
-    method === 'files.readTerminalArtifactChunk' ||
-    method === 'agentSessionAttachment.readTextChunk' ||
-    method === 'agentSession.readVisualImage'
-  )
-}
-
 // A streamed page's frame acks pace its frames: slow calls must not hold them and starve the stream.
 function isStreamControlRuntimeMethod(method: string): boolean {
   return method === 'browser.screencast.ack'
@@ -134,7 +115,9 @@ export class RuntimeRpcCallQueuePool {
             ? `${selector}\u0000bulk-write`
             : timedPR
               ? timedKey
-              : selector
+              : isWholeFileRead(method)
+                ? `${selector}\u0000whole-file`
+                : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
