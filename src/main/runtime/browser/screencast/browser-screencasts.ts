@@ -167,7 +167,7 @@ export class RuntimeBrowserScreencasts {
           }
         },
         onError: failStream,
-        noFrameMessage: windowHost.noFrameMessage
+        ...windowHost.captureOptions
       })
       const firstLane = started.then((session) => session.firstLane)
       pendingRecord.lanes.push(createScreencastLane(firstLane, firstLaneViewers, budget))

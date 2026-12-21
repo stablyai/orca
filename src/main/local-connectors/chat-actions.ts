@@ -1,0 +1,61 @@
+// Local desktop chat-action adapter contract and registry.
+import type { Bot } from '../../shared/bot-types'
+import type {
+  BotConnectorWorkspace,
+  LocalChatConnectorState
+} from '../../shared/bots/bot-connectors-view'
+import type {
+  ConnectorActionArgs,
+  ConnectorActionResponse,
+  ConnectorActionVerb
+} from '../../shared/connector-action-contract'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { ReplyTarget } from '../external-conversations/external-conversation-types'
+import type { LocalConnectorSource } from './admission'
+import type { PostToOwnerRuntime } from './post-to-owner'
+
+export type LocalChatActionRuntime = Partial<PostToOwnerRuntime> & {
+  getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
+}
+
+export type LocalActionContext = {
+  readonly bot: Bot
+  readonly runtime: LocalChatActionRuntime
+  readonly wakingTarget: ReplyTarget | null
+  readonly signal?: AbortSignal
+}
+
+export type LocalChatActions = {
+  readonly source: LocalConnectorSource
+  /** Workspaces/accounts connected for this bot without calling Orca Cloud. */
+  places(bot: Bot, runtime: LocalChatActionRuntime): Promise<BotConnectorWorkspace[]>
+  /** Live capability summary intersecting implemented handlers and this bot's live grants. */
+  capabilities(bot: Bot, runtime: LocalChatActionRuntime): Promise<LocalChatConnectorState | null>
+  /** Execute a scoped action verb on this local connector. */
+  act(
+    input: { verb: ConnectorActionVerb; ref?: string; args: ConnectorActionArgs },
+    context: LocalActionContext
+  ): Promise<ConnectorActionResponse>
+}
+
+export const USE_REPLY_REFUSAL =
+  "This is the conversation that woke you. Nothing sent. Use `orca bot reply --text '...'` or your final answer."
+
+const localAdapters = new Map<LocalConnectorSource, LocalChatActions>()
+
+export function registerLocalChatActions(adapter: LocalChatActions): () => void {
+  localAdapters.set(adapter.source, adapter)
+  return () => {
+    if (localAdapters.get(adapter.source) === adapter) {
+      localAdapters.delete(adapter.source)
+    }
+  }
+}
+
+export function getLocalChatActions(source: LocalConnectorSource): LocalChatActions | null {
+  return localAdapters.get(source) ?? null
+}
+
+export function listLocalChatActions(): LocalChatActions[] {
+  return [...localAdapters.values()]
+}

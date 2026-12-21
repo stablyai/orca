@@ -8,13 +8,11 @@ import type {
   BrowserGeolocationResult,
   BrowserInterceptEnableResult,
   BrowserInterceptDisableResult,
-  BrowserCaptureStartResult,
-  BrowserCaptureStopResult,
   BrowserConsoleResult,
   BrowserNetworkLogResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../browser-error'
-import { parseShellArgs } from '../../../shared/shell-args'
+import { parseShellArgs, UnclosedShellQuoteError } from '../../../shared/shell-args'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { isTeamBrowserAgentCookieAccessBlocked } from '../browser-team-policy'
@@ -199,44 +197,6 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
 
   // TODO: Per-request continue/block requires agent-browser support.
 
-  async captureStart(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStartResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      // A HAR records request bodies, so it would keep the sign-in request's password.
-      assertBrowserPasswordAgentMayRead(target.webContentsId, '`capture start`')
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'start'
-      ])) as BrowserCaptureStartResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = true
-      }
-      return result
-    })
-  }
-
-  async captureStop(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStopResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'stop'
-      ])) as BrowserCaptureStopResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = false
-      }
-      return result
-    })
-  }
-
   async consoleLog(
     limit?: number,
     worktreeId?: string,
@@ -272,7 +232,18 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string,
     caller?: AgentBrowserPassthroughCaller
   ): Promise<unknown> {
-    const parsed = parseShellArgs(command.trim())
+    let parsed: string[]
+    try {
+      parsed = parseShellArgs(command.trim())
+    } catch (error) {
+      if (error instanceof UnclosedShellQuoteError) {
+        throw new BrowserError(
+          'invalid_argument',
+          'Browser command has an unclosed quote. \\" is a literal quote; put a value that ends in a backslash in single quotes, or end it with \\\\.'
+        )
+      }
+      throw error
+    }
     assertAgentBrowserPassthroughStaysOnPage(parsed, {
       blockCookies:
         isTeamBrowserAgentCookieAccessBlocked() && isAgentRpcCaller(getActiveRpcCaller())
