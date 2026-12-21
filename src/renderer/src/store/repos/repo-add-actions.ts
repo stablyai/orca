@@ -258,6 +258,7 @@ export function createRepoAddActions(
         const folderWorktree = selectWorktreesByRepo(get())[repo.id]?.find(
           (worktree) => executionHostId === undefined || worktree.hostId === executionHostId
         )
+        let workspaceOpened = false
         if (folderWorktree) {
           // Why: lazy-import to avoid a circular module load (the launch graph imports the store root).
           const {
@@ -272,13 +273,13 @@ export function createRepoAddActions(
             hasExistingProject: hadProjectBeforeAdd,
             executionHostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID
           })
-          await revealOnboardingFolderWithAgentLaunch({
+          workspaceOpened = await revealOnboardingFolderWithAgentLaunch({
             worktreeId: folderWorktree.id,
             executionHostId,
             launch
           })
         }
-        return repo
+        return { repo, workspaceOpened }
       } catch (err) {
         console.error('Failed to add folder:', err)
         const message = readIpcErrorDetail(err) ?? String(err)

@@ -174,6 +174,9 @@ export type FolderWorkspacePathStatusRouteOptions = { runtimeEnvironmentId: stri
 
 export type { AddRepoPathOptions }
 
+/** A folder project was added; whether its workspace could be revealed is reported separately. */
+export type NonGitFolderAddResult = { repo: Repo; workspaceOpened: boolean }
+
 export type RuntimeCatalogFetchOptions = {
   /** Whose catalog to fetch: a server's environment id, or `null` for this app's own. */
   runtimeEnvironmentId: string | null
@@ -233,7 +236,10 @@ export type RepoSlice = {
     args: ProjectHostSetupDeleteArgs
   ) => Promise<ProjectHostSetupDeleteResult | null>
   setupProjectClone: (args: ProjectHostSetupCloneArgs) => Promise<ProjectHostSetupResult | null>
-  addNonGitFolder: (path: string, options?: AddRepoPathOptions) => Promise<Repo | null>
+  addNonGitFolder: (
+    path: string,
+    options?: AddRepoPathOptions
+  ) => Promise<NonGitFolderAddResult | null>
   scanNestedRepos: (
     path: string,
     connectionId: string | undefined,

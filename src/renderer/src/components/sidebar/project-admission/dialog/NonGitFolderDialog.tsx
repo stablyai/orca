@@ -145,7 +145,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
         addNonGitFolder(folderPath, {
           runtimeEnvironmentId: runtimeEnvironmentId || null,
           ...(displayName ? { displayName } : {})
-        })
+        }).then((added) => added?.repo ?? null)
       )
     }
     closeModal()

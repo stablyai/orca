@@ -292,13 +292,19 @@ function QuickTabBody({
     selectAddedProjectGroup
   })
   const handleOpenFolderAsBlankWorkspace = useCallback(async (): Promise<void> => {
+    // Why: another modal can replace the composer while the picker or add is pending; remember which composer open this belongs to.
+    const openingModalData = useAppStore.getState().modalData
     const path = await window.api.repos.pickFolder()
     if (!path) {
       return
     }
     // Why: one step from an empty composer to a folder workspace — the add action reuses or creates the folder project and reveals its workspace.
-    const repo = await appStoreActions.addNonGitFolder(path, { runtimeEnvironmentId: null })
-    if (!repo) {
+    const added = await appStoreActions.addNonGitFolder(path, { runtimeEnvironmentId: null })
+    if (!added?.workspaceOpened) {
+      return
+    }
+    const state = useAppStore.getState()
+    if (state.activeModal !== 'new-workspace-composer' || state.modalData !== openingModalData) {
       return
     }
     onClose()

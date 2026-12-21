@@ -4,13 +4,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { AddRepoPathOptions } from '@/store/repos/add-repo-path-options'
+import type { AddRepoPathOptions, NonGitFolderAddResult } from '@/store/repos/repo-state'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../../shared/repository/repo-types'
 
 const host = vi.hoisted(() => ({
   pickFolder: vi.fn<() => Promise<string | null>>(),
-  addNonGitFolder: vi.fn<(path: string, options?: AddRepoPathOptions) => Promise<Repo | null>>(),
+  addNonGitFolder:
+    vi.fn<(path: string, options?: AddRepoPathOptions) => Promise<NonGitFolderAddResult | null>>(),
   closeModal: vi.fn()
 }))
 
@@ -109,11 +109,14 @@ async function openFolderAsBlankWorkspace(): Promise<void> {
 it('reuses or creates the folder project for the picked folder and closes the composer', async () => {
   host.pickFolder.mockResolvedValue('/Users/me/notes')
   host.addNonGitFolder.mockResolvedValue({
-    id: 'repo-notes',
-    path: '/Users/me/notes',
-    displayName: 'notes',
-    badgeColor: '#000000',
-    addedAt: 0
+    repo: {
+      id: 'repo-notes',
+      path: '/Users/me/notes',
+      displayName: 'notes',
+      badgeColor: '#000000',
+      addedAt: 0
+    },
+    workspaceOpened: true
   })
 
   await openFolderAsBlankWorkspace()
@@ -122,6 +125,81 @@ it('reuses or creates the folder project for the picked folder and closes the co
     runtimeEnvironmentId: null
   })
   expect(host.closeModal).toHaveBeenCalledTimes(1)
+})
+
+it('leaves the composer open when the folder workspace does not open', async () => {
+  host.pickFolder.mockResolvedValue('/Users/me/notes')
+  host.addNonGitFolder.mockResolvedValue({
+    repo: {
+      id: 'repo-notes',
+      path: '/Users/me/notes',
+      displayName: 'notes',
+      badgeColor: '#000000',
+      addedAt: 0
+    },
+    workspaceOpened: false
+  })
+
+  await openFolderAsBlankWorkspace()
+
+  expect(host.closeModal).not.toHaveBeenCalled()
+})
+
+it('leaves another modal open when it replaces the composer while the add is pending', async () => {
+  host.pickFolder.mockResolvedValue('/Users/me/notes')
+  let resolveAdd: (result: NonGitFolderAddResult | null) => void = () => {}
+  const pendingAdd = new Promise<NonGitFolderAddResult | null>((resolve) => {
+    resolveAdd = resolve
+  })
+  host.addNonGitFolder.mockReturnValue(pendingAdd)
+
+  await openFolderAsBlankWorkspace()
+
+  useAppStore.setState({ activeModal: 'confirm-non-git-folder', modalData: {} })
+  await act(async () => {
+    resolveAdd({
+      repo: {
+        id: 'repo-notes',
+        path: '/Users/me/notes',
+        displayName: 'notes',
+        badgeColor: '#000000',
+        addedAt: 0
+      },
+      workspaceOpened: true
+    })
+    await pendingAdd
+  })
+
+  expect(host.closeModal).not.toHaveBeenCalled()
+})
+
+it('leaves a reopened composer open when the add resolves after a dismiss and reopen', async () => {
+  host.pickFolder.mockResolvedValue('/Users/me/notes')
+  let resolveAdd: (result: NonGitFolderAddResult | null) => void = () => {}
+  const pendingAdd = new Promise<NonGitFolderAddResult | null>((resolve) => {
+    resolveAdd = resolve
+  })
+  host.addNonGitFolder.mockReturnValue(pendingAdd)
+
+  await openFolderAsBlankWorkspace()
+
+  useAppStore.setState({ activeModal: 'none', modalData: {} })
+  useAppStore.setState({ activeModal: 'new-workspace-composer', modalData: {} })
+  await act(async () => {
+    resolveAdd({
+      repo: {
+        id: 'repo-notes',
+        path: '/Users/me/notes',
+        displayName: 'notes',
+        badgeColor: '#000000',
+        addedAt: 0
+      },
+      workspaceOpened: true
+    })
+    await pendingAdd
+  })
+
+  expect(host.closeModal).not.toHaveBeenCalled()
 })
 
 it('leaves the composer open when the folder picker is dismissed', async () => {

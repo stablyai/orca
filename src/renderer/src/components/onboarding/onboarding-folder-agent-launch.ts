@@ -96,16 +96,16 @@ export async function resolveDismissedOnboardingFolderAgentLaunch(args: {
   return { agent, plan, startup }
 }
 
-/** Share post-onboarding folder reveal/default-agent launch across local and SSH adds; store callers import lazily to avoid the launch/store cycle. */
+/** Share post-onboarding folder reveal/default-agent launch across local and SSH adds; store callers import lazily to avoid the launch/store cycle. Returns whether the folder workspace was opened. */
 export async function revealOnboardingFolderWithAgentLaunch(args: {
   worktreeId: string
   executionHostId: ExecutionHostId | undefined
   launch: OnboardingFolderAgentLaunch
-}): Promise<void> {
+}): Promise<boolean> {
   const reveal = (
     startup: OnboardingFolderAgentStartup | undefined,
     providesInitialSurface = false
-  ) =>
+  ): boolean =>
     activateAndRevealWorktree(args.worktreeId, {
       // Why user-open: like a git project add, an empty folder opens on the user's default surface; startup or a provided surface still wins.
       navigationIntent: 'user-open',
@@ -113,17 +113,22 @@ export async function revealOnboardingFolderWithAgentLaunch(args: {
       ...(args.executionHostId ? { executionHostId: args.executionHostId } : {}),
       ...(startup ? { startup } : {}),
       ...(providesInitialSurface ? { providesInitialSurface: true } : {})
-    })
+    }) !== false
   const { plan } = args.launch
   const structured = plan?.route === 'structured-native-chat'
   if (!structured) {
-    reveal(args.launch.startup)
-    return
+    return reveal(args.launch.startup)
   }
-  beginStructuredAgentSessionProvisionalLaunch({
+  let opened = false
+  const launch = beginStructuredAgentSessionProvisionalLaunch({
     plan,
     hooks: {},
     target: { worktreeId: args.worktreeId },
-    beforeOpen: () => reveal(undefined, true) !== false
+    beforeOpen: () => {
+      // Why: the reveal runs synchronously inside the launch begin, so capture its outcome for the caller.
+      opened = reveal(undefined, true)
+      return opened
+    }
   })
+  return launch !== null && opened
 }

@@ -21,7 +21,7 @@ import {
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
-import type { AddRepoPathOptions } from '@/store/repos/repo-state'
+import type { AddRepoPathOptions, NonGitFolderAddResult } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -56,7 +56,10 @@ export function useAddRepoServerPathFlow({
     kind?: 'git' | 'folder',
     options?: AddRepoPathOptions
   ) => Promise<Repo | null>
-  addNonGitFolder: (path: string, options?: AddRepoPathOptions) => Promise<Repo | null>
+  addNonGitFolder: (
+    path: string,
+    options?: AddRepoPathOptions
+  ) => Promise<NonGitFolderAddResult | null>
   activeRuntimeEnvironmentId: string | null
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
@@ -196,7 +199,7 @@ export function useAddRepoServerPathFlow({
           }
           const repo =
             kind === 'folder'
-              ? await addNonGitFolder(path, options)
+              ? ((await addNonGitFolder(path, options))?.repo ?? null)
               : await addRepoPath(path, kind, options)
           if (gen !== serverAddGenRef.current) {
             return

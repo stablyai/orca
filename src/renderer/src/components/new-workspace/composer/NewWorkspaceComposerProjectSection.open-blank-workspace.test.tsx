@@ -26,11 +26,13 @@ function renderSection({
   projectOptions = [],
   selectedProjectId = null,
   selectedRepoExecutionHostId = null,
+  selectedEphemeralVmRecipeId = null,
   onOpenFolderAsBlankWorkspace = vi.fn()
 }: {
   projectOptions?: NewWorkspaceProjectOption[]
   selectedProjectId?: string | null
   selectedRepoExecutionHostId?: ExecutionHostId | null
+  selectedEphemeralVmRecipeId?: string | null
   onOpenFolderAsBlankWorkspace?: () => void
 } = {}): void {
   render(
@@ -39,6 +41,7 @@ function renderSection({
         projectOptions={projectOptions}
         selectedProjectId={selectedProjectId}
         selectedRepoExecutionHostId={selectedRepoExecutionHostId}
+        selectedEphemeralVmRecipeId={selectedEphemeralVmRecipeId}
         onProjectChange={vi.fn()}
         projectError={null}
         projectDescriptionId="project-description"
@@ -90,6 +93,12 @@ describe('NewWorkspaceComposerProjectSection blank-workspace shortcut', () => {
 
   it('hides the shortcut when the add-project target is a remote host', () => {
     renderSection({ selectedRepoExecutionHostId: 'ssh:devbox' })
+
+    expect(screen.queryByText('Open folder as blank workspace…')).toBeNull()
+  })
+
+  it('hides the shortcut when an ephemeral VM recipe is selected', () => {
+    renderSection({ selectedEphemeralVmRecipeId: 'recipe-1' })
 
     expect(screen.queryByText('Open folder as blank workspace…')).toBeNull()
   })

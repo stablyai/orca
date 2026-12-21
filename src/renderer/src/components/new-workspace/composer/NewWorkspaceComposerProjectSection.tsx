@@ -154,6 +154,7 @@ export function NewWorkspaceComposerProjectSection({
   const showOpenFolderAsBlankWorkspace =
     onOpenFolderAsBlankWorkspace !== undefined &&
     selectedProjectOptionId === null &&
+    selectedEphemeralVmRecipeId === null &&
     (defaultAddProjectHostId === null || defaultAddProjectHostId === LOCAL_EXECUTION_HOST_ID)
   return (
     <fieldset disabled={disabled} className="space-y-1">

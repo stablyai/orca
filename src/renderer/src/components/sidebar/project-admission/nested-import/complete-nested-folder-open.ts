@@ -36,15 +36,15 @@ export async function completeNestedFolderOpen(args: {
       })
       return
     }
-    const repo = await state.addNonGitFolder(args.scan.selectedPath, {
+    const added = await state.addNonGitFolder(args.scan.selectedPath, {
       runtimeEnvironmentId: args.owner ?? null,
       ...(args.displayName ? { displayName: args.displayName } : {})
     })
     if (args.generation !== args.currentGeneration()) {
       return
     }
-    if (repo) {
-      args.reportProject(repo)
+    if (added) {
+      args.reportProject(added.repo)
       args.closeModal()
     }
   } catch (err) {
