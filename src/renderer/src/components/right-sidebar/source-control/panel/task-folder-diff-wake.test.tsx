@@ -47,10 +47,10 @@ const repoAt = (statusToken: string): MultiRepoRepositoryStatus => ({
   ]
 })
 
-const card = (statusToken: string, diffRefresh = 0) => (
+const card = (status: string | MultiRepoRepositoryStatus, diffRefresh = 0) => (
   <TaskFolderRepoCard
     route={route}
-    repo={repoAt(statusToken)}
+    repo={typeof status === 'string' ? repoAt(status) : status}
     showIncludeToggle={false}
     included
     onToggleInclude={() => {}}
@@ -105,4 +105,15 @@ it("wakes the open diff once for the panel's Refresh", async () => {
   await waitFor(() => expect(wakes()).toEqual([true, true, false]))
   view.rerender(card('t1', 1))
   await waitFor(() => expect(wakes()).toEqual([true, true, false, false]))
+})
+
+it('ends Refresh intent when a tokenless host drops the selected file', async () => {
+  const repo = { ...repoAt(''), statusToken: undefined }
+  const view = render(card(repo))
+  view.rerender(card(repo, 1))
+  fireEvent.click(screen.getByTitle('a.txt'))
+  view.rerender(card(repo, 2))
+  view.rerender(card({ ...repo, changes: [] }, 2))
+  view.rerender(card(repo, 2))
+  await waitFor(() => expect(wakes()).toEqual([true, true, false]))
 })

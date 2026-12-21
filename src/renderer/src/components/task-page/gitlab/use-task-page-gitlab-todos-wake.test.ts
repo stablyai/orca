@@ -139,3 +139,14 @@ it('ends an entry whose todos read was still pending when the page left GitLab',
   view.rerender(props)
   await waitFor(() => expect(wakes()).toEqual([true, undefined]))
 })
+
+it('spends an entry into todos with no repo, so the repo arriving later reads passively', async () => {
+  enterTasks('gitlab')
+  // The page's primary repo is the first selected one; with none selected it is absent.
+  const noRepos: Repo[] = []
+  const props: Props = { taskSource: 'gitlab', gitlabView: 'todos', primaryRepo: noRepos[0] }
+  const view = renderTodos(props)
+  view.rerender({ ...props, primaryRepo: repoRow() })
+  await settled()
+  expect(wakes()).toEqual([undefined])
+})

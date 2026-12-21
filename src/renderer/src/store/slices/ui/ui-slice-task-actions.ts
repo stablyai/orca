@@ -17,6 +17,7 @@ import {
 import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
+import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -47,16 +48,20 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
           source: taskPageShownSource(state, requested)
         }
       })),
-    consumeTaskOpenAct: (source) => {
+    consumeTaskOpenAct: (source, shownProviders) => {
       const { taskOpenAct, consumedTaskOpenActNonce } = get()
+      // A stale preflight may record a source the page then hides.
+      const entered = shownProviders
+        ? resolveVisibleTaskProvider(taskOpenAct.source, shownProviders)
+        : taskOpenAct.source
       if (
         taskOpenAct.nonce <= consumedTaskOpenActNonce ||
-        (source !== undefined && source !== taskOpenAct.source)
+        (source !== undefined && source !== entered)
       ) {
         return null
       }
       set({ consumedTaskOpenActNonce: taskOpenAct.nonce })
-      return taskOpenAct.source
+      return entered
     },
     githubTaskDrawerWorkItem: null,
     consumedGitHubOpenAct: 0,

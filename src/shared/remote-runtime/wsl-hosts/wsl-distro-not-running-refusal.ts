@@ -30,7 +30,7 @@ export function wslBridgeOfflineMessage(
   driveProject = false
 ): string {
   if (driveProject && !drive) {
-    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove the workspace, or open it from a WSL terminal to keep its changes.`
+    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.`
   }
   return drive
     ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.`
@@ -44,6 +44,13 @@ const BRIDGE_OFFLINE_REFUSAL = new RegExp(
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+}
+
+/** Rethrows an offline-bridge refusal, which names its own way out; a generic catch would hide it. */
+export function rethrowWslBridgeOfflineRefusal(error: unknown): void {
+  if (wslBridgeOfflineRefusalDistro(error) !== null) {
+    throw error
+  }
 }
 
 /** The distro an offline-bridge refusal names (as spelled), matched by its code; null otherwise. */
