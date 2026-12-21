@@ -1,9 +1,16 @@
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import type { VisibleAgentSessionFailure } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentSessionVisibleFailureRows,
+  type VisibleAgentSessionFailure
+} from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueuedMessage
@@ -114,4 +121,16 @@ export function mobileQueuedMessageCards(
       facts.agentWorking === true
     )
   }))
+}
+
+const NO_FACTS: readonly VisibleAgentSessionFailure[] = []
+
+/** A returned card's caption reads the transcript: streamed text keeps the same facts, so the cards stay. */
+export function createStatedFailureFacts() {
+  let last = NO_FACTS
+  return (items: readonly AgentJournalRenderItem[] | undefined) => {
+    const next = items ? agentSessionVisibleFailureRows(items) : NO_FACTS
+    last = structuralValuesEqual(next, last) ? last : next
+    return last
+  }
 }

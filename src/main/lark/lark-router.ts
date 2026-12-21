@@ -7,7 +7,11 @@ import { ConnectorPromptCards } from '../external-conversations/connector-prompt
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
-import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
+import {
+  extractLarkMessageText,
+  isLarkAddressedToOther,
+  parseLarkConversationExternalId
+} from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -80,7 +84,13 @@ export class LarkRouter {
     if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
       return
     }
-    this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
+    this.deps.stateStore.recordSeenPerson(
+      app.appId,
+      event.senderOpenId,
+      '',
+      this.now(),
+      event.chatType === 'p2p' ? event.chatId : undefined
+    )
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
@@ -109,12 +119,22 @@ export class LarkRouter {
     const mentionedBot = Boolean(
       app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
     )
-    const thread = isGroup
-      ? this.deps.stateStore.findThread(app.appId, {
-          threadId: event.threadId,
-          rootMessageId: event.rootId
-        })
-      : null
+    let thread =
+      isGroup && event.threadId
+        ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
+        : null
+    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    if (isGroup && !thread && event.rootId) {
+      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
+      if (byRoot) {
+        thread = !byRoot.threadId.startsWith('omt_')
+          ? byRoot
+          : (this.deps.stateStore
+              .listThreadsForApp(app.appId)
+              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
+            null)
+      }
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const decision = this.admission.evaluate(bot, app.ownerOpenId, {
@@ -125,6 +145,7 @@ export class LarkRouter {
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
       mentioned: mentionedBot,
+      addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
       bufferTeammate: Boolean(thread)
     })
     if (decision.kind === 'notice') {

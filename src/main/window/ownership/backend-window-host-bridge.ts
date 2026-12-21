@@ -1,4 +1,4 @@
-import { webContents } from 'electron'
+import { webContents, type BrowserWindow } from 'electron'
 import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '../../../shared/backend/backend-runtime-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
@@ -11,6 +11,7 @@ import {
   type HeldPtyInputSegment,
   type OtherWindowTabOverview
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../shared/window-ownership/window-ownership-lookup'
 import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
@@ -24,12 +25,19 @@ import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backe
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'
 import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { appWindowByKey } from '../app-window-registry'
+import type { PersistedWindowRecord } from '../window-list/window-list-types'
+import { createBackendWindowHostRestore } from './backend-window-host-restore'
+import {
+  createBackendWindowMenuSource,
+  type BackendWindowMenuSource
+} from './backend-window-menu-source'
 import {
   createDesktopWindowHost,
   type DesktopWindowHost,
   type DesktopWindowHostDeps
 } from './desktop-window-host'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
+import { setBackendWindowOwnershipQuitHandler } from './window-ownership-quit'
 
 export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & {
   readonly backend: BackendRuntimeControlClient
@@ -38,6 +46,11 @@ export type BackendWindowHostBridge = {
   readonly host: DesktopWindowHost
   readonly reader: WindowOwnershipSnapshotReader
   handleAction(action: BackendWindowHostAction): Promise<unknown>
+  restoreStartupWindows(
+    primaryWindow: BrowserWindow,
+    windowListReady: Promise<readonly PersistedWindowRecord[]>
+  ): Promise<void>
+  onBackendConnectionChanged(connected: boolean, incarnation?: string | null): void
   dispose(): void
 }
 
@@ -52,6 +65,7 @@ export function createBackendWindowHostBridge(
 ): BackendWindowHostBridge {
   const reader = createWindowOwnershipSnapshotReader()
   const closing = new Set<string>()
+  let quitFrozen = false
   let disposed = false
   setWindowOwnershipReader(reader)
 
@@ -61,6 +75,30 @@ export function createBackendWindowHostBridge(
       senderId: 0,
       args: [call]
     })
+  const sendQuitFreeze = (frozen: boolean): void => {
+    if (!disposed) {
+      void invoke({ call: 'quitFreeze', args: { frozen } }).catch(() => {})
+    }
+  }
+  let hostRef: DesktopWindowHost | null = null
+  let menuSourceRef: BackendWindowMenuSource | null = null
+  const restoreController = createBackendWindowHostRestore({
+    invoke,
+    isQuitting: deps.isQuitting,
+    clearStaleReaderIfNeeded: () => {
+      if (reader.hasNonMainOwners()) {
+        const empty = EMPTY_WINDOW_OWNERSHIP_LOOKUP.snapshot
+        reader.update(empty)
+        hostRef?.windows.broadcastChanged(empty)
+      }
+      menuSourceRef?.clear()
+    },
+    onConnectedSync: () => {
+      if (quitFrozen) {
+        sendQuitFreeze(true)
+      }
+    }
+  })
 
   const core: DesktopWindowOwnershipCore = {
     ownerOf: (ws) => reader.ownerOf(ws),
@@ -100,7 +138,14 @@ export function createBackendWindowHostBridge(
       }
     },
     handleWindowUnregistered: () => {},
-    handleWindowRendererGone: () => {},
+    handleWindowRendererGone: (windowKey, expectedRendererId) => {
+      if (!disposed) {
+        void invoke({
+          call: 'rendererGone',
+          args: { windowKey, rendererId: expectedRendererId ?? null }
+        }).catch(() => {})
+      }
+    },
     waitForOwnershipSettled: async () => {
       await invoke({ call: 'settled' }).catch(() => {})
     },
@@ -120,10 +165,13 @@ export function createBackendWindowHostBridge(
       }
       void invoke({ call: 'lateHeldInput', args }).catch(() => settleHeldPtyInput(segments, false))
     },
-    restoredWindow: () => undefined
+    restoredWindow: (windowKey) => restoreController.restoredWindow(windowKey)
   }
 
   const host = createDesktopWindowHost({ ...deps, core })
+  hostRef = host
+  const menuSource = createBackendWindowMenuSource({ reader, host, invoke })
+  menuSourceRef = menuSource
   const { windows: w, persistence: p } = host
 
   const handleAction = async (a: BackendWindowHostAction): Promise<unknown> => {
@@ -165,6 +213,8 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'changed') {
       reader.update(a.snapshot)
       w.broadcastChanged(a.snapshot)
+    } else if (a.type === 'titles') {
+      menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
       const opts = a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : undefined
       if (a.payload) {
@@ -189,16 +239,39 @@ export function createBackendWindowHostBridge(
   }
 
   setDesktopWindowHostActionHandler(handleAction)
+  setBackendWindowOwnershipQuitHandler({
+    freezeForQuit() {
+      if (!quitFrozen) {
+        quitFrozen = true
+        sendQuitFreeze(true)
+      }
+    },
+    resumeAfterQuitAborted() {
+      if (quitFrozen) {
+        quitFrozen = false
+        sendQuitFreeze(false)
+        restoreController.resumeAfterQuitAborted()
+      }
+    }
+  })
   return {
     host,
     reader,
     handleAction,
+    restoreStartupWindows: (primaryWindow, windowListReady) =>
+      restoreController.restoreStartupWindows(primaryWindow, windowListReady),
+    onBackendConnectionChanged: (connected, incarnation) =>
+      restoreController.onBackendConnectionChanged(connected, incarnation),
     dispose(): void {
       if (!disposed) {
         disposed = true
+        quitFrozen = false
+        setBackendWindowOwnershipQuitHandler(null)
         setDesktopWindowHostActionHandler(null)
         setWindowOwnershipReader(null)
         closing.clear()
+        menuSource.dispose()
+        restoreController.dispose()
         host.dispose()
       }
     }

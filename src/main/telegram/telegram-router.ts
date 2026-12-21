@@ -120,11 +120,9 @@ export class TelegramRouter {
     ) {
       return IGNORE
     }
-    await this.deps.stateStore.recordPerson(
-      botId,
-      { userId: author.id, name: author.name, username: from.username },
-      now
-    )
+    const { id: userId, name } = author
+    const person = { userId, name, username: from.username, seenInDm: msg.chat.type === 'private' }
+    await this.deps.stateStore.recordPerson(botId, person, now)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
     const ageSec = Math.floor(now / 1000) - msg.date
 
@@ -193,8 +191,8 @@ export class TelegramRouter {
       return IGNORE
     }
     const topicId =
-      msg.chat.is_forum && msg.message_thread_id && msg.message_thread_id !== 1
-        ? msg.message_thread_id
+      msg.chat.is_forum && msg.is_topic_message === true && msg.message_thread_id !== 1
+        ? msg.message_thread_id || undefined
         : undefined
     const isTopic = topicId !== undefined
     // A paused bot keeps nothing, so no paused message reaches a later request's context.

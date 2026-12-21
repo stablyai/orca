@@ -1,11 +1,19 @@
 // Lark inbound attachment adapter on the shared connector attachment pipeline.
+import type { Bot } from '../../shared/bot-types'
+import {
+  formatConnectorFileLine,
+  MAX_HISTORY_FILES_PER_MESSAGE
+} from '../../shared/connectors/connector-file-line'
 import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-response-body'
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
+  MAX_INBOUND_ATTACHMENTS,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
+import { formatLarkMessageRef } from './lark-action-refs'
 import { replyLarkNote } from './lark-bridge-delivery'
 import {
   asLarkRecord,
@@ -14,7 +22,8 @@ import {
   LarkApiError
 } from './lark-http-transport'
 import { ATTACHMENT_ONLY_MSG_TYPES } from './lark-message-text'
-import type { LarkRestClient } from './lark-rest-client'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 const LARK_FILE_TOO_LARGE_CODE = 234037
@@ -62,7 +71,70 @@ export function listLarkMessageAttachments(
 export const hasLarkMessageAttachments = (msgType: string, content: string): boolean =>
   listLarkMessageAttachments(msgType, content).length > 0
 
-function mapLarkDownloadError(error: unknown): InboundAttachmentError {
+/** Admits attachments only from human senders already allowed to ask this bot in the chat. */
+export function canIncludeLarkMessageAttachments(
+  msg: Pick<LarkListedMessage, 'senderType' | 'senderId'>,
+  scope: {
+    bot: Partial<Pick<Bot, 'members'>>
+    appId: string
+    ownerOpenId?: string
+    chatId: string
+    isGroup: boolean
+    requesterOpenId?: string
+  }
+): boolean {
+  if (msg.senderType !== 'user' || !msg.senderId) {
+    return false
+  }
+  const bot = { members: scope.bot.members ?? [] }
+  return scope.isGroup
+    ? localSenderRole(bot, 'lark', scope.appId, scope.ownerOpenId, msg.senderId) !== null ||
+        localGroupAllowed(bot, 'lark', scope.appId, scope.chatId)
+    : msg.senderId === (scope.requesterOpenId ?? scope.ownerOpenId)
+}
+
+/** Formats attachment placeholder lines for a topic-history message (admitted senders get `--download`). */
+export function formatLarkTopicAttachmentLines(
+  msg: LarkListedMessage,
+  routed: LarkRoutedMessage
+): string {
+  const attachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
+  if (attachments.length === 0) {
+    return ''
+  }
+  const { app, bot, event } = routed
+  const chatId = msg.chatId ?? event.chatId
+  const downloadable = canIncludeLarkMessageAttachments(msg, {
+    bot,
+    appId: app.appId,
+    ownerOpenId: app.ownerOpenId,
+    chatId,
+    isGroup: true
+  })
+  const ref = downloadable
+    ? formatLarkMessageRef(app.appId, chatId, msg.messageId, msg.threadId ?? event.threadId)
+    : null
+  const lines = attachments.slice(0, MAX_HISTORY_FILES_PER_MESSAGE).map((item) =>
+    formatConnectorFileLine(
+      item.kind === 'unsupported'
+        ? { kind: item.name === 'sticker' ? 'sticker' : 'attachment' }
+        : {
+            id: item.key,
+            kind: item.kind,
+            name: item.name !== item.kind ? item.name : undefined,
+            type: item.mimeType
+          },
+      item.kind === 'unsupported' ? null : ref,
+      'lark'
+    )
+  )
+  if (attachments.length > MAX_HISTORY_FILES_PER_MESSAGE) {
+    lines.push('[more files on this message than are listed here]')
+  }
+  return lines.join('\n')
+}
+
+export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   if (error instanceof FetchResponseBodyTooLargeError) {
     return new InboundAttachmentError('too_large', error.message)
   }
@@ -78,24 +150,41 @@ function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   return new InboundAttachmentError('failed')
 }
 
+export type LarkAttachmentSource = {
+  item: InboundAttachmentItem
+  download: (
+    item: InboundAttachmentItem,
+    opts: { maxBytes: number; signal: AbortSignal }
+  ) => Promise<Buffer>
+}
+
 export async function prepareLarkInboundMessage(input: {
   client: LarkRestClient
   event: LarkInboundMessageEvent
   text: string
   agent?: string
   ensureChat?: () => Promise<unknown> | undefined
-}): Promise<{ text: string; images: string[] }> {
+  extraAttachments?: readonly LarkAttachmentSource[]
+  extraNotice?: string
+}): Promise<{ text: string; images: string[]; extraPromptLines: string[] }> {
+  const own = listLarkMessageAttachments(input.event.msgType, input.event.content)
+  const extra = input.extraAttachments ?? []
+  const downloaders = new WeakMap(extra.map((e) => [e.item, e.download]))
+  const all = [...own, ...extra.map((e) => e.item)]
   const resolved = await resolveInboundAttachments(
     {
-      listAttachments: (ev) => listLarkMessageAttachments(ev.msgType, ev.content),
-      downloadAttachment: async (item, { maxBytes, signal }) => {
+      listAttachments: () => all,
+      downloadAttachment: async (item, opts) => {
+        const custom = downloaders.get(item)
+        if (custom) {
+          return custom(item, opts)
+        }
         try {
           const { bytes } = await input.client.downloadMessageResource({
             messageId: input.event.messageId,
             fileKey: item.key,
             type: item.kind === 'image' ? 'image' : 'file',
-            maxBytes,
-            signal
+            ...opts
           })
           return bytes
         } catch (error) {
@@ -106,11 +195,16 @@ export async function prepareLarkInboundMessage(input: {
     input.event,
     { agent: input.agent, ensureChat: input.ensureChat }
   )
-  if (resolved.notice) {
-    await replyLarkNote(input.client, input.event.messageId, resolved.notice)
+  const notice = [input.extraNotice, resolved.notice].filter(Boolean).join('\n')
+  if (notice) {
+    await replyLarkNote(input.client, input.event.messageId, notice)
   }
+  const ownCount = own
+    .slice(0, MAX_INBOUND_ATTACHMENTS)
+    .filter((item) => item.kind !== 'unsupported').length
   return {
-    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines),
-    images: resolved.inlineImagePaths
+    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines.slice(0, ownCount)),
+    images: resolved.inlineImagePaths,
+    extraPromptLines: resolved.promptLines.slice(ownCount)
   }
 }

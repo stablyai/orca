@@ -1,7 +1,7 @@
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
-import { escapeFenceLikeLines } from './markdown-code-fence'
+import { escapeFenceLikeLines } from './markdown-paragraph-escape'
 import {
   BLANK_BEFORE_ATTRIBUTE,
   ITEM_BLOCKS_ATTRIBUTE,
@@ -10,11 +10,19 @@ import {
 import { escapeBulletRuleText } from './markdown-list-parse'
 
 // Only a wrap break writes a newline here; an empty line between two would end the item, so it is dropped.
-function itemInlineMarkdown(nodes: Iterable<Node>): string {
+function itemInlineMarkdown(
+  nodes: Iterable<Node>,
+  skipFirstBacktick = false,
+  escapeBareMarkers = false,
+  escapeFirstLine = false
+): string {
   const markdown = escapeFenceLikeLines(
     inlineNodesMarkdown(nodes, 'item')
       .replace(/\n\s*\n/g, '\n')
-      .trim()
+      .trim(),
+    skipFirstBacktick,
+    escapeBareMarkers,
+    escapeFirstLine
   )
   // A lone trailing <br> not from the source is the browser's invisible caret placeholder; a run of two draws an empty line.
   const trailing = trailingLineBreaks(markdown)
@@ -24,7 +32,7 @@ function itemInlineMarkdown(nodes: Iterable<Node>): string {
 }
 
 // Remove checkbox label/nested lists on clone only: live checkbox must remain, nested lists serialize at own indentation.
-export function listItemText(item: Element): string {
+export function listItemText(item: Element, isTask = false): string {
   const clone = item.cloneNode(true)
   // `cloneNode` is typed as returning a `Node`; an element's deep copy is an element.
   if (!(clone instanceof Element)) {
@@ -32,7 +40,7 @@ export function listItemText(item: Element): string {
   }
   clone.querySelectorAll('label').forEach((label) => label.remove())
   clone.querySelectorAll('ul, ol').forEach((list) => list.remove())
-  return itemInlineMarkdown(clone.childNodes)
+  return itemInlineMarkdown(clone.childNodes, isTask, true)
 }
 
 function hasOwnedCodeBlock(item: Element): boolean {
@@ -49,35 +57,62 @@ function hasOwnedCodeBlock(item: Element): boolean {
   return false
 }
 
+/** An item's blocks before its nested lists, and those after each list keyed by that list. */
+type ItemBlockMarkdown = { lead: string; afterList: Map<Element, string> }
+
 // An item's paragraphs and code blocks as Markdown lines, or null when the one-line writer applies.
-// Headings, quotes, tables and rules also fall back to that writer rather than lose their markers here.
-function listItemBlockMarkdown(item: Element, isTask: boolean): string | null {
+// Headings, quotes, tables and rules before a nested list also fall back to that writer rather than lose their markers here.
+function listItemBlockMarkdown(item: Element, isTask: boolean): ItemBlockMarkdown | null {
   if (!item.hasAttribute(ITEM_BLOCKS_ATTRIBUTE) && !hasOwnedCodeBlock(item)) {
     return null
   }
+  const afterList = new Map<Element, string>()
+  let list: Element | null = null
+  let lead = ''
+  let leadBlocks = 0
   let body = ''
+  let blockCount = 0
+  let droppedPlaceholder = false
+  let firstParagraphNodes: Node[] | null = null
   let previousCode: boolean | null = null
   let firstCode = false
-  // A fence needs no blank line beside it, so tight README items stay tight; paragraphs need one.
-  const push = (markdown: string, code: boolean) => {
+  // A fence needs no blank line beside it unless the source had one; paragraphs always need one.
+  const push = (markdown: string, code: boolean, blank = false) => {
     if (previousCode === null) {
       firstCode = code
-    } else {
-      body += previousCode || code ? '\n' : '\n\n'
+    } else if (body) {
+      body += (previousCode || code) && !blank ? '\n' : '\n\n'
     }
     body += markdown
     previousCode = code
+    blockCount += 1
   }
   let inline: Node[] = []
-  let nested = false
+  let paragraphBlank = false
   const flush = () => {
     const nodes = inline
-    const markdown = itemInlineMarkdown(nodes)
+    const markdown = itemInlineMarkdown(nodes, false, false, previousCode !== null)
     inline = []
     // A paragraph holding only the caret placeholder saves as nothing, as it does outside lists; an authored <br> stays.
     if (markdown && (markdown !== LINE_BREAK_TAG || endsSourceBreak(nodes))) {
-      push(markdown, false)
+      if (previousCode === null) {
+        firstParagraphNodes = nodes
+      }
+      push(markdown, false, paragraphBlank)
+    } else if (markdown === LINE_BREAK_TAG) {
+      droppedPlaceholder = true
     }
+    paragraphBlank = false
+  }
+  const endBody = () => {
+    flush()
+    if (!list) {
+      lead = body
+      leadBlocks = blockCount
+    } else if (body) {
+      afterList.set(list, body)
+    }
+    body = ''
   }
   const pending: (Node | null)[] = []
   const pushChildren = (parent: Node) => {
@@ -97,36 +132,48 @@ function listItemBlockMarkdown(item: Element, isTask: boolean): string | null {
     }
     if (node instanceof Element) {
       const tag = node.tagName.toLowerCase()
-      if (tag === 'ul' || tag === 'ol' || tag === 'label') {
-        nested ||= tag !== 'label'
+      if (tag === 'label') {
         continue
       }
-      if (nested || /^(h[1-6]|blockquote|table|hr)$/.test(tag)) {
+      if (tag === 'ul' || tag === 'ol') {
+        endBody()
+        list = node
+        // Blocks after a list escape as the item's later blocks, even under an empty lead.
+        previousCode ??= false
+        continue
+      }
+      const unsupported = /^(h[1-6]|blockquote|table|hr)$/.test(tag)
+      if (unsupported && !list) {
         return null
       }
       if (tag === 'pre') {
         flush()
-        push(codeBlockMarkdown(node), true)
+        push(codeBlockMarkdown(node), true, node.hasAttribute(BLANK_BEFORE_ATTRIBUTE))
         continue
       }
-      if (tag === 'p' || tag === 'div') {
+      // After a list the one-line writer would hoist their text above it, so it stays in place as paragraphs.
+      if (unsupported || tag === 'p' || tag === 'div') {
         flush()
+        paragraphBlank = node.hasAttribute(BLANK_BEFORE_ATTRIBUTE)
         pending.push(null)
         pushChildren(node)
         continue
       }
     }
-    if (nested && node.textContent?.trim()) {
-      return null
-    }
     inline.push(node)
   }
-  flush()
-  if (!body) {
-    return null
+  endBody()
+  // The one-line writer would also read the blocks after a nested list, so it never writes such an item.
+  if (!lead) {
+    return afterList.size ? { lead, afterList } : null
+  }
+  if (leadBlocks === 1 && !firstCode) {
+    return (droppedPlaceholder || afterList.size > 0) && firstParagraphNodes
+      ? { lead: itemInlineMarkdown(firstParagraphNodes, isTask, true), afterList }
+      : null
   }
   // The task reader cannot open a fence after the checkbox, so an empty first line holds the place.
-  return isTask && firstCode ? `${LINE_BREAK_TAG}\n${body}` : body
+  return { lead: isTask && firstCode ? `${LINE_BREAK_TAG}\n${lead}` : lead, afterList }
 }
 
 /** The lists directly inside an item, rather than every list anywhere beneath it. */
@@ -173,26 +220,35 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
       if (item.tagName.toLowerCase() !== 'li') {
         return ''
       }
-      let marker: string
-      if (isTask) {
-        const input = item.querySelector<HTMLInputElement>('input[type="checkbox"]')
-        marker = `- [${input && input.checked ? 'x' : ' '}] `
-      } else {
-        // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-        const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
-        marker = tag === 'ol' ? `${listNumber || orderedStart + index}. ` : '- '
-      }
+      // `||` rather than `??`: an empty attribute is no number, and the next source answers.
+      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+      const itemNumber = isTask
+        ? listNumber
+        : tag === 'ol'
+          ? listNumber || String(orderedStart + index)
+          : null
+      const itemMarker = itemNumber ? `${itemNumber}. ` : '- '
+      const marker = isTask
+        ? `${itemMarker}[${item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ? 'x' : ' '}] `
+        : itemMarker
       const blockMarkdown = listItemBlockMarkdown(item, isTask)
-      const continuation = indent + ' '.repeat(tag === 'ol' ? marker.length : 2)
-      const text = escapeRuleText(marker, blockMarkdown ?? listItemText(item), indent)
+      const continuation = indent + ' '.repeat(itemMarker.length)
+      const text = escapeRuleText(marker, blockMarkdown?.lead ?? listItemText(item, isTask), indent)
       // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
       const followingIndent =
         !blockMarkdown && text.includes('\n') ? wrappedLineIndent(item, continuation) : continuation
       const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
       const childIndent =
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
+      // A blank line keeps blocks after a nested list from reading as its last item's lazy lines.
       const nested = directNestedLists(item)
-        .map((list) => listMarkdown(list, childIndent, legacyChildIndent))
+        .flatMap((list) => {
+          const blocks = blockMarkdown?.afterList.get(list)
+          return [
+            listMarkdown(list, childIndent, legacyChildIndent),
+            blocks ? `\n${continuation}${indentFollowingLines(blocks, continuation)}` : ''
+          ]
+        })
         .filter(Boolean)
         .join('\n')
       const gap = indent && item.hasAttribute(BLANK_BEFORE_ATTRIBUTE) ? '\n' : ''

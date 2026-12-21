@@ -371,7 +371,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   if (providerFrame) {
     return (
       <div ref={rowRef}>
-        <ProviderFrameRow block={providerFrame} />
+        <ProviderFrameRow block={providerFrame} revealChevronOnHover />
       </div>
     )
   }
