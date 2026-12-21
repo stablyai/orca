@@ -4,6 +4,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
 import {
+  attemptIdentity,
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
@@ -37,7 +38,7 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
     saved: HostUsageLimitCut,
     cut: HostUsageLimitCut,
     holds: UsageLimitAccountHolds,
-    attempt: UsageLimitContinueAttempt | undefined
+    attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => Promise<void>
   unopenedRoots?: UnopenedRootRecovery
   stopRootCommits?: () => void
@@ -143,12 +144,15 @@ export function start(
       )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
-    async updateMailHold(id, saved, cut, holds, attempt) {
+    async updateMailHold(id, saved, cut, holds, attempts) {
       const { store, usageLimitAutoContinue: auto } = context.deps
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
       const binding = holds.attributionBinding(id)
+      const key = attemptIdentity(cut)
       const current = () => {
         const record = store.getRecord(id)
+        const live = attempts.get(id)
+        const attempt = live?.identity === key ? live : undefined
         // An unconfirmed final send may already have started the continuation.
         return (
           !attempt?.unconfirmed &&
