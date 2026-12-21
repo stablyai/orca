@@ -18,6 +18,7 @@ const result = await build({
     // Outside the package because it reuses the app's usage parsers and prices.
     { in: 'src/main/quibo-usage/usage-scan.ts', out: 'quibo-usage' },
     { in: 'src/packages/quibo-engine/src/client/index.ts', out: 'quibo-engine-client' },
+    { in: 'src/packages/quibo-engine/src/library/index.ts', out: 'quibo-library' },
     { in: 'src/packages/quibo/src/insights/plugin-insights.ts', out: 'quibo-insights' },
     {
       in: 'src/renderer/src/components/quibo-insights/insights-fixture-data.ts',

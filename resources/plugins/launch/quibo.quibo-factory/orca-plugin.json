@@ -17,7 +17,8 @@
         "title": "Quibo: Send diff comment to factory agent",
         "when": "workspace"
       },
-      { "id": "switch-organisation", "title": "Quibo: Switch organisation" }
+      { "id": "switch-organisation", "title": "Quibo: Switch organisation" },
+      { "id": "library", "title": "Quibo: List library entries" }
     ],
     "statusBarItems": [
       { "id": "organisation", "command": "switch-organisation" },
@@ -56,6 +57,14 @@
         "description": "Shows invented data in Kanban, Inbox, Workflows, Members, Budgets and Machines instead of the factory database or engine. Nothing is sent or saved.",
         "type": "boolean",
         "default": false
+      },
+      {
+        "key": "libraryFolders",
+        "title": "Library folders",
+        "description": "One source=folder per line, such as org=/path/to/org-library or repo:web=/path/to/web. Each folder holds knowledge, skills, agents, rules and learnings.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
       },
       {
         "key": "envFile",
