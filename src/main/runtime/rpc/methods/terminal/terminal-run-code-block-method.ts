@@ -83,9 +83,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
           runs.forget(mark)
           throw error
         })
-      if (terminal.ptyId) {
-        runs.bind(mark, terminal.ptyId)
-      }
+      runs.bind(mark, terminal)
       // The host's own cap: a client that reloaded or lost its link mid-run never closes the terminal.
       setTimeout(() => {
         runs.forget(mark)
@@ -103,6 +101,10 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     handler: async (params, { runtime }) => {
       // Resolved as terminal.read resolves it: an unknown handle is not started, a stale one throws.
       // exitCode once the done mark printed, which a tail read can lose behind a descendant's output.
+      const finished = runtime.codeBlockRuns.finishedOn(params.mark, params.terminal)
+      if (finished) {
+        return finished
+      }
       const ptyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
       return ptyId ? runtime.codeBlockRuns.stateOn(params.mark, ptyId) : { started: false }
     }

@@ -7,7 +7,7 @@ const mark = `__orca_run_${'c'.repeat(32)}`
 it('proves a start and an exit only for the PTY that printed the marks, even split across chunks', () => {
   const runs = new CodeBlockRuns()
   runs.expect(mark)
-  runs.bind(mark, 'pty-run')
+  runs.bind(mark, { handle: 'term-run', ptyId: 'pty-run' })
   runs.scan('pty-other', `\x1b[8m${mark}_start\x1b[0m\n`)
   runs.scan('pty-run', `'${mark}' bash\r\n`)
   expect(runs.stateOn(mark, 'pty-run')).toEqual({ started: false })
@@ -24,6 +24,8 @@ it('proves a start and an exit only for the PTY that printed the marks, even spl
   expect(runs.stateOn(mark, 'pty-run')).toEqual({ started: true, exitCode: 127 })
   expect(() => guard?.('pty-run')).toThrow('terminal_guard_not_writable')
   expect(runs.writeGuard('pty-other')).toBeUndefined()
+  // The exit outlives the run's PTY, for the handle the run was made with.
   runs.forgetPty('pty-run')
-  expect(runs.stateOn(mark, 'pty-run')).toEqual({ started: false })
+  expect(runs.finishedOn(mark, 'term-run')).toEqual({ started: true, exitCode: 127 })
+  expect(runs.finishedOn(mark, 'term-other')).toBeUndefined()
 })

@@ -181,15 +181,26 @@ export async function runCodeBlockScript(args: {
         { terminal: handle, mark }
       ).catch(() => ({ started: false, exitCode: undefined }))
       started ||= host.started === true
-      // Read after the host's answer, so a finished run's output is all there.
-      const read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
+      const hostExitCode = typeof host.exitCode === 'number' ? host.exitCode : null
+      // Read after the host's answer, so a finished run's output is all there. A finished run's
+      // terminal may close before this read; its exit still stands, with the output read so far.
+      let read: TerminalRead
+      try {
+        read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
+      } catch (error) {
+        if (hostExitCode === null) {
+          throw error
+        }
+        onUpdate({ status: 'done', output, exitCode: hostExitCode })
+        return
+      }
       const result = codeBlockRunOutput(read.terminal.tail, mark, started)
       if (result.output !== output) {
         changedAt = Date.now()
       }
       output = result.output
       started = result.started
-      const exitCode = typeof host.exitCode === 'number' ? host.exitCode : result.exitCode
+      const exitCode = hostExitCode ?? result.exitCode
       if (exitCode !== null) {
         onUpdate({ status: 'done', output, exitCode })
         return
