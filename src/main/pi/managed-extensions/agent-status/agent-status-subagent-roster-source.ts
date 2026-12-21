@@ -183,6 +183,7 @@ export function getPiSubagentRosterEventSourceLines(): string[] {
     '  }',
     // A child-held turn posts nothing of its own, so keep restating it with the live roster.
     '  function syncHeldTurnRepostCheck(): void {',
+    '    if (!process.env.ORCA_PANE_KEY) return',
     '    if (!isHeldByChildren()) {',
     '      clearHeldTurnRepostCheck()',
     '      return',

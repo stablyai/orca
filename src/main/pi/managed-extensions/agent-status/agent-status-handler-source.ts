@@ -158,11 +158,18 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     ...ompUnwrittenSessionFieldsSourceLines,
     '// Inherited pane identity permits only the lead process; PID equality retains in-process reloads.',
     'export default function (pi): void {',
+    ...(kind === 'pi'
+      ? [
+          // Plain Pi exits at factory entry; Orca native chat has no pane key and still needs the child roster.
+          '  if (!process.env.ORCA_PANE_KEY && !(process.env.ORCA_STRUCTURED_SESSION && !isOmpRuntime())) return'
+        ]
+      : ['  if (!process.env.ORCA_PANE_KEY) return']),
     ...primeDaemonWorkerGuard,
     `  const ownerPid = process.env.${ownerEnv}`,
     '  const selfPid = String(process.pid)',
     '  if (ownerPid && ownerPid !== selfPid && isStatusOwnerAlive(ownerPid)) return',
     `  process.env.${ownerEnv} = selfPid`,
+    '  initPostQueue()',
     '  resetPostQueue()',
     ...getPiSubagentRosterSetupSourceLines(kind),
     ...getOmpSessionOwnerHandlerSourceLines(kind),
