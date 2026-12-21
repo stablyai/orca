@@ -108,7 +108,7 @@ export async function updateBotGroup(
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
-      const group = await retireMembers(groups, {
+      const next: BotGroup = {
         ...previous,
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
@@ -120,9 +120,8 @@ export async function updateBotGroup(
           }))
         }),
         replyMode
-      })
-      permissions.save()
-      return group
+      }
+      return await retireMembers(groups, next, permissions.save)
     } catch (error) {
       await closeSessions(groups, joining.flat())
       throw error
@@ -198,7 +197,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
 
 /** Saves `next` as the following revision; members it dropped keep their turns frozen as
  *  they stood, and their sessions close. A default that left falls back to mentions only. */
-async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<BotGroup> {
+async function retireMembers(groups: BotGroupRuntime, next: BotGroup, committed?: () => void) {
   const previous = groups.store.get(next.id)
   const { replyMode } = next
   const group: BotGroup = {
@@ -209,16 +208,14 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
         ? { kind: 'mentions' }
         : replyMode
   }
-  const kept = new Set(
-    botGroupRoomMembers(group)
-      .flat()
-      .map((member) => member.sessionId)
-  )
+  const active = botGroupRoomMembers(group).flat()
+  const kept = new Set(active.map((member) => member.sessionId))
   const leaving = botGroupRoomMembers(previous)
     .flat()
     .filter((old) => !kept.has(old.sessionId))
   if (leaving.length === 0) {
     groups.store.put(group)
+    committed?.()
     groups.changed()
     return group
   }
@@ -258,6 +255,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
       })
     }
   })
+  committed?.()
   publishMembershipRevocation(leaving)
   await closeSessions(groups, leaving)
   groups.changed()
