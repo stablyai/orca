@@ -7,6 +7,7 @@ import type { UpdateCheckOptions } from '../../../../../shared/updater/update-st
 export function runUpdateCheck(options?: UpdateCheckOptions): void {
   appStoreActions.setUpdateStartedInSettings(true)
   void window.api.updater.check(options).catch((error: unknown) => {
+    appStoreActions.setUpdateStartedInSettings(false)
     toast.error(
       translate('auto.components.UpdateCard.checkFailed', 'Could not check for updates.'),
       {
