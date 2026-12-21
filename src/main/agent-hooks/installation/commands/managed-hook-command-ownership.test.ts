@@ -454,6 +454,11 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const curEarly = `/bin/sh -c ${quoteStartupArg(`${pExit('{"continue":true}')}${mkIf('cursor-hook.sh', '', `ORCA_CURSOR_HOOK_RESPONSE='{"continue":true}' `, `printf '%s\\n' '{"continue":true}'; ${dr}`)}`, 'posix')}`
     const agyEarly = `/bin/sh -c ${quotePosixShell(`${pExit('{"decision":""}')}${mkIf('antigravity-hook.sh', '', `${HOOK_PARENT_CAPTURE}ORCA_ANTIGRAVITY_EVENT='Stop' `, `printf '%s\\n' '{"decision":""}'; ${bg}`)}`)}`
     const agyUnpfx = `/bin/sh -c ${quotePosixShell(mkIf('antigravity-hook.sh', pg, `${HOOK_PARENT_CAPTURE}ORCA_ANTIGRAVITY_EVENT='Stop' `, `printf '%s\\n' '{"decision":""}'; exit 0`))}`
+    // Frozen 4c8a3e3f25c^ Cursor beforeShellExecution commands (before #45522 removed {"permission":"allow"}).
+    const curPermPosix =
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ]; then ORCA_CURSOR_HOOK_RESPONSE='{\"permission\":\"allow\"}' /bin/sh '/Users/dev/.orca/agent-hooks/cursor-hook.sh'; else printf '%s\\n' '{\"permission\":\"allow\"}'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi"
+    const curPermManaged =
+      "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{\"permission\":\"allow\"}'\"'\"' /bin/sh '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{\"permission\":\"allow\"}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'"
 
     const owned: [string, (c: string | undefined) => boolean, string][] = [
       ['current claude', mC, curC],
@@ -471,6 +476,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ['unprefixed claude', mC, unpfxC],
       ['unprefixed gemini', mG, mkIf('gemini-hook.sh', pg, '', "printf '%s\\n' '{}'; exit 0")],
       ['unprefixed agy', mA, agyUnpfx],
+      ['historical cursor perm POSIX', isCursorManagedCommand, curPermPosix],
+      ['historical cursor perm managed', isCursorManagedCommand, curPermManaged],
       ['Qwen post-drain {}', mQ, qwen('$env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE')]
     ]
     const u = { type: 'command' as const, command: 'echo user' }
@@ -478,6 +485,9 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       expect(matcher(cmd), l).toBe(true)
       const list = [{ hooks: [u, { type: 'command' as const, command: cmd }] }]
       expect(removeManagedCommands(list, matcher)[0]?.hooks, l).toEqual([u])
+      expect(removeManagedCommands([{ command: u.command }, { command: cmd }], matcher), l).toEqual(
+        [{ command: u.command }]
+      )
     }
 
     const cCmd = 'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd'
@@ -494,6 +504,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     const claudeEnv = curC.replace('/bin/sh "${HOME-}', 'TEAM_MODE=custom /bin/sh "${HOME-}')
     const agyEnv = agyStop.replace('ORCA_ANTIGRAVITY', 'TEAM_MODE=custom ORCA_ANTIGRAVITY')
     const caseArm = curC.replace('case "${HOME-}" in ', 'case "${HOME-}" in custom) echo user ;; ')
+    const perm = '{"permission":"allow"}'
+    const curPermEnvPrefix = `ORCA_CURSOR_HOOK_RESPONSE='${perm}' `
     const userEdited: [string, (c: string | undefined) => boolean, string][] = [
       ['-n/-z gemini', mG, flip(gem)],
       ['-n/-z claude', mC, flip(curC)],
@@ -506,6 +518,42 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ['Copilot event POSIX', mCo, cop.replace('SessionStart', 'TeamCustom')],
       ['Copilot event PS', mCo, copPs],
       ['Cursor after drain', isCursorManagedCommand, moved],
+      [
+        'Cursor perm altered fallback',
+        isCursorManagedCommand,
+        curPermPosix.replace(`printf '%s\\n' '${perm}'`, "printf '%s\\n' '{}'")
+      ],
+      [
+        'Cursor perm altered env',
+        isCursorManagedCommand,
+        curPermPosix.replace(curPermEnvPrefix, "ORCA_CURSOR_HOOK_RESPONSE='{}' ")
+      ],
+      [
+        'Cursor perm missing env',
+        isCursorManagedCommand,
+        curPermPosix.replace(curPermEnvPrefix, '')
+      ],
+      [
+        'Cursor perm missing fallback',
+        isCursorManagedCommand,
+        curPermPosix.replace(`printf '%s\\n' '${perm}'; `, '')
+      ],
+      [
+        'Cursor perm direct assign',
+        isCursorManagedCommand,
+        `${curPermEnvPrefix}/bin/sh '${base}/cursor-hook.sh'`
+      ],
+      [
+        'Cursor perm early-exit reply',
+        isCursorManagedCommand,
+        `${pExit(perm)}${mkIf('cursor-hook.sh', '', curPermEnvPrefix, `printf '%s\\n' '${perm}'; ${dr}`)}`
+      ],
+      [
+        'Cursor perm early-exit {}',
+        isCursorManagedCommand,
+        `${p0}${mkIf('cursor-hook.sh', '', curPermEnvPrefix, `printf '%s\\n' '${perm}'; ${dr}`)}`
+      ],
+      ['Cursor perm no-drain exit 0', isCursorManagedCommand, curPermPosix.replace(dr, 'exit 0')],
       ['case arm', mC, caseArm],
       ['Qwen alias removed', mQ, qwen('$env:ORCA_PANE_KEY')]
     ]
@@ -513,6 +561,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       expect(matcher(cmd), l).toBe(false)
       const list = [{ hooks: [{ type: 'command' as const, command: cmd }] }]
       expect(removeManagedCommands(list, matcher), l).toHaveLength(1)
+      expect(removeManagedCommands([{ command: cmd }], matcher), l).toHaveLength(1)
     }
   })
 })

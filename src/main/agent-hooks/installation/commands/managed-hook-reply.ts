@@ -85,10 +85,7 @@ export function isAllowedManagedHookReply(
     return false
   }
   if (reply === '{"permission":"allow"}') {
-    return (
-      ctx.agentName === 'cursor' &&
-      (cursorResponse === undefined || cursorResponse === '{"permission":"allow"}')
-    )
+    return ctx.agentName === 'cursor' && cursorResponse === '{"permission":"allow"}'
   }
   return (
     reply === '{"decision":"ask"}' &&

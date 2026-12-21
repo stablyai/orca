@@ -60,13 +60,18 @@ function isAllowedManagedHookEnv(
   value: string,
   scriptNames: ReadonlySet<string>,
   agentName: string,
-  options: { runtimeHome?: boolean } = {}
+  options: { runtimeHome?: boolean; allowHistorical?: boolean } = {}
 ): boolean {
   if (options.runtimeHome) {
     return false
   }
   if (agentName === 'cursor') {
-    return key === 'ORCA_CURSOR_HOOK_RESPONSE' && (value === '{}' || value === '{"continue":true}')
+    return (
+      key === 'ORCA_CURSOR_HOOK_RESPONSE' &&
+      (value === '{}' ||
+        value === '{"continue":true}' ||
+        (options.allowHistorical === true && value === '{"permission":"allow"}'))
+    )
   }
   if (agentName === 'copilot') {
     return key === 'ORCA_COPILOT_HOOK_EVENT' && COPILOT_EVENT_SET.has(value)
@@ -80,7 +85,7 @@ function isAllowedManagedHookEnv(
 function parseManagedDirectShellCommand(
   command: string,
   ctx: PowerShellOwnershipDeps,
-  options?: { runtimeHome?: boolean; exactRawPath?: string }
+  options?: { runtimeHome?: boolean; exactRawPath?: string; allowHistorical?: boolean }
 ): { env: ManagedHookEnvPair | null } | null {
   let rest = command.trim()
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
