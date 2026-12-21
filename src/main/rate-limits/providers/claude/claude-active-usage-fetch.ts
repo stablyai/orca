@@ -55,9 +55,11 @@ async function readActiveClaudeRateLimits(
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const auth = options?.authPreparation
-  const prov = auth?.provenance ?? 'system'
-  const home = H.resolveClaudeUsageHomeKey(auth)
+  const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
+  const [home, credOpts] = [
+    H.resolveClaudeUsageHomeKey(auth),
+    resolveClaudeOAuthCredentialReadOptions(auth)
+  ]
   const hold = H.checkClaudeRateLimitHold(home)
   if (hold) {
     options?.onAdmissionOutcome?.('cached-429-hold')
@@ -68,11 +70,9 @@ async function readActiveClaudeRateLimits(
       retryAtMs: hold.retryAtMs
     })
   }
-  const credOpts = resolveClaudeOAuthCredentialReadOptions(auth)
-  const readCred = (s: AbortSignal) => readClaudeOAuthCredentials(credOpts, s)
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),
-    readCred,
+    (s) => readClaudeOAuthCredentials(credOpts, s),
     options?.signal
   )
   if (!credentials || options?.signal?.aborted) {
@@ -147,15 +147,17 @@ async function readActiveClaudeRateLimits(
       )
     }
   }
-  const tok = credentials.token
-  const dig = H.hashClaudeUsageToken(tok)
-  const rej = options?.rejectedTokensByHome
-  const prevRej = rej?.get(home)
+  const [tok, rej, exp, sig] = [
+    credentials.token,
+    options?.rejectedTokensByHome,
+    options?.explicit === true,
+    options?.signal
+  ]
+  const [dig, prevRej] = [H.hashClaudeUsageToken(tok), rej?.get(home)]
   if (prevRej?.fingerprint === dig) {
     options?.onAdmissionOutcome?.('cached-auth-or-400-hold')
     return usageErrorResult(prevRej.error, credentials, metadata)
   }
-  const [exp, sig] = [options?.explicit === true, options?.signal]
   const proxy =
     auth && auth.runtime !== 'wsl'
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
@@ -191,24 +193,17 @@ async function readActiveClaudeRateLimits(
   }
   rej?.delete(home)
   const elig = isClaudeResetGrantEligible(usage, {
-    includeResetGrants: options?.includeResetGrants,
+    ...options,
     runtime: auth?.runtime,
     explicit: exp,
     authProvenance: prov,
-    readingAccount: auth?.readingAccount,
-    previousReading: options?.previousReading
+    readingAccount: auth?.readingAccount
   })
   const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
-    let [cacheable, skipped] = [false, false]
-    const onCacheable = () => void (cacheable = true)
-    const onSkipped = () => void (skipped = true)
-    const gh = { ...h, onCacheable, onSkipped }
-    return {
-      kind: 'ok' as const,
-      value: await fetchClaudeResetGrants(tok, s, proxy, undefined, gh),
-      cacheable,
-      skipped
-    }
+    const f = { c: false, s: false }
+    const gh = { ...h, onCacheable: () => void (f.c = true), onSkipped: () => void (f.s = true) }
+    const value = await fetchClaudeResetGrants(tok, s, proxy, undefined, gh)
+    return { kind: 'ok' as const, value, cacheable: f.c, skipped: f.s }
   }
   const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
   const g = gRes && gRes.kind !== 'aborted' ? gRes : null
@@ -246,21 +241,16 @@ function usageErrorResult(
     })
   }
   // Retain both the 429 polling delay and its user-visible cause.
-  const retryAtMs =
-    explicitRetryAtMs ??
-    (error instanceof OAuthUsageError && error.retryAfterMs
-      ? Date.now() + error.retryAfterMs
-      : undefined)
+  const retryAfterMs = error instanceof OAuthUsageError ? error.retryAfterMs : null
+  const retryAtMs = explicitRetryAtMs ?? (retryAfterMs ? Date.now() + retryAfterMs : undefined)
   return makeClaudeUsageResult(
     'error',
     failureKind === 'stale-token'
       ? // Idle login's access token lapsed, not the login; Claude refreshes it when it next runs.
         'Claude usage updates the next time Claude runs.'
-      : failureKind === 'rate-limited'
-        ? H.CLAUDE_USAGE_MSG.r
-        : failureKind === 'missing-scope'
-          ? H.CLAUDE_USAGE_MSG.s
-          : 'Claude usage is unavailable.',
+      : H.CLAUDE_USAGE_MSG[
+          failureKind === 'rate-limited' ? 'r' : failureKind === 'missing-scope' ? 's' : 'u'
+        ],
     {
       ...metadata,
       failureKind,

@@ -28,14 +28,15 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   }
 
   async refresh(
-    displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
+    displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+    options?: { explicit?: boolean }
   ): Promise<RateLimitState> {
-    // User refresh must bypass recent poll/focus throttles.
-    const claude = displayedAccounts.includes('claude') && !this.isProviderUsageEnabled('claude')
-    const codex = displayedAccounts.includes('codex') && !this.isProviderUsageEnabled('codex')
+    const explicit = options?.explicit ?? displayedAccounts !== undefined
+    const claude = displayedAccounts?.includes('claude') && !this.isProviderUsageEnabled('claude')
+    const codex = displayedAccounts?.includes('codex') && !this.isProviderUsageEnabled('codex')
     await Promise.all([
-      this.fetchAll({ force: true, explicit: true }),
-      claude && this.fetchClaudeOnly({ force: true, explicit: true, allowDisabled: true }),
+      this.fetchAll({ force: true, explicit }),
+      claude && this.fetchClaudeOnly({ force: true, explicit, allowDisabled: true }),
       codex && this.fetchCodexOnly({ force: true, allowDisabled: true })
     ])
     return this.getState()
@@ -329,10 +330,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return this.getState()
     }
-    this.updateState({
-      ...this.state,
-      claude: this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
-    })
+    const prev = targetChanged ? null : this.state.claude
+    this.updateState({ ...this.state, claude: this.withFetchingStatus(prev, 'claude') })
     await this.fetchClaudeOnly({ force: true, explicit, allowDisabled: explicit })
     return this.getState()
   }

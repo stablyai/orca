@@ -85,12 +85,9 @@ async function readInactiveClaudeAccountUsage(
           ? claudeUsageUnavailable()
           : readLogin(a, { ...options, signal: ac.signal })
       )
-      .catch(() => claudeUsageUnavailable())
+      .catch(claudeUsageUnavailable)
     return await new Promise<ProviderRateLimits>((res) => {
       const done = () => res(claudeUsageUnavailable())
-      if (ac.signal.aborted) {
-        return done()
-      }
       ac.signal.addEventListener('abort', done, { once: true })
       void read.then((r) => (ac.signal.removeEventListener('abort', done), res(r)))
     })

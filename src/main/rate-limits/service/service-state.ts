@@ -36,6 +36,8 @@ import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
 
+type QueuedGated = false | { allowDisabled: boolean; explicit?: boolean; targetKey?: string }
+
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
     claude: null,
@@ -105,10 +107,10 @@ export abstract class RateLimitServiceState {
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean; explicit?: boolean } | null = null
-  protected codexOnlyFetchQueued: false | { allowDisabled: boolean; explicit?: boolean } = false
-  protected claudeOnlyFetchQueued: false | { allowDisabled: boolean; explicit?: boolean } = false
+  protected codexOnlyFetchQueued: QueuedGated = false
+  protected claudeOnlyFetchQueued: QueuedGated = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: false | { allowDisabled: boolean; explicit?: boolean } = false
+  protected kimiOnlyFetchQueued: QueuedGated = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -306,6 +308,11 @@ export abstract class RateLimitServiceState {
       }
     }
   }
+
+  protected claudeTargetKey = () =>
+    this.claudeFetchTarget.runtime === 'wsl'
+      ? `wsl:${(this.claudeFetchTarget.wslDistro ?? '').toLowerCase()}`
+      : 'host'
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]

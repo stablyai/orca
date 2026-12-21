@@ -83,10 +83,13 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   ): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
-        const p = this[flag]
+        const targetKey = flag === 'claudeOnlyFetchQueued' ? this.claudeTargetKey() : ''
+        const q = this[flag]
+        const p = q && (!targetKey || q.targetKey === targetKey) ? q : null
         this[flag] = {
-          allowDisabled: Boolean((p && p.allowDisabled) || options.allowDisabled),
-          explicit: Boolean((p && p.explicit) || options.explicit)
+          allowDisabled: Boolean(p?.allowDisabled || options.allowDisabled),
+          explicit: Boolean(p?.explicit || options.explicit),
+          targetKey
         }
         return this.waitForFetchIdle()
       }
@@ -104,12 +107,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }
 
   protected fetchClaudeOnly(options?: GatedFetchOptions): Promise<void> {
-    const { force = false, explicit = false, allowDisabled = false } = options ?? {}
-    return this.fetchGatedProvider(
-      'claudeOnlyFetchQueued',
-      (s) => this.runFetchClaudeOnlyCycle(s, { force, explicit, allowDisabled }),
-      options
-    )
+    const o = { force: false, explicit: false, allowDisabled: false, ...options }
+    const run: FetchCycle = (s) => this.runFetchClaudeOnlyCycle(s, o)
+    return this.fetchGatedProvider('claudeOnlyFetchQueued', run, options)
   }
 
   private fetchQueuedProvider(
@@ -295,7 +295,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.claudeOnlyFetchQueued) {
       const q = this.claudeOnlyFetchQueued
       this.claudeOnlyFetchQueued = false
-      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, ...q })
+      const o = q.targetKey === this.claudeTargetKey() ? q : { allowDisabled: false }
+      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, ...o })
     }
     if (this.kimiOnlyFetchQueued) {
       const { allowDisabled } = this.kimiOnlyFetchQueued
