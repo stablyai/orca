@@ -25529,6 +25529,9 @@
           "hostUnreachable": "Orca konnte nicht bestätigen, dass der Host dieses Chats Namen speichern kann. Versuche es erneut, sobald er verbunden ist.",
           "windowOnly": "Nur in diesem Fenster umbenannt",
           "windowOnlyUnavailable": "Das Speichern von Chat-Namen ist auf diesem Host nicht verfügbar oder die Orca-Versionen sind inkompatibel, daher behalten andere Fenster und Geräte den alten Namen."
+        },
+        "chatTab": {
+          "newChat": "Neuer Chat"
         }
       }
     },
@@ -26933,7 +26936,8 @@
         "ghostHostLine": "{{host}} ist kein gespeicherter Host mehr. Die Dateien bleiben dort.",
         "disconnectedHostLine": "{{host}} ist nicht verbunden. Die Dateien bleiben auf dem Host.",
         "filesStayLine": "Die Dateien bleiben auf {{host}}.",
-        "removing": "Wird entfernt…"
+        "removing": "Wird entfernt…",
+        "wslOfflineLine": "{{name}} hat Dateien in {{distro}}, das Orca nicht mehr von Windows aus öffnet. Orca beendet seine Terminals und vergisst ihn; alle Dateien bleiben, wo sie sind."
       }
     },
     "terminal": {
@@ -29519,9 +29523,10 @@
       "remove": "Aus Orca entfernen…",
       "refusal": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca.",
       "driveRefusal": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie unter ihrem Windows-Laufwerkspfad oder entferne sie aus Orca.",
-      "driveProjectRefusal": "Dieser Workspace liegt in {{distro}}, das Orca nicht mehr von Windows aus öffnet. Entferne den Workspace oder öffne ihn in einem WSL-Terminal, um seine Änderungen zu behalten.",
+      "driveProjectRefusal": "Dieser Workspace liegt in {{distro}}, das Orca nicht mehr von Windows aus öffnet. Entferne ihn aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn in einem WSL-Terminal.",
+      "hostRefusal": "Orca auf dem Host-Computer kann diesen Workspace nicht öffnen, solange {{distro}} dort offline ist. Entferne ihn auf diesem Computer aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
-      "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne diesen Workspace oder öffne ihn in einem WSL-Terminal, um seine Änderungen zu behalten.",
+      "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne ihn aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
       "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Workspaces dann auf seinen Host, oder entferne sie aus Orca.",
@@ -32423,7 +32428,12 @@
         "pick": "Zugewiesen an: {{name}}",
         "paused": "Pausiert"
       },
-      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut."
+      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut.",
+      "search": {
+        "label": "Elemente suchen",
+        "placeholder": "Elemente suchen…",
+        "noMatches": "Keine Elemente passen zu „{{query}}“."
+      }
     },
     "search": {
       "open": "Bots suchen",
@@ -32641,7 +32651,7 @@
         "copyLink": "Link kopieren",
         "linkUntil": "(funktioniert einmal, bis {{time}}).",
         "linkOnce": "(funktioniert einmal).",
-        "tryIt": "Probiere es in einem beliebigen Kanal oder einer DM aus",
+        "tryIt": "Erwähne @{{name}} in einem beliebigen Kanal oder einer DM",
         "preview": {
           "label": "Erwähne @{{name}} in Slack, um ihn zu fragen.",
           "now": "jetzt",
@@ -35728,7 +35738,7 @@
       "selected_one": "{{count}} von {{total}}",
       "selected_other": "{{count}} von {{total}}"
     },
-    "wslMemberOnWindowsDrive": "„{{member}}“ liegt in WSL ({{distro}}), aber der Ordner dieses Workspaces liegt auf einem Windows-Laufwerk, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Workspace-Ordner in {{distro}} oder lass „{{member}}“ weg und versuche es dann erneut."
+    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Workspaces liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Workspace-Ordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
   },
   "orchestration": {
     "progressNote": {

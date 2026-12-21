@@ -16,6 +16,7 @@ vi.mock('./use-task-page-gitlab-todos-loading', () => ({
 
 import { useAppStore } from '@/store'
 import { useTaskPageGitLabLoading } from './use-task-page-gitlab-loading'
+import { spendGitHubLandingEntry } from '../github/refresh/task-page-github-landing-wake'
 import { runTaskPageGitHubLandingRefresh } from '../github/refresh/task-page-github-landing-refresh-run'
 import type { TaskPageGitHubLandingRefreshModel } from '../github/refresh/task-page-github-landing-refresh-model'
 import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
@@ -48,6 +49,7 @@ const model = (
   selectedReposKey,
   primaryRepo: repoRow(),
   taskSource,
+  visibleTaskProviders: taskSource === 'gitlab' ? ['github', 'gitlab'] : ['github'],
   setGitlabItems: vi.fn(),
   setGitlabLoading,
   setGitlabError: vi.fn(),
@@ -118,6 +120,7 @@ it("wakes the GitLab list the user entered after Tasks' GitHub pass ran first", 
     {
       taskResumeApplied: true,
       taskSource: 'gitlab',
+      visibleTaskProviders: ['github', 'gitlab'],
       githubMode: 'items',
       selectedRepos: [repoRow()],
       settledLandingIntentRef: { current: null },
@@ -147,6 +150,19 @@ it('spends an entry made on a settled list when the page leaves GitLab, so the f
   view.rerender(atSource('github'))
   view.rerender(atSource('gitlab'))
   await waitFor(() => expect(wakes()).toEqual([undefined, undefined]))
+})
+
+it('spends an entry re-made on a settled list when a background flap hides GitLab', async () => {
+  const view = renderHook(
+    ({ taskSource }: { taskSource: Source }) =>
+      useTaskPageGitLabLoading(model('repo-a', 'issues', taskSource)),
+    { initialProps: atSource('gitlab') }
+  )
+  await settled()
+  enterTasks('gitlab')
+  view.rerender(atSource('github'))
+  // The page's GitHub landing pass on the GitHub-only page the flap shows.
+  expect(spendGitHubLandingEntry(['github'])).toBeNull()
 })
 
 it('wakes an entry made after leaving GitLab, though the list settled before', async () => {
@@ -198,4 +214,54 @@ it('ends an entry whose read was still pending when the page left GitLab', async
   release()
   view.rerender(atSource('gitlab'))
   await waitFor(() => expect(wakes()).toEqual([true, undefined]))
+})
+
+const noRepos: { repos: Repo[] } = { repos: [] }
+
+it('spends an entry made with no repos, so a repo arriving later reads passively', async () => {
+  enterTasks('gitlab')
+  const view = renderHook(
+    ({ repos }: { repos: Repo[] }) =>
+      useTaskPageGitLabLoading({ ...model(repos.length ? 'repo-a' : ''), selectedRepos: repos }),
+    { initialProps: noRepos }
+  )
+  view.rerender({ repos: [repoRow()] })
+  await settled()
+  expect(wakes()).toEqual([undefined])
+})
+
+const repoB = (): Repo => ({ ...repoRow(), id: 'repo-b', path: '\\\\wsl.localhost\\Ubuntu\\b' })
+const useList = ({ repos }: { repos: Repo[] }) =>
+  useTaskPageGitLabLoading({
+    ...model(repos.map((repo) => `${repo.id}@${repo.path}`).join(',')),
+    selectedRepos: repos
+  })
+const pathRewritten = { ...repoRow(), path: '\\\\wsl.localhost\\Ubuntu\\a' }
+
+it.each([
+  ['a repo removed elsewhere', [repoRow(), repoB()], [[repoB()]]],
+  ['a repo path rewritten', [repoRow()], [[pathRewritten]]],
+  ['the only repo removed, then another added', [repoRow()], [[], [repoB()]]]
+])('reads passively when the repo set changes without a pick: %s', async (_case, first, later) => {
+  const view = renderHook(useList, { initialProps: { repos: first } })
+  await settled()
+  for (const repos of later) {
+    view.rerender({ repos })
+  }
+  await waitFor(() => expect(listIssues.mock.calls.length).toBe(first.length + 1))
+  await settled()
+  expect(wakes().every((wake) => wake === undefined)).toBe(true)
+})
+
+it("wakes once for the user's pick of a one-repo list", async () => {
+  const view = renderHook(useList, { initialProps: { repos: [repoRow(), repoB()] } })
+  await settled()
+  useAppStore.getState().recordTaskRepoPick()
+  view.rerender({ repos: [repoB()] })
+  await waitFor(() => expect(listIssues.mock.calls.length).toBe(3))
+  await settled()
+  view.rerender({ repos: [{ ...repoB(), path: '\\\\wsl.localhost\\Debian\\b' }] })
+  await waitFor(() => expect(listIssues.mock.calls.length).toBe(4))
+  await settled()
+  expect(wakes()).toEqual([undefined, undefined, true, undefined])
 })

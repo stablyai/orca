@@ -131,7 +131,7 @@ export class ClaudeProfileSetup {
     }
     const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
       jobs.delete(profile.accountId)
-      if (this.deferredHooks.has(profile.accountId)) {
+      if (!resumeHooksOnly && this.deferredHooks.has(profile.accountId)) {
         this.resumeDeferredHooks()
       }
     })
@@ -146,7 +146,9 @@ export class ClaudeProfileSetup {
     // Captured before any await: the job started first never waits on the later one.
     const other = (resumeHooksOnly ? this.setups : this.releases).get(profile.accountId)
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
-    await other?.catch(() => {})
+    if (other) {
+      await other.catch(() => {})
+    }
     await this.envReady
     const settings = this.args.getSettings()
     const proof = pendingAgentHookBirthProof()
@@ -168,9 +170,6 @@ export class ClaudeProfileSetup {
     ) {
       return { outcome: 'refused', surfaces: {}, warnings: [] }
     }
-    if (!skipManagedHooks) {
-      this.deferredHooks.delete(profile.accountId)
-    }
     try {
       const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
         dataRoot: this.args.dataRoot,
@@ -184,6 +183,13 @@ export class ClaudeProfileSetup {
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {
+          if (
+            report.surfaces.hooks === 'merged' &&
+            report.surfaces['settings.json'] !== 'failed' &&
+            report.surfaces['settings.local.json'] !== 'failed'
+          ) {
+            this.deferredHooks.delete(profile.accountId)
+          }
           await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
         } else if (!this.removalLock.wait(profile.accountId)) {
           this.deferredHooks.add(profile.accountId)

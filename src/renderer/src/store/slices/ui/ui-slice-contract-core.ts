@@ -221,8 +221,15 @@ export type UISliceCore = {
   /**
    * Spends the entry once: its source if unspent, else null. A list pass names its own `source`, so it
    * spends only an entry into that source and leaves another source's entry for that source's list.
+   * `shownProviders`: the page's providers; an entry into one it hides is an entry into its fallback.
    */
-  consumeTaskOpenAct: (source?: TaskProvider) => TaskProvider | null
+  consumeTaskOpenAct: (
+    source?: TaskProvider,
+    shownProviders?: readonly TaskProvider[]
+  ) => TaskProvider | null
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  taskRepoPickNonce: number
+  recordTaskRepoPick: () => void
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void

@@ -79,7 +79,7 @@ function getPiChatRosterExtensionSource(): string {
     '  const registration = {}',
     '  const ownsPaneRoster = true',
     ...rosterSubscriptionLines(),
-    ...getPiSubagentRosterEventSourceLines(false),
+    ...getPiSubagentRosterEventSourceLines('pi', false),
     '}'
   ].join('\n')
 }

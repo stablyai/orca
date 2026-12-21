@@ -174,7 +174,7 @@ export function rosterSubscriptionLines(): string[] {
 export const drainExitedSubagentsLine =
   '    for (const id of lifecycleState.exited ?? []) forgetSubagent(id)'
 
-function runTimers(statusOnly: (...lines: string[]) => string[]): string[] {
+function runTimers(kind: PiAgentKind, statusOnly: (...lines: string[]) => string[]): string[] {
   return [
     // Runner exit can precede self-reported completion by ~150ms; allow that path and its wake turn first.
     '  const RUNNER_EXIT_GRACE_MS = 2000',
@@ -195,6 +195,7 @@ function runTimers(statusOnly: (...lines: string[]) => string[]): string[] {
       '  }',
       // A child-held turn posts nothing of its own, so keep restating it with the live roster.
       '  function syncHeldTurnRepostCheck(): void {',
+      ...(kind === 'pi' ? ['    if (rosterOnly) return'] : []),
       '    if (!isHeldByChildren()) {',
       '      clearHeldTurnRepostCheck()',
       '      return',
@@ -251,10 +252,10 @@ function managedStatusUpdates(): string[] {
   ]
 }
 
-export function getPiSubagentRosterEventSourceLines(managed = true): string[] {
+export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed = true): string[] {
   const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
   return [
-    ...runTimers(statusOnly),
+    ...runTimers(kind, statusOnly),
     '  function forgetSubagent(id: string): void {',
     '    lifecycleState.active.delete(id)',
     '    lifecycleState.exited?.delete(id)',

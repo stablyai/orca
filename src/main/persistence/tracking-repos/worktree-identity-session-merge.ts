@@ -31,7 +31,11 @@ const VALUE_FIELDS = [
 type Keyed = Record<string, unknown> | undefined
 
 function rowId(row: unknown): unknown {
-  return typeof row === 'object' && row !== null && 'id' in row ? row.id : undefined
+  if (typeof row !== 'object' || row === null) {
+    return undefined
+  }
+  // Client-hosted browser page rows are keyed by browserPageId and carry no id.
+  return 'id' in row ? row.id : 'browserPageId' in row ? row.browserPageId : undefined
 }
 
 function idsOf(list: unknown): Set<unknown> {

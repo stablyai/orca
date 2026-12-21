@@ -35,6 +35,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
+import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -104,11 +105,11 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected fullFetchQueued: claudeFresh.QueuedFullFetch | null = null
+  protected codexOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
+  protected claudeOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected kimiOnlyFetchQueued: claudeFresh.QueuedGatedFetch = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
@@ -306,6 +307,10 @@ export abstract class RateLimitServiceState {
       }
     }
   }
+
+  protected claudeTargetKey = (t = this.claudeFetchTarget) =>
+    t.runtime === 'wsl' ? `wsl:${(t.wslDistro ?? '').toLowerCase()}` : 'host'
+  protected claudeScope = () => ({ k: this.claudeTargetKey(), g: this.claudeFetchGeneration })
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]
