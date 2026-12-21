@@ -77,23 +77,14 @@ it('reports a pending older-history jump so the room can offer to cancel it at t
         isVisible
         scrollRef={scrollRef as React.RefObject<HTMLDivElement | null>}
         listRef={listRef as unknown as React.RefObject<BotGroupMessageListHandle | null>}
-        leaveEnd={() => undefined}
         onPendingChange={onPendingChange}
       />
     </div>
   )
-  const rail = view.container.querySelector('[data-native-chat-rail]')!
-  await act(async () => {
-    fireEvent.pointerOver(rail, { pointerType: 'mouse' })
-    fireEvent.pointerEnter(rail, { pointerType: 'mouse' })
-  })
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 400))
   })
-  const rows = Array.from(
-    view.container.querySelectorAll<HTMLElement>('[data-native-chat-rail-panel] .jump-palette-item')
-  )
-  const older = rows.find((row) => row.textContent?.includes('older 1'))
+  const older = view.container.querySelector('[data-native-chat-rail-tick="m1"]')
   expect(older).toBeTruthy()
   await act(async () => {
     fireEvent.click(older!)

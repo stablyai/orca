@@ -216,11 +216,11 @@ export function BotGroupChat({
       }
       writeNativeChatDraftCache(
         roomScope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, localBots)
       )
       composerRef.current?.focus()
     },
-    [roomScope, group, bots]
+    [roomScope, group, localBots]
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
@@ -299,7 +299,6 @@ export function BotGroupChat({
                     isVisible={isVisible}
                     scrollRef={follow.scrollRef}
                     listRef={messageListRef}
-                    leaveEnd={follow.leaveEnd}
                   />
                 </>
               }
@@ -389,7 +388,11 @@ export function BotGroupChat({
             paneKey={roomScope}
             draftScopeKey={roomScope}
             targetPtyId={null}
-            agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
+            agent={
+              chosen?.agent ??
+              readers.find((reader) => reader.sessionId === chosenId)?.agent ??
+              'claude'
+            }
             structuredTransport={transport}
             room={room}
             isWorking={working}

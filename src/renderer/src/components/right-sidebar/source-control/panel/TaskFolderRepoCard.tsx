@@ -65,6 +65,16 @@ export function TaskFolderRepoCard({
   const t = useTranslate()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
+  // The diff mount a click opened; a status change or Refresh remounts it under another key.
+  const [clickedDiffKey, setClickedDiffKey] = useState<string | null>(null)
+  const diffMountKey = (path: string) => JSON.stringify([path, repo.statusToken, diffRefresh])
+  // The click ends with its mount: a status hash that later comes back must not count as it.
+  if (
+    clickedDiffKey !== null &&
+    (openFilePath === null || clickedDiffKey !== diffMountKey(openFilePath))
+  ) {
+    setClickedDiffKey(null)
+  }
   const isExpanded = expandedOverride ?? defaultExpanded
   const branch =
     repo.branch ?? (!repo.error ? t('sourceControl.multiRepo.detachedHead', 'Detached HEAD') : null)
@@ -198,7 +208,10 @@ export function TaskFolderRepoCard({
                         type="button"
                         title={change.path}
                         aria-expanded={isDiffOpen}
-                        onClick={() => setOpenFilePath(isDiffOpen ? null : change.path)}
+                        onClick={() => {
+                          setOpenFilePath(isDiffOpen ? null : change.path)
+                          setClickedDiffKey(isDiffOpen ? null : diffMountKey(change.path))
+                        }}
                         className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
                       >
                         <FileTypeIcon filePath={change.path} className="size-3.5 shrink-0" />
@@ -226,6 +239,7 @@ export function TaskFolderRepoCard({
                         root={repo.rootPath}
                         filePath={change.path}
                         untracked={change.untracked}
+                        openedByClick={clickedDiffKey === diffMountKey(change.path)}
                       />
                     ) : null}
                   </li>

@@ -7,7 +7,12 @@ import {
   SOURCE_BREAK_ATTRIBUTE,
   WRAP_INDENT_ATTRIBUTE
 } from './markdown-inline-render'
-import { listKind, type ParsedListItem } from './markdown-list-parse'
+import {
+  isBlocksAfterList,
+  listKind,
+  type ListChild,
+  type ParsedListItem
+} from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
 /** An item's inline markup, its source line breaks and `<br>` tags marked so each saves as written. */
@@ -38,7 +43,7 @@ function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => s
 // `sourceLine` ids a top-level list's runs so saving rejoins only runs split from that one list.
 export function renderListItems(
   scope: RichMarkdownEditorScope,
-  items: ParsedListItem[],
+  items: ListChild[],
   renderBlocks: (markdown: string) => string,
   sourceLine?: number
 ): string {
@@ -46,11 +51,19 @@ export function renderListItems(
   let run = ''
   let index = 0
   while (index < items.length) {
-    const kind = listKind(items[index]!)
-    const group: ParsedListItem[] = []
-    while (index < items.length && listKind(items[index]!) === kind) {
-      group.push(items[index]!)
+    const first = items[index]!
+    if (isBlocksAfterList(first)) {
+      html.push(renderBlocks(first.blocksAfterList))
       index += 1
+      continue
+    }
+    const kind = listKind(first)
+    const group: ParsedListItem[] = []
+    let entry = items[index]
+    while (entry && !isBlocksAfterList(entry) && listKind(entry) === kind) {
+      group.push(entry)
+      index += 1
+      entry = items[index]
     }
     if (sourceLine !== undefined && !html.length && index < items.length) {
       run = ` ${LIST_RUN_ATTRIBUTE}="${sourceLine}"`
@@ -67,8 +80,9 @@ export function renderListItems(
         const children = item.children.length
           ? renderListItems(scope, item.children, renderBlocks)
           : ''
+        const holdsBlocks = item.blockSource !== undefined || item.children.some(isBlocksAfterList)
         const blockAttrs =
-          (item.blockSource === undefined ? '' : ` ${ITEM_BLOCKS_ATTRIBUTE}=""`) +
+          (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
           const checked = item.task === true

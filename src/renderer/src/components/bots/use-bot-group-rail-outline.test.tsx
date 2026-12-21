@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
+import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
 import { useBotGroupRailOutline } from './use-bot-group-rail-outline'
 
 // Pages of 40 posts, as the room's history reads return them.
@@ -14,7 +15,7 @@ vi.mock('@/lib/bot-group-rpc', () => ({
     rpc.calls.push(params.beforeSequence)
     const end = params.beforeSequence - 1
     const start = Math.max(1, end - 39)
-    const messages = []
+    const messages: BotGroupMessage[] = []
     for (let sequence = start; sequence <= end; sequence += 1) {
       messages.push({
         id: `m${sequence}`,
@@ -30,7 +31,7 @@ vi.mock('@/lib/bot-group-rpc', () => ({
   }
 }))
 
-const group = { id: 'g', hostId: 'local' }
+const group = { id: 'g', hostId: 'local' as const }
 const ids = (from: number, to: number): string[] =>
   Array.from({ length: to - from + 1 }, (_, index) => `m${from + index}`)
 

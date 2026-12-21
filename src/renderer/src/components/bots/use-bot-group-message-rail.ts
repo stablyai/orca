@@ -20,8 +20,6 @@ type TimelineMessage = BotGroupMessage & { detached?: true }
 /** A row whose top is within this many pixels under the fold still counts as the one being read. */
 const ACTIVE_FOLD_SLACK_PX = 8
 
-const ignorePreview = (): void => undefined
-
 export function useBotGroupMessageRail({
   scrollRef,
   listRef,
@@ -127,33 +125,32 @@ export function useBotGroupMessageRail({
     return () => observer.disconnect()
   }, [scrollRef])
 
+  const [previewId, setPreviewId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
   const onActivate = useCallback((id: string) => {
     clickedRef.current = id
     setActiveId(id)
   }, [])
-  // The searchable list shows a row's replies, so look them up by id rather than by a hovered tick.
-  const replyPreview = useCallback(
-    (id: string) => botGroupRailReplyPreview(messages, id, loaded, replies),
-    [messages, loaded, replies]
+  // The wheel asks for one message at a time; its reply is the bots' finished replies to that post.
+  const previewReply = useMemo(
+    () =>
+      previewId === null ? '' : botGroupRailReplyPreview(messages, previewId, loaded, replies),
+    [previewId, messages, loaded, replies]
   )
 
   return useMemo(
     () => ({
       items,
-      // Always list on hover, so the text filter is reachable even in a short room.
-      listMode: true,
       maxTicks,
       activeId: items.length === 0 ? null : activeId,
       onActivate,
       visible: wideEnough && items.length > 0,
-      previewId: null,
-      previewReply: '',
-      onPreview: ignorePreview,
-      replyPreview,
+      previewId,
+      previewReply,
+      onPreview: setPreviewId,
       focusId,
       onFocusItem: setFocusId
     }),
-    [items, activeId, onActivate, wideEnough, maxTicks, replyPreview, focusId]
+    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
   )
 }

@@ -24386,7 +24386,8 @@
           "botWorkActiveBlocker": "bot 工作进行中",
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
-          "openPrBlocker": "未关闭的拉取请求"
+          "openPrBlocker": "未关闭的拉取请求",
+          "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -24420,7 +24421,8 @@
           "uncommittedFiles_other": "{{count}} 个未提交的文件",
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
-          "uncommittedFiles_one": "{{count}} 个未提交的文件"
+          "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
           "nothingLocal": "无本地内容"
@@ -30274,6 +30276,9 @@
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
+      "driveProjectRefusal": "此工作区位于 {{distro}} 中，Orca 已不再从 Windows 打开它。请移除该工作区，或从 WSL 终端打开它以保留其更改。",
+      "workspaceTitle": "离线：位于 {{distro}} 中",
+      "workspaceWhy": "Orca 已不再从 Windows 打开 WSL 中的文件夹。请移除此工作区，或从 WSL 终端打开它以保留其更改。",
       "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
@@ -32063,7 +32068,6 @@
         "links": "链接",
         "showLess": "收起",
         "showMore": "展开",
-        "subWhere": "事项 {{number}} · {{chat}}",
         "showEarlier": "显示更早的",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
@@ -36053,5 +36057,9 @@
     "agentIcon": "智能体图标",
     "timestamp": "最后活动时间",
     "status": "状态指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
+    "startAndRetry": "启动并重试"
   }
 }

@@ -7,6 +7,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } fro
 import { ArrowUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { NativeChatComposerPrimaryButton } from '../../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from '../../native-chat/composer/controls/NativeChatAttachButton'
@@ -247,7 +248,7 @@ function BotItemCommentField({
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
-  const sendDisabled = empty || pending || mentions.sendHeld
+  const sendDisabled = useBotHostOffline(bot.hostId) || empty || pending || mentions.sendHeld
   const sendComment = (): void => {
     if (sendDisabled || !admitNativeChatPastedText(scopeKey, draft, setNotice)) {
       return

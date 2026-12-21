@@ -25591,7 +25591,8 @@
           "botWorkActiveBlocker": "Botun işi sürüyor",
           "botWorkspaceSharedBlocker": "Bir bot için gerekli",
           "botStorageUnverifiedBlocker": "Bot durumu doğrulanmadı",
-          "openPrBlocker": "Açık pull request"
+          "openPrBlocker": "Açık pull request",
+          "wslStoppedBlocker": "WSL dağıtımı kullanılamıyor"
         },
         "confirm": {
           "title_one": "{{count}} çalışma alanı silinsin mi?",
@@ -25625,7 +25626,8 @@
           "uncommittedFiles_one": "{{count}} commit edilmemiş dosya",
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
-          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın."
+          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
           "nothingLocal": "Yerel bir şey yok"
@@ -30227,6 +30229,9 @@
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
+      "driveProjectRefusal": "Bu çalışma alanı {{distro}} içinde ve Orca bunu artık Windows'tan açmıyor. Çalışma alanını kaldırın ya da değişikliklerini korumak için bir WSL terminalinden açın.",
+      "workspaceTitle": "Çevrimdışı: {{distro}} içinde",
+      "workspaceWhy": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Bu çalışma alanını kaldırın ya da değişikliklerini korumak için bir WSL terminalinden açın.",
       "folderRestartWhy": "WSL ana bilgisayarları kapalı. Bu klasör çalışma alanlarını yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "restartWhy": "WSL ana bilgisayarları kapalı. Bu projeyi yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
@@ -31681,7 +31686,6 @@
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
         "loading": "Öğe yükleniyor…",
-        "subWhere": "Öğe {{number}} · {{chat}}",
         "moreLinks": "{{count}} bağlantı daha"
       },
       "activity": {
@@ -36053,5 +36057,9 @@
     "agentIcon": "Ajan simgesi",
     "timestamp": "Son etkinlik zamanı",
     "status": "Durum göstergesi"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
+    "startAndRetry": "Başlat ve yeniden dene"
   }
 }

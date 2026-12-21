@@ -77,7 +77,6 @@ export function BotGroupMessageRail({
   isVisible,
   scrollRef,
   listRef,
-  leaveEnd,
   onPendingChange
 }: {
   ref?: Ref<BotGroupMessageRailHandle>
@@ -94,7 +93,6 @@ export function BotGroupMessageRail({
   isVisible: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
   listRef: React.RefObject<BotGroupMessageListHandle | null>
-  leaveEnd: () => void
   /** An older-history jump is paging in, so the room can offer to cancel it. */
   onPendingChange?: (pending: boolean) => void
 }): React.JSX.Element {
@@ -114,19 +112,22 @@ export function BotGroupMessageRail({
     isVisible
   })
   const items = mergeNativeChatRailOutline(outline, loadedRail.items)
+  const previewed = loadedRail.previewId
+    ? items.find((item) => item.id === loadedRail.previewId)
+    : undefined
   const rail =
     items === loadedRail.items
       ? loadedRail
       : {
           ...loadedRail,
           items,
-          listMode: true,
+          // Loaded posts supply replies from the room; older outline posts carry theirs on the item.
+          previewReply: loadedRail.previewReply || previewed?.reply || '',
           // Older owner posts can sit above a loaded window that holds none.
           visible:
             loadedRail.visible ||
             (items.length > 0 && loadedRail.items.length === 0 && widePane(scrollRef))
         }
-  const railRef = useRef<HTMLDivElement | null>(null)
   // A pick whose post sits in older history pulses while older pages load.
   const [pendingId, setPendingId] = useState<string | null>(null)
   useEffect(() => {
@@ -239,14 +240,7 @@ export function BotGroupMessageRail({
   return (
     <NativeChatMessageRail
       rail={rail}
-      railRef={railRef}
-      scrollRef={scrollRef}
       onSelect={onSelect}
-      onReaderScroll={(deltaY) => {
-        if (deltaY < 0) {
-          leaveEnd()
-        }
-      }}
       pendingId={pendingId}
       listEnabled={isVisible}
     />

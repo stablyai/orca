@@ -5,6 +5,7 @@ import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { BotGroupTranscript } from '../../../../shared/bots/bot-group-transcript'
 import type { NativeChatRailOutlineEntry } from '../native-chat/viewport/rail/native-chat-message-rail-items'
+import { botGroupRailReplyPreview } from './bot-group-message-rail-items'
 
 /** Pages read per pass; a pass that stops earlier than the room's start resumes on the next pass. */
 const BOT_GROUP_RAIL_OUTLINE_PAGES_PER_PASS = 50
@@ -26,12 +27,14 @@ type OutlineCache = {
 }
 
 function outlineEntry(message: BotGroupMessage): NativeChatRailOutlineEntry {
+  const reply = botGroupRailReplyPreview([message], message.id)
   return {
     id: message.id,
     slotIndex: null,
     text: (message.automationRun?.automation.name ?? message.text).replace(/\s+/g, ' ').trim(),
     hasImages: (message.images?.length ?? 0) > 0,
-    timestamp: null
+    timestamp: message.createdAt,
+    reply: reply || undefined
   }
 }
 

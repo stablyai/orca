@@ -115,7 +115,7 @@ export function pushTaskFolderMember(
 
 export function getTaskFolderMemberDiff(
   route: TaskFolderSourceControlRoute,
-  args: { memberRootPath: string; filePath: string; untracked: boolean }
+  args: { memberRootPath: string; filePath: string; untracked: boolean; wakeWslDistro: boolean }
 ): Promise<{ diff: string }> {
   if (route.target.kind === 'local') {
     return window.api.projects.getCompanionFileDiff({ worktreeId: route.worktreeId, ...args })

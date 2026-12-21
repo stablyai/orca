@@ -4,6 +4,7 @@ import {
   worktreeIdsEqual
 } from '../../../src/shared/worktree/id'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { noteUserOpen, takeUserOpen, useUserOpenRead, userOpenKey } from '../query/user-open-intent'
 import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
 import { useState } from 'react'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
@@ -166,12 +167,16 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const change = selected?.changes.find((c) => c.path === open?.path)
   const queryClient = useQueryClient()
   const diffKey = [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt]
+  const diffOpenKey = userOpenKey('task-folder-diff', worktreeId)
+  const diffEnabled = !!client && state === 'connected' && !!change
   const diff = useQuery({
     queryKey: diffKey,
-    enabled: !!client && state === 'connected' && !!change,
+    enabled: diffEnabled,
     retry: false,
     gcTime: 0,
     queryFn: async () => {
+      // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro (E9).
+      const wake = takeUserOpen(diffOpenKey)
       if (!client || !selected || !change) {
         return ''
       }
@@ -180,7 +185,8 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
         memberRootPath: selected.rootPath,
         filePath: change.path,
         ...(change.oldPath ? { oldPath: change.oldPath } : {}),
-        untracked: change.untracked
+        untracked: change.untracked,
+        ...(wake ? { wakeWslDistro: true } : {})
       })
       if (!reply.ok) {
         throw new Error(reply.error.message)
@@ -188,6 +194,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       return z.object({ diff: z.string() }).parse(reply.result).diff
     }
   })
+  useUserOpenRead(diffOpenKey, diffEnabled)
   if (
     query.data === null ||
     (query.data?.anchor &&
@@ -222,6 +229,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
           (repo) => repo.rootPath === selected.rootPath && repo.statusToken === selected.statusToken
         )
       ) {
+        noteUserOpen(diffOpenKey)
         void queryClient.refetchQueries({ queryKey: diffKey, exact: true, type: 'active' })
       }
     })
@@ -249,7 +257,12 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
           valueColor={
             c.unmerged ? colors.statusRed : c.staged ? colors.statusGreen : colors.statusAmberText
           }
-          onPress={() => setOpen(active ? null : { root: r.rootPath, path: c.path })}
+          onPress={() => {
+            if (!active) {
+              noteUserOpen(diffOpenKey)
+            }
+            setOpen(active ? null : { root: r.rootPath, path: c.path })
+          }}
           expanded={active}
         />
         {active && (
