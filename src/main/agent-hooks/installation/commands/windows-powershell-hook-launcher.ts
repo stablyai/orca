@@ -152,7 +152,8 @@ export function isManagedPowerShellScript(
   script: string,
   deps: PowerShellOwnershipDeps,
   requireStrictRoot = false,
-  expectedReply?: ReplyState
+  expectedReply?: ReplyState,
+  expectedArg?: string
 ): boolean {
   const { agentName: a, scriptNames: s } = deps
   const raw = script.trim()
@@ -165,10 +166,11 @@ export function isManagedPowerShellScript(
     const norm = p1.replaceAll('\\', '/')
     const sm = norm.match(STRICT_ORCA_SCRIPT_PATH)
     const strict = pane !== null || requireStrictRoot
+    const argOk =
+      deps.isAllowedBatchArg(a, lit[3]) && (!expectedArg || !lit[3] || lit[3] === expectedArg)
     const ok = deps.nativeExeSuffix.test(norm)
       ? strict && lit[3] === a && sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
-      : (strict ? sm !== null && s.has(sm[1]) : deps.isManagedScriptPathValue(p1, s)) &&
-        deps.isAllowedBatchArg(a, lit[3])
+      : (strict ? sm !== null && s.has(sm[1]) : deps.isManagedScriptPathValue(p1, s)) && argOk
     return p1 === unq(lit[2]) && ok && isOrcaPowerShellTail(lit[4], a, reply)
   }
   const home = reply === false ? null : rest.match(POWERSHELL_HOME_BRANCH)
@@ -213,21 +215,27 @@ export function isManagedPowerShellEncodedCommand(
     return false
   }
   let cursorEnv = false
+  let copEv: string | undefined
+  const seen = new Set<string>()
   let em: RegExpMatchArray | null
   while ((em = rest.match(POWERSHELL_ENV_ASSIGNMENT))) {
+    const key = em[1].toUpperCase()
     const val = unq(em[2])
-    if (!isAllowedHookEnv(em[1], val, deps, guarded)) {
+    if (seen.has(key) || !isAllowedHookEnv(em[1], val, deps, guarded)) {
       return false
     }
-    if (em[1].toUpperCase() === 'ORCA_CURSOR_HOOK_RESPONSE') {
+    seen.add(key)
+    if (key === 'ORCA_CURSOR_HOOK_RESPONSE') {
       cursorEnv = true
       reply = mergeReply(reply, val, deps.agentName)
+    } else if (key === 'ORCA_COPILOT_HOOK_EVENT') {
+      copEv = val
     }
     rest = rest.slice(em[0].length)
   }
   return (
     !POWERSHELL_PANE_GUARD_PREFIX.test(rest.trim()) &&
     (!guarded || !cur || cursorEnv) &&
-    isManagedPowerShellScript(rest, deps, guarded, reply)
+    isManagedPowerShellScript(rest, deps, guarded, reply, copEv)
   )
 }

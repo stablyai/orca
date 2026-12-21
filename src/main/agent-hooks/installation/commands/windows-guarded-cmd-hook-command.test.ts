@@ -50,48 +50,45 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     const w = wrapWindowsGuardedBatchHookCommand
     const m = createManagedCommandMatcher
     const mp = m('cursor-before-submit-prompt-hook.cmd')
-    const qOpts = {
+    const qO0 = {
       quoting: 'quoted' as const,
       args: ['SessionStart'],
       fallbackStdout: '{}',
       env: ENV
     }
-    const qArg = b(copilotPath, qOpts)!
+    const qArg = b(copilotPath, qO0)!
     const qExp = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} SessionStart 2>nul || exit /b 0) else (echo {})"`
     expect(qArg).toBe(qExp)
     const det = parseWindowsGuardedCmdHookCommandDetails(qArg)
-    expect(det).toEqual({
-      scriptPath: copilotPath,
-      args: ['SessionStart'],
-      quoting: 'quoted',
-      hasPaneGuard: true
-    })
+    expect(det?.scriptPath === copilotPath && det.quoting === 'quoted' && det.hasPaneGuard).toBe(
+      true
+    )
+    expect(det?.args).toEqual(['SessionStart'])
     const ct = '{"continue":true}'
     const base = 'C:\\Users\\Alice_1\\.orca\\agent-hooks\\'
     const cp = `${base}cursor-before-submit-prompt-hook.cmd`
     const qc = b(cp, { quoting: 'quoted', fallbackStdout: ct, env: ENV })!
     const ic = b(cp, { quoting: 'cmd-inline', fallbackStdout: ct, env: ENV })!
-    const kiroP = 'C:\\Users\\B B\\.orca\\agent-hooks\\kiro-hook.cmd'
-    const is = w(kiroP, { quoting: 'cmd-inline', stdinMayStayOpen: true, env: ENV })
+    const kP = 'C:\\Users\\B B\\.orca\\agent-hooks\\kiro-hook.cmd'
+    const is = w(kP, { quoting: 'cmd-inline', stdinMayStayOpen: true, env: ENV })
     const sn = b(`${base}grok-hook.cmd`, { quoting: 'shell-neutral', env: ENV })!
-    expect(m('copilot-hook.cmd')(qArg) && parseWindowsGuardedCmdHookCommand(qc) === cp).toBe(true)
     const badCt = b(stopPath, { fallbackStdout: ct, env: ENV })
     const badSn = b(stopPath, { quoting: 'shell-neutral', fallbackStdout: ct, env: ENV })
+    const icPre = `(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo ${ct}& exit 0)) &`
+    const snPre = 'C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined '
+    const fbOpt = { fallbackStdout: '{"decision":""}', allowJsonObjectFallback: true, env: ENV }
+    expect(m('copilot-hook.cmd')(qArg) && parseWindowsGuardedCmdHookCommand(qc) === cp).toBe(true)
     expect(badCt ?? badSn).toBeNull()
     expect(mp(qc.replaceAll('true', 'false')) || mp(qc.replaceAll(ct, '{}'))).toBe(false)
-    const icPre = `(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo ${ct}& exit 0)) &`
     expect(mp(ic) && ic.startsWith(icPre)).toBe(true)
     expect(is.startsWith('(if not defined ') && m('kiro-hook.cmd')(is)).toBe(true)
-    const fbOpt = { fallbackStdout: '{"decision":""}', allowJsonObjectFallback: true, env: ENV }
-    expect(b(stopPath, fbOpt)).toBe(withFallback)
-    const snPre = 'C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined '
+    expect(b(stopPath, fbOpt) === withFallback && !withFallback!.includes('"')).toBe(true)
     expect(sn.startsWith(snPre) && m('grok-hook.cmd')(sn)).toBe(true)
+    const jOpt = { quoting: 'argv' as const, env: ENV }
     for (const u of ['Alice_1', 'B B', '李']) {
-      const jp = `C:\\Users\\${u}\\.orca\\agent-hooks\\jcode-hook.cmd`
-      const c = w(jp, { quoting: 'argv', env: ENV })
+      const c = w(`C:\\Users\\${u}\\.orca\\agent-hooks\\jcode-hook.cmd`, jOpt)
       expect(!c.includes('-EncodedCommand') && m('jcode-hook.cmd')(c)).toBe(true)
     }
-    expect(withFallback).not.toContain('"')
     const leg1 = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopPath} (call ${stopPath} 2>nul || exit /b 0) else (echo {})"`
     const leg2 = `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
     for (const leg of [leg1, leg2]) {
@@ -145,26 +142,30 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     const w = wrapWindowsGuardedBatchHookCommand
     const m = createManagedCommandMatcher
     const mc = m('claude-hook.cmd')
+    const mCop = m('copilot-hook.cmd')
     const sp = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\'
     const pc = 'C:\\Users\\B %B\\.orca\\agent-hooks\\'
     const snP = 'C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY '
     const snO = { quoting: 'shell-neutral' as const, fallbackStdout: '{}', env: ENV }
-    const sn1 = w(`${sp}claude-hook.cmd`, snO)
-    const sn2 = w(`${pc}orca-agent-hook.exe`, { ...snO, args: ['claude'] })
-    for (const c of [sn1, sn2]) {
-      expect(
-        c.startsWith(snP) && c.includes('& C:/Windows/System32/WindowsPowerShell/') && mc(c)
-      ).toBe(true)
-      expect(
-        mc(c.replace('C:/Windows', 'D:/Windows')) || mc(c.replace('(echo {}& exit 0)', 'exit 0'))
-      ).toBe(false)
+    const psTok = '& C:/Windows/System32/WindowsPowerShell/'
+    const snList = [
+      w(`${sp}claude-hook.cmd`, snO),
+      w(`${pc}orca-agent-hook.exe`, { ...snO, args: ['claude'] })
+    ]
+    for (const c of snList) {
+      expect(c.startsWith(snP) && c.includes(psTok) && mc(c)).toBe(true)
+      expect(mc(c.replace('C:/Windows', 'D:/Windows'))).toBe(false)
+      expect(mc(c.replace('(echo {}& exit 0)', 'exit 0'))).toBe(false)
     }
-    const qO = { quoting: 'quoted' as const, args: ['Stop'], fallbackStdout: '{}', env: ENV }
+    const ev = { ORCA_COPILOT_HOOK_EVENT: 'Stop' }
+    const qO = { ...snO, quoting: 'quoted' as const, args: ['Stop'], hookEnv: ev }
     const cop = w(`${sp}copilot-hook.cmd`, qO)
+    const copMis = w(`${sp}copilot-hook.cmd`, { ...qO, args: ['SessionStart'] })
+    const copLeg = wrapWindowsHookCommand(`${sp}copilot-hook.cmd`, ev)
     const jc = w(`${pc}jcode-hook.cmd`, { quoting: 'argv', env: ENV })
     const qPre = 'C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined '
     const aPre = "'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined "
-    expect(cop.startsWith(qPre) && m('copilot-hook.cmd')(cop)).toBe(true)
+    expect(cop.startsWith(qPre) && mCop(cop) && mCop(copLeg) && !mCop(copMis)).toBe(true)
     expect(jc.startsWith(aPre) && m('jcode-hook.cmd')(jc)).toBe(true)
 
     const stopWrapped = wrapWindowsGuardedBatchHookCommand(
