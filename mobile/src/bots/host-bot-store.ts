@@ -14,6 +14,8 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 type HostBotsEntry = {
   listedUpdatedAt: number
   source?: number
+  installationId?: string | null
+  epoch?: string
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
@@ -35,7 +37,7 @@ const entries = new Map<string, HostBotsEntry>()
 const botHostKeys = new WeakMap<object, string>()
 const indexForBots = createSameHostBotIndexCache<PhoneBot>()
 const listeners = new Set<() => void>()
-const botsListeners = new Set<() => void>()
+const botsListeners = new Set<(changedKey: string) => void>()
 
 function notify(): void {
   listeners.forEach((listener) => listener())
@@ -43,10 +45,10 @@ function notify(): void {
 
 let botsVersion = 0
 
-function notifyBots(): void {
+function notifyBots(changedKey: string): void {
   botsVersion += 1
   notify()
-  botsListeners.forEach((listener) => listener())
+  botsListeners.forEach((listener) => listener(changedKey))
 }
 
 function subscribe(listener: () => void): () => void {
@@ -55,10 +57,12 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
-export function subscribeHostBots(listener: () => void): () => void {
+export function subscribeHostBots(listener: (changedKey: string) => void): () => void {
   botsListeners.add(listener)
   return () => botsListeners.delete(listener)
 }
+
+export const getHostBotsVersion = () => botsVersion
 
 const subscribeToNothing = () => () => {}
 const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
@@ -79,12 +83,14 @@ function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
 
 export function readListedHostBotsForSource(
   key: string,
-  source?: number
+  source?: number,
+  installationId?: string | null
 ): readonly PhoneBot[] | undefined {
-  const entry = entries.get(key)
-  return source !== undefined && entry?.source !== undefined && source !== entry.source
-    ? undefined
-    : entry?.bots
+  const e = entries.get(key)
+  const badSrc = source !== undefined && e?.source !== undefined && source !== e.source
+  const badInst =
+    !!installationId && e?.installationId !== undefined && installationId !== e.installationId
+  return !e || badSrc || badInst ? undefined : e.bots
 }
 
 export function useListedHostBots(
@@ -110,11 +116,15 @@ export function listedHostBotsUpdatedAt(key: string): number | null {
   return entries.get(key)?.listedUpdatedAt ?? null
 }
 
+export const listedHostBotsEpoch = (key: string) => entries.get(key)?.epoch
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
     Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
-  source?: number
+  source?: number,
+  installationId?: string | null,
+  epoch?: string
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   for (const bot of bots) {
@@ -123,6 +133,8 @@ export function publishHostBots(
   entries.set(key, {
     listedUpdatedAt: Date.now(),
     source,
+    installationId,
+    epoch,
     bots,
     hideBotCreated,
     needsYou,
@@ -131,7 +143,7 @@ export function publishHostBots(
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
-  notifyBots()
+  notifyBots(key)
 }
 
 export const BOT_PURPOSES_FAMILY = 'bots.purposes'
@@ -153,7 +165,7 @@ export function publishHostBot(key: string, bot: PhoneBot, queryClient: QueryCli
     ...entry,
     bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
   })
-  notifyBots()
+  notifyBots(key)
 }
 
 export function publishHostBotStatuses(

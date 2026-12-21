@@ -10,6 +10,18 @@ const AVATAR_SIZE = 14
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+export function findMentionBotForPill(
+  bots: MentionBots['bots'] | undefined,
+  attrs: Readonly<Record<string, unknown>>
+) {
+  const id = text(attrs.id)
+  const server = text(attrs.server)
+  const client = text(attrs.client)
+  return bots?.find(
+    (bot) => bot.id === id && (bot.server ?? '') === server && (bot.client ?? '') === client
+  )
+}
+
 /** A picked bot in the field: its picture and current name, and its chat when one was picked. The
  *  token stays as picked; a bot this host doesn't list shows the picked name and its initial. */
 export function MobileBotMentionPill({
@@ -23,11 +35,8 @@ export function MobileBotMentionPill({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const id = text(attrs.id)
   const chatId = text(attrs.chatId)
-  // The listed bots are this host's own; one on another computer is never one of them.
-  const local = !text(attrs.server) && !text(attrs.client)
-  const row = local ? bots?.bots.find((bot) => bot.id === id) : undefined
+  const row = findMentionBotForPill(bots?.bots, attrs)
   const name = row?.name ?? text(attrs.name)
   const detail = chatId ? `› ${botChatIdLabel(chatId)}` : ''
   const paused = row?.paused === true
