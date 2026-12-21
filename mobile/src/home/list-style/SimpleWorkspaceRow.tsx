@@ -200,7 +200,14 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             </View>
             <View style={styles.text}>
               <View style={styles.titleLine}>
-                <Text style={[styles.title, item.unread && styles.titleUnread]} numberOfLines={1}>
+                <Text
+                  // Unread and needs-you rows stand a little heavier than settled ones.
+                  style={[
+                    styles.title,
+                    (item.unread || status === 'permission') && styles.titleUnread
+                  ]}
+                  numberOfLines={1}
+                >
                   {name}
                 </Text>
                 {item.linkedPR ? (

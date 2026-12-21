@@ -66,7 +66,11 @@ export function MobileAgentSimpleRowContent(props: {
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
   const title = (
-    <Text style={[styles.title, row.unread === true && styles.titleUnread]} numberOfLines={1}>
+    <Text
+      // Unread and needs-you rows stand a little heavier than settled ones.
+      style={[styles.title, (row.unread === true || rowNeedsYou(row)) && styles.titleUnread]}
+      numberOfLines={1}
+    >
       {row.forked && lines.chatTitle ? <MobileForkMarkedName name={row.title} /> : lines.title}
     </Text>
   )
