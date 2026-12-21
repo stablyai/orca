@@ -1,3 +1,5 @@
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import type { TerminalSplitOptions } from './terminal-split-surface'
@@ -22,6 +24,11 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
   ): Promise<RuntimeTerminalSplit>
 
   protected abstract ownsTabLayout(worktreeId: string, tabId: string): boolean
+
+  protected abstract inheritedSplitCwd(
+    source: SplitPaneSource,
+    inherit: SplitPaneInMainOptions['inheritCwd']
+  ): Promise<string | undefined>
 
   protected abstract splitPaneInMain(
     source: SplitPaneSource,
@@ -81,12 +88,23 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
       }
       return await this.awaitRendererSplit(split, opts.retrySplit)
     }
-    if (
-      opts.command &&
-      !getPtyExecutionHost(leaf.ptyId) &&
-      !(process.platform === 'win32' && leaf.ptyId && this.wslDistroByPtyId.get(leaf.ptyId))
-    ) {
-      await assertTerminalStartAllowed(this, opts.command)
+    if (opts.command && !getPtyExecutionHost(leaf.ptyId)) {
+      if (process.platform === 'win32' && parseResumeInvocations(opts.command).length > 0) {
+        const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+          `id:${physicalWorkspaceOf(leaf.worktreeId)}`,
+          createdWorktree,
+          { readOnly: true }
+        )
+        const session = this.getWorkspaceSessionForWorktree(leaf.worktreeId)
+        const tab = session?.tabsByWorktree[leaf.worktreeId]?.find((row) => row.id === leaf.tabId)
+        const cwd = await this.inheritedSplitCwd(leaf, { ptyId: leaf.ptyId })
+        await this.checkFreshTerminalStart(workspace, cwd ?? workspace.path, leaf.tabId, {
+          command: opts.command,
+          shellOverride: tab?.shellOverride
+        })
+      } else {
+        await assertTerminalStartAllowed(this, opts.command)
+      }
     }
     const newLeafId = randomUUID()
     const split = { tabId: leaf.tabId, paneRuntimeId: leaf.paneRuntimeId }

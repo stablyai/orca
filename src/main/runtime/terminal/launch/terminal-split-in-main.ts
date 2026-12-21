@@ -81,7 +81,7 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
   }
 
   /** The source pane's live cwd; empty when unknown. Bounded so a slow lookup cannot hold the start. */
-  private async inheritedSplitCwd(
+  protected async inheritedSplitCwd(
     source: SplitPaneSource,
     inherit: SplitPaneInMainOptions['inheritCwd']
   ): Promise<string | undefined> {

@@ -69,7 +69,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           { tabId: params.tabId, leafId: params.leafId },
           {
             command: params.command,
-            ...(params.agentLaunch === undefined ? { checkResume: 'command' as const } : {}),
+            checkResume: 'command',
             ...(params.cwd ? { cwd: params.cwd } : {}),
             ...(params.shell ? { shellOverride: params.shell } : {}),
             startupCommandDelivery: params.startupCommandDelivery,
