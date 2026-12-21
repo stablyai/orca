@@ -226,11 +226,7 @@ export function piRpcLaunchPart(
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
-    const roster = preparePiChatRoster(
-      deps.extensionPolicy?.(),
-      accountHome.path,
-      deps.dataDirectory
-    )
+    const roster = preparePiChatRoster(deps, accountHome.path)
     const rosterExtension = roster && (await roster)
     const backgroundWork = await (
       deps.ensureBackgroundWorkBridge ??

@@ -13,6 +13,11 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
 import { createAgentStatusExtensionHarness } from '../../managed-extensions/agent-status/agent-status-extension-test-harness'
+import {
+  complete,
+  exitRunner,
+  startChild
+} from '../../managed-extensions/agent-status/agent-status-subagent-event-fixtures'
 import { PI_RPC_AGENT } from '../../rpc-agent-definition'
 import { piLaunchKey } from '../relay/pi-relay-launch'
 import { PI_RELAY_WORK_MARKERS } from '../relay/pi-relay-markers'
@@ -150,12 +155,23 @@ it.each(['clean', 'managed first', 'roster first'])(
       }
     }
     await pi.callHook('session_start', {}, { ui })
+    for (const channel of [
+      'task:subagent:lifecycle',
+      'subagent:async-started',
+      'subagent:async-complete',
+      'subagent:process-terminal'
+    ]) {
+      expect(pi.piEventListenerCount(channel)).toBe(1)
+    }
     pi.emitPiEvent('subagent:async-started', { runId: 'a', agent: 'research' })
     await Promise.resolve()
     expect(chat.liveIds()).toEqual(['a'])
     expect(evidence).toMatchObject([{ type: 'live', child: { agentType: 'research' } }])
     expect(work.busy).toBe(true)
     await pi.reloadPi()
+    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    expect(pi.piEventListenerCount('subagent:async-started')).toBe(1)
+    await pi.reloadPi([source])
     await pi.callHook('session_start', { reason: 'reload' }, { ui })
     expect(pi.piEventListenerCount('subagent:async-complete')).toBe(1)
     pi.emitPiEvent('subagent:async-complete', { runId: 'a', success: true })
@@ -168,3 +184,62 @@ it.each(['clean', 'managed first', 'roster first'])(
     expect(work.busy).toBe(false)
   }
 )
+
+it('retires exited workflow children and accepts late outcomes and reused IDs', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const { rosterExtension } = await launch(dir.path, false, admission)
+  if (!rosterExtension) {
+    throw new Error('Missing roster extension')
+  }
+  const pi = createAgentStatusExtensionHarness({
+    kind: 'pi',
+    extensionSources: [await readFile(rosterExtension, 'utf8')],
+    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
+  })
+  const evidence: AgentChildWorkEvidence[] = []
+  const chat = new PiRpcChildWorkRoster((rows) => evidence.push(...rows), PI_RPC_SUBAGENTS_CHANNEL)
+  await pi.callHook(
+    'session_start',
+    {},
+    {
+      ui: {
+        setStatus(statusKey, statusText) {
+          chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
+        }
+      }
+    }
+  )
+  for (let i = 1; i <= 1000; i++) {
+    const id = `p${i}`
+    pi.emitPiEvent('subagent:async-started', { id, mode: 'workflow' })
+    startChild(pi, `c${i}`, id)
+    await Promise.resolve()
+    exitRunner(pi, `c${i}`)
+    complete(pi, id)
+    await Promise.resolve()
+    if (i === 100 || i === 1000) {
+      expect(pi.rosterSizes()).toEqual([0, 0, 0])
+    }
+  }
+  complete(pi, 'c1')
+  await Promise.resolve()
+  expect(evidence.at(-1)).toMatchObject({
+    type: 'ended',
+    handle: { id: 'c1' },
+    outcome: 'succeeded'
+  })
+  startChild(pi, 'c1')
+  await Promise.resolve()
+  expect(chat.liveIds()).toEqual(['c1'])
+})
+
+it('keeps direct and relay launches usable when the optional roster cannot be cached', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const root = dir.path
+  const legacy = await launch(root, false)
+  await mkdir(join(root, 'data', 'pi-native-chat', 'orca-subagents.ts'), { recursive: true })
+  const current = await launch(root, false, admission)
+  expect(buildPiRpcLaunch(current).args).toEqual(buildPiRpcLaunch(legacy).args)
+  expect(piLaunchKey(current)).toBe(piLaunchKey(legacy))
+  expect(await readdir(root)).toEqual(['data'])
+})

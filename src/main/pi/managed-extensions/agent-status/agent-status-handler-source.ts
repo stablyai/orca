@@ -8,6 +8,7 @@ import { getOmpPlanReviewHandlerSourceLines } from './omp-plan-review-source'
 import { getPiAgentStatusUiPromptHandlerSourceLines } from './agent-status-ui-prompt-source'
 import { getPiAgentStatusCompactionHandlerSourceLines } from './agent-status-compaction-source'
 import {
+  drainExitedSubagentsLine,
   getPiSubagentRosterEventSourceLines,
   getPiSubagentRosterSetupSourceLines
 } from './agent-status-subagent-roster-source'
@@ -230,7 +231,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '  }',
     '',
     '  function postAgentEndOnce(final = false): boolean {',
-    '    for (const id of lifecycleState.exited ?? []) forgetSubagent(id)',
+    drainExitedSubagentsLine,
     '    if (isHeldByChildren()) {',
     '      lifecycleState.waiting = true',
     '      return false',
