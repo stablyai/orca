@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { displayCodexIdentity } from '@/lib/smoke-display'
 import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type {
@@ -30,7 +31,9 @@ export function useAccountsPaneCodexStatus({
   const activeCodexAccountId = getProviderAccountActiveIdForView(codexAccounts, accountRuntime)
   // System identity reflects the host’s ~/.codex; per-distro WSL uses generic copy.
   const systemCodexIdentity =
-    accountRuntime.runtime === 'host' ? codexAccounts.systemDefault : undefined
+    accountRuntime.runtime === 'host'
+      ? displayCodexIdentity(codexAccounts.systemDefault)
+      : undefined
   // Desktop rate-limit polls cannot describe remote-owned auth warnings.
   const activeCodexAuthWarning = codexAccountsLoaded
     ? getCodexAccountAuthWarning({

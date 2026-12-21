@@ -107,6 +107,7 @@ export function smokeLaunchEnv(profileDir) {
     USERPROFILE: home,
     ORCA_DEV_USER_DATA_PATH: realpathSync.native(profileDir),
     ORCA_BACKGROUND_LAUNCH: '1',
+    QUIBO_SMOKE_DISPLAY: '1',
     COREPACK_HOME: process.env.COREPACK_HOME ?? join(homedir(), '.cache', 'node', 'corepack')
   }
 }

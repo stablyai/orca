@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+import { displayPath } from '@/lib/smoke-display'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen, RotateCcw } from 'lucide-react'
@@ -217,7 +218,7 @@ function LocalWorkspaceDirectorySetting({
       <div className="flex gap-2">
         <Input
           id={inputId}
-          value={draftValue}
+          value={displayPath(draftValue)}
           onChange={(e) => {
             setDraft(e.target.value)
           }}

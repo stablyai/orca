@@ -1,4 +1,5 @@
 import type React from 'react'
+import { displayPath } from '@/lib/smoke-display'
 import { useEffect, useId, useRef, useState } from 'react'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
@@ -113,7 +114,7 @@ export function RemoteWorkspaceDirectorySetting({
       </Label>
       <Input
         id={inputId}
-        value={draftValue}
+        value={displayPath(draftValue)}
         disabled={isDisabled}
         onChange={(e) => {
           setDraft(e.target.value)

@@ -89,6 +89,7 @@ export function SettingsSidebarPageItem({
   const preload = (): void => nav.onPreloadSection?.(page.members[0].id)
   return (
     <button
+      data-testid={`settings-page-${page.id}`}
       aria-current={isActive ? 'page' : undefined}
       data-current={isActive ? 'true' : undefined}
       onPointerEnter={preload}

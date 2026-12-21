@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createErrorLog,
   describeCdpError,
+  findMachineDataLeaks,
   listTargets,
   parseSmokeArgs,
   pickPageTarget
@@ -59,6 +60,20 @@ describe('CDP error aggregation', () => {
       { step: 'Board', message: 'console.error: failed {"id":3}' },
       { step: 'Board', message: 'log error: net::ERR_FAILED' }
     ])
+  })
+})
+
+describe('real machine data guard', () => {
+  const machine = ['/Users/jane', 'Janes-Mac-mini.local', 'Jane’s Mac mini']
+
+  it('flags the home path, computer name and email addresses, and passes synthetic values', () => {
+    const name = ['this computer’s name or home path']
+    expect(findMachineDataLeaks('Folder /Users/jane/orca', machine)).toEqual(name)
+    expect(findMachineDataLeaks('JANE’S MAC MINI', machine)).toEqual(name)
+    expect(findMachineDataLeaks('Signed in as jane@corp.io', machine)).toEqual(['an email address'])
+    expect(findMachineDataLeaks('smoke-mac /Users/smoke/orca smoke@example.com', machine)).toEqual(
+      []
+    )
   })
 })
 

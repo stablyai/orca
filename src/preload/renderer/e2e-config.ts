@@ -1,4 +1,5 @@
 import { createE2EConfig } from '../../shared/app-lifecycle/launch/e2e-config'
+import { readSmokeDisplayConfig } from '../../shared/quibo/smoke-display'
 
 const preloadEnv = (
   import.meta as ImportMeta & {
@@ -22,5 +23,6 @@ export const preloadE2EConfig = createE2EConfig({
   layoutCacheOracle,
   userDataDir: process.env.ORCA_E2E_USER_DATA_DIR ?? null,
   terminalParkingDelayMs: Number(process.env.ORCA_E2E_TERMINAL_PARKING_DELAY_MS) || null,
-  terminalRetentionLimit: Number(process.env.ORCA_E2E_TERMINAL_RETENTION_LIMIT) || null
+  terminalRetentionLimit: Number(process.env.ORCA_E2E_TERMINAL_RETENTION_LIMIT) || null,
+  smokeDisplay: readSmokeDisplayConfig(process.env)
 })

@@ -1,3 +1,5 @@
+import type { SmokeDisplayConfig } from '../../quibo/smoke-display'
+
 export type E2EConfig = {
   enabled: boolean
   headless: boolean
@@ -8,6 +10,8 @@ export type E2EConfig = {
   terminalParkingDelayMs: number | null
   /** ORCA_E2E_TERMINAL_RETENTION_LIMIT shrinks hidden unparkable retention; null retains production budget (12). */
   terminalRetentionLimit: number | null
+  /** QUIBO_SMOKE_DISPLAY=1 shows a fixed machine in smoke screenshots; null everywhere else. */
+  smokeDisplay: SmokeDisplayConfig | null
 }
 
 type E2EConfigInput = {
@@ -17,6 +21,7 @@ type E2EConfigInput = {
   userDataDir?: string | null
   terminalParkingDelayMs?: number | null
   terminalRetentionLimit?: number | null
+  smokeDisplay?: SmokeDisplayConfig | null
 }
 
 export function createE2EConfig(input: E2EConfigInput): E2EConfig {
@@ -45,6 +50,7 @@ export function createE2EConfig(input: E2EConfigInput): E2EConfig {
     layoutCacheOracle,
     userDataDir,
     terminalParkingDelayMs,
-    terminalRetentionLimit
+    terminalRetentionLimit,
+    smokeDisplay: input.smokeDisplay ?? null
   }
 }

@@ -12,6 +12,7 @@ import type {
   QuiboOrgSnapshot,
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
+import { displayMachineHealth } from '@/lib/smoke-display'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { QuiboAutomationSummary, QuiboClaudeLimits } from './quibo-shell-types'
@@ -81,8 +82,10 @@ export async function launchQuiboTicketRpc(
 export async function getQuiboMachineHealthRpc(
   target: RuntimeClientTarget
 ): Promise<QuiboMachineHealth> {
-  return QuiboMachineHealthSchema.parse(
-    await callRuntimeRpc<unknown>(target, 'quibo.getMachineHealth', undefined, READ_TIMEOUT)
+  return displayMachineHealth(
+    QuiboMachineHealthSchema.parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.getMachineHealth', undefined, READ_TIMEOUT)
+    )
   )
 }
 

@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { displayEmail } from '@/lib/smoke-display'
 import { claudeAccountWorkersLine } from './claude-account-workers-line'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
@@ -89,7 +90,7 @@ function ClaudeAccounts({
   const shownLaneBlocked = isRemoteAccountScope && accountRuntime.runtime === 'wsl'
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
-    accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+    accountRuntime.runtime === 'host' ? displayEmail(claudeAccounts.systemDefaultEmail) : undefined
   const systemDefaultAuthWarning = summary.systemActive
     ? getClaudeSystemDefaultAuthWarning({
         runtime: accountRuntime.runtime,

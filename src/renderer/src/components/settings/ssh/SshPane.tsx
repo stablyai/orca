@@ -1,4 +1,5 @@
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { displaySshTargets } from '@/lib/smoke-display'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
@@ -93,7 +94,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
         if (opts?.signal?.aborted || !mountedRef.current) {
           return
         }
-        setTargets(result)
+        setTargets(displaySshTargets(result))
         setSshTargetsMetadata(result)
       } catch {
         if (!opts?.signal?.aborted && mountedRef.current) {

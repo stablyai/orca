@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { displayHostname } from '@/lib/smoke-display'
 import { useShallow } from '@/store/shallow'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -51,7 +52,7 @@ function loadLocalHostname(): Promise<string> {
     pendingLocalHostname = read
       ? read()
           .then((name) => {
-            cachedLocalHostname = name?.trim() ?? ''
+            cachedLocalHostname = displayHostname(name?.trim() ?? '')
             return cachedLocalHostname
           })
           .catch(() => {

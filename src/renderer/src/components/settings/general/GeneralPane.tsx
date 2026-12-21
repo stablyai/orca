@@ -1,4 +1,5 @@
 import type React from 'react'
+import { displayPath } from '@/lib/smoke-display'
 import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -223,7 +224,9 @@ function GeneralRootSettings({
                 icon={<Folder className="size-4" />}
                 title={getGeneralSubPageTitle('folder', t)}
                 path={
-                  workspaceDir.setting.state === 'ready' ? workspaceDir.setting.value : undefined
+                  workspaceDir.setting.state === 'ready'
+                    ? displayPath(workspaceDir.setting.value)
+                    : undefined
                 }
                 value={
                   nestWorkspaces.setting.state !== 'ready'
