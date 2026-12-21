@@ -294,7 +294,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     routeListingToken: () => this.getTwinRepoRouteListingToken(),
     isExcludedPartition: (hostId) => this.isLayoutPartitionExcluded(hostId),
     refreshRetainedSourceExclusions: (inv) => this.refreshRetainedSourcePartitionExclusions(inv),
-    ...this.remoteLayoutSources(),
+    ...WorkspaceLayouts.remoteSources(this, (id) => this.resolveRemotePaneTerminalHandle(id)),
     isQuitting: () => this.isFrozenForQuit(),
     ...this.paneFactSources()
   })

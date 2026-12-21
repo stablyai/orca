@@ -1,6 +1,8 @@
 // Reconcile canonical and remote layout projections and deliver gapless records frames.
 
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { WindowOwnershipService } from '../../window-ownership/window-ownership'
+import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type * as PaneStartStatuses from './pane-start-statuses'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
@@ -186,6 +188,20 @@ export type WorkspaceLayoutStreamDeps = PaneStartStatuses.PaneFactSources & {
   remoteTerminalHandle?: RemotePaneHandleResolver
   remoteGroupIds?: RemoteGroupIds
   isQuitting?: () => boolean
+}
+
+export function remoteSources(
+  owner: {
+    windowOwnership: WindowOwnershipService
+    resolveWorkspaceIdentity(key: string): WorkspaceIdentity
+  },
+  remoteTerminalHandle: RemotePaneHandleResolver
+) {
+  return {
+    remoteTerminalHandle,
+    remoteGroupIds: (key: string) =>
+      owner.windowOwnership.groups.remoteView(owner.resolveWorkspaceIdentity(key))?.groupIds
+  }
 }
 
 export function createLayoutStreamPools(args: {
