@@ -36,7 +36,6 @@ import {
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
-import { workerApprovalPrompt } from '../../../runtime/orchestration/workers/approvals/worker-approval-prompt'
 import {
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
@@ -85,10 +84,9 @@ export async function beginSubmissionHandover(
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  const prompt = workerApprovalPrompt(body)
   const outgoing = (): AgentJournalMessageItem =>
     rideAlong.outgoing(
-      carried ? withStoppedHistory(prompt, carried.messages) : prompt,
+      carried ? withStoppedHistory(body, carried.messages) : body,
       providerHandoffText
     )
   const loadProviderHandoff = async (): Promise<void> => {
@@ -214,7 +212,7 @@ export async function beginSubmissionHandover(
                       ctx,
                       submission,
                       outgoing(),
-                      prompt,
+                      body,
                       requestedAt,
                       executionOptions,
                       queued,
