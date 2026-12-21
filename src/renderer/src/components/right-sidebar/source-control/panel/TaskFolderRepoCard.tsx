@@ -65,7 +65,7 @@ export function TaskFolderRepoCard({
   pushDisabled,
   onPushAndPr,
   onRetryStopped
-}: TaskFolderRepoCardProps): React.JSX.Element {
+}: TaskFolderRepoCardProps): React.JSX.Element | null {
   const t = useTranslate()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
@@ -74,12 +74,15 @@ export function TaskFolderRepoCard({
   const diffMountKey = (path: string) => JSON.stringify([path, repo.statusToken, diffRefresh])
   const [seenDiffRefresh, setSeenDiffRefresh] = useState(diffRefresh)
   const openDiffKey = openFilePath === null ? null : diffMountKey(openFilePath)
-  if (diffRefresh !== seenDiffRefresh) {
+  if (openFilePath !== null && diffRefresh !== seenDiffRefresh) {
     setSeenDiffRefresh(diffRefresh)
     setUserDiffKey(openDiffKey)
+    // React retries this render immediately. Skip building rows it would discard.
+    return null
   } else if (userDiffKey !== null && userDiffKey !== openDiffKey) {
     // The act ends with its mount: a status hash that later comes back must not count as it.
     setUserDiffKey(null)
+    return null
   }
   const isExpanded = expandedOverride ?? defaultExpanded
   const branch =
@@ -223,6 +226,7 @@ export function TaskFolderRepoCard({
                         aria-expanded={isDiffOpen}
                         onClick={() => {
                           setOpenFilePath(isDiffOpen ? null : change.path)
+                          setSeenDiffRefresh(diffRefresh)
                           setUserDiffKey(isDiffOpen ? null : diffMountKey(change.path))
                         }}
                         className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
