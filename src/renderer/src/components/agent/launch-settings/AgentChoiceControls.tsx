@@ -9,10 +9,7 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
-import {
-  sourceControlActionAgentPicksModel,
-  sourceControlActionOptions
-} from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
+import { sourceControlActionOptions } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
 import { encodeCatalogOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
@@ -52,6 +49,8 @@ export type AgentChoiceControlsProps = {
   value: AgentDedicatedChoices | undefined
   disabled?: boolean
   onOpenChange?: (open: boolean) => void
+  onModelOpen?: () => void
+  refreshing?: boolean
   optionIds?: readonly string[]
   defaultLabels?: { model?: string; options?: Record<string, string> }
   layout?: 'stacked' | 'contents' | 'rows'
@@ -90,6 +89,8 @@ export function AgentChoiceFields({
   value,
   disabled,
   onOpenChange,
+  onModelOpen,
+  refreshing,
   optionIds,
   defaultLabels,
   layout = 'stacked',
@@ -100,22 +101,26 @@ export function AgentChoiceFields({
   onSelect: (patch: AgentChoicePatch) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const picksModel = sourceControlActionAgentPicksModel(agent)
-  if (!agent || !picksModel) {
+  const catalog = agent && getAgentSessionOptionLaunchCatalog(agent)
+  if (
+    !agent ||
+    !catalog ||
+    (!catalog.modelApply.launchArgs && !catalog.supportsWorkerLaunchPreferences)
+  ) {
     return null
   }
-  const catalog = picksModel ? getAgentSessionOptionLaunchCatalog(agent) : null
+  const surface = catalog.modelApply.launchArgs ? 'terminal' : 'chat'
   const selected = value
-  const model = catalog && selected?.model ? findCatalogModel(catalog, selected.model) : undefined
+  const model = selected?.model ? findCatalogModel(catalog, selected.model) : undefined
   const live =
     liveCatalog && liveCatalog.origin !== 'unknown' && liveCatalog.models.length
       ? { agent, catalog: liveCatalog, terminal: {} }
       : null
   const menu =
-    live && catalog && agent !== 'antigravity'
+    live && agent !== 'antigravity'
       ? modelMenuOptions(live.catalog, {
           agent,
-          surface: 'terminal',
+          surface,
           seed: catalog,
           newLaunch: true,
           seedsModel: false,
@@ -123,12 +128,13 @@ export function AgentChoiceFields({
         })
       : undefined
   const effort = menu?.descriptors.find(({ id }) => id === 'effort')
+  const liveRows = live ? (menu?.rows ?? agentPickerModels(live, surface)) : undefined
   const inventory: readonly {
     id: string
     label: string
     resolvedModel?: string | null
     isDefault?: boolean
-  }[] = live ? (menu?.rows ?? agentPickerModels(live)) : (catalog?.models ?? [])
+  }[] = liveRows ?? (refreshing ? [] : catalog.models)
   const modelSections = modelPickerSections({
     agent,
     models: inventory,
@@ -136,15 +142,14 @@ export function AgentChoiceFields({
     expanded: true
   })
   const listedModels = [...modelSections.rows, ...(modelSections.legacy?.rows ?? [])]
+  // The trigger still shows a saved id. A new provider's menu only offers its own models.
   const unlistedModel =
-    selected?.model && !(live ? listedModels.some(({ id }) => id === selected.model) : model)
+    !live && !refreshing && selected?.model && !listedModels.some(({ id }) => id === selected.model)
       ? selected.model
       : undefined
-  const listedRow = live
-    ? (menu?.rows ?? agentPickerModels(live)).find(({ id }) => id === selected?.model)
-    : undefined
+  const listedRow = liveRows?.find(({ id }) => id === selected?.model)
   const liveEffort = live
-    ? agentPickerEntryOptions(live, selected?.model, 'terminal').find(({ id }) => id === 'effort')
+    ? agentPickerEntryOptions(live, selected?.model, surface).find(({ id }) => id === 'effort')
     : undefined
   const effortKind =
     menu && selected?.model
@@ -169,36 +174,43 @@ export function AgentChoiceFields({
   const defaultLabel = t('settings.sourceControl.actionModel.effortDefault', 'Default')
   return (
     <div className={layout === 'contents' ? 'contents' : 'grid min-w-0 grid-cols-1 gap-2'}>
-      {catalog ? (
-        <AgentChoiceMenu
-          label={t('settings.sourceControl.actionModel.model', 'Model')}
-          row={layout === 'rows'}
-          value={selected?.model ?? AGENT_DEFAULT_VALUE}
-          disabled={disabled}
-          onOpenChange={onOpenChange}
-          choices={[
-            {
-              value: AGENT_DEFAULT_VALUE,
-              label:
-                defaultLabels?.model ??
-                t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
-            },
-            ...listedModels.map(({ id, label, legacy }) => ({
-              value: id,
-              label,
-              ...(legacy ? { legacy } : {})
-            })),
-            ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel }] : [])
-          ]}
-          onChange={(model) => onSelect({ model: model === AGENT_DEFAULT_VALUE ? null : model })}
-        />
-      ) : null}
-      {catalog?.models.length && usesSeedModels ? (
+      <AgentChoiceMenu
+        label={t('settings.sourceControl.actionModel.model', 'Model')}
+        hint={surface === 'chat' ? sourceControlActionRouteHint('chats', t) : null}
+        refreshing={refreshing}
+        row={layout === 'rows'}
+        value={selected?.model ?? AGENT_DEFAULT_VALUE}
+        disabled={disabled}
+        onOpenChange={(open) => {
+          onOpenChange?.(open)
+          if (open) {
+            onModelOpen?.()
+          }
+        }}
+        choices={[
+          {
+            value: AGENT_DEFAULT_VALUE,
+            label:
+              defaultLabels?.model ??
+              t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
+          },
+          ...listedModels.map(({ id, label, legacy }) => ({
+            value: id,
+            label,
+            ...(legacy ? { legacy } : {})
+          })),
+          ...(unlistedModel ? [{ value: unlistedModel, label: unlistedModel }] : [])
+        ]}
+        onChange={(model) => onSelect({ model: model === AGENT_DEFAULT_VALUE ? null : model })}
+      />
+      {usesSeedModels ? (
         <p data-agent-model-list-fallback className="text-xs text-muted-foreground">
-          {t(
-            'settings.agents.modelListFallback',
-            'Built-in list. Orca could not get a model list from this host.'
-          )}
+          {catalog.models.length
+            ? t(
+                'settings.agents.modelListFallback',
+                'Built-in list. Orca could not get a model list from this host.'
+              )
+            : t('agentPicker.catalogLoadFailed', 'Could not load {{agent}} models.', { agent })}
         </p>
       ) : null}
       {options.map(({ option, route }) => {
@@ -270,7 +282,7 @@ export function AgentChoiceFields({
                 withComposedParts(
                   listedRow,
                   selected ?? {},
-                  model?.options ?? catalog?.unknownModelOptions ?? [],
+                  model?.options ?? catalog.unknownModelOptions ?? [],
                   { options: { [option.id]: encoded } }
                 )
               )

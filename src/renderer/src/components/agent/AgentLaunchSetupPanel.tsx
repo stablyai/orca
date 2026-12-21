@@ -6,7 +6,11 @@ import {
   agentLaunchSetupModelFilter,
   agentLaunchSetupModelRows
 } from './agent-launch-setup-option-rows'
-import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
+import {
+  useAgentLaunchSetupState,
+  useDemandSetupModelEfforts,
+  useRefreshSetupModels
+} from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
@@ -82,6 +86,7 @@ const unframed = (pane: ReactNode) => pane
 
 export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const { entry, draft, getDraft, disabled, search, browsing = false } = props
+  useRefreshSetupModels(entry)
   const frame = props.frame ?? unframed
   const density = props.density ?? 'model'
   const isSwitcher = density === 'switcher'

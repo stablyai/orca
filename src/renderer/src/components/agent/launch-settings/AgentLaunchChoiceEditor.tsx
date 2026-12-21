@@ -39,11 +39,12 @@ export function AgentLaunchChoiceEditor({
   save: (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
-    agent,
-    catalogTarget,
-    choices?.model
-  )
+  const {
+    catalog: liveCatalog,
+    usesSeedModels,
+    refreshing,
+    refreshModels
+  } = useAgentSettingsModelCatalog(agent, catalogTarget, choices?.model)
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
@@ -113,6 +114,8 @@ export function AgentLaunchChoiceEditor({
           layout="rows"
           liveCatalog={liveCatalog}
           usesSeedModels={usesSeedModels}
+          refreshing={refreshing}
+          onModelOpen={refreshModels}
           onOpenChange={onOpenChange}
           optionIds={['effort']}
           onSelect={(patch) => commit(patch)}

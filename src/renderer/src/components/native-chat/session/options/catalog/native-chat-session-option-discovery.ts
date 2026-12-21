@@ -6,7 +6,7 @@ import {
   LOCAL_COMMIT_MESSAGE_HOST_KEY
 } from '../../../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { hasExplicitTuiLaunchCommand } from '../../../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { modelMenuRefreshParams } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
   getLocalProjectExecutionRuntimeContext,
@@ -129,29 +129,35 @@ function localHostCatalogAgent(agent: AgentType): LocalHostCatalogAgent | null {
   return agent === 'claude' ? 'claude' : agent === 'codex' ? 'codex' : null
 }
 
-// Only local proves native ownership; paired keys may cover SSH/WSL, and custom commands need CLI discovery.
+// The local catalog resolves command overrides and account settings just like a launch.
 export function usesLocalHostModelCatalog(
   agent: AgentType,
-  context: Pick<RuntimeGitContext, 'prefs'>,
+  context: Pick<RuntimeGitContext, 'target'>,
   hostKey?: string
 ): boolean {
   const hostCatalogAgent = localHostCatalogAgent(agent)
   return (
     hostCatalogAgent !== null &&
     hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY &&
-    !hasExplicitTuiLaunchCommand(context.prefs, hostCatalogAgent)
+    context.target.kind === 'local'
   )
 }
 
 function readLocalHostModelCatalog(
   agent: LocalHostCatalogAgent,
-  waitForListing: boolean
+  waitForListing: boolean,
+  refresh = false
 ): Promise<AgentSessionModelCatalogResult> {
-  return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-    { kind: 'local' },
-    'agentSession.modelCatalog',
-    waitForListing ? { agent, waitForListing: true } : { agent }
-  )
+  const target = { kind: 'local' } as const
+  const read = (params: { waitForListing?: true; relist?: true }) =>
+    callStructuredAgentSession<AgentSessionModelCatalogResult>(
+      target,
+      'agentSession.modelCatalog',
+      { agent, ...params }
+    )
+  return refresh
+    ? modelMenuRefreshParams(target).then(read)
+    : read(waitForListing ? { waitForListing: true } : {})
 }
 
 /** Reads this machine's host catalog (waiting on in-flight listings), falling back to CLI discovery for older/remote hosts. */
@@ -159,7 +165,8 @@ export function startNativeChatCatalogModelDiscovery(
   agent: AgentType,
   context: RuntimeGitContext,
   hostKey: string | undefined,
-  callbacks: NativeChatModelDiscoveryCallbacks
+  callbacks: NativeChatModelDiscoveryCallbacks,
+  refresh = false
 ): CancelNativeChatModelDiscovery {
   let cancelled = false
   let cliFallbackRunning = false
@@ -206,7 +213,7 @@ export function startNativeChatCatalogModelDiscovery(
     ? localHostCatalogAgent(agent)
     : null
   if (hostCatalogAgent) {
-    void readLocalHostModelCatalog(hostCatalogAgent, false)
+    void readLocalHostModelCatalog(hostCatalogAgent, false, refresh)
       .then((result) => {
         if (cancelled) {
           return
