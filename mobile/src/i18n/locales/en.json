@@ -336,7 +336,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · adds {{models}}",
       "update": "Update",
-      "commandCopied": "Command copied",
       "commandNotCopied": "Couldn’t copy the command",
       "title": "Updates",
       "updateAll": "Update all",
@@ -1013,7 +1012,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, choose another computer",
       "more": "More",
-      "activity": "Activity"
+      "activity": "Activity",
+      "sessions": "Sessions"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1057,7 +1057,15 @@
       "filterPausedLabel": "Show paused bots",
       "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
-      "new": "New bot or group"
+      "new": "New bot or group",
+      "loading": "Loading bots…",
+      "unavailable": "Bots unavailable",
+      "checkComputers": "Check your computer connections in Feed.",
+      "openFeed": "Open Feed",
+      "pairTitle": "Bots on your phone",
+      "firstBody": "Start with a template or describe what you want your bot to do.",
+      "discoveryFailed": "Couldn’t load the servers on {{host}}.",
+      "readFailed": "Couldn’t load bots on {{host}}."
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -1081,13 +1089,22 @@
     "start": {
       "title": "Start",
       "sideChatWith": "Side chat with",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "search": "Search",
+      "noBots": "No bots"
     },
     "more": {
       "tasksNeedsComputer": "Connect a computer to see its tasks",
       "settings": "Settings",
       "artifacts": "Artifacts",
-      "artifactsOn": "Open Artifacts on"
+      "artifactsOn": "Open Artifacts on",
+      "alwaysFirst": "Always first",
+      "artifactsNeedsComputer": "Connect a computer with Artifacts to see them",
+      "hostsChanged": "Connected computers changed. Try again.",
+      "inMore": "In More",
+      "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
+      "saveFailed": "Could not save tab order. Previous order restored.",
+      "resetOrder": "Reset"
     }
   },
   "hooks": {
@@ -2846,7 +2863,6 @@
       "loadFolderFailed": "Unable to load folder",
       "retryLoading": "Retry loading {{path}}",
       "openFolder": "Open folder {{name}}",
-      "fileUnavailable": "{{name}} unavailable on mobile",
       "previewFile": "Preview file {{name}}",
       "openAtLine": "Open {{name}} at line {{line}}",
       "showMore": "Show {{rows}} more",
@@ -3068,7 +3084,8 @@
       "checks": "Checks"
     },
     "routeScreen": {
-      "openingWorkspace": "Opening workspace"
+      "openingWorkspace": "Opening workspace",
+      "openingItem": "Opening item"
     },
     "sheets": {
       "newTab": "New tab",
@@ -3935,7 +3952,8 @@
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
-      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
+      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
     },
     "textSizeSheet": {
       "chatTitle": "Chat text",
@@ -4240,7 +4258,19 @@
       "serverBusyRetryingInAttempts": "Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
       "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
       "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
-      "serverBusyRetrying": "Server busy · retrying"
+      "serverBusyRetrying": "Server busy · retrying",
+      "connectionProblemRetryingInAttempts": "Connection problem · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetryingIn": "Connection problem · retrying in {{duration}}",
+      "connectionProblemRetryingAttempts": "Connection problem · retrying ({{attempt}}/{{maxAttempts}})",
+      "connectionProblemRetrying": "Connection problem · retrying",
+      "temporaryErrorRetryingInAttempts": "Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetryingIn": "Temporary error · retrying in {{duration}}",
+      "temporaryErrorRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}})",
+      "temporaryErrorRetrying": "Temporary error · retrying",
+      "temporaryErrorWithHttpStatusRetryingInAttempts": "Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
+      "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})"
     },
     "message": {
       "copyMessage": "Copy message",
@@ -4292,7 +4322,10 @@
       "compactionTokens": "{{before}} → {{after}} tokens",
       "compactionTokensBefore": "from {{before}} tokens",
       "compactionTokensAfter": "now {{after}} tokens",
-      "harnessSwitched": "Switched from {{from}} to {{to}}"
+      "harnessSwitched": "Switched from {{from}} to {{to}}",
+      "changedFromCli": "Changed from the command line · {{when}}",
+      "changedInChat": "Changed in this chat · {{when}}",
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4346,7 +4379,13 @@
       "scheduling": "Scheduling",
       "scheduled": "Scheduled",
       "opensDetails": "Opens its details",
-      "loadedSkill": "Loaded {{value0}} skill"
+      "loadedSkill": "Loaded {{value0}} skill",
+      "checkingSubagents": "Checking on subagents",
+      "checkedSubagents": "Checked on subagents",
+      "stoppingSubagent": "Stopping a subagent",
+      "stoppedSubagent": "Stopped a subagent",
+      "stoppingSubagents": "Stopping all subagents",
+      "stoppedSubagents": "Stopped all subagents"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -5218,6 +5257,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Switches to {{agent}} for your next message",
+      "viaCli": "via CLI",
       "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
       "currentAgent": "Current",
       "pillLabelWithModel": "Switches to {{agent}} for your next message, {{model}}",
@@ -5865,7 +5905,8 @@
       "versusBase": "vs {{base}}"
     },
     "diff": {
-      "truncatedPreview": "... diff truncated for mobile preview ..."
+      "truncatedPreview": "... diff truncated for mobile preview ...",
+      "noFinalNewline": "No newline at end of file"
     },
     "reviewErrors": {
       "failedToLoadJobLog": "Failed to load job log",
@@ -6700,10 +6741,7 @@
       "itemMissing": "That item isn’t on this computer."
     },
     "activity": {
-      "loading": "Loading activity…",
-      "unavailable": "Activity is unavailable on this host.",
-      "readFailedTitle": "Couldn’t load activity",
-      "unavailableTitle": "Activity unavailable"
+      "loading": "Loading activity…"
     },
     "automations": {
       "couldNotFinish": "Couldn’t finish",
@@ -6765,7 +6803,6 @@
       "orcaAccount": "Orca account",
       "folder": "Folder",
       "copyPath": "Copy path",
-      "pathCopied": "Path copied",
       "copyFailed": "Couldn’t copy",
       "withAccess": "{{service}} {{people}} with access",
       "requests_one": "{{count}} request",
@@ -6904,7 +6941,11 @@
       "checking": "Checking…",
       "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones.",
       "agentAsked": "{{bot}} asked for {{agent}}.",
-      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run."
+      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run.",
+      "unreachable": "Can’t reach {{host}}.",
+      "template": "Template",
+      "removeTemplate": "Remove template",
+      "changeTemplate": "Change template, {{name}}"
     },
     "connectorOffer": {
       "connected": "Connected",
@@ -7444,7 +7485,8 @@
             "action": "Prep note"
           }
         }
-      }
+      },
+      "exampleReply": "Example reply"
     },
     "tidyUp": {
       "nowRunning": "Already tidying.",
@@ -7534,13 +7576,11 @@
       "showFewer": "Show fewer",
       "title": "Chats",
       "search": "Search chats and workers",
-      "noMatch": "No chats or workers match.",
       "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "newTag": "New",
       "olderStep": "Show 8 more · {{count}} older",
       "older": "Show {{count}} older",
       "terminalRunDesktopOnly": "Terminal run · open it in Automations on the computer",
-      "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
@@ -7561,7 +7601,15 @@
       "open": "Open",
       "delete": "Delete chat",
       "noMessages": "No messages yet",
-      "kindConnector": "{{source}} chat"
+      "kindConnector": "{{source}} chat",
+      "noResults": "Try a different chat or worker name.",
+      "searchFailedTitle": "Couldn’t search chats",
+      "searching": "Searching chats and workers…",
+      "loading": "Loading chats…",
+      "none": "No chats yet",
+      "noneBody": "Conversations with {{bot}} will appear here.",
+      "refreshFailed": "Couldn’t refresh chats",
+      "lastRead": "Showing the last available chats."
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
@@ -7795,10 +7843,11 @@
       },
       "empty": {
         "title": "No items yet",
-        "body": "When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.",
         "needsYou": "Nothing needs you.",
         "allClear": "Nothing needs you",
-        "filtered": "No items match."
+        "filtered": "No items match.",
+        "work": "{{bot}}’s tasks and questions will appear here.",
+        "openHome": "Open Home Chat"
       },
       "toast": {
         "markedDone": "Marked {{title}} done",
@@ -8239,7 +8288,8 @@
       "slackToo": "Changes your bot’s picture in Slack too.",
       "tooBig": "That image is over 10 MB.",
       "tooSmall": "Too small. Use an image at least 128 px.",
-      "color": "Color"
+      "color": "Color",
+      "profile": "Bot profile"
     },
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
@@ -8684,7 +8734,6 @@
         "originAnonymous": "From a shared link",
         "back": "Back",
         "continue": "Continue",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Link",
         "paste": "Paste",
         "have": "You already have this bot",
@@ -8692,7 +8741,8 @@
         "open": "Open",
         "stopped": "This link no longer works",
         "stoppedDetail": "Ask whoever shared it for a new one.",
-        "sharedBot": "Shared bot"
+        "sharedBot": "Shared bot",
+        "invalidLink": "Paste a valid bot link."
       },
       "binaryFile": "Not text, so it isn’t shown.",
       "linkCopied": "Link copied",
@@ -8952,7 +9002,6 @@
         "install": "Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.",
         "copyForAdmin": "Copy admin link",
         "installing": "Waiting for the install…",
-        "copied": "Link copied.",
         "connectTitle": "Connect Linear",
         "close": "Close",
         "tryIt": "Try it on any Linear issue",
@@ -9475,6 +9524,7 @@
       },
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",
@@ -9676,6 +9726,12 @@
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
               }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
             }
           },
           "StatusBar": {
@@ -9805,6 +9861,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
+          "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
+          "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },
@@ -9830,16 +9889,10 @@
       "actions": "Actions for {{title}}",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers",
-      "noMatches": "No agents match “{{query}}”",
-      "emptyTitle": "No agents running",
-      "emptyBody": "Start an agent in any workspace and it shows up here.",
       "unread": "Unread",
       "hideWorkers": "Hide {{workers}}",
       "showWorkers": "Show {{workers}}",
-      "pairComputer": "Pair a computer to see its agents here.",
       "noComputerTitle": "No computer connected",
-      "noComputerBody": "Agents show up here once a computer connects.",
-      "loading": "Loading agents…",
       "showMore": "Show {{shown}} more",
       "remaining": "{{left}} remaining",
       "showMoreWorkspaces_one": "Show {{count}} more workspace",
@@ -9876,9 +9929,6 @@
       "markAllRead": "Mark all read",
       "clearFinished": "Clear finished",
       "more": "More"
-    },
-    "search": {
-      "placeholder": "Search agents"
     },
     "sections": {
       "needsYou": "Needs you",
@@ -10194,14 +10244,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} wants to ask {{bot}}",
-      "state": "Access request"
+      "title": "{{person}} wants to ask {{bot}}"
     },
     "options": {
+      "localClear": "Cleared here. Sync with other devices wasn’t confirmed.",
       "clearRead": "Clear read"
-    },
-    "sections": {
-      "updates": "Updates"
     },
     "empty": {
       "itemsFailed": "Couldn’t load some bot items",
@@ -10214,11 +10261,11 @@
       "body": "Agents that need you, finished turns and bot asks show up here."
     },
     "filter": {
-      "unread": "Unread",
-      "all": "All"
+      "unread": "Unread"
     }
   },
   "artifacts": {
+    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",
@@ -10250,5 +10297,49 @@
     "expired": "Link expired",
     "offline": "Computer disconnected",
     "reconnect": "Reconnect your computer to see its artifacts."
+  },
+  "homeSessions": {
+    "search": "Search sessions",
+    "noMatches": "No sessions match “{{query}}”",
+    "emptyTitle": "No sessions yet",
+    "pairComputer": "Pair a computer to see its sessions here.",
+    "loading": "Loading sessions…",
+    "noComputerBody": "Sessions show up here once a computer connects.",
+    "emptyBody": "Start an agent and its session shows up here.",
+    "segments": {
+      "workspaces": "Workspaces"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Computer",
+    "noMatches": "No workspaces match “{{query}}”",
+    "emptyTitle": "No workspaces",
+    "pairComputer": "Pair a computer to see its workspaces here.",
+    "loading": "Loading workspaces…",
+    "noComputerBody": "Workspaces show up here once a computer connects.",
+    "filteredTitle": "No workspaces match these filters",
+    "clearFilters": "Clear filters",
+    "emptyBody": "Create a workspace and it shows up here.",
+    "search": "Search workspaces"
+  },
+  "crashReport": {
+    "sent": "Crash report sent.",
+    "uiErrorTitle": "Orca hit a recoverable UI error",
+    "closedTitle": "Orca closed unexpectedly",
+    "uiErrorDescription": "Send a privacy-safe diagnostic report to help us understand the failed UI surface.",
+    "closedSummary": "Send a privacy-safe report so we can fix it.",
+    "uiErrorNotesPlaceholder": "Optional: what were you doing before this UI error?",
+    "closedNotesQuestion": "What were you doing? (optional)",
+    "notSent": "Crash report wasn’t sent. Check your connection and try again.",
+    "details": "Details",
+    "sendReport": "Send report",
+    "dontSend": "Don’t send",
+    "test": {
+      "title": "Crash test",
+      "message": "For checking crash reports. Each one breaks the app on purpose.",
+      "screen": "Break this screen",
+      "app": "Crash the app",
+      "native": "Crash native code"
+    }
   }
 }

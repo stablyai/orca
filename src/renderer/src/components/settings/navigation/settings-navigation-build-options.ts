@@ -40,9 +40,9 @@ export type SettingsNavigationBuildOptions = {
   showZcodeCliSetup?: boolean
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
   showLocalNotifications?: boolean
-  /** Update delay row is shown in General › Orca Updates. */
+  /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
-  /** At least one paired remote server has an update entry in General › Orca Updates. */
+  /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
+import { isDaemonHostEntry } from './built-main-entry-isolation'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { maxUnpackedMainChunks } from './main-chunk-budget.json'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
@@ -121,9 +122,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       // Track entry share count and dynamic reachability so single-entry static-only modules
       // stay inlined inside their own entry instead of inflating shared chunks.
       const entryShareCount = new Map<string, number>()
-      for (const entryId of entryIdByName.values()) {
+      const nonDaemonIds = new Set<string>()
+      for (const [name, entryId] of entryIdByName) {
+        const daemon = isDaemonHostEntry(name)
         for (const id of collectReachableModules([entryId], getModuleInfo, true)) {
           entryShareCount.set(id, (entryShareCount.get(id) ?? 0) + 1)
+          if (!daemon) {
+            nonDaemonIds.add(id)
+          }
         }
       }
       const dynamicRoots: string[] = []
@@ -205,6 +211,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           false
         ),
         daemonIds: reachableFor(['daemon-entry']),
+        nonDaemonIds,
         cliIds: reachableFor(CLI_ENTRY_SET),
         // Budgeted CLI entry: its startup modules get their own chunk, not all of CLI startup.
         profileIndexIds: reachableFor(['orca-profiles/profile-index-store']),

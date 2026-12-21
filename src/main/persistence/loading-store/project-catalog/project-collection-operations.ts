@@ -36,6 +36,8 @@ import {
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { keepsWslMovedFolderSessions } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { removeWslMovedRows } from '../../moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
@@ -211,8 +213,10 @@ export class ProjectCollectionOperations {
   }
 
   removeFolderWorkspace(id: string): boolean {
-    const removed = getFolderWorkspaceOperations(this).removeFolderWorkspace(id)
-    if (removed) {
+    const operations = getFolderWorkspaceOperations(this)
+    const keepSessions = keepsWslMovedFolderSessions(operations.getFolderWorkspace(id))
+    const removed = operations.removeFolderWorkspace(id)
+    if (removed && !keepSessions) {
       const workspaceKey = folderWorkspaceKey(id)
       dropOrcadTerminalRestoreHintsForWorktrees(
         this[projectCollectionOperationsContext].runtime.orcadTerminalRestoreHints,
@@ -229,11 +233,15 @@ export class ProjectCollectionOperations {
   /** The WSL mover's retention pass only; returns how many rows changed. */
   setWslMoveRetainedMarks(marks: readonly WslMoveRetainedMark[]): number {
     const { runtime, scheduling } = this[projectCollectionOperationsContext]
-    const changed = applyWslMoveRetainedMarks(runtime.state, marks)
-    if (changed > 0) {
-      scheduleSave(scheduling, ['repos', 'folderWorkspaces'])
-    }
-    return changed
+    return applyWslMoveRetainedMarks(runtime.state, marks, (domains) =>
+      scheduleSave(scheduling, domains)
+    )
+  }
+
+  /** The moved-row purge only: drops local rows, never their sessions or metadata. */
+  purgeWslMovedRows(refs: Parameters<typeof removeWslMovedRows>[1]): number {
+    const { runtime, scheduling } = this[projectCollectionOperationsContext]
+    return removeWslMovedRows(runtime.state, refs, (domains) => scheduleSave(scheduling, domains))
   }
 }
 
