@@ -123,7 +123,7 @@ function AutomationRow(props: {
       <ListRow
         emphasis="content"
         title={automation.name}
-        subtitle={automationWhenText(automation, automation.enabled, t)}
+        subtitle={automationWhenText(automation, automation.enabled, t, intlLocale)}
         subtitleNote={
           props.row.needsSignIn
             ? { text: t('bots.upcoming.needsSignIn', 'Needs sign-in'), color: colors.agentQuestion }

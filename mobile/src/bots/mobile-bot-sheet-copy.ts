@@ -2,7 +2,6 @@
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import type { AgentType } from '../../../src/shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { formatAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedules'
 import { botAutomationWhenParts } from '../../../src/shared/bots/bot-automation-when'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import { rollUpBotStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
@@ -12,6 +11,7 @@ import { automationUnheardSources } from '../../../src/shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import { joinSentences } from '../../../src/shared/text/sentence-joining'
 import { translate, type Translate } from '../i18n/mobile-i18n'
+import { formatAutomationScheduleDescriptor } from '../automations/automation-schedule-label'
 import type { AgentDotState } from '../worktree/agent-lineage/agent-row-display'
 import type { BotAutomationView } from '../../../src/shared/bots/bot-activity-schema'
 
@@ -89,12 +89,13 @@ export function eventLabel(trigger: { source: string; event?: string }, t: Trans
 export function automationWhenText(
   automation: BotAutomationView,
   enabled: boolean,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): string {
   const when = botAutomationWhenParts(automation)
     .map((part) =>
       part.kind === 'schedule'
-        ? formatAutomationSchedule(automation.rrule)
+        ? formatAutomationScheduleDescriptor(part.schedule, t, intlLocale)
         : eventLabel(part.trigger, t)
     )
     .join(' · ')
