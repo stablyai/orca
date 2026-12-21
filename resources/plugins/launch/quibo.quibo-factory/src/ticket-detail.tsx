@@ -12,6 +12,8 @@ import {
   Row,
   set,
   Stack,
+  Tab,
+  Tabs,
   Text
 } from 'orca'
 import type { TicketDetail, TicketDetailResult } from './detail-protocol'
@@ -22,6 +24,7 @@ import { WorktreeButton } from './worktree-button'
 type Open = { id: string; result: TicketDetailResult | null }
 
 const open = atom<Open | null>(null)
+const tabAtom = atom<string>('overview')
 
 export function openTicketId(): string | null {
   return read(open)?.id ?? null
@@ -44,6 +47,9 @@ export async function refreshTicket(): Promise<void> {
 }
 
 export async function openTicket(id: string): Promise<void> {
+  if (read(open)?.id !== id) {
+    set(tabAtom, 'overview')
+  }
   set(open, { id, result: null })
   let result: TicketDetailResult
   try {
@@ -105,6 +111,46 @@ function Events({ ticket }: { ticket: TicketDetail }) {
   )
 }
 
+function Trace({ ticket }: { ticket: TicketDetail }) {
+  const steps = ticket.events.filter((event) => event.at > 0)
+  if (steps.length === 0) {
+    return <Text muted>No agent activity recorded</Text>
+  }
+  return (
+    <Stack gap="xs">
+      {steps.map((event, index) => {
+        const next = steps[index + 1]
+        const seconds = next ? Math.max(0, Math.round((next.at - event.at) / 1000)) : null
+        return (
+          <Row key={event.id} justify="between" wrap gap="xs">
+            <Text size="sm">{[event.kind || 'event', event.cmd, event.by].filter(Boolean).join(' · ')}</Text>
+            <Text size="xs" muted>
+              {seconds === null ? 'latest' : `${seconds}s`}
+            </Text>
+          </Row>
+        )
+      })}
+    </Stack>
+  )
+}
+
+function Tabbed({ ticket }: { ticket: TicketDetail }) {
+  const tab = read(tabAtom)
+  return (
+    <Tabs label="Ticket" value={tab} onChange={(value) => set(tabAtom, value)}>
+      <Tab value="overview" label="Overview">
+        {tab === 'overview' ? <Body ticket={ticket} /> : null}
+      </Tab>
+      <Tab value="timeline" label="Timeline">
+        {tab === 'timeline' ? <Events ticket={ticket} /> : null}
+      </Tab>
+      <Tab value="trace" label="Trace">
+        {tab === 'trace' ? <Trace ticket={ticket} /> : null}
+      </Tab>
+    </Tabs>
+  )
+}
+
 function Body({ ticket }: { ticket: TicketDetail }) {
   // The engine's pending approval is the spec's only while the ticket is in its spec phase.
   const approveLabel = /spec/i.test(ticket.phase) ? 'Approve spec' : 'Approve'
@@ -137,10 +183,6 @@ function Body({ ticket }: { ticket: TicketDetail }) {
         <Heading level={3}>CI and tests</Heading>
         <Text muted>No CI or test results recorded</Text>
       </Stack>
-      <Stack gap="xs">
-        <Heading level={3}>Agent log</Heading>
-        <Events ticket={ticket} />
-      </Stack>
     </Stack>
   )
 }
@@ -171,7 +213,7 @@ export function TicketPage() {
           <Badge>Sample data</Badge>
         </Row>
       ) : null}
-      {result?.ticket ? <Body ticket={result.ticket} /> : null}
+      {result?.ticket ? <Tabbed ticket={result.ticket} /> : null}
     </Box>
   )
 }
