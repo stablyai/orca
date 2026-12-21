@@ -234,12 +234,13 @@ function resolveTarget(
 
 export const telegramChatActions: LocalChatActions = {
   source: 'telegram',
-  places: async (bot) =>
-    botTelegramBots(bot).map((tb) => ({
+  async places(bot) {
+    return botTelegramBots(bot).map((tb) => ({
       source: 'telegram',
       ref: formatTelegramWorkspaceRef(tb.telegramBotId),
       label: `@${tb.botUsername}`
-    })),
+    }))
+  },
   async capabilities(bot, runtime) {
     const bots = botTelegramBots(bot)
     if (!bots.length) {
@@ -261,11 +262,12 @@ export const telegramChatActions: LocalChatActions = {
         return host.getClient(id) !== null && c?.botId === bot.id && Boolean(c.ownerUserId)
       })
     )
-    const reason = available ? undefined : 'Telegram connection is starting, offline, or unclaimed.'
     return {
       ...base,
       available,
-      ...(reason ? { unavailableReason: reason } : {}),
+      ...(!available
+        ? { unavailableReason: 'Telegram connection is starting, offline, or unclaimed.' }
+        : {}),
       verbs: ['find', 'read', 'post'],
       restrictions: ['read: --download only (no history)', 'find lists owner & seen Who can ask']
     }
@@ -278,24 +280,22 @@ export const telegramChatActions: LocalChatActions = {
     if (aborted) {
       return aborted
     }
-    if (!host) {
-      const suffix = verb === 'read' ? '' : ' Nothing sent.'
-      return fail('not_connected', `Telegram is not running on this host.${suffix}`)
-    }
     if (verb === 'read') {
       return handleTelegramRead(host, ref, args, context)
     }
-    if (verb !== 'find' && verb !== 'post') {
-      return fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
+    if (!host || (verb !== 'find' && verb !== 'post')) {
+      return !host
+        ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
+        : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
     }
     const listed = listDestinations(host, context.bot, args.workspace)
     if (typeof listed === 'string') {
       return fail('not_connected', verb === 'post' ? `${listed} Nothing sent.` : listed)
     }
     if (verb === 'find') {
-      const matches = matchDestinations(listed, ref, true).map(({ ref: r, entry }) => ({
-        ref: r,
-        label: entry.label
+      const matches = matchDestinations(listed, ref, true).map((m) => ({
+        ref: m.ref,
+        label: m.entry.label
       }))
       return { ok: true, result: { matches, note: FIND_NOTE } }
     }

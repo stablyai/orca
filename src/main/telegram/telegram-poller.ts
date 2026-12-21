@@ -9,11 +9,7 @@ import { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramStateStore } from './telegram-state-store'
 import { telegramConnectorOn } from './telegram-switch'
 
-export const TELEGRAM_POLL_ALLOWED_UPDATES = [
-  'message',
-  'edited_message',
-  'callback_query'
-] as const
+export const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
 
 const MAX_DIAGNOSTIC_HISTORY = 20
 const MAX_HANDLER_ATTEMPTS = 3
@@ -310,14 +306,18 @@ export class TelegramPollerManager {
 }
 
 function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  return signal.aborted
-    ? Promise.resolve()
-    : new Promise<void>((resolve) => {
-        const onAbort = () => (clearTimeout(timer), resolve())
-        const timer = setTimeout(() => {
-          signal.removeEventListener('abort', onAbort)
-          resolve()
-        }, ms)
-        signal.addEventListener('abort', onAbort, { once: true })
-      })
+  if (signal.aborted) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
