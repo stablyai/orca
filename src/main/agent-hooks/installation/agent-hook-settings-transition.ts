@@ -19,6 +19,7 @@ import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { REGISTERED_STRUCTURED_AGENTS } from '../../agent-launch/agent-launch-support-place'
 import type { Store } from '../../persistence/loading-store/store'
+import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
 import {
   applyAgentStatusHooksEnabled,
@@ -134,13 +135,17 @@ export function prepareAgentHookEdit(
   async function dispatch(
     previous: GlobalSettings,
     result: GlobalSettings,
-    runtime?: { keepSharedEntries: boolean }
+    source: 'runtime' | 'desktop'
   ) {
     const agents = change.targets.filter(isAgentHookTarget)
     if (change.remove) {
-      return runtime?.keepSharedEntries || !agents.length
-        ? []
-        : removeManagedAgentHooks({ agents, launchSettings: result })
+      return agents.length
+        ? removeManagedAgentHooks({
+            agents,
+            launchSettings: result,
+            keepSharedEntries: isWslHostOrcadProcessAsync
+          })
+        : []
     }
     const reconcileAll =
       edit.agentStatusHooksEnabled === true ||
@@ -157,7 +162,9 @@ export function prepareAgentHookEdit(
     if (reconcileAll) {
       return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
         ...options,
-        ...(runtime ?? { userInitiated: true })
+        ...(source === 'runtime'
+          ? { keepSharedEntries: isWslHostOrcadProcessAsync }
+          : { userInitiated: true })
       })
     }
     if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
@@ -169,10 +176,10 @@ export function prepareAgentHookEdit(
   }
   return {
     deriveUpdates,
-    finish(result: GlobalSettings, runtime?: { keepSharedEntries: boolean }) {
+    finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const hookResult = dispatch(previous, result, runtime)
+      const hookResult = dispatch(previous, result, source)
         .then((statuses) => statuses.filter(isAgentHookInstallFailure))
         .catch((error: unknown) => {
           console.warn('[settings] failed to reconcile managed agent hooks:', error)
@@ -186,8 +193,7 @@ export function prepareAgentHookEdit(
 export async function saveAgentHookEdit(
   store: HookStore,
   edit: Partial<GlobalSettings>,
-  row?: RowCommand,
-  runtime?: { keepSharedEntries: boolean }
+  row?: RowCommand
 ) {
   if (!store.updateSettingsAndFlush) {
     throw new Error('runtime_unavailable')
@@ -197,5 +203,5 @@ export async function saveAgentHookEdit(
     notifyListeners: true,
     deriveUpdates: prepared.deriveUpdates
   })
-  return prepared.finish(result, runtime)
+  return prepared.finish(result, 'runtime')
 }

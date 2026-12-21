@@ -17,10 +17,7 @@ import {
   hermesLaunchNeedsPlugin,
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
-import {
-  isWslHostOrcadProcess,
-  isWslHostOrcadProcessAsync
-} from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   buildRuntimeClientSettingsPatch,
@@ -46,6 +43,14 @@ export type SettingsStore = Pick<
 >
 type Snapshot = ReturnType<SettingsStore['getSettings']>
 
+function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolean {
+  return (
+    typeof updates.agentStatusHooksEnabled !== 'boolean' &&
+    updates.disabledTuiAgents === undefined &&
+    ('agentDefaultSurface' in updates || 'nativeChatProviders' in updates)
+  )
+}
+
 export function saveRuntimeSettings(
   store: SettingsStore,
   updates: RuntimeClientSettingsUpdate,
@@ -58,12 +63,13 @@ export function saveRuntimeSettings(
   const patch = buildRuntimeClientSettingsPatch(before, updates, process.platform)
   if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
     return import('../../../agent-hooks/installation/agent-hook-settings-transition').then(
-      async ({ saveAgentHookEdit }) =>
-        (
-          await saveAgentHookEdit(store, patch, undefined, {
-            keepSharedEntries: await isWslHostOrcadProcessAsync()
-          })
-        ).before
+      async ({ saveAgentHookEdit }) => {
+        const saved = await saveAgentHookEdit(store, patch)
+        if (!isModeOnlyHookEdit(updates)) {
+          await saved.hookResult
+        }
+        return saved.before
+      }
     )
   }
   store.updateSettings?.(patch, { notifyListeners: true })
@@ -126,7 +132,7 @@ export function reconcileAgentView(
 ): Promise<void> {
   if (!birthProof) {
     const view = getClaudeAgentViewService().reconcile(after)
-    return before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)
+    return before.agentHookAdmission?.version === 3 && isModeOnlyHookEdit(updates)
       ? Promise.resolve()
       : view
   }

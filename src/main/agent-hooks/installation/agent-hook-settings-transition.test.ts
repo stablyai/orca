@@ -105,6 +105,35 @@ function kimiStore() {
   return store
 }
 
+function installedKimiStore() {
+  const store = kimiStore()
+  store.updateSettings({
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi'] }
+  })
+  expect(kimiHookService.install().state).toBe('installed')
+  return store
+}
+
+it('reports Kimi as uninstalled immediately after an online master off reply', async () => {
+  const store = installedKimiStore()
+  await new RuntimeClientSettingsController(store).update({ agentStatusHooksEnabled: false })
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+})
+
+it.skipIf(process.platform !== 'linux')(
+  'keeps shared Kimi hooks on direct WSL row removal',
+  async () => {
+    const store = installedKimiStore()
+    vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+    vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+    const saved = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
+    await saved.hookResult
+    expect(saved.result.agentHookAdmission).toMatchObject({ selectedHookIds: [] })
+    expect(kimiHookService.getStatus().state).toBe('installed')
+  }
+)
+
 it.each<'waiting' | 'settled'>(['waiting', 'settled'])(
   'keeps unrelated hooks when disabling an agent during %s automatic off',
   async (phase) => {
