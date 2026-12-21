@@ -24327,6 +24327,9 @@
           "hostUnreachable": "Orca 无法确认此聊天的主机是否支持保存名称。请在连接后重试。",
           "windowOnly": "仅在此窗口中重命名",
           "windowOnlyUnavailable": "此主机不支持保存聊天名称或 Orca 版本不兼容，因此其他窗口和设备仍会保留旧名称。"
+        },
+        "chatTab": {
+          "newChat": "新聊天"
         }
       }
     },
@@ -24386,7 +24389,8 @@
           "botWorkActiveBlocker": "bot 工作进行中",
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
-          "openPrBlocker": "未关闭的拉取请求"
+          "openPrBlocker": "未关闭的拉取请求",
+          "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -24420,7 +24424,8 @@
           "uncommittedFiles_other": "{{count}} 个未提交的文件",
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
-          "uncommittedFiles_one": "{{count}} 个未提交的文件"
+          "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
           "nothingLocal": "无本地内容"
@@ -25867,7 +25872,8 @@
         "ghostHostLine": "{{host}} 已不再是已保存的主机。文件会保留在该主机上",
         "disconnectedHostLine": "{{host}} 未连接。文件会保留在主机上",
         "filesStayLine": "文件会保留在 {{host}} 上",
-        "removing": "正在移除…"
+        "removing": "正在移除…",
+        "wslOfflineLine": "{{name}} 有文件位于 {{distro}} 内，Orca 不再从 Windows 打开它。Orca 会停止其终端并忘记它，所有文件都保留在原处。"
       }
     },
     "bots": {
@@ -30274,6 +30280,10 @@
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
+      "driveProjectRefusal": "此工作区位于 {{distro}} 内，Orca 不再从 Windows 打开它。请将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
+      "hostRefusal": "{{distro}} 在主机电脑上离线时，那里的 Orca 无法打开此工作区。请在那台电脑上将其从 Orca 中移除。",
+      "workspaceTitle": "离线：位于 {{distro}} 中",
+      "workspaceWhy": "Orca 不再从 Windows 打开 WSL 内的文件夹。请将其从 Orca 中移除（文件保留在 WSL 中），或从 WSL 终端打开。",
       "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
@@ -32063,7 +32073,6 @@
         "links": "链接",
         "showLess": "收起",
         "showMore": "展开",
-        "subWhere": "事项 {{number}} · {{chat}}",
         "showEarlier": "显示更早的",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
@@ -32333,7 +32342,12 @@
         "pick": "负责人：{{name}}",
         "paused": "已暂停"
       },
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "search": {
+        "label": "搜索事项",
+        "placeholder": "搜索事项…",
+        "noMatches": "没有与“{{query}}”匹配的事项"
+      }
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
@@ -34095,7 +34109,7 @@
         "copyLink": "复制链接",
         "linkUntil": "（仅可使用一次，{{time}} 前有效）",
         "linkOnce": "（仅可使用一次）",
-        "tryIt": "在任意频道或私信中试试",
+        "tryIt": "在任意频道或私信中提及 @{{name}}",
         "preview": {
           "label": "在 Slack 中提及 @{{name}} 即可向它提问",
           "now": "刚刚",
@@ -35726,7 +35740,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "“{{member}}”位于 {{memberPlace}}，但此工作区的文件夹位于 {{rootPlace}}，其检出在那里无法正常工作。请在此项目的设置中选择 {{memberPlace}} 上的工作区文件夹，或不包含“{{member}}”，然后重试。"
   },
   "orchestration": {
     "progressNote": {
@@ -36053,5 +36068,9 @@
     "agentIcon": "智能体图标",
     "timestamp": "最后活动时间",
     "status": "状态指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
+    "startAndRetry": "启动并重试"
   }
 }

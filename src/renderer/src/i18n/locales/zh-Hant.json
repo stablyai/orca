@@ -3187,7 +3187,9 @@
         "notSetUp": "未設定",
         "manage": "管理",
         "setUp": "設定",
-        "cloudSandboxesConnect": "雲端沙箱："
+        "cloudSandboxesConnect": "雲端沙箱：",
+        "saveFailed": "無法儲存供應商設定。請再試一次。",
+        "disconnectFailed": "無法中斷供應商連線。請再試一次。"
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -3364,7 +3366,8 @@
           "downloadTitle": "正在下載 Bun AOT 執行環境",
           "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。",
           "readyDesc": "重新啟動 Orca，以使用預先編譯的 Bun AOT 執行環境啟動背景輔助程式。",
-          "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。"
+          "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。",
+          "pausedTitle": "Bun AOT 執行環境已暫停"
         },
         "verifying": "正在驗證檢查碼…",
         "stalled": "下載停滯：已 {{seconds}} 秒未收到資料。",
@@ -3381,7 +3384,11 @@
           "memory": "記憶體",
           "performance": "效能",
           "startup": "啟動"
-        }
+        },
+        "bundledCopy": "使用內建的原生 Bun AOT 執行環境執行背景輔助程式，加快啟動並減少記憶體用量。重新啟動後生效。關閉可切回 Electron。",
+        "killSwitched": "依遠端安全政策，已暫時停止使用 Bun AOT。Orca 會改用標準 Electron 執行環境。",
+        "disabledAfterFailure": "背景輔助程式啟動失敗，已在此版本中自動暫停使用 Bun AOT。請重新開啟此設定再試一次。",
+        "stayOnStandard": "繼續使用標準執行環境"
       },
       "slackQuestionCards": {
         "title": "Bots 的 Slack 提問卡片",
@@ -15056,7 +15063,11 @@
           "middleClickAriaLabel": "中鍵點選",
           "actionsLabelV2": "顯示操作",
           "openLinkLabel": "開啟連結",
-          "defaultBehaviorLabel": "使用預設行為"
+          "defaultBehaviorLabel": "使用預設行為",
+          "requireCmdClickForFilesLabel": "檔案需按住 ⌘ 點選",
+          "requireCtrlClickForFilesLabel": "檔案需按住 Ctrl 點選",
+          "plainClickNoneWebLinkHintMac": "終端機中的網頁連結也需要按住 ⌘ 點選。聊天中的網頁連結仍可直接點選開啟。",
+          "plainClickNoneWebLinkHintNonMac": "終端機中的網頁連結也需要按住 Ctrl 點選。聊天中的網頁連結仍可直接點選開啟。"
         },
         "PluginConsentDialog": {
           "reconsent": "自你核准後已變更",
@@ -25508,6 +25519,9 @@
           "hostUnreachable": "Orca 無法確認此聊天的主機是否能儲存名稱。請在連線後再試一次。",
           "windowOnly": "僅在此視窗中重新命名",
           "windowOnlyUnavailable": "此主機不支援儲存聊天名稱，或 Orca 版本不相容，因此其他視窗與裝置會保留舊名稱。"
+        },
+        "chatTab": {
+          "newChat": "新聊天"
         }
       }
     },
@@ -25567,7 +25581,8 @@
           "botWorkActiveBlocker": "機器人工作進行中",
           "botWorkspaceSharedBlocker": "機器人需要使用",
           "botStorageUnverifiedBlocker": "機器人狀態未驗證",
-          "openPrBlocker": "開啟中的 PR"
+          "openPrBlocker": "開啟中的 PR",
+          "wslStoppedBlocker": "WSL 發行版無法使用"
         },
         "confirm": {
           "title_other": "刪除 {{count}} 個工作區？",
@@ -25601,7 +25616,8 @@
           "uncommittedFiles_other": "{{count}} 個未提交的檔案",
           "couldntCheck": "無法檢查變更",
           "unreachableReconnectOnly": "無法連線至 {{host}}。請重新連線以刪除。",
-          "uncommittedFiles_one": "{{count}} 個未提交的檔案"
+          "uncommittedFiles_one": "{{count}} 個未提交的檔案",
+          "wslStopped": "WSL 發行版無法使用時，無法檢查其 Git 狀態。"
         },
         "group": {
           "nothingLocal": "無本機內容"
@@ -26910,7 +26926,8 @@
         "ghostHostLine": "{{host}} 已不再是已儲存的主機。檔案會留在該主機上。",
         "disconnectedHostLine": "{{host}} 未連線。檔案會留在主機上。",
         "filesStayLine": "檔案會留在 {{host}} 上。",
-        "removing": "正在移除…"
+        "removing": "正在移除…",
+        "wslOfflineLine": "{{name}} 有檔案位於 {{distro}} 內，Orca 不再從 Windows 開啟它。Orca 會停止其終端機並忘記它，所有檔案都保留在原處。"
       }
     },
     "terminal": {
@@ -30292,6 +30309,10 @@
       "remove": "從 Orca 中移除…",
       "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
       "driveRefusal": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
+      "driveProjectRefusal": "此工作區位於 {{distro}} 內，Orca 不再從 Windows 開啟它。請將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
+      "hostRefusal": "{{distro}} 在主機電腦上離線時，該處的 Orca 無法開啟此工作區。請在那台電腦上將其從 Orca 中移除。",
+      "workspaceTitle": "離線：位於 {{distro}} 中",
+      "workspaceWhy": "Orca 不再從 Windows 開啟 WSL 內的資料夾。請將其從 Orca 中移除（檔案保留在 WSL 中），或從 WSL 終端機開啟。",
       "folderRestartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟這些資料夾工作區，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "restartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此專案，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "folderWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後將這些資料夾工作區移到其主機，或將其從 Orca 中移除。",
@@ -32191,7 +32212,6 @@
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "顯示較早的"
       },
       "activity": {
@@ -32457,7 +32477,12 @@
         "pick": "負責人：{{name}}",
         "paused": "已暫停"
       },
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "search": {
+        "label": "搜尋項目",
+        "placeholder": "搜尋項目…",
+        "noMatches": "沒有與「{{query}}」符合的項目。"
+      }
     },
     "search": {
       "open": "搜尋機器人",
@@ -32675,7 +32700,7 @@
         "copyLink": "複製連結",
         "linkUntil": "（僅能使用一次，有效期限至 {{time}}）。",
         "linkOnce": "（僅能使用一次）。",
-        "tryIt": "在任意頻道或私訊中試試",
+        "tryIt": "在任意頻道或私訊中提及 @{{name}}",
         "preview": {
           "label": "在 Slack 中提及 @{{name}} 即可向它提問。",
           "now": "剛剛",
@@ -35771,7 +35796,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
   },
   "orchestration": {
     "progressNote": {
@@ -36028,5 +36054,9 @@
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
     "status": "狀態指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
+    "startAndRetry": "啟動並重試"
   }
 }

@@ -111,8 +111,7 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownLink.configure({
       openOnClick: false,
-      autolink: true,
-      linkOnPaste: true
+      autolink: true
     }),
     RichMarkdownClipboardLinkOrigin,
     // Load local images through IPC/blob URLs so dev-server cross-origin restrictions cannot block file URLs.

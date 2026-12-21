@@ -133,16 +133,14 @@ function workerOwners(
     ...getIndexedAllWorktrees(worktreesByRepo),
     ...folders.map((folder) => getFolderWorkspaceWorktree(folder))
   ]
-  const owners = buildBotWorkerOwners(
-    entries.map((entry, index) => ({
-      ...entry,
-      installationId: installationIds[index],
-      hidden: false,
-      hostDown: false
-    })),
-    childrenByParent,
-    rows
-  )
+  const bots: SidebarRevealOwner[] = []
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!
+    if (entry.kind === 'bot') {
+      bots.push({ ...entry, installationId: installationIds[i], hidden: false, hostDown: false })
+    }
+  }
+  const owners = buildBotWorkerOwners(bots, childrenByParent, rows)
   lastWorkerOwners = { inputs, owners }
   return owners
 }
