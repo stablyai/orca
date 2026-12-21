@@ -151,6 +151,7 @@ export function BrowserPagePane({
     workspaceId,
     isActive,
     chromeShortcutScope,
+    browserTabUrl: browserTab.url,
     addressBarInputRef,
     guestFocus,
     inputLocked

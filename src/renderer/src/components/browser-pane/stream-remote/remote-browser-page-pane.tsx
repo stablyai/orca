@@ -77,6 +77,7 @@ export function RemoteBrowserPagePane({
     workspaceId,
     isActive,
     chromeShortcutScope,
+    browserTabUrl: browserTab.url,
     addressBarInputRef,
     guestFocus
   })

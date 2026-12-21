@@ -1,4 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
+import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { getLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -6,17 +9,40 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
 
-/** The focus-address-bar chord while Orca's chrome has the keyboard. */
 export function useBrowserAddressBarShortcut({
+  browserTabId,
+  browserTabUrl,
+  isActive,
   workspaceId,
   chromeShortcutScope,
   focusAddressBarNow
 }: {
+  browserTabId: string
+  browserTabUrl: string
+  isActive: boolean
   workspaceId: string
   chromeShortcutScope: BrowserChromeShortcutScope
   focusAddressBarNow: () => unknown
 }): void {
   const keybindings = useAppStoreKey('keybindings')
+
+  const copyPageUrl = useEffectEvent(() => {
+    const url = toDisplayUrl(getLiveBrowserUrl(browserTabId) ?? browserTabUrl)
+    if (url) {
+      void copyLinkText(url)
+    }
+  })
+
+  useEffect(() => {
+    if (!isActive) {
+      return
+    }
+    return window.api.ui.onCopyBrowserPageUrl(({ browserPageId }) => {
+      if (browserPageId === browserTabId) {
+        copyPageUrl()
+      }
+    })
+  }, [browserTabId, isActive])
 
   // Guest-focused chords arrive through IPC; capture ahead of global listeners handles chrome-focused chords.
   useEffect(() => {
@@ -32,8 +58,15 @@ export function useBrowserAddressBarShortcut({
       ) {
         return
       }
+      const focus = keybindingMatchesAction(
+        'browser.focusAddressBar',
+        event,
+        shortcutPlatform,
+        keybindings
+      )
       if (
-        !keybindingMatchesAction('browser.focusAddressBar', event, shortcutPlatform, keybindings)
+        !focus &&
+        !keybindingMatchesAction('browser.copyPageUrl', event, shortcutPlatform, keybindings)
       ) {
         return
       }
@@ -43,7 +76,11 @@ export function useBrowserAddressBarShortcut({
       event.preventDefault()
       // All panes listen on window capture; stopPropagation alone leaves sibling listeners active.
       event.stopImmediatePropagation()
-      focusAddressBarNow()
+      if (focus) {
+        focusAddressBarNow()
+      } else if (!event.repeat) {
+        copyPageUrl()
+      }
     }
     addAppKeyListener('keydown', handleKeyDown, { first: true })
     return () => removeAppKeyListener('keydown', handleKeyDown)
