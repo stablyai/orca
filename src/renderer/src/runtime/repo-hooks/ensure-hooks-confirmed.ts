@@ -3,18 +3,16 @@ import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hoo
 import type { AppState } from '@/store/types'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { reposForPairedHookTrustHost } from './remote-orca-hook-trust'
+import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import {
   canUseRepoWideTrust,
   type OrcaHookTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import {
-  readHookScriptContentForApproval,
-  reuseSavedSetupHashApproval
-} from './ensure-hooks-inspection'
+import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
-import { getIssueCommandTrustContent } from './issue-command-trust-content'
+import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 import {
   confirmIssueCommandReadResult,
   readRuntimeIssueCommandForTrust,
@@ -23,7 +21,8 @@ import {
 export type { ConfirmedRuntimeIssueCommand } from './issue-command-confirmation'
 import {
   checkRuntimeHooks,
-  checkRuntimeGroupHooks
+  checkRuntimeGroupHooks,
+  readRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { enqueueTrustPrompt } from './hook-trust-prompt-queue'
 import {
@@ -216,8 +215,7 @@ export async function ensureHooksApproved(
   /** Setup for a create: read orca.yaml at the ref it checks out, not the project checkout. */
   createSource?: SetupHooksCreateSource,
   context: HookTrustContext = 'workspace',
-  review?: 'automation',
-  preinspectedHooks?: OrcaHooks | null
+  review?: 'automation'
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled() || signal?.aborted) {
@@ -253,39 +251,60 @@ export async function ensureHooksApproved(
     if (alreadyTrusted) {
       return RUN_ANY
     }
-    const savedApproval = reuseSavedSetupHashApproval({
-      scriptKind,
-      context,
-      review,
-      hasGroup: Boolean(group),
-      isPairedHost: Boolean(paired.trust),
-      preinspectedHooks,
-      trustedOrcaHooks: paired.trust ?? state.trustedOrcaHooks,
-      repoId
-    })
-    if (savedApproval) {
-      return savedApproval
-    }
 
-    const content = await readHookScriptContentForApproval({
-      state,
-      repoId,
-      scriptKind,
-      inspectedHostId,
-      groupId: group?.id,
-      createSource,
-      preinspectedHooks,
-      pairing: paired.pairing
-    })
-    if (!content.ok) {
-      return content.approval
+    let scriptContent = ''
+    try {
+      if (scriptKind === 'issueCommand') {
+        const result = await readRuntimeIssueCommand(inspectedHostId, repoId, {
+          wakeWslDistro: true
+        })
+        if (paired.pairing && !paired.pairing.isCurrent()) {
+          return skipHookApproval('inspection-failed')
+        }
+        if (isUserOwnedIssueCommand(result) || result.source === 'none') {
+          return RUN_ANY
+        }
+        if (result.status === 'error') {
+          return skipHookApproval('inspection-failed')
+        }
+        scriptContent = getIssueCommandTrustContent(result)
+      } else {
+        const repo = findHookRepo(state, repoId, inspectedHostId)
+        const localScript = repo?.hookSettings?.scripts?.[scriptKind]?.trim()
+        const sourcePolicy = resolveHookCommandSourcePolicy(
+          repo?.hookSettings?.commandSourcePolicy,
+          { hasLocalScript: Boolean(localScript) }
+        )
+        if (sourcePolicy === 'local-only') {
+          return RUN_ANY
+        }
+        const options = scriptKind === 'setup' && createSource ? { createSource } : {}
+        const result = group
+          ? await checkRuntimeGroupHooks(inspectedHostId, group.id)
+          : await checkRuntimeHooks(inspectedHostId, repoId, options)
+        if (paired.pairing && !paired.pairing.isCurrent()) {
+          return skipHookApproval('inspection-failed')
+        }
+        if (result.status === 'error') {
+          return skipHookApproval('inspection-failed')
+        }
+        const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
+        scriptContent =
+          scriptKind === 'setup'
+            ? getSetupTrustContent(yamlHooks)
+            : scriptKind === 'vmRecipe'
+              ? getVmRecipeTrustContent(yamlHooks)
+              : (yamlHooks?.scripts?.[scriptKind] ?? '').trim()
+      }
+    } catch {
+      return skipHookApproval('inspection-failed')
     }
 
     return confirmScriptContent(
       state,
       repoId,
       scriptKind,
-      content.scriptContent,
+      scriptContent,
       inspectedHostId,
       isCancelled,
       signal,

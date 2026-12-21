@@ -159,11 +159,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
             owner.id,
             setup.resolvedSetupDecision ?? 'inherit',
             getRepoExecutionHostId(selectedProjectGroup),
-            isSubmissionCancelled,
-            undefined,
-            undefined,
-            'workspace',
-            inspected.hooks ?? null
+            isSubmissionCancelled
           )
           if (confirmed === 'cancelled') {
             return
