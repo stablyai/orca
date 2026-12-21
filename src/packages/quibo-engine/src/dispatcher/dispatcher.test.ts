@@ -457,6 +457,80 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect(started).toBe(1)
   })
 
+  it('reopens a done ticket and starts it in the same launch', async () => {
+    const ticket = await createTicket()
+    finishRun({ kind: 'done', cost: 0, summary: '' })
+    await dispatcher.launch(owner, ticket.id)
+    await reaches(ticket.id, 'done')
+
+    await expect(dispatcher.launch(owner, ticket.id)).rejects.toThrow('--reopen')
+    const viewer: Actor = { ...owner, role: 'viewer' }
+    const again = { reopen: true, reason: 'Missed a case' }
+    await expect(dispatcher.launch(viewer, ticket.id, again)).rejects.toMatchObject({
+      code: 'forbidden'
+    })
+    expect((await context.tickets.get(owner, ticket.id)).status).toBe('done')
+
+    // The first run may still be closing here: the launch has to outlast it.
+    expect(await dispatcher.launch(owner, ticket.id, again)).toBeNull()
+    await expect.poll(() => started).toBe(2)
+    const history = await context.tickets.history(owner, ticket.id)
+    expect(history.map((event) => event.data.changes)).toContainEqual({
+      status: 'open',
+      reason: 'Missed a case'
+    })
+  })
+
+  const holdElsewhere = async (ticketId: string) => {
+    await temp.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)
+       VALUES ('other', 'owner', 'Other', 'computer', true, $1)`,
+      [NOW]
+    )
+    const claim = await context.claims.claim(owner, ticketId, 'other')
+    return claim!
+  }
+
+  it.each([
+    ['this launch', false],
+    ['a tick', true]
+  ])('waits for an old claim, then %s starts the ticket once', async (_case, ticking) => {
+    const ticket = await createTicket()
+    const claim = await holdElsewhere(ticket.id)
+    if (ticking) {
+      await dispatcher.start()
+    }
+    let settled = false
+    const launch = dispatcher.launch(owner, ticket.id).finally(() => (settled = true))
+    // ast-grep-ignore: test-no-real-time-wait -- proves the launch is still waiting; a negative cannot be polled
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect([settled, started]).toEqual([false, 0])
+
+    await context.claims.release(owner, claim)
+    expect(await launch).toBeNull()
+    await reaches(ticket.id, 'running')
+    await expect.poll(() => started).toBe(1)
+  })
+
+  it('says a reopened ticket is queued when the old claim outlasts the wait', async () => {
+    hostOptions.launchWaitMs = 0
+    const ticket = await createTicket()
+    const claim = await holdElsewhere(ticket.id)
+    await context.tickets.update(owner, ticket.id, ticket.version, { status: 'done' })
+    const again = { reopen: true, reason: 'Again' }
+
+    // An agent may not write over a ticket another machine holds, here as in a move.
+    const agent: Actor = { kind: 'agent', memberId: 'owner', machineId: 'host', role: 'owner' }
+    expect(await dispatcher.launch(agent, ticket.id, again)).toContain('Nothing new started')
+    expect((await context.tickets.get(owner, ticket.id)).status).toBe('done')
+
+    expect(await dispatcher.launch(owner, ticket.id, again)).toContain('Queued: run 1 on Other')
+    expect((await context.tickets.get(owner, ticket.id)).status).toBe('open')
+    await context.claims.release(owner, claim)
+    await dispatcher.start()
+    await reaches(ticket.id, 'running')
+  })
+
   it('does not park a ticket another engine claimed after it was read', async () => {
     await context.workflows.save(owner, {
       name: 'secretive',

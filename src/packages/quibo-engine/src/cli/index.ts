@@ -28,6 +28,7 @@ const HELP = [
     )
     return `  ${[usage, ...flags].join(' ')}`
   }),
+  'launch --reopen --reason <text> reopens a done, cancelled or needs-owner ticket first. launch waits up to 30s for an earlier run to let go of the ticket.',
   'First setup: `quibo-engine-service run` creates the owner and token (docs/quibo/ENGINE-SETUP.md).',
   'Connection: QUIBO_ENGINE_URL with QUIBO_ENGINE_TOKEN or QUIBO_ENGINE_TOKEN_FILE.',
   'init is only for a database with no owner yet: it needs QUIBO_ENGINE_DSN, --owner and --computer.'

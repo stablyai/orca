@@ -111,18 +111,32 @@ export const ticketCommands: Command[] = [
   },
   {
     usage: 'launch <ticket>',
-    options: { follow: { type: 'boolean' } },
+    options: {
+      reopen: { type: 'boolean' },
+      reason: { type: 'string' },
+      follow: { type: 'boolean' }
+    },
     async run([ref], flags) {
+      const reason = text(flags, 'reason')
+      if (Boolean(flags.reopen) !== Boolean(reason?.trim())) {
+        throw new EngineError('invalid', 'Use --reopen and --reason <text> together')
+      }
       const engine = connectFromEnvironment()
       const { id } = await findTicket(engine, ref)
-      const notStarted = await engine.call('dispatcher', 'launch', id)
+      const notStarted = flags.reopen
+        ? await engine.call('dispatcher', 'launch', id, { reopen: true, reason })
+        : await engine.call('dispatcher', 'launch', id)
       if (notStarted) {
         print(notStarted)
       }
       if (flags.follow) {
         return followTicket(engine, id)
       }
-      line(await engine.call('tickets', 'get', id))
+      const ticket = await engine.call('tickets', 'get', id)
+      line(ticket)
+      if (ticket.reason) {
+        print('reason', ticket.reason)
+      }
     }
   },
   {

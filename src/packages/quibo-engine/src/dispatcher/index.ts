@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   EngineError,
   type Actor,
-  type Claim,
   type Dispatcher,
   type EngineContext,
   type Id,
@@ -12,6 +11,7 @@ import {
 import { findHost } from './host-room'
 import { useMachineAllowance as consumeAllowance } from '../approvals'
 import { followRun, type ClaimedTicket, type InFlight } from './follow-run'
+import { createLaunch, PICKABLE } from './launch-ticket'
 import { SINGLE_STEP, takeBackRun } from './resume-point'
 import { routeWorkflowless, routingSchema } from './routing'
 
@@ -22,6 +22,8 @@ const optionsSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(2000),
   unsentDir: z.string().optional(),
   maxConcurrent: z.number().int().positive().default(1),
+  /** How long a launch waits for an earlier claim to be let go. */
+  launchWaitMs: z.number().int().nonnegative().default(30_000),
   /** Below these the machine claims nothing new; 0 turns a check off. */
   minFreeDiskBytes: z
     .number()
@@ -34,8 +36,6 @@ const optionsSchema = z.strictObject({
   /** Without it, tickets keep the workflow they were given and never get routed. */
   routing: routingSchema.optional()
 })
-
-const PICKABLE: Ticket['status'][] = ['open', 'waiting', 'needs-approval']
 
 export function createDispatcher(context: EngineContext): Dispatcher {
   const inFlight = new Map<Id, InFlight>()
@@ -65,7 +65,12 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     role: 'owner'
   })
 
-  const dispatch = async (picked: Ticket, host: Machine | undefined, machines: Machine[]) => {
+  /** 'held' when another live claim kept this ticket from starting. */
+  const dispatch = async (
+    picked: Ticket,
+    host: Machine | undefined,
+    machines: Machine[]
+  ): Promise<'held' | void> => {
     const actor = engineActor(host)
     let ticket = picked
     // A paused run keeps its status; only queued tickets get a new reason.
@@ -135,7 +140,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     }
     const claim = await context.claims.claim(actor, ticket.id, host.id)
     if (!claim) {
-      return
+      return 'held'
     }
     // A central claim syncs first: the ticket may have been finished elsewhere meanwhile.
     const current = await context.tickets.get(actor, ticket.id)
@@ -153,41 +158,18 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       isStopping: () => stopping
     })
 
-  /** Why launching this ticket starts nothing new, or null when nothing is in the way. */
-  const inTheWay = async (ticket: Ticket): Promise<string | null> => {
-    const run = inFlight.get(ticket.id)
-    let claim: Claim | null = null
+  /** 'offline' when the central database could not be asked. */
+  const attempt = async (
+    ticket: Ticket,
+    host: Machine | undefined,
+    machines: Machine[]
+  ): Promise<'offline' | 'held' | void> => {
+    let result: 'held' | void = undefined
     try {
-      claim = await context.claims.get(engineActor(), ticket.id)
-    } catch (error) {
-      if (!(error instanceof EngineError && error.code === 'offline')) {
-        throw error
-      }
-    }
-    if (!claim) {
-      return run
-        ? `Nothing new started: the previous run is still closing (ticket ${ticket.status}). Launch again in a moment.`
-        : null
-    }
-    const machines = await context.machines.list(engineActor())
-    const name = machines.find((machine) => machine.id === claim.machineId)?.name ?? claim.machineId
-    const which = `Nothing new started: run ${claim.claimNumber} on ${name}`
-    if (run?.awaitingApproval) {
-      return `${which} is waiting for approval. Approve it, or cancel the ticket.`
-    }
-    if (run) {
-      return `${which} is still in flight (ticket ${ticket.status}). Follow it, or cancel it before launching again.`
-    }
-    return `${which} still holds the ticket (ticket ${ticket.status}, claim expires ${claim.expiresAt} unless renewed). Wait for it, or cancel the ticket.`
-  }
-
-  /** False when the central database could not be asked. */
-  const attempt = async (ticket: Ticket, host: Machine | undefined, machines: Machine[]) => {
-    try {
-      await dispatch(ticket, host, machines)
+      result = await dispatch(ticket, host, machines)
     } catch (error) {
       if (error instanceof EngineError && error.code === 'offline') {
-        return false
+        return 'offline'
       }
       // The claim synced first, so a refusal can mean the ticket was finished elsewhere.
       const current = await context.tickets.get(engineActor(host), ticket.id)
@@ -196,8 +178,22 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       }
     }
     await context.db.query('DELETE FROM pending_launches WHERE ticket_id = $1', [ticket.id])
-    return true
+    return result
   }
+
+  const launch = createLaunch({
+    context,
+    inFlight,
+    exclusively,
+    engineActor,
+    isStopping: () => stopping,
+    machineId: () => options().machineId,
+    waitMs: () => options().launchWaitMs,
+    start: async (ticket) => {
+      const { host, machines } = await findHost(context, engineActor, options())
+      return attempt(ticket, host, machines)
+    }
+  })
 
   const hasRoom = () =>
     [...inFlight.values()].filter((run) => !run.awaitingApproval).length < options().maxConcurrent
@@ -261,50 +257,7 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       await Promise.all([...inFlight.values()].map((run) => run.done))
     },
 
-    async launch(actor, ticketId) {
-      // A runner starts agents on its own engine only, never on another member's computer.
-      const elsewhere = actor.role === 'cloud-runner' && actor.machineId !== options().machineId
-      if (actor.role === 'viewer' || elsewhere) {
-        throw new EngineError('forbidden', `A ${actor.role} cannot launch tickets here`)
-      }
-      let started: Promise<void> | undefined
-      const notStarted = await exclusively(async () => {
-        if (stopping) {
-          throw new EngineError('invalid', 'The engine is stopping')
-        }
-        let ticket = await context.tickets.get(actor, ticketId)
-        if (inFlight.has(ticketId)) {
-          return inTheWay(ticket)
-        }
-        if (['running', 'stopping', 'done', 'cancelled'].includes(ticket.status)) {
-          throw new EngineError('invalid', `A ${ticket.status} ticket cannot be launched`)
-        }
-        // Asked before the reset below, so a launch that cannot run keeps the ticket's reason.
-        const blocked = await inTheWay(ticket)
-        if (blocked) {
-          return blocked
-        }
-        if (ticket.status === 'waiting' || ticket.status === 'needs-owner') {
-          ticket = await context.tickets.update(actor, ticketId, ticket.version, {
-            status: 'open',
-            reason: ''
-          })
-        }
-        const { host, machines } = await findHost(context, engineActor, options())
-        // Launch means now, so it does not queue behind the concurrency limit.
-        if (!(await attempt(ticket, host, machines))) {
-          await context.db.query(
-            'INSERT INTO pending_launches (ticket_id) VALUES ($1) ON CONFLICT DO NOTHING',
-            [ticket.id]
-          )
-        }
-        started = inFlight.get(ticketId)?.started
-        return null
-      })
-      // A caller reading the ticket next must not see it as still unstarted.
-      await started
-      return notStarted
-    },
+    launch,
 
     adopt: (ticket) =>
       exclusively(async () => {

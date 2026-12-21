@@ -78,5 +78,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket CLI', () => {
     const followed = await run('follow', '1')
     expect(followed.code).toBe(0)
     expect(followed.text).toContain('#1  done')
+
+    expect((await run('launch', '1')).text).toContain('--reopen --reason')
+    expect((await run('launch', '1', '--reopen')).code).toBe(1)
+    const relaunched = await run('launch', '1', '--reopen', '--reason', 'Again')
+    expect(relaunched).toEqual({ code: 0, text: '#1  needs-approval  p0  Ship [2Jit' })
   })
 })

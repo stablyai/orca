@@ -84,6 +84,14 @@ quibo-engine list
 quibo-engine machines
 ```
 
+`quibo-engine launch 1` runs a ticket now and prints its status. To run a done, cancelled or needs-owner ticket again, reopen and launch it in one step:
+
+```sh
+quibo-engine launch 1 --reopen --reason "The fix missed Windows"
+```
+
+If the previous run has not let go of the ticket yet, `launch` waits up to 30 seconds. After that it says the ticket is queued and which run it is waiting for.
+
 For the desktop app (not tested for this guide), open the Quibo factory plugin settings and set **Engine URL** to `http://127.0.0.1:7741` and **Engine token file** to the file above.
 
 ### Approvals and Run agents
