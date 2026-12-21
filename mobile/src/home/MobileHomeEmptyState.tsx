@@ -1,6 +1,8 @@
 import { Clipboard, Laptop, ScanQrCode } from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
+import { usePhoneAccountState } from '../account/phone-account'
+import { AccountNoComputer } from '../account/screens/AccountNoComputer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
 import { TextInputModal } from '../components/sheets/TextInputModal'
@@ -20,10 +22,14 @@ export function MobileHomeEmptyState(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [pasting, setPasting] = useState(false)
+  const account = usePhoneAccountState()?.account
   const wide = props.isWideLayout && {
     maxWidth: props.contentMaxWidth,
     width: '100%' as const,
     alignSelf: 'center' as const
+  }
+  if (account) {
+    return <AccountNoComputer email={account.email} onScanCode={props.onScanCode} />
   }
   return (
     <>

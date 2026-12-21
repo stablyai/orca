@@ -5,6 +5,8 @@ import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { usePhoneSignInOffered } from '../account/phone-account'
+import { AccountStartScreen } from '../account/screens/AccountStartScreen'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -55,6 +57,7 @@ export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const data = useMobileHomeData()
+  const signInOffered = usePhoneSignInOffered()
   const { sortedHosts, applyAgentActivity } = data
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
@@ -220,6 +223,10 @@ export function MobileHomeScreen() {
   const automationsHasFab =
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
+
+  if (signInOffered && data.hostCatalogLoaded && data.hostCatalog.length === 0) {
+    return <AccountStartScreen onScanCode={pairDesktop} onSignIn={() => router.push('/sign-in')} />
+  }
 
   return (
     // Agent rows swipe; no gesture root sits above Home.

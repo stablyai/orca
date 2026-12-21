@@ -10360,5 +10360,37 @@
       "app": "Crash the app",
       "native": "Crash native code"
     }
+  },
+  "account": {
+    "signIn": {
+      "title": "Sign in to Orca",
+      "apple": "Continue with Apple",
+      "google": "Continue with Google",
+      "github": "Continue with GitHub",
+      "email": "Continue with email",
+      "company": "Sign in with company SSO",
+      "companyRequiredTitle": "Use company sign-in",
+      "companyRequiredMessage": "Your company only allows signing in with SSO.",
+      "failedTitle": "Couldn’t sign in"
+    },
+    "noComputer": {
+      "message": "Sign in there as {{email}} and it shows up here.",
+      "title": "Open Orca on\nyour computer",
+      "scan": "Scan QR code instead"
+    },
+    "start": {
+      "scan": "Scan QR code",
+      "or": "or",
+      "title": "Your agents,\non your phone",
+      "message": "Scan the code in Orca on your computer, or sign in."
+    },
+    "workEmail": {
+      "placeholder": "Email",
+      "title": "Enter your work email",
+      "unknownTitle": "Company not found",
+      "unknownMessage": "This email isn’t set up for company sign-in."
+    },
+    "unreachableTitle": "Can’t reach Orca",
+    "unreachableMessage": "Check your internet connection."
   }
 }
