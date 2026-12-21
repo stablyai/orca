@@ -2,13 +2,14 @@
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-lists'
-import type { BotMemoryTopics } from './bot-turn-memory-update'
+import type { BotMemoryTopics, BotPromptMemory } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
   botMemoryRecoveryText,
   botMemoryTopicsKey,
   botMemoryTopicsUpdateText,
   botMemoryUpdateText,
+  botPromptMemory,
   botSoulUpdateText,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
@@ -16,11 +17,14 @@ import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
 import type { Held } from './bot-turn-context-types'
+import type { RetainedSystemPrompt } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   botLaunchedTurnRules,
   type BotLaunchedRules,
   type BotTurnRules
 } from './bot-turn-rules-update'
+
+type OpeningMemory = { context: string; hash: string; snapshot: BotPromptMemory }
 
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
 export type BotTurnGiven = BotTurnSkills & {
@@ -30,6 +34,9 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
+  /** A resume can instead open a replacement; neither snapshot is proven until open succeeds. */
+  pendingPrompt: { rendered: BotPromptMemory; previous: OpeningMemory | null } | null
+  openingMemory: OpeningMemory | null
   /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
@@ -96,6 +103,11 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul,
     memory,
+    pendingPrompt: {
+      rendered: botPromptMemory(files.memory),
+      previous: kept?.openingMemory ?? null
+    },
+    openingMemory: null,
     memoryText: delivered
       ? botMemoryKnown(null, files.memory)
       : memory !== null && kept?.memory === memory
@@ -128,6 +140,29 @@ export function launchedBotTurnGiven(launch: {
   }
 }
 
+export function openedBotTurnMemory(
+  entry: BotTurnGiven | undefined,
+  prompt: RetainedSystemPrompt | null
+): Partial<BotTurnGiven> {
+  if (!entry) {
+    return {}
+  }
+  const pending = entry.pendingPrompt
+  if (pending && prompt?.origin === 'created') {
+    const memory = entry.launchedHomeKeys.memory
+    return {
+      pendingPrompt: null,
+      openingMemory: { context: prompt.context, hash: memory, snapshot: pending.rendered },
+      memory,
+      memoryText: pending.rendered.lines.join('\n')
+    }
+  }
+  return {
+    pendingPrompt: null,
+    openingMemory: prompt && pending?.previous?.context === prompt.context ? pending.previous : null
+  }
+}
+
 /** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
  *  `lastHad` so the UI row names only files that actually changed. */
 export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
@@ -149,7 +184,9 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
 
 /** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
 export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null ? clearedBotTurnFiles(entry) : {}
+  return held === null && entry.orcaRules.recorded !== null
+    ? { ...clearedBotTurnFiles(entry), pendingPrompt: null, openingMemory: null }
+    : {}
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
@@ -167,11 +204,12 @@ export function botTurnHomeUpdate(
   const soul = fingerprint(files.soul)
   const memory = fingerprint(files.memory)
   const hadMemory = entry.memory ?? entry.lastHad.memory
+  const opening = entry.memory === null ? entry.openingMemory : null
   const memoryNow =
-    memory === entry.memory
+    memory === entry.memory || memory === opening?.hash
       ? null
-      : hadMemory === null || memory === hadMemory
-        ? botMemoryRecoveryText(null, files.memory)
+      : entry.memory === null
+        ? botMemoryRecoveryText(opening?.snapshot ?? null, files.memory)
         : botMemoryUpdateText(entry.memoryText, files.memory)
   const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
@@ -196,7 +234,10 @@ export function botTurnHomeUpdate(
     given: () => ({
       soul,
       memory,
-      memoryText: botMemoryKnown(entry.memoryText, files.memory),
+      memoryText: botMemoryKnown(
+        opening?.snapshot.lines.join('\n') ?? entry.memoryText,
+        files.memory
+      ),
       memoryRecord,
       topics
     })

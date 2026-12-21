@@ -22,6 +22,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean
+  /** Only the original system prompt survives, not updates carried by later turns. */
+  retainsSystemPromptAcrossCompaction?: true
   /** Whether the agent starts its own turn on background exit: `guaranteed` skips Orca wakes;
    *  `fallback` lets the agent wake itself first and wakes via Orca only if no turn starts. */
   wakesOnBackgroundExit?: 'guaranteed' | 'fallback'
