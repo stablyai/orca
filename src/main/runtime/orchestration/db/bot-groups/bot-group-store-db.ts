@@ -235,6 +235,9 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
 const botGroupStoreDbMethods = {
   ensureBotGroupTables,
   listBotGroups,
+  readBotGroupsIncludingLegacy(this: OrchestrationDbConnection) {
+    return readRecords(this, true)
+  },
   listBotGroupListing,
   setBotGroupSidebarOrder,
   setBotGroupLatest,

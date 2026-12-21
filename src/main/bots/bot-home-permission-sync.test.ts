@@ -1,3 +1,4 @@
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
@@ -459,10 +460,20 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     })
     let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
     const member = (sessionId: string) => ({ botId: saved.id, sessionId })
-    const group = {
+    const db = new OrchestrationDb(':memory:')
+    db.ensureBotGroupTables()
+    db.putBotGroup({
+      id: 'room',
+      name: 'Room',
+      hostId: 'local',
+      folder: 'room',
+      folderWorkspaceId: 'folder',
+      revision: 1,
+      createdAt: 1,
+      replyMode: { kind: 'bot', botId: saved.id },
       members: [member(follow), member(unseenTight)],
-      threads: [{ members: [member(unseenDefault)] }]
-    }
+      threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
+    })
     const runtime = {
       bots: {
         list: () => [saved],
@@ -480,11 +491,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       },
       ensureStructuredAgentSessionHost: async () => undefined,
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
-      getExistingOrchestrationDbForReceipts: () => ({
-        botGroupStorageState: () => 'populated',
-        listBotGroups: () => [group],
-        listLegacyBotGroups: () => []
-      })
+      getExistingOrchestrationDbForReceipts: () => db
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
@@ -515,6 +522,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         'full-access'
       ])
     } finally {
+      db.close()
       setStructuredAgentSessionHost(null)
     }
   })
