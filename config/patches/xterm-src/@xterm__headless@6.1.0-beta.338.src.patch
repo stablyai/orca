@@ -125,9 +125,21 @@ index 9f7df4f9ccfa172145be94917eb11c9b77100c3a..e5d226737e9edf394f39711bdbca8791
    }
  }
 diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
-index b3ad14ee041fac933a7f90bf66fe7985eef4beed..80699cbe254eef12987035541511d9b3bceb7182 100644
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185da52568a 100644
 --- a/src/common/buffer/Buffer.ts
 +++ b/src/common/buffer/Buffer.ts
+@@ -170,9 +170,9 @@ export class Buffer extends Disposable implements IBuffer {
+     let dirtyMemoryLines = 0;
+ 
+     // Increase max length if needed before adjustments to allow space to fill
+-    // as required.
++    // as required. Empty buffers must also shrink before their first activation.
+     const newMaxLength = this._getCorrectBufferLength(newRows);
+-    if (newMaxLength > this.lines.maxLength) {
++    if (newMaxLength > this.lines.maxLength || this.lines.length === 0) {
+       this.lines.maxLength = newMaxLength;
+     }
+ 
 @@ -270,6 +270,12 @@ export class Buffer extends Disposable implements IBuffer {
            dirtyMemoryLines += +this.lines.get(i)!.resize(newCols, nullCell);
          }
