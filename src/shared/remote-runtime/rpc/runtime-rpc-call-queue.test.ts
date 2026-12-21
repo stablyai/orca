@@ -10,6 +10,32 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 }
 
 describe('RuntimeRpcCallQueuePool', () => {
+  it('admits history during preview saturation without exceeding the host budget', async () => {
+    const pool = new RuntimeRpcCallQueuePool(2)
+    const gate = deferred()
+    const started: string[] = []
+    const calls = [
+      'files.readPreview',
+      'bots.slack.state',
+      'agentSession.history',
+      'bots.groups.read'
+    ].map((method) =>
+      pool.enqueue('host', method, () => {
+        started.push(method)
+        return gate.promise
+      })
+    )
+    expect(started).toEqual(['files.readPreview', 'agentSession.history'])
+    gate.resolve()
+    await Promise.all(calls)
+    expect(started).toEqual([
+      'files.readPreview',
+      'agentSession.history',
+      'bots.slack.state',
+      'bots.groups.read'
+    ])
+  })
+
   it('keeps foreground RPCs unblocked while attachment uploadAppend calls saturate the selector', async () => {
     const pool = new RuntimeRpcCallQueuePool()
     const gates = Array.from({ length: 9 }, deferred)

@@ -11,20 +11,49 @@ export function isLongWaitRuntimeMethod(method: string): boolean {
   )
 }
 
-// Some previews also serve editor opens and save checks. Keep their concurrency separate
-// from both chat history and the smaller pool for streaming downloads.
-export function isPreviewOrCloudRead(method: string): boolean {
-  return (
-    method === 'bots.github.state' ||
-    method === 'bots.slack.state' ||
-    method === 'bots.discord.state' ||
-    method === 'bots.linear.state' ||
-    method === 'files.readPreview' ||
-    method === 'files.readDocPreview' ||
-    method === 'files.readTerminalArtifact' ||
-    method === 'files.readTerminalArtifactPreview' ||
-    method === 'agentSessionAttachment.read'
-  )
+export type LimitedRead = 'preview' | 'cloud' | undefined
+
+export function limitedRead(method: string): LimitedRead {
+  switch (method) {
+    case 'bots.github.state':
+    case 'bots.slack.state':
+    case 'bots.discord.state':
+    case 'bots.linear.state':
+      return 'cloud'
+    case 'files.readPreview':
+    case 'files.readDocPreview':
+    case 'files.readTerminalArtifact':
+    case 'files.readTerminalArtifactPreview':
+    case 'agentSessionAttachment.read':
+      return 'preview'
+    default:
+      return undefined
+  }
+}
+
+// Keep half the slots for interactive requests. Previews also serve editor opens and
+// pre-save checks, so cloud polls must not occupy the entire read allowance.
+export class RuntimeReadBudget {
+  private active = 0
+  private cloud = 0
+  private readonly limit: number
+
+  constructor(concurrency: number) {
+    this.limit = Math.max(1, Math.floor(concurrency / 2))
+  }
+
+  allows(read: LimitedRead): boolean {
+    return !read || (this.active < this.limit && (read !== 'cloud' || this.cloud < 2))
+  }
+
+  count(read: LimitedRead, delta: 1 | -1): void {
+    if (read) {
+      this.active += delta
+      if (read === 'cloud') {
+        this.cloud += delta
+      }
+    }
+  }
 }
 
 // Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.

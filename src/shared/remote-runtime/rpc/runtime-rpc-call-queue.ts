@@ -1,7 +1,9 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
-  isPreviewOrCloudRead,
+  limitedRead,
+  type LimitedRead,
+  RuntimeReadBudget,
   isBulkReadRuntimeMethod
 } from './runtime-rpc-read-lanes'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
@@ -24,6 +26,7 @@ export class RuntimeRpcCallQueueOverloadError extends Error {
 }
 
 type QueuedRuntimeCall<T> = {
+  read: LimitedRead
   background: boolean
   retainedBytes: number
   run: () => Promise<T>
@@ -37,6 +40,7 @@ type QueuedRuntimeCall<T> = {
 type RuntimeCallQueue = {
   concurrency: number
   active: number
+  reads: RuntimeReadBudget
   backgroundActive: number
   foreground: (QueuedRuntimeCall<unknown> | undefined)[]
   foregroundHead: number
@@ -105,7 +109,6 @@ export class RuntimeRpcCallQueuePool {
     const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
     const timedPR = isTimedPRRead(method, params)
     const timedKey = `${selector}\u0000timed-pr`
-    const readKey = `${selector}\u0000preview-or-cloud`
     const queueKey = isLongWaitRuntimeMethod(method)
       ? `${selector}\u0000long-wait`
       : isStreamControlRuntimeMethod(method)
@@ -116,9 +119,7 @@ export class RuntimeRpcCallQueuePool {
             ? `${selector}\u0000bulk-write`
             : timedPR
               ? timedKey
-              : isPreviewOrCloudRead(method)
-                ? readKey
-                : selector
+              : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
@@ -127,9 +128,7 @@ export class RuntimeRpcCallQueuePool {
       return queue ? this.queuedCount(queue) : 0
     }
     const queued =
-      queueKey === selector || timedPR || queueKey === readKey
-        ? pending(selector) + pending(timedKey) + pending(readKey)
-        : pending(queueKey)
+      queueKey === selector || timedPR ? pending(selector) + pending(timedKey) : pending(queueKey)
     if (queued >= this.maxQueuedPerSelector) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('selector'))
     }
@@ -153,6 +152,7 @@ export class RuntimeRpcCallQueuePool {
     )
     return new Promise<T>((resolve, reject) => {
       const call: QueuedRuntimeCall<T> = {
+        read: limitedRead(method),
         background: !timedPR && isBackgroundRuntimeMethod(method),
         retainedBytes,
         run,
@@ -179,6 +179,7 @@ export class RuntimeRpcCallQueuePool {
       queue = {
         concurrency,
         active: 0,
+        reads: new RuntimeReadBudget(concurrency),
         backgroundActive: 0,
         foreground: [],
         foregroundHead: 0,
@@ -206,6 +207,7 @@ export class RuntimeRpcCallQueuePool {
       }
 
       queue.active += 1
+      queue.reads.count(call.read, 1)
       if (call.background) {
         queue.backgroundActive += 1
       }
@@ -220,6 +222,7 @@ export class RuntimeRpcCallQueuePool {
       void runPromise.then(call.resolve, call.reject).finally(() => {
         this.retainedCallBytes = Math.max(0, this.retainedCallBytes - call.retainedBytes)
         queue.active = Math.max(0, queue.active - 1)
+        queue.reads.count(call.read, -1)
         if (call.background) {
           queue.backgroundActive = Math.max(0, queue.backgroundActive - 1)
         }
@@ -258,13 +261,20 @@ export class RuntimeRpcCallQueuePool {
   }
 
   private takeForeground(queue: RuntimeCallQueue): QueuedRuntimeCall<unknown> | undefined {
-    if (queue.foregroundHead >= queue.foreground.length) {
+    let index = queue.foregroundHead
+    while (!queue.reads.allows(queue.foreground[index]?.read)) {
+      index += 1
+    }
+    if (index === queue.foreground.length) {
       return undefined
+    }
+    this.queuedCallCount -= 1
+    if (index !== queue.foregroundHead) {
+      return queue.foreground.splice(index, 1)[0]
     }
     const call = queue.foreground[queue.foregroundHead]
     queue.foreground[queue.foregroundHead] = undefined
     queue.foregroundHead += 1
-    this.queuedCallCount = Math.max(0, this.queuedCallCount - 1)
     this.compactForeground(queue)
     return call
   }
