@@ -34,6 +34,7 @@ import {
 import {
   guestNativePathEnv,
   readGuestWindowsDriveMountsAsync,
+  resolveGuestNativeProgram,
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
@@ -204,7 +205,8 @@ export function resolveStructuredAgentCommand(
   // A custom agent has no Command setting: its own command is the whole definition.
   if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved = resolveStockProgram(agent, command, options, stock.resolve)
+    // WSL PATH may contain drive-mounted Windows shims after native entries.
+    const resolved = resolveStockProgram(agent, command, options, stock, resolveGuestNativeProgram)
     return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(agent, settings, options, resolveOverride(agent, settings, options))
