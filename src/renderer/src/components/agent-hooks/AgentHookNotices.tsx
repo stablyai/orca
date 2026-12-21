@@ -1,24 +1,15 @@
-import { useEffect, useState } from 'react'
-import { CircleAlert, X } from 'lucide-react'
+import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
 import { getAgentStatusHooksTitle } from '../settings/agents/behavior/agent-status-hooks-copy'
-import {
-  AgentHookInstallFailedDialog,
-  agentHookFailedTitle,
-  agentHookFailureLine
-} from '../settings/agents/behavior/AgentHookInstallFailedDialog'
 
 const NOTICE_TOAST_ID = 'agent-hooks-on'
-const failedToastId = (agent: string): string => `agent-hooks-install-failed:${agent}`
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
 const CARD_CLASS =
   'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
@@ -43,14 +34,6 @@ function turnOffCliHooks(): void {
     },
     (error: unknown) => console.error('Failed to update settings:', error)
   )
-}
-
-// Reinstalls only an agent still turned on when the retry lands; a success shows nothing.
-function retryInstall(agent: string): void {
-  toast.dismiss(failedToastId(agent))
-  void window.api.settings
-    .setAgentHookEnabled?.({ agent, enabled: true, retry: true })
-    .catch((error: unknown) => console.error('Failed to install agent hooks:', error))
 }
 
 function CliHooksOnCard(): React.JSX.Element {
@@ -88,51 +71,8 @@ function CliHooksOnCard(): React.JSX.Element {
   )
 }
 
-function InstallFailedCard({
-  status,
-  onDetails
-}: {
-  status: AgentHookInstallStatus
-  onDetails: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const title = agentHookFailedTitle(getAgentLabel(status.agent), false, t)
-  const line = agentHookFailureLine(status, t)
-  return (
-    <div data-toast-card className={CARD_CLASS}>
-      <div role="alertdialog" aria-label={title}>
-        <div className="flex items-start gap-2">
-          <CircleAlert className="mt-px size-4 shrink-0 text-destructive" aria-hidden />
-          <p className={`min-w-0 flex-1 ${TITLE_CLASS}`}>{title}</p>
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-xs"
-            className="-mt-0.5 -mr-1.5 shrink-0"
-            aria-label={t('common.close', 'Close')}
-            onClick={() => toast.dismiss(failedToastId(status.agent))}
-          >
-            <X />
-          </Button>
-        </div>
-        {/* pl-6 = icon + gap, so the reason starts at the title's edge. */}
-        {line ? <p className={`pl-6 ${BODY_CLASS}`}>{line}</p> : null}
-        <div className="mt-3 flex justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onDetails}>
-            {t('agentHooks.details', 'Details')}
-          </Button>
-          <Button type="button" size="sm" onClick={() => retryInstall(status.agent)}>
-            {t('agentHooks.tryAgain', 'Try again')}
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** Root-mounted: the first CLI launch's notice or failure, and the notice after a global switch to CLI. */
-export function AgentHookNotices(): React.JSX.Element | null {
-  const [details, setDetails] = useState<AgentHookInstallStatus | null>(null)
+/** Root-mounted: the notice at the first CLI launch and after a global switch to CLI. */
+export function AgentHookNotices(): null {
   // The store holds committed settings only, so a rolled-back save keeps the notice.
   const hooksOff = useAppStoreKey(
     'settings',
@@ -143,37 +83,14 @@ export function AgentHookNotices(): React.JSX.Element | null {
       toast.dismiss(NOTICE_TOAST_ID)
     }
   }, [hooksOff])
-  useEffect(() => {
-    const shown = new Set<string>()
-    const offNotice = window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
-      if (notice.kind === 'on') {
-        toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
-        return
-      }
-      const { status } = notice
-      const id = failedToastId(status.agent)
-      const onDetails = (): void => {
-        toast.dismiss(id)
-        setDetails(status)
-      }
-      shown.add(status.agent)
-      toast.custom(() => <InstallFailedCard status={status} onDetails={onDetails} />, {
-        ...CARD_TOAST,
-        id,
-        onDismiss: () => shown.delete(status.agent)
-      })
-    })
-    return () => {
-      offNotice?.()
-    }
-  }, [])
-  return details ? (
-    <AgentHookInstallFailedDialog
-      status={details}
-      label={getAgentLabel(details.agent)}
-      removing={false}
-      onClose={() => setDetails(null)}
-      onTryAgain={() => retryInstall(details.agent)}
-    />
-  ) : null
+  useEffect(
+    () =>
+      window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
+        if (notice.kind === 'on') {
+          toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
+        }
+      }),
+    []
+  )
+  return null
 }

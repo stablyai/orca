@@ -61,7 +61,7 @@ export function AgentHookInstallFailedDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader className="text-left">
+        <DialogHeader>
           <DialogTitle>
             <span className="flex items-center gap-2">
               <CircleAlert className="size-4 shrink-0 text-destructive" />
@@ -113,7 +113,7 @@ export function AgentHookInstallFailedDialog({
             {summary}
           </div>
         )}
-        <DialogFooter className="flex-row flex-wrap justify-end">
+        <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('common.close', 'Close')}
           </Button>

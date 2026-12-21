@@ -36112,7 +36112,6 @@
     "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
-    "gotIt": "Got it",
-    "details": "Details"
+    "gotIt": "Got it"
   }
 }
