@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { DEFAULT_GENERATE_SCRIPTS } from './deliver-branch'
 
 export const orcaRunnerOptions = z.strictObject({
   /** Holds one record per session. */
@@ -20,6 +21,10 @@ export const orcaRunnerOptions = z.strictObject({
     .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/)
     .default('origin'),
   setup: z.enum(['run', 'skip', 'inherit']).default('skip'),
+  /** package.json scripts run before pushing, so checked-in bundles match the merged branch. */
+  generateScripts: z
+    .array(z.string().regex(/^[^-\s][^\s]*$/))
+    .default(() => [...DEFAULT_GENERATE_SCRIPTS]),
   /** IANA zone of the host the agents run on; reset times with no zone are read in it. */
   hostTimeZone: z
     .string()

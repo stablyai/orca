@@ -1,3 +1,4 @@
+import { EngineError } from '../../contracts'
 import type { Exec } from './orca-cli'
 
 /** Why removing this checkout could lose work; null only when git shows that it cannot. */
@@ -46,4 +47,50 @@ export async function pushBranch(
 ): Promise<boolean> {
   const push = await exec('git', ['push', remote, `HEAD:refs/heads/${branch}`], workspacePath)
   return push.code === 0
+}
+
+/** The ref a ticket's earlier work lives on, local first, so a relaunch can continue it. */
+export async function existingTicketBranch(
+  exec: Exec,
+  repoPath: string,
+  remote: string,
+  branch: string
+): Promise<string | null> {
+  const local = await exec(
+    'git',
+    ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`],
+    repoPath
+  )
+  if (local.code === 0) {
+    return branch
+  }
+  const tracking = `refs/remotes/${remote}/${branch}`
+  const fetched = await exec(
+    'git',
+    ['fetch', remote, `+refs/heads/${branch}:${tracking}`],
+    repoPath
+  )
+  return fetched.code === 0 ? `${remote}/${branch}` : null
+}
+
+/** The branch a new checkout ends up on: the ticket's own when earlier work exists. */
+export async function onTicketBranch(
+  exec: Exec,
+  checkout: { path: string; branch: string },
+  branch: string,
+  earlierWork: string | null
+): Promise<string> {
+  const made = checkout.branch.replace(/^refs\/heads\//, '')
+  // Orca gives a taken branch name a numeric suffix instead of checking it out.
+  if (!earlierWork || made === branch) {
+    return made
+  }
+  const git = (...args: string[]) => exec('git', args, checkout.path)
+  // Same name as earlierWork when the branch is local: that keeps its commits as they are.
+  if ((await git('checkout', '-B', branch, earlierWork)).code !== 0) {
+    throw new EngineError('invalid', `the new worktree could not continue ${branch}`)
+  }
+  // Orca created it a moment ago at earlierWork, so it holds nothing of its own.
+  await git('branch', '-D', made)
+  return branch
 }

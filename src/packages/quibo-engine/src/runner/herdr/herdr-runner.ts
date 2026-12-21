@@ -12,7 +12,7 @@ import {
   type SessionState
 } from '../../contracts'
 import { writeDefinitions } from '../orca/definition-files'
-import { pushBranch } from '../orca/git-workspace'
+import { deliverRun } from '../orca/deliver-branch'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
 import { promptFor, ticketBranch, ticketSlug, toSession } from '../orca/session-view'
 import { cleanupSession } from './cleanup-session'
@@ -178,10 +178,14 @@ export function createHerdrRunnerWith(
     if (!request || !(await request.holdsClaim())) {
       return { kind: 'unknown', cost, reason: 'finished but not pushed: claim not confirmed' }
     }
-    const { remote } = setup().options
-    return (await pushBranch(exec, record.workspacePath, remote, record.branch))
-      ? done
-      : { kind: 'blocked', cost, reason: 'the ticket branch could not be pushed' }
+    return deliverRun(exec, {
+      workspacePath: record.workspacePath,
+      branch: record.branch,
+      options: setup().options,
+      ticket: request.ticket,
+      summary,
+      cost
+    })
   }
 
   /** Null while the run is still going, or while nothing can be proven. */

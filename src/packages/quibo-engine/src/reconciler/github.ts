@@ -1,10 +1,14 @@
 import { z } from 'zod'
-import type { PullRequestLookup } from '../contracts'
+import type { PullRequest, PullRequestLookup, TicketEvent } from '../contracts'
 import { execProcess, type Exec } from '../runner/orca/orca-cli'
 
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const
 const listed = z.array(
-  z.object({ number: z.number(), state: z.enum(['OPEN', 'MERGED', 'CLOSED']) })
+  z.object({
+    number: z.number(),
+    state: z.enum(['OPEN', 'MERGED', 'CLOSED']),
+    closedAt: z.string().nullish()
+  })
 )
 
 /** `owner/name` of a github.com URL (https, ssh or scp form), else null. */
@@ -35,18 +39,39 @@ export function createGhPullRequestLookup(exec: Exec = execProcess, remote = 'or
         slug,
         `--head=${branch}`,
         '--state=all',
-        '--json=number,state'
+        '--json=number,state,closedAt'
       ])
       if (result.code !== 0) {
         return null
       }
       return listed.parse(JSON.parse(result.stdout)).map((pullRequest) => ({
         number: pullRequest.number,
-        state: STATES[pullRequest.state]
+        state: STATES[pullRequest.state],
+        closedAt: pullRequest.closedAt || null
       }))
     } catch {
       return null
     }
   }
   return { find }
+}
+
+/** Relaunching after a pull request was closed answers it; only a later close needs Omar. */
+export function sinceRelaunch(
+  found: PullRequest[] | null,
+  history: TicketEvent[]
+): PullRequest[] | null {
+  const relaunchedAt = history.reduce<string | null>(
+    (latest, event) => (event.type === 'claim.claimed' ? event.createdAt : latest),
+    null
+  )
+  return (
+    found?.filter(
+      (entry) =>
+        entry.state !== 'closed' ||
+        !entry.closedAt ||
+        !relaunchedAt ||
+        Date.parse(entry.closedAt) >= Date.parse(relaunchedAt)
+    ) ?? null
+  )
 }

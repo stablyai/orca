@@ -17,7 +17,7 @@ import {
 } from '../contracts'
 import { ticketBranch } from '../runner/orca/session-view'
 import { freeWorktrees } from './free-worktrees'
-import { createGhPullRequestLookup } from './github'
+import { createGhPullRequestLookup, sinceRelaunch } from './github'
 
 const reconcilerSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(300_000),
@@ -146,7 +146,7 @@ export function createReconciler(
     repo: string,
     sessions: ObservedSession[] | null
   ): Promise<Finding | null> {
-    const found = await pullRequests.find(repo, ticketBranch(ticket))
+    const found = sinceRelaunch(await pullRequests.find(repo, ticketBranch(ticket)), history)
     if (!found?.length || found.some((entry) => entry.state === 'open')) {
       return null
     }

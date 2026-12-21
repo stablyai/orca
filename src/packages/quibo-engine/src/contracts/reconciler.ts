@@ -24,7 +24,12 @@ export type UnclearCaseHook = {
   onUnclearCase: (finding: Finding) => void | Promise<void>
 }
 
-export type PullRequest = { number: number; state: 'open' | 'merged' | 'closed' }
+export type PullRequest = {
+  number: number
+  state: 'open' | 'merged' | 'closed'
+  /** When GitHub says it was closed or merged; null when open or unknown. */
+  closedAt?: string | null
+}
 
 export type PullRequestLookup = {
   /** Null when GitHub cannot be asked, which is never read as "no pull request". */

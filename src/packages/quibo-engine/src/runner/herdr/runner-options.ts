@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { DEFAULT_GENERATE_SCRIPTS } from '../orca/deliver-branch'
 
 export const herdrRunnerOptions = z.strictObject({
   /** Holds one record per session, and the ticket worktrees. */
@@ -22,6 +23,10 @@ export const herdrRunnerOptions = z.strictObject({
     .string()
     .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/)
     .default('origin'),
+  /** package.json scripts run before pushing, so checked-in bundles match the merged branch. */
+  generateScripts: z
+    .array(z.string().regex(/^[^-\s][^\s]*$/))
+    .default(() => [...DEFAULT_GENERATE_SCRIPTS]),
   pollMs: z.number().int().positive().default(5000)
 })
 

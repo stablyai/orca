@@ -9,7 +9,8 @@ import {
 } from '../../contracts'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
-import { pushBranch } from './git-workspace'
+import { deliverRun } from './deliver-branch'
+import { existingTicketBranch, onTicketBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
@@ -137,12 +138,14 @@ export function createOrcaRunnerWith(
     if (listed.truncated) {
       throw new EngineError('invalid', 'too many worktrees to tell whether the ticket has one')
     }
+    // A relaunch after cleanup continues the pushed branch and its pull request.
+    const earlierWork = await existingTicketBranch(exec, location, options.remote, branch)
     // Created without an agent, so the definitions are in place before one starts.
     const created = await cli.createWorktree({
       repoPath: location,
       name: `quibo-${ticketSlug(ticket)}`,
       branch,
-      baseBranch: options.baseBranch,
+      baseBranch: earlierWork ?? options.baseBranch,
       setup: options.setup
     })
     const made =
@@ -153,11 +156,8 @@ export function createOrcaRunnerWith(
     if (!made) {
       throw new EngineError('invalid', 'the new worktree could not be read')
     }
-    return launchIn({
-      selector: `id:${made.id}`,
-      path: made.path,
-      branch: made.branch.replace(/^refs\/heads\//, '')
-    })
+    const madeBranch = await onTicketBranch(exec, made, branch, earlierWork)
+    return launchIn({ selector: `id:${made.id}`, path: made.path, branch: madeBranch })
   }
 
   /** An agent left without its prompt would idle as `live` for ever. */
@@ -180,10 +180,14 @@ export function createOrcaRunnerWith(
     if (!request || !(await request.holdsClaim())) {
       return { kind: 'unknown', cost: 0, reason: 'finished but not pushed: claim not confirmed' }
     }
-    const pushed = await pushBranch(exec, record.workspacePath, options.remote, record.branch)
-    return pushed
-      ? { kind: 'done', cost: 0, summary }
-      : { kind: 'blocked', cost: 0, reason: 'the ticket branch could not be pushed' }
+    return deliverRun(exec, {
+      workspacePath: record.workspacePath,
+      branch: record.branch,
+      options,
+      ticket: request.ticket,
+      summary,
+      cost: 0
+    })
   }
 
   /** Null while the run is still going, or while nothing can be proven. */
@@ -299,8 +303,7 @@ export function createOrcaRunnerWith(
     },
 
     async sessions() {
-      const records = await setup().records.all()
-      return records.filter((record) => !record.cleaned).map(toSession)
+      return (await setup().records.all()).filter((record) => !record.cleaned).map(toSession)
     },
 
     async stop(session) {
@@ -321,8 +324,6 @@ export function createOrcaRunnerWith(
       })
     },
 
-    async cleanup(session) {
-      return cleanupSession(session, { ...setup(), exec, probe, close })
-    }
+    cleanup: (session) => cleanupSession(session, { ...setup(), exec, probe, close })
   }
 }
