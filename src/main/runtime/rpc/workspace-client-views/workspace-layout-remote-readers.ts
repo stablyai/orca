@@ -1,5 +1,4 @@
 import type { RpcContext } from '../core'
-import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 
 const readers = new WeakMap<object, Map<string, number>>()
 
@@ -48,19 +47,14 @@ export function hasRemoteLayoutReader(
   )
 }
 
-/** Pairing scope selects a person's layout view independently of socket capabilities and readers. */
+/** Runtime pairings use the same layout view regardless of capabilities or active readers. */
 export function usesRemoteLayoutView(
   context: Pick<
     RpcContext,
     'runtime' | 'windowKey' | 'connectionId' | 'pairedDeviceId' | 'caller' | 'clientKind' | 'plugin'
   >
 ): boolean {
-  if (
-    context.windowKey !== undefined ||
-    context.clientKind === 'mobile' ||
-    context.plugin ||
-    isAgentRpcCaller(context.caller)
-  ) {
+  if (context.windowKey !== undefined || context.clientKind === 'mobile' || context.plugin) {
     return false
   }
   return (
