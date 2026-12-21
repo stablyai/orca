@@ -91,19 +91,29 @@ function isV316Fallback(fallback: string): boolean {
   )
 }
 
-function isV316EncodedPs(command: string, names: ReadonlySet<string>): boolean {
+function isV316EncodedPs(
+  command: string,
+  names: ReadonlySet<string>,
+  options: { allowPaneGuard?: boolean } = {}
+): boolean {
   const match = command.trim().match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i)
   if (!match) {
     return false
   }
-  const decoded = Buffer.from(match[1], 'base64')
+  let decoded = Buffer.from(match[1], 'base64')
     .toString('utf16le')
     .trim()
     .replace(/^\$ProgressPreference\s*=\s*'SilentlyContinue';\s*/i, '')
-    .replace(
-      /^(?:try\s*\{\s*Set-ExecutionPolicy\s+-Scope\s+Process\s+-ExecutionPolicy\s+Bypass\s+-Force\s+-ErrorAction\s+SilentlyContinue\s*\}\s*catch\s*\{\s*\};\s*|\$env:PSExecutionPolicyPreference\s*=\s*'Bypass';\s*)/i,
+  if (options.allowPaneGuard) {
+    decoded = decoded.replace(
+      /^if\s*\(\s*-not\s*\(\s*\$env:ORCA_PANE_KEY\s*-or\s*\$env:ORCA_AGENT_PANE\s*\)\s*\)\s*\{\s*(?:Write-Output\s+'(?:[^']|'')*';\s*)?exit\s+0\s*\};\s*/i,
       ''
     )
+  }
+  decoded = decoded.replace(
+    /^(?:try\s*\{\s*Set-ExecutionPolicy\s+-Scope\s+Process\s+-ExecutionPolicy\s+Bypass\s+-Force\s+-ErrorAction\s+SilentlyContinue\s*\}\s*catch\s*\{\s*\};\s*|\$env:PSExecutionPolicyPreference\s*=\s*'Bypass';\s*)/i,
+    ''
+  )
   const homeMatch = decoded.match(
     /^\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
   )
@@ -160,7 +170,11 @@ function isV316If(command: string, names: ReadonlySet<string>): boolean {
   return condOk && bodyOk && (fallback === null || isV316Fallback(fallback))
 }
 
-function matchesV316PosixOrRuntimeHome(command: string, scriptFileName: string): boolean {
+function matchesOldPosixOrRuntimeHome(
+  command: string,
+  scriptFileName: string,
+  options: { allowBaseWindowsPaneGate?: boolean } = {}
+): boolean {
   const stem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
   const names = new Set([scriptFileName, `${stem}.cmd`, `${stem}.ps1`, `${stem}.sh`])
   let rest = command.trim()
@@ -181,16 +195,17 @@ function matchesV316PosixOrRuntimeHome(command: string, scriptFileName: string):
     const hf = rt[1].match(
       /^case\s+"\$\{OSTYPE-\}"\s+in\s+msys\*\|cygwin\*\|win32\*\)\s+([\s\S]+?)\s+;;\s+\*\)\s+([\s\S]+?)\s+;;\s+esac$/
     )
-    const wb = rt[2].match(
-      /^if\s+\[\s+-f\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+\];\s+then\s+case\s+"\$\{HOME-\}"\s+in\s+[\s\S]+?\)\s+if\s+\[\s+-f\s+"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe"\s+\];\s+then\s+([\s\S]+?);\s+else\s+([\s\S]+?);\s+fi\s+;;\s+\*\)\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+;;\s+esac;\s+else\s+([\s\S]+?);\s+fi$/
-    )
+    const winBranchRe = options.allowBaseWindowsPaneGate
+      ? /^if\s+(?:\[\s+-n\s+"\$\{ORCA_PANE_KEY-\}\$\{ORCA_AGENT_PANE-\}"\s+\]\s+&&\s+)?\[\s+-f\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+\];\s+then\s+case\s+"\$\{HOME-\}"\s+in\s+[\s\S]+?\)\s+if\s+\[\s+-f\s+"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe"\s+\];\s+then\s+([\s\S]+?);\s+else\s+([\s\S]+?);\s+fi\s+;;\s+\*\)\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+;;\s+esac;\s+else\s+([\s\S]+?);\s+fi$/
+      : /^if\s+\[\s+-f\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+\];\s+then\s+case\s+"\$\{HOME-\}"\s+in\s+[\s\S]+?\)\s+if\s+\[\s+-f\s+"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe"\s+\];\s+then\s+([\s\S]+?);\s+else\s+([\s\S]+?);\s+fi\s+;;\s+\*\)\s+("\$\{HOME-\}\/\.orca\/agent-hooks\/[^"]+")\s+;;\s+esac;\s+else\s+([\s\S]+?);\s+fi$/
+    const wb = rt[2].match(winBranchRe)
     return (
       hf != null &&
       isV316Fallback(hf[1]) &&
       isV316Fallback(hf[2]) &&
       wb != null &&
       isV316Path(wb[1], names) &&
-      isV316EncodedPs(wb[2], names) &&
+      isV316EncodedPs(wb[2], names, { allowPaneGuard: options.allowBaseWindowsPaneGate }) &&
       isV316Fallback(wb[3]) &&
       isV316Path(wb[4], names) &&
       isV316Fallback(wb[5]) &&
@@ -311,7 +326,9 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
       }
 
       makeScript('claude-hook.sh')
+      makeScript('claude-hook.cmd')
       makeScript('claude-statusline.sh')
+      makeScript('claude-statusline.cmd')
       const grokSh = makeScript('grok-hook.sh')
       const geminiSh = makeScript('gemini-hook.sh')
       const copilotSh = makeScript('copilot-hook.sh')
@@ -330,7 +347,11 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: oldClaude,
           newCmd: wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true }),
           reply: '{}\n',
-          matcher: createManagedCommandMatcher('claude-hook.sh')
+          matcher: createManagedCommandMatcher('claude-hook.sh'),
+          // Base branch #73558 Windows pane gate requires the #73558 reader release (45cacf2fdd1).
+          allowBaseWindowsPaneGate: true,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: true
         },
         {
           label: 'claude async PermissionRequest',
@@ -338,7 +359,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `${POSIX_HOOK_ASYNC_FLAG}${oldClaude}`,
           newCmd: `${POSIX_HOOK_ASYNC_FLAG}${wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })}`,
           reply: '{}\n',
-          matcher: createManagedCommandMatcher('claude-hook.sh')
+          matcher: createManagedCommandMatcher('claude-hook.sh'),
+          allowBaseWindowsPaneGate: true,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: true
         },
         {
           label: 'claude PostCompact',
@@ -346,7 +370,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `if [ -n "\${HOME-}" ] && [ -f "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -r "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -x "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ]; then ${HOOK_PARENT_CAPTURE}/bin/sh "\${HOME-}/.orca/agent-hooks/claude-hook.sh"; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`,
           newCmd: wrapRuntimeHomePosixHookCommand('claude-hook'),
           reply: '',
-          matcher: createManagedCommandMatcher('claude-hook.sh')
+          matcher: createManagedCommandMatcher('claude-hook.sh'),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: true,
+          heldOpenMsysOutside: true
         },
         {
           label: 'claude statusline',
@@ -354,7 +381,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: v316RuntimeHome('claude-statusline', false),
           newCmd: wrapRuntimeHomeHookCommand('claude-statusline'),
           reply: '',
-          matcher: createManagedCommandMatcher('claude-statusline.sh')
+          matcher: createManagedCommandMatcher('claude-statusline.sh'),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: true,
+          heldOpenMsysOutside: true
         },
         {
           label: 'silent POSIX (grok/droid/kiro/etc.)',
@@ -362,7 +392,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: v316Posix(grokSh),
           newCmd: wrapPosixHookCommand(grokSh),
           reply: '',
-          matcher: createManagedCommandMatcher('grok-hook.sh')
+          matcher: createManagedCommandMatcher('grok-hook.sh'),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: true,
+          heldOpenMsysOutside: false
         },
         {
           label: 'gemini POSIX',
@@ -370,7 +403,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: v316Posix(geminiSh, '', '{}'),
           newCmd: wrapPosixHookCommand(geminiSh, {}, { fallbackStdout: '{}' }),
           reply: '{}\n',
-          matcher: createManagedCommandMatcher('gemini-hook.sh')
+          matcher: createManagedCommandMatcher('gemini-hook.sh'),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: false
         },
         {
           label: 'copilot POSIX',
@@ -378,7 +414,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: v316Posix(copilotSh, "ORCA_COPILOT_HOOK_EVENT='PreToolUse' ", '{}'),
           newCmd: getCopilotPosixManagedCommand(copilotSh, 'PreToolUse'),
           reply: '{}\n',
-          matcher: createManagedCommandMatcher('copilot-hook.sh')
+          matcher: createManagedCommandMatcher('copilot-hook.sh'),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: false
         },
         {
           label: 'cursor beforeSubmitPrompt POSIX',
@@ -386,7 +425,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `/bin/sh -c ${quoteStartupArg(v316Posix(cursorSh, `ORCA_CURSOR_HOOK_RESPONSE='{"continue":true}' `, '{"continue":true}'), 'posix')}`,
           newCmd: `/bin/sh -c ${quoteStartupArg(getCursorPosixManagedCommand(cursorSh, 'beforeSubmitPrompt'), 'posix')}`,
           reply: '{"continue":true}\n',
-          matcher: isCursorManagedCommand
+          matcher: isCursorManagedCommand,
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: false
         },
         {
           label: 'cursor stop POSIX',
@@ -394,7 +436,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `/bin/sh -c ${quoteStartupArg(v316Posix(cursorSh, `ORCA_CURSOR_HOOK_RESPONSE='{}' `, '{}'), 'posix')}`,
           newCmd: `/bin/sh -c ${quoteStartupArg(getCursorPosixManagedCommand(cursorSh, 'stop'), 'posix')}`,
           reply: '{}\n',
-          matcher: isCursorManagedCommand
+          matcher: isCursorManagedCommand,
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: false
         },
         {
           label: 'antigravity PreToolUse POSIX',
@@ -402,7 +447,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${v316Posix(agySh, "ORCA_ANTIGRAVITY_EVENT='PreToolUse' ", undefined, true)}`)}`,
           newCmd: getAntigravityPosixManagedCommand(agySh, preToolEvent),
           reply: '',
-          matcher: createAntigravityManagedCommandMatcher()
+          matcher: createAntigravityManagedCommandMatcher(),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: true,
+          heldOpenMsysOutside: false
         },
         {
           label: 'antigravity Stop POSIX',
@@ -410,7 +458,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${v316Posix(agySh, "ORCA_ANTIGRAVITY_EVENT='Stop' ", '{"decision":""}', true)}`)}`,
           newCmd: getAntigravityPosixManagedCommand(agySh, stopEvent),
           reply: '{"decision":""}\n',
-          matcher: createAntigravityManagedCommandMatcher()
+          matcher: createAntigravityManagedCommandMatcher(),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: false
         },
         {
           label: 'antigravity PostToolUse POSIX',
@@ -418,7 +469,10 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${v316Posix(agySh, "ORCA_ANTIGRAVITY_EVENT='PostToolUse' ", '{}', true)}`)}`,
           newCmd: getAntigravityPosixManagedCommand(agySh, postToolEvent),
           reply: '{}\n',
-          matcher: createAntigravityManagedCommandMatcher()
+          matcher: createAntigravityManagedCommandMatcher(),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: false,
+          heldOpenMsysOutside: false
         },
         {
           label: 'antigravity TUI state POSIX',
@@ -426,28 +480,31 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           oldCmd: `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${v316Guard} || exit 0; if [ -f ${quotePosixShell(agyTuiSh)} ] && [ -r ${quotePosixShell(agyTuiSh)} ] && [ -x ${quotePosixShell(agyTuiSh)} ]; then /bin/sh ${quotePosixShell(agyTuiSh)}; else ${POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND}; fi`)}`,
           newCmd: getAntigravityTuiStatePosixCommand(agyTuiSh),
           reply: '',
-          matcher: createManagedCommandMatcher('antigravity-tui-state.sh')
+          matcher: createManagedCommandMatcher('antigravity-tui-state.sh'),
+          allowBaseWindowsPaneGate: false,
+          heldOpenOutside: true,
+          heldOpenMsysOutside: false
         }
       ]
 
       const outsideEnv = buildIsolatedEnv(tmpDir)
+      const outsideMsysEnv = { ...outsideEnv, OSTYPE: 'msys' }
       const userHook = { type: 'command' as const, command: 'echo user-hook' }
       for (const row of rows) {
         expect(row.matcher(row.oldCmd), `${row.label}: current matches frozen old`).toBe(true)
         expect(row.matcher(row.newCmd), `${row.label}: current matches new`).toBe(true)
-        expect(
-          matchesV316PosixOrRuntimeHome(row.newCmd, row.scriptFile),
-          `${row.label}: v1.4.316 matches new`
-        ).toBe(true)
+        const oldMatchesNew = (c: string | undefined) =>
+          typeof c === 'string' &&
+          matchesOldPosixOrRuntimeHome(c, row.scriptFile, {
+            allowBaseWindowsPaneGate: row.allowBaseWindowsPaneGate
+          })
+        expect(oldMatchesNew(row.newCmd), `${row.label}: old reader matches new`).toBe(true)
 
         const installedNew = [
           { hooks: [userHook, { type: 'command' as const, command: row.newCmd }] }
         ]
         const downgraded = [
-          ...removeManagedCommands(
-            installedNew,
-            (c) => typeof c === 'string' && matchesV316PosixOrRuntimeHome(c, row.scriptFile)
-          ),
+          ...removeManagedCommands(installedNew, oldMatchesNew),
           { hooks: [{ type: 'command' as const, command: row.oldCmd }] }
         ]
         expect(
@@ -463,12 +520,22 @@ describe('POSIX and runtime-HOME downgrade compatibility with v1.4.316/main', ()
           `${row.label}: new->old->new`
         ).toEqual([userHook.command, row.newCmd])
 
-        const res = await runShWithHeldOpenStdin(row.newCmd, outsideEnv)
-        expect(res, `${row.label}: outside Orca`).toEqual({
-          code: 0,
-          stdout: row.reply,
-          stderr: ''
-        })
+        if (row.heldOpenOutside) {
+          const res = await runShWithHeldOpenStdin(row.newCmd, outsideEnv)
+          expect(res, `${row.label}: outside Orca (held-open stdin)`).toEqual({
+            code: 0,
+            stdout: row.reply,
+            stderr: ''
+          })
+        }
+        if (row.heldOpenMsysOutside) {
+          const res = await runShWithHeldOpenStdin(row.newCmd, outsideMsysEnv)
+          expect(res, `${row.label}: outside Orca msys with .cmd present`).toEqual({
+            code: 0,
+            stdout: row.reply,
+            stderr: ''
+          })
+        }
       }
 
       const agyConfig: HooksConfig = {

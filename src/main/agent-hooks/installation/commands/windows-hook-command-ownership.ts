@@ -28,6 +28,8 @@ const EMPTY_OBJECT_REPLY_SCRIPTS = new Set([
   'antigravity-post-invocation.cmd',
   'antigravity-post-tool-use.cmd'
 ])
+const REPLY_REQUIRED_AGENTS = new Set(['gemini', 'copilot', 'cursor'])
+const ANTIGRAVITY_REPLY_EVENTS = new Set(['PreInvocation', 'PostInvocation', 'PostToolUse', 'Stop'])
 
 const POWERSHELL_ENCODED_COMMAND =
   /^(?:if\s+defined\s+ORCA_PANE_KEY\s+)?(?:"(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)(?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
@@ -52,15 +54,14 @@ const POWERSHELL_TEST_PATH_BRANCH =
 const POWERSHELL_HOME_BRANCH =
   /^(?:\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath|\$scriptPath\s*=\s*Join-Path\s+\$env:USERPROFILE)\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
 
+export type ManagedHookEnvPair = readonly [string, string]
+
 export type ManagedPathOwnershipContext = {
   scriptNames: ReadonlySet<string>
   agentName: string
   nativeExeSuffix: RegExp
   isManagedScriptPathValue: (pathValue: string, scriptNames: ReadonlySet<string>) => boolean
-  isAllowedEnv: (
-    envEntries: readonly (readonly [string, string])[],
-    options?: { runtimeHome?: boolean }
-  ) => boolean
+  isAllowedEnv: (key: string, value: string, options?: { runtimeHome?: boolean }) => boolean
 }
 
 /** Case-sensitive check that a neutral/historical reply belongs to this agent and invocation. */
@@ -69,14 +70,25 @@ export function isAllowedManagedHookReply(
   ctx: ManagedPathOwnershipContext,
   options: {
     allowHistorical?: boolean
-    env?: Readonly<Record<string, string>>
+    env?: ManagedHookEnvPair | null
     runtimeHome?: boolean
+    requireReply?: boolean
   } = {}
 ): boolean {
-  const cursorResponse = options.env?.ORCA_CURSOR_HOOK_RESPONSE
-  const agyEvent = options.env?.ORCA_ANTIGRAVITY_EVENT
+  const cursorResponse =
+    options.env?.[0] === 'ORCA_CURSOR_HOOK_RESPONSE' ? options.env[1] : undefined
+  const agyEvent = options.env?.[0] === 'ORCA_ANTIGRAVITY_EVENT' ? options.env[1] : undefined
   if (reply === undefined) {
-    return cursorResponse === undefined
+    if (cursorResponse !== undefined) {
+      return false
+    }
+    return !(
+      options.requireReply &&
+      (REPLY_REQUIRED_AGENTS.has(ctx.agentName) ||
+        (ctx.agentName === 'antigravity' &&
+          agyEvent !== undefined &&
+          ANTIGRAVITY_REPLY_EVENTS.has(agyEvent)))
+    )
   }
   if (reply === '{}') {
     if (
@@ -123,11 +135,7 @@ export function isAllowedManagedHookReply(
   )
 }
 
-function stripPowerShellPaneGuard(script: string): {
-  rest: string
-  hasPaneGuard: boolean
-  paneGuardReply: string | undefined
-} {
+function stripPowerShellPaneGuard(script: string) {
   const match = script.match(POWERSHELL_PANE_GUARD_PREFIX)
   return match
     ? { rest: script.slice(match[0].length), hasPaneGuard: true, paneGuardReply: match[1] }
@@ -135,10 +143,7 @@ function stripPowerShellPaneGuard(script: string): {
 }
 
 function parseOrcaPowerShellTail(tail: string): { valid: boolean; reply: string | undefined } {
-  let rest = tail.trim()
-  if (rest.startsWith(';')) {
-    rest = rest.slice(1).trimStart()
-  }
+  let rest = tail.trim().replace(/^;\s*/, '')
   if (!rest) {
     return { valid: true, reply: undefined }
   }
@@ -150,10 +155,10 @@ function parseOrcaPowerShellTail(tail: string): { valid: boolean; reply: string 
   }
   const hasEnvGuard = rest.startsWith(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD)
   if (hasEnvGuard) {
-    rest = rest.slice(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD.length).trimStart()
-    if (rest.startsWith(';')) {
-      rest = rest.slice(1).trimStart()
-    }
+    rest = rest
+      .slice(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD.length)
+      .trimStart()
+      .replace(/^;\s*/, '')
   }
   const drain = rest.match(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i)
   if (drain) {
@@ -166,34 +171,26 @@ function parseOrcaPowerShellTail(tail: string): { valid: boolean; reply: string 
       rest = rest.slice(trailingWrite[0].length)
     }
   }
-  rest = rest.replace(/^exit\s+0$/i, '')
-  return { valid: rest.trim().length === 0, reply }
+  return { valid: rest.replace(/^exit\s+0$/i, '').trim().length === 0, reply }
 }
 
 type ParsedPowerShellState = {
   hasPaneGuard: boolean
   paneGuardReply: string | undefined
-  env: Record<string, string>
+  env: ManagedHookEnvPair | null
 }
 
 function matchManagedPowerShellScript(
   script: string,
   ctx: ManagedPathOwnershipContext,
-  state: ParsedPowerShellState = { hasPaneGuard: false, paneGuardReply: undefined, env: {} }
+  state: ParsedPowerShellState = { hasPaneGuard: false, paneGuardReply: undefined, env: null }
 ): { reply: string | undefined } | null {
   let trimmed = script.trim()
   let { hasPaneGuard, paneGuardReply } = state
   if (!hasPaneGuard) {
-    const stripped = stripPowerShellPaneGuard(trimmed)
-    trimmed = stripped.rest
-    hasPaneGuard = stripped.hasPaneGuard
-    paneGuardReply = stripped.paneGuardReply
+    ;({ rest: trimmed, hasPaneGuard, paneGuardReply } = stripPowerShellPaneGuard(trimmed))
   }
-
-  const validateTail = (
-    rawTail: string,
-    runtimeHome: boolean
-  ): { reply: string | undefined } | null => {
+  const validateTail = (rawTail: string, runtimeHome: boolean) => {
     const tail = parseOrcaPowerShellTail(rawTail)
     if (!tail.valid) {
       return null
@@ -217,13 +214,12 @@ function matchManagedPowerShellScript(
   if (literalMatch) {
     const firstPath = literalMatch[1].replaceAll("''", "'")
     const secondPath = literalMatch[2].replaceAll("''", "'")
-    const arg = literalMatch[3]
     const matchedTail = validateTail(literalMatch[4], false)
     if (!matchedTail) {
       return null
     }
     if (ctx.nativeExeSuffix.test(firstPath.replaceAll('\\', '/'))) {
-      return firstPath === secondPath && arg === ctx.agentName ? matchedTail : null
+      return firstPath === secondPath && literalMatch[3] === ctx.agentName ? matchedTail : null
     }
     return ctx.isManagedScriptPathValue(firstPath, ctx.scriptNames) &&
       ctx.isManagedScriptPathValue(secondPath, ctx.scriptNames)
@@ -232,10 +228,7 @@ function matchManagedPowerShellScript(
   }
 
   const homeMatch = trimmed.match(POWERSHELL_HOME_BRANCH)
-  if (!homeMatch || !ctx.scriptNames.has(homeMatch[1])) {
-    return null
-  }
-  return validateTail(homeMatch[2], true)
+  return homeMatch && ctx.scriptNames.has(homeMatch[1]) ? validateTail(homeMatch[2], true) : null
 }
 
 export function isManagedPowerShellScript(
@@ -270,21 +263,20 @@ export function parseManagedPowerShellEncodedCommand(
       ;({ rest, hasPaneGuard, paneGuardReply } = stripPowerShellPaneGuard(rest))
     }
   }
-  const env: Record<string, string> = {}
-  const envEntries: [string, string][] = []
-  for (
-    let envMatch = rest.match(POWERSHELL_ENV_ASSIGNMENT);
-    envMatch;
-    envMatch = rest.match(POWERSHELL_ENV_ASSIGNMENT)
-  ) {
+  let env: ManagedHookEnvPair | null = null
+  const envMatch = rest.match(POWERSHELL_ENV_ASSIGNMENT)
+  if (envMatch) {
     const value = envMatch[2].replaceAll("''", "'")
-    env[envMatch[1]] = value
-    envEntries.push([envMatch[1], value])
+    if (!ctx.isAllowedEnv(envMatch[1], value)) {
+      return null
+    }
+    env = [envMatch[1], value]
     rest = rest.slice(envMatch[0].length)
+    if (POWERSHELL_ENV_ASSIGNMENT.test(rest)) {
+      return null
+    }
   }
-  return ctx.isAllowedEnv(envEntries)
-    ? matchManagedPowerShellScript(rest, ctx, { hasPaneGuard, paneGuardReply, env })
-    : null
+  return matchManagedPowerShellScript(rest, ctx, { hasPaneGuard, paneGuardReply, env })
 }
 
 export function isManagedPowerShellEncodedCommand(
@@ -301,9 +293,6 @@ export function isManagedWindowsCmdCommand(
   const trimmed = command.trim()
   const guarded = parseWindowsGuardedCmdHookCommandDetails(trimmed)
   if (guarded !== null) {
-    if (guarded.hasFallback && !isAllowedManagedHookReply('{}', ctx, { allowHistorical: true })) {
-      return false
-    }
     if (ctx.nativeExeSuffix.test(guarded.scriptPath.replaceAll('\\', '/'))) {
       return guarded.args.length === 1 && guarded.args[0] === ctx.agentName
     }

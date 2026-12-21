@@ -27,16 +27,17 @@ export function wrapPosixHookCommand(
     ? `${parentCapture}${envPrefix} /bin/sh ${quoted}`
     : `${parentCapture}/bin/sh ${quoted}`
   const fileGuards = [`[ -f ${quoted} ]`, `[ -r ${quoted} ]`, `[ -x ${quoted} ]`]
-  if (options.fallbackStdout !== undefined) {
-    // Keep the pane test inside `if` with a no-drain neutral `else` so older Orca matchers recognize it.
-    const guards = [buildPosixPaneGuardTest({ acceptScrubSafeAlias: true }), ...fileGuards].join(
-      ' && '
-    )
-    return `if ${guards}; then ${invocation}; else printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; exit 0; fi`
-  }
   const drain = options.stdinMayStayOpen
     ? POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND
     : POSIX_HOOK_STDIN_DRAIN_COMMAND
+  if (options.fallbackStdout !== undefined) {
+    // Keep the base pane-guarded drain wrapper on reply-printing hooks until a release ships early-exit recognition.
+    const guards = [buildPosixPaneGuardTest({ acceptScrubSafeAlias: true }), ...fileGuards].join(
+      ' && '
+    )
+    const fallback = `printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; ${drain}`
+    return `if ${guards}; then ${invocation}; else ${fallback}; fi`
+  }
   const paneExit = buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true })
   return `${paneExit}; if ${fileGuards.join(' && ')}; then ${invocation}; else ${drain}; fi`
 }

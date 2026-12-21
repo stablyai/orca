@@ -13,8 +13,11 @@ import {
 } from './windows-powershell-hook-launcher'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  buildPosixPaneEarlyExitCommand,
   POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
-  POSIX_HOOK_STDIN_DRAIN_COMMAND
+  POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
+  POSIX_HOOK_STDIN_DRAIN_COMMAND,
+  WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD
 } from '../scripts/hook-stdin-contract'
 import { buildCodexHookCommand } from '../../../codex/hooks/definitions/codex-hook-command-form'
 import {
@@ -519,5 +522,184 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       { paneGuardFallback: '{}' }
     )
     expect(isCursorManagedCommand(editedPowerShell)).toBe(false)
+  })
+
+  it('recognizes planned follow-up non-silent early-exit forms (ec4f8fa2938 and 448877d0f43) without emitting them yet', () => {
+    const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
+    const matchesGemini = createManagedCommandMatcher('gemini-hook.sh')
+    const matchesCopilot = createManagedCommandMatcher('copilot-hook.sh')
+    const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
+    const paneExit = (reply: string) =>
+      `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true, fallbackStdout: reply })}; `
+
+    // ec4f8fa2938 prefixed non-silent early-exit forms (POSIX and runtime-HOME).
+    const ec4fClaude = `${paneExit('{}')}${FFE5_CLAUDE_LIFECYCLE.replace(
+      'if [ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && [ -f "${HOME-}/.orca/agent-hooks/claude-hook.cmd" ]',
+      'if [ -f "${HOME-}/.orca/agent-hooks/claude-hook.cmd" ]'
+    ).replace(
+      'if [ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && [ -f "${HOME-}/.orca/agent-hooks/claude-hook.sh" ]',
+      'if [ -f "${HOME-}/.orca/agent-hooks/claude-hook.sh" ]'
+    )}`
+    const ec4fClaudeAsync = `${paneExit('{}')}${POSIX_HOOK_ASYNC_FLAG}${ec4fClaude.slice(paneExit('{}').length)}`
+    const ec4fGemini = `${paneExit('{}')}if [ -f '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ]; then /bin/sh '/Users/dev/.orca/agent-hooks/gemini-hook.sh'; else printf '%s\\n' '{}'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+    const ec4fCopilot = `${paneExit('{}')}if [ -f '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ]; then ORCA_COPILOT_HOOK_EVENT='PreToolUse' /bin/sh '/Users/dev/.orca/agent-hooks/copilot-hook.sh'; else printf '%s\\n' '{}'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+    const ec4fCursorPrompt = `/bin/sh -c ${quoteStartupArg(`${paneExit('{"continue":true}')}if [ -f '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ]; then ORCA_CURSOR_HOOK_RESPONSE='{"continue":true}' /bin/sh '/Users/dev/.orca/agent-hooks/cursor-hook.sh'; else printf '%s\\n' '{"continue":true}'; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`, 'posix')}`
+    const ec4fAgyStop = `/bin/sh -c ${quotePosixShell(`${paneExit('{"decision":""}')}if [ -f '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ]; then ${HOOK_PARENT_CAPTURE}ORCA_ANTIGRAVITY_EVENT='Stop' /bin/sh '/Users/dev/.orca/agent-hooks/antigravity-hook.sh'; else printf '%s\\n' '{"decision":""}'; ${POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND}; fi`)}`
+
+    expect(matchesClaude(ec4fClaude)).toBe(true)
+    expect(matchesClaude(ec4fClaudeAsync)).toBe(true)
+    expect(matchesGemini(ec4fGemini)).toBe(true)
+    expect(matchesCopilot(ec4fCopilot)).toBe(true)
+    expect(isCursorManagedCommand(ec4fCursorPrompt)).toBe(true)
+    expect(matchesAntigravity(ec4fAgyStop)).toBe(true)
+
+    // 448877d0f43 unprefixed exit-0 non-silent forms (POSIX and runtime-HOME).
+    const compatClaude = V316_CLAUDE_LIFECYCLE.replaceAll(
+      `printf '{}\\n'; ${WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD}; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`,
+      "printf '{}\\n'; exit 0"
+    ).replaceAll(POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND, "printf '{}\\n'; exit 0")
+    const compatGemini =
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ]; then /bin/sh '/Users/dev/.orca/agent-hooks/gemini-hook.sh'; else printf '%s\\n' '{}'; exit 0; fi"
+    const compatCopilot =
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ]; then ORCA_COPILOT_HOOK_EVENT='SessionStart' /bin/sh '/Users/dev/.orca/agent-hooks/copilot-hook.sh'; else printf '%s\\n' '{}'; exit 0; fi"
+    const compatCursor = `/bin/sh -c ${quoteStartupArg(
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ]; then ORCA_CURSOR_HOOK_RESPONSE='{\"continue\":true}' /bin/sh '/Users/dev/.orca/agent-hooks/cursor-hook.sh'; else printf '%s\\n' '{\"continue\":true}'; exit 0; fi",
+      'posix'
+    )}`
+    const compatAgyStop = `/bin/sh -c ${quotePosixShell(
+      `if [ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] && [ -f '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ]; then ${HOOK_PARENT_CAPTURE}ORCA_ANTIGRAVITY_EVENT='Stop' /bin/sh '/Users/dev/.orca/agent-hooks/antigravity-hook.sh'; else printf '%s\\n' '{"decision":""}'; exit 0; fi`
+    )}`
+
+    expect(matchesClaude(compatClaude)).toBe(true)
+    expect(matchesClaude(`${POSIX_HOOK_ASYNC_FLAG}${compatClaude}`)).toBe(true)
+    expect(matchesGemini(compatGemini)).toBe(true)
+    expect(matchesCopilot(compatCopilot)).toBe(true)
+    expect(isCursorManagedCommand(compatCursor)).toBe(true)
+    expect(matchesAntigravity(compatAgyStop)).toBe(true)
+
+    // Current emitters still produce the ffe5f7c74e4 base form for reply-printing hooks.
+    expect(wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })).toBe(
+      FFE5_CLAUDE_LIFECYCLE
+    )
+    expect(
+      wrapPosixHookCommand(
+        '/Users/dev/.orca/agent-hooks/gemini-hook.sh',
+        {},
+        { fallbackStdout: '{}' }
+      )
+    ).not.toContain('|| { printf')
+  })
+
+  it('retains user edits that flip pane polarity (-n to -z), strip required fallback replies, or customize Copilot event names', () => {
+    const matchesClaude = createManagedCommandMatcher('claude-hook.sh')
+    const matchesGemini = createManagedCommandMatcher('gemini-hook.sh')
+    const matchesCopilot = createManagedCommandMatcher('copilot-hook.sh')
+    const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
+    const matchesCodex = createManagedCommandMatcher('codex-hook.sh')
+    const stopEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'Stop')!
+
+    const geminiCmd = wrapPosixHookCommand(
+      '/Users/dev/.orca/agent-hooks/gemini-hook.sh',
+      {},
+      { fallbackStdout: '{}' }
+    )
+    const copilotCmd = getCopilotPosixManagedCommand(
+      '/Users/dev/.orca/agent-hooks/copilot-hook.sh',
+      'SessionStart'
+    )
+    const agyStopCmd = getAntigravityPosixManagedCommand(
+      '/Users/dev/.orca/agent-hooks/antigravity-hook.sh',
+      stopEvent
+    )
+    const claudeCmd = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
+    const codexCmd = buildCodexHookCommand('/Users/dev/.orca/agent-hooks/codex-hook.sh', 'darwin')
+
+    // Finding 3A: flipping -n to -z reverses when the hook runs; cleanup must keep the edited hook.
+    for (const [label, matcher, edited] of [
+      [
+        'gemini -z',
+        matchesGemini,
+        geminiCmd.replace('[ -n "${ORCA_PANE_KEY-}', '[ -z "${ORCA_PANE_KEY-}')
+      ],
+      [
+        'copilot -z',
+        matchesCopilot,
+        copilotCmd.replace('[ -n "${ORCA_PANE_KEY-}', '[ -z "${ORCA_PANE_KEY-}')
+      ],
+      [
+        'antigravity -z',
+        matchesAntigravity,
+        agyStopCmd.replace('[ -n "${ORCA_PANE_KEY-}', '[ -z "${ORCA_PANE_KEY-}')
+      ],
+      [
+        'claude -z',
+        matchesClaude,
+        claudeCmd.replaceAll('[ -n "${ORCA_PANE_KEY-}', '[ -z "${ORCA_PANE_KEY-}')
+      ],
+      [
+        'codex -z',
+        matchesCodex,
+        codexCmd.replace('[ -n "${ORCA_PANE_KEY-}" ]', '[ -z "${ORCA_PANE_KEY-}" ]')
+      ]
+    ] as const) {
+      expect(matcher(edited), label).toBe(false)
+      expect(
+        removeManagedCommands([{ hooks: [{ type: 'command', command: edited }] }], matcher),
+        label
+      ).toHaveLength(1)
+    }
+
+    // Finding 3B: stripping the required reply on unprefixed exit-0 or pane-guarded wrappers keeps them user-owned.
+    const silentExitGemini =
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ]; then /bin/sh '/Users/dev/.orca/agent-hooks/gemini-hook.sh'; else exit 0; fi"
+    const silentExitCopilot =
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ]; then ORCA_COPILOT_HOOK_EVENT='SessionStart' /bin/sh '/Users/dev/.orca/agent-hooks/copilot-hook.sh'; else exit 0; fi"
+    const noReplyDrainGemini = geminiCmd.replace("printf '%s\\n' '{}'; ", '')
+    const noReplyDrainCopilot = copilotCmd.replace("printf '%s\\n' '{}'; ", '')
+    const noReplyAgyStop = `/bin/sh -c ${quotePosixShell(
+      `${HOOK_PARENT_CAPTURE}if [ -n "\${ORCA_PANE_KEY-}\${ORCA_AGENT_PANE-}" ] && [ -f '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/antigravity-hook.sh' ]; then ORCA_ANTIGRAVITY_EVENT='Stop' /bin/sh '/Users/dev/.orca/agent-hooks/antigravity-hook.sh'; else ${POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND}; fi`
+    )}`
+    expect(noReplyDrainGemini).not.toBe(geminiCmd)
+    expect(noReplyDrainCopilot).not.toBe(copilotCmd)
+    expect(noReplyAgyStop).not.toBe(agyStopCmd)
+    for (const [label, matcher, edited] of [
+      ['gemini silent exit 0', matchesGemini, silentExitGemini],
+      ['copilot silent exit 0', matchesCopilot, silentExitCopilot],
+      ['gemini pane-guarded no reply', matchesGemini, noReplyDrainGemini],
+      ['copilot pane-guarded no reply', matchesCopilot, noReplyDrainCopilot],
+      ['antigravity Stop no reply', matchesAntigravity, noReplyAgyStop]
+    ] as const) {
+      expect(matcher(edited), label).toBe(false)
+      expect(
+        removeManagedCommands([{ hooks: [{ type: 'command', command: edited }] }], matcher),
+        label
+      ).toHaveLength(1)
+    }
+    // Genuine pre-#43081 legacy Gemini/Copilot without a pane guard stay owned for migration/cleanup.
+    expect(
+      matchesGemini(
+        `if [ -f '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/gemini-hook.sh' ]; then /bin/sh '/Users/dev/.orca/agent-hooks/gemini-hook.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+      )
+    ).toBe(true)
+    expect(
+      matchesCopilot(
+        `if [ -f '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/copilot-hook.sh' ]; then ORCA_COPILOT_HOOK_EVENT='subagentStart' /bin/sh '/Users/dev/.orca/agent-hooks/copilot-hook.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+      )
+    ).toBe(true)
+
+    // Finding 4: arbitrary Copilot event names like TeamCustom stay user-owned.
+    const customCopilotPosix = copilotCmd.replace('SessionStart', 'TeamCustom')
+    const customCopilotPs = wrapWindowsHookCommand(
+      'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\copilot-hook.cmd',
+      { ORCA_COPILOT_HOOK_EVENT: 'TeamCustom' }
+    )
+    expect(matchesCopilot(customCopilotPosix)).toBe(false)
+    expect(matchesCopilot(customCopilotPs)).toBe(false)
+    expect(
+      removeManagedCommands(
+        [{ bash: customCopilotPosix }, { powershell: customCopilotPs }],
+        matchesCopilot
+      )
+    ).toHaveLength(2)
   })
 })

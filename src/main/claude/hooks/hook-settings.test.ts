@@ -175,19 +175,14 @@ describe('POSIX Claude-compatible async PermissionRequest ownership', () => {
       }
     }
 
-    // Historical forms are not accepted as current installed forms.
+    // Historical pre-ffe5f7c74e4 forms are not accepted as current installed forms.
     const beforeCheck = findManagedEventHookForms(
       legacyConfig,
-      ['Stop', 'SessionStart', 'PermissionRequest', 'PostCompact'],
+      ['SessionStart', 'UserPromptSubmit', 'PostCompact'],
       (eventName) =>
         getInstalledManagedEventHookForms(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, null)
     )
-    expect(beforeCheck.missing).toEqual([
-      'Stop',
-      'SessionStart',
-      'PermissionRequest',
-      'PostCompact'
-    ])
+    expect(beforeCheck.missing).toEqual(['SessionStart', 'UserPromptSubmit', 'PostCompact'])
 
     // Migrate old -> current; duplicates collapse, user hooks and async opt-in survive.
     const migrated = applyManagedHooks(legacyConfig, hookFor, scriptFileName, plan, true)
