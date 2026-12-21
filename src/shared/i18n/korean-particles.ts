@@ -35,6 +35,10 @@ function finalConsonant(value: unknown): number | null {
 
 /** Keeps the particle that fits the value before it, like 은 in `{{name}}은(는)`. Reads the template, never the values' own text. */
 function selectKoreanParticles(template: string, values: unknown): string {
+  // Every both-form particle has a parenthesis, and most strings have none.
+  if (!template.includes('(')) {
+    return template
+  }
   return template.replace(PARTICLE_AFTER_PLACEHOLDER, (match, name: string, written: string) => {
     // i18next tolerates data that is not an object, so reading it must not throw.
     const value = typeof values === 'object' && values ? Reflect.get(values, name) : undefined
