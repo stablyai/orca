@@ -42,10 +42,10 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
   const active = keyboardHeight > 0
   const ownerRef = useRef<symbol | null>(null)
   const scheduleRef = useRef<(() => void) | null>(null)
-  ownerRef.current ??= Symbol('chat-dismiss-zone')
 
   useLayoutEffect(() => {
-    const owner = ownerRef.current!
+    ownerRef.current ??= Symbol('chat-dismiss-zone')
+    const owner = ownerRef.current
     const anchor: unknown = active ? anchorRef.current : null
     const anchorEl =
       typeof HTMLElement !== 'undefined' &&
