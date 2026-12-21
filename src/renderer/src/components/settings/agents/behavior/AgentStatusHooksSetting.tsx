@@ -163,9 +163,10 @@ function AgentHookRows({
   )
 }
 
-type RowRequest = { id: number; enabled: boolean; failed?: boolean }
+type RowCommand = { enabled: boolean; retry?: boolean }
+type RowRequest = { id: number; command: RowCommand; failed?: boolean }
 
-function AgentHookRow({
+export function AgentHookRow({
   agent,
   label,
   selected,
@@ -183,15 +184,15 @@ function AgentHookRow({
   const [request, setRequest] = useState<RowRequest | null>(null)
   const [details, setDetails] = useState(false)
   const failure = state?.failure
-  const save = (enabled: boolean, retry?: boolean): void => {
+  const save = (command: RowCommand): void => {
     const id = ++requests.current
-    setRequest({ id, enabled })
+    setRequest({ id, command })
     // An older request's result never overwrites a newer one's.
     const settle = (failed: boolean): void =>
       setRequest((current) =>
-        current?.id === id ? (failed ? { id, enabled, failed } : null) : current
+        current?.id === id ? (failed ? { id, command, failed } : null) : current
       )
-    void (window.api.settings.setAgentHookEnabled?.({ agent, enabled, retry }) ?? Promise.resolve())
+    void (window.api.settings.setAgentHookEnabled?.({ agent, ...command }) ?? Promise.resolve())
       .then(() => refresh([agent]))
       .then(
         () => settle(false),
@@ -201,7 +202,7 @@ function AgentHookRow({
   // A failed removal leaves hooks on disk; a failed install leaves none.
   const checked =
     request && !request.failed
-      ? request.enabled
+      ? request.command.enabled
       : failure
         ? failure.removing
         : selected && state?.present !== false
@@ -213,7 +214,8 @@ function AgentHookRow({
     }
   )
   const box = request?.failed
-    ? { line: saveLine, label: saveLine, open: () => save(request.enabled) }
+    ? // Resubmits the same command, so a failed Try again keeps its retry guard.
+      { line: saveLine, label: saveLine, open: () => save(request.command) }
     : failure
       ? {
           line: agentHookFailureLine(failure.status, t),
@@ -241,14 +243,18 @@ function AgentHookRow({
           </button>
         ) : null}
       </div>
-      <Switch checked={checked} aria-label={label} onCheckedChange={(next) => save(next)} />
+      <Switch
+        checked={checked}
+        aria-label={label}
+        onCheckedChange={(next) => save({ enabled: next })}
+      />
       {details && failure ? (
         <AgentHookInstallFailedDialog
           status={failure.status}
           label={label}
           removing={failure.removing}
           onClose={() => setDetails(false)}
-          onTryAgain={() => save(!failure.removing, true)}
+          onTryAgain={() => save({ enabled: !failure.removing, retry: true })}
         />
       ) : null}
     </div>

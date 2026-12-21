@@ -24,7 +24,12 @@ export function agentHookFailedTitle(label: string, removing: boolean, t: Transl
 export function agentHookFailureLine(status: AgentHookInstallStatus, t: Translate): string {
   return status.failureKind === 'parse'
     ? t('agentHooks.syntaxErrorLine', 'Its settings file has a syntax error.')
-    : (status.detail ?? '')
+    : agentHookFailureReason(status, t)
+}
+
+// Some failed writes, such as a swallowed Codex write error, report no detail.
+function agentHookFailureReason(status: AgentHookInstallStatus, t: Translate): string {
+  return status.detail || t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
 }
 
 /** Opened from a row's error box: the file to fix, and Try again for that agent alone, in the failed direction. */
@@ -49,7 +54,7 @@ export function AgentHookInstallFailedDialog({
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {status.failureKind === 'parse'
           ? t('agentHooks.syntaxErrorShort', 'Syntax error')
-          : status.detail}
+          : agentHookFailureReason(status, t)}
       </span>
     </>
   )
