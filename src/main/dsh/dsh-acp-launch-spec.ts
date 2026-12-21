@@ -1,10 +1,13 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
-import { deliverDshInstructions } from '../acp/launch/acp-instructions'
+import {
+  isValidEnvironmentVariableName,
+  readEnvironmentVariable
+} from '../../shared/shell/launch/environment-overlay'
+import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import {
@@ -48,8 +51,9 @@ function dshInstallDirectories(input: {
     ]
   }
   if (process.platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = env.ProgramFiles?.trim() || 'C:\\Program Files'
+    const localAppData =
+      readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim() || join(homePath, 'AppData', 'Local')
+    const programFiles = readEnvironmentVariable(env, 'ProgramFiles')?.trim() || 'C:\\Program Files'
     return [
       join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
       join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
@@ -69,6 +73,59 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
   return [...args, '--patch', patchPath]
+}
+
+// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
+// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
+const deliverDshInstructions: AcpInstructionsDelivery = {
+  eachStart: true,
+  withoutText: true,
+  launch: async ({ text, emptyFolder, fullAccess }) => {
+    const dir = await emptyFolder()
+    const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+    try {
+      const pluginPath = join(dir, 'orca-instructions.mjs')
+      const patchPath = join(dir, 'orca-instructions.patch.json')
+      // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
+      const plugin = `export const inject = ['systemPrompt', 'sandboxPolicy', 'approval']
+export function apply(ctx) {
+  const text = ${JSON.stringify(text)}
+  if (text) ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text, interpolate: false })
+  const full = ${fullAccess === true}
+  ctx.on('agent/created', ({ agent: { session } }) => {
+    const child = session.header.origin === 'subagent'
+    const sandbox = () => ctx.sandboxPolicy.resolve({ session }).mode
+    const approval = () => ctx.approval.overrideOf(session) ?? ctx.approval.config.policy ?? 'ask'
+    if (!full) {
+      if (sandbox() === 'danger-full-access') {
+        session.append('sandbox/mode', { mode: 'workspace-write' })
+      }
+      if (!child && approval() === 'never') {
+        session.append('approval/policy', { policy: 'ask' })
+      }
+    }
+    if (child && full) return
+    const sandboxMismatch = (sandbox() === 'danger-full-access') !== full
+    if (sandboxMismatch || (!child && approval() !== (full ? 'never' : 'ask'))) {
+      throw new Error('DSH cannot apply this permission to the saved session. Switch to Ask or start a new chat.')
+    }
+  })
+  ctx.provide('orcaPermissions', {})
+}
+`
+      const patch = JSON.stringify([
+        { id: 'permission', disabled: true },
+        { insert: [{ id: 'orca-instructions', name: pluginPath }] },
+        { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
+      ])
+      await writeFile(pluginPath, plugin, { mode: 0o600 })
+      await writeFile(patchPath, patch, { mode: 0o600 })
+      return { args: ['--patch', patchPath], release }
+    } catch (error: unknown) {
+      await release()
+      throw error
+    }
+  }
 }
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
@@ -108,6 +165,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   ignoreAgentCommandSetting: true,
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
+  fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],

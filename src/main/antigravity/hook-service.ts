@@ -30,7 +30,12 @@ import {
   getAntigravityPosixManagedCommand,
   getAntigravityWindowsWrapperScriptPath
 } from './hook-command'
-import { getManagedScript, getWindowsWrapperScript } from './hook-script'
+import type { ManagedAgentHookScriptRefreshOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
+import {
+  getManagedScript,
+  getWindowsWrapperScript,
+  refreshAntigravityScriptsIfPresent
+} from './hook-script'
 import {
   buildInstalledConfig,
   bundleHasStaleManagedCommand,
@@ -69,14 +74,20 @@ export class AntigravityHookService {
     this.getWindowsRuntimePath = provider
   }
 
-  async refreshManagedScripts(): Promise<void> {
+  async refreshManagedScripts(options?: ManagedAgentHookScriptRefreshOptions): Promise<void> {
+    if (process.platform === 'win32') {
+      for (const event of ANTIGRAVITY_EVENTS) {
+        await refreshManagedScriptIfPresent(
+          getAntigravityWindowsWrapperScriptPath(event),
+          getWindowsWrapperScript(event.eventName)
+        )
+      }
+    }
     const corePresent =
       process.platform !== 'win32' ||
       (await scriptStillExists(getAntigravityManagedScriptPath())) ||
       (await scriptStillExists(getAntigravityTuiStateScriptPath()))
     if (corePresent) {
-      const runtimePath =
-        process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
       if (process.platform === 'win32') {
         await restoreManagedScript(
           getSharedManagedScriptPath('antigravity-hook-post.cjs'),
@@ -87,20 +98,13 @@ export class AntigravityHookService {
           getSharedManagedScriptPath(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME),
           { createMissing: true }
         )
-        for (const event of ANTIGRAVITY_EVENTS) {
-          await refreshManagedScriptIfPresent(
-            getAntigravityWindowsWrapperScriptPath(event),
-            getWindowsWrapperScript(event.eventName)
-          )
-        }
       }
-      await refreshManagedScriptIfPresent(
-        getAntigravityManagedScriptPath(),
-        getManagedScript('local', runtimePath)
-      )
-      await refreshManagedScriptIfPresent(
-        getAntigravityTuiStateScriptPath(),
-        getAntigravityTuiStateScript('local', runtimePath)
+      await refreshAntigravityScriptsIfPresent(
+        [
+          [getAntigravityManagedScriptPath(), (p) => getManagedScript('local', p)],
+          [getAntigravityTuiStateScriptPath(), (p) => getAntigravityTuiStateScript('local', p)]
+        ],
+        options?.resolveWindowsRuntimePath === false ? null : this.getWindowsRuntimePath
       )
     }
     const configPath = getAntigravityHookConfigPath()

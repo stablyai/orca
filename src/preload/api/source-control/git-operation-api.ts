@@ -13,7 +13,8 @@ import type {
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult,
-  RebaseFromBaseResult
+  RebaseFromBaseResult,
+  GitPullResult
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
@@ -44,11 +45,13 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    forSync?: boolean
   }) => Promise<void>
   syncFork: (args: {
     worktreePath: string
     connectionId?: string
     expectedUpstream: GitForkSyncExpectedUpstream
+    background?: boolean
   }) => Promise<GitForkSyncResult>
   push: (args: {
     worktreePath: string
@@ -61,12 +64,13 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }) => Promise<void>
+    afterFetch?: boolean
+  }) => Promise<GitPullResult>
   fastForward: (args: {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }) => Promise<void>
+  }) => Promise<GitPullResult>
   rebaseFromBase: (args: {
     worktreePath: string
     baseRef: string

@@ -2,7 +2,8 @@
 // and how to fix that from here. A bot on this computer keeps its own sign-in notice.
 import React from 'react'
 import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { readHostBots, useBotHostConnectorStatus } from '@/lib/bot-catalog'
@@ -16,7 +17,7 @@ import {
   type BotHostSignInView
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
 import { botLinkOwners } from '../../../../shared/bot-link-owners'
@@ -152,18 +153,12 @@ function SignInWaiting({
         </span>
       </p>
       <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() =>
-            void window.api.ui
-              .writeClipboardText(view.prompt.verificationUrl)
-              .then(() => toast.success(t('bots.host.signIn.copied', 'Link copied.')))
-              .catch(() => undefined)
-          }
-        >
-          {t('bots.host.signIn.copyLink', 'Copy link')}
-        </Button>
+        <CopyTextButton
+          text={view.prompt.verificationUrl}
+          showLabel
+          writeText={copyLinkText}
+          label={t('bots.host.signIn.copyLink', 'Copy link')}
+        />
         <Button variant="ghost" size="xs" onClick={() => cancelBotHostSignIn(hostId)}>
           {t('bots.host.signIn.cancel', 'Cancel')}
         </Button>
@@ -222,7 +217,10 @@ export function useServerNoticeState(
   const connector = useBotHostConnectorStatus(hostId)
   const hasSetup = useBotHostHas(hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   const hasConnectorSetup = useBotHostVerified(hostId) ? hasSetup : null
-  const ownCloud = useAppStore((state) => state.orcaProfileAuthStatus?.cloud ?? null)
+  const ownCloud = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud ?? null
+  )
   const own = ownCloud ? { userId: ownCloud.userId, email: ownCloud.email } : null
   const state = botHostNoticeState({
     account,

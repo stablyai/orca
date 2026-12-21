@@ -19,7 +19,13 @@ import {
   type BotChatHostTree
 } from './bot-chat-tree-homes'
 import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
-import { botWorkspaceChats } from './bot-workspace-chats'
+import {
+  botDispatchWorkspaceChatsByHost,
+  botWorkspaceChats,
+  extraTargetChatId,
+  finishedRefOrder
+} from './bot-workspace-chats'
+export { botChatTreeCursor, mergeShownFinished } from './bot-workspace-chats'
 
 /** A chat's own facts, before its workers are placed. */
 export type BotChatFacts = Omit<
@@ -52,14 +58,23 @@ export type BotChatTreeDispatch = {
   title?: string
   /** The paired server that runs it as its own; this host keeps no worker record for it. */
   serverEnvironmentId?: string
+  /** The paired host running a federated dispatch whose worker record lives here. */
+  hostEnvironmentId?: string
   /** The agent that server named for it. */
   agent?: string
   /** The chat session its worker runs in, when one does. */
   workerSessionId?: string
+  reassigned?: true
 }
 
 /** A row that is not a Dispatch of the bot's: a handed-over agent or a terminal-only automation run. */
-export type BotChatTreeExtra = { worker: BotChatTreeWorker; settled: boolean; at: number }
+export type BotChatTreeExtra = {
+  worker: BotChatTreeWorker
+  settled: boolean
+  at: number
+  /** Visible initiating chat resolved for this worker's workspace, when known (including paired hosts). */
+  originChatSessionId?: string
+}
 
 /** Where a chat's finished list resumes: just past the last worker shown. */
 export type BotChatTreeCursor = { at: number; key: string }
@@ -76,31 +91,6 @@ export type BotChatTreePlaced = {
 /** A finished row before its record is read: a Dispatch, or an extra that needs none. */
 type FinishedRef = { key: string; at: number; placed?: BotChatTreePlaced; extra?: BotChatTreeExtra }
 
-/** Newest first; the key breaks ties, so a cursor names one place in the list. */
-function finishedOrder(a: FinishedRef, b: FinishedRef): number {
-  return b.at - a.at || (a.key < b.key ? 1 : a.key > b.key ? -1 : 0)
-}
-
-/** A chat's finished list as a surface shows it: the host's newest plus the pages it read, each once,
- *  in list order. Rows read earlier stay, so one finishing between pages never opens a gap; one running
- *  again (its terminal turned up) shows only as running. */
-export function mergeShownFinished(
-  newest: readonly BotChatTreeWorker[],
-  loaded: readonly BotChatTreeWorker[],
-  runningKeys?: ReadonlySet<string>
-): BotChatTreeWorker[] {
-  const retained = runningKeys ? loaded.filter((worker) => !runningKeys.has(worker.key)) : loaded
-  const byKey = new Map([...retained, ...newest].map((worker) => [worker.key, worker]))
-  const order = (a: BotChatTreeWorker, b: BotChatTreeWorker): number =>
-    finishedOrder({ ...botChatTreeCursor(a), key: a.key }, { ...botChatTreeCursor(b), key: b.key })
-  return [...byKey.values()].sort(order)
-}
-
-/** A worker's place in its chat's finished list, for the next page's cursor. */
-export function botChatTreeCursor(worker: BotChatTreeWorker): BotChatTreeCursor {
-  return { at: worker.settledAt ?? worker.startedAt, key: worker.key }
-}
-
 type ChatRefs = {
   running: BotChatTreePlaced[]
   runningExtras: BotChatTreeWorker[]
@@ -113,7 +103,9 @@ function refsByChat(
   placed: readonly BotChatTreePlaced[],
   extras: readonly BotChatTreeExtra[],
   home: string,
-  workers?: ReadonlyMap<string, OrchestrationSessionWorker>
+  workers?: ReadonlyMap<string, OrchestrationSessionWorker>,
+  workspaceOriginChats?: Readonly<Record<string, string>>,
+  chatsById?: ReadonlyMap<string, Pick<BotChatFacts, 'closed'>>
 ): Map<string, ChatRefs> {
   const byChat = new Map<string, ChatRefs>()
   const refs = (chatId: string): ChatRefs => {
@@ -146,7 +138,7 @@ function refsByChat(
     }
   }
   for (const extra of extras) {
-    const chat = refs(home)
+    const chat = refs(extraTargetChatId(extra, home, workspaceOriginChats, chatsById))
     if (extra.settled) {
       chat.finished.push({ key: extra.worker.key, at: extra.at, extra })
     } else {
@@ -154,7 +146,7 @@ function refsByChat(
     }
   }
   for (const chat of byChat.values()) {
-    chat.finished.sort(finishedOrder)
+    chat.finished.sort(finishedRefOrder)
   }
   return byChat
 }
@@ -165,7 +157,7 @@ function finishedSlice(finished: readonly FinishedRef[], page?: BotChatTreePage)
   }
   const { after } = page
   const start = after
-    ? finished.findIndex((ref) => finishedOrder(ref, { key: after.key, at: after.at }) > 0)
+    ? finished.findIndex((ref) => finishedRefOrder(ref, { key: after.key, at: after.at }) > 0)
     : 0
   return start < 0
     ? []
@@ -287,11 +279,21 @@ export function buildBotChatTree(input: {
   extras?: readonly BotChatTreeExtra[]
   /** Workspaces under the bot that no Dispatch places, such as ones moved in by hand. */
   homeWorkspaceIds?: readonly string[]
+  /** Workspaces created directly from a bot chat without a Dispatch, mapped to that chat's root id. */
+  workspaceOriginChats?: Readonly<Record<string, string>>
   page?: BotChatTreePage
 }): BotChatHostTree {
   const home = ownerHomeRowId(input.chats)
   const extras = input.extras ?? []
-  const byChat = refsByChat(input.placed, extras, home, input.workers)
+  const chatsById = new Map(input.chats.map((chat) => [chat.chatId, chat]))
+  const byChat = refsByChat(
+    input.placed,
+    extras,
+    home,
+    input.workers,
+    input.workspaceOriginChats,
+    chatsById
+  )
   const listed = new Set(input.chats.map((chat) => chat.chatId))
   const facts = [
     ...(listed.has(home) ? [] : [{ ...idleHomeRow(NO_HOME_CHAT_ID), whoseHome: 'owner' as const }]),
@@ -324,13 +326,21 @@ export function buildBotChatTree(input: {
         failedTotal: failedCount(refs.finished)
       }
     })
+  const workspacePlaced = input.workspacePlaced ?? input.placed
   return {
     chats,
     workspaceChats: botWorkspaceChats(
-      input.workspacePlaced ?? input.placed,
+      workspacePlaced,
       extras,
       home,
-      input.homeWorkspaceIds
+      input.homeWorkspaceIds,
+      input.workspaceOriginChats
+    ),
+    workspaceChatsByHost: botDispatchWorkspaceChatsByHost(
+      workspacePlaced,
+      input.workers,
+      extras,
+      input.workspaceOriginChats
     )
   }
 }

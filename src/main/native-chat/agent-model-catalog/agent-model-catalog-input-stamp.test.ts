@@ -1,8 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, realpath, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentModelCatalogInputStamp } from './agent-model-catalog-input-stamp'
+import {
+  agentExecutableStamp,
+  agentModelCatalogInputStamp
+} from './agent-model-catalog-input-stamp'
 
 it('invalidates the catalog stamp when the runnable CLI behind a same-named directory changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-catalog-path-'))
@@ -101,6 +105,71 @@ it('resolves relative configFiles and credentialFiles against input.cwd', async 
   }
 })
 
+it('preserves the persisted 6-field stamp format by default and when installPackage inspection finds nothing', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-catalog-legacy-stamp-'))
+  try {
+    const plain = join(root, 'plain-cli')
+    await writeFile(plain, Buffer.alloc(8192, 0), { mode: 0o755 })
+    const plainReal = await realpath(plain)
+    const plainStat = await stat(plainReal)
+    const expectedPlain = createHash('sha256')
+      .update(
+        JSON.stringify([
+          [plainReal, plainStat.ino, plainStat.size, plainStat.ctimeMs, plainStat.mtimeMs],
+          null,
+          [],
+          [],
+          [],
+          []
+        ])
+      )
+      .digest('hex')
+
+    expect(await agentModelCatalogInputStamp({ command: plain, cwd: root, env: {} })).toBe(
+      expectedPlain
+    )
+    expect(
+      await agentModelCatalogInputStamp({
+        command: plain,
+        cwd: root,
+        env: {},
+        inspectInstallPackage: true
+      })
+    ).toBe(expectedPlain)
+
+    const pkgDir = join(root, 'node_modules', 'fixture-cli')
+    await mkdir(pkgDir, { recursive: true })
+    const cliJs = join(pkgDir, 'cli.js')
+    const pkgJson = join(pkgDir, 'package.json')
+    await writeFile(cliJs, '#!/usr/bin/env node\nconsole.log("v1")\n', { mode: 0o755 })
+    await writeFile(pkgJson, '{"version":"1.0.0"}')
+    const cliReal = await realpath(cliJs)
+    const cliStat = await stat(cliReal)
+    const expectedNpm = createHash('sha256')
+      .update(
+        JSON.stringify([
+          [cliReal, cliStat.ino, cliStat.size, cliStat.ctimeMs, cliStat.mtimeMs],
+          null,
+          [],
+          [],
+          [],
+          []
+        ])
+      )
+      .digest('hex')
+
+    expect(await agentModelCatalogInputStamp({ command: cliJs, cwd: root, env: {} })).toBe(
+      expectedNpm
+    )
+    await writeFile(pkgJson, '{"version":"1.0.1"}')
+    expect(await agentModelCatalogInputStamp({ command: cliJs, cwd: root, env: {} })).toBe(
+      expectedNpm
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning package.json changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-catalog-wrapper-'))
   try {
@@ -125,13 +194,15 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
     const beforeWrapperUpgrade = await agentModelCatalogInputStamp({
       command: shellWrapper,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     await writeFile(wrappedBinary, 'binary-v2-longer', { mode: 0o755 })
     const afterBinaryUpgrade = await agentModelCatalogInputStamp({
       command: shellWrapper,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     expect(afterBinaryUpgrade).not.toBe(beforeWrapperUpgrade)
 
@@ -139,7 +210,8 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
     const afterPkgUpgrade = await agentModelCatalogInputStamp({
       command: shellWrapper,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     expect(afterPkgUpgrade).not.toBe(afterBinaryUpgrade)
 
@@ -167,13 +239,15 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
     const beforeStubUpgrade = await agentModelCatalogInputStamp({
       command: pnpmShim,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     await writeFile(cliRuntime, 'console.log("v2-with-gpt-6.3-astra")')
     const afterRuntimeUpgrade = await agentModelCatalogInputStamp({
       command: pnpmShim,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     expect(afterRuntimeUpgrade).not.toBe(beforeStubUpgrade)
 
@@ -181,7 +255,8 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
     const afterStubPkgUpgrade = await agentModelCatalogInputStamp({
       command: pnpmShim,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     expect(afterStubPkgUpgrade).not.toBe(afterRuntimeUpgrade)
 
@@ -194,15 +269,26 @@ it('invalidates the stamp when a wrapped binary, JS stub runtime, or owning pack
     const beforeCmdUpgrade = await agentModelCatalogInputStamp({
       command: cmdShim,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
-    await writeFile(pkgJson, '{"version":"1.10.1"}')
+    const beforeExec = await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })
+    await writeFile(pkgJson, '{"version":"1.10.10"}')
     const afterCmdUpgrade = await agentModelCatalogInputStamp({
       command: cmdShim,
       cwd: root,
-      env: {}
+      env: {},
+      inspectInstallPackage: true
     })
     expect(afterCmdUpgrade).not.toBe(beforeCmdUpgrade)
+    const afterExec = await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })
+    expect([beforeExec !== null, afterExec !== null, afterExec !== beforeExec]).toEqual([
+      true,
+      true,
+      true
+    ])
+    await unlink(cmdShim)
+    expect(await agentExecutableStamp({ command: cmdShim, cwd: root, env: {} })).toBeNull()
   } finally {
     await rm(root, { recursive: true, force: true })
   }

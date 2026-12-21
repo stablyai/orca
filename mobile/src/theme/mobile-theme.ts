@@ -80,11 +80,17 @@ const darkColors = {
   agentDone: '#10b981',
   // Desktop's --agent-question: something waits on the owner (an item that needs you).
   agentQuestion: '#f97316',
-  // Desktop's --agent-question-text and bg-agent-question/12: the Needs you tag's words and fill.
-  agentQuestionText: '#fdba74',
+  // The Needs you words in the icon's hue (not desktop's pale orange-300), 7.9:1 on the page; and its 12% fill.
+  agentQuestionText: '#ff801f',
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
-  // Text on an agentQuestion fill (a count badge): 4.5:1 in both schemes, which white is not.
-  onAgentQuestion: '#0a0a0a',
+  // A needs-you count: the HIG tab badge's red pill, white figures at 4.5:1, apart from the orange state colour.
+  // Paper's Badge status label, danger tone: a soft fill with its own ink.
+  failedLabelFill: '#3B1219',
+  failedLabelText: '#FF9592',
+  // The faint line from a parent workspace down its children.
+  lineageRail: '#3a3a3a',
+  countBadge: '#e12d33',
+  onCountBadge: '#ffffff',
   statusRed: '#ff6568',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
   onStatusRed: '#450a0a',
@@ -185,7 +191,11 @@ const lightColors: MobilePalette = {
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
-  onAgentQuestion: '#0a0a0a',
+  failedLabelFill: '#FEEBEC',
+  failedLabelText: '#CE2C31',
+  lineageRail: '#cfcfcf',
+  countBadge: '#e12d33',
+  onCountBadge: '#ffffff',
   statusRed: '#e40014',
   onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
@@ -323,6 +333,7 @@ export const type = {
   chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
+  countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
   tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
   button: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
   buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },

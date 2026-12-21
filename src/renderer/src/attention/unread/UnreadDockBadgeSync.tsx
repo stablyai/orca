@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, type ReactElement } from 'react'
+import { useEffect, useMemo, type ReactElement } from 'react'
 import { createUnreadBadgeCountSelector } from '@/attention/unread/unread-badge-count-selector'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
 
 function setUnreadDockBadgeCountBestEffort(count: number): void {
@@ -46,20 +47,20 @@ export function UnreadDockBadgeSync({
 }: {
   floatingTerminalOpen: boolean
 }): ReactElement | null {
-  const enabled = useAppStore((s) => s.settings?.notifications?.dockUnreadBadge === true)
-  const wasEnabledRef = useRef(false)
+  // Why tri-state: null while settings have not loaded, so a reload with the badge on does not flash 0.
+  const enabled = useAppStoreKey('settings', (settings) =>
+    settings ? settings.notifications?.dockUnreadBadge === true : null
+  )
 
-  // Clear only when the user turns the setting off; window teardown hands off in main via UnreadDockBadgeCoordinator.
+  // Why: main keeps the last applied count across renderer reloads, so a badge left by an earlier session
+  // would never clear if we only reset on an observed on->off transition. Clear whenever loaded and off.
   useEffect(() => {
-    if (enabled) {
-      wasEnabledRef.current = true
-    } else if (wasEnabledRef.current) {
-      wasEnabledRef.current = false
+    if (enabled === false) {
       setUnreadDockBadgeCountBestEffort(0)
     }
   }, [enabled])
 
-  if (!enabled) {
+  if (enabled !== true) {
     return null
   }
   return <ActiveUnreadDockBadgeSync floatingTerminalOpen={floatingTerminalOpen} />

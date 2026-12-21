@@ -1,5 +1,6 @@
 import { setBrowserGuestVisible } from '../browser-guest-activity'
 import { OFFSCREEN_ANIMATION_ATTRIBUTE } from '@/lib/window-activity/offscreen-animation-pause'
+import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
 import {
   getBrowserPageChromeInsetHeight,
   rememberBrowserPageChromeInsetHeight
@@ -321,6 +322,9 @@ export function applyBrowserPageViewportLayout(
   viewport.shell.toggleAttribute(OFFSCREEN_ANIMATION_ATTRIBUTE, !layout.active)
   viewport.shell.style.pointerEvents = layout.active ? 'auto' : 'none'
   viewport.shell.style.zIndex = layout.active ? '1' : '0'
+  if (layout.active) {
+    notifyBrowserAgentPageRevealed(browserPageId)
+  }
 }
 
 export function syncBrowserPageChromeInset(browserPageId: string, heightPx: number): void {

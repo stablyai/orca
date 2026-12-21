@@ -9,7 +9,11 @@ import {
 import type { Bot } from '../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { botClientMentionToken, botMentionToken } from '../../../../shared/bots/bot-mention-context'
+import {
+  botMentionServer,
+  crossHostBotMentionToken,
+  deriveBotMentionHostBadge
+} from '../../../../shared/bots/bot-mention-targets'
 import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
@@ -34,7 +38,6 @@ import { BotMentionHostBadge } from './BotMentionHostBadge'
 import { useBotHostLabels } from './use-bot-host-label'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { botMentionServer } from './bot-mention-server'
 
 /** `@` lists the owner's bots above files, each with what it is for, sent as `[Bot: <name>](bot:<id>)`
  *  so the host tells the agent how to ask them; in a bot's own chat that bot comes first, for its other
@@ -87,6 +90,13 @@ export function useBotChatComposerRoom(
         const own = self !== null && isSameBot(bot, self)
         const detail = own ? undefined : purposes.get(botRefKey(bot))
         const elsewhere = bot.hostId !== hostId
+        const hostOffline = elsewhere && !live.includes(bot.hostId)
+        const hostBadge = deriveBotMentionHostBadge({
+          isRemoteHost: elsewhere,
+          hostLabel:
+            bot.hostId === LOCAL_EXECUTION_HOST_ID ? localLabel : hostLabels.get(bot.hostId),
+          hostOffline
+        })
         return {
           name: bot.name,
           // Keyed by bot and computer, so same-named bots on two computers both list.
@@ -95,22 +105,14 @@ export function useBotChatComposerRoom(
           recentKey: botRefKey(bot),
           icon: <BotAvatar bot={bot} className="size-5 shrink-0" />,
           ...(detail ? { detail } : {}),
-          ...(elsewhere
+          ...(hostBadge
             ? {
                 host: (
-                  <BotMentionHostBadge
-                    label={
-                      bot.hostId === LOCAL_EXECUTION_HOST_ID
-                        ? localLabel
-                        : hostLabels.get(bot.hostId)
-                    }
-                    inline
-                    offline={!live.includes(bot.hostId)}
-                  />
+                  <BotMentionHostBadge label={hostBadge.label} inline offline={hostBadge.offline} />
                 )
               }
             : {}),
-          ...(elsewhere && !live.includes(bot.hostId) ? { dimmed: true as const } : {}),
+          ...(hostOffline ? { dimmed: true as const } : {}),
           ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
           ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
         }
@@ -122,14 +124,16 @@ export function useBotChatComposerRoom(
           return undefined
         }
         if (bot.hostId === hostId) {
-          return botMentionToken(bot)
+          return crossHostBotMentionToken(bot)
         }
         // Names the agent so the server's agent can address it; delivery follows the server's switch.
         const clientInstallation = clientHosts.get(bot.hostId)
-        if (clientInstallation) {
-          return botClientMentionToken(bot, clientInstallation)
-        }
-        return botMentionToken(bot, undefined, botMentionServer(bot.hostId) ?? undefined)
+        return crossHostBotMentionToken(
+          bot,
+          clientInstallation
+            ? { client: clientInstallation }
+            : { server: botMentionServer(bot.hostId) ?? undefined }
+        )
       },
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
