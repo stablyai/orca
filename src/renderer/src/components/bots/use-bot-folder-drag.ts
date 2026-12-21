@@ -6,12 +6,12 @@ import {
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { saveFolders } from './bot-folder-storage'
 import {
+  applyFolderReorderDrop,
   moveToFolder,
-  reorderFolder,
   snapshotVisibleOrder,
   type FolderLayout
 } from './bot-sidebar-folders'
-import { switchBotSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'
+import { switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
@@ -169,19 +169,17 @@ export function dropInBotFolders(
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
-      const switchesToManual = !manual
+      let switched = false
       void saveFolders((layout) => {
-        const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-        const moved = reorderFolder(
-          base,
-          id,
-          relativeTo,
-          after,
-          canReorder ? (switchesToManual ? visibleIds : savedIds) : undefined
-        )
-        return moved === base ? layout : moved
+        const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
+          manual,
+          savedOrder: savedIds,
+          visibleOrder: visibleIds
+        })
+        switched = result.switchesToManual
+        return result.layout
       }).then((saved) => {
-        if (saved && switchesToManual) {
+        if (saved && switched) {
           switchBotSortToManualAfterDrop()
         }
       })

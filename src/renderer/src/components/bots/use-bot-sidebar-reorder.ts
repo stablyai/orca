@@ -12,7 +12,7 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -27,7 +27,7 @@ import {
   isSharedBotHost,
   setSharedBotSidebarOrder
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { switchBotSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'
+import { switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
@@ -61,8 +61,22 @@ export function useBotSidebarReorder(
     }
     return items
   }, [entries, folders, manual])
+  const draggedIdRef = useRef<string | null>(null)
+  const pendingWritesRef = useRef<Promise<unknown>[] | null>(null)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
+      const draggedId = draggedIdRef.current
+      if (draggedId) {
+        const dragged = entries.find((candidate) => candidate.id === draggedId)
+        if (!dragged) {
+          return
+        }
+        const draggedOwner = dragged.kind === 'bot' ? dragged.bot : dragged.group
+        const draggedShared = dragged.kind === 'bot' && isSharedBotHost(dragged.bot.hostId)
+        if (!draggedShared && readBotHostState(draggedOwner.hostId) !== 'live') {
+          return
+        }
+      }
       const entry = entries.find((candidate) => candidate.id === id)
       if (!entry) {
         return
@@ -73,7 +87,21 @@ export function useBotSidebarReorder(
       if (!isShared && readBotHostState(owner.hostId) !== 'live') {
         return
       }
-      switchBotSortToManualAfterDrop()
+      let writes = pendingWritesRef.current
+      if (!writes) {
+        writes = []
+        pendingWritesRef.current = writes
+        const batchWrites = writes
+        queueMicrotask(() => {
+          if (pendingWritesRef.current === batchWrites) {
+            pendingWritesRef.current = null
+          }
+          Promise.all(batchWrites).then(
+            () => switchBotSortToManualAfterDrop(),
+            (error: unknown) => toast.error(botErrorMessage(error))
+          )
+        })
+      }
       if (owner.sidebarOrder === sidebarOrder) {
         return
       }
@@ -85,7 +113,7 @@ export function useBotSidebarReorder(
               sidebarOrder
             })
           : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
+      writes.push(saved)
     },
     [entries]
   )
@@ -163,6 +191,7 @@ export function useBotSidebarReorder(
       : [id]
     const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
     if (session) {
+      draggedIdRef.current = id
       setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }
   }

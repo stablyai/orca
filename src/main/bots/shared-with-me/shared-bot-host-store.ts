@@ -140,6 +140,7 @@ const SharedBotHostsFile = lazyZodSchema(() =>
   z.looseObject({
     v: z.literal(1),
     shares: z.array(z.unknown()),
+    // Shares this account declined, and when: never offered again. Absent in a file from before.
     declined: z.array(z.unknown()).default([])
   })
 )
@@ -250,12 +251,15 @@ export class SharedBotHostStore {
     }
   }
 
+  /** Whether the last load read every kept share, so one missing from `list` is not kept. */
   readEveryShare(): boolean {
     return this.readWhole
   }
+
   list(): readonly SharedBotHostEntry[] {
     return this.entries
   }
+
   get(shareId: string): SharedBotHostEntry | undefined {
     return this.entries.find((entry) => entry.shareId === shareId)
   }

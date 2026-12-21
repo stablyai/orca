@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
+import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotOwnTool, BotTools, BotToolProblem } from '../../../shared/bot-tools'
 import type { ComposioConnection } from '../../../shared/composio/composio-apps'
 import { botConnectorEntries } from '../../../shared/bots/bot-connector-entries'
@@ -467,13 +468,30 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
   expect(updateSpy).not.toHaveBeenCalled()
 })
 
-it('refuses a teammate’s bots.update sidebarOrder change so the owner’s order stays unchanged', async () => {
-  const owned: Bot = { ...AGENT, sidebarOrder: 5 }
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([owned])
-  const updateSpy = vi.spyOn(runtime.bots, 'update')
+it('ignores a teammate’s bots.update sidebarOrder without failing so the owner’s order stays unchanged', async () => {
+  let stored: Bot = { ...AGENT, sidebarOrder: 5 }
+  vi.spyOn(runtime.bots, 'list').mockImplementation(() => [stored])
+  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+    const patch = typeof edit === 'function' ? edit(stored) : edit
+    if (patch !== null) {
+      stored = applyBotUpdates(stored, patch)
+    }
+    return stored
+  })
+
+  // Older teammate builds sending only sidebarOrder succeed without mutating the owner's order.
   await expect(
-    call(TEAMMATE, 'bots.update', { botId: owned.id, updates: { sidebarOrder: 0 } })
-  ).rejects.toThrow(/Only the owner can change sidebar order/)
-  expect(updateSpy).not.toHaveBeenCalled()
-  expect(runtime.bots.list()[0]?.sidebarOrder).toBe(5)
+    call(TEAMMATE, 'bots.update', { botId: stored.id, updates: { sidebarOrder: 0 } })
+  ).resolves.toMatchObject({ bot: { id: stored.id } })
+  expect(stored.sidebarOrder).toBe(5)
+
+  // Mixed updates still apply allowed fields while ignoring sidebarOrder.
+  await expect(
+    call(TEAMMATE, 'bots.update', {
+      botId: stored.id,
+      updates: { name: 'Renamed', sidebarOrder: 1 }
+    })
+  ).resolves.toMatchObject({ bot: { id: stored.id, name: 'Renamed' } })
+  expect(stored.name).toBe('Renamed')
+  expect(stored.sidebarOrder).toBe(5)
 })

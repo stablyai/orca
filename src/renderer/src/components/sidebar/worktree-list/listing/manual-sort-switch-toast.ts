@@ -1,19 +1,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
-import type { BotSidebarSortBy } from '../../../../../../shared/bots/bot-sidebar-view'
 import { SORT_OPTIONS } from '../controls/sidebar-workspace-option-items'
 
 const MANUAL_SORT_SWITCH_TOAST_ID = 'sidebar-manual-sort-switch'
-const BOT_MANUAL_SORT_SWITCH_TOAST_ID = 'bots-manual-sort-switch'
-
-const BOT_SORT_LABELS: Record<BotSidebarSortBy, () => string> = {
-  manual: () => translate('bots.options.sortManual', 'Manual'),
-  smart: () => translate('bots.options.sortSmart', 'Agent Activity'),
-  recent: () => translate('bots.options.sortRecent', 'Recent'),
-  name: () => translate('bots.options.sortName', 'Name')
-}
 
 export type ManualSortSwitchToastConfig<SortBy extends string> = {
   toastId: string
@@ -83,19 +73,6 @@ export function switchSortToManualAfterDrop(): void {
     description: translate(
       'auto.components.sidebar.manualSortSwitch.description',
       'Manual keeps workspaces where you drop them.'
-    )
-  })
-}
-
-export function switchBotSortToManualAfterDrop(): void {
-  switchListSortToManualAfterDrop({
-    toastId: BOT_MANUAL_SORT_SWITCH_TOAST_ID,
-    selectSortBy: (state) => state.botSidebarView.sortBy,
-    setSortBy: (sortBy) => appStoreActions.setBotSidebarView({ sortBy }),
-    labelOf: (sortBy) => BOT_SORT_LABELS[sortBy]?.(),
-    description: translate(
-      'bots.options.manualSortSwitchDescription',
-      'Manual keeps bots where you drop them.'
     )
   })
 }

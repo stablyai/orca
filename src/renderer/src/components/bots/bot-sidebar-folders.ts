@@ -222,6 +222,32 @@ export function reorderFolder(
   return withFolderSlots(folders, layout.loose)
 }
 
+// Reordering a folder among folders stays in the active sort; placing it among loose bots switches to Manual.
+export function applyFolderReorderDrop(
+  layout: FolderLayout,
+  id: string,
+  target: string,
+  after: boolean,
+  options: {
+    manual: boolean
+    savedOrder: readonly string[]
+    visibleOrder: readonly string[]
+  }
+): { layout: FolderLayout; switchesToManual: boolean } {
+  const switchesToManual = !options.manual && !target.startsWith('folder:')
+  const base = switchesToManual ? snapshotVisibleOrder(layout, options.visibleOrder) : layout
+  const order = options.manual
+    ? options.savedOrder
+    : switchesToManual
+      ? options.visibleOrder
+      : undefined
+  const moved = reorderFolder(base, id, target, after, order)
+  if (moved === base) {
+    return { layout, switchesToManual: false }
+  }
+  return { layout: moved, switchesToManual }
+}
+
 export type FolderRow<T> = { kind: 'folder'; id: string; folder: BotFolder; members: T[] }
 export function arrangeFolders<T extends { id: string }>(
   entries: readonly T[],

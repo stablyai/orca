@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  applyFolderReorderDrop,
   arrangeFolders,
   deleteBotFolder,
   moveToFolder,
@@ -166,4 +167,53 @@ it('snapshots visible non-Manual order before a positional drop while keeping hi
       true
     ).rows.map((row) => row.id)
   ).toEqual(['folder:work', 'local/b', 'local/a', 'local/c', 'local/d'])
+})
+
+it('reorders a folder past another folder in non-Manual without switching to Manual', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/a'] },
+        { id: 'home', name: 'Home', keys: ['local/b'] }
+      ],
+      loose: []
+    })
+  )
+  const savedOrder = ['local/a', 'local/b', 'local/c', 'local/d']
+  const visibleOrder = ['local/b', 'local/a', 'local/d', 'local/c']
+  const result = applyFolderReorderDrop(layout, 'folder:home', 'folder:work', false, {
+    manual: false,
+    savedOrder,
+    visibleOrder
+  })
+  expect(result.switchesToManual).toBe(false)
+  expect(result.layout.folders.map((f) => f.id)).toEqual(['home', 'work'])
+  expect(result.layout.loose).toEqual([])
+})
+
+it('snapshots visible order and switches to Manual when dragging a folder among loose bots', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/a'] },
+        { id: 'home', name: 'Home', keys: ['local/b'] }
+      ],
+      loose: []
+    })
+  )
+  const savedOrder = ['local/a', 'local/b', 'local/c', 'local/d']
+  const visibleOrder = ['local/b', 'local/a', 'local/d', 'local/c']
+  const result = applyFolderReorderDrop(layout, 'folder:work', 'local/d', true, {
+    manual: false,
+    savedOrder,
+    visibleOrder
+  })
+  expect(result.switchesToManual).toBe(true)
+  expect(
+    arrangeFolders(
+      visibleOrder.map((id) => ({ id })),
+      result.layout,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['folder:home', 'local/b', 'local/d', 'folder:work', 'local/a', 'local/c'])
 })
