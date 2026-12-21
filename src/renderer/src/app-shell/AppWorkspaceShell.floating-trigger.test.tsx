@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
+import type * as LazyModule from '@/app-shell/startup/lazy-with-retry'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
-vi.mock('@/app-shell/startup/lazy-with-retry', () => ({ lazyWithRetry: () => () => null }))
+vi.mock('@/app-shell/startup/lazy-with-retry', async (importOriginal) => ({
+  ...(await importOriginal<typeof LazyModule>()),
+  lazyWithRetry: () => () => null
+}))
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback
 }))

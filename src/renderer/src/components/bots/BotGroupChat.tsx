@@ -1,3 +1,4 @@
+import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
@@ -31,6 +32,7 @@ import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/nat
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
 import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
+import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
@@ -208,11 +210,11 @@ export function BotGroupChat({
       }
       writeNativeChatDraftCache(
         roomScope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, localBots)
       )
       composerRef.current?.focus()
     },
-    [roomScope, group, bots]
+    [roomScope, group, localBots]
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
@@ -249,6 +251,9 @@ export function BotGroupChat({
               />
             ))
           : null}
+        {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
+          <BotGroupChatHeader group={group} title={roomName} />
+        ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>
             <NativeChatTranscriptViewport
@@ -258,6 +263,7 @@ export function BotGroupChat({
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
               onJump={follow.jumpToLatest}
+              deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
             >
@@ -281,15 +287,13 @@ export function BotGroupChat({
                       {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
                   ) : messages.length === 0 && !pendingRow ? (
-                    <div className="py-12 text-center">
-                      <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
-                      <p className="mt-2 text-sm text-chat-foreground-faint">
-                        {t(
-                          'bots.groups.startAConversationWithThisGroupMentionBots',
-                          'Start a conversation with this group. Mention bots with @Name or @everyone.'
-                        )}
-                      </p>
-                    </div>
+                    <BotGroupStart
+                      room={room}
+                      group={data.group}
+                      bots={localBots}
+                      scope={roomScope}
+                      focus={() => composerRef.current?.focus()}
+                    />
                   ) : (
                     <BotGroupMessageList
                       messages={messages}
@@ -346,7 +350,11 @@ export function BotGroupChat({
             paneKey={roomScope}
             draftScopeKey={roomScope}
             targetPtyId={null}
-            agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
+            agent={
+              chosen?.agent ??
+              readers.find((reader) => reader.sessionId === chosenId)?.agent ??
+              'claude'
+            }
             structuredTransport={transport}
             room={room}
             isWorking={working}
