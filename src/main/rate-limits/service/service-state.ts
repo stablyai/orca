@@ -130,7 +130,6 @@ export abstract class RateLimitServiceState {
     reading: ProviderRateLimits | null
   } | null = null
   protected claudeFetchGeneration = 0
-  protected activeClaudeCycle: claudeFresh.ActiveClaudeCycle | null = null
   protected claudeUsageAbortController = new AbortController()
   protected liveClaudeUsage: ProviderRateLimits | null = null
   // Why: cached display receipts cannot establish when the selected account was last checked.

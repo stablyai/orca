@@ -30,6 +30,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.isProviderUsageEnabled('kimi')
   }
 
+  protected abstract shouldBackgroundPoll(): boolean
+
   protected async fetchMissingKimiUsage(): Promise<void> {
     if (!this.isProviderUsageEnabled('kimi')) {
       return
@@ -55,13 +57,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     if (this.isFetching) {
       if (options?.force || options?.scheduled) {
-        const scope = this.claudeScope()
-        this.fullFetchQueued = cf.mergeQueuedFullFetch(
-          this.fullFetchQueued,
-          options,
-          scope,
-          Date.now()
-        )
+        const q = this.fullFetchQueued
+        this.fullFetchQueued = cf.mergeQueuedFullFetch(q, options, this.claudeScope(), Date.now())
         return this.waitForFetchIdle()
       }
       return
@@ -284,7 +281,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.fullFetchQueued) {
       const options = this.fullFetchQueued
       this.fullFetchQueued = null
-      return (signal) => this.runFetchAllCycle(signal, options)
+      if (options.force || options.explicit || !options.scheduled || this.shouldBackgroundPoll()) {
+        return (signal) => this.runFetchAllCycle(signal, options)
+      }
     }
     if (this.codexOnlyFetchQueued) {
       const { allowDisabled } = this.codexOnlyFetchQueued

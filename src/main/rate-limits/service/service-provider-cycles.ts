@@ -1,7 +1,7 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { isIdenticalClaudeObservation } from './service-claude-freshness'
+import { isIdenticalClaudeObservation, isMaskedClaudeError } from './service-claude-freshness'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -115,34 +115,22 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
   }
 
-  protected runFetchClaudeOnlyCycle(
+  protected async runFetchClaudeOnlyCycle(
     signal: AbortSignal,
     options?: { force?: boolean; explicit?: boolean; allowDisabled?: boolean; requestedAt?: number }
   ): Promise<void> {
     if (signal.aborted) {
-      return Promise.resolve()
+      return
     }
     const allowDisabled = options?.allowDisabled === true
     if (!allowDisabled && !this.isProviderUsageEnabled('claude')) {
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
-      return Promise.resolve()
+      return
     }
     // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
     if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
-      return Promise.resolve()
+      return
     }
-    const active = { ...this.claudeScope(), explicit: options?.explicit === true, allowDisabled }
-    this.activeClaudeCycle = active
-    return this.executeClaudeOnlyCycle(signal, allowDisabled, options).finally(
-      () => void (this.activeClaudeCycle === active && (this.activeClaudeCycle = null))
-    )
-  }
-
-  private async executeClaudeOnlyCycle(
-    signal: AbortSignal,
-    allowDisabled: boolean,
-    options?: { explicit?: boolean; requestedAt?: number }
-  ): Promise<void> {
     const claudeProviderSignal = this.providerUsageAbortSignal('claude')
     const claudeSignal = allowDisabled
       ? AbortSignal.any([signal, this.claudeUsageAbortController.signal])
@@ -166,10 +154,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
     const previousState = this.state
     const startClaude = this.withFetchingStatus(previousState.claude, 'claude')
-    void (
-      startClaude !== previousState.claude &&
+    if (previousState.claude?.status !== 'fetching' && startClaude !== previousState.claude) {
       this.updateState({ ...previousState, claude: startClaude })
-    )
+    }
     const watchDir = this.claudeWatchConfigDir(claudeAuthPreparation)
     await this.watchHostCredential('claude', claudeTarget.runtime, watchDir, claudeSignal)
     if (isAborted()) {
@@ -212,15 +199,18 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
     if (shouldApplyClaude) {
       const nextClaude = this.resolveClaudeFetchApply(claude, previousState.claude)
-      this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        claudeAuthPreparation?.configDir,
-        claudeProvenance
-      )
-      if (!isIdenticalClaudeObservation(this.state.claude, nextClaude)) {
+      const identical = isIdenticalClaudeObservation(this.state.claude, nextClaude)
+      if (!identical) {
+        this.trackWatchedProviderSettlement('claude', claude)
+        this.rememberUsageReadingAccount(
+          'claude',
+          claudeTarget,
+          claudeAuthPreparation?.configDir,
+          claudeProvenance
+        )
         this.updateState({ ...this.state, claude: nextClaude })
+      } else if (isMaskedClaudeError(this.state.claude, claude)) {
+        this.trackWatchedProviderSettlement('claude', claude)
       }
     }
   }

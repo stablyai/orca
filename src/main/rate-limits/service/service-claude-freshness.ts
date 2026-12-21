@@ -1,7 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export const MIN_REFETCH_MS = 5 * 60 * 1000
-const CLAUDE_REUSE_WINDOW_MS = 10_000
 const CLAUDE_HELD_AUTH_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'stale-token',
   'missing-credentials',
@@ -10,7 +9,6 @@ const CLAUDE_HELD_AUTH_FAILURE_KINDS: ReadonlySet<string> = new Set([
 ])
 
 export type ClaudeQueueScope = { k: string; g: number }
-export type ActiveClaudeCycle = ClaudeQueueScope & { explicit: boolean; allowDisabled: boolean }
 export type AutomaticReadingMark = {
   at: number
   source: { home: string; provenance: string } | undefined
@@ -126,9 +124,10 @@ function mergeClaudeRequestedAt(
   if (existingAt === undefined || incomingAt === undefined) {
     return existingAt ?? incomingAt
   }
-  const preferIncoming =
-    incomingExplicit && (!existingExplicit || incomingAt - existingAt >= CLAUDE_REUSE_WINDOW_MS)
-  return preferIncoming ? incomingAt : Math.min(existingAt, incomingAt)
+  if (existingExplicit !== incomingExplicit) {
+    return incomingExplicit ? incomingAt : existingAt
+  }
+  return existingExplicit ? Math.max(existingAt, incomingAt) : Math.min(existingAt, incomingAt)
 }
 
 const scopedExplicit = (e: FullFetchOptions | null | undefined, scope: ClaudeQueueScope) =>
@@ -275,19 +274,10 @@ export function resolveFullCycleClaudePlan(
   }
 }
 
-export const canJoinActiveClaudeCycle = (
-  active: ActiveClaudeCycle | null,
-  scope: ClaudeQueueScope,
-  explicit: boolean,
-  allowDisabled = explicit
-): boolean =>
-  Boolean(
-    active &&
-    active.g === scope.g &&
-    active.k === scope.k &&
-    (!explicit || active.explicit) &&
-    (!allowDisabled || active.allowDisabled)
-  )
+export const isMaskedClaudeError = (
+  current: ProviderRateLimits | null,
+  settled: ProviderRateLimits
+): boolean => settled.status === 'error' && current?.status !== 'error'
 
 const claudePayloadKey = (r: ProviderRateLimits) =>
   JSON.stringify([r.session, r.weekly, r.fableWeekly, r.extraUsage, r.claudeResetGrants])

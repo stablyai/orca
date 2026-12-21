@@ -310,13 +310,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   ): Promise<RateLimitState> {
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
-    if (
-      !targetChanged &&
-      (explicit || this.isProviderUsageEnabled('claude')) &&
-      cf.canJoinActiveClaudeCycle(this.activeClaudeCycle, this.claudeScope(), explicit)
-    ) {
-      return this.refreshAndRead(this.waitForFetchIdle())
-    }
     this.claudeFetchTarget = nextTarget
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -330,8 +323,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return this.getState()
     }
-    const next = this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
-    void (next !== this.state.claude && this.updateState({ ...this.state, claude: next }))
+    const prev = this.state.claude
+    const next = this.withFetchingStatus(targetChanged ? null : prev, 'claude')
+    if ((targetChanged || prev?.status !== 'fetching') && next !== prev) {
+      this.updateState({ ...this.state, claude: next })
+    }
     const opts = { force: true, explicit, allowDisabled: explicit }
     return this.refreshAndRead(this.fetchClaudeOnly(opts))
   }
