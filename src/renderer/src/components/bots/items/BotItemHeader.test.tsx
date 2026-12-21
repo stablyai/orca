@@ -70,20 +70,20 @@ it('waits for the committed snapshot before restarting the editor', async () => 
   await waitFor(() => expect(callBotRpc).toHaveBeenCalledOnce())
   await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull())
   expect(screen.getAllByRole('button', { name: 'Rename item' })[0]!.textContent).toContain('First')
-  const renameButtons = screen.getAllByRole('button', { name: 'Rename item' })
-  expect(renameButtons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+  const renameButtons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Rename item' })
+  expect(renameButtons.every((button) => button.disabled)).toBe(true)
   fireEvent.click(renameButtons[0]!)
   expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull()
   rerender(header(makeTestBotItem(1, { title: 'First', version: 4 })))
   await waitFor(() =>
     expect(
       screen
-        .getAllByRole('button', { name: 'Rename item' })
-        .every((button) => !(button as HTMLButtonElement).disabled)
+        .getAllByRole<HTMLButtonElement>('button', { name: 'Rename item' })
+        .every((button) => !button.disabled)
     ).toBe(true)
   )
   fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
-  const input = screen.getByRole('textbox', { name: 'Item title' }) as HTMLInputElement
+  const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Item title' })
   expect(input.value).toBe('First')
   fireEvent.change(input, { target: { value: 'Second' } })
   fireEvent.keyDown(input, { key: 'Enter' })

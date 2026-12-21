@@ -2,7 +2,7 @@
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
 import { AlarmClock, Check, ChevronDown, Pencil } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -67,20 +67,16 @@ export function BotItemHeader({
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(item.title)
   const [titleSaving, setTitleSaving] = useState(false)
-  const [pendingTitle, setPendingTitle] = useState<string | null>(null)
+  const [pendingEdit, setPendingEdit] = useState<Pick<BotItem, 'uid' | 'title' | 'version'> | null>(
+    null
+  )
   const titleSaveInFlightRef = useRef(false)
   const titleCancelledRef = useRef(false)
-  const editVersionRef = useRef<number | null>(null)
   // The version the draft was opened on: a live refresh must not let the draft overwrite a newer title.
   const draftVersionRef = useRef<number | null>(null)
+  const pendingTitle =
+    pendingEdit?.uid === item.uid && pendingEdit.version === item.version ? pendingEdit.title : null
   const displayTitle = pendingTitle ?? item.title
-
-  useEffect(() => {
-    if (pendingTitle !== null && item.version !== editVersionRef.current) {
-      setPendingTitle(null)
-      editVersionRef.current = null
-    }
-  }, [item.version, pendingTitle])
 
   // Wait for the live view to show the committed title/version before another edit binds to them.
   const canStartTitleEdit = canEditTitle && !titleSaving && pendingTitle === null
@@ -120,17 +116,15 @@ export function BotItemHeader({
     titleSaveInFlightRef.current = true
     setTitleSaving(true)
     const draftVersion = draftVersionRef.current ?? item.version
-    editVersionRef.current = draftVersion
-    if (item.version === draftVersion) {
-      setPendingTitle(next)
-    }
+    setPendingEdit(
+      item.version === draftVersion ? { uid: item.uid, title: next, version: draftVersion } : null
+    )
     try {
       await renameBotItem(bot, { uid: item.uid, version: draftVersion }, next)
       setEditingTitle(false)
       draftVersionRef.current = null
     } catch (error) {
-      setPendingTitle(null)
-      editVersionRef.current = null
+      setPendingEdit(null)
       titleSaveInFlightRef.current = false
       setTitleSaving(false)
       toast.error(botErrorMessage(error))
@@ -168,7 +162,8 @@ export function BotItemHeader({
                   cancelTitleEdit()
                 }
               }}
-              className="h-7 min-w-0 flex-1 text-[15px] font-semibold leading-[21px]"
+              variant="name"
+              className="h-7 min-w-0 flex-1"
             />
           ) : (
             <h2
@@ -192,9 +187,9 @@ export function BotItemHeader({
           {canEditTitle && !editingTitle ? (
             <Button
               type="button"
-              variant="ghost"
+              variant="ghost-muted"
               size="icon-xs"
-              className="mt-px shrink-0 text-muted-foreground"
+              className="mt-px shrink-0"
               disabled={!canStartTitleEdit}
               aria-label={t('bots.items.edit.rename', 'Rename item')}
               onClick={beginTitleEdit}

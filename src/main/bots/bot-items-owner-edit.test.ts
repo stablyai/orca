@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_ITEMS_OWNER_METHODS } from '../runtime/rpc/methods/bots-items-owner-methods'
+import { asRuntime } from './bot-finished-chat-close.test-fixture'
 import { BotItemError } from './bot-item-error'
 import { BotItemsStore } from './bot-items-store'
 
@@ -39,6 +40,19 @@ function errorCode(run: () => unknown): string {
     return error instanceof BotItemError ? error.code : 'not a BotItemError'
   }
   return 'no error'
+}
+
+function editContext(
+  store: BotItemsStore,
+  changed: RpcContext['runtime']['botItems']['changed'],
+  sendOwedMail: RpcContext['runtime']['botItems']['sendOwedMail']
+): RpcContext {
+  return {
+    runtime: asRuntime({
+      bots: { assertEnabled: () => {}, list: () => [] },
+      botItems: { store: () => store, changed, sendOwedMail }
+    })
+  }
 }
 
 describe('owner item edits', () => {
@@ -125,23 +139,16 @@ describe('owner item edits', () => {
     const changed = vi.fn()
     const sendOwedMail = vi.fn(async () => {})
     const edit = BOT_ITEMS_OWNER_METHODS.find((method) => method.name === 'bots.items.owner.edit')!
-    const context = (caller?: RpcContext['caller']): RpcContext =>
-      ({
-        caller,
-        runtime: {
-          bots: { assertEnabled: () => {}, list: () => [] },
-          botItems: { store: () => store, changed, sendOwedMail }
-        }
-      }) as unknown as RpcContext
+    const context = editContext(store, changed, sendOwedMail)
 
     await expect(
       edit.handler(
         { botId: 'bot-1', item: uid, title: 'Agent rename' },
-        context({ kind: 'local-cli' })
+        { ...context, caller: { kind: 'local-cli' } }
       )
     ).rejects.toThrow('Only your owner changes items this way')
     await expect(
-      edit.handler({ botId: 'bot-other', item: uid, title: 'Wrong bot' }, context())
+      edit.handler({ botId: 'bot-other', item: uid, title: 'Wrong bot' }, context)
     ).rejects.toThrow('No item 1')
     expect(store.get(uid)?.title).toBe('Original title')
     expect(changed).not.toHaveBeenCalled()
@@ -149,7 +156,7 @@ describe('owner item edits', () => {
     await expect(
       edit.params
         .parseAsync({ botId: 'bot-1', item: uid, title: 'Owner rename' })
-        .then((params) => edit.handler(params, context()))
+        .then((params) => edit.handler(params, context))
     ).resolves.toMatchObject({ uid, unchanged: false })
     expect(store.get(uid)?.title).toBe('Owner rename')
     expect(changed).toHaveBeenCalledWith([expect.objectContaining({ uid })])
@@ -189,12 +196,7 @@ describe('owner item edits', () => {
     const changed = vi.fn()
     const sendOwedMail = vi.fn(async () => {})
     const edit = BOT_ITEMS_OWNER_METHODS.find((method) => method.name === 'bots.items.owner.edit')!
-    const context = {
-      runtime: {
-        bots: { assertEnabled: () => {}, list: () => [] },
-        botItems: { store: () => store, changed, sendOwedMail }
-      }
-    } as unknown as RpcContext
+    const context = editContext(store, changed, sendOwedMail)
     const pending = edit.handler({ botId: 'bot-1', item: uid, title: 'Raced rename' }, context)
     // Runs before the handler's awaited item read resumes and reaches the store write.
     store.reassign(
@@ -224,12 +226,7 @@ describe('owner item edits', () => {
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const edit = BOT_ITEMS_OWNER_METHODS.find((method) => method.name === 'bots.items.owner.edit')!
-    const context = {
-      runtime: {
-        bots: { assertEnabled: () => {}, list: () => [] },
-        botItems: { store: () => store, changed, sendOwedMail }
-      }
-    } as unknown as RpcContext
+    const context = editContext(store, changed, sendOwedMail)
     await expect(
       edit.handler({ botId: 'bot-1', item: uid, title: 'Renamed despite mail' }, context)
     ).resolves.toMatchObject({ uid, unchanged: false })
