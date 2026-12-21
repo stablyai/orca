@@ -30,8 +30,10 @@ export function botTurnEnded(
   turnId: string,
   ended?: TurnEndedVerdict
 ): void {
+  // Read before the import: a response or provider switch while it loads is the next turn's.
+  const end = { endedAt: Date.now(), record: readAgentSessionRecordStore()?.getRecord(sessionId) }
   void import('../bot-turn-usage-recorder')
-    .then(({ recordBotTurnUsage }) => recordBotTurnUsage(runtime, sessionId, turnId))
+    .then(({ recordBotTurnUsage }) => recordBotTurnUsage(runtime, sessionId, turnId, end))
     .catch((error: unknown) => console.warn('[bots] could not record a bot turn usage', error))
   void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
     .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
