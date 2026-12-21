@@ -15,6 +15,18 @@ import {
 } from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
+// Why: an item's code block saves tight to its neighbours unless a blank line stood there.
+export function markBlankBesideCode(
+  block: string,
+  previous: string | undefined,
+  lineAbove: string | undefined
+): string {
+  const besideCode = block.startsWith('<pre ') || previous?.startsWith('<pre ')
+  return besideCode && lineAbove?.trim() === ''
+    ? block.replace(/^<(pre|p)\b/, `<$1 ${BLANK_BEFORE_ATTRIBUTE}=""`)
+    : block
+}
+
 /** An item's inline markup, its source line breaks and `<br>` tags marked so each saves as written. */
 export function renderItemInline(markdown: string, wrapIndent = 0): string {
   return renderInline(markdown, true)

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { useRef, useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_ITEM_NO_FILTER, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
 
@@ -72,38 +73,75 @@ const ITEMS = [
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.restoreAllMocks()
 })
 
-function Harness({ initialFilter = BOT_ITEM_NO_FILTER }: { initialFilter?: BotItemFilter }) {
+function Harness({
+  initialFilter = BOT_ITEM_NO_FILTER,
+  items = ITEMS,
+  offline = false
+}: {
+  initialFilter?: BotItemFilter
+  items?: readonly BotItem[]
+  offline?: boolean
+}) {
   const [filter, setFilter] = useState<BotItemFilter>(initialFilter)
+  const [openedUid, setOpenedUid] = useState<string | null>(null)
+  const [returnTo, setReturnTo] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const read = { items: ITEMS, counts: { done: 1 }, seenEventId: 'e0' }
+  const read = { items: [...items], counts: { done: 1 }, seenEventId: 'e0' }
   const list = useBotItemsShownList(BOT, read, filter, NOW, 'e0')
   const search = useBotItemsSearch({ groups: list.groups, panelRef, enabled: true })
+  if (openedUid) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setReturnTo(openedUid)
+          setOpenedUid(null)
+        }}
+      >
+        Back
+      </button>
+    )
+  }
   return (
-    <div ref={panelRef} tabIndex={-1} onKeyDown={search.onPanelKeyDown}>
+    <div
+      ref={panelRef}
+      data-testid="scroller"
+      data-bot-items-scroller=""
+      tabIndex={-1}
+      style={{ height: 400, overflowY: 'auto' }}
+      onKeyDown={search.onPanelKeyDown}
+    >
       <BotItemsSearchButton search={search} />
       {search.open ? <BotItemsSearchBar search={search} /> : null}
       <BotItemsFilterChips filter={filter} onFilter={setFilter} />
-      <BotItemsSection
-        bot={BOT}
-        list={list}
-        seenEventId="e0"
-        filter={filter}
-        onFilter={setFilter}
-        now={NOW}
-        focusUid={null}
-        onOpen={() => {}}
-        botRead={{ state: 'ready', retry: () => {} }}
-        asks={NO_ASKS}
-        offline={false}
-        focusFallback={panelRef}
-        search={{
-          query: search.query,
-          result: search.result,
-          onClear: () => search.dismiss(true)
-        }}
-      />
+      <fieldset disabled={offline} className="contents">
+        <BotItemsSection
+          bot={BOT}
+          list={list}
+          seenEventId="e0"
+          filter={filter}
+          onFilter={setFilter}
+          now={NOW}
+          focusUid={returnTo}
+          onOpen={(item) => {
+            setReturnTo(null)
+            setOpenedUid(item.uid)
+          }}
+          botRead={{ state: 'ready', retry: () => {} }}
+          asks={NO_ASKS}
+          offline={offline}
+          focusFallback={panelRef}
+          scroller={panelRef}
+          search={{
+            query: search.query,
+            result: search.result,
+            onClear: () => search.dismiss(true)
+          }}
+        />
+      </fieldset>
     </div>
   )
 }
@@ -134,6 +172,21 @@ describe('BotItemsSearch', () => {
     expect(document.querySelector('[data-bot-item="403"]')).toBeNull()
   })
 
+  it('shows titles from the first word without front-clipping when a match starts past character 10', () => {
+    render(<Harness />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
+      target: { value: 'webhook' }
+    })
+
+    const row = document.querySelector('[data-bot-item="7"]')!
+    const mark = row.querySelector('mark')!
+    expect(mark.textContent).toBe('webhook')
+    expect(mark.parentElement?.textContent).toBe(
+      'Approve retry backoff policy for Stripe billing webhook batch 1'
+    )
+  })
+
   it('keeps the active filter intact on Esc, and X clears text while keeping the bar open and focused', () => {
     render(<Harness initialFilter={{ chatIds: null, botIds: null, needsYou: true }} />, {
       wrapper: TooltipProvider
@@ -162,5 +215,307 @@ describe('BotItemsSearch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()
+  })
+
+  it('preserves Needs you expansion state across entering and leaving search', () => {
+    render(<Harness />, { wrapper: TooltipProvider })
+    // Initially folded to 5 of 7 Needs you items.
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+
+    // Entering and leaving search while folded keeps Needs you folded.
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'webhook' } })
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+
+    // Expanding Needs you survives a broad search and a zero-hit search.
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    expect(document.querySelectorAll('[data-bot-item]').length).toBe(8)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input2 = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(input2, { target: { value: 'webhook' } })
+    fireEvent.change(input2, { target: { value: 'no-such-match' } })
+    fireEvent.keyDown(input2, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    expect(document.querySelectorAll('[data-bot-item]').length).toBe(8)
+  })
+
+  it('resets Needs you expansion when folding the header or emptying outside search', () => {
+    const view = render(<Harness />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+
+    // Folding and reopening the Needs you header restores the 5-row cap.
+    const foldButton = screen.getByRole('button', { name: /^Needs you/ })
+    fireEvent.click(foldButton)
+    expect(document.querySelector('[data-bot-item="7"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Needs you/ }))
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+
+    // Emptying Needs you outside search and receiving a new batch also starts folded.
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    view.rerender(<Harness items={ITEMS.filter((item) => item.status !== 'needs_you')} />)
+    expect(screen.queryByRole('button', { name: /^Needs you/ })).toBeNull()
+    view.rerender(<Harness items={ITEMS} />)
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+  })
+
+  it('recovers keyboard focus on row removal and live reorder in short Needs you searches', () => {
+    const makeThree = (order: [number, number, number]) =>
+      order.map((num, idx) =>
+        makeTestBotItem(num, {
+          status: 'needs_you',
+          title: `Review policy ${num}`,
+          lastActivityAt: NOW - (idx + 1) * 1000
+        })
+      )
+
+    const initial = makeThree([1, 2, 3])
+    const view = render(<Harness items={initial} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'review' } })
+
+    // Focus the first hit's Done button and remove it: focus moves to the next surviving row (#2).
+    const done1 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1"] button[aria-label="Done"]'
+    )!
+    done1.focus()
+    expect(document.activeElement).toBe(done1)
+    view.rerender(<Harness items={initial.slice(1)} />)
+    const open2 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="2"] [data-bot-item-open]'
+    )!
+    expect(document.activeElement).toBe(open2)
+
+    // Focus the last hit's Done button (#3) and remove it: focus falls back to the preceding row (#2).
+    const done3 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="3"] button[aria-label="Done"]'
+    )!
+    done3.focus()
+    view.rerender(<Harness items={[initial[1]!]} />)
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="2"] [data-bot-item-open]')
+    )
+
+    // Escape still closes search because focus stayed inside the panel.
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('searchbox')).toBeNull()
+
+    // Live reorder moves row #1's DOM node: focus is restored to the exact moved Done button.
+    view.rerender(<Harness items={initial} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
+      target: { value: 'review' }
+    })
+    const done1Again = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1"] button[aria-label="Done"]'
+    )!
+    done1Again.focus()
+    view.rerender(<Harness items={makeThree([2, 1, 3])} />)
+    expect(document.activeElement).toBe(done1Again)
+
+    // Simultaneous removal of a preceding row and the focused row picks the first surviving successor.
+    const four = [1, 2, 3, 4].map((num, idx) =>
+      makeTestBotItem(num, {
+        status: 'needs_you',
+        title: `Review policy ${num}`,
+        lastActivityAt: NOW - (idx + 1) * 1000
+      })
+    )
+    view.rerender(<Harness items={four} />)
+    const done2 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="2"] button[aria-label="Done"]'
+    )!
+    done2.focus()
+    view.rerender(<Harness items={four.slice(2)} />)
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="3"] [data-bot-item-open]')
+    )
+
+    // Focus already dropped to the page before removal is not stolen back into the list.
+    document.querySelector<HTMLButtonElement>('[data-bot-item="3"] [data-bot-item-open]')!.blur()
+    expect(document.activeElement).toBe(document.body)
+    view.rerender(<Harness items={makeThree([1, 3, 4]).slice(0, 2)} />)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('leaves non-search plain lists unchanged and prevents cross-group focus stealing after null-target blur', async () => {
+    const working = [10, 11, 12].map((num, idx) =>
+      makeTestBotItem(num, {
+        status: 'working',
+        title: `Review worker task ${num}`,
+        lastActivityAt: NOW - (idx + 1) * 1000
+      })
+    )
+    const view = render(<Harness items={working} />, { wrapper: TooltipProvider })
+
+    // Outside search, completing a focused Working row in a plain list leaves focus to the browser.
+    const workingDone10 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="10"] button[aria-label="Done"]'
+    )!
+    workingDone10.focus()
+    expect(document.activeElement).toBe(workingDone10)
+    view.rerender(<Harness items={working.slice(1)} />)
+    expect(document.activeElement).toBe(document.body)
+
+    // Cross-group null-target blur: Needs you must not steal focus when a later group removes its focused row.
+    const mixed = [
+      makeTestBotItem(1, {
+        status: 'needs_you',
+        title: 'Review need 1',
+        lastActivityAt: NOW - 100
+      }),
+      makeTestBotItem(2, {
+        status: 'needs_you',
+        title: 'Review need 2',
+        lastActivityAt: NOW - 200
+      }),
+      ...working
+    ]
+    view.rerender(<Harness items={mixed} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
+      target: { value: 'review' }
+    })
+
+    const needDone1 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1"] button[aria-label="Done"]'
+    )!
+    needDone1.focus()
+    // Simulate clicking nonfocusable blank space (blur with null relatedTarget), then immediately
+    // focusing and completing a row in In progress before the post-blur timer runs.
+    needDone1.blur()
+    expect(document.activeElement).toBe(document.body)
+    const searchWorkingDone10 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="10"] button[aria-label="Done"]'
+    )!
+    searchWorkingDone10.focus()
+    view.rerender(<Harness items={mixed.filter((item) => item.number !== 10)} />)
+    expect(document.activeElement).not.toBe(needDone1)
+    expect(document.activeElement).toBe(document.body)
+
+    // After a null-target blur settles, the stale held control is cleared.
+    needDone1.focus()
+    needDone1.blur()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('keeps a deep Back search hit visible after clearing the search', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) =>
+      makeTestBotItem(i + 1, {
+        status: 'needs_you',
+        title: `Review billing item ${i + 1}`,
+        lastActivityAt: NOW - (i + 1) * 1000
+      })
+    )
+    render(<Harness items={ten} />, { wrapper: TooltipProvider })
+    expect(document.querySelector('[data-bot-item="8"]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'review' } })
+
+    fireEvent.click(document.querySelector('[data-bot-item="8"] [data-bot-item-open]')!)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="8"] [data-bot-item-open]')
+    )
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(document.querySelector('[data-bot-item="8"]')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
+  })
+
+  it('windows large Needs you searches while keeping every hit reachable by scroll, keyboard, offline and Back', async () => {
+    const ROW_PX = 30
+    const PANEL_PX = 400
+    const many = Array.from({ length: 120 }, (_, i) =>
+      makeTestBotItem(i + 1, {
+        status: 'needs_you',
+        title: `Review billing webhook policy batch ${i + 1}`,
+        lastActivityAt: NOW - (i + 1) * 1000
+      })
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="scroller"]')
+      if (this === scroller) {
+        return new DOMRect(0, 0, 320, PANEL_PX)
+      }
+      if (this.getAttribute('role') === 'grid') {
+        return new DOMRect(0, -(scroller?.scrollTop ?? 0), 320, many.length * ROW_PX)
+      }
+      return new DOMRect(0, 0, 320, ROW_PX)
+    })
+
+    const view = render(<Harness items={many} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole('searchbox', { name: 'Search items' })
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'review' } })
+    })
+
+    const grid = screen.getByRole('grid', { name: 'Needs you' })
+    expect(grid.getAttribute('aria-rowcount')).toBe('120')
+    expect(document.querySelectorAll('[data-bot-item]').length).toBeLessThanOrEqual(40)
+    expect(document.querySelector('[data-bot-item="1"] mark')?.textContent).toBe('Review')
+
+    // End key reaches and focuses the 120th hit even though it was not initially mounted.
+    const firstButton = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1"] [data-bot-item-open]'
+    )!
+    firstButton.focus()
+    await act(async () => {
+      fireEvent.keyDown(firstButton, { key: 'End' })
+    })
+    expect(document.querySelector('[data-bot-item="120"]')).toBeTruthy()
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="120"] [data-bot-item-open]')
+    )
+
+    // Scrolling reaches a middle hit.
+    const scroller = screen.getByTestId('scroller')
+    scroller.scrollTop = 60 * ROW_PX
+    await act(async () => {
+      fireEvent.scroll(scroller)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    expect(document.querySelector('[data-bot-item="65"]')).toBeTruthy()
+
+    // Offline wraps the list in a disabled fieldset and lets the grid row itself take keyboard focus.
+    view.rerender(<Harness items={many} offline />)
+    const row65 = document.querySelector<HTMLElement>('[data-bot-item-index="64"]')!
+    expect(row65.closest('fieldset[disabled]')).toBeTruthy()
+    expect(row65.getAttribute('tabindex')).toBe('-1')
+    row65.focus()
+    expect(document.activeElement).toBe(row65)
+    await act(async () => {
+      fireEvent.keyDown(row65, { key: 'ArrowDown' })
+    })
+    expect(document.activeElement).toBe(document.querySelector('[data-bot-item-index="65"]'))
+
+    // Opening a distant search hit and returning via Back mounts and focuses that row.
+    view.rerender(<Harness items={many} />)
+    fireEvent.click(document.querySelector('[data-bot-item="65"] [data-bot-item-open]')!)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    })
+    expect(document.querySelector('[data-bot-item="65"]')).toBeTruthy()
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="65"] [data-bot-item-open]')
+    )
   })
 })

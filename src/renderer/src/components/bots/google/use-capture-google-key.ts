@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 
 /** Where the key file arrives from while the key step is open. Orca's own browser needs no watch:
  *  main takes the key as that page downloads it. */
-export type KeySource = { kind: 'downloads' } | null
+export type KeySource = { kind: 'downloads'; runId: string } | null
 
 /** Takes the app key the moment it lands in Downloads. */
 export function useCaptureClientKey(
@@ -13,10 +13,15 @@ export function useCaptureClientKey(
   // Downloads can't be watched here: waiting again would fail at once, so only the file input is left.
   const [downloadsUnwatchable, setDownloadsUnwatchable] = useState(false)
   const [round, setRound] = useState(0)
-  const armed = source !== null
-  const gaveUp = downloadsUnwatchable && armed
+  const runId = source?.runId
+  const accept = useEffectEvent(async (armedRun: string, text: string) => {
+    if (runId === armedRun) {
+      await onClient(text)
+    }
+  })
+  const gaveUp = downloadsUnwatchable && !!runId
   useEffect(() => {
-    if (!armed || gaveUp) {
+    if (!runId || gaveUp) {
       return undefined
     }
     let live = true
@@ -35,7 +40,7 @@ export function useCaptureClientKey(
           throw new Error(result.message)
         }
         setError(null)
-        await onClient(result.text)
+        await accept(runId, result.text)
       })
       .catch((failure: unknown) => {
         if (live) {
@@ -48,6 +53,6 @@ export function useCaptureClientKey(
       live = false
       void window.api.googleSetup.stopWatchingDownloads().catch(() => {})
     }
-  }, [armed, onClient, round, gaveUp])
+  }, [runId, round, gaveUp])
   return { error, gaveUp }
 }

@@ -22,6 +22,7 @@ export type TelegramSeenPerson = {
   userId: string
   name: string
   username?: string
+  seenInDm?: boolean
   lastSeenAt: number
 }
 
@@ -196,6 +197,7 @@ function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
         userId: v.userId,
         name: v.name,
         ...(typeof v.username === 'string' ? { username: v.username } : {}),
+        ...(typeof v.seenInDm === 'boolean' ? { seenInDm: v.seenInDm } : {}),
         lastSeenAt: typeof v.lastSeenAt === 'number' ? v.lastSeenAt : 0
       }
     }

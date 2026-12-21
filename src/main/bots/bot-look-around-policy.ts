@@ -37,11 +37,11 @@ export const REPLY_ONLY_REFUSAL = 'A tidy-up only replies: everything it needs i
 /** Read-only commands, by program then subcommand words; the subcommand must come first. */
 const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
   orca: [
-    ...availableChatAppCommands().flatMap((app) => [
-      [app.command!, 'find'],
-      [app.command!, 'read'],
-      [app.command!, 'check']
-    ]),
+    ...availableChatAppCommands().flatMap((app) =>
+      (['find', 'read', 'check'] as const)
+        .filter((verb) => !app.verbs || app.verbs.includes(verb))
+        .map((verb) => [app.command!, verb])
+    ),
     ['bot', 'connectors'],
     ['bot', 'list'],
     ['bot', 'chats'],

@@ -10,7 +10,7 @@ import {
   createOAuthUsageError,
   OAuthUsageError
 } from './claude-oauth-usage-error'
-import { ClaudeAdmissionHeldError } from './claude-usage-holds'
+import { ClaudeAdmissionHeldError, ClaudeDispatchCancelledError } from './claude-usage-holds'
 import { mapClaudeUsageWindow, type ClaudeUsageWindowInput } from './claude-usage-window'
 import { abortedClaudeRateLimitResult } from './claude-usage-result'
 import { readClaudeSettingsProxy } from './claude-settings-proxy'
@@ -181,8 +181,9 @@ export async function requestClaudeOAuthEndpoint(
       failedAccountProxyBackoff.delete(proxyKey)
       return response
     } catch (error) {
-      const held = error instanceof ClaudeAdmissionHeldError
-      if (!held && !signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
+      const skip =
+        error instanceof ClaudeAdmissionHeldError || error instanceof ClaudeDispatchCancelledError
+      if (!skip && !signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error
@@ -198,6 +199,7 @@ export async function fetchClaudeOAuthUsage(
   signal?: AbortSignal,
   account?: ClaudeUsageAccount,
   hooks?: {
+    checkBeforeSend?: () => void
     onBeforeDispatch?: () => void
     onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
   }
@@ -211,7 +213,7 @@ export async function fetchClaudeOAuthUsage(
     const response = await requestClaudeOAuthEndpoint(
       OAUTH_USAGE_URL,
       token,
-      { checkBeforeSend: hooks?.onBeforeDispatch },
+      { checkBeforeSend: hooks?.checkBeforeSend, onBeforeDispatch: hooks?.onBeforeDispatch },
       signal,
       account
     )
@@ -226,6 +228,9 @@ export async function fetchClaudeOAuthUsage(
   } catch (error) {
     if (signal?.aborted) {
       return abortedClaudeRateLimitResult()
+    }
+    if (error instanceof ClaudeDispatchCancelledError) {
+      throw error
     }
     throw error instanceof OAuthUsageError ? error : new ClaudeUsageRequestError(error)
   }

@@ -99,6 +99,7 @@ export function NativeChatComposerField({
   const approvalWarningId = useId()
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
+  const descriptionIds = [warning && approvalWarningId, saveReason && saveReasonId]
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
   const optionCount =
@@ -281,10 +282,8 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
-            {warning ? (
-              <p id={approvalWarningId} className="w-full px-1 pt-1 text-xs text-chat-warning">
-                {warning}
-              </p>
+            {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
+              <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
@@ -305,6 +304,11 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
+            {warning ? (
+              <p id={approvalWarningId} className="w-full px-1 pt-1 text-xs text-chat-warning">
+                {warning}
+              </p>
+            ) : null}
             <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
@@ -324,11 +328,7 @@ export function NativeChatComposerField({
                 onSelect={editorSelect}
                 aria-expanded={autocomplete.mode !== 'none'}
                 aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
-                aria-describedby={
-                  [warning && approvalWarningId, saveReason && saveReasonId]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
+                aria-describedby={descriptionIds.filter(Boolean).join(' ') || undefined}
                 aria-activedescendant={
                   optionCount > 0
                     ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
