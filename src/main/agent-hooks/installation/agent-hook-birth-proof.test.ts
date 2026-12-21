@@ -14,6 +14,7 @@ import { applySettingsUpdateSideEffects } from '../../ipc/settings/settings-upda
 import { Store } from '../../persistence/loading-store/store'
 import type { AsyncProfileStateAuthority } from '../../persistence/loading-store/profile-writing/profile-state-authority'
 import { ProfileStateWriterError } from '../../persistence/profile-state/writer/profile-state-writer-errors'
+import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
 import {
   adoptLoginShellAgentHomesForBirthProof,
   parseLoginShellAgentHomeProbeResult
@@ -38,15 +39,19 @@ import {
   type OrcaRootTrace
 } from './orca-root-trace'
 
-const hookDispatches = vi.hoisted(() => [] as boolean[])
+const hookDispatches = vi.hoisted(() => [] as { enabled: boolean; agents?: readonly string[] }[])
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ reconcile: async () => {} })
 }))
 vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
-  applyAgentStatusHooksEnabled: async (enabled: boolean) => {
-    hookDispatches.push(enabled)
+  applyAgentStatusHooksEnabled: async (
+    enabled: boolean,
+    _settings?: unknown,
+    options?: { agents?: readonly string[] }
+  ) => {
+    hookDispatches.push({ enabled, agents: options?.agents })
     return []
   }
 }))
@@ -401,6 +406,13 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
       })
   })
   await vi.waitFor(() => expect(releaseFootprint).toBeTypeOf('function'))
+  // A pending, vetoable quit must not mark hook startup as quitting.
+  markHostQuitPending()
+  try {
+    expect(isHookStartupQuitting(quittingStore)).toBe(false)
+  } finally {
+    clearHostQuitPending()
+  }
   await quittingStore.freezeWritesAsync()
   expect(isHookStartupQuitting(quittingStore)).toBe(true)
   releaseFootprint('absent')
@@ -455,7 +467,7 @@ it('drops superseded hook directions held behind birth proof while keeping expli
   })
   releaseFootprint('present')
   await Promise.all([proof, offSideEffect, onSideEffect])
-  expect(hookDispatches).toEqual([true])
+  expect(hookDispatches).toEqual([{ enabled: true, agents: undefined }])
 
   // Genuine explicit-on repair still dispatches once after a held proof.
   hookDispatches.length = 0
@@ -481,7 +493,45 @@ it('drops superseded hook directions held behind birth proof while keeping expli
   })
   releaseRepair('present')
   await Promise.all([repairProof, repairSideEffect])
-  expect(hookDispatches).toEqual([true])
+  expect(hookDispatches).toEqual([{ enabled: true, agents: undefined }])
+})
+
+it('keeps a Hermes plugin repair held behind birth proof when a follow-up patch adds an unrelated env var', async () => {
+  const dir = makeTempDir('orca-birth-hermes-env-')
+  const store = createAsyncTestStore({ dir, writeDomains: async () => {} })
+  let releaseHermes!: (value: LocalAgentHookFootprint) => void
+  const hermesProof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
+    waitMs: 500,
+    readFootprint: () =>
+      new Promise<LocalAgentHookFootprint>((resolve) => {
+        releaseHermes = resolve
+      })
+  })
+  await vi.waitFor(() => expect(releaseHermes).toBeTypeOf('function'))
+  const hermesHome = join(dir, 'hermes-home')
+  const beforeMove = store.getSettings()
+  const movedEnv = { hermes: { HERMES_HOME: hermesHome } }
+  const afterMove = store.updateSettings({ agentDefaultEnv: movedEnv })
+  const moveSideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentDefaultEnv: movedEnv },
+    before: beforeMove,
+    result: afterMove
+  })
+  const extraEnv = { hermes: { HERMES_HOME: hermesHome, UNRELATED_VAR: '1' } }
+  const afterExtra = store.updateSettings({ agentDefaultEnv: extraEnv })
+  const extraSideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentDefaultEnv: extraEnv },
+    before: afterMove,
+    result: afterExtra
+  })
+  releaseHermes('present')
+  await Promise.all([hermesProof, moveSideEffect, extraSideEffect])
+  expect(hookDispatches).toEqual([{ enabled: true, agents: ['hermes'] }])
 })
 
 it('parses login-shell printenv results and rejects stderr, unterminated records, CR, errors, or truncation', () => {
