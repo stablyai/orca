@@ -59,7 +59,8 @@ function installRuntimeRpc(
   const devWsPort = !app.isPackaged && !isE2E ? 6769 : undefined
   const pinnedBindHost = resolveServePinnedBindHost({
     orcadSidecar: isOrcadSidecarLaunch(),
-    serveOptions
+    serveOptions,
+    userDataPath: getCanonicalUserDataPath()
   })
   const installRemoteHooks = state.core.installRemoteManagedAgentHooks
   const runtimeRpc = new OrcaRuntimeRpcServer({

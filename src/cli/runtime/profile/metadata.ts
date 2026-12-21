@@ -85,7 +85,8 @@ export function getPlatformUserDataPath(
   homeDir = homedir()
 ): string {
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Application Support', 'orca')
+    // Quibo: the packaged app's userData folder is named after productName (#340).
+    return join(homeDir, 'Library', 'Application Support', 'Quibo')
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA

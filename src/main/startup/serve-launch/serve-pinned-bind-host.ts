@@ -5,11 +5,12 @@ import type { ServeOptions } from './serve-options'
 /** Undefined keeps the runtime's own choice: all interfaces for serve, loopback until pairing for the desktop. */
 export function resolveServePinnedBindHost(input: {
   orcadSidecar: boolean
+  userDataPath?: string
   serveOptions: Pick<ServeOptions, 'bind'> | null | undefined
 }): string | undefined {
   // orcad reaches its browser sidecar only over the Unix socket / named pipe; keep its WS off the network (#31895).
   if (input.orcadSidecar) {
     return WS_BIND_HOST_LOOPBACK
   }
-  return input.serveOptions?.bind ?? resolveQuiboRuntimeBindHost()
+  return input.serveOptions?.bind ?? resolveQuiboRuntimeBindHost(process.env, input.userDataPath)
 }
