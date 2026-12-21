@@ -15,6 +15,8 @@ import {
 } from './workspace-cleanup-bot-review-holds'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
+import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
 export async function readBotItemsCleanupHolds(args: {
@@ -86,7 +88,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
   worktrees: readonly (Pick<
     RuntimeWorktreePsSummary,
     'worktreeId' | 'repoId' | 'branch' | 'path' | 'hostId'
-  > & { executionHostId?: ExecutionHostId })[]
+  > & { executionHostId?: ExecutionHostId; git?: WorkspaceCleanupEvaluationInput['git'] })[]
   repos: ReadonlyMap<string, Repo>
   orchestrationSnapshot: BotOrchestrationSnapshot
 }) {
@@ -109,7 +111,8 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
     for (const prRef of collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),
       repo,
-      prCache
+      prCache,
+      readWorkspaceCleanupHostedReview({ ...meta, hostId }, repo, summary.git?.merge?.hostedReview)
     )) {
       prs.add(prRef)
     }

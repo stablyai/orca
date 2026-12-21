@@ -35,6 +35,8 @@ import {
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
 import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
+import { readWorkspaceCleanupHostedReview } from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
+import type { WorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
@@ -118,7 +120,12 @@ export function applyBotWorkspaceEvidence(args: {
       collectWorktreePrItemRefs(
         toWorktreeReviewView(summary.branch, meta),
         repo,
-        botCtx.prCache
+        botCtx.prCache,
+        readWorkspaceCleanupHostedReview(
+          { ...meta, hostId: summary.hostId },
+          repo,
+          hostInput.git.merge?.hostedReview
+        )
       ).some((ref) => items.prsLower.has(ref.toLowerCase())))
   const recurringBotTargets = botCtx.automationIndex.recurringBotTargetWorktreeIds
   const hasHostBotState =
@@ -225,6 +232,7 @@ export async function collectBotCleanupPostGitContext(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   anyGeneralRuleEnabled: boolean
   preGit: BotCleanupPreGitContext
+  candidates?: ReadonlyMap<string, WorkspaceCleanupCandidate>
 }): Promise<BotCleanupPostGitContext> {
   const { store, runtime, repos, summaries, anyGeneralRuleEnabled, preGit } = args
   const prCache = store.getGitHubCache().pr
@@ -241,7 +249,10 @@ export async function collectBotCleanupPostGitContext(args: {
     store,
     runtime,
     prCache,
-    worktrees: summaries,
+    worktrees: summaries.map((summary) => ({
+      ...summary,
+      git: args.candidates?.get(summary.worktreeId)?.git
+    })),
     repos,
     orchestrationSnapshot: preGit.orchestrationSnapshot
   })
@@ -258,5 +269,10 @@ export async function collectBotCleanupPostGitContext(args: {
       }
     }
   }
-  return { ...preGit, prCache, botItemsHolds, heldFileWorktreeIds }
+  return {
+    ...preGit,
+    prCache,
+    botItemsHolds,
+    heldFileWorktreeIds
+  }
 }

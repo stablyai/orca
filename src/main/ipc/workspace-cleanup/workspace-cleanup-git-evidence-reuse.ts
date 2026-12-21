@@ -1,3 +1,7 @@
+import type {
+  WorkspaceCleanupGitEvidencePass,
+  WorkspaceCleanupRepoEvidenceReuse
+} from './workspace-cleanup-git-evidence-reuse-types'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -8,6 +12,8 @@ import {
   type PRCacheView
 } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '../../../shared/worktree/types'
+import { isPositiveHostedReviewNumber } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { isWorkspaceCleanupHeadLanded } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
 import {
@@ -18,14 +24,14 @@ import {
   createWorkspaceCleanupEvidenceReadBudget,
   type WorkspaceCleanupEvidenceReadBudget
 } from './workspace-cleanup-git-evidence-budget'
-import type {
-  WorkspaceCleanupEvidenceEntry as Entry,
-  WorkspaceCleanupEvidenceKeys as EvidenceKeys,
-  WorkspaceCleanupEvidenceRow
+import {
+  compactWorkspaceCleanupLocalEvidence,
+  compactWorkspaceCleanupRefEvidence,
+  type WorkspaceCleanupEvidenceEntry as Entry,
+  type WorkspaceCleanupEvidenceKeys as EvidenceKeys,
+  type WorkspaceCleanupEvidenceRow
 } from './workspace-cleanup-evidence-entry'
 import type {
-  WorkspaceCleanupGitEvidenceHalves,
-  WorkspaceCleanupGitEvidenceParts,
   WorkspaceCleanupLocalGitEvidence,
   WorkspaceCleanupRefGitEvidence
 } from './workspace-cleanup-git-evidence'
@@ -43,31 +49,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 // Stagger the daily re-read across runs instead of one long pass.
 const MAX_AGE_JITTER_MS = 6 * 60 * 60 * 1000
 
-/** `'deferred'`: no evidence this pass, the row's Git read waits for a later pass's budget. */
-export type WorkspaceCleanupEvidenceRead = WorkspaceCleanupGitEvidenceHalves | 'deferred' | null
-
-export type WorkspaceCleanupRepoEvidenceReuse = {
-  read: (
-    worktree: Worktree,
-    coordinatorBranch: string | null | undefined,
-    parts: WorkspaceCleanupGitEvidenceParts
-  ) => Promise<WorkspaceCleanupEvidenceRead>
-  /** The checkout's filesystem stopped answering: read the repo's remaining rows fresh. */
-  markFilesystemStalled: () => void
-}
-
-export type WorkspaceCleanupGitEvidencePass = {
-  forRepo: (
-    repo: Repo,
-    prCache: PRCacheView<PRInfo>,
-    repoRefs: WorkspaceCleanupRepoRefs,
-    signal?: AbortSignal
-  ) => WorkspaceCleanupRepoEvidenceReuse
-  /** Keeps only rows this pass kept, so a would-remove row is always re-read. */
-  commit: (keptWorktreeIds: Iterable<string>) => void
-  /** False on user-asked runs (`run-now`, `cli`) so cold usage-limit reads are not throttled. */
-  reusesEvidence?: boolean
-}
+export type * from './workspace-cleanup-git-evidence-reuse-types'
 
 /** Runner-only memo of kept rows' Git evidence; manual scans and removal rechecks never read it. */
 export class WorkspaceCleanupGitEvidenceReuse {
@@ -190,7 +172,9 @@ function repoEvidenceReuse(args: {
         coordinatorBranch ?? null,
         review
           ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
-          : null
+          : null,
+        worktree.linkedGiteaPR ?? null,
+        getReadonlyWorkspaceAttachments(worktree).filter((item) => item.provider === 'gitea')
       ]),
       drift: JSON.stringify([baseOid, coordinatorOid]),
       remotes: remotes.hash
@@ -231,7 +215,8 @@ function repoEvidenceReuse(args: {
       const entry = keys ? saved : undefined
       const localUnchanged = Boolean(keys && entry && entry.keys.local === keys.local)
       const localReused = Boolean(localUnchanged && entry && isFresh(entry, worktree.id, now))
-      if (localReused && entry && keys && refsReusable(entry, keys)) {
+      const needsHostedReview = isPositiveHostedReviewNumber(worktree.linkedGiteaPR)
+      if (!needsHostedReview && localReused && entry && keys && refsReusable(entry, keys)) {
         budget.markCurrent(worktree.id)
         next.set(worktree.id, { ...entry, keys })
         return { local: entry.local, refs: entry.refs }
@@ -241,7 +226,7 @@ function repoEvidenceReuse(args: {
         keys && entry && (!localUnchanged || entry.keys.review !== keys.review)
       )
       if (!budget.admit(worktree.id, urgent)) {
-        if (!localUnchanged || !entry) {
+        if (needsHostedReview || !localUnchanged || !entry || entry.keys.review !== keys?.review) {
           backlog.count += 1
           if (saved) {
             // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
@@ -260,14 +245,15 @@ function repoEvidenceReuse(args: {
       if (!local) {
         return null
       }
-      const refs = await parts.readRefs(local)
+      const refs = await parts.readRefs(local, entry?.refs.merge?.hostedReview)
       if (keys) {
+        const savedRefs = compactWorkspaceCleanupRefEvidence(refs)
         next.set(worktree.id, {
           keys,
-          landed: isWorkspaceCleanupHeadLanded(refs.merge),
-          readRemotes: readsRemoteRefs(local, refs),
-          local: compactLocalEvidence(local),
-          refs
+          landed: isWorkspaceCleanupHeadLanded(savedRefs.merge),
+          readRemotes: readsRemoteRefs(local, savedRefs),
+          local: compactWorkspaceCleanupLocalEvidence(local),
+          refs: savedRefs
         })
       }
       return { local, refs }
@@ -309,17 +295,6 @@ function readsRemoteRefs(
 function maxReuseAgeMs(worktreeId: string): number {
   const bucket = createHash('sha1').update(worktreeId).digest().readUInt32BE(0)
   return DAY_MS - (bucket % MAX_AGE_JITTER_MS)
-}
-
-// Run rows need only the count and samples; removal re-reads the full list.
-function compactLocalEvidence(
-  local: WorkspaceCleanupLocalGitEvidence
-): WorkspaceCleanupLocalGitEvidence {
-  if (!local.atRiskLocalFiles.paths) {
-    return local
-  }
-  const { paths: _paths, ...summary } = local.atRiskLocalFiles
-  return { ...local, atRiskLocalFiles: summary }
 }
 
 /** Git rewrites the index on add, commit, stash, reset and checkout, which can clear a protection. */

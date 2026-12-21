@@ -1,9 +1,14 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { WorkspaceCleanupGitEvidenceHalves } from './workspace-cleanup-git-evidence'
+import { isWorkspaceCleanupHeadLanded } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type {
+  WorkspaceCleanupGitEvidenceHalves,
+  WorkspaceCleanupLocalGitEvidence,
+  WorkspaceCleanupRefGitEvidence
+} from './workspace-cleanup-git-evidence'
 
 /** Saved across launches and app updates: bump when a field of the entry changes meaning. */
-export const WORKSPACE_CLEANUP_EVIDENCE_VERSION = 1
+export const WORKSPACE_CLEANUP_EVIDENCE_VERSION = 2
 
 export type WorkspaceCleanupEvidenceKeys = {
   /** Checkout, HEAD, activity, index and its own remote-tracking refs: what status and ls-files see. */
@@ -27,6 +32,43 @@ export type WorkspaceCleanupEvidenceRow = {
   id: string
   servedAt: number
   entry?: WorkspaceCleanupEvidenceEntry
+}
+
+/** Canonical identity may survive a pass; current provider state must be read again under its budget. */
+export function compactWorkspaceCleanupRefEvidence(
+  refs: WorkspaceCleanupRefGitEvidence
+): WorkspaceCleanupRefGitEvidence {
+  const hostedReview = refs.merge?.hostedReview
+  if (!refs.merge || !hostedReview) {
+    return refs
+  }
+  const { state: _state, headSha: _headSha, ...identity } = hostedReview
+  const { mergedReview, closedReview, ...git } = refs.merge
+  const merge = {
+    ...git,
+    hostedReview: identity,
+    ...(mergedReview?.provider !== 'gitea' && mergedReview ? { mergedReview } : {}),
+    ...(closedReview?.provider !== 'gitea' && closedReview ? { closedReview } : {})
+  }
+  return {
+    ...refs,
+    merge,
+    unpushed:
+      isWorkspaceCleanupHeadLanded(refs.merge) && !isWorkspaceCleanupHeadLanded(merge)
+        ? 'unknown-base'
+        : refs.unpushed
+  }
+}
+
+// Run rows need only the count and samples; removal re-reads the full list.
+export function compactWorkspaceCleanupLocalEvidence(
+  local: WorkspaceCleanupLocalGitEvidence
+): WorkspaceCleanupLocalGitEvidence {
+  if (!local.atRiskLocalFiles.paths) {
+    return local
+  }
+  const { paths: _paths, ...summary } = local.atRiskLocalFiles
+  return { ...local, atRiskLocalFiles: summary }
 }
 
 export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
@@ -58,6 +100,16 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
           refs: z.object({
             merge: z
               .object({
+                hostedReview: z
+                  .object({
+                    provider: z.literal('gitea'),
+                    repoId: text,
+                    repoPath: text,
+                    number: count,
+                    url: text,
+                    identityUnverified: z.literal(true).optional()
+                  })
+                  .optional(),
                 mergedReview: review
                   .extend({ containsHead: z.boolean(), headOid: text.optional() })
                   .optional(),

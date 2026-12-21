@@ -19,7 +19,10 @@ import {
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
-import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import {
+  assertVerifiedMergedCheckoutHead,
+  assertWorktreeCleanForRemoval
+} from './worktree-removal-preflight'
 import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
 
 export function usesNativeWindowsRemoval(path: string, options: { wslDistro?: string }): boolean {
@@ -283,6 +286,7 @@ async function authorizeWindowsCheckoutReads(
   if (!(await verifyPinnedMarker())) {
     return false
   }
+  await assertVerifiedMergedCheckoutHead(root, options)
   checkStopped()
   return true
 }

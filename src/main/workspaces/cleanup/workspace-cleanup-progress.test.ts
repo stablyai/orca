@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceCleanupRun } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { Worktree } from '../../../shared/worktree/types'
 import { createWorkspaceCleanupRepoRefs } from '../../ipc/workspace-cleanup/workspace-cleanup-merge-evidence'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -63,10 +64,12 @@ function commit(cwd: string, file: string): string {
 /** A worktree whose one commit landed on the base as a squash, so the merged rule matches it. */
 function createMergedWorktree(): { repo: Repo; worktree: Worktree } {
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt')
-  execFileSync('git', ['init', '-b', 'main', repoPath])
+  const checkout = join(root, 'wt')
+  execFileSync('git', ['init', repoPath])
+  git(repoPath, ['checkout', '-b', 'main'])
   commit(repoPath, 'base.txt')
-  git(repoPath, ['worktree', 'add', '-b', 'feature', worktreePath, 'main'])
+  git(repoPath, ['worktree', 'add', '-b', 'feature', checkout, 'main'])
+  const worktreePath = git(checkout, ['rev-parse', '--show-toplevel'])
   const head = commit(worktreePath, 'work.txt')
   git(repoPath, ['merge', '--squash', 'feature'])
   git(repoPath, ['commit', '-m', 'squash'])
@@ -79,7 +82,7 @@ function createMergedWorktree(): { repo: Repo; worktree: Worktree } {
     addedAt: 0
   }
   const worktree: Worktree = {
-    id: `${repo.id}::${worktreePath}`,
+    id: composeWorktreeId(repo.id, worktreePath),
     repoId: repo.id,
     path: worktreePath,
     head,
@@ -103,8 +106,9 @@ function createMergedWorktree(): { repo: Repo; worktree: Worktree } {
 
 it('durably saves the new rules before deleting only the confirmed workspace', async () => {
   const { repo, worktree } = createMergedWorktree()
-  const oldMatch = join(root, 'previous-rule')
-  git(repo.path, ['worktree', 'add', '-b', 'previous-rule', oldMatch, 'main'])
+  const oldCheckout = join(root, 'previous-rule')
+  git(repo.path, ['worktree', 'add', '-b', 'previous-rule', oldCheckout, 'main'])
+  const oldMatch = git(oldCheckout, ['rev-parse', '--show-toplevel'])
   const { store, authority, readState } = await fixture()
   store.addRepo(repo)
   const expectedRules = {
@@ -116,7 +120,7 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     worktree,
     {
       ...worktree,
-      id: `${repo.id}::${oldMatch}`,
+      id: composeWorktreeId(repo.id, oldMatch),
       path: oldMatch,
       branch: 'refs/heads/previous-rule'
     }
@@ -287,18 +291,26 @@ it('resumes answers on their original clock after a restart, and re-reads what c
 
   const moved = { ...worktree, head: commit(worktree.path, 'more.txt') }
   expect(await launch(T0 + 25 * HOUR, moved)).toBe(T0 + 25 * HOUR)
+
+  const old = JSON.parse(readFileSync(progressFile, 'utf8'))
+  writeFileSync(progressFile, JSON.stringify({ ...old, version: 1 }))
+  expect(await launch(T0 + 26 * HOUR, moved)).toBe(T0 + 26 * HOUR)
+  const future = JSON.parse(readFileSync(progressFile, 'utf8'))
+  writeFileSync(progressFile, JSON.stringify({ ...future, version: 3 }))
+  expect(await launch(T0 + 27 * HOUR, moved)).toBe(T0 + 27 * HOUR)
 })
 
 const SAVED = {
-  version: 1,
+  version: 2,
   lastRun: { startedAt: T0 - 2 * MINUTE, finishedAt: T0 - MINUTE },
   readBudget: 20,
   rows: []
 }
 
 it.each([
-  ['a torn file', '{"version":1,"rows":['],
-  ['another version', JSON.stringify({ ...SAVED, version: 2 })],
+  ['a torn file', '{"version":2,"rows":['],
+  ['the old evidence version', JSON.stringify({ ...SAVED, version: 1 })],
+  ['a future evidence version', JSON.stringify({ ...SAVED, version: 3 })],
   [
     'a run dated in the future',
     JSON.stringify({ ...SAVED, lastRun: { startedAt: T0, finishedAt: T0 + MINUTE } })

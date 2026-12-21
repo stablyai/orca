@@ -14,7 +14,14 @@ import {
   worktreeBaseRefFamily
 } from '../../../shared/worktree/base-refs/base-ref'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceCleanupMergeEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type {
+  WorkspaceCleanupHostedReviewEvidence,
+  WorkspaceCleanupMergeEvidence
+} from '../../../shared/workspace-cleanup/workspace-cleanup'
+import {
+  withWorkspaceCleanupHostedReview,
+  type WorkspaceCleanupHostedReviewReader
+} from './workspace-cleanup-hosted-review'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
@@ -61,7 +68,7 @@ export function createWorkspaceCleanupRepoRefs(
   }
 }
 
-/** Offline: local refs and the cached PR only, so a stale cache can miss a merge but never invent one. */
+/** Read local proof first, then the admitted pass's hosted review; provider failure cannot erase Git proof. */
 export async function readWorkspaceCleanupMergeEvidence(
   worktree: Worktree,
   repo: Repo,
@@ -69,10 +76,15 @@ export async function readWorkspaceCleanupMergeEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  options?: { missingCheckout?: boolean }
+  options?: {
+    missingCheckout?: boolean
+    readHostedReview?: WorkspaceCleanupHostedReviewReader
+    knownIdentity?: WorkspaceCleanupHostedReviewEvidence
+  }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
+  let result: Awaited<ReturnType<typeof readMergeEvidence>>
   try {
-    return await withWorkspaceCleanupTimeout(
+    result = await withWorkspaceCleanupTimeout(
       (signal) =>
         readMergeEvidence(
           worktree,
@@ -93,6 +105,13 @@ export async function readWorkspaceCleanupMergeEvidence(
     }
     return undefined
   }
+  if (!result) {
+    return undefined
+  }
+  return withWorkspaceCleanupHostedReview(
+    result,
+    await options?.readHostedReview?.(worktree, repo, options.knownIdentity)
+  )
 }
 
 /** Resolves a missing worktree's commit from the main repo without reading the main checkout's HEAD. */
@@ -122,7 +141,9 @@ async function readMergeEvidence(
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
   missingCheckout: boolean
-): Promise<WorkspaceCleanupMergeEvidence | undefined> {
+): Promise<
+  { merge: WorkspaceCleanupMergeEvidence; headOid: string; branchAtHead: boolean } | undefined
+> {
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
   const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
@@ -200,11 +221,15 @@ async function readMergeEvidence(
       : (await git(['rev-list', '--count', `${coordinatorOid}..${headOid}`])).stdout.trim() ===
           '0' || (await headLandedIn(coordinatorOid))
   return {
-    headInDefaultBranch,
-    aheadOfDefault,
-    ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
-    ...(mergedReview ? { mergedReview } : {}),
-    ...(closedReview ? { closedReview } : {})
+    headOid,
+    branchAtHead: branchAtHead ? await branchAtHead : false,
+    merge: {
+      headInDefaultBranch,
+      aheadOfDefault,
+      ...(headInCoordinatorBranch !== undefined ? { headInCoordinatorBranch } : {}),
+      ...(mergedReview ? { mergedReview } : {}),
+      ...(closedReview ? { closedReview } : {})
+    }
   }
 }
 

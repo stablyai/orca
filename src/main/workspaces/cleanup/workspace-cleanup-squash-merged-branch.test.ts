@@ -29,7 +29,7 @@ describe('workspace cleanup squash-merged branch deletion', () => {
     expect(git(repo.path, ['branch', '--list', 'bot/squash-merged'])).toBe('')
   })
 
-  it('preserves the local branch if a new commit lands between recheck and removal', async () => {
+  it('preserves the checkout and branch if a new commit lands between recheck and removal', async () => {
     let lateHead = ''
     const { repo, worktreePath, outcome } = await runCleanupScenario({
       branch: 'bot/late-commit',
@@ -42,12 +42,12 @@ describe('workspace cleanup squash-merged branch deletion', () => {
       }
     })
 
-    expect(outcome).toEqual({
-      outcome: 'removed',
-      reason: 'bot-workspace',
-      branchKept: 'bot/late-commit'
+    expect(outcome).toMatchObject({
+      outcome: 'failed',
+      error: 'Checkout HEAD changed after merged-review verification; the workspace was kept.'
     })
-    expect(existsSync(worktreePath)).toBe(false)
+    expect(existsSync(worktreePath)).toBe(true)
+    expect(git(worktreePath, ['rev-parse', 'HEAD'])).toBe(lateHead)
     expect(git(repo.path, ['rev-parse', '--verify', 'refs/heads/bot/late-commit'])).toBe(lateHead)
   })
 

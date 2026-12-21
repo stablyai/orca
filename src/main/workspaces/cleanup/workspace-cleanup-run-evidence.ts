@@ -5,8 +5,7 @@ import {
   applyWorkspaceCleanupRepoOverride,
   buildFolderMembership,
   selectOwnedCleanupSummaries,
-  summaryIdentity,
-  type FolderMembershipIndex
+  summaryIdentity
 } from './workspace-cleanup-folder-membership'
 import {
   pairedFolderChildrenOnce,
@@ -14,7 +13,6 @@ import {
 } from './workspace-cleanup-paired-folder-children'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
 import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
-import type { Repo } from '../../../shared/repository/repo-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -25,14 +23,12 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
-  type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
-import type { WorkspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
+import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-workspace'
 import {
   applyBotWorkspaceEvidence,
   collectBotCleanupPostGitContext,
@@ -54,27 +50,16 @@ import {
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
 import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
+import {
+  createWorkspaceCleanupHostedReviewReader,
+  type WorkspaceCleanupHostedReviewReader
+} from '../../ipc/workspace-cleanup/workspace-cleanup-hosted-review'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 
 const WORKTREE_PS_LIMIT = 100_000
 
-export type WorkspaceCleanupWorkspace = {
-  ref: WorkspaceCleanupWorkspaceRef
-  repo: Repo
-  policy: ResolvedWorkspaceCleanupPolicy
-  input: WorkspaceCleanupEvaluationInput
-  paneAgentStates: WorkspaceCleanupPaneAgentStates
-  removing: boolean
-  /** Its host identity; every workspace here is this host's. */
-  identity: string
-  /** The host identities of the worktrees its folder workspace lists, on any host. */
-  folderSiblings: readonly string[]
-  /** Local folder key (`folder:<id>`) when this workspace belongs to a folder on this host. */
-  localFolderKey: string | null
-  findPairedHeldFolders: FolderMembershipIndex['findPairedHeldFolders']
-  readPairedFolderChildren: () => Promise<PairedFolderChildren>
-}
+export type { WorkspaceCleanupWorkspace } from './workspace-cleanup-workspace'
 
 async function scanTargets(
   store: RuntimeStore,
@@ -82,7 +67,8 @@ async function scanTargets(
   worktreeIds: string[],
   signal: AbortSignal | undefined,
   readAutomationIndex: () => BotAutomationIndex,
-  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined
+  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined,
+  readHostedReview: WorkspaceCleanupHostedReviewReader
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
@@ -99,7 +85,8 @@ async function scanTargets(
           const runRead = readAutomationIndex().readRun(runId)
           return runRead.status === 'ok' ? runRead.run : undefined
         },
-        gitEvidenceReuse
+        gitEvidenceReuse,
+        readHostedReview
       }
     )
     for (const candidate of result.candidates) {
@@ -239,13 +226,15 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         )
       )
       .map((summary) => summary.worktreeId)
+    const readHostedReview = createWorkspaceCleanupHostedReviewReader({ store, runtime, signal })
     const candidates = await scanTargets(
       store,
       runtime,
       gitTargets,
       signal,
       readAutomationIndex,
-      args.gitEvidenceReuse
+      args.gitEvidenceReuse,
+      readHostedReview
     )
     // Fresh scan reads Git directly, so catch branch switches or HEAD detachments inside getWorktreePs's short cache window.
     const freshSummaries = summaries.map((summary) => {
@@ -262,7 +251,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       repos,
       summaries: freshSummaries,
       anyGeneralRuleEnabled,
-      preGit
+      preGit,
+      candidates
     })
 
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
