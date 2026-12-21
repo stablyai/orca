@@ -51,12 +51,15 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     worktreeId?: string,
     {
       viewer = 'owner',
-      includeSidebarHidden = false
+      includeSidebarHidden = false,
+      hostReadMarks = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
       /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
       includeSidebarHidden?: boolean
+      /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
+      hostReadMarks?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -132,7 +135,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
       agentList: this.readAgentListPublication(),
-      agentListFallbacks: this.readAgentListFallbacks()
+      agentListFallbacks: this.readAgentListFallbacks(),
+      hostMarks: hostReadMarks ? this.readWindowlessMarks() : null
     })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).

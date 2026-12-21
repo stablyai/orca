@@ -3,13 +3,14 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getMainHttpClient, type MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   ClaudeUsageRequestError,
   createOAuthUsageError,
   OAuthUsageError
 } from './claude-oauth-usage-error'
+import { ClaudeAdmissionHeldError, ClaudeDispatchCancelledError } from './claude-usage-holds'
 import { mapClaudeUsageWindow, type ClaudeUsageWindowInput } from './claude-usage-window'
 import { abortedClaudeRateLimitResult } from './claude-usage-result'
 import { readClaudeSettingsProxy } from './claude-settings-proxy'
@@ -75,6 +76,7 @@ type ClaudeOAuthRequestOptions = {
   timeoutMs?: number
   userAgent?: string
   shouldAbortBeforeSend?: () => boolean
+  checkBeforeSend?: () => void
   onBeforeDispatch?: () => void
 }
 
@@ -82,18 +84,20 @@ function oauthRequestInit(
   token: string,
   options: ClaudeOAuthRequestOptions,
   signal: AbortSignal | undefined,
-  timeoutMs: number
-): RequestInit {
+  beforeSend?: () => void
+): MainHttpFetchInit {
   return {
     method: options.method ?? 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
       'anthropic-beta': 'oauth-2025-04-20',
-      'User-Agent': options.userAgent ?? 'claude-code/2.1.0',
+      Accept: 'application/json',
+      ...(options.userAgent ? { 'User-Agent': options.userAgent } : {}),
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {})
     },
     ...(options.body !== undefined ? { body: options.body } : {}),
-    signal: abortSignalWithTimeout(signal, timeoutMs)
+    signal: abortSignalWithTimeout(signal, options.timeoutMs ?? API_TIMEOUT_MS),
+    ...(beforeSend ? { beforeSend } : {})
   }
 }
 
@@ -103,7 +107,6 @@ export type ClaudeUsageAccount = {
   networkProxySettings?: NetworkProxySettings
 }
 
-const PROXY_ATTEMPT_TIMEOUT_MS = 3_000
 const FAILED_PROXY_BACKOFF_MS = 60_000
 const MAX_FAILED_PROXY_ENTRIES = 64
 const failedAccountProxyBackoff = new Map<string, { until: number; message: string }>()
@@ -146,10 +149,16 @@ export async function requestClaudeOAuthEndpoint(
           : undefined
       )
     : null
-  if (accountProxy?.httpProxyUrl) {
+  const abortIf = (): void => {
     if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
       throw new DOMException('Request aborted before send', 'AbortError')
     }
+  }
+  const guard = (dispatch?: () => void) =>
+    void (abortIf(), options.checkBeforeSend?.(), dispatch?.())
+  const beforeSend = (): void => guard(options.onBeforeDispatch)
+  if (accountProxy?.httpProxyUrl) {
+    abortIf()
     // Fail closed: a resolved settings.json proxy must never leak tokens onto the app-wide route.
     if (!client.fetchThroughProxy) {
       throw new Error(
@@ -162,38 +171,38 @@ export async function requestClaudeOAuthEndpoint(
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)
     }
-    const timeoutMs = isPost ? (options.timeoutMs ?? API_TIMEOUT_MS) : PROXY_ATTEMPT_TIMEOUT_MS
-    options.onBeforeDispatch?.()
+    guard()
     try {
       const response = await client.fetchThroughProxy(
         accountProxy,
         url,
-        oauthRequestInit(token, options, signal, timeoutMs)
+        oauthRequestInit(token, options, signal, beforeSend)
       )
       failedAccountProxyBackoff.delete(proxyKey)
       return response
     } catch (error) {
-      if (!signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
+      const skip =
+        error instanceof ClaudeAdmissionHeldError || error instanceof ClaudeDispatchCancelledError
+      if (!skip && !signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error
     }
   }
   await ensureProxyFromEnvironment(url)
-  if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
-    throw new DOMException('Request aborted before send', 'AbortError')
-  }
-  options.onBeforeDispatch?.()
-  return client.fetch(
-    url,
-    oauthRequestInit(token, options, signal, options.timeoutMs ?? API_TIMEOUT_MS)
-  )
+  guard()
+  return client.fetch(url, oauthRequestInit(token, options, signal, beforeSend))
 }
 
 export async function fetchClaudeOAuthUsage(
   token: string,
   signal?: AbortSignal,
-  account?: ClaudeUsageAccount
+  account?: ClaudeUsageAccount,
+  hooks?: {
+    checkBeforeSend?: () => void
+    onBeforeDispatch?: () => void
+    onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
+  }
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return abortedClaudeRateLimitResult()
@@ -201,15 +210,27 @@ export async function fetchClaudeOAuthUsage(
 
   let data: OAuthUsageResponse
   try {
-    const response = await requestClaudeOAuthEndpoint(OAUTH_USAGE_URL, token, {}, signal, account)
+    const response = await requestClaudeOAuthEndpoint(
+      OAUTH_USAGE_URL,
+      token,
+      { checkBeforeSend: hooks?.checkBeforeSend, onBeforeDispatch: hooks?.onBeforeDispatch },
+      signal,
+      account
+    )
     if (!response.ok) {
-      throw await createOAuthUsageError(response)
+      const onParsedError = hooks?.onHttpErrorResponse?.(response)
+      const error = await createOAuthUsageError(response)
+      onParsedError?.(error)
+      throw error
     }
 
     data = await response.json()
   } catch (error) {
     if (signal?.aborted) {
       return abortedClaudeRateLimitResult()
+    }
+    if (error instanceof ClaudeDispatchCancelledError) {
+      throw error
     }
     throw error instanceof OAuthUsageError ? error : new ClaudeUsageRequestError(error)
   }

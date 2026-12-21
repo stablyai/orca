@@ -19,7 +19,9 @@ import {
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
+import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -101,6 +103,8 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   anchorCheckoutPath: string
   force?: boolean
 }): Promise<void> {
+  // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
+  assertTaskFolderMembersOnlineForRemoval(args.members)
   if (args.force) {
     return
   }
@@ -123,7 +127,8 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       if (dirty) {
         dirtyMembers.push(member.displayName)
       }
-    } catch {
+    } catch (error) {
+      rethrowWslBridgeOfflineRefusal(error)
       unreadableMembers.push(member.displayName)
     }
   }
@@ -195,7 +200,12 @@ export async function cleanupCompanionMembersForWorktree(args: {
             )
           }
           const rawLiveGitDir = (
-            await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
+            await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(
+              (error: unknown) => {
+                rethrowWslBridgeOfflineRefusal(error)
+                return ''
+              }
+            )
           ).trim()
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)

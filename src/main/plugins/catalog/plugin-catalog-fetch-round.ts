@@ -52,6 +52,8 @@ export type CatalogFetchState = {
   commitBlobCount: { pending?: Promise<number> }
   blobFetcher: PluginGitObjectFetcher | undefined
   imageCache?: PluginImageCache | null
+  /** A cold cache misses the same images on every 64-object round. Forget misses after this fetch. */
+  missedImageHashes: Set<string>
   /** Buffers satisfied from imageCache, so provenance does not rewrite them back to disk. */
   reusedImages?: Set<Buffer>
 }
@@ -69,6 +71,7 @@ export async function fetchCatalogRound(
     commitBlobCount,
     blobFetcher,
     imageCache,
+    missedImageHashes,
     reusedImages
   }: CatalogFetchState,
   expectedHashes?: ReadonlyMap<string, string>
@@ -80,12 +83,20 @@ export async function fetchCatalogRound(
   try {
     await listCatalogObjects(repository, commit, unlisted, objects)
   } catch {
-    // Batched passes treat these as absent. Why not read them anyway: a sized listing records a blob the clone lacks as absent.
-    for (const path of unlisted.filter((path) => !objects.has(path))) {
+    // Unlisted paths stay absent from `objects` and are marked absent below.
+  }
+  let pending = new Map<string, number>()
+  for (const [path, maxBytes] of requests) {
+    if (objects.get(path)) {
+      pending.set(path, maxBytes)
+    } else {
+      // Mark absent/unlistable paths before fetching so a fetch timeout cannot defer them.
       files.set(path, null)
     }
   }
-  let pending = new Map([...requests].filter(([path]) => objects.has(path)))
+  if (pending.size === 0) {
+    return pending
+  }
   const local = new Set<string>()
   let fetchedBytes = 0
   for (const [path, blob] of listed) {
@@ -103,6 +114,7 @@ export async function fetchCatalogRound(
       listed,
       expectedHashes,
       imageCache,
+      missedImageHashes,
       ...(reusedImages ? { reusedImages } : {}),
       maxRetainedBytes: CATALOG_BLOB_CACHE_MAX_BYTES,
       maxRoundBytes: CATALOG_BLOB_ROUND_MAX_BYTES

@@ -10,7 +10,11 @@ import {
   type LarkRawRecord
 } from './lark-http-response'
 
+import { resolveLarkEndpoints } from './lark-endpoint-overrides'
+import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
+
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
+export { isLarkQuotaExceededError, LarkQuotaPausedError } from './lark-quota-pause'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const BINARY_TIMEOUT_MS = 30_000
@@ -62,14 +66,15 @@ export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
 const isLarkRateLimitError = (error: LarkApiError): boolean =>
-  error.httpStatus === 429 || error.code === RATE_LIMIT_CODE
+  !isLarkQuotaExceededError(error) && (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
 
-/** Network failures, timeouts, 5xx and rate limits; other API refusals won't improve on retry. */
+/** Network failures, timeouts, 5xx, rate limits, and quota exhaustion; other API refusals won't improve on retry. */
 export const isLarkTransientError = (error: unknown): boolean =>
   !(error instanceof LarkApiError) ||
   error.httpStatus >= 500 ||
   error.httpStatus === 408 ||
-  isLarkRateLimitError(error)
+  isLarkRateLimitError(error) ||
+  isLarkQuotaExceededError(error)
 
 export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)
 
@@ -118,21 +123,25 @@ export class LarkHttpTransport {
   private tokenCache: { token: string; refreshAt: number } | null = null
   private inflightToken: Promise<string> | null = null
   private readonly errorRing: LarkApiErrorRecord[] = []
+  private readonly quota: LarkQuotaPause
 
   constructor(options: LarkRestClientOptions) {
     this.appId = options.appId
     this.appSecret = options.appSecret
     this.region = options.region
-    this.baseUrl = (options.baseUrl ?? larkEndpoints(options.region).openApiBaseUrl).replace(
-      /\/+$/,
-      ''
-    )
+    this.baseUrl = resolveLarkEndpoints(
+      larkEndpoints(options.region).openApiBaseUrl,
+      options.baseUrl
+    ).apiBaseUrl
     this.fetchImpl = options.fetchImpl ?? mainSessionFetch
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.quota = new LarkQuotaPause(this.appId, this.now)
   }
+
+  quotaPause = () => this.quota.delayMs()
 
   lastErrors(): LarkApiErrorRecord[] {
     return [...this.errorRing]
@@ -247,7 +256,7 @@ export class LarkHttpTransport {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
-        return await work(await this.getTenantAccessToken())
+        return await this.quota.run(async () => work(await this.getTenantAccessToken()))
       } catch (error) {
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {
           this.tokenCache = null
@@ -314,7 +323,7 @@ export class LarkHttpTransport {
       ? AbortSignal.any([options.signal, controller.signal])
       : controller.signal
     try {
-      const url = `${this.baseUrl}${path}`
+      const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
       return await read(await this.fetchImpl(url, { ...init, signal }))
     } finally {
       clearTimeout(timer)

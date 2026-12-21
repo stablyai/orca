@@ -4,17 +4,26 @@ import type {
   JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 
 export type DesktopWindowHostActionHandler = (action: BackendWindowHostAction) => Promise<unknown>
+export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
 
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
+let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
 ): void {
   windowHostActionHandler = handler
+}
+
+export function setDesktopSettingsSnapshotHandler(
+  handler: DesktopSettingsSnapshotHandler | null
+): void {
+  settingsSnapshotHandler = handler
 }
 
 export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: string): void {
@@ -52,6 +61,11 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
+    return null
+  }
+  if (parsed.op === 'settingsSnapshot') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
+    settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
     return null
   }
   await applySavedProxySettings(parsed)

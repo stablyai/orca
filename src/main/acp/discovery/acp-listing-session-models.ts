@@ -284,7 +284,9 @@ export async function readSessionModels(
       }
       stopped = true
     }
-    if ((!authContext || !spec.configuredModel) && !listing.listingNamesConfiguredModel) {
+    // A session launched on a picked model hides where chats start; keep the recorded default.
+    const sessionShowsDefault = listing.listingNamesConfiguredModel && launchedModel === undefined
+    if ((!authContext || !spec.configuredModel) && !sessionShowsDefault) {
       return { models, attemptedModels }
     }
     // Chats start on the settings model when the session lists it, else where the session opened
@@ -293,13 +295,9 @@ export async function readSessionModels(
     let settings: ReturnType<typeof acpConfiguredSelection>
     if (authContext && spec.configuredModel) {
       const { env, antigravityChatAuth, launchArgs } = authContext
-      const configured = await spec.configuredModel(env, antigravityChatAuth, launchArgs)
-      settings = acpConfiguredSelection(
-        spec.dialect,
-        configured,
-        started.response.models?.availableModels,
-        models
-      )
+      const found = await spec.configuredModel(env, antigravityChatAuth, launchArgs)
+      const listed = started.response.models?.availableModels
+      settings = acpConfiguredSelection(spec.dialect, found, listed, models)
     }
     const model = settings?.model ?? openedOn?.modelId
     const effort = settings?.model ? settings.effort : openedOn?.effort

@@ -4,7 +4,7 @@ import type {
   ClaudeUsageLocationBreakdown,
   ClaudeUsageSession
 } from './types'
-import { addLongContext } from './claude-billable-tokens'
+import { addLongContext, totalClaudeTokens } from './claude-billable-tokens'
 import { longContextTurnTokens } from './claude-model-pricing'
 
 function cloneClaudeLocationBreakdown(
@@ -99,11 +99,9 @@ export function finalizeClaudeSessions(
   sessionsById: Map<string, ClaudeUsageSession>
 ): ClaudeUsageSession[] {
   for (const session of sessionsById.values()) {
-    session.locationBreakdown.sort((left, right) => {
-      const leftTotal = left.inputTokens + left.outputTokens
-      const rightTotal = right.inputTokens + right.outputTokens
-      return rightTotal - leftTotal
-    })
+    session.locationBreakdown.sort(
+      (left, right) => totalClaudeTokens(right) - totalClaudeTokens(left)
+    )
     const primaryLocation = session.locationBreakdown[0] ?? null
     if (primaryLocation) {
       session.primaryRepoId = primaryLocation.repoId

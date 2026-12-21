@@ -19,9 +19,19 @@ import { MainRowStatusMembersCollector } from './main-row-status-members'
 
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
   protected abstract hasTerminalStatusListeners(): boolean
+  private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
 
   shouldRelayTerminalBrowserOpens(): boolean {
     return this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
+  }
+
+  /** Reports whether this host has any authenticated off-computer paired clients (#74772). */
+  setHasPairedRemoteClients(read: () => boolean | Promise<boolean>): void {
+    this.readHasPairedRemoteClients = read
+  }
+
+  async hasPairedRemoteClients(): Promise<boolean> {
+    return (await this.readHasPairedRemoteClients?.()) === true
   }
 
   syncRendererAgentStatus(windowId: number, batch: RendererStatusPublication): RendererStatusAck {

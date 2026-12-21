@@ -11,6 +11,7 @@ import {
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
+import type { BotTurnLists } from './bot-turn-lists'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
@@ -46,8 +47,8 @@ export type BotTurnNoteSources = {
 
 export type BotTurnNotes = {
   /** What the bot's other chats did lately (the owner's chats only), with the live work of the
-   *  turn's person, resent when either changes. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+   *  turn's person. */
+  recentChats: (botId: string, sessionId: string) => Promise<BotTurnLists | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
    *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
    *  nothing runs for (each once per chat until it changes). */
@@ -57,44 +58,6 @@ export type BotTurnNotes = {
 /** Whose items a turn lists: only its own person's, the owner's turns included (his choice). */
 const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
-
-const FEEDS_MEMO_MAX = 500
-
-/** What a turn's chat last got from each per-turn section, by chat. */
-export type TurnSectionsMemo = Map<string, (BotActiveWorkSection | null)[]>
-
-/**
- * A turn's sections as one, resent when any changed. A slot whose read timed out (undefined) keeps
- * what the chat last got, so a slow read neither flips the key nor hides what it knows; a
- * nothing-live section is said only to a chat that last heard of live work.
- */
-export function joinedTurnSections(
-  memo: TurnSectionsMemo,
-  sessionId: string,
-  fresh: readonly (BotActiveWorkSection | null | undefined)[]
-): BotActiveWorkSection | null {
-  const before = memo.get(sessionId) ?? []
-  const slots = fresh.map((section, index) =>
-    section === undefined ? (before[index] ?? null) : section
-  )
-  memo.delete(sessionId)
-  memo.set(sessionId, slots)
-  if (memo.size > FEEDS_MEMO_MAX) {
-    memo.delete(memo.keys().next().value ?? '')
-  }
-  const said = slots.filter(
-    (section, index): section is BotActiveWorkSection =>
-      section !== null &&
-      (section.key !== NOTHING_LIVE_KEY ||
-        (before[index]?.key ?? NOTHING_LIVE_KEY) !== NOTHING_LIVE_KEY)
-  )
-  return said.length === 0
-    ? null
-    : {
-        text: said.map(({ text }) => text).join('\n\n'),
-        key: JSON.stringify(slots.map((section) => section?.key ?? null))
-      }
-}
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   // A slow or failed read keeps what the chat last got (undefined).
@@ -112,7 +75,6 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       BOT_WORK_NOTE_TIMEOUT_MS,
       undefined
     )
-  const sections: TurnSectionsMemo = new Map()
   const personTurns = new Map<string, number>()
   const idleSaid = new Map<string, Map<number, string>>()
   const needsYouSaid = new Map<string, string>()
@@ -121,31 +83,31 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
-      return joinedTurnSections(
-        sections,
-        sessionId,
-        await Promise.all([
-          // A slow read drops the recent chats (null).
-          botTurnScope(audience).ownerWork
-            ? withTimeout(
-                sources.recentChats(botId, sessionId, agent),
-                BOT_WORK_NOTE_TIMEOUT_MS,
-                null
-              )
-            : null,
-          activeWorkSlot(botId, audience, agent)
-        ])
-      )
+      const [chats, work] = await Promise.all([
+        botTurnScope(audience).ownerWork
+          ? withTimeout(
+              sources.recentChats(botId, sessionId, agent),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              undefined
+            )
+          : undefined,
+        activeWorkSlot(botId, audience, agent)
+      ])
+      return {
+        chats,
+        work: work?.key === NOTHING_LIVE_KEY ? null : work,
+        scope: botItemPeopleOfAudience(audience)?.toSorted()
+      }
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    turnNote: async (sessionId, botId, message, clientMessageId, recordedIdle) => {
+    turnNote: async (sessionId, botId, message, clientMessageId, recorded) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
       const agent = sources.agent(botId, sessionId)
       const automationRun = Boolean(message?.automationRun)
       const personTurn = Boolean(message && !message.from && !automationRun && !message.command)
       const unanswered = scope.ownerAsks
-        ? botUnansweredQuestionNote(personTurns, sessionId, personTurn)
+        ? botUnansweredQuestionNote(personTurns, sessionId, personTurn, recorded?.personTurns)
         : null
       const work = await activeWorkSlot(botId, audience, agent)
       const needsYou =
@@ -167,7 +129,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           const candidates = items ?? []
           const route = sources.routeIdleItems(botId, sessionId, candidates)
           idle = route
-            ? botIdleItemsNote(idleSaid, sessionId, candidates, route, recordedIdle)
+            ? botIdleItemsNote(idleSaid, sessionId, candidates, route, recorded?.idleItems)
             : null
         }
       } catch {
@@ -185,6 +147,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
+        ...(unanswered?.turns ? { turns: unanswered.turns } : {}),
         given: () => {
           unanswered?.given()
           needsYou?.given()
