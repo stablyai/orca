@@ -20,7 +20,9 @@ export function useTabCreateMenuOpenBodyFlag(open: boolean): void {
   }, [open])
 }
 
-/** Deferred focus must not pull focus out of an open tab-bar create menu. */
-export function isTabCreateMenuOpen(): boolean {
-  return openTabCreateMenuCount > 0
+export function shouldDeferTerminalFocusForMenu(): boolean {
+  return (
+    openTabCreateMenuCount > 0 ||
+    !!globalThis.document?.activeElement?.closest('[role="menu"]:not([data-state="closed"])')
+  )
 }

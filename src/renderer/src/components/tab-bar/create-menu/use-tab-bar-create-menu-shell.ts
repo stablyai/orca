@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '../../../store/index'
-import { isTabCreateMenuOpen, useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
+import {
+  shouldDeferTerminalFocusForMenu,
+  useTabCreateMenuOpenBodyFlag
+} from './use-tab-create-menu-body-flag'
 
 const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
 const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
@@ -75,7 +78,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
           if (latest.activeTabType !== activeTabType || latest.activeTabId !== activeTabId) {
             return false
           }
-          if (!isTabCreateMenuOpen()) {
+          if (!shouldDeferTerminalFocusForMenu()) {
             return true
           }
           deferToReopenedMenu(activeTabId, shouldFocus)
