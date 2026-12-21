@@ -25,11 +25,7 @@ import {
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
-import {
-  clearHostRename,
-  enqueueHostDisplayLabelWrite,
-  getHostDisplayLabelOverride
-} from './host-rename-remove'
+import { clearRemovedHostDisplayLabel } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
@@ -141,19 +137,6 @@ function HostRemoveDialogBody({
   const workspaceCount = sshResolution?.workspaceCount ?? 0
   const hasWorkspaces = workspaceCount > 0
 
-  // Drop orphaned label overrides so reused host IDs cannot inherit stale names.
-  const dropOverridesForHost = (): void => {
-    void enqueueHostDisplayLabelWrite(async () => {
-      const state = useAppStore.getState()
-      if (getHostDisplayLabelOverride(state.settings, hostId) === undefined) {
-        return
-      }
-      await state.updateSettings({
-        hostSettingOverrides: clearHostRename(state.settings, hostId)
-      })
-    })
-  }
-
   // Reuse server Settings’ active-host switching and error handling through a preselected deep link.
   const handleRemoveRuntime = (environmentId: string): void => {
     const state = useAppStore.getState()
@@ -176,7 +159,11 @@ function HostRemoveDialogBody({
         try {
           if (target.kind === 'wsl') {
             await removeWslHost(target.environmentId)
-            dropOverridesForHost()
+            // Drop orphaned label overrides via the serialized throwing path so persistence failures surface.
+            await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, {
+              displayName: label,
+              t
+            })
           } else {
             const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
             // Main refuses a managed server's host before any workspace is forgotten, and on
