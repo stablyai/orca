@@ -21,6 +21,7 @@ type Callback = {
   presentation: PiRpcDialogPresentation
   claimed: boolean
   bytes: number
+  deadlineMs?: number
   timer?: ReturnType<typeof setTimeout>
 }
 const DECORATION = new Set([
@@ -161,16 +162,14 @@ export class PiRpcDialogCallbacks {
       }, delay)
       callback.timer.unref()
     }
-    const resetTimer = () => {
-      if (presentation.timeoutMs !== undefined && Number.isFinite(presentation.timeoutMs)) {
-        const targetTimeMs = Date.now() + Math.max(1, presentation.timeoutMs)
-        scheduleTimeout(targetTimeMs)
-      }
-    }
-    resetTimer()
     this.pending.set(key, callback)
     this.pendingBytes += bytes
     this.lane.apply([{ type: 'request.open', request: key, body: presentation.body }])
+    if (presentation.timeoutMs !== undefined && Number.isFinite(presentation.timeoutMs)) {
+      const targetTimeMs = Date.now() + Math.max(1, presentation.timeoutMs)
+      callback.deadlineMs = targetTimeMs
+      scheduleTimeout(targetTimeMs)
+    }
   }
 
   private refuseDialog(
@@ -237,8 +236,8 @@ export class PiRpcDialogCallbacks {
       }
     } catch (error) {
       callback.claimed = false
-      if (this.pending.get(key) === callback && callback.presentation.timeoutMs !== undefined && Number.isFinite(callback.presentation.timeoutMs)) {
-        const targetTimeMs = Date.now() + Math.max(1, callback.presentation.timeoutMs)
+      if (this.pending.get(key) === callback && callback.deadlineMs !== undefined) {
+        const targetTimeMs = callback.deadlineMs
         const scheduleRetryTimeout = (targetMs: number) => {
           const remainingMs = targetMs - Date.now()
           if (remainingMs <= 0) {
