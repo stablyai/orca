@@ -165,6 +165,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     let answer: ReturnType<typeof connectorOfferReply>
     let kind: ConnectorOfferCardKind = {}
+    let names: string[] | undefined
     if (source === 'google') {
       const google = await hostGoogleBotState(bot)
       answer = googleOfferReply(google, {
@@ -174,24 +175,12 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
       // Google already on: its Connected card adds another account (googleBotAsk).
       kind = { googleAnotherAccount: google.allowed && google.host === 'connected' }
     } else if (source === 'github' && repos) {
-      let names: string[]
       try {
         names = parseGitHubRepoNames(repos)
       } catch (error) {
         throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
       }
-      const reply = gitHubReposOfferReply(bot, names)
-      if (!reply.offered) {
-        return reply
-      }
-      const card = await offerConnectorCard(
-        runtime,
-        callerSessionId,
-        bot,
-        { botId: bot.id, source, repos: names },
-        reply.message
-      )
-      return { offered: card.shown, message: card.message }
+      answer = gitHubReposOfferReply(bot, names)
     } else {
       answer = connectorOfferReply(bot, source, scopedWorkspace)
     }
@@ -205,7 +194,8 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
           botId: bot.id,
           source,
           ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
-          ...(addAccess ? { addAccess } : {})
+          ...(addAccess ? { addAccess } : {}),
+          ...(names ? { repos: names } : {})
         },
         reply.message,
         kind

@@ -1,9 +1,6 @@
 // `orca bot connectors [--offer <source> [--repos owner/name,…]]`: what a bot can use where, or a Connect card for its owner.
 import { connectorOfferWorkspace, OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
-import {
-  GITHUB_REPOS_WITH_WORKSPACE,
-  parseGitHubRepoNames
-} from '../../shared/bots/bot-github-repos'
+import { offeredGitHubRepos } from './bot-offer-repos'
 import { formatBotConnectors, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -39,21 +36,7 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     if (!source) {
       throw new RuntimeClientError('invalid_argument', `Offer one of: ${OFFER_SOURCES.join(', ')}`)
     }
-    if (reposFlag !== undefined && source !== 'github') {
-      throw new RuntimeClientError('invalid_argument', '--repos goes with --offer github.')
-    }
-    if (reposFlag !== undefined && workspace) {
-      throw new RuntimeClientError('invalid_argument', GITHUB_REPOS_WITH_WORKSPACE)
-    }
-    let repos: string[] | undefined
-    try {
-      repos = reposFlag === undefined ? undefined : parseGitHubRepoNames([reposFlag])
-    } catch (error) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        error instanceof Error ? error.message : String(error)
-      )
-    }
+    const repos = offeredGitHubRepos(source, workspace, reposFlag)
     const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     const result = await callBots<{ offered: boolean; message: string }>(
       client,
