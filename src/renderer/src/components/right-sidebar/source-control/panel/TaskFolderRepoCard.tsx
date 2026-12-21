@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, GitPullRequest } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
+import { wslNotRunningRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -11,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { TaskFolderSourceControlRoute } from '@/runtime/source-control/git/runtime-task-folder-client'
 import { TaskFolderInlineDiff } from './TaskFolderInlineDiff'
+import { canPublishMember } from './task-folder-review-session'
 
 type TaskFolderRepoCardProps = {
   route: TaskFolderSourceControlRoute
@@ -27,6 +29,8 @@ type TaskFolderRepoCardProps = {
   onTogglePath?: (path: string) => void
   pushDisabled: boolean
   onPushAndPr: () => void
+  /** The user's Retry of a member refused as stopped: a status read that may start its distro. */
+  onRetryStopped?: () => void
 }
 
 function statusDecorationColor(statusChar: string): string {
@@ -59,12 +63,35 @@ export function TaskFolderRepoCard({
   omitted,
   onTogglePath,
   pushDisabled,
-  onPushAndPr
-}: TaskFolderRepoCardProps): React.JSX.Element {
+  onPushAndPr,
+  onRetryStopped
+}: TaskFolderRepoCardProps): React.JSX.Element | null {
   const t = useTranslate()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
+  // The diff mount a click or Refresh opened; a status change remounts it under another key.
+  const [userDiffKey, setUserDiffKey] = useState<string | null>(null)
+  const diffMountKey = (path: string) => JSON.stringify([path, repo.statusToken, diffRefresh])
+  const [seenDiffRefresh, setSeenDiffRefresh] = useState(diffRefresh)
   const isExpanded = expandedOverride ?? defaultExpanded
+  // Older hosts omit the status token that normally changes when a file disappears.
+  const openDiffKey =
+    openFilePath !== null &&
+    isExpanded &&
+    !repo.error &&
+    (repo.statusToken || repo.changes.some((change) => change.path === openFilePath))
+      ? diffMountKey(openFilePath)
+      : null
+  if (openFilePath !== null && diffRefresh !== seenDiffRefresh) {
+    setSeenDiffRefresh(diffRefresh)
+    setUserDiffKey(openDiffKey)
+    // React retries this render immediately. Skip building rows it would discard.
+    return null
+  } else if (userDiffKey !== null && userDiffKey !== openDiffKey) {
+    // The act ends with its mount: a status hash that later comes back must not count as it.
+    setUserDiffKey(null)
+    return null
+  }
   const branch =
     repo.branch ?? (!repo.error ? t('sourceControl.multiRepo.detachedHead', 'Detached HEAD') : null)
   return (
@@ -117,7 +144,7 @@ export function TaskFolderRepoCard({
           </span>
         ) : null}
 
-        {showIncludeToggle && !pushDisabled && (
+        {showIncludeToggle && canPublishMember(repo) && (
           <span className="opacity-0 transition-opacity group-hover/repo:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -125,7 +152,10 @@ export function TaskFolderRepoCard({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  onClick={onPushAndPr}
+                  // aria-disabled keeps keyboard focus (and focus-within visibility) when an action starts.
+                  aria-disabled={pushDisabled}
+                  className="aria-disabled:cursor-not-allowed"
+                  onClick={pushDisabled ? undefined : onPushAndPr}
                   aria-label={t('sourceControl.multiRepo.pushPr', 'Push & PR')}
                 >
                   <GitPullRequest className="size-3" />
@@ -144,9 +174,16 @@ export function TaskFolderRepoCard({
       </div>
 
       {isExpanded && repo.error ? (
-        <p className="select-text mx-3 my-2 border-l-2 border-status-warning-border pl-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">
-          {repo.error}
-        </p>
+        <div className="mx-3 my-2 space-y-1">
+          <p className="select-text border-l-2 border-status-warning-border pl-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">
+            {repo.error}
+          </p>
+          {onRetryStopped && wslNotRunningRefusalDistro(repo.error) !== null ? (
+            <Button variant="outline" size="xs-tight" onClick={onRetryStopped}>
+              {t('common.retry', 'Retry')}
+            </Button>
+          ) : null}
+        </div>
       ) : isExpanded ? (
         <div className="py-1">
           {repo.changes.length === 0 ? (
@@ -194,7 +231,11 @@ export function TaskFolderRepoCard({
                         type="button"
                         title={change.path}
                         aria-expanded={isDiffOpen}
-                        onClick={() => setOpenFilePath(isDiffOpen ? null : change.path)}
+                        onClick={() => {
+                          setOpenFilePath(isDiffOpen ? null : change.path)
+                          setSeenDiffRefresh(diffRefresh)
+                          setUserDiffKey(isDiffOpen ? null : diffMountKey(change.path))
+                        }}
                         className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
                       >
                         <FileTypeIcon filePath={change.path} className="size-3.5 shrink-0" />
@@ -222,6 +263,7 @@ export function TaskFolderRepoCard({
                         root={repo.rootPath}
                         filePath={change.path}
                         untracked={change.untracked}
+                        openedByUser={userDiffKey === diffMountKey(change.path)}
                       />
                     ) : null}
                   </li>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { extractLarkMessageText } from './lark-message-text'
+import {
+  extractLarkCardText,
+  extractLarkMessageText,
+  formatLarkListedMessage,
+  replaceLarkMentionPlaceholders
+} from './lark-message-text'
 
 const post = (nodes: unknown[]) => JSON.stringify({ title: '', content: [nodes] })
 
@@ -37,14 +42,62 @@ describe('extractLarkMessageText', () => {
     expect(extractLarkMessageText(type, content, [])).toBe(content)
   })
 
-  it('removes only the complete bot mention key and keeps line breaks', () => {
+  it('removes only the complete bot mention key, replaces other placeholders with names, and keeps line breaks', () => {
     const mentions = [
       { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },
       { key: '@_user_10', openId: 'ou_maya', name: 'Maya' }
     ]
     const content = JSON.stringify({ text: '@_user_1 hi @_user_10\n  if ready:\n    run()' })
     expect(extractLarkMessageText('text', content, mentions, 'ou_bot')).toBe(
-      'hi @_user_10\n  if ready:\n    run()'
+      'hi @Maya\n  if ready:\n    run()'
+    )
+  })
+
+  it('substitutes all mention placeholders when botOpenId is omitted (topic history path)', () => {
+    const mentions = [
+      { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },
+      { key: '@_user_2', openId: 'ou_pip', name: 'Pip' }
+    ]
+    const content = JSON.stringify({ text: '@_user_1 hand off to @_user_2' })
+    expect(extractLarkMessageText('text', content, mentions)).toBe('@Scout hand off to @Pip')
+  })
+
+  it('leaves @all alone and leaves placeholders unchanged when mentions are missing or unnamed', () => {
+    const withAll = [
+      { key: '@all', openId: 'all', name: 'All' },
+      { key: '@_user_1', openId: 'ou_maya', name: 'Maya' }
+    ]
+    expect(
+      extractLarkMessageText('text', JSON.stringify({ text: '@all ask @_user_1' }), withAll)
+    ).toBe('@all ask @Maya')
+    expect(
+      extractLarkMessageText(
+        'text',
+        JSON.stringify({ text: '@_all check in' }),
+        [{ key: '@_all', openId: 'all', name: 'Everyone' }],
+        'ou_bot'
+      )
+    ).toBe('@all check in')
+    expect(
+      extractLarkMessageText('text', JSON.stringify({ text: '@all @_user_1 check in' }), [])
+    ).toBe('@all @_user_1 check in')
+    expect(
+      extractLarkMessageText(
+        'text',
+        JSON.stringify({ text: '@_user_1 check in' }),
+        [{ key: '@_user_1', openId: 'ou_maya' }],
+        'ou_bot'
+      )
+    ).toBe('@_user_1 check in')
+  })
+
+  it('replaces placeholders in one pass without cascading rewrites or $ expansion', () => {
+    const mentions = [
+      { key: '@_user_1', openId: 'ou_first', name: 'Cost $1 $& @_user_2' },
+      { key: '@_user_2', openId: 'ou_second', name: 'Pip' }
+    ]
+    expect(replaceLarkMentionPlaceholders('@_user_1 and @_user_2', mentions)).toBe(
+      '@Cost $1 $& @_user_2 and @Pip'
     )
   })
 })
@@ -108,11 +161,11 @@ describe('extractLarkMessageText post anchors', () => {
 
 describe('extractLarkMessageText post mentions', () => {
   const mentions = [
-    { key: '@_user_1', openId: 'ou_bot' },
-    { key: '@_user_2', openId: 'ou_maya' }
+    { key: '@_user_1', openId: 'ou_bot', name: 'Scout' },
+    { key: '@_user_2', openId: 'ou_maya', name: 'Maya' }
   ]
 
-  it('keeps people a post mentions and removes only the bot', () => {
+  it('replaces people a post mentions with names and removes only the bot', () => {
     const content = post([
       { tag: 'at', user_id: '@_user_1', user_name: '' },
       { tag: 'text', text: ' ask ' },
@@ -120,7 +173,7 @@ describe('extractLarkMessageText post mentions', () => {
       { tag: 'text', text: ' about the deploy' }
     ])
     expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe(
-      'ask @_user_2 about the deploy'
+      'ask @Maya about the deploy'
     )
   })
 
@@ -138,7 +191,7 @@ describe('extractLarkMessageText post mentions', () => {
       { tag: 'at', user_id: '@_user_2', user_name: '' },
       { tag: 'text', text: 'hi' }
     ])
-    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('@_user_2 hi')
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('@Maya hi')
   })
 
   it('keeps punctuation that follows a person mention attached to it', () => {
@@ -147,8 +200,149 @@ describe('extractLarkMessageText post mentions', () => {
       { tag: 'at', user_id: '@_user_2', user_name: '' },
       { tag: 'text', text: ', please' }
     ])
-    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe(
-      'thanks @_user_2, please'
+    expect(extractLarkMessageText('post', content, mentions, 'ou_bot')).toBe('thanks @Maya, please')
+  })
+
+  it('leaves post placeholders unchanged when mentions metadata is missing', () => {
+    const content = post([
+      { tag: 'text', text: 'ask ' },
+      { tag: 'at', user_id: '@_user_2', user_name: '' }
+    ])
+    expect(extractLarkMessageText('post', content, [], 'ou_bot')).toBe('ask @_user_2')
+  })
+})
+
+describe('formatLarkListedMessage interactive card mentions and Card 2.0 payloads', () => {
+  const names = new Map([['ou_maya', 'Maya']])
+
+  it('resolves <at id=ou_...> mentions to names in local cached and raw Card 2.0 markdown', () => {
+    expect(
+      formatLarkListedMessage(
+        { msgType: 'interactive', bodyContent: '{}' },
+        {
+          localCardText: 'Ping <at id=ou_maya></at>, <at id=all></at>, and <at id=ou_other></at>',
+          mentionNames: names
+        }
+      )
+    ).toBe('Ping @Maya, @all, and <at id=ou_other></at>')
+
+    const rawCard2 = JSON.stringify({
+      schema: '2.0',
+      config: { wide_screen_mode: true, update_multi: true },
+      body: {
+        elements: [{ tag: 'markdown', content: 'Hello <at id=ou_maya></at> from Card 2.0' }]
+      }
+    })
+    expect(
+      formatLarkListedMessage(
+        { msgType: 'interactive', bodyContent: rawCard2 },
+        { mentionNames: names }
+      )
+    ).toBe('Hello @Maya from Card 2.0')
+  })
+
+  it('returns [card] for Lark im/v1/messages downgraded Card 2.0 read-back payload', () => {
+    const downgraded = JSON.stringify({
+      title: null,
+      elements: [
+        [
+          { tag: 'img', image_key: 'img_v3_placeholder' },
+          { tag: 'text', text: ' ' }
+        ]
+      ]
+    })
+    expect(extractLarkCardText(downgraded)).toBe('[card]')
+  })
+
+  it('recurses through Card 1.0 div, column_set, note, and action button elements', () => {
+    const card1 = JSON.stringify({
+      header: {
+        title: { tag: 'plain_text', content: 'Deploy Review' },
+        subtitle: { tag: 'plain_text', content: 'Production' }
+      },
+      elements: [
+        {
+          tag: 'div',
+          text: { tag: 'lark_md', content: 'Release **v2.4** ready' },
+          fields: [{ is_short: true, text: { tag: 'lark_md', content: '**Env:** prod' } }],
+          extra: { tag: 'button', text: { tag: 'plain_text', content: 'Inspect' } }
+        },
+        {
+          tag: 'column_set',
+          columns: [
+            { tag: 'column', elements: [{ tag: 'markdown', content: 'Col A' }] },
+            {
+              tag: 'column',
+              elements: [{ tag: 'div', text: { tag: 'plain_text', content: 'Col B' } }]
+            }
+          ]
+        },
+        {
+          tag: 'note',
+          elements: [
+            { tag: 'img', img_key: 'img_icon' },
+            { tag: 'plain_text', content: 'Updated 2m ago' }
+          ]
+        },
+        {
+          tag: 'action',
+          actions: [{ tag: 'button', text: { tag: 'plain_text', content: 'Approve' } }]
+        }
+      ]
+    })
+    expect(extractLarkCardText(card1)).toBe(
+      [
+        'Deploy Review',
+        'Production',
+        'Release **v2.4** ready',
+        '**Env:** prod',
+        'Inspect',
+        'Col A',
+        'Col B',
+        'Updated 2m ago',
+        'Approve'
+      ].join('\n')
     )
+  })
+
+  it('recurses through nested-only Card 2.0 elements and resolves @-mentions', () => {
+    const nestedCard2 = JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          {
+            tag: 'column_set',
+            columns: [
+              {
+                tag: 'column',
+                elements: [
+                  { tag: 'markdown', content: 'Owner <at id=ou_maya></at>' },
+                  { tag: 'plain_text', content: 'Status: green' }
+                ]
+              }
+            ]
+          },
+          {
+            tag: 'collapsible_panel',
+            header: { title: { tag: 'plain_text', content: 'Logs' } },
+            elements: [{ tag: 'plain_text', content: '0 errors' }]
+          }
+        ]
+      }
+    })
+    expect(
+      formatLarkListedMessage(
+        { msgType: 'interactive', bodyContent: nestedCard2 },
+        { mentionNames: names }
+      )
+    ).toBe('Owner @Maya\nStatus: green\nLogs\n0 errors')
+  })
+
+  it('returns [card] for raw template card payloads so read can fall back to downgraded text', () => {
+    const templateCard = JSON.stringify({
+      type: 'template',
+      data: { template_id: 'AAq123', template_variable: { title: 'Incident #42' } }
+    })
+    expect(extractLarkCardText(templateCard)).toBe('[card]')
   })
 })
