@@ -56,9 +56,15 @@ export function useFactoryOrganisations(enabled: boolean): OrgSwitcherProps | un
       intervalMs: POLL_MS,
       slowWhileUnfocused: true
     })
+    const unsubscribe = window.api.plugins.onSettingsChanged?.((change) => {
+      if (change.pluginKey === PLUGIN_COMMAND.pluginKey) {
+        void refresh()
+      }
+    })
     return () => {
       cancelled = true
       uninstall()
+      unsubscribe?.()
     }
   }, [enabled])
 

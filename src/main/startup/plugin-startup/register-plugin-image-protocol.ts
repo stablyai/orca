@@ -21,7 +21,7 @@ import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-b
 import { mainWindow } from '../../window/app-window-registry'
 import { mainProcessState as state } from '../main-process-state'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
-import { bindDesktopPluginNotices } from './desktop-plugin-notices'
+import { bindDesktopPluginNotices, watchDesktopPluginDataFiles } from './desktop-plugin-notices'
 import { bindPluginRpcServices } from './main-process-plugin-rpc'
 import {
   setPluginInstallServicesForRpc,
@@ -118,4 +118,5 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
+  registerRollback(watchDesktopPluginDataFiles(pluginService))
 }

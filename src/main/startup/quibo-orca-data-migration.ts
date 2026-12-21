@@ -4,7 +4,9 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
+  statSync,
   writeFileSync
 } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -12,6 +14,8 @@ import { join, resolve } from 'node:path'
 export const QUIBO_USER_DATA_DIR_NAME = 'Quibo'
 export const ORCA_USER_DATA_DIR_NAME = 'orca'
 const MIGRATION_MARKER_FILE = 'quibo-orca-migration.json'
+const PLUGINS_DATA_DIR_NAME = 'plugins-data'
+const STALE_COPY_SUFFIX = '.pre-orca-import'
 
 // Why: Chromium locks/sockets and volatile caches belong to the running Orca; copying them could confuse Quibo.
 const SKIPPED_ENTRY_NAMES = new Set([
@@ -42,8 +46,30 @@ function shouldSkipEntry(name: string): boolean {
 
 type CopyTally = { copiedFiles: number; failedFiles: number }
 
-// Why: COPYFILE_EXCL never overwrites, so Quibo's own files win over Orca's copies on any re-run.
-function copyMissingEntries(sourceDir: string, targetDir: string, tally: CopyTally): void {
+/**
+ * Why: a Quibo build that ran before this import may have seeded plugin settings; a newer Orca file
+ * then holds the person's real data (e.g. saved organisations), so it replaces the stale copy.
+ */
+function replaceIfOrcaIsNewer(from: string, to: string, tally: CopyTally): void {
+  if (statSync(from).mtimeMs <= statSync(to).mtimeMs) {
+    return
+  }
+  if (readFileSync(from).equals(readFileSync(to))) {
+    return
+  }
+  copyFileSync(to, `${to}${STALE_COPY_SUFFIX}`)
+  copyFileSync(from, to)
+  tally.copiedFiles += 1
+  console.log(`[quibo-migration] Replaced older ${to} with Orca's copy.`)
+}
+
+// Why: COPYFILE_EXCL never overwrites, so Quibo's own files win, except stale plugin data (see above).
+function copyMissingEntries(
+  sourceDir: string,
+  targetDir: string,
+  tally: CopyTally,
+  pluginData = false
+): void {
   for (const name of readdirSync(sourceDir)) {
     if (shouldSkipEntry(name)) {
       continue
@@ -54,17 +80,28 @@ function copyMissingEntries(sourceDir: string, targetDir: string, tally: CopyTal
       const stat = lstatSync(from)
       if (stat.isDirectory()) {
         mkdirSync(to, { recursive: true, mode: 0o700 })
-        copyMissingEntries(from, to, tally)
+        copyMissingEntries(from, to, tally, pluginData || name === PLUGINS_DATA_DIR_NAME)
       } else if (stat.isFile()) {
-        copyFileSync(from, to, constants.COPYFILE_EXCL)
-        tally.copiedFiles += 1
+        copyIntoTarget(from, to, tally, pluginData)
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-        continue
-      }
       tally.failedFiles += 1
       console.error(`[quibo-migration] Could not copy ${from}:`, error)
+    }
+  }
+}
+
+function copyIntoTarget(from: string, to: string, tally: CopyTally, pluginData: boolean): void {
+  try {
+    copyFileSync(from, to, constants.COPYFILE_EXCL)
+    tally.copiedFiles += 1
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      throw error
+    }
+    // Copies get a fresh mtime, so a retried pass never re-replaces a file this import wrote.
+    if (pluginData && !to.endsWith(STALE_COPY_SUFFIX)) {
+      replaceIfOrcaIsNewer(from, to, tally)
     }
   }
 }

@@ -31,7 +31,10 @@ import type {
 } from '../../../shared/plugins/declarative/plugin-declarative-panel-state'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
+import type {
+  PluginChangeEvent,
+  PluginSettingsChangedEvent
+} from '../../../shared/plugins/events/plugin-change-event'
 import type {
   PluginLinkClick,
   PluginOpenHttpLinkRequest,
@@ -268,6 +271,8 @@ export type PluginsApi = {
   /** Re-discovers after settings edits (feature flag, dev paths). */
   refresh: () => Promise<PluginHostListEntry[]>
   onChanged: (callback: (event: PluginChangeEvent) => void) => () => void
+  /** A plugin's settings changed, in Quibo or on disk. Desktop only. */
+  onSettingsChanged?: (callback: (event: PluginSettingsChangedEvent) => void) => () => void
   takeRequiredPluginFailures?: () => Promise<{ pluginKeys: readonly string[]; notify: boolean }>
   /** `orca plugin open` / `shot`: main asks this window to show a plugin view. Desktop only. */
   onViewRequest?: (callback: (request: PluginViewRequest) => void) => () => void

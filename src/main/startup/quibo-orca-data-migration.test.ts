@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -54,4 +62,28 @@ it('never overwrites Quibo files and runs only once', () => {
   const second = migrateOrcaDataToQuiboUserData({ appDataPath: appData, userDataPath: quibo })
   expect(second.status).toBe('skipped')
   expect(existsSync(join(quibo, 'later.json'))).toBe(false)
+})
+
+it('replaces plugin data a pre-import Quibo run left behind when Orca has a newer copy', () => {
+  const orca = join(appData, 'orca')
+  const quibo = join(appData, 'Quibo')
+  const settings = join('plugins-data', 'quibo.quibo-factory', 'settings.json')
+  write(join(quibo, settings), '{"organisations":"mac-mini"}')
+  write(join(orca, settings), '{"organisations":"mac-mini,learning-heroes"}')
+  write(join(quibo, 'orca-data.json'), 'quibo-profile')
+  write(join(orca, 'orca-data.json'), 'orca-profile')
+  for (const path of [join(quibo, settings), join(quibo, 'orca-data.json')]) {
+    utimesSync(path, new Date('2026-01-01T09:00:00Z'), new Date('2026-01-01T09:00:00Z'))
+  }
+
+  const result = migrateOrcaDataToQuiboUserData({ appDataPath: appData, userDataPath: quibo })
+
+  expect(result.status).toBe('copied')
+  expect(readFileSync(join(quibo, settings), 'utf8')).toBe(
+    '{"organisations":"mac-mini,learning-heroes"}'
+  )
+  expect(readFileSync(join(quibo, `${settings}.pre-orca-import`), 'utf8')).toBe(
+    '{"organisations":"mac-mini"}'
+  )
+  expect(readFileSync(join(quibo, 'orca-data.json'), 'utf8')).toBe('quibo-profile')
 })

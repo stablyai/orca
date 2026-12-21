@@ -9,7 +9,7 @@ export type PluginDeclaredSettingsState = {
   write: (key: string, value: PluginJsonValue) => void
 }
 
-/** A plugin's `contributes.settings` and their values, re-read when `revision` changes. */
+/** A plugin's `contributes.settings` and their values, re-read on `revision` or a settings change. */
 export function usePluginDeclaredSettings(
   pluginKey: string,
   revision: string
@@ -24,11 +24,18 @@ export function usePluginDeclaredSettings(
 
   useEffect(() => {
     let current = true
-    void load().then((next) => current && setSnapshot(next))
+    const reload = (): void => void load().then((next) => current && setSnapshot(next))
+    reload()
+    const unsubscribe = window.api?.plugins?.onSettingsChanged?.((change) => {
+      if (change.pluginKey === pluginKey) {
+        reload()
+      }
+    })
     return () => {
       current = false
+      unsubscribe?.()
     }
-  }, [load, revision])
+  }, [load, pluginKey, revision])
 
   const write = useCallback(
     (key: string, value: PluginJsonValue): void => {

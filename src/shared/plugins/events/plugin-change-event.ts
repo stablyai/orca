@@ -3,3 +3,7 @@ export type PluginChangeEvent = {
   contentPacksChanged: boolean
   requiredPluginFailuresChanged?: boolean
 }
+
+/** Main → renderer: a plugin's settings.json changed, so a shown snapshot must be re-read. */
+export const PLUGIN_SETTINGS_CHANGED_CHANNEL = 'plugins:settingsChanged'
+export type PluginSettingsChangedEvent = { pluginKey: string }
