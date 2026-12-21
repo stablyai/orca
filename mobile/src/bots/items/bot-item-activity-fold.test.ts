@@ -4,6 +4,7 @@ import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixtu
 import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import {
   botItemFoldedAskSummary,
+  resolveMobileActivityFold,
   splitBotItemActivityBeforeLiveAsk
 } from './bot-item-activity-fold'
 
@@ -124,5 +125,47 @@ describe('bot-item-activity-fold', () => {
     )
     expect(unfolded.earlier).toEqual([])
     expect(unfolded.recent.map((e) => e.key)).toEqual(['e1', 'e2', 'e5'])
+  })
+
+  it('latches open and avoids forced folding when readerMoved arrives while waiting for readiness or earlier pages', () => {
+    const item = makeTestBotItem(1, { status: 'needs_you', waitingAsk: 'e3' })
+    const entries = botItemActivity(item, [
+      { id: 'e1', kind: 'commented', actor: BOT, at: 1, data: { text: 'Old' } },
+      { id: 'e2', kind: 'commented', actor: OWNER, at: 2, data: { text: 'Owner reply' } },
+      ask('e3', 3, ['Proceed?'], 'Own context')
+    ])
+
+    const duringPrefHydration = resolveMobileActivityFold({
+      entries,
+      liveAsk: 'e3',
+      initialScrollPosition: 'last-reply',
+      initialScrollPositionReady: false,
+      waitingLoading: false,
+      readerMoved: true,
+      foldVisit: { kind: 'pending' }
+    })
+    expect(duringPrefHydration.nextFold).toEqual({ kind: 'open', expandBoundaryKey: null })
+
+    const afterHydration = resolveMobileActivityFold({
+      entries,
+      liveAsk: 'e3',
+      initialScrollPosition: 'last-reply',
+      initialScrollPositionReady: true,
+      waitingLoading: false,
+      readerMoved: true,
+      foldVisit: duringPrefHydration.nextFold
+    })
+    expect(afterHydration.nextFold).toEqual({ kind: 'open', expandBoundaryKey: null })
+
+    const duringWaitingLoad = resolveMobileActivityFold({
+      entries,
+      liveAsk: 'e3',
+      initialScrollPosition: 'bottom',
+      initialScrollPositionReady: true,
+      waitingLoading: true,
+      readerMoved: true,
+      foldVisit: { kind: 'pending' }
+    })
+    expect(duringWaitingLoad.nextFold).toEqual({ kind: 'open', expandBoundaryKey: null })
   })
 })

@@ -67,7 +67,8 @@ export function MobileBotItemActivity({
   onExpandEarlier,
   scopeKey,
   initialScrollPosition: initialScrollPositionProp,
-  onInitialScroll
+  onInitialScroll,
+  readerMoved = false
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -98,6 +99,8 @@ export function MobileBotItemActivity({
   initialScrollPosition?: BotItemInitialScrollPosition
   /** Called once per item visit under 'last-reply' once the initial scroll target is measurable. */
   onInitialScroll?: (instruction: MobileBotItemInitialScrollInstruction) => void
+  /** True once the reader scrolls or jumps during this visit so delayed reads never force a fold. */
+  readerMoved?: boolean
 }) {
   const { position: storedInitialScrollPosition, ready: storedScrollPositionReady } =
     useBotItemInitialScrollPositionState()
@@ -143,6 +146,7 @@ export function MobileBotItemActivity({
     initialScrollPosition,
     initialScrollPositionReady,
     waitingLoading,
+    readerMoved,
     viewer,
     foldVisit
   })
@@ -165,6 +169,7 @@ export function MobileBotItemActivity({
       !onInitialScroll ||
       events.length === 0 ||
       waitingLoading ||
+      readerMoved ||
       initialScrolledScope.current === scrollScope
     ) {
       return
@@ -195,6 +200,7 @@ export function MobileBotItemActivity({
     onInitialScroll,
     events.length,
     waitingLoading,
+    readerMoved,
     scrollScope,
     initialTarget.kind,
     initialTargetKey
@@ -291,6 +297,7 @@ export function MobileBotItemActivity({
       sent?.askId === entry.event.id ||
       replied.asks.has(entry.event.id) ||
       (entry.waiting && replied.unknown) ||
+      (initialScrollPosition === 'last-reply' && entry.key === initialTargetKey) ||
       (initialScrollPosition === 'last-reply' &&
         entry.ended === 'replaced' &&
         expandFromIndex !== null &&

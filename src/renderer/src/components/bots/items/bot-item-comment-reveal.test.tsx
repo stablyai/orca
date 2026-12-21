@@ -104,6 +104,7 @@ it('does not call jumpToLatest on cached entry to fresh bottom transition if the
   const scrollMessageToTop = vi.fn()
   const scrollToTop = vi.fn()
   const jumpToLatest = vi.fn()
+  const onReaderMoved = vi.fn()
 
   const cachedEvents: BotItemEvent[] = [
     { id: 'e1', kind: 'commented', actor: OWNER, at: 1, data: { text: 'Owner first reply' } },
@@ -124,7 +125,10 @@ it('does not call jumpToLatest on cached entry to fresh bottom transition if the
         scrollMessageToTop,
         scrollToTop,
         jumpToLatest,
-        'last-reply'
+        'last-reply',
+        undefined,
+        undefined,
+        onReaderMoved
       ),
     { initialProps: { view: makeView(cachedEvents, false) } }
   )
@@ -134,7 +138,9 @@ it('does not call jumpToLatest on cached entry to fresh bottom transition if the
 
   act(() => {
     scroller.dispatchEvent(new WheelEvent('wheel'))
+    scroller.dispatchEvent(new WheelEvent('wheel'))
   })
+  expect(onReaderMoved).toHaveBeenCalledTimes(1)
 
   rerender({ view: makeView(freshEvents, true) })
 

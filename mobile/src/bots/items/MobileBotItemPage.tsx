@@ -202,9 +202,7 @@ export function MobileBotItemPage({
           onRetry={view.retry}
         />
         {/* Measured as the dock is, so a toast sits above the row. */}
-        <View onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}>
-          {stepRow}
-        </View>
+        <View onLayout={(e) => onCommentBoxHeight(e.nativeEvent.layout.height)}>{stepRow}</View>
       </View>
     )
   }
@@ -346,6 +344,7 @@ export function MobileBotItemPage({
                   onExpandEarlier={jump.tail.releaseFollow}
                   scopeKey={itemKey}
                   onInitialScroll={jump.applyInitialScroll}
+                  readerMoved={jump.userScrolled}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

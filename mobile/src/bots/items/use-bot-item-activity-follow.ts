@@ -44,6 +44,11 @@ export function useBotItemActivityFollow(args: {
   const viewHeight = useRef(0)
   const contentHeight = useRef(0)
   const userScrolledScope = useRef<string | null>(null)
+  const [userScrolledInScope, setUserScrolledInScope] = useState<string | null>(null)
+  const markUserScrolled = useCallback(() => {
+    userScrolledScope.current = scopeKey
+    setUserScrolledInScope((prev) => (prev === scopeKey ? prev : scopeKey))
+  }, [scopeKey])
   const scopeKeyRef = useRef(scopeKey)
   scopeKeyRef.current = scopeKey
   // Where a centring or initial alignment scroll is headed: until it lands there, its scroll events are Orca's.
@@ -137,11 +142,11 @@ export function useBotItemActivityFollow(args: {
         !clampedByShrink &&
         Math.abs(contentOffset.y - prevOffset) > 1
       ) {
-        userScrolledScope.current = scopeKey
+        markUserScrolled()
       }
       report(event.nativeEvent, step === 'reader')
     },
-    [report, scopeKey]
+    [report, scopeKey, markUserScrolled]
   )
   const pin = tail.pinToTailAfterContentResize
   const recheckEnd = useCallback(() => {
@@ -178,6 +183,7 @@ export function useBotItemActivityFollow(args: {
   /** A span measured in the window to the middle of the view, as the desktop centres a question. */
   const center = useCallback(
     (y: number, height: number, animated: boolean) => {
+      markUserScrolled()
       release()
       programmaticTailScroll.current = null
       scroll.current?.measureInWindow((_x, top, _width, view) => {
@@ -194,7 +200,7 @@ export function useBotItemActivityFollow(args: {
         scroll.current?.scrollTo({ y: at, animated })
       })
     },
-    [release, scopeKey]
+    [markUserScrolled, release, scopeKey]
   )
   const alignToTopInternal = useCallback(
     (y: number, animated: boolean, abortOnUserScroll: boolean) => {
@@ -236,28 +242,30 @@ export function useBotItemActivityFollow(args: {
     [release, scopeKey]
   )
   const jumpToTail = useCallback(() => {
+    markUserScrolled()
     centring.current = null
     followTail()
-  }, [followTail])
+  }, [markUserScrolled, followTail])
   const startUserScroll = tail.beginUserScroll
   const beginUserScroll = useCallback(() => {
-    userScrolledScope.current = scopeKey
+    markUserScrolled()
     startUserScroll()
-  }, [scopeKey, startUserScroll])
+  }, [markUserScrolled, startUserScroll])
   const applyInitialScroll = useCallback(
     (instruction: { kind: 'bottom' } | { kind: 'top' } | { kind: 'entry'; y: number }) => {
       if (userScrolledScope.current === scopeKey) {
         return
       }
       if (instruction.kind === 'bottom') {
-        jumpToTail()
+        centring.current = null
+        followTail()
       } else if (instruction.kind === 'top') {
         scrollToTop(false)
       } else {
         alignToTopInternal(instruction.y, false, true)
       }
     },
-    [scopeKey, jumpToTail, scrollToTop, alignToTopInternal]
+    [scopeKey, followTail, scrollToTop, alignToTopInternal]
   )
   return {
     tail,
@@ -270,7 +278,8 @@ export function useBotItemActivityFollow(args: {
     scrollToTop,
     beginUserScroll,
     applyInitialScroll,
-    jumpToTail
+    jumpToTail,
+    userScrolled: userScrolledInScope === scopeKey
   }
 }
 

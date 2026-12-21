@@ -305,10 +305,11 @@ it('on web, a user scroll cancels a pending initial entry scroll without false-f
   act(() => follow!.scrollToTop(false))
   settle(view)
 
-  // Programmatic tail scroll must not mark user scroll either.
-  act(() => follow!.jumpToTail())
+  // Programmatic initial bottom scroll must not mark user scroll either.
+  act(() => follow!.applyInitialScroll({ kind: 'bottom' }))
   settle(view)
   expect(view.y).toBe(2000 - VIEW_HEIGHT)
+  expect(follow!.userScrolled).toBe(false)
 
   // Because none of the above were user scrolls, initial entry scroll still applies.
   act(() => follow!.applyInitialScroll({ kind: 'entry', y: -500 }))
@@ -354,4 +355,50 @@ it('re-arms tail follow when followOnOpen resolves from false to true before any
   followOnOpen = true
   act(() => renderer!.update(createElement(Harness)))
   expect(view.y).toBe(250)
+})
+
+it('marks userScrolled on jumpToTail and center so pending initial measureInWindow callbacks and later applyInitialScroll do not pull back', () => {
+  followOnOpen = false
+  const pendingMeasures: ((x: number, y: number, w: number, h: number) => void)[] = []
+  const view = mount()
+  view.contentHeight = 2000
+  view.measureInWindow = (callback) => {
+    pendingMeasures.push(callback)
+  }
+  const scrollToSpy = vi.spyOn(view, 'scrollTo')
+  layout(view, VIEW_HEIGHT)
+  expect(follow!.userScrolled).toBe(false)
+
+  // Initial entry alignment begins measuring asynchronously; tapping Scroll to latest cancels it.
+  act(() => follow!.applyInitialScroll({ kind: 'entry', y: 450 }))
+  expect(pendingMeasures).toHaveLength(1)
+  act(() => follow!.jumpToTail())
+  expect(follow!.userScrolled).toBe(true)
+  expect(view.y).toBe(2000 - VIEW_HEIGHT)
+  act(() => pendingMeasures.shift()!(0, 0, 400, VIEW_HEIGHT))
+  expect(scrollToSpy).not.toHaveBeenCalled()
+  act(() => follow!.applyInitialScroll({ kind: 'top' }))
+  expect(scrollToSpy).not.toHaveBeenCalled()
+
+  // Fresh scope: quote jump (center) cancels a pending initial measureInWindow callback and lands on the quote.
+  scopeKey = 'host\0bot\0item-2'
+  act(() => renderer!.update(createElement(Harness)))
+  expect(follow!.userScrolled).toBe(false)
+  view.y = 0
+  settle(view)
+  scrollToSpy.mockClear()
+
+  act(() => follow!.applyInitialScroll({ kind: 'entry', y: 450 }))
+  act(() => follow!.center(700, 100, false))
+  expect(follow!.userScrolled).toBe(true)
+  expect(pendingMeasures).toHaveLength(2)
+
+  // Stale initial measurement resolves first and is ignored.
+  act(() => pendingMeasures.shift()!(0, 0, 400, VIEW_HEIGHT))
+  expect(scrollToSpy).not.toHaveBeenCalled()
+
+  // The quote jump's own measurement resolves and scrolls to center the quote.
+  act(() => pendingMeasures.shift()!(0, 0, 400, VIEW_HEIGHT))
+  expect(scrollToSpy).toHaveBeenCalledTimes(1)
+  expect(view.y).toBe(450)
 })

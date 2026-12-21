@@ -117,15 +117,23 @@ function flushRaf() {
 }
 
 function makeProps(overrides: {
+  viewer?: {
+    shareViewer?: {
+      accountId: string
+      ownerName: string | null
+      teammates: { accountId: string; name: string }[]
+    }
+  }
   item?: ReturnType<typeof makeTestBotItem>
   events: readonly BotItemEvent[]
   hasEarlier?: boolean
   initialScrollPosition?: 'bottom' | 'last-reply'
   onInitialScroll: (instruction: MobileBotItemInitialScrollInstruction) => void
   onReveal?: (y: number, height: number, animated: boolean) => void
+  readerMoved?: boolean
 }) {
   return {
-    viewer: { shareViewer: undefined },
+    viewer: overrides.viewer ?? { shareViewer: undefined },
     item: overrides.item ?? makeTestBotItem(1, { uid: 'item-1', waitingAsk: 'e-ask' }),
     events: overrides.events,
     botName: 'Bot builder',
@@ -137,7 +145,8 @@ function makeProps(overrides: {
     asking: false,
     hasEarlier: overrides.hasEarlier ?? false,
     initialScrollPosition: overrides.initialScrollPosition ?? 'last-reply',
-    onInitialScroll: overrides.onInitialScroll
+    onInitialScroll: overrides.onInitialScroll,
+    readerMoved: overrides.readerMoved ?? false
   }
 }
 
@@ -455,4 +464,112 @@ it('expands a before-entry fold when jumping to a quoted question in earlier ent
 
   expect(tree!.root.findAllByProps({ testID: 'bot-item-show-earlier' })).toHaveLength(0)
   expect(onReveal).toHaveBeenCalledWith(120, 80, true)
+})
+
+it('does not force fold or run initial scroll when waitingLoading clears after readerMoved', () => {
+  const onInitialScroll = vi.fn()
+  const item = makeTestBotItem(7, { uid: 'item-7', status: 'needs_you', waitingAsk: 'e-ask' })
+  const newestPage: BotItemEvent[] = [
+    { id: 'e-late', kind: 'commented', actor: BOT, at: 3, data: { text: 'Late update' } }
+  ]
+
+  act(() => {
+    tree = create(
+      createElement(
+        MobileBotItemActivity,
+        makeProps({ item, events: newestPage, hasEarlier: true, onInitialScroll })
+      )
+    )
+  })
+  flushRaf()
+
+  const mergedEvents: BotItemEvent[] = [
+    { id: 'e-owner', kind: 'commented', actor: OWNER, at: 1, data: { text: 'Owner reply' } },
+    {
+      id: 'e-ask',
+      kind: 'commented',
+      actor: BOT,
+      at: 2,
+      data: {
+        text: 'Question',
+        ask: { questions: [{ prompt: 'Proceed?', options: [{ label: 'Yes' }] }] }
+      }
+    },
+    ...newestPage
+  ]
+  entryYByKey.set('e-ask', 200)
+
+  act(() => {
+    tree!.update(
+      createElement(
+        MobileBotItemActivity,
+        makeProps({
+          item,
+          events: mergedEvents,
+          hasEarlier: false,
+          readerMoved: true,
+          onInitialScroll
+        })
+      )
+    )
+  })
+  flushRaf()
+
+  expect(tree!.root.findAllByProps({ testID: 'bot-item-show-earlier' })).toHaveLength(0)
+  expect(onInitialScroll).not.toHaveBeenCalled()
+})
+
+it('keeps a shared-bot ask answered by a teammate expanded when it is the initial target', () => {
+  const onInitialScroll = vi.fn()
+  const viewer = {
+    shareViewer: {
+      accountId: 'acc-self',
+      ownerName: 'Owner',
+      teammates: [{ accountId: 'acc-teammate', name: 'Teammate' }]
+    }
+  }
+  const selfActor = {
+    kind: 'owner' as const,
+    person: { accountId: 'acc-self', name: 'Self' }
+  }
+  const teammateActor = {
+    kind: 'owner' as const,
+    person: { accountId: 'acc-teammate', name: 'Teammate' }
+  }
+  const item = makeTestBotItem(8, { uid: 'item-8', status: 'working', waitingAsk: undefined })
+  const events: BotItemEvent[] = [
+    { id: 'e1', kind: 'commented', actor: selfActor, at: 1, data: { text: 'My last reply' } },
+    {
+      id: 'e2',
+      kind: 'commented',
+      actor: BOT,
+      at: 2,
+      data: {
+        text: 'Shared ask',
+        ask: { questions: [{ prompt: 'Ship to staging?', options: [{ label: 'Yes' }] }] }
+      }
+    },
+    {
+      id: 'e3',
+      kind: 'commented',
+      actor: teammateActor,
+      at: 3,
+      data: { text: 'Yes', answers: 'e2' }
+    }
+  ]
+  entryYByKey.set('e2', 160)
+
+  act(() => {
+    tree = create(
+      createElement(MobileBotItemActivity, makeProps({ viewer, item, events, onInitialScroll }))
+    )
+  })
+  flushRaf()
+
+  expect(tree!.root.findAllByType('MobileBotItemFoldedAskCard' as never)).toHaveLength(0)
+  expect(
+    tree!.root.findAllByType('CommentCard' as never).map((node) => node.props.entryKey)
+  ).toEqual(['e2', 'e3'])
+  expect(onInitialScroll).toHaveBeenCalledTimes(1)
+  expect(onInitialScroll).toHaveBeenCalledWith({ kind: 'entry', y: 160 })
 })
