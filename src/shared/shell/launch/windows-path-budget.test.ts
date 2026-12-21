@@ -58,3 +58,22 @@ it('fits omitted low priority entries back into tail-removal slack in their orig
     'C:/one'
   ])
 })
+
+it('allows only a matching leading PTY launcher prefix within the final ceiling', () => {
+  const base = `C:/user;${'x'.repeat(30_712)}`
+  const path = `C:/Orca/bin;${base}`
+  const options = { platform: 'win32' as const, pathPrefix: 'C:/Orca/bin' }
+  const env = { PATH: path }
+  expect(boundWindowsPathEnv(env, options)).toBe(false)
+  expect(env.PATH).toBe(path)
+  const plain = { ...env }
+  expect(boundWindowsPathEnv(plain, { platform: 'win32' })).toBe(true)
+  expect(plain.PATH.length).toBeLessThanOrEqual(30_720)
+  const other = { Path: `C:/other;${base}` }
+  expect(boundWindowsPathEnv(other, options)).toBe(true)
+  expect(other.Path.length).toBeLessThanOrEqual(30_720)
+  const long = `C:/${'y'.repeat(1500)}`
+  const oversized = { PATH: `${long};${base}` }
+  expect(boundWindowsPathEnv(oversized, { ...options, pathPrefix: long })).toBe(true)
+  expect(oversized.PATH.length).toBeLessThanOrEqual(31_744)
+})

@@ -248,7 +248,7 @@ export function finalizeDaemonPtyEnvironment(
     : undefined
   promoteAgentTeamsShimPath(env, requestedPath)
   stripLegacyTerminalShimEnv(env, process.platform)
-  boundWindowsPathEnv(env)
+  boundWindowsPathEnv(env, { pathPrefix: requestedEnv?.ORCA_WINDOWS_CLI_PATH_PREFIX })
   dropIncoherentCondaActivationEnv(env, process.platform)
   stripPiProcessOwnerEnv(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.

@@ -132,7 +132,7 @@ export function mergeShellPathSegments(
     windowsPathOwnership.restore(process.env)
   }
   const envKey = resolvePathEnvKey(process.env, process.platform)
-  const current = process.env[envKey] ?? ''
+  const current = process.env[envKey] ?? (windows ? '' : (process.env.Path ?? ''))
   const pathDelimiter = windows ? pathWin32.delimiter : delimiter
   const pathKey = windows ? createWindowsPathKey() : (segment: string): string => segment
   const currentSegments = current.split(pathDelimiter).filter(Boolean)

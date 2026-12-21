@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import {
   applyClaudeAgentViewEnv,
   applyClaudeHookPluginEnv,
@@ -297,11 +298,15 @@ export function buildPtyHostEnv(
     }
     delete baseEnv.ORCA_CLI_COMMAND
   }
+  delete baseEnv.ORCA_WINDOWS_CLI_PATH_PREFIX
   const cliLauncher = prependOrcaCliDirToChildPath(baseEnv, {
     isPackaged: opts.isPackaged,
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
+  if (process.platform === 'win32' && !opts.isWsl && cliLauncher) {
+    baseEnv.ORCA_WINDOWS_CLI_PATH_PREFIX = dirname(cliLauncher)
+  }
   appendAgentFallbackDirsToChildPath(baseEnv, process.platform, {
     includeCodexAppFallback: !opts.isWsl
   })

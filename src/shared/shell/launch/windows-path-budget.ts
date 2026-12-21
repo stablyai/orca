@@ -1,6 +1,4 @@
 export const WINDOWS_SAFE_PATH_MAX_CHARS = 30_720
-// Reserve room for Orca's standard launcher prepend before the final child fit.
-export const WINDOWS_APP_PATH_MAX_CHARS = WINDOWS_SAFE_PATH_MAX_CHARS - 1024
 const WINDOWS_STATUS_NO_MEMORY_EXIT_CODE = 0xc0000017
 const WINDOWS_STATUS_NO_MEMORY_SIGNED_EXIT_CODE = -1073741801
 
@@ -173,10 +171,21 @@ export function fitWindowsPathSegments(
   return entries.map((entry) => entry.segment)
 }
 
+function windowsPathPrefixAllowance(path: string, prefix?: string): number {
+  if (!prefix) {
+    return 0
+  }
+  const first = path.split(';', 1)[0] ?? ''
+  return normalizeWindowsPathSegmentKey(first) === normalizeWindowsPathSegmentKey(prefix)
+    ? Math.min(first.length + 1, 1024)
+    : 0
+}
+
 export function boundWindowsPathEnv(
   env: Record<string, string | undefined>,
   options?: {
     platform?: NodeJS.Platform
+    pathPrefix?: string
     maxChars?: number
     lowPriorityKeys?: ReadonlySet<string>
   }
@@ -192,8 +201,12 @@ export function boundWindowsPathEnv(
     if (key.toLowerCase() !== 'path' || current === undefined || current.length <= maxChars) {
       continue
     }
+    const pathMaxChars = maxChars + windowsPathPrefixAllowance(current, options?.pathPrefix)
+    if (current.length <= pathMaxChars) {
+      continue
+    }
     env[key] = fitWindowsPathSegments(current.split(';'), {
-      maxChars,
+      maxChars: pathMaxChars,
       env,
       lowPriorityKeys: options?.lowPriorityKeys
     }).join(';')
