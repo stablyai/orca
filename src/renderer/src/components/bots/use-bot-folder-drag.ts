@@ -5,12 +5,19 @@ import {
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { saveFolders } from './bot-folder-storage'
-import { moveToFolder, reorderFolder, type FolderLayout } from './bot-sidebar-folders'
+import {
+  moveToFolder,
+  reorderFolder,
+  snapshotVisibleOrder,
+  type FolderLayout
+} from './bot-sidebar-folders'
+import { switchBotSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
   layout: FolderLayout
   savedEntries: readonly Entry[]
+  visibleEntries: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
 }
@@ -147,22 +154,37 @@ export function dropInBotFolders(
   list: HTMLElement | null,
   drag: FolderDrag,
   keys: readonly string[],
+  canReorder: boolean,
   manual: boolean
 ): void {
   if (!list) {
     return
   }
-  const target = targetAt(list, event, id, manual)
+  const target = targetAt(list, event, id, canReorder)
   if (!target) {
     return
   }
   const savedIds = drag.savedEntries.map((e) => e.id)
+  const visibleIds = drag.visibleEntries.map((e) => e.id)
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
-      void saveFolders((layout) =>
-        reorderFolder(layout, id, relativeTo, after, manual ? savedIds : undefined)
-      )
+      const switchesToManual = !manual
+      void saveFolders((layout) => {
+        const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
+        const moved = reorderFolder(
+          base,
+          id,
+          relativeTo,
+          after,
+          canReorder ? (switchesToManual ? visibleIds : savedIds) : undefined
+        )
+        return moved === base ? layout : moved
+      }).then((saved) => {
+        if (saved && switchesToManual) {
+          switchBotSortToManualAfterDrop()
+        }
+      })
     }
     return
   }
@@ -174,11 +196,22 @@ export function dropInBotFolders(
     target.folder ??
     drag.layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
     null
-  void saveFolders((layout) =>
-    moveToFolder(layout, keys, { folder, relativeTo, after }, savedIds)
-  ).then((saved) => {
+  const switchesToManual = !manual && relativeTo !== undefined && after !== undefined
+  void saveFolders((layout) => {
+    const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
+    const moved = moveToFolder(
+      base,
+      keys,
+      { folder, relativeTo, after },
+      switchesToManual ? visibleIds : savedIds
+    )
+    return moved === base ? layout : moved
+  }).then((saved) => {
     if (saved) {
       drag.clearSelection()
+      if (switchesToManual) {
+        switchBotSortToManualAfterDrop()
+      }
     }
   })
 }

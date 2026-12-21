@@ -466,3 +466,14 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
   }
   expect(updateSpy).not.toHaveBeenCalled()
 })
+
+it('refuses a teammate’s bots.update sidebarOrder change so the owner’s order stays unchanged', async () => {
+  const owned: Bot = { ...AGENT, sidebarOrder: 5 }
+  vi.spyOn(runtime.bots, 'list').mockReturnValue([owned])
+  const updateSpy = vi.spyOn(runtime.bots, 'update')
+  await expect(
+    call(TEAMMATE, 'bots.update', { botId: owned.id, updates: { sidebarOrder: 0 } })
+  ).rejects.toThrow(/Only the owner can change sidebar order/)
+  expect(updateSpy).not.toHaveBeenCalled()
+  expect(runtime.bots.list()[0]?.sidebarOrder).toBe(5)
+})

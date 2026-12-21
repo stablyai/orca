@@ -23,6 +23,11 @@ import {
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import {
+  isSharedBotHost,
+  setSharedBotSidebarOrder
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { switchBotSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
@@ -30,6 +35,7 @@ export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
+  manual: boolean,
   folderDrag?: FolderDrag
 ) {
   const botIdsByBucket = useMemo(
@@ -39,12 +45,14 @@ export function useBotSidebarReorder(
   const folders = folderDrag?.layout.folders
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
-      // An entry never placed takes no order, so the first drop writes one for every entry.
+      // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
       entries.map((entry) => [
         entry.id,
         {
           parentGroupId: null,
-          tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+          tabOrder: manual
+            ? ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
+            : -1
         }
       ])
     )
@@ -52,19 +60,26 @@ export function useBotSidebarReorder(
       items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
     }
     return items
-  }, [entries, folders])
+  }, [entries, folders, manual])
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
+      if (!entry) {
         return
       }
-      const saved =
-        entry.kind === 'group'
+      const owner = entry.kind === 'bot' ? entry.bot : entry.group
+      const isShared = entry.kind === 'bot' && isSharedBotHost(entry.bot.hostId)
+      // A disconnected server's rows keep their place; a first drop doesn't write to them.
+      if (!isShared && readBotHostState(owner.hostId) !== 'live') {
+        return
+      }
+      switchBotSortToManualAfterDrop()
+      if (owner.sidebarOrder === sidebarOrder) {
+        return
+      }
+      const saved = isShared
+        ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
+        : entry.kind === 'group'
           ? callBotRpc(entry.group, 'bots.groups.reorder', {
               groupId: entry.group.id,
               sidebarOrder
@@ -124,7 +139,8 @@ export function useBotSidebarReorder(
                   listRef.current,
                   { ...folderDrag, clearSelection: batch.clearSelection },
                   keys,
-                  canReorder
+                  canReorder,
+                  manual
                 )
               }
               return true
@@ -150,7 +166,6 @@ export function useBotSidebarReorder(
       setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }
   }
-  // Outside Manual a bot drag only moves out to another window, so it has no reorder gap.
   return {
     state: drag.state,
     draggedKeys: batch.keys,

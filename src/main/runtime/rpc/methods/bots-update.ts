@@ -54,6 +54,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (isTeammate && u.sidebarOrder !== undefined) {
+    throw new InvalidArgumentError('Only the owner can change sidebar order through bots.update.')
+  }
   if (
     isTeammate &&
     (u.slack !== undefined ||

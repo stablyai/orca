@@ -4,7 +4,8 @@ import {
   deleteBotFolder,
   moveToFolder,
   readFolderLayout,
-  reorderFolder
+  reorderFolder,
+  snapshotVisibleOrder
 } from './bot-sidebar-folders'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
@@ -140,4 +141,29 @@ it('keeps a newly arrived bot above a folder when the last saved bot above it is
       true
     ).rows.map((row) => row.id)
   ).toEqual(['local/x', 'folder:work', 'local/a'])
+})
+
+it('snapshots visible non-Manual order before a positional drop while keeping hidden rows', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [{ id: 'work', name: 'Work', keys: ['peer/hidden', 'local/a', 'local/b'] }],
+      loose: ['local/c', 'local/d']
+    })
+  )
+  const visible = ['local/b', 'local/a', 'local/d', 'local/c']
+  const seeded = snapshotVisibleOrder(layout, visible)
+  const moved = moveToFolder(
+    seeded,
+    ['local/c'],
+    { folder: null, relativeTo: 'local/d', after: false },
+    visible
+  )
+  expect(moved.folders[0]?.keys).toEqual(['local/b', 'local/a', 'peer/hidden'])
+  expect(
+    arrangeFolders(
+      visible.map((id) => ({ id })),
+      moved,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['folder:work', 'local/b', 'local/a', 'local/c', 'local/d'])
 })

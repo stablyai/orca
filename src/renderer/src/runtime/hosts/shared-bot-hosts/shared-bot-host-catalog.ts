@@ -285,3 +285,46 @@ export function useSharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView |
   useSharedBotHosts()
   return sharedBotHostOf(hostId)
 }
+
+/** Saves this viewer's sidebar order for a shared agent locally, updating the list immediately. */
+export async function setSharedBotSidebarOrder(
+  hostId: ExecutionHostId,
+  sidebarOrder: number
+): Promise<void> {
+  const parsed = parseExecutionHostId(hostId)
+  if (parsed?.kind !== 'runtime') {
+    return
+  }
+  const { environmentId } = parsed
+  const before = views
+  let matched = false
+  const next = views.map((view) => {
+    if (view.environmentId !== environmentId) {
+      return view
+    }
+    matched = true
+    return view.sidebarOrder === sidebarOrder ? view : { ...view, sidebarOrder }
+  })
+  if (!matched) {
+    return
+  }
+  views = next
+  for (const listener of listeners) {
+    listener()
+  }
+  const save = window.api.sharedBotHosts?.setSidebarOrder
+  if (!save) {
+    return
+  }
+  try {
+    await save({ environmentId, sidebarOrder })
+  } catch (error) {
+    if (views === next) {
+      views = before
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+    throw error
+  }
+}

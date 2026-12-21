@@ -93,6 +93,8 @@ const SharedBotHostEntry = lazyZodSchema(() =>
     // When Accept on this computer put its row in the sidebar: it sorts there as a bot made then.
     // Absent on a share accepted before, or on another device, which keeps its old order.
     placedAt: z.number().int().nonnegative().optional(),
+    // Viewer-local sidebar order for this shared agent, kept on this computer instead of the owner's host.
+    sidebarOrder: z.number().int().nonnegative().optional(),
     // The home an older build kept on this computer; removed at startup (shared-bot-home-cleanup.ts).
     homeWorkspaceId: Text.optional(),
     status: KeptStatus.optional(),
@@ -138,7 +140,6 @@ const SharedBotHostsFile = lazyZodSchema(() =>
   z.looseObject({
     v: z.literal(1),
     shares: z.array(z.unknown()),
-    // Shares this account declined, and when: never offered again. Absent in a file from before.
     declined: z.array(z.unknown()).default([])
   })
 )
@@ -249,15 +250,12 @@ export class SharedBotHostStore {
     }
   }
 
-  /** Whether the last load read every kept share, so one missing from `list` is not kept. */
   readEveryShare(): boolean {
     return this.readWhole
   }
-
   list(): readonly SharedBotHostEntry[] {
     return this.entries
   }
-
   get(shareId: string): SharedBotHostEntry | undefined {
     return this.entries.find((entry) => entry.shareId === shareId)
   }
