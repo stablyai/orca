@@ -28,6 +28,25 @@ export function pullRequest(entry) {
 
 const oneOf = (value, allowed) => (allowed.includes(text(value)) ? text(value) : null)
 
+const prState = (entry) => (isRecord(entry) ? text(entry.status) || text(entry.state) : '').toLowerCase()
+
+/** Falls back to the PR entries' own state when the engine writes no top-level ci/review/merged. */
+function pipelineState(body, entries) {
+  const states = entries.map(prState)
+  const any = (pattern) => states.some((state) => pattern.test(state))
+  const ci = oneOf(body.ci, ['passing', 'failing', 'pending'])
+  const review = oneOf(body.review, ['approved', 'changes', 'pending'])
+  return {
+    ci:
+      ci ??
+      (any(/fail|red|error/) ? 'failing' : any(/pass|green|success/) ? 'passing' : any(/pending|running|queued/) ? 'pending' : null),
+    review:
+      review ??
+      (any(/changes|rejected/) ? 'changes' : any(/approved/) ? 'approved' : any(/review|waiting/) ? 'pending' : null),
+    merged: body.merged === true || entries.some((entry) => isRecord(entry) && entry.merged === true) || any(/merged/)
+  }
+}
+
 function usageLabel(body) {
   const tokens = count(body.tokens)
   const cost = count(body.costUsd)
@@ -80,8 +99,6 @@ export function toTicketCard(row, rules) {
       (Array.isArray(body.humanGates) && body.humanGates.length > 0) ||
       waitsFor(body, rules.waiters),
     canary: rules.canary?.test(row.id) ?? false,
-    ci: oneOf(body.ci, ['passing', 'failing', 'pending']),
-    review: oneOf(body.review, ['approved', 'changes', 'pending']),
-    merged: body.merged === true
+    ...pipelineState(body, Array.isArray(body.prs) ? body.prs : [])
   }
 }
