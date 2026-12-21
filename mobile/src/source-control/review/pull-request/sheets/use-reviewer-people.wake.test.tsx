@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { gitlabAssignableUsersQuery } from '../mobile-gitlab-mr-queries'
-import { useReviewerPeople } from './use-reviewer-people'
+import { useReviewerPeople, type ReviewerPeople } from './use-reviewer-people'
 
 type Client = ReturnType<typeof createFakeRpcClient>
 const request = {}
@@ -30,8 +30,10 @@ function sentWake(params: unknown): boolean {
   )
 }
 
+let people: ReviewerPeople | null = null
+
 function Sheet({ client, search }: { client: Client; search: boolean }) {
-  useReviewerPeople({
+  people = useReviewerPeople({
     provider: 'gitlab',
     hostId: 'h',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements the request surface the query uses.
@@ -99,4 +101,41 @@ it("ends a search's open that read nothing, so an immediate re-read stays passiv
   await act(async () => void queryClient.refetchQueries())
   await vi.waitFor(() => expect(client.requests[0]).toBeDefined())
   expect(sentWake(client.requests[0]!.args[1])).toBe(false)
+})
+
+it("wakes only the read the sheet's Retry starts after a refusal", async () => {
+  const client = createFakeRpcClient()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const render = (search: boolean) =>
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Sheet, { client, search })
+    )
+  await act(async () => {
+    renderer = create(render(true))
+  })
+  await vi.waitFor(() => expect(client.requests[0]).toBeDefined())
+  const refusal =
+    "WSL distro 'Ubuntu' is not running. Retry, or open a terminal in it, to start it."
+  await act(async () =>
+    client.requests[0]!.resolve({
+      id: '1',
+      ok: false,
+      error: { code: 'runtime_error', message: refusal }
+    })
+  )
+  await vi.waitFor(() => expect(people?.error).not.toBeNull())
+
+  await act(async () => people!.retry())
+  await vi.waitFor(() => expect(client.requests[1]).toBeDefined())
+  expect(sentWake(client.requests[1]!.args[1])).toBe(true)
+  await act(async () =>
+    client.requests[1]!.resolve({ id: '2', ok: true, result: [], _meta: { runtimeId: 'r' } })
+  )
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+  await act(async () => void queryClient.refetchQueries())
+  await vi.waitFor(() => expect(client.requests[2]).toBeDefined())
+  expect(sentWake(client.requests[2]!.args[1])).toBe(false)
 })

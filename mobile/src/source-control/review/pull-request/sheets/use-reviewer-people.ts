@@ -18,6 +18,8 @@ export type ReviewerPeople = {
   // Undefined until a read for this repository lands; [] is an accepted empty list.
   users: GitHubAssignableUser[] | undefined
   error: { message: string | null } | null
+  /** The user's Retry of a refused list: its one read may start a stopped WSL distro (E9). */
+  retry: () => void
 }
 
 type Target = {
@@ -85,9 +87,16 @@ export function useReviewerPeople(target: Target): ReviewerPeople & { demanded: 
   const activeQuery = isGitLab ? gitlabQuery : githubQuery
   // A dropped connection is not a refusal: the sheet says it is connecting, and the connected edge reads again.
   const refused = activeQuery.isError && !isHostNotConnectedError(activeQuery.error)
+  const retry = () => {
+    if (isGitLab) {
+      noteUserOpen(gitlabSearchKey)
+    }
+    void activeQuery.refetch()
+  }
   return {
     users,
     error: open && refused && !users ? { message: activeQuery.error?.message || null } : null,
+    retry,
     demanded
   }
 }

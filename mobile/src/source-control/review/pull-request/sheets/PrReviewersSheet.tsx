@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Users, X } from 'lucide-react-native'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -171,10 +174,11 @@ export function PrReviewersSheet({
               </Text>
             )
           ) : error ? (
-            <Text style={sheetStyles.error}>
-              {error.message ??
-                t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
-            </Text>
+            <MobileLoadErrorState
+              title={t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
+              error={error.message}
+              onRetry={people.retry}
+            />
           ) : connectionLabel ? (
             <Text style={sheetStyles.note}>{connectionLabel}</Text>
           ) : (
