@@ -1,3 +1,5 @@
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { taskSourceRuntimeTarget } from '../task-source-runtime-target'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import {
@@ -149,23 +151,32 @@ function getSmartGitHubSubmitLookupCacheKey({
   return `${repoScope}:link:${githubRepoIdentityKey(intent)}:${intent.type}:${intent.number}`
 }
 
-export function lookupSmartGitHubSubmitItem({
-  repoId,
-  repoPath,
-  sourceContext,
-  intent,
-  wakeWslDistro,
-  workItem,
-  workItemByOwnerRepo
-}: SmartGitHubSubmitLookup): Promise<GitHubWorkItem | null> {
+export function lookupSmartGitHubSubmitItem(
+  lookup: SmartGitHubSubmitLookup
+): Promise<GitHubWorkItem | null> {
+  const { repoId, repoPath, sourceContext, intent, wakeWslDistro, workItem, workItemByOwnerRepo } =
+    lookup
   const key = getSmartGitHubSubmitLookupCacheKey({ repoId, repoPath, sourceContext, intent })
   const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const now = Date.now()
   pruneSmartGitHubSubmitLookupCache(now)
   const cached = smartGitHubSubmitLookupCache.get(key)
-  // A waking read reuses any answer but never joins a passive read still in flight.
-  if (cached && cached.expiresAt > now && !(wakeWslDistro && cached.passivePending)) {
-    return cached.promise
+  if (cached && cached.expiresAt > now) {
+    if (!wakeWslDistro || !cached.passivePending) {
+      return cached.promise
+    }
+    // Only local IPC carries wake permission. A refused passive read is evicted before this retry.
+    if (intent.kind === 'hash-number') {
+      if (taskSourceRuntimeTarget(sourceContext).kind === 'environment') {
+        return cached.promise
+      }
+      return cached.promise.catch((error) => {
+        if (!isWslDistroNotRunningRefusal(error)) {
+          throw error
+        }
+        return lookupSmartGitHubSubmitItem(lookup)
+      })
+    }
   }
 
   const promise =
