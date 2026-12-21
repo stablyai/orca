@@ -7,11 +7,13 @@ import {
   type RunRequest,
   type SessionState
 } from '../../contracts'
+import { stopSessionLeftovers } from '../leftover-processes'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
 import { deliverRun, unconfirmedRun } from './deliver-branch'
 import { existingTicketBranch, onTicketBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
+import { requirePrompt } from './require-prompt'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { inspect, probeTerminal, readTail } from './session-inspection'
@@ -63,6 +65,9 @@ export function createOrcaRunnerWith(
     }
   }
 
+  const stopLeftovers = (record: SessionRecord | null) =>
+    stopSessionLeftovers(record, { exec, records: setup().records, probe })
+
   /** Refuses unless any earlier agent in this ticket's workspace is finished or proven gone. */
   async function releaseEarlier(ticketId: string): Promise<SessionRecord | null> {
     let reusable: SessionRecord | null = null
@@ -102,7 +107,7 @@ export function createOrcaRunnerWith(
       await writeDefinitions(workspace.path, await context.definitions.enabled())
       const launched = await cli.launchAgent(workspace.selector, options.agent, prompt)
       const { outcome, worktreeId } = launched
-      await requirePrompt(launched.prompt?.outcome, outcome.handle)
+      await requirePrompt(cli, launched.prompt?.outcome, outcome.handle)
       return {
         ...base,
         kind,
@@ -161,17 +166,6 @@ export function createOrcaRunnerWith(
       branch: madeBranch,
       setupMayRun: options.setup !== 'skip'
     })
-  }
-
-  /** An agent left without its prompt would idle as `live` for ever. */
-  async function requirePrompt(delivery: string | undefined, handle: string | null) {
-    if (delivery !== 'not-delivered') {
-      return
-    }
-    if (handle) {
-      await setup().cli.closeTerminal(handle)
-    }
-    throw new EngineError('invalid', 'Orca started the agent but did not deliver its prompt')
   }
 
   async function finish(record: SessionRecord, summary: string): Promise<RunOutcome> {
@@ -254,7 +248,8 @@ export function createOrcaRunnerWith(
       if (!(await request.holdsClaim())) {
         throw new EngineError('claim-lost', 'the claim is no longer held')
       }
-      const record = await launch(request)
+      const startedAt = Date.now()
+      const record = { ...(await launch(request)), startedAt }
       await records.write(record)
       claimChecks.set(record.id, request)
       return toSession(record)
@@ -307,6 +302,10 @@ export function createOrcaRunnerWith(
       return (await setup().records.all()).filter((record) => !record.cleaned).map(toSession)
     },
 
+    async stopLeftovers(session) {
+      await stopLeftovers(await setup().records.read(session.id))
+    },
+
     async stop(session) {
       const { records } = setup()
       const record = await records.read(session.id)
@@ -323,6 +322,7 @@ export function createOrcaRunnerWith(
         ...record,
         result: record.result ?? { kind: 'crash', cost: 0, reason: 'stopped' }
       })
+      await stopLeftovers(record)
     },
 
     cleanup: (session) => cleanupSession(session, { ...setup(), exec, probe, close })

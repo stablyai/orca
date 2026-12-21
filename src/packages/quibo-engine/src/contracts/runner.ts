@@ -64,7 +64,10 @@ export type RunnerHost = {
   tail?: (session: RunSession) => Promise<string | null>
   /** Sessions this host still knows about, for recovery after a restart. */
   sessions: () => Promise<RunSession[]>
+  /** Stops the agent and whatever it left running. */
   stop: (session: RunSession) => Promise<void>
+  /** Stops processes the run left behind in its workspace, never the agent's terminal; never throws. */
+  stopLeftovers?: (session: RunSession) => Promise<void>
   /** Keeps uncommitted and unpushed work and says why; never deletes a folder workspace. */
   cleanup: (session: RunSession) => Promise<string | null>
 }

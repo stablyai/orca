@@ -311,6 +311,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     }
     sent()
   } finally {
+    // Before the claim is let go, so no new agent is in the workspace yet.
+    if (session && !keepClaim && !claimLost && !run.isStopping()) {
+      await context.runner.stopLeftovers?.(session)
+    }
     clearInterval(heartbeat)
     clearInterval(watch)
     run.reportStarted()

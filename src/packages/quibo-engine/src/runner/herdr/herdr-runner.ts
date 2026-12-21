@@ -9,6 +9,7 @@ import {
   type RunRequest,
   type SessionState
 } from '../../contracts'
+import { stopSessionLeftovers } from '../leftover-processes'
 import { waitingRun } from '../orca/agent-question'
 import { writeDefinitions } from '../orca/definition-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
@@ -87,6 +88,9 @@ export function createHerdrRunnerWith(
       await records.write(record)
     }
   }
+
+  const stopLeftovers = (record: SessionRecord | null) =>
+    stopSessionLeftovers(record, { exec, records: setup().records, probe })
 
   /** Refuses unless any earlier agent of this ticket is finished or proven gone. */
   async function releaseEarlier(ticketId: string): Promise<SessionRecord | null> {
@@ -237,7 +241,8 @@ export function createHerdrRunnerWith(
       if (!(await request.holdsClaim())) {
         throw new EngineError('claim-lost', 'the claim is no longer held')
       }
-      const record = await launch(request)
+      const startedAt = Date.now()
+      const record = { ...(await launch(request)), startedAt }
       await records.write(record)
       claimChecks.set(record.id, request)
       return toSession(record)
@@ -299,6 +304,10 @@ export function createHerdrRunnerWith(
       return records.filter((record) => !record.cleaned).map(toSession)
     },
 
+    async stopLeftovers(session) {
+      await stopLeftovers(await setup().records.read(session.id))
+    },
+
     async stop(session) {
       const { records } = setup()
       const record = await records.read(session.id)
@@ -314,6 +323,7 @@ export function createHerdrRunnerWith(
         ...record,
         result: record.result ?? { kind: 'crash', cost: 0, reason: 'stopped' }
       })
+      await stopLeftovers(record)
     },
 
     async cleanup(session) {

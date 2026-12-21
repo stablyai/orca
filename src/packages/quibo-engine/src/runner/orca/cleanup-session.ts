@@ -1,4 +1,5 @@
 import type { RunSession, SessionState } from '../../contracts'
+import { stopSessionLeftovers } from '../leftover-processes'
 import { unsavedWork } from './git-workspace'
 import type { createOrcaCli, Exec } from './orca-cli'
 import type { createSessionRecords, SessionRecord } from './session-records'
@@ -28,6 +29,7 @@ export async function cleanupSession(
     await close(record)
   }
   if (record.kind === 'folder') {
+    await stopSessionLeftovers(record, { exec, records, probe })
     await records.write({ ...record, cleaned: true })
     return null
   }
@@ -38,6 +40,7 @@ export async function cleanupSession(
       return null
     }
   }
+  await stopSessionLeftovers(record, { exec, records, probe })
   const unsaved = await unsavedWork(exec, record.workspacePath, record.branch)
   if (unsaved) {
     return unsaved

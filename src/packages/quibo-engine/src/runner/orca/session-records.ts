@@ -13,6 +13,8 @@ export type SessionRecord = {
   paneKey: string | null
   /** Herdr forgets an agent once it exits; this still finds its transcript. */
   agentSession?: { agent: string; value: string }
+  /** Epoch ms, taken before the agent was launched. */
+  startedAt?: number
   result?: RunOutcome
   /** Set only after Orca confirmed the terminal closed. */
   closed?: boolean

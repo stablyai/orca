@@ -1,4 +1,5 @@
 import type { RunSession, SessionState } from '../../contracts'
+import { stopSessionLeftovers } from '../leftover-processes'
 import { unsavedWork } from '../orca/git-workspace'
 import type { createSessionRecords, SessionRecord } from '../orca/session-records'
 import type { HerdrExec } from './herdr-cli'
@@ -34,6 +35,7 @@ export async function cleanupSession(
   for (const other of finished) {
     await close(other)
   }
+  await stopSessionLeftovers(record, { exec, records, probe })
   if (record.kind === 'folder') {
     await records.write({ ...record, cleaned: true })
     return null
