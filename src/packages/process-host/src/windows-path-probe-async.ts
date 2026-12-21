@@ -126,6 +126,7 @@ export async function probeCandidateAsync(
         const clearStalled = (): void => {
           if (stalledDirectories.get(dirKey) === probePromise) {
             stalledDirectories.delete(dirKey)
+            slotWaiters.shift()?.()
           }
         }
         void probePromise.then(clearStalled, clearStalled)
