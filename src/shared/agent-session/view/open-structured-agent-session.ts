@@ -1,4 +1,5 @@
 import { workspaceKindForWorktreeId } from '../../agent-launch/contracts/workspace-launch-kind'
+import { delay } from '../../concurrency/timer-delay'
 import * as openFailure from './structured-session-open-failure-detail'
 import type {
   StructuredSessionOpenDeps,
@@ -105,6 +106,9 @@ export async function resolveStructuredSessionOpenSource(
     ...(source.kind !== 'sender' ? { agent: source.agent } : {})
   }
 }
+
+const REVEALED_TAB_POLL_MS = 300
+const REVEALED_TAB_POLLS = 8
 
 /** One policy for desktop and phone: refresh is advisory; reveal repairs missing publication. */
 export async function openStructuredAgentSession(
@@ -267,8 +271,12 @@ export async function openStructuredAgentSession(
         }
         revealed = true
         target = reply
-        await refresh()
         tab = await activate()
+        for (let poll = 0; poll < REVEALED_TAB_POLLS && !tab && current(); poll += 1) {
+          await delay(REVEALED_TAB_POLL_MS)
+          await refresh()
+          tab = await activate()
+        }
       }
     }
     if (!current()) {

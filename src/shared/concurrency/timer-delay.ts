@@ -53,3 +53,9 @@ function parseExactIntegerNumericText(raw: string): bigint | null {
   }
   return BigInt(digits.slice(0, -removedDigits) || '0')
 }
+
+export function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
