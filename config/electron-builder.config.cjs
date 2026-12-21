@@ -670,6 +670,13 @@ module.exports = {
         'orca_menu_dead_key.node'
       )
       await signMacStandaloneHelper(menuDeadKeyAddon, 'Menu dead-key guard', context.packager)
+      const clipboardTextAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-clipboard-text',
+        'orca_clipboard_text.node'
+      )
+      await signMacStandaloneHelper(clipboardTextAddon, 'Clipboard text reader', context.packager)
       const historySwipeAddon = buildMacNativeAddon(
         resourcesDir,
         architecture,

@@ -147,10 +147,7 @@ export function registerClipboardHandlers(
   ipc.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
     return assertClipboardTextWithinLimitWithYield(
-      await readClipboardPlainText({
-        ...clipboardFormatSnapshot(),
-        readText: () => clipboard.readText()
-      }),
+      await readClipboardPlainText(clipboardFormatSnapshot()),
       options
     )
   })

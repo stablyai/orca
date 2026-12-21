@@ -1,10 +1,14 @@
+import { throwIfClipboardReadInterrupted } from '../../../shared/clipboard/clipboard-text'
 import { clipboardFilePathsFromUrls, clipboardFilePathsFromUriList } from './clipboard-file-urls'
 import {
   isFullyQualifiedWindowsPath,
   readWindowsCopiedFilePath
 } from './clipboard-windows-image-file'
 
-type ClipboardFormatReader = { readBuffer: (format: string) => Buffer | Promise<Buffer> }
+type ClipboardFormatReader = {
+  readBuffer: (format: string) => Buffer | Promise<Buffer>
+  hasFileList?: () => Promise<boolean>
+}
 
 const FILE_LIST_MAX_BYTES = 256 * 1024
 const XML_ENTITIES: Record<string, string> = {
@@ -51,6 +55,9 @@ export async function readClipboardCopiedFilePaths(
   platform: NodeJS.Platform = process.platform
 ): Promise<string[]> {
   try {
+    if (clipboard.hasFileList && !(await clipboard.hasFileList())) {
+      return []
+    }
     const uriList = await clipboard.readBuffer('text/uri-list')
     if (uriList.length > 0) {
       const paths = clipboardFilePathsFromUriList(uriList, platform)
@@ -68,7 +75,8 @@ export async function readClipboardCopiedFilePaths(
       return filePath ? [filePath] : []
     }
     return []
-  } catch {
+  } catch (error) {
+    throwIfClipboardReadInterrupted(error)
     return []
   }
 }

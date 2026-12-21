@@ -8,6 +8,8 @@ import {
 
 export const CLIPBOARD_TEXT_READ_MAX_BYTES = 16 * 1024 * 1024
 export const CLIPBOARD_TEXT_WRITE_MAX_BYTES = 16 * 1024 * 1024
+export const CLIPBOARD_READ_INTERRUPTED_ERROR =
+  'Clipboard changed or became unavailable during paste.'
 export const CLIPBOARD_TEXT_TOO_LARGE_ERROR = 'Clipboard text is too large for this paste target.'
 export const CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR = 'Clipboard text is too large to copy safely.'
 export const CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS = 256 * 1024
@@ -141,6 +143,16 @@ export async function assertClipboardTextWriteWithinLimitWithYield(
     throw new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR)
   }
   return text
+}
+
+export function isClipboardReadInterruptedError(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(CLIPBOARD_READ_INTERRUPTED_ERROR)
+}
+
+export function throwIfClipboardReadInterrupted(error: unknown): void {
+  if (isClipboardReadInterruptedError(error)) {
+    throw error
+  }
 }
 
 export function isClipboardTextTooLargeError(error: unknown): boolean {

@@ -1,4 +1,7 @@
-import { isClipboardTextTooLargeError } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  isClipboardReadInterruptedError,
+  isClipboardTextTooLargeError
+} from '../../../../../shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
@@ -80,6 +83,10 @@ export async function pasteTerminalClipboard({
     if (isClipboardTextTooLargeError(error)) {
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-too-large' }
+    }
+    // A newer copy must not supply an image for the previous paste.
+    if (isClipboardReadInterruptedError(error)) {
+      return { status: 'skipped', reason: 'text-paste-failed' }
     }
     // Image-only clipboards can reject text reads; still try the screenshot path.
   }

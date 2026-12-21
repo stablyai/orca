@@ -1,4 +1,5 @@
 import {
+  throwIfClipboardReadInterrupted,
   isClipboardTextTooLargeError,
   type ReadClipboardTextOptions
 } from '../../../../../shared/clipboard/clipboard-text'
@@ -124,6 +125,7 @@ export async function handleAppMenuPasteRequest({
         redactedDiagnostic: rejectedResult.redactedDiagnostic
       })
     }
+    throwIfClipboardReadInterrupted(error)
     return nativePasteIntoResolvedTarget('clipboard-read-failed')
   }
   // Image-only clipboards read as no text; a native paste hands the image to the control's own paste handler.

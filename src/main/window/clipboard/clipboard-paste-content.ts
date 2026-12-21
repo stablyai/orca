@@ -1,17 +1,19 @@
-import { clipboard } from 'electron'
 import { clipboardFormatSnapshot } from './clipboard-formats'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { clipboardHtmlMayHaveLinks } from '../../../shared/clipboard/clipboard-link-html'
-import { assertClipboardTextWithinLimitWithYield } from '../../../shared/clipboard/clipboard-text'
+import {
+  assertClipboardTextWithinLimitWithYield,
+  throwIfClipboardReadInterrupted
+} from '../../../shared/clipboard/clipboard-text'
 import {
   shouldProbeClipboardPasteImage,
   type ClipboardPasteContent,
   type ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 
-/** One clipboard.read() per paste: on macOS each read waits on the pasteboard, and a stalled source app holds main for each one. */
+/** Share the format snapshot across file, HTML and image probes. */
 export async function readClipboardPasteContent(
   options: ReadClipboardPasteContentOptions = {},
   /** Text-only senders (dashboard popouts) never get file, HTML or image access. */
@@ -19,7 +21,7 @@ export async function readClipboardPasteContent(
 ): Promise<ClipboardPasteContent> {
   const reader = clipboardFormatSnapshot()
   const text = await assertClipboardTextWithinLimitWithYield(
-    await readClipboardPlainText({ ...reader, readText: () => clipboard.readText() }),
+    await readClipboardPlainText(reader),
     options
   )
   if (textOnly) {
@@ -30,7 +32,10 @@ export async function readClipboardPasteContent(
     ? await reader
         .readHtml()
         .then((html) => (clipboardHtmlMayHaveLinks(html) ? html : ''))
-        .catch(() => '')
+        .catch((error) => {
+          throwIfClipboardReadInterrupted(error)
+          return ''
+        })
     : ''
   if (!shouldProbeClipboardPasteImage(options.imageProbe, text, filePaths, process.platform)) {
     return { text, filePaths, linkHtml, hasImage: null }
@@ -39,6 +44,7 @@ export async function readClipboardPasteContent(
     const hasImage = (await readClipboardImageSource(reader)) !== null
     return { text, filePaths, linkHtml, hasImage }
   } catch (error) {
+    throwIfClipboardReadInterrupted(error)
     const imageProbeError = error instanceof Error ? error.message : String(error)
     return { text, filePaths, linkHtml, hasImage: false, imageProbeError }
   }
