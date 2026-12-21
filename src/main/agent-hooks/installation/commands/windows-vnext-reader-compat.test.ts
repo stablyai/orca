@@ -12,7 +12,10 @@ import {
   isCursorManagedCommand,
   stripManagedCursorHookEntries
 } from '../../../cursor/hook-script'
-import { definitionHasStaleManagedCommand } from '../../../copilot/copilot-managed-hook-definitions'
+import {
+  definitionHasCurrentCommand,
+  definitionHasStaleManagedCommand
+} from '../../../copilot/copilot-managed-hook-definitions'
 import { applyJcodeManagedHooks, removeJcodeManagedHooks } from '../../../jcode/hook-config'
 import {
   applyManagedKiroHooks,
@@ -442,21 +445,89 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
       )
     ).toBe(false)
 
-    // Sibling args on top-level direct keys, Claude statusLine, and Kiro V3 actions stay preserved.
-    const copilotCmd = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${PANE_CMD} (echo {}& exit 0)) & if exist ${devHooks}\\copilot-hook.cmd (call ${devHooks}\\copilot-hook.cmd SessionStart 2>nul || exit /b 0) else (echo {})"`
+    // Sibling args on direct keys, nested Claude hooks, Copilot/Cursor status checks, statusLine, and Kiro V3 stay preserved.
+    const driveRootPs = (script: string) =>
+      encodePs(script).replace(PS_EXE, 'D:/System32/WindowsPowerShell/v1.0/powershell.exe')
+    const copilotDriveStop = driveRootPs(
+      psBody(`${spHooks}\\copilot-hook.cmd`, { arg: 'Stop', fallback: '{}' })
+    )
+    const copilotCurrentStop = `C:\\Windows\\System32\\cmd.exe /d /c ${devHooks}\\copilot-hook.cmd Stop`
     const rawNonArrayArgs: { command: string; args?: string[] } = JSON.parse(
-      JSON.stringify({ command: copilotCmd, args: 'mine' })
+      JSON.stringify({ command: copilotDriveStop, args: 'mine' })
     )
     expect(
       removeManagedCommands(
         [
-          { powershell: copilotCmd, args: ['mine'] },
-          { bash: copilotCmd, args: ['mine'] },
+          { powershell: copilotDriveStop, args: ['mine'] },
+          { bash: copilotDriveStop, args: ['mine'] },
           rawNonArrayArgs
         ],
         mCopilot
       )
     ).toHaveLength(3)
+    expect(
+      definitionHasStaleManagedCommand(
+        { powershell: copilotDriveStop, args: ['mine'] },
+        copilotCurrentStop,
+        mCopilot
+      )
+    ).toBe(false)
+    expect(
+      definitionHasStaleManagedCommand(
+        { bash: copilotDriveStop, args: ['mine'] },
+        copilotCurrentStop,
+        mCopilot
+      )
+    ).toBe(false)
+    expect(
+      definitionHasStaleManagedCommand(
+        { powershell: copilotDriveStop },
+        copilotCurrentStop,
+        mCopilot
+      )
+    ).toBe(true)
+    expect(
+      definitionHasCurrentCommand(
+        { powershell: copilotCurrentStop, args: ['mine'] },
+        copilotCurrentStop
+      )
+    ).toBe(false)
+    expect(
+      definitionHasCurrentCommand({ powershell: copilotCurrentStop }, copilotCurrentStop)
+    ).toBe(true)
+    expect(
+      hasStaleManagedCursorCommand(
+        { stop: [{ command: cursorSpPrompt, args: ['mine'] }] },
+        new Map([['stop', 'C:\\current']])
+      )
+    ).toBe(false)
+
+    const nestedStringArgsHook: { type: 'command'; command: string; args?: string[] } = JSON.parse(
+      JSON.stringify({
+        type: 'command',
+        command: driveRootPs(psBody(`${spHooks}\\claude-hook.cmd`, { fallback: '{}' })),
+        args: 'mine'
+      })
+    )
+    const claudeNestedConfig = {
+      hooks: {
+        Stop: [
+          { hooks: [nestedStringArgsHook, { type: 'command' as const, command: 'echo user' }] }
+        ]
+      }
+    }
+    expect(removeManagedHooks(claudeNestedConfig, 'claude-hook.cmd').changed).toBe(false)
+    const claudeApplied = applyManagedHooks(
+      claudeNestedConfig,
+      () => ({ type: 'command', command: `${devHooks}\\claude-hook.cmd` }),
+      'claude-hook.cmd',
+      getClaudeManagedHookPlan('2.1.353'),
+      false
+    )
+    expect(claudeApplied.hooks?.Stop?.[0]?.hooks).toEqual([
+      nestedStringArgsHook,
+      { type: 'command', command: 'echo user' }
+    ])
     const statusWithArgs = {
       statusLine: {
         type: 'command',

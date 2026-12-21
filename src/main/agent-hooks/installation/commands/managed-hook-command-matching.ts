@@ -105,7 +105,10 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
   if (!isPlainObject(hook) || typeof hook.command !== 'string') {
     return false
   }
-  const args = Array.isArray(hook.args) ? hook.args : []
+  if (hook.args !== undefined && !Array.isArray(hook.args)) {
+    return false
+  }
+  const args = hook.args ?? []
   if (args.length === 0) {
     return matches(hook.command)
   }
