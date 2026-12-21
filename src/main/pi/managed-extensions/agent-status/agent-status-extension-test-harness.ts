@@ -216,9 +216,8 @@ export function createAgentStatusExtensionHarness(args: {
   }
   context.globalThis = context
 
-  const outputs = (args.extensionSources ?? [getPiAgentStatusExtensionSource(args.kind)]).map(
-    transpileExtensionSource
-  )
+  const sources = args.extensionSources ?? [getPiAgentStatusExtensionSource(args.kind)]
+  const outputs = sources.map(transpileExtensionSource)
   createContext(context)
   // Wrap evaluations so reload can reuse the same VM realm.
   const evaluateModule = (output: string): NonNullable<typeof module.exports.default> => {
@@ -276,6 +275,7 @@ export function createAgentStatusExtensionHarness(args: {
       on(name: string, listener: (event: unknown) => void) {
         piEvents.on(name, listener)
         busSubscriptions.push([name, listener])
+        return () => piEvents.off(name, listener)
       }
     }))
   }

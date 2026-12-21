@@ -29,7 +29,7 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     ...(kind === 'pi'
       ? ['type NativeChatWindow = { rows: string[]; ids: Set<string>; bytes: number }']
       : []),
-    `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' shutdownOwner?: SubagentRoster["onEvent"]; fallbackSubscribed?: boolean; nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
+    `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' shutdownOwner?: SubagentRoster["onEvent"]; detachFallback?: () => void; nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
     'const SUBAGENTS_FIELD_BYTES = Buffer.byteLength(\',"subagents":[]\')',
@@ -144,6 +144,8 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
     ...(managed
       ? []
       : [
+          // Older managed extensions retain their callback after their subscriptions are retired.
+          "  pi.on('session_shutdown', () => { lifecycleState.shutdownOwner = lifecycleState.onEvent; delete lifecycleState.detachFallback })",
           '  if (lifecycleState.onEvent && lifecycleState.onEvent !== lifecycleState.shutdownOwner) return'
         ]),
     '  if (runStateHome) runStateHome.__orcaPiSubagents = lifecycleState',
@@ -169,10 +171,15 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
     '    lifecycleState.waiting = false',
     ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     '  }',
-    // Each extension receives a distinct wrapper over the same bus. Managed can reuse fallback listeners.
     ...(kind === 'pi'
-      ? ['  delete lifecycleState.shutdownOwner', '  if (!lifecycleState.fallbackSubscribed) {']
+      ? ['  delete lifecycleState.shutdownOwner', '  lifecycleState.detachFallback?.()']
       : []),
+    ...(managed ? managedSubscriptions() : [])
+  ]
+}
+
+function managedSubscriptions(): string[] {
+  return [
     // Replaced Pi registrations lose their subscriptions; subscribe once per bus.
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiSubagentsHeard && !busRoster?.listener) {',
     '    piEventBus.__orcaPiSubagentsHeard = true',
@@ -183,8 +190,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiRunnerExitsHeard && !busRoster?.runnerExitListener) {',
     '    piEventBus.__orcaPiRunnerExitsHeard = true',
     "    piEventBus.on('subagent:process-terminal', (event: unknown) => lifecycleState.onRunnerExit?.(event))",
-    '  }',
-    ...(kind === 'pi' ? ['  }', `  lifecycleState.fallbackSubscribed = ${!managed}`] : [])
+    '  }'
   ]
 }
 
