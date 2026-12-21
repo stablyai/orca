@@ -7,13 +7,9 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { discardLocalReplies, localReplyJournal } from '../local-connectors/disconnect-replies'
+import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
-import {
-  displayNameOf,
-  resolveTelegramOwnerPlace,
-  telegramReplyAccount
-} from './telegram-addressing'
+import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
 import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
@@ -58,6 +54,7 @@ export class TelegramHostService {
   readonly bridge: TelegramBridge
   readonly claimCodes: TelegramClaimCodes
   private readonly isEnabled: () => boolean
+  private readonly replies = createLocalReplyBinding('telegram', () => this.deps.replyJournal)
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
   private readonly retries = new Map<string, { id: number; d: TelegramRouteDecision }>()
@@ -71,17 +68,19 @@ export class TelegramHostService {
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
-    const findBot = (botId?: string) =>
-      botId ? (deps.getBots().find((b) => b.id === botId) ?? null) : null
+    const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
     this.bridge = new TelegramBridge({
       seam: deps.seam,
       host: deps.host,
       stateStore: this.stateStore,
       getClient: (id) => this.clients.get(id) ?? null,
       listConnectedBotIds: () => [...this.clients.keys()],
-      getBotForTelegramId: (id) => findBot(this.botsCache.get(id)?.botId),
+      getBotForTelegramId: (id) => {
+        const cred = this.botsCache.get(id)
+        return cred ? findBot(cred.botId) : null
+      },
       getInstallationId: (id) => this.botsCache.get(id)?.installationId,
-      replyJournal: deps.replyJournal ?? localReplyJournal,
+      replyJournal: this.replies.journal,
       now: deps.now
     })
     this.router = new TelegramRouter({
@@ -167,6 +166,7 @@ export class TelegramHostService {
     this.bridge.stopWatching()
     void this.poller.stopAll().finally(() => void this.stateStore.flush().catch(() => undefined))
     ;[this.clients, this.retries].forEach((m) => m.clear())
+    this.replies.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
       this.router.clearTeammateContext(id)
@@ -203,6 +203,7 @@ export class TelegramHostService {
 
   private activateCredential(c: TelegramBotCredential): void {
     this.botsCache.set(c.telegramBotId, c)
+    this.replies.bind(c.telegramBotId, c.installationId)
     this.clients.set(
       c.telegramBotId,
       new TelegramBotApiClient({
@@ -288,7 +289,7 @@ export class TelegramHostService {
     await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
     await this.credentialStore.deleteBot(telegramBotId)
     await this.stateStore.purgeBot(telegramBotId).catch(() => {})
-    await discardLocalReplies(this.deps.replyJournal, telegramReplyAccount(telegramBotId))
+    await this.replies.discard(telegramBotId)
     this.deps.onStateChanged?.()
   }
 
@@ -296,9 +297,8 @@ export class TelegramHostService {
     for (const c of [...this.botsCache.values()].filter((e) => e.botId === botId)) {
       await this.detachBot(c.telegramBotId)
     }
-    for (const id of await this.credentialStore.deleteBotsForBot(botId).catch(() => [])) {
-      await discardLocalReplies(this.deps.replyJournal, telegramReplyAccount(id))
-    }
+    const stored = await this.credentialStore.deleteBotsForBot(botId).catch(() => [])
+    await this.replies.discardAll(stored)
   }
 
   retryPoller(telegramBotId: string): boolean {

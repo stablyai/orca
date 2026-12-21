@@ -83,6 +83,7 @@ export type JournalConnectorFilledReply = {
   prose: string
   filledAt: number
   turnStartedAt?: number
+  bindingId?: string
 }
 
 /** An outbox row not yet accepted by the cloud. */

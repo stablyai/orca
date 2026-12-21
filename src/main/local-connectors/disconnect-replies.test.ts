@@ -7,12 +7,18 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import {
+  enqueueLocalPostRow,
+  queueLocalReply
+} from '../external-conversations/local-connector-replies'
+import { LocalTurnReplyQueue } from '../external-conversations/local-turn-reply-queue'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from '../lark/lark-message-text'
 import { LarkStateStore } from '../lark/lark-state-store'
 import {
+  enqueueFilledJournalConnectorReply,
   fillJournalConnectorReplies,
   recordJournalConnectorReplies,
   sentJournalConnectorReplies
@@ -77,6 +83,7 @@ function makeSqliteJournal(cleanups: (() => Promise<void> | void)[]) {
     readOwed: async (account, after, limit) =>
       readOwedJournalConnectorReplies(db, account, after, limit),
     fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, FIXED_NOW_MS) > 0,
+    enqueueFilled: async (row) => enqueueFilledJournalConnectorReply(db, row),
     sent: async (keys) => sentJournalConnectorReplies(db, keys, FIXED_NOW_MS),
     discardAccount: async (account) => discardJournalConnectorReplies(db, account) > 0
   }
@@ -103,6 +110,14 @@ function recordDelivery(
     }
   }
   recordJournalConnectorReplies(db, { sessionId, epoch: 'ep-1' }, `msg:${deliveryId}`, false, body)
+}
+
+function fillAnswer(db: Database, account: string, deliveryId: string, prose: string): number {
+  return fillJournalConnectorReplies(
+    db,
+    [{ account, deliveryId, outcome: 'answered', answerDeliveryId: deliveryId, prose }],
+    FIXED_NOW_MS
+  )
 }
 
 function makeTelegramBot(id: string, name: string): Bot {
@@ -286,19 +301,7 @@ describe('local connector disconnect reply discard', () => {
     })
     await vi.waitFor(() => expect(started).toHaveLength(1))
     expect(started[0]!.bindingId).toBe(cred1.installationId)
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account: started[0]!.account,
-          deliveryId: 'om_normal_1',
-          outcome: 'answered',
-          answerDeliveryId: 'om_normal_1',
-          prose: 'NORMAL LARK ANSWER'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, started[0]!.account, 'om_normal_1', 'NORMAL LARK ANSWER')
     service1.repliesFilled()
     await vi.waitFor(() =>
       expect(server.ops.some((op) => JSON.stringify(op).includes('NORMAL LARK ANSWER'))).toBe(true)
@@ -330,21 +333,7 @@ describe('local connector disconnect reply discard', () => {
 
     // 3) Turn finishes AFTER disconnect: original fill updates 0 rows, and a late mid-dispatch row
     // stamped with the old installationId is fenced out on reconnect.
-    expect(
-      fillJournalConnectorReplies(
-        db,
-        [
-          {
-            account: midturn.account,
-            deliveryId: 'om_midturn_1',
-            outcome: 'answered',
-            answerDeliveryId: 'om_midturn_1',
-            prose: 'STALE ANSWER ONE'
-          }
-        ],
-        FIXED_NOW_MS
-      )
-    ).toBe(0)
+    expect(fillAnswer(db, midturn.account, 'om_midturn_1', 'STALE ANSWER ONE')).toBe(0)
     const dmExternalId = larkConversationExternalId(LARK_APP_ID, LARK_DM_CHAT_ID)
     recordDelivery(
       db,
@@ -354,19 +343,37 @@ describe('local connector disconnect reply discard', () => {
       { source: 'lark', externalId: dmExternalId },
       midturn.bindingId
     )
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account: midturn.account,
-          deliveryId: 'om_late_race',
-          outcome: 'answered',
-          answerDeliveryId: 'om_late_race',
-          prose: 'STALE LATE RACE ANSWER'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, midturn.account, 'om_late_race', 'STALE LATE RACE ANSWER')
+    // Pre-filled rows written AFTER disconnect (mid-turn `orca bot reply`, report turn end, proactive post)
+    // are stamped with a disconnected bindingId so reconnecting never posts them.
+    await queueLocalReply(journal, {
+      paneKey: 'chat:sess-om_midturn_1',
+      replyId: 'lark-reply-after-disconnect',
+      key: { source: 'lark', externalId: dmExternalId },
+      text: 'STALE LARK MIDTURN BOT REPLY',
+      turnId: FIXED_NOW_MS
+    })
+    const larkReportQueue = new LocalTurnReplyQueue({ journal: () => journal })
+    cleanups.push(() => larkReportQueue.dispose())
+    await larkReportQueue.persistWatched({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId: dmExternalId },
+      paneKey: 'chat:sess-om_midturn_1',
+      worktreeId: 'wt-lark',
+      turnId: FIXED_NOW_MS,
+      stopReason: 'success',
+      origin: 'delivery',
+      at: FIXED_NOW_MS,
+      lastAssistantMessage: 'STALE LARK REPORT END'
+    })
+    await enqueueLocalPostRow(journal, {
+      account: larkReplyAccount(LARK_APP_ID),
+      postId: 'lark-post-after-disconnect',
+      conversation: { source: 'lark', externalId: dmExternalId },
+      sessionId: 'sess-lark-post',
+      text: 'STALE LARK POST ROW'
+    })
+    expect(readJournalConnectorReplies(db).every((r) => Boolean(r.bindingId))).toBe(true)
 
     // 4) Reconnect same app to the SAME bot -> fresh installationId, nothing old is posted.
     const cred2 = await service1.credentialStore.saveApp({
@@ -384,7 +391,25 @@ describe('local connector disconnect reply discard', () => {
     await service1.bridge.drainReplies(LARK_APP_ID)
     expect(JSON.stringify(server.ops)).not.toContain('STALE ANSWER ONE')
     expect(JSON.stringify(server.ops)).not.toContain('STALE LATE RACE ANSWER')
+    expect(JSON.stringify(server.ops)).not.toContain('STALE LARK MIDTURN BOT REPLY')
+    expect(JSON.stringify(server.ops)).not.toContain('STALE LARK REPORT END')
+    expect(JSON.stringify(server.ops)).not.toContain('STALE LARK POST ROW')
     expect(readJournalConnectorReplies(db)).toHaveLength(0)
+
+    // A normal mid-turn `orca bot reply` while connected IS stamped with cred2 and delivers.
+    await queueLocalReply(journal, {
+      paneKey: 'chat:sess-connected-lark',
+      replyId: 'lark-reply-while-connected',
+      key: { source: 'lark', externalId: dmExternalId },
+      text: 'NORMAL LARK MIDTURN BOT REPLY',
+      turnId: FIXED_NOW_MS + 1
+    })
+    service1.repliesFilled()
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => JSON.stringify(op).includes('NORMAL LARK MIDTURN BOT REPLY'))
+      ).toBe(true)
+    )
 
     // 5) Disconnect and reconnect same app to a DIFFERENT bot -> a late row from cred2 is also dropped.
     await service1.disconnectApp(LARK_APP_ID, { deleteCredentials: true })
@@ -396,19 +421,7 @@ describe('local connector disconnect reply discard', () => {
       { source: 'lark', externalId: dmExternalId },
       cred2.installationId
     )
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account: larkReplyAccount(LARK_APP_ID),
-          deliveryId: 'om_late_race_2',
-          outcome: 'answered',
-          answerDeliveryId: 'om_late_race_2',
-          prose: 'STALE DIFFERENT BOT ANSWER'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, larkReplyAccount(LARK_APP_ID), 'om_late_race_2', 'STALE DIFFERENT BOT ANSWER')
     const cred3 = await service1.credentialStore.saveApp({
       appId: LARK_APP_ID,
       appSecret: 'sec_alpha',
@@ -582,19 +595,7 @@ describe('local connector disconnect reply discard', () => {
     })
     await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 3000 })
     expect(started[0]!.bindingId).toBe(install1)
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account: started[0]!.account,
-          deliveryId: started[0]!.deliveryId,
-          outcome: 'answered',
-          answerDeliveryId: started[0]!.deliveryId,
-          prose: 'NORMAL TELEGRAM ANSWER'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, started[0]!.account, started[0]!.deliveryId, 'NORMAL TELEGRAM ANSWER')
     host1.repliesFilled()
     await vi.waitFor(() =>
       expect(
@@ -631,21 +632,7 @@ describe('local connector disconnect reply discard', () => {
 
     // 3) Turn finishes AFTER disconnect: original fill updates 0 rows, and a late mid-dispatch row
     // stamped with the old installationId is fenced out on reconnect.
-    expect(
-      fillJournalConnectorReplies(
-        db,
-        [
-          {
-            account: midturn.account,
-            deliveryId: midturn.deliveryId,
-            outcome: 'answered',
-            answerDeliveryId: midturn.deliveryId,
-            prose: 'STALE TG ANSWER'
-          }
-        ],
-        FIXED_NOW_MS
-      )
-    ).toBe(0)
+    expect(fillAnswer(db, midturn.account, midturn.deliveryId, 'STALE TG ANSWER')).toBe(0)
     const dmExternalId = telegramConversationExternalId({
       telegramBotId: TG_BOT_ID,
       chatId: TG_OWNER_ID,
@@ -659,19 +646,37 @@ describe('local connector disconnect reply discard', () => {
       { source: 'telegram', externalId: dmExternalId },
       midturn.bindingId
     )
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account: midturn.account,
-          deliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:199`,
-          outcome: 'answered',
-          answerDeliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:199`,
-          prose: 'STALE TG LATE RACE'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, midturn.account, `tg:${TG_BOT_ID}:${TG_OWNER_ID}:199`, 'STALE TG LATE RACE')
+    // Pre-filled rows written AFTER detachBot (mid-turn `orca bot reply`, report turn end, proactive post)
+    // are stamped with a disconnected bindingId so reconnecting never posts them.
+    await queueLocalReply(journal, {
+      paneKey: 'chat:sess-tg-midturn',
+      replyId: 'tg-reply-after-disconnect',
+      key: { source: 'telegram', externalId: dmExternalId },
+      text: 'STALE TG MIDTURN BOT REPLY',
+      turnId: FIXED_NOW_MS
+    })
+    const tgReportQueue = new LocalTurnReplyQueue({ journal: () => journal })
+    cleanups.push(() => tgReportQueue.dispose())
+    await tgReportQueue.persistWatched({
+      kind: 'turn-ended',
+      conversation: { source: 'telegram', externalId: dmExternalId },
+      paneKey: 'chat:sess-tg-midturn',
+      worktreeId: 'wt-tg',
+      turnId: FIXED_NOW_MS,
+      stopReason: 'success',
+      origin: 'delivery',
+      at: FIXED_NOW_MS,
+      lastAssistantMessage: 'STALE TG REPORT END'
+    })
+    await enqueueLocalPostRow(journal, {
+      account: telegramReplyAccount(TG_BOT_ID),
+      postId: 'tg-post-after-disconnect',
+      conversation: { source: 'telegram', externalId: dmExternalId },
+      sessionId: 'sess-tg-post',
+      text: 'STALE TG POST ROW'
+    })
+    expect(readJournalConnectorReplies(db).every((r) => Boolean(r.bindingId))).toBe(true)
 
     // 4) Reconnect same bot -> fresh installationId, nothing old is posted.
     await host1.attachBot(baseCred('bot-atlas'))
@@ -681,7 +686,29 @@ describe('local connector disconnect reply discard', () => {
     await host1.bridge.drainReplies(TG_BOT_ID)
     expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG ANSWER')
     expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG LATE RACE')
+    expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG MIDTURN BOT REPLY')
+    expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG REPORT END')
+    expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG POST ROW')
     expect(readJournalConnectorReplies(db)).toHaveLength(0)
+
+    // A normal mid-turn `orca bot reply` while connected IS stamped with install2 and delivers.
+    await queueLocalReply(journal, {
+      paneKey: 'chat:sess-connected-tg',
+      replyId: 'tg-reply-while-connected',
+      key: { source: 'telegram', externalId: dmExternalId },
+      text: 'NORMAL TG MIDTURN BOT REPLY',
+      turnId: FIXED_NOW_MS + 1
+    })
+    host1.repliesFilled()
+    await vi.waitFor(() =>
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.method === 'sendMessage' &&
+            String(c.body.text).includes('NORMAL TG MIDTURN BOT REPLY')
+        )
+      ).toBe(true)
+    )
 
     // 5) Detach and reconnect to a DIFFERENT bot -> late row from install2 is dropped.
     await host1.detachBot(TG_BOT_ID)
@@ -693,18 +720,11 @@ describe('local connector disconnect reply discard', () => {
       { source: 'telegram', externalId: dmExternalId },
       install2
     )
-    fillJournalConnectorReplies(
+    fillAnswer(
       db,
-      [
-        {
-          account: telegramReplyAccount(TG_BOT_ID),
-          deliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:200`,
-          outcome: 'answered',
-          answerDeliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:200`,
-          prose: 'STALE TG DIFFERENT BOT'
-        }
-      ],
-      FIXED_NOW_MS
+      telegramReplyAccount(TG_BOT_ID),
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:200`,
+      'STALE TG DIFFERENT BOT'
     )
     await host1.attachBot(baseCred('bot-nova'))
     const install3 = host1.getCredential(TG_BOT_ID)?.installationId

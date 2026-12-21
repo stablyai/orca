@@ -1,6 +1,6 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
-import { discardLocalReplies, localReplyJournal } from '../local-connectors/disconnect-replies'
+import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
@@ -19,7 +19,7 @@ import {
 } from './lark-credential-store'
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { LarkRestClient } from './lark-rest-client'
-import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
+import { resolveLarkOwnerPlace } from './lark-message-text'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -38,8 +38,8 @@ export class LarkHostService {
   readonly router: LarkRouter
   readonly bridge: LarkBridge
   readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
-  private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
+  private readonly replies = createLocalReplyBinding('lark', () => this.deps.replyJournal)
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -49,8 +49,7 @@ export class LarkHostService {
   private started = false
   private closed = false
 
-  constructor(deps: LarkHostServiceDeps) {
-    this.deps = deps
+  constructor(private readonly deps: LarkHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? larkConnectorOn
     this.credentialStore =
       deps.credentialStore ??
@@ -78,7 +77,7 @@ export class LarkHostService {
         }),
       getRouter: () => this.router,
       getInstallationId: (appId) => this.appsCache.get(appId)?.installationId,
-      replyJournal: deps.replyJournal ?? localReplyJournal,
+      replyJournal: this.replies.journal,
       onSendOutcome: (appId, outcome) =>
         recordLarkSendOutcome(
           this.updateAppMetadata.bind(this),
@@ -141,6 +140,7 @@ export class LarkHostService {
   stop(): void {
     this.started = false
     this.pauseAll()
+    this.replies.clear()
     if (!this.closed) {
       this.closed = true
       this.stateStore.close()
@@ -203,6 +203,7 @@ export class LarkHostService {
     const client = new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
+    this.replies.bind(appId, credential.installationId)
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
     }
@@ -225,7 +226,7 @@ export class LarkHostService {
       await this.credentialStore.deleteApp(appId)
       this.stateStore.purgeApp(appId)
     }
-    await discardLocalReplies(this.deps.replyJournal, larkReplyAccount(appId))
+    await this.replies.discard(appId)
     this.deps.onStateChanged?.()
   }
 
@@ -241,7 +242,7 @@ export class LarkHostService {
       for (const appId of new Set([...activeIds, ...storedIds])) {
         this.teardownAppMemory(appId)
         this.stateStore.purgeApp(appId)
-        await discardLocalReplies(this.deps.replyJournal, larkReplyAccount(appId))
+        await this.replies.discard(appId)
       }
       this.deps.onStateChanged?.()
     }

@@ -1,5 +1,9 @@
 // Shared disconnect cleanup and per-connection reply fencing for local connectors (Lark, Telegram).
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { randomUUID } from 'node:crypto'
+import type {
+  JournalConnectorFilledReply,
+  JournalConnectorReplyRow
+} from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
@@ -7,14 +11,73 @@ export type DiscardableReplyJournal = ConnectorReplyJournal & {
   discardAccount?(account: string): Promise<boolean>
 }
 
+const activeBindings = new Map<string, { bindingId: string; owner: object }>()
+
 export const localReplyJournal = (): DiscardableReplyJournal | null =>
   getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
+
+/** Per-host helper tracking active connection bindings and discarding outbox rows on disconnect. */
+export function createLocalReplyBinding(
+  prefix: 'lark' | 'telegram',
+  getResolveJournal?: () => (() => DiscardableReplyJournal | null) | undefined
+) {
+  const owner = {}
+  const accountOf = (id: string) => `${prefix}:${id}`
+  const journal = () => (getResolveJournal?.() ?? localReplyJournal)()
+  return {
+    journal,
+    bind(id: string, bindingId: string | undefined): void {
+      if (bindingId) {
+        activeBindings.set(accountOf(id), { bindingId, owner })
+      }
+    },
+    discard: (id: string) => discardLocalReplies(journal, accountOf(id), owner),
+    async discardAll(ids: Iterable<string>): Promise<void> {
+      for (const id of ids) {
+        await discardLocalReplies(journal, accountOf(id), owner)
+      }
+    },
+    clear(): void {
+      for (const [account, entry] of activeBindings) {
+        if (entry.owner === owner) {
+          activeBindings.delete(account)
+        }
+      }
+    }
+  }
+}
+
+/** Stamps a pre-filled local reply row with the account's current (or disconnected) bindingId. */
+export function stampLocalFilledReply(
+  row: JournalConnectorFilledReply
+): JournalConnectorFilledReply {
+  if (row.bindingId !== undefined) {
+    return row
+  }
+  const bindingId = activeBindings.get(row.account)?.bindingId
+  return bindingId ? { ...row, bindingId } : row
+}
+
+/** Writes one pre-filled local reply row stamped with the current connection's bindingId. */
+export async function enqueueLocalFilledReply(
+  journal: ConnectorReplyJournal | null | undefined,
+  row: JournalConnectorFilledReply
+): Promise<boolean> {
+  if (!journal?.enqueueFilled || journal.readOnly) {
+    return false
+  }
+  return journal.enqueueFilled(stampLocalFilledReply(row))
+}
 
 /** Drops every pending (open and filled) outbox row for a deliberately disconnected local connector account. */
 export async function discardLocalReplies(
   resolveJournal: (() => DiscardableReplyJournal | null) | undefined,
-  account: string
+  account: string,
+  owner?: object
 ): Promise<void> {
+  if (owner) {
+    activeBindings.set(account, { bindingId: `disconnected:${randomUUID()}`, owner })
+  }
   const journal = (resolveJournal ?? localReplyJournal)()
   if (!journal || journal.readOnly || !journal.discardAccount) {
     return
