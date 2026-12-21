@@ -18,6 +18,8 @@ function main(): void {
       return
     }
     shuttingDown = true
+    // The parent may wait for our exit before closing its end of the pipe.
+    process.stdin.destroy()
     decoder.close()
     writer.close()
     session.close()
