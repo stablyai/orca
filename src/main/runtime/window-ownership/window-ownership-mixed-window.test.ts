@@ -300,6 +300,7 @@ describe('mixed sidebar windows', () => {
         ownerOf: (ws) => service.ownerOf(ws),
         sendToSenderWindow: () => {}
       },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sender is only forwarded to the test stub host.
       {} as Electron.WebContents,
       REPO_A,
       createdRow,

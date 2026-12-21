@@ -36,7 +36,9 @@ export function isFocusedWindowStatusBarVisible(
 export function isAnyWindowStatusBarVisible(
   mainStatusBarVisible: boolean,
   deps?: {
-    fullWindows?: () => readonly AppWindowEntry[]
+    fullWindows?: () => readonly (Pick<AppWindowEntry, 'windowKey' | 'kind'> & {
+      readonly window: Pick<AppWindowEntry['window'], 'isDestroyed'>
+    })[]
     windowUIStore?: Pick<WindowListUIStore, 'get' | 'getPayload'>
   }
 ): boolean {

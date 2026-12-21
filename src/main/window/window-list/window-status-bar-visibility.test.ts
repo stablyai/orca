@@ -3,7 +3,6 @@ import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   encodeWindowOwnershipPayload
 } from '../../../shared/window-ownership/window-claims'
-import type { AppWindowEntry } from '../app-window-registry'
 import { WindowListMetadataStore } from './window-list-metadata'
 import {
   createDesktopStatusBarVisibilitySource,
@@ -38,12 +37,11 @@ describe('window status bar visibility for mixed windows', () => {
     const onChanged = vi.fn()
     const source = createDesktopStatusBarVisibilitySource(metadata)
     const unsubscribe = source.onChanged(onChanged)
-    const fakeEntry = (kind: 'workspace' | 'bot', windowKey: string) =>
-      ({
-        windowKey,
-        kind,
-        window: { isDestroyed: () => false }
-      }) as unknown as AppWindowEntry
+    const fakeEntry = (kind: 'workspace' | 'bot', windowKey: string) => ({
+      windowKey,
+      kind,
+      window: { isDestroyed: () => false }
+    })
 
     // Workspace window starts without bots -> hidden; adding a bot turns polling on and notifies.
     metadata.seed('ws-1', { statusBarVisible: true })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../execution-host/execution-host'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { assignWindowClaims } from './window-claim-batch-mutations'
 import { assignWindowClaim } from './window-claim-mutations'
@@ -172,7 +172,7 @@ describe('mixed sidebar window codec and restore', () => {
   })
 
   it('never allows a bot and its home workspace to be claimed twice across restore or batch assign', () => {
-    const pairedHost = 'runtime:env-prod' as ExecutionHostId
+    const pairedHost = toRuntimeExecutionHostId('env-prod')
     const bot1Home = folderWorkspaceKey('home-1')
     const bot2Home = folderWorkspaceKey('home-2')
     const pairedBot1 = {

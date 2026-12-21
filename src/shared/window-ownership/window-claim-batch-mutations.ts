@@ -213,9 +213,8 @@ export function assignWindowClaims(
       continue
     }
     affected.add(entry.windowKey)
-    const primaryDropped = conflictsWithBatch(entry.claims[0])
     const kept = entry.claims.filter((c) => !conflictsWithBatch(c))
-    if (closesAfterDrop(entry.claims, kept, primaryDropped)) {
+    if (closesAfterDrop(entry.claims, kept, conflictsWithBatch(entry.claims[0]))) {
       windowsToClose.push(entry.windowKey)
     } else {
       nextWindows.push({ windowKey: entry.windowKey, claims: promoteNonFloatingPrimary(kept) })
