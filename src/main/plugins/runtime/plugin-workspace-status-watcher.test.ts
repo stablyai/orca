@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { currentPluginWorkspaceStatuses } from '../workers/host-api/plugin-host-workspace-list'
 import { watchPluginWorkspaceStatus } from './plugin-workspace-status-watcher'
 
 type Deferred<T> = {
@@ -479,6 +480,46 @@ describe('watchPluginWorkspaceStatus', () => {
       expect(emitted).toHaveLength(4)
       expect(emitted[3]).toMatchObject({ workspaceId: 'wt-2', status: { state: 'working' } })
 
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never lets a listing answer older than a status it already emitted', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls: Deferred<ReturnType<typeof psRow>>[] = []
+      const emitted: unknown[] = []
+      let fireAgentStatus!: () => void
+      const callRuntime = () => {
+        const d = deferred<ReturnType<typeof psRow>>()
+        calls.push(d)
+        return d.promise
+      }
+      const stop = watchPluginWorkspaceStatus({
+        delegate: { callRuntime },
+        events: { wantsEvent: () => true, emitEvent: (_event, payload) => emitted.push(payload) },
+        onAgentStatus: (listener) => {
+          fireAgentStatus = listener
+          return () => {}
+        },
+        onSessionWritten: () => () => {},
+        onStateWritten: () => () => {},
+        delayMs: 10
+      })
+      const listing = currentPluginWorkspaceStatuses(callRuntime, callRuntime)
+      fireAgentStatus()
+      await vi.advanceTimersByTimeAsync(10)
+      calls[1].resolve(psRow('done'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(emitted).toMatchObject([{ status: { state: 'done' } }])
+
+      calls[0].resolve(psRow('working'))
+      expect((await listing).byId.get('wt-1')?.state).toBe('done')
+      const cached = await currentPluginWorkspaceStatuses(callRuntime, callRuntime)
+      expect(cached.byId.get('wt-1')?.state).toBe('done')
+      expect(calls).toHaveLength(2)
       stop()
     } finally {
       vi.useRealTimers()

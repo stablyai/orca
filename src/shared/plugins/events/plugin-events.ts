@@ -128,7 +128,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'workspace.status.changed':
-    "A workspace's status changed (agent state, monitoring mode, board status, pin, sleep, notification mute, unread dot, or terminal count); `workspaceId` matches `workspace.list` and `status` matches `workspace.list({ includeStatus: true })`.",
+    "A workspace's status changed (agent state, monitoring mode, board status, pin, sleep, notification mute, unread dot, or terminal count); `workspaceId` matches `workspace.list` and `status` matches `workspace.list({ includeStatus: true })`. Each new panel or editor subscriber first gets every workspace's current status.",
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }

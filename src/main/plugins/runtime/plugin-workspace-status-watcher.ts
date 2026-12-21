@@ -1,7 +1,7 @@
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { WORKTREE_METADATA_DOMAINS } from '../../persistence/profile-save-domains'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
-import { readPluginWorkspaceStatuses } from '../workers/host-api/plugin-host-workspace-list'
+import { refreshPluginWorkspaceStatuses } from '../workers/host-api/plugin-host-workspace-list'
 
 const WORKSPACE_STATUS_DEBOUNCE_MS = 150
 const WORKSPACE_STATUS_MAX_RETRIES = 2
@@ -54,7 +54,8 @@ export function watchPluginWorkspaceStatus(input: {
     let shouldRetry = false
     inFlight = true
     try {
-      const statuses = await readPluginWorkspaceStatuses(
+      const statuses = await refreshPluginWorkspaceStatuses(
+        call,
         call,
         input.delegate.getNotificationsMutedByWorktree
       ).catch(() => null)

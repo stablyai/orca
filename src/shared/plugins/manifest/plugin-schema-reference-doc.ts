@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { PLUGIN_ENUM_SINCE_KEY } from './plugin-engine-floor-keys'
 
 type JsonSchema = z.core.JSONSchema.BaseSchema
 type JsonSchemaNode = z.core.JSONSchema._JSONSchema
@@ -62,7 +63,16 @@ function describe(schema: JsonSchema, defs: Record<string, JsonSchema>): string 
   if (schema.examples?.length) {
     parts.push(`Example: \`${JSON.stringify(schema.examples[0])}\``)
   }
+  parts.push(enumSince(schema))
   return parts.filter(Boolean).join(' ')
+}
+
+/** The values that need a newer Orca than their field does. */
+function enumSince(schema: JsonSchema): string {
+  const values = Object.entries(schema[PLUGIN_ENUM_SINCE_KEY] ?? {})
+    .filter(([, release]) => release !== since(schema))
+    .map(([value, release]) => `\`${JSON.stringify(value)}\` ${release}`)
+  return values.length > 0 ? `Values added later: ${values.join(', ')}.` : ''
 }
 
 function since(schema: JsonSchema): string {

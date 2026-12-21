@@ -98,7 +98,7 @@ export type PluginWorkspaceStatuses = { byId: Map<string, WorkspaceStatus>; trun
 export type NotificationsMutedByWorktreeGetter = () => Readonly<Record<string, boolean>> | undefined
 
 /** Each workspace's status by the id `workspace.list` gives it. */
-export async function readPluginWorkspaceStatuses(
+async function readPluginWorkspaceStatuses(
   call: PluginRuntimeRpc,
   getMutedByWorktree?: NotificationsMutedByWorktreeGetter
 ): Promise<PluginWorkspaceStatuses> {
@@ -158,6 +158,15 @@ function workspaceStatuses(
   ) {
     return cached.read
   }
+  return refreshPluginWorkspaceStatuses(call, source, getMutedByWorktree)
+}
+
+/** Reads the statuses anew and shares them, so no later listing answers older than this one. */
+export function refreshPluginWorkspaceStatuses(
+  call: PluginRuntimeRpc,
+  source: PluginStatusListingOwner,
+  getMutedByWorktree?: NotificationsMutedByWorktreeGetter
+): Promise<PluginWorkspaceStatuses> {
   const entry: StatusRead = {
     read: readPluginWorkspaceStatuses(call, getMutedByWorktree),
     settledAt: null
@@ -175,6 +184,22 @@ function workspaceStatuses(
     }
   )
   return entry.read
+}
+
+/** The shared statuses; a read superseded while in flight yields to the newer one. */
+export async function currentPluginWorkspaceStatuses(
+  call: PluginRuntimeRpc,
+  source: PluginStatusListingOwner,
+  getMutedByWorktree?: NotificationsMutedByWorktreeGetter
+): Promise<PluginWorkspaceStatuses> {
+  for (;;) {
+    const read = workspaceStatuses(call, source, getMutedByWorktree)
+    const statuses = await read
+    const latest = statusReads.get(source)
+    if (!latest || latest.read === read) {
+      return statuses
+    }
+  }
 }
 
 /** `project.list`'s host: `local` for this machine, else its `ssh:` or `runtime:` host. */
@@ -214,7 +239,7 @@ export async function listPluginWorkspaces(
     call('worktree.list', { limit: PLUGIN_WORKSPACE_LIST_LIMIT }),
     call('repo.list', {}),
     call('folderWorkspace.list', undefined),
-    includeStatus ? workspaceStatuses(call, statusSource, getMutedByWorktree) : null
+    includeStatus ? currentPluginWorkspaceStatuses(call, statusSource, getMutedByWorktree) : null
   ])
   const { worktrees, totalCount, truncated } = worktreeListAnswer.parse(listed)
   const repoRows = repoListAnswer.parse(repos).repos
