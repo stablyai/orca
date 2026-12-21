@@ -23,7 +23,7 @@ import {
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
-import { AccountCard } from '../account-card'
+import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 
@@ -123,10 +123,10 @@ export function ManagedDataAccountsSection({
       : account
   })
   const current =
-    state?.activeAccountId === null
+    accounts.length > 0 && state?.activeAccountId === null
       ? system
       : accounts.find((account) => account.id === state?.activeAccountId)?.label
-  const showSystem = state && match(system)
+  const showSystem = state && accounts.length > 0 && match(system)
   const showSetup = !query || match(name)
   const removing = accounts.find((account) => account.id === removeId)
 
@@ -213,6 +213,11 @@ export function ManagedDataAccountsSection({
         <p role="alert" className="py-2 text-settings-detail text-destructive break-words">
           {error}
         </p>
+      )}
+      {state && !accounts.length && !error && (
+        <AccountCardPlaceholder>
+          <code className="text-foreground [overflow-wrap:anywhere]">{command}</code>
+        </AccountCardPlaceholder>
       )}
       <SavedAccountList
         accounts={accounts}
