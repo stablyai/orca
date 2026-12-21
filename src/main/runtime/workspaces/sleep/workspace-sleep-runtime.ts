@@ -295,7 +295,7 @@ export class WorkspaceSleepCoordinator {
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
         }
-        return host.sleepWorkspace(worktreeId, markAsleep, admit)
+        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count)
       },
       suspendVm: platform
         ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)

@@ -54,7 +54,7 @@ export type PtyRegistrationClaim = {
   exitedIncarnations: Set<PtyIncarnationId | null>
 }
 
-export type ChatWorkerRelease = { stopped: boolean }
+export type ChatWorkerRelease = { stopped: boolean; count?: () => boolean }
 
 export type RuntimeWorktreeTerminalSleepState = {
   worktreeId: string
