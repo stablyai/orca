@@ -10,13 +10,16 @@ export type SkillFileReader = (filePath: string, maxBytes: number) => Promise<Fi
 type DestBudget = { remaining: number }
 type ParentCtx = { dir: string; leaf: string; check: () => Promise<void> }
 type ParentRun = (c: ParentCtx) => Promise<unknown>
-type SyncTarget = { root: string; segs: readonly string[]; tree: SkillTree; read: SkillFileReader }
+type DirVisitor = (n: string) => Promise<boolean | void>
+type Segs = readonly string[]
+type SyncTarget = { root: string; segs: Segs; tree: SkillTree; read: SkillFileReader }
 
 export const MAX_SKILL_DEPTH = 6
 export const MAX_SKILL_FILE_BYTES = 256 * 1024
 export const MAX_DEST_OPS = 256
+export const ACTIVE_DEST_OPS = MAX_DEST_OPS + 1
+export const QUARANTINE_DRAIN_OPS = MAX_DEST_OPS
 export const MAX_QUARANTINE_SIBLINGS = 2
-let qSeq = 0
 
 class DestOverflowError extends Error {}
 class UnreclaimableQuarantineError extends Error {}
@@ -27,15 +30,11 @@ export const isAccess = (e: unknown) => code(e) === 'EACCES' || code(e) === 'EPE
 const isDir = (s: Stats | null): s is Stats => Boolean(s && !s.isSymbolicLink() && s.isDirectory())
 const isSame = (s: Stats | null, n: number) =>
   Boolean(s && !s.isSymbolicLink() && s.isFile() && s.nlink === 1 && s.size === n)
-const ignoreMissing = (e: unknown): null => {
-  if (isMissing(e)) {
-    return null
-  }
-  throw e
-}
+const ignoreMissing = (e: unknown): Promise<null> | null =>
+  isMissing(e) ? null : Promise.reject(e)
 const ignoreOverflow = (e: unknown) => (e instanceof DestOverflowError ? false : Promise.reject(e))
 const statOrNull = (p: string) => lstat(p).catch(ignoreMissing)
-const newBudget = (): DestBudget => ({ remaining: MAX_DEST_OPS })
+const newBudget = (ops = MAX_DEST_OPS): DestBudget => ({ remaining: ops })
 const takeOp = (b: DestBudget) => {
   if (b.remaining <= 0) {
     throw new DestOverflowError()
@@ -43,7 +42,9 @@ const takeOp = (b: DestBudget) => {
   b.remaining -= 1
 }
 const drop = (b: DestBudget, op: () => Promise<void>) => (takeOp(b), op().catch(ignoreMissing))
-const qTag = () => `${String(Date.now()).padStart(13, '0')}.${String((qSeq += 1)).padStart(6, '0')}`
+const qPath = (c: ParentCtx, i: number) => join(c.dir, `.${c.leaf}.quarantine.${i}`)
+const qSlots = (c: ParentCtx) =>
+  Promise.all([0, 1].map(async (i) => ({ path: qPath(c, i), st: await statOrNull(qPath(c, i)) })))
 
 async function retryChmod<T>(dir: string, repair: boolean, fn: () => Promise<T>): Promise<T> {
   try {
@@ -57,35 +58,38 @@ async function retryChmod<T>(dir: string, repair: boolean, fn: () => Promise<T>)
   }
 }
 
-async function scanDir(dir: string, opt: boolean, on: (n: string) => Promise<boolean | void>) {
+async function scanDir(dir: string, opt: boolean, b: DestBudget, on: DirVisitor) {
   const g = <T>(p: Promise<T>) => (opt ? p.catch(ignoreMissing) : p)
-  const h = await g(opendir(dir))
+  const h = b.remaining > 0 ? await g(opendir(dir)) : (takeOp(b), null)
   if (!h) {
     return false
   }
   try {
-    for (let e = await g(h.read()); e; e = await g(h.read())) {
+    for (;;) {
+      takeOp(b)
+      const e = await g(h.read())
+      if (!e) {
+        return ((b.remaining += 1), true)
+      }
       if ((await on(e.name)) === false) {
-        break
+        return true
       }
     }
-    return true
   } finally {
     await h.close().catch(() => undefined)
   }
 }
 
 async function removeDirIterative(rootDir: string, b: DestBudget, repair: boolean) {
+  const fullBudget = b.remaining >= MAX_DEST_OPS
   const stack: { dir: string; parent?: string }[] = [{ dir: rootDir }]
-  let [removed, maxDepth] = [0, 0]
+  let removed = 0
   try {
     while (stack.length > 0) {
       const cur = stack.at(-1)!
-      maxDepth = Math.max(maxDepth, stack.length)
       let descended = false
       const opened = await retryChmod(cur.dir, repair, () =>
-        scanDir(cur.dir, true, async (name) => {
-          takeOp(b)
+        scanDir(cur.dir, true, b, async (name) => {
           const [child, st] = [join(cur.dir, name), await statOrNull(join(cur.dir, name))]
           if (st && isDir(st)) {
             return (stack.push({ dir: child, parent: cur.dir }), (descended = true), false)
@@ -107,7 +111,7 @@ async function removeDirIterative(rootDir: string, b: DestBudget, repair: boolea
       }
     }
   } catch (e) {
-    if (e instanceof DestOverflowError && removed === 0 && maxDepth >= MAX_DEST_OPS / 2) {
+    if (e instanceof DestOverflowError && removed === 0 && fullBudget) {
       throw new UnreclaimableQuarantineError(`Unreclaimable deep private skills tree: ${rootDir}`)
     }
     throw e
@@ -119,8 +123,7 @@ async function pruneSkillDest(root: string, tree: SkillTree, b: DestBudget, rel 
     throw new DestOverflowError()
   }
   const [dir, kept]: [string, string[]] = [rel ? join(root, rel) : root, []]
-  await scanDir(dir, depth > 0, async (name) => {
-    takeOp(b)
+  await scanDir(dir, depth > 0, b, async (name) => {
     const [path, sub] = [join(dir, name), rel ? join(rel, name) : name]
     const st = await statOrNull(path)
     if (st && (st.isSymbolicLink() || (!st.isDirectory() && !tree.files.has(sub)))) {
@@ -134,44 +137,23 @@ async function pruneSkillDest(root: string, tree: SkillTree, b: DestBudget, rel 
   }
 }
 
-async function drainQuarantines(ctx: ParentCtx, b: DestBudget, scan: DestBudget = b) {
-  const [prefix, siblings]: [string, string[]] = [`.${ctx.leaf}.quarantine.`, []]
-  let capped = false
-  await scanDir(ctx.dir, true, async (name) => {
-    if (scan.remaining <= 0) {
-      return ((capped = true), false)
-    }
-    scan.remaining -= 1
-    return (name.startsWith(prefix) && siblings.push(name), true)
-  })
-  if (siblings.length === 0) {
-    return { remaining: 0, capped }
+async function drainQuarantines(ctx: ParentCtx, b = newBudget(QUARANTINE_DRAIN_OPS)) {
+  const slots = (await qSlots(ctx)).filter((s): s is { path: string; st: Stats } => Boolean(s.st))
+  if (slots.length === 0) {
+    return
   }
   await ctx.check()
-  let remaining = siblings.length
-  for (const name of siblings.sort()) {
-    if (b.remaining <= 0) {
+  for (const { path, st } of slots) {
+    const rm = () => (isDir(st) ? removeDirIterative(path, b, true) : drop(b, () => unlink(path)))
+    if (b.remaining <= 0 || !(await rm().then(() => true, ignoreOverflow))) {
       break
     }
-    const [p, st] = [join(ctx.dir, name), await statOrNull(join(ctx.dir, name))]
-    const rm = async () =>
-      st && (isDir(st) ? removeDirIterative(p, b, true) : drop(b, () => unlink(p)))
-    if (!(await rm().then(() => true, ignoreOverflow))) {
-      break
-    }
-    remaining -= 1
   }
-  return { remaining, capped }
 }
 
-async function withDestParent(
-  root: string,
-  segs: readonly string[],
-  create: boolean,
-  run: ParentRun
-) {
-  const p = { create, rejectLinks: true }
-  const pin = await openPinnedSubdirectory(root, segs.slice(0, -1), p).catch((e: unknown) =>
+async function withParent(root: string, segs: Segs, create: boolean, run: ParentRun) {
+  const opts = { create, rejectLinks: true }
+  const pin = await openPinnedSubdirectory(root, segs.slice(0, -1), opts).catch((e: unknown) =>
     create ? Promise.reject(e) : ignoreMissing(e)
   )
   if (!pin && create) {
@@ -196,23 +178,24 @@ async function resolveTargetDir(ctx: ParentCtx, b: DestBudget): Promise<string |
   return isDir(st) ? target : (await drop(b, () => unlink(target)), null)
 }
 
-async function quarantineInParent(ctx: ParentCtx, cleanup: boolean, b: DestBudget) {
-  const { remaining, capped } = await drainQuarantines(ctx, b, b.remaining > 0 ? b : newBudget())
-  if (capped || remaining >= MAX_QUARANTINE_SIBLINGS) {
+async function quarantineInParent(ctx: ParentCtx, cleanup: boolean) {
+  const drainB = newBudget(QUARANTINE_DRAIN_OPS)
+  const free = async () => (await qSlots(ctx)).find((s) => !s.st)?.path ?? null
+  const slot = (await free()) ?? (await drainQuarantines(ctx, drainB), await free())
+  if (!slot) {
     throw new Error(`Private skills quarantine limit reached: ${join(ctx.dir, ctx.leaf)}`)
   }
-  const target = await resolveTargetDir(ctx, b)
+  const target = await resolveTargetDir(ctx, drainB)
   if (target) {
-    const q = join(ctx.dir, `.${ctx.leaf}.quarantine.${qTag()}.${process.pid}.${randomUUID()}`)
-    await rename(target, q)
-    if (cleanup && b.remaining > 0) {
-      await removeDirIterative(q, b, true).catch(ignoreOverflow)
+    await rename(target, slot)
+    if (cleanup && drainB.remaining > 0) {
+      await removeDirIterative(slot, drainB, true).catch(ignoreOverflow)
     }
   }
 }
 
-export function removePrivateSkillDest(root: string, segs: readonly string[], b = newBudget()) {
-  return withDestParent(root, segs, false, async (ctx) => {
+export function removePrivateSkillDest(root: string, segs: Segs, b = newBudget(), drain = true) {
+  return withParent(root, segs, false, async (ctx) => {
     const target = await resolveTargetDir(ctx, b)
     let quarantined = false
     if (target) {
@@ -221,17 +204,17 @@ export function removePrivateSkillDest(root: string, segs: readonly string[], b 
           throw e
         }
         quarantined = true
-        await quarantineInParent(ctx, !(e instanceof DestOverflowError), b)
+        await quarantineInParent(ctx, !(e instanceof DestOverflowError))
       })
     }
-    if (!quarantined && b.remaining > 0) {
-      await drainQuarantines(ctx, b)
+    if (!quarantined && drain) {
+      await drainQuarantines(ctx)
     }
   })
 }
 
 async function writeAndSyncDest(t: SyncTarget, b: DestBudget, skip = false) {
-  await withDestParent(t.root, t.segs, true, (ctx) => resolveTargetDir(ctx, b))
+  await withParent(t.root, t.segs, true, (ctx) => resolveTargetDir(ctx, b))
   const pin = await openPinnedSubdirectory(t.root, t.segs, { create: true, rejectLinks: true })
   if (!pin) {
     throw new Error(`Could not open private skills destination: ${join(t.root, ...t.segs)}`)
@@ -272,28 +255,21 @@ async function writeAndSyncDest(t: SyncTarget, b: DestBudget, skip = false) {
   }
 }
 
-export async function syncPrivateSkillDest(
-  root: string,
-  segs: readonly string[],
-  tree: SkillTree,
-  read: SkillFileReader
-) {
-  const [target, b] = [{ root, segs, tree, read }, newBudget()]
+export async function syncPrivateSkillDest(r: string, s: Segs, t: SkillTree, rd: SkillFileReader) {
+  const [target, b] = [{ root: r, segs: s, tree: t, read: rd }, newBudget(ACTIVE_DEST_OPS)]
   try {
     await writeAndSyncDest(target, b)
   } catch (e) {
-    if (tree.truncated || e instanceof UnreclaimableQuarantineError) {
+    if (t.truncated || e instanceof UnreclaimableQuarantineError) {
       throw e
     }
-    await withDestParent(root, segs, false, (ctx) =>
-      quarantineInParent(ctx, !(e instanceof DestOverflowError), b)
+    await withParent(r, s, false, (ctx) =>
+      quarantineInParent(ctx, !(e instanceof DestOverflowError))
     )
     return writeAndSyncDest(target, b, true).catch(async (re: unknown) => {
-      await removePrivateSkillDest(root, segs, b).catch(() => undefined)
+      await removePrivateSkillDest(r, s, b, false).catch(() => undefined)
       throw re
     })
   }
-  if (b.remaining > 0) {
-    await withDestParent(root, segs, false, (ctx) => drainQuarantines(ctx, b))
-  }
+  await withParent(r, s, false, (ctx) => drainQuarantines(ctx))
 }

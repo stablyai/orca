@@ -9,15 +9,16 @@ const FOLDERS = [[['skills'], ['skills']]] as const
 const CFG = ['config', 'skills'] as const
 const POSIX = process.platform !== 'win32' && process.getuid?.() !== 0
 const [roots, locked]: [string[], string[]] = [[], []]
-const { existsSync: ex, readdirSync: ls, mkdirSync: mk, rmSync: rm } = fs
+const { existsSync: ex, readdirSync: ls, rmSync: rm, chmodSync: ch } = fs
+const mk = (p: string) => fs.mkdirSync(p, { recursive: true })
 const rd = (p: string) => fs.readFileSync(p, 'utf8')
 const qList = (d: string) => ls(d).filter((n) => n.includes('.quarantine.'))
 const run = (d: string, s: string) => copyAntigravityUserSkills(d, s, FOLDERS)
-const lock = (p: string, m: number) => (fs.chmodSync(p, m), locked.push(p))
+const lock = (p: string, m: number) => (ch(p, m), locked.push(p))
 const rmrf = (p: string) => rm(p, { recursive: true, force: true })
-const put = (p: string, b: string) => (mk(dirname(p), { recursive: true }), fs.writeFileSync(p, b))
+const put = (p: string, b: string) => (mk(dirname(p)), fs.writeFileSync(p, b))
 const seed = (d: string, n: number, p: string, b: string | Buffer) => {
-  mk(d, { recursive: true })
+  mk(d)
   for (let i = 0; i < n; i += 1) {
     fs.writeFileSync(join(d, `${p}-${String(i).padStart(4, '0')}.md`), b)
   }
@@ -25,19 +26,13 @@ const seed = (d: string, n: number, p: string, b: string | Buffer) => {
 const pair = () => {
   const r = fs.mkdtempSync(join(tmpdir(), 'orca-agy-skills-copy-'))
   roots.push(r)
-  mk(join(r, 'dest'), { recursive: true })
-  mk(join(r, 'source/skills'), { recursive: true })
+  mk(join(r, 'dest'))
+  mk(join(r, 'source/skills'))
   return { dest: join(r, 'dest'), source: join(r, 'source') }
 }
 
 afterEach(() => {
-  for (const d of locked.splice(0)) {
-    try {
-      fs.chmodSync(d, 0o700)
-    } catch {
-      /* removed */
-    }
-  }
+  locked.splice(0).forEach((d) => ex(d) && ch(d, 0o700))
   roots.splice(0).forEach(rmrf)
 })
 
@@ -69,16 +64,15 @@ describe('copyAntigravityUserSkills', () => {
     }
     await run(dest, source)
     for (let l = 1; l <= 6; l += 1) {
-      dc = join(dc, `d${l}`)
-      expect(fs.lstatSync(dc).isDirectory()).toBe(true)
-      expect(rd(join(dc, `f${l}.md`))).toBe(`level-${l}`)
+      const [dir, f] = [(dc = join(dc, `d${l}`)), join(dc, `f${l}.md`)]
+      expect([fs.lstatSync(dir).isDirectory(), rd(f)]).toEqual([true, `level-${l}`])
     }
     expect(ex(join(dc, 'd7'))).toBe(false)
     seed(join(ov.source, 'skills/a'), 310, 'big', Buffer.alloc(256 * 1024 + 1, 0x61))
     put(join(ov.source, 'skills/b/zzz.md'), 'tail')
     await run(ov.dest, ov.source)
-    expect(ex(join(ov.dest, 'skills/b/zzz.md'))).toBe(false)
-    expect(ls(join(ov.dest, 'skills/a'))).toEqual([])
+    const [ob, oa] = [join(ov.dest, 'skills/b/zzz.md'), join(ov.dest, 'skills/a')]
+    expect([ex(ob), ls(oa)]).toEqual([false, []])
     seed(join(flat.source, 'skills'), 270, 'f', 'x')
     await run(flat.dest, flat.source)
     expect(ls(join(flat.dest, 'skills')).length).toBe(256)
@@ -95,19 +89,20 @@ describe('copyAntigravityUserSkills', () => {
     await run(dest, source)
     expect([rd(keep), ex(after)]).toEqual(['keep', false])
     if (POSIX) {
-      const [destA, srcKeep] = [join(dest, 'skills/a'), join(skills, 'zzz-keep')]
+      const destA = join(dest, 'skills/a')
       lock(destA, 0o500)
       seed(join(skills, 'a'), 270, 'e', 'y')
       await expect(run(dest, source)).rejects.toThrow()
       expect(rd(keep)).toBe('keep')
-      fs.chmodSync(destA, 0o700)
-      rmrf(join(skills, 'a'))
+      ch(destA, 0o700)
+    }
+    rmrf(join(skills, 'a'))
+    if (POSIX) {
+      const srcKeep = join(skills, 'zzz-keep')
       lock(srcKeep, 0o300)
       await run(dest, source)
       expect(rd(keep)).toBe('keep')
-      fs.chmodSync(srcKeep, 0o700)
-    } else {
-      rmrf(join(skills, 'a'))
+      ch(srcKeep, 0o700)
     }
     await run(dest, source)
     expect([rd(after), ex(join(dest, 'skills/a'))]).toEqual(['after', false])
@@ -123,7 +118,7 @@ describe('copyAntigravityUserSkills', () => {
         await run(dest, source)
       }
       rmrf(srcSkills)
-      mk(srcSkills, { recursive: true })
+      mk(srcSkills)
       await run(dest, source)
       expect(qList(dest).length).toBeLessThanOrEqual(QCAP)
     }
