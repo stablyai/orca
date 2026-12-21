@@ -389,8 +389,9 @@ export function NativeChatSessionOptionRows({
     <div
       ref={frame}
       className={cn(
-        // Why clip with a margin: the effort thumb's focus halo reaches 4px past the row.
-        'h-(--option-rows-height) shrink-0 overflow-clip [overflow-clip-margin:4px] transition-[height] duration-150 ease-out motion-reduce:transition-none',
+        // Why clip-path rather than overflow: the height animates under a clip, yet the effort
+        // track's focus outline reaches 4px past the row and its label rises a track height above it.
+        'h-(--option-rows-height) shrink-0 [clip-path:inset(calc(var(--spacing)*-7)_-4px_-4px_-4px)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         layout === 'settings' && rows.length === 0 && 'hidden'
       )}
     >

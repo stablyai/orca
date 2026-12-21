@@ -1,9 +1,13 @@
-import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Popper, Presence } from 'radix-ui/internal'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
-import { usePortalContainer } from '@/components/ui/portal-container-context'
+import {
+  BUMP,
+  THUMB_GROW,
+  THUMB_INSET,
+  effortBumpFit,
+  effortShellPath
+} from './native-chat-effort-slider-shell'
 
 /** `label` is the compact text beside the track; `name`, when given, is what assistive tech announces. */
 export type NativeChatEffortStop = { value: string; label: string; name?: string }
@@ -22,7 +26,7 @@ type NativeChatEffortSliderProps = {
   unsetLabel?: string
   /** Shown as the level, and announced unless `unsetLabel` says otherwise, when the value is no stop. */
   unsetText?: string
-  /** Named before the level in the tab shown while a level is being picked, such as the model. */
+  /** Named before the level in the label that rises out of the track while a level is picked. */
   contextLabel?: string
   disabled?: boolean
   /** A mode that overrides the level (Ultracode) is on: the level shows but reads as inactive. */
@@ -32,12 +36,6 @@ type NativeChatEffortSliderProps = {
   className?: string
 }
 
-/**
- * Geometry in `--spacing` units, so it follows the chat UI size like the track's h-7: the pill thumb
- * (7.5 wide) rides 0.75 in from the track on every side, and the fill wraps it by the same.
- * TRAVEL is the width the thumb cannot travel; the first and last stops sit under its centre.
- */
-const TRAVEL = 'var(--spacing) * 9'
 const KEY_STEPS: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowUp: 1,
@@ -47,12 +45,20 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
   PageDown: -1
 }
 
-// Thumb and fill glide on the compositor, so a busy main thread (a level being applied) cannot stall them.
+/** Until the track is measured; h-7 at the default chat UI size. */
+const DEFAULT_TRACK = { width: 0, height: 28 }
+
+// Thumb and fill glide on the compositor, so a busy main thread (a level being applied) cannot stall
+// them. The layer travels the track less one track height: stops sit a half height in from each end.
 const GLIDE =
-  'pointer-events-none absolute inset-y-0 left-0.75 w-[calc(100%-var(--spacing)*9)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
+  'pointer-events-none absolute inset-y-0 left-0 w-[calc(100%-var(--spacing)*7)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
+
+// The outline morphs between flat and risen; it follows a held drag at once.
+const MORPH =
+  'transition-[d] duration-220 ease-[cubic-bezier(.22,1,.36,1)] group-data-[dragging]/effort:duration-0 motion-reduce:transition-none'
 
 const along = (fraction: number): string =>
-  `calc((${TRAVEL}) / 2 + ${fraction} * (100% - ${TRAVEL}))`
+  `calc(var(--spacing) * 3.5 + ${fraction} * (100% - var(--spacing) * 7))`
 
 export function NativeChatEffortSlider({
   stops,
@@ -70,16 +76,10 @@ export function NativeChatEffortSlider({
   className
 }: NativeChatEffortSliderProps): React.JSX.Element {
   const track = useRef<HTMLDivElement>(null)
-  const thumb = useRef<HTMLSpanElement>(null)
-  // The tab follows the thumb across and sits on the track's top edge, at any chat UI size.
-  const tabAnchor = useRef({
-    getBoundingClientRect: (): DOMRect => {
-      const at = thumb.current?.getBoundingClientRect()
-      const edge = track.current?.getBoundingClientRect()
-      return new DOMRect(at?.left ?? 0, edge?.top ?? 0, at?.width ?? 0, edge?.height ?? 0)
-    }
-  })
-  const portalContainer = usePortalContainer()
+  const fullSizer = useRef<HTMLSpanElement>(null)
+  const levelSizer = useRef<HTMLSpanElement>(null)
+  const [size, setSize] = useState(DEFAULT_TRACK)
+  const [labelSize, setLabelSize] = useState({ full: 0, level: 0 })
   const [keyFocus, setKeyFocus] = useState(false)
   const [drag, setDrag] = useState<{
     pointerId: number
@@ -112,8 +112,69 @@ export function NativeChatEffortSlider({
   // Why hide rather than rest at the start: a thumb on the first stop reads as that level chosen.
   const unplaced = !empty && index < 0
   const glide = { transform: `translateX(${f * 100}%)` }
-  // The tab names the level while a pointer holds the thumb or the keyboard drives it.
-  const tabOpen = !off && current !== undefined && (drag !== null || keyFocus)
+  // The label rises while a pointer holds the thumb or the keyboard drives it.
+  const open = !off && current !== undefined && (drag !== null || keyFocus)
+
+  useLayoutEffect(() => {
+    const element = track.current
+    if (!element) {
+      return
+    }
+    const measure = (): void => {
+      const rect = element.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ width: rect.width, height: rect.height })
+      }
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const labelText = current ? `${contextLabel ?? ''}\u0000${current.name ?? current.label}` : ''
+  const measured = size.width > 0
+  useLayoutEffect(() => {
+    // Rounded up from the fractional width; `offsetWidth` rounds down and the label would truncate.
+    const widthOf = (element: HTMLElement | null): number =>
+      element ? Math.ceil(element.getBoundingClientRect().width) : 0
+    const level = widthOf(levelSizer.current)
+    if (level > 0) {
+      setLabelSize({ full: widthOf(fullSizer.current), level })
+    }
+  }, [labelText, measured])
+
+  // Geometry in pixels from the measured track; the thumb is a circle at rest and stretches while held.
+  const h = size.height
+  const pad = h * THUMB_INSET
+  const restWidth = h - 2 * pad
+  const held = drag !== null
+  const thumbWidth = held ? restWidth * THUMB_GROW : restWidth
+  // Stretching grows away from the near end, so the thumb never pokes past either cap.
+  const thumbLeft = pad - (thumbWidth - restWidth) * f
+  const fillRight = thumbLeft + thumbWidth + pad
+  const travel = Math.max(0, size.width - h)
+  const thumbX = f * travel + thumbLeft
+  const fit = effortBumpFit(size, labelSize)
+  const shell = size.width > 0 ? effortShellPath(size, thumbX + thumbWidth / 2, fit, open) : null
+  const tickClass = (stopIndex: number): string => {
+    const x = h / 2 + fractionOf(stopIndex) * travel
+    const onThumb =
+      size.width > 0
+        ? x >= thumbX + 0.5 && x <= thumbX + thumbWidth - 0.5
+        : stopIndex === index && !unplaced
+    const onFill = !unplaced && x <= f * travel + fillRight
+    if (onThumb) {
+      return 'bg-primary/45'
+    }
+    if (stopIndex === index && !unplaced) {
+      return onFill ? 'bg-primary-foreground/70' : 'bg-primary'
+    }
+    return onFill ? 'bg-primary-foreground/40' : 'bg-primary/25'
+  }
 
   const commit = (next: number): void => {
     const stop = stops[next]
@@ -125,24 +186,23 @@ export function NativeChatEffortSlider({
   }
   const pointAt = (clientX: number): { f: number; index: number } => {
     const rect = track.current?.getBoundingClientRect()
-    // Measured, since the thumb and its inset scale with the chat UI size.
-    const knob = thumb.current
-    const travel = knob ? knob.offsetWidth + 2 * knob.offsetTop : 0
-    if (!rect || rect.width <= travel) {
+    if (!rect || rect.width <= rect.height) {
       return { f: 0, index: 0 }
     }
-    const raw = (clientX - rect.left - travel / 2) / (rect.width - travel)
+    const raw = (clientX - rect.left - rect.height / 2) / (rect.width - rect.height)
     const fraction = Math.min(1, Math.max(0, raw))
     return { f: fraction, index: Math.round(fraction * (count - 1)) }
   }
+
+  const shellStyle: React.CSSProperties & { d?: string } = shell ? { d: `path("${shell.d}")` } : {}
 
   return (
     <div className={cn('flex min-w-0 flex-1 items-center gap-2', className)}>
       {/* Capped so a very long reported name truncates instead of squeezing the track away. */}
       <span aria-hidden className="relative grid max-w-24 shrink-0 text-xs font-medium">
-        {labelSizers.map((label, sizer) => (
-          <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
-            {label}
+        {labelSizers.map((sizer, sizerIndex) => (
+          <span key={sizerIndex} className="invisible col-start-1 row-start-1 whitespace-nowrap">
+            {sizer}
           </span>
         ))}
         <span
@@ -172,10 +232,9 @@ export function NativeChatEffortSlider({
         title={empty ? (unsetLabel ?? emptyReason) : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
-        data-held={drag ? '' : undefined}
         className={cn(
-          'group/effort relative h-7 min-w-0 flex-1 touch-none select-none outline-none',
-          off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+          'group/effort relative isolate h-7 min-w-0 flex-1 touch-none select-none outline-none',
+          off ? 'cursor-not-allowed opacity-50' : 'cursor-grab data-[dragging]:cursor-grabbing',
           dimmed && !off && 'opacity-50',
           'transition-opacity duration-180 ease-out motion-reduce:transition-none'
         )}
@@ -260,7 +319,7 @@ export function NativeChatEffortSlider({
             return
           }
           event.preventDefault()
-          // A pointer may have focused the track; keys now drive it, so the tab names the level.
+          // A pointer may have focused the track; keys now drive it, so the label rises.
           setKeyFocus(true)
           commit(next)
         }}
@@ -268,65 +327,108 @@ export function NativeChatEffortSlider({
         <span
           aria-hidden
           className={cn(
-            'absolute inset-0 overflow-hidden rounded-full bg-primary/12 outline-ring outline-offset-2 transition-colors duration-150 ease-out',
-            !off &&
-              'group-hover/effort:bg-primary/16 group-focus-visible/effort:outline-2 group-data-[held]/effort:outline-2'
+            'absolute inset-0 overflow-hidden rounded-full outline-ring outline-offset-[1.5px] group-focus-visible/effort:outline-[1.5px]',
+            // Drawn by the outline below once the track is measured.
+            !shell && 'bg-primary/10'
           )}
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
-            {/* Wraps the thumb by the inset at its right end; the track clips its far-left overhang. */}
-            <span className="absolute inset-y-0 right-[calc(100%-var(--spacing)*8.25)] w-[1000%] rounded-full bg-primary" />
+            {/* Wraps the thumb by its inset; the track clips its far-left overhang. */}
+            <span
+              className="absolute inset-y-0 w-[1000%] rounded-full bg-primary transition-[right] duration-180 ease-out motion-reduce:transition-none"
+              style={{ right: `calc(100% - ${fillRight}px)` }}
+            />
           </span>
         </span>
+        {shell ? (
+          <svg
+            aria-hidden
+            className="pointer-events-none absolute left-0 -z-10 overflow-visible"
+            style={{ top: -h * BUMP }}
+            width={size.width}
+            height={h * (1 + BUMP)}
+            viewBox={`0 0 ${size.width} ${h * (1 + BUMP)}`}
+          >
+            {/* Opaque, so a divider or row above never shows through the risen bump, and the bump
+                and the track stay one color on glass surfaces. */}
+            <path className={cn(MORPH, 'fill-popover')} style={shellStyle} />
+            <path
+              className={cn(MORPH, 'fill-primary/10 stroke-primary/8')}
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+              style={shellStyle}
+            />
+          </svg>
+        ) : null}
+        <span aria-hidden className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
+          <span
+            data-effort-thumb=""
+            className="absolute rounded-full bg-primary-foreground shadow-sm transition-[left,width] duration-180 ease-out motion-reduce:transition-none"
+            style={{ left: thumbLeft, top: pad, width: thumbWidth, height: restWidth }}
+          />
+        </span>
+        {/* Over the thumb: the stop under it doubles as its grip. Taller ticks for stronger levels. */}
         {stops.map((stop, stopIndex) => (
           <span
             key={stop.value}
             aria-hidden
             data-effort-stop={stop.value}
             data-on={(!unplaced && fractionOf(stopIndex) <= f + 0.001) || undefined}
-            className="absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/30 transition-colors duration-180 ease-out data-[on]:bg-primary-foreground/45 motion-reduce:transition-none"
-            style={{ left: along(fractionOf(stopIndex)) }}
+            className={cn(
+              'absolute top-1/2 w-[1.5px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors duration-180 ease-out motion-reduce:transition-none',
+              tickClass(stopIndex)
+            )}
+            style={{
+              left: along(fractionOf(stopIndex)),
+              height: h * (0.17 + (0.17 * stopIndex) / Math.max(1, count - 1))
+            }}
           />
         ))}
-        <span aria-hidden className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
-          <span
-            ref={thumb}
-            data-effort-thumb=""
-            className={cn(
-              'absolute left-0 top-0.75 grid h-5.5 w-7.5 place-items-center rounded-full bg-primary-foreground shadow-sm',
-              'transition-shadow duration-180 ease-out motion-reduce:transition-none',
-              !off && 'group-hover/effort:shadow-md group-data-[dragging]/effort:shadow-md'
-            )}
-          >
-            <span className="h-2.5 w-0.5 rounded-full bg-primary/30" />
-          </span>
-        </span>
-      </div>
-      <Popper.Root>
-        <Popper.Anchor virtualRef={tabAnchor} />
-        {createPortal(
-          <Presence.Presence present={tabOpen}>
-            <Popper.Content
-              side="top"
-              align="center"
-              // Its foot covers the ring's top edge (2px out), so the tab and the ring read as one outline.
-              sideOffset={2}
-              collisionPadding={8}
-              updatePositionStrategy="always"
+        {shell && current ? (
+          <>
+            {/* Unseen copies that say how wide the label is with and without the model. */}
+            <span
               aria-hidden
-              data-effort-tab=""
-              data-state={tabOpen ? 'open' : 'closed'}
-              className="pointer-events-none z-[90] flex max-w-(--radix-popper-available-width) items-baseline gap-1 whitespace-nowrap rounded-t-md border-2 border-b-0 border-ring bg-popover px-2.5 pt-0.5 pb-1 text-xs font-medium text-popover-foreground animate-in fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+              className="pointer-events-none invisible absolute top-0 left-0 flex gap-1 whitespace-nowrap text-2xs font-medium"
             >
-              {contextLabel ? <span className="truncate">{contextLabel}</span> : null}
-              <span className={cn(contextLabel && 'text-muted-foreground')}>
-                {current ? (current.name ?? current.label) : null}
+              <span ref={fullSizer} className="flex gap-1">
+                {contextLabel ? <span>{contextLabel}</span> : null}
+                <span ref={levelSizer}>{current.name ?? current.label}</span>
               </span>
-            </Popper.Content>
-          </Presence.Presence>,
-          portalContainer ?? document.body
-        )}
-      </Popper.Root>
+            </span>
+            {/* It surfaces once the bump has begun to rise, and fades before the bump folds. */}
+            <span
+              aria-hidden
+              data-effort-label=""
+              data-state={open ? 'open' : 'closed'}
+              className="pointer-events-none absolute flex -translate-x-1/2 items-center whitespace-nowrap text-2xs font-medium opacity-0 blur-[2px] transition-[opacity,filter] duration-90 ease-out data-[state=open]:opacity-100 data-[state=open]:blur-none data-[state=open]:delay-80 data-[state=open]:duration-130 motion-reduce:transition-none"
+              style={{
+                left: shell.labelX,
+                top: -h * BUMP,
+                height: h * BUMP,
+                maxWidth: fit.labelMax
+              }}
+            >
+              <span
+                key={labelText}
+                className="flex min-w-0 gap-1 animate-in fade-in-0 duration-200"
+              >
+                {contextLabel && fit.showModel ? (
+                  <span className="shrink-0 text-foreground">{contextLabel}</span>
+                ) : null}
+                <span
+                  className={cn(
+                    'truncate',
+                    contextLabel && fit.showModel ? 'text-muted-foreground' : 'text-foreground'
+                  )}
+                >
+                  {current.name ?? current.label}
+                </span>
+              </span>
+            </span>
+          </>
+        ) : null}
+      </div>
     </div>
   )
 }

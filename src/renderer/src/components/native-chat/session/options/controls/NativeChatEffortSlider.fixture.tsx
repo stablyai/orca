@@ -49,42 +49,55 @@ export const lowest = defineFixture({ width: 360, render: () => <Slider initial=
 
 export const highest = defineFixture({ width: 360, render: () => <Slider initial="max" /> })
 
-const holdThumb = async (frame: HTMLElement): Promise<void> => {
-  const slider = frame.querySelector<HTMLElement>('[role="slider"]')
-  const rect = slider?.getBoundingClientRect()
-  if (!slider || !rect) {
-    return
+/** Presses the track at `at` (0 to 1 along it) and holds: the label rises out of the track. */
+const holdAt =
+  (at: number) =>
+  async (frame: HTMLElement): Promise<void> => {
+    const slider = frame.querySelector<HTMLElement>('[role="slider"]')
+    const rect = slider?.getBoundingClientRect()
+    if (!slider || !rect) {
+      return
+    }
+    slider.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        pointerId: 1,
+        clientX: rect.left + rect.width * at,
+        clientY: rect.top + rect.height / 2
+      })
+    )
+    // A real press does not show the keyboard focus ring; the synthetic one would.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400))
   }
-  slider.dispatchEvent(
-    new PointerEvent('pointerdown', {
-      bubbles: true,
-      button: 0,
-      pointerId: 1,
-      clientX: rect.left + rect.width / 2,
-      clientY: rect.top + rect.height / 2
-    })
-  )
-  await new Promise((resolve) => setTimeout(resolve, 250))
-}
 
-/** The smallest and largest chat UI sizes: the track, thumb and tab scale together. */
+/** The smallest and largest chat UI sizes: the track, thumb and label scale together. */
 export const smallUi = defineFixture({
   width: 360,
   render: () => <Slider initial="high" uiSize={12} />,
-  interact: holdThumb
+  interact: holdAt(0.5)
 })
 
 export const largeUi = defineFixture({
   width: 420,
   render: () => <Slider initial="high" uiSize={20} />,
-  interact: holdThumb
+  interact: holdAt(0.5)
 })
 
-/** A pointer holding the thumb: the ring and the model · level tab show. */
 export const picking = defineFixture({
   width: 360,
   render: () => <Slider initial="high" />,
-  interact: holdThumb
+  interact: holdAt(0.5)
+})
+
+/** Near either end the label stays on the track's straight edge, short of the thumb. */
+export const pickingHighest = defineFixture({
+  width: 360,
+  render: () => <Slider initial="high" />,
+  interact: holdAt(0.98)
 })
 
 export const agentDefault = defineFixture({
