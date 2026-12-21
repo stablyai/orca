@@ -17,10 +17,12 @@ import {
   browserSitePermissionSiteName
 } from '../../browser-pane/page-prompts/browser-site-permission-copy'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { appStoreActions } from '@/store/actions'
@@ -97,8 +99,11 @@ const NO_PROFILES: readonly BrowserSessionProfile[] = []
 /** Remembered answers live on this computer, so only its own browser profiles are listed. */
 export function BrowserSitePermissionsSetting(): React.JSX.Element {
   const t = useTranslate()
-  const profiles =
-    useAppStore((s) => s.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]) ?? NO_PROFILES
+  const profiles = useAppStoreEntry(
+    'browserSessionProfilesByHostId',
+    LOCAL_EXECUTION_HOST_ID,
+    (entry) => entry ?? NO_PROFILES
+  )
   const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
   const [selectedProfileId, setSelectedProfileId] = useState('default')
   const profileId = profiles.some((profile) => profile.id === selectedProfileId)
@@ -204,7 +209,14 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
         </p>
       ) : null}
       {entries && entries.length > 0 ? (
-        <div className="space-y-2">
+        <div
+          className={cn(
+            'space-y-2',
+            // Past five sites the cards scroll under the header, at about five and a half cards.
+            entries.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[30rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+          )}
+        >
           {entries.map((entry) => (
             <div key={entry.origin} className="rounded-md border border-border/70 px-3 py-1">
               <p className="truncate pt-2 text-sm font-medium" title={entry.origin}>

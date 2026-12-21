@@ -21,6 +21,7 @@ import {
   isCommentSendUnconfirmed,
   useMobileTaskCommentSendOutcome
 } from './use-mobile-task-comment-send-outcome'
+import { deleteDraftIfUnchanged } from './task-draft-rows'
 
 export type useMobileTasksGithubReplyMergeActionsInput = Pick<
   GithubCheckFileActionsModel,
@@ -86,14 +87,7 @@ export function useMobileTasksGithubReplyMergeActions<
       const isCurrent = claimPublication(item)
       const slot: CommentDraftSlot = `reply:${key}`
       const clearDraft = () =>
-        setItemReplyDrafts((current) => {
-          if ((current[key] ?? '').trim() !== body) {
-            return current
-          }
-          const next = { ...current }
-          delete next[key]
-          return next
-        })
+        setItemReplyDrafts((current) => deleteDraftIfUnchanged(current, key, body))
       const reviewAnchor =
         item.source.type === 'pr' &&
         comment.path &&

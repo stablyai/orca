@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreFields } from '@/store/use-app-store-keys'
 import { subscribeReleasedLayoutInputs } from '@/components/terminal/workbench/released-layout-inputs'
 import { getMostUrgentPromptCacheStartedAt } from '@/components/sidebar/workspace-card/activity/prompt-cache-timer-selection'
 import { usePromptCacheCountdownStartedAt } from '@/components/sidebar/workspace-card/activity/CacheTimer'
@@ -24,10 +24,13 @@ describe('surgical keyed subscription performance contracts', () => {
         selectorCalls += 1
         return id === worktreeId
       })
-      useAppStoreKeys2('activeTabId', 'activeWorktreeId', (activeTabId, activeWorktreeId) => {
-        selectorCalls += 1
-        return activeTabId === worktreeId || activeWorktreeId === worktreeId
-      })
+      useAppStoreFields(
+        ['activeTabId', 'activeWorktreeId'],
+        ({ activeTabId, activeWorktreeId }) => {
+          selectorCalls += 1
+          return activeTabId === worktreeId || activeWorktreeId === worktreeId
+        }
+      )
       useIsWorktreePickingSendTarget(worktreeId, true)
       usePromptCacheCountdownStartedAt(worktreeId, true)
       return null
