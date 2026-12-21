@@ -48,7 +48,9 @@ export const WorkItemsList = lazyZodSchema(() =>
     state: z.enum(['opened', 'merged', 'closed', 'all']).optional(),
     page: OptionalFiniteNumber,
     perPage: OptionalFiniteNumber,
-    query: OptionalString
+    query: OptionalString,
+    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -64,7 +66,9 @@ export const IssuesList = lazyZodSchema(() =>
     assignee: OptionalString,
     limit: OptionalFiniteNumber,
     page: OptionalFiniteNumber,
-    query: OptionalString
+    query: OptionalString,
+    /** A user's open, Refresh or Retry, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
