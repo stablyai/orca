@@ -319,7 +319,7 @@ export function BotItemBody({
                       <div
                         ref={scrollRef}
                         {...scrollerProps}
-                        data-bot-item-scroll=""
+                        data-bot-item-scroll={deleted ? '' : 'comment-box'}
                         className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none]"
                       >
                         <BotItemHeader
