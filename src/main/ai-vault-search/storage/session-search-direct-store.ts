@@ -89,7 +89,7 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     }
     if (!this.store) {
       const store = new SessionSearchStore(this.path, this.onError, onMessagesChanged, {
-        trackImport: isBunAotExecutable(),
+        trackImport: !('bun' in process.versions) || isBunAotExecutable(),
         commitChars: DIRECT_SESSION_SEARCH_COMMIT_CHARS,
         scheduleDeferredCommit: (candidate, run) => this.enqueueDeferredCommit(candidate, run)
       })

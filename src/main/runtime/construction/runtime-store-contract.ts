@@ -1,8 +1,9 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { RuntimeStoreProjectGroups } from './runtime-store-project-groups-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
-export type RuntimeStore = {
+export type RuntimeStore = RuntimeStoreProjectGroups & {
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
   getSshTarget?: Store['getSshTarget']
@@ -21,14 +22,6 @@ export type RuntimeStore = {
   createProjectHostSetup?: Store['createProjectHostSetup']
   updateProjectHostSetup?: Store['updateProjectHostSetup']
   deleteProjectHostSetup?: Store['deleteProjectHostSetup']
-  getProjectGroups?: Store['getProjectGroups']
-  createProjectGroup?: Store['createProjectGroup']
-  updateProjectGroup?: Store['updateProjectGroup']
-  updateProjectGroups?: Store['updateProjectGroups']
-  setProjectGroupParents?: Store['setProjectGroupParents']
-  deleteProjectGroup?: Store['deleteProjectGroup']
-  moveProjectToGroup?: Store['moveProjectToGroup']
-  getProjectGroup?: Store['getProjectGroup']
   getFolderWorkspace?: Store['getFolderWorkspace']
   getFolderWorkspaces?: Store['getFolderWorkspaces']
   createFolderWorkspace?: Store['createFolderWorkspace']
@@ -211,6 +204,7 @@ export type RuntimeStore = {
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
     agentStatusHooksEnabled?: GlobalSettings['agentStatusHooksEnabled']
+    agentHookAdmission?: GlobalSettings['agentHookAdmission']
     claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
@@ -237,6 +231,7 @@ export type RuntimeStore = {
     githubProjects?: GlobalSettings['githubProjects']
     experimentalNewWorktreeCardStyle?: GlobalSettings['experimentalNewWorktreeCardStyle']
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
+    skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
@@ -301,5 +296,6 @@ export type RuntimeStore = {
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
+  isWritesFrozen?: Store['isWritesFrozen']
   onSettingsChanged?: Store['onSettingsChanged']
 }

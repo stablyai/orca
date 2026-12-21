@@ -11,6 +11,15 @@ describe('deriveGeneratedTabTitle', () => {
     expect(deriveGeneratedTabTitle(prompt)).toBe(title)
   })
 
+  it.each([
+    ['Fix package.json scripts. Add a test.', 'Fix package.json scripts'],
+    ['Upgrade Python to 3.12', 'Upgrade Python to 3.12'],
+    ['Update ./package.json scripts', 'Update package.json scripts'],
+    ['Fix abcdefghijklmnopqrstuvwxyzabcdefghi.json', 'Fix abcdefghijklmnopqrstuvwxyzabcdefghi']
+  ])('keeps dots inside file names and versions: %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
   it('keeps vowel signs and combining accents in the title', () => {
     expect(deriveGeneratedTabTitle('เพิ่มปุ่มค้นหา')).toBe('เพิ่มปุ่มค้นหา')
     expect(deriveGeneratedTabTitle('हिंदी में बटन जोड़ो')).toBe('हिंदी में बटन जोड़ो')

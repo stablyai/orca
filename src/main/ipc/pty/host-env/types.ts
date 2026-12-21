@@ -38,6 +38,10 @@ export type BuildPtyHostEnvOptions = {
   networkProxySettings?: NetworkProxySettings
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
+  /** True when this host has authenticated paired remote clients that may later attach to local terminals (#74772). */
+  hasPairedRemoteClients?: boolean
+  /** False when the host desktop explicitly disabled OSC 52 clipboard writes. */
+  hostAllowsOsc52Clipboard?: boolean
   /** The daemon reapplies the Git credential guard after merging its inherited env, so askpass reflects the final pane env. */
   deferGitConfigGuardToDaemon?: boolean
 }
