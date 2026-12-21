@@ -1,3 +1,7 @@
+import type {
+  MARKDOWN_PREVIEW_PRELOAD,
+  MarkdownPreviewPreload
+} from '@/components/editor/loading/markdown-preview-preload'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -51,6 +55,10 @@ export type OpenFile = {
   operationProvenance?: EditorFileOperationProvenance
   /** Why: preview tabs mirror a source file's live draft; storing its ID lets the preview follow unsaved edits without becoming editable. */
   markdownPreviewSourceFileId?: string
+  /** A dropped preview displays the authorized disk read even if an editor has a draft. */
+  markdownPreviewDiskOnly?: boolean
+  // Transient and omitted from JSON persistence. Its lifetime follows this preview.
+  [MARKDOWN_PREVIEW_PRELOAD]?: MarkdownPreviewPreload
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
@@ -110,7 +118,7 @@ export type EditorViewMode = 'edit' | 'changes'
 // Why: omit mirroredFromRuntimeSession so a user-reopened tab isn't treated as host-owned and culled by the next web session sync.
 export type ClosedEditorTabSnapshot = Omit<
   OpenFile,
-  'id' | 'isDirty' | 'mirroredFromRuntimeSession'
+  'id' | 'isDirty' | 'mirroredFromRuntimeSession' | typeof MARKDOWN_PREVIEW_PRELOAD
 > & {
   reopenId?: string
   position?: RecentlyClosedTabPosition

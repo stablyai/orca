@@ -1,11 +1,16 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
-/** A preview renders its source tab's unsaved buffer when that tab is open, otherwise the file on disk. */
+/** A preview can show the source buffer or an explicitly loaded disk snapshot. */
 export function markdownPreviewContent(
-  preview: Pick<OpenFile, 'markdownPreviewSourceFileId' | 'filePath'>,
+  preview: Pick<OpenFile, 'markdownPreviewSourceFileId' | 'markdownPreviewDiskOnly' | 'filePath'>,
   editBuffers: Record<string, string>,
   diskContent: string
 ): { sourceFileId: string; content: string } {
   const sourceFileId = preview.markdownPreviewSourceFileId ?? preview.filePath
-  return { sourceFileId, content: editBuffers[sourceFileId] ?? diskContent }
+  return {
+    sourceFileId,
+    content: preview.markdownPreviewDiskOnly
+      ? diskContent
+      : (editBuffers[sourceFileId] ?? diskContent)
+  }
 }

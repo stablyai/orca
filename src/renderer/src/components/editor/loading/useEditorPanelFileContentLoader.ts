@@ -1,6 +1,11 @@
+import {
+  isEditorPanelFileReadCurrent,
+  matchesEditorFileReadRequest
+} from './editor-panel-file-read-current'
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import { takeMarkdownPreviewContent } from './markdown-preview-preload'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -35,10 +40,7 @@ import {
   applyEditorFileLoadFailure,
   getEditorFileLoadFailureContent
 } from '../external-changes/editor-deleted-file-reload'
-import {
-  acquireEditorFileOperation,
-  isSameEditorFileOperationIdentity
-} from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
@@ -59,27 +61,17 @@ export function useEditorPanelFileContentLoader({
       let requestedFile: OpenFile | undefined
       let requiredLive = false
       const matchesRequest = (file: OpenFile): boolean =>
-        file.filePath === filePath &&
-        (worktreeId === undefined || file.worktreeId === worktreeId) &&
-        (relativePath === undefined || file.relativePath === relativePath)
-      const requestCurrent = (): boolean => {
-        if (fileReadGenerationRef.current[id] !== generation) {
-          return false
-        }
-        const live = useAppStore.getState().openFiles.find((file) => file.id === id)
-        if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
-          return false
-        }
-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
-          return false
-        }
-        try {
-          acquisition?.assertCurrent()
-          return true
-        } catch {
-          return false
-        }
-      }
+        matchesEditorFileReadRequest(file, filePath, worktreeId, relativePath)
+      const requestCurrent = (): boolean =>
+        isEditorPanelFileReadCurrent({
+          id,
+          generation,
+          fileReadGenerationRef,
+          requestedFile,
+          requiredLive,
+          matchesRequest,
+          acquisition
+        })
       try {
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
@@ -230,9 +222,17 @@ export function useEditorPanelFileContentLoader({
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
         const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
-        const result = await readEditorPanelFileContent(key, options, () =>
-          readEditorCsvFileContent(readArgs, allowPagedPreview)
-        )
+        const preload = liveAtStart ? takeMarkdownPreviewContent(liveAtStart) : undefined
+        const preloadedContent = preload ? await preload : null
+        if (!requestCurrent()) {
+          return
+        }
+        const result =
+          preloadedContent !== null
+            ? { content: preloadedContent, isBinary: false }
+            : await readEditorPanelFileContent(key, options, () =>
+                readEditorCsvFileContent(readArgs, allowPagedPreview)
+              )
         if (!requestCurrent()) {
           return
         }

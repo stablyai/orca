@@ -1,8 +1,7 @@
+import { openNewMarkdownInWorkspace } from './open-new-markdown-in-workspace'
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
 import { resolveMarkdownPreviewTarget } from '../file-ids/editor-file-ids'
 import {
@@ -16,6 +15,7 @@ import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
   afterPendingEntityTabs,
+  afterPendingTab,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
@@ -24,6 +24,10 @@ import {
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import { inheritFileReadAuthority } from './markdown-preview-read-authority'
+import {
+  MARKDOWN_PREVIEW_PRELOAD,
+  stageMarkdownPreviewContent
+} from '@/components/editor/loading/markdown-preview-preload'
 
 export function createMarkdownPreviewActions(
   set: EditorSet,
@@ -36,33 +40,7 @@ export function createMarkdownPreviewActions(
   | 'pinFile'
 > {
   return {
-    openNewMarkdownInActiveWorkspace: async (groupId) => {
-      const created = await createUntitledFileInActiveWorkspace(
-        get,
-        groupId,
-        async (context) => {
-          const { createUntitledMarkdownFileWithTemplateSelection } = await loadChunkWithRetry(
-            () => import('@/lib/editor/file-operations/create-untitled-markdown'),
-            { reloadKey: 'markdown-preview-actions', canRecover: () => false }
-          )
-          return createUntitledMarkdownFileWithTemplateSelection(
-            context.worktreePath,
-            context.worktreeId,
-            context.connectionId,
-            context.target,
-            context.operationProvenance,
-            context.expectedSshConnectionGeneration,
-            context.expectedSshTargetId,
-            context.expectedExecutionHostId,
-            context.assertOperationCurrent
-          )
-        },
-        'Failed to create untitled markdown file.'
-      )
-      if (created) {
-        get().recordFeatureInteraction('markdown-file-created')
-      }
-    },
+    openNewMarkdownInActiveWorkspace: (groupId) => openNewMarkdownInWorkspace(get, groupId),
     openMarkdownPreview: (file, options) => {
       const initialState = get()
       const placementWorkspaceId = options?.placementWorkspaceId ?? file.worktreeId
@@ -107,6 +85,10 @@ export function createMarkdownPreviewActions(
       if (placement?.kind === 'split' && !targetGroupId) {
         return false
       }
+      const preload =
+        options?.preloadedContent !== undefined
+          ? stageMarkdownPreviewContent(options.preloadedContent)
+          : undefined
       intent.register(id)
       const anchor = options?.anchor || undefined
       let previewRelativePath = file.relativePath
@@ -147,6 +129,8 @@ export function createMarkdownPreviewActions(
             existing.readOnly !== readOnly ||
             existing.markdownPreviewSourceFileId !== sourceFileId ||
             existing.markdownPreviewAnchor !== anchor ||
+            existing.markdownPreviewDiskOnly !== Boolean(preload) ||
+            Boolean(preload) ||
             existing.mode !== 'markdown-preview'
           return needsUpdate
             ? {
@@ -166,6 +150,11 @@ export function createMarkdownPreviewActions(
                         ...(grantChanged
                           ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
                           : {}),
+                        ...(preload
+                          ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
+                          : {}),
+                        markdownPreviewDiskOnly: Boolean(preload),
+                        [MARKDOWN_PREVIEW_PRELOAD]: preload,
                         markdownPreviewSourceFileId: sourceFileId,
                         markdownPreviewAnchor: anchor,
                         mode: 'markdown-preview' as const
@@ -189,6 +178,8 @@ export function createMarkdownPreviewActions(
           externalSshTargetId,
           terminalArtifactGrantId,
           readOnly,
+          markdownPreviewDiskOnly: Boolean(preload),
+          [MARKDOWN_PREVIEW_PRELOAD]: preload,
           markdownPreviewSourceFileId: sourceFileId,
           markdownPreviewAnchor: anchor,
           mode: 'markdown-preview'
@@ -206,9 +197,11 @@ export function createMarkdownPreviewActions(
         !isLiveLinkOpenGroup(get(), placementWorkspaceId, targetGroupId)
       ) {
         intent.finish(null)
+        preload?.settle(false)
+        options?.onPlacementSettled?.(false)
         return false
       }
-      intent.finish(() =>
+      const tabId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           id,
@@ -219,6 +212,15 @@ export function createMarkdownPreviewActions(
           targetGroupId
         )
       )
+      if (tabId) {
+        afterPendingTab(tabId, (outcome) => {
+          preload?.settle(outcome !== null)
+          options?.onPlacementSettled?.(outcome !== null)
+        })
+      } else {
+        preload?.settle(false)
+        options?.onPlacementSettled?.(false)
+      }
       if (linkIntent && targetGroupId) {
         // Like an editor link open: created and reused views land identically, with focus on them.
         get().focusGroup?.(placementWorkspaceId, targetGroupId)

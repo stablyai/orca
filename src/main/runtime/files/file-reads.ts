@@ -123,7 +123,8 @@ export class RuntimeFileReads {
     entryRelativePath: string,
     implicitRootRelativePath: string | null,
     authorizedRootRelativePaths: string[],
-    maxContentBytes?: number
+    maxContentBytes?: number,
+    strictCanonicalBoundary?: true
   ): Promise<DocPreviewFileAccessResult> {
     const { target, provider } = await this.resolveDocPreviewTarget(
       worktreeSelector,
@@ -139,7 +140,8 @@ export class RuntimeFileReads {
       await provider.readDocPreviewFile({
         ...target,
         maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
-        maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes)
+        maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes),
+        ...(strictCanonicalBoundary ? { strictCanonicalBoundary } : {})
       }),
       maxContentBytes
     )

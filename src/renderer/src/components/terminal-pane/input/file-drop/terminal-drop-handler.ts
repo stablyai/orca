@@ -12,7 +12,9 @@ import {
   readWorkspaceFileDragPaths,
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
-import { captureTerminalDropTarget } from './terminal-drop-target'
+import { captureTerminalDropTarget, getCurrentTerminalDropTransport } from './terminal-drop-target'
+import { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
+import { captureMarkdownDropPreview } from './terminal-markdown-drop-preview'
 import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { resolveInternalTerminalDropPane } from './terminal-drop-pane-resolution'
@@ -29,6 +31,7 @@ type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
   dataTransfer: Pick<DataTransfer, 'getData'>
   dropTarget?: EventTarget | null
   paneLeafId?: string
+  altKey?: boolean
 }
 
 export type InternalTerminalFileDropResult =
@@ -52,9 +55,10 @@ export async function handleInternalTerminalFileDrop({
   cwd,
   dataTransfer,
   dropTarget,
-  paneLeafId
+  paneLeafId,
+  altKey
 }: InternalArgs): Promise<InternalTerminalFileDropResult> {
-  const dragPaths = readWorkspaceFileDragPaths(dataTransfer)
+  const dragPaths = readWorkspaceFileDragPaths(dataTransfer, { includeOriginalPathCount: true })
   if (dragPaths.status === 'rejected') {
     toast.error(getTerminalInternalFileDropRejectionMessage(dragPaths.reason))
     return { status: 'rejected', reason: dragPaths.reason }
@@ -130,6 +134,40 @@ export async function handleInternalTerminalFileDrop({
         connectionId
       })
 
+  if (altKey && dragPaths.originalPathCount === 1) {
+    const preview = captureMarkdownDropPreview(
+      {
+        workspaceId: source.workspaceId,
+        executionHostId: source.executionHostId,
+        runtimeEnvironmentId: sourceRuntimeEnvironmentId
+      },
+      paths[0],
+      worktreeId
+    )
+    const owner = preview ? captureTerminalDropTransportOwner(transport) : null
+    const current = () => {
+      try {
+        owner?.assertCurrent()
+        return (
+          Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTargetSnapshot)) &&
+          resolveAgentStagingWorktreePath(
+            worktreeId,
+            runtimeEnvironmentId ? undefined : cwd,
+            host?.id,
+            runtimeEnvironmentId
+          ) === worktreePath
+        )
+      } catch {
+        return false
+      }
+    }
+    if (preview && (await preview.open(current))) {
+      return { status: 'pasted', pathCount: 0 }
+    }
+    if (!current()) {
+      return { status: 'cancelled', reason: 'target-stale', pathCount: 0 }
+    }
+  }
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: dropTargetSnapshot,
     manager,

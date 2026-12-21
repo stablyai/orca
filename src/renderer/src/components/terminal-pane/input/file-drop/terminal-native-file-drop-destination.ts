@@ -10,6 +10,8 @@ import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-f
 import { getLocalWslDropTarget } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
+import { captureMarkdownDropPreview } from './terminal-markdown-drop-preview'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type NativeTerminalFileDropArgs = {
   manager: PaneManager
@@ -23,10 +25,11 @@ export type NativeTerminalFileDropArgs = {
 
 /** Capture before preparation so asynchronous work cannot choose a replacement PTY. */
 export function captureNativeTerminalFileDrop(
-  args: Omit<NativeTerminalFileDropArgs, 'paths'>
+  args: Omit<NativeTerminalFileDropArgs, 'paths'>,
+  drop?: { altKey: boolean; originalPath?: string }
 ): (paths: string[]) => Promise<void> {
   try {
-    return captureNativeTerminalFileDropDestination(args)
+    return captureNativeTerminalFileDropDestination(args, drop)
   } catch (err) {
     toast.error(terminalFileDropErrorMessage(err, 'drop'))
     return async () => undefined
@@ -40,7 +43,8 @@ export async function handleNativeTerminalFileDrop(
 }
 
 function captureNativeTerminalFileDropDestination(
-  args: Omit<NativeTerminalFileDropArgs, 'paths'>
+  args: Omit<NativeTerminalFileDropArgs, 'paths'>,
+  drop?: { altKey: boolean; originalPath?: string }
 ): (paths: string[]) => Promise<void> {
   const { manager, paneTransports, worktreeId, tabId, cwd, pane } = args
   const transport = paneTransports.get(pane.id)
@@ -66,9 +70,50 @@ function captureNativeTerminalFileDropDestination(
     return async () => undefined
   }
   const localWslDrop = getLocalWslDropTarget(state, worktreeId, worktreePath)
+  const host = owner && parseExecutionHostId(owner.executionHostId)
+  const preview =
+    drop?.altKey &&
+    drop.originalPath &&
+    owner &&
+    host?.kind === 'local' &&
+    owner.runtimeEnvironmentId === null
+      ? captureMarkdownDropPreview(
+          {
+            workspaceId: worktreeId,
+            executionHostId: owner.executionHostId,
+            runtimeEnvironmentId: owner.runtimeEnvironmentId
+          },
+          drop.originalPath,
+          worktreeId
+        )
+      : null
   return async (paths) => {
     if (!paths.length || !getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)) {
       return
+    }
+    const current = () => {
+      try {
+        owner?.assertCurrent()
+        return (
+          Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)) &&
+          resolveAgentStagingWorktreePath(
+            worktreeId,
+            owner?.runtimeEnvironmentId ? undefined : cwd,
+            owner?.executionHostId,
+            owner?.runtimeEnvironmentId
+          ) === worktreePath
+        )
+      } catch {
+        return false
+      }
+    }
+    if (preview && paths.length === 1) {
+      if (await preview.open(current)) {
+        return
+      }
+      if (!current()) {
+        return
+      }
     }
     try {
       owner?.assertCurrent()
