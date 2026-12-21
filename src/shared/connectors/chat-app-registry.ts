@@ -69,9 +69,9 @@ export function availableChatAppCommands(): ChatAppDescriptor[] {
 }
 
 const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
-  [/^https?:\/\/[\w.-]*slack\.com\//i, 'slack'],
+  [/^https?:\/\/(?:[\w-]+\.)*slack\.com\//i, 'slack'],
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
-  [/^https?:\/\/[\w.-]*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
+  [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
   [/^https?:\/\/github\.com\//i, 'github'],
   [/^https?:\/\/linear\.app\//i, 'linear']
