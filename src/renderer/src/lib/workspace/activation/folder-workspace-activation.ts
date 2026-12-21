@@ -101,6 +101,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
   const shouldGateAgentActivation =
+    !opts?.existingTabOnly &&
     !opts?.startup &&
     !opts?.setup &&
     !opts?.backendStartupTerminalSpawned &&
@@ -109,22 +110,28 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
         shouldAutoCreateInitialTerminal(
           state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
         )))
-  if (!shouldGateAgentActivation) {
+  if (!opts?.existingTabOnly && !shouldGateAgentActivation) {
     resumeSleepingAgentSessionsForWorktree(workspaceKey)
-  } else {
+  } else if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
   }
-  const primaryTabId = shouldGateAgentActivation
-    ? null
-    : ensureFolderWorkspaceInitialTerminal(folderWorkspace, opts?.startup, providesInitialSurface, {
-        seedUserDefaultSurface,
-        setup: opts?.setup,
-        backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
-      })
+  const primaryTabId =
+    opts?.existingTabOnly || shouldGateAgentActivation
+      ? null
+      : ensureFolderWorkspaceInitialTerminal(
+          folderWorkspace,
+          opts?.startup,
+          providesInitialSurface,
+          {
+            seedUserDefaultSurface,
+            setup: opts?.setup,
+            backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
+          }
+        )
 
   if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
@@ -136,7 +143,11 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     })
   }
 
-  if (opts?.providesInitialSurface !== true && !opts?.backendStartupTerminalSpawned) {
+  if (
+    !opts?.existingTabOnly &&
+    opts?.providesInitialSurface !== true &&
+    !opts?.backendStartupTerminalSpawned
+  ) {
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,

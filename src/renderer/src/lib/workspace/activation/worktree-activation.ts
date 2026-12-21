@@ -98,7 +98,11 @@ export function activateAndRevealWorktreeWithOutcome(
     opts && 'runtimeEnvironmentId' in opts
       ? (opts.runtimeEnvironmentId ?? null)
       : runtimeEnvironmentIdOrLocalUnlessTwin(postActivationState, wt.id)
-  if (opts?.notifyHostRuntime !== false && isWebRuntimeSessionActive(ownerRuntimeEnvironmentId)) {
+  if (
+    !opts?.existingTabOnly &&
+    opts?.notifyHostRuntime !== false &&
+    isWebRuntimeSessionActive(ownerRuntimeEnvironmentId)
+  ) {
     // Why: paired web clients own only local selection, so the desktop host publishes session surfaces without treating it as a nav command.
     void activateWebRuntimeSessionWorktree({
       worktreeId,
@@ -108,16 +112,17 @@ export function activateAndRevealWorktreeWithOutcome(
 
   // Decide gate before resuming: resume consumes sleeping evidence, and late structured inventory can otherwise authorize a shell beside a pending chat (STA-1111).
   const shouldGateAgentActivation =
+    !opts?.existingTabOnly &&
     !hasActivationWork &&
     (workspaceHasSleepingAgentSessions(postActivationState, worktreeId) ||
       (canInspectAgentActivationInventory() &&
         shouldAutoCreateInitialTerminal(
           postActivationState.reconcileWorktreeTabModel(worktreeId).renderableTabCount
         )))
-  if (!shouldGateAgentActivation) {
+  if (!opts?.existingTabOnly && !shouldGateAgentActivation) {
     // Resume preserved provider sessions before shell seeding; synchronous tab creation prevents an extra bare shell.
     resumeSleepingAgentSessionsForWorktree(worktreeId)
-  } else {
+  } else if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(worktreeId, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
@@ -174,6 +179,7 @@ export function activateAndRevealWorktreeWithOutcome(
   const startupAccepted =
     opts?.notifyHostRuntime !== false &&
     !opts?.backendStartupTerminalSpawned &&
+    !opts?.existingTabOnly &&
     opts?.providesInitialSurface !== true &&
     ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
       ...(opts && 'runtimeEnvironmentId' in opts

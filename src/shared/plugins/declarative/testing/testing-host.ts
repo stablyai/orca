@@ -67,6 +67,8 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
     hidden: params.hidden
   }),
   'terminal.list': { terminals: [], truncated: false },
+  'terminal.listJumpTargets': { targets: [], truncated: false },
+  'terminal.jump': { accepted: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },
   'automation.list': { automations: [], truncated: false },
