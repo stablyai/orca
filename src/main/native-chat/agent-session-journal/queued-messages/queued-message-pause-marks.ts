@@ -1,8 +1,8 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent, JournalTombstoneRow } from '../durable-rows/journal-row-schema'
 
-/** Why cards were reopened: a restart, or the person's own close, delete or split Send-all. */
-export type JournalQueueReopenCause = 'restart' | 'close' | 'split'
+/** Why cards were reopened: a restart, a close, split Send-all or mail released past a failure. */
+export type JournalQueueReopenCause = 'restart' | 'close' | 'split' | 'mail'
 
 /** An unmarked reopen boundary. `held` is the part a close stands for, at or below `sequence`. */
 export type JournalReopenFloor = AgentJournalCursor & { held?: number }
@@ -25,7 +25,7 @@ export type JournalQueuePauseMarks = {
   resumedSequence: number
   /** Zero means absent. Every reopen mark raises it, whatever its cause. */
   reopenedSequence: number
-  /** Close, delete and split marks only: the part that waits for the person. Absent reads as 0. */
+  /** Close, delete, split and mail marks only: the part that waits for the person. Absent reads as 0. */
   heldSequence?: number
   /** The last restart release. Absent reads as 0. */
   restartReleasedSequence?: number

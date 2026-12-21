@@ -1,3 +1,7 @@
+import {
+  orchestrationMailNotice,
+  type AgentMessageSource
+} from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
 import type {
   JournalQueuePauseMarks,
@@ -6,6 +10,7 @@ import type {
 } from './queued-messages/queued-message-pause-marks'
 import {
   createQueuePauseContext,
+  failureHoldsMail,
   failedQueueTurnSequence,
   type QueuePauseContext,
   type QueuePauseFacts
@@ -63,6 +68,7 @@ export function readJournalDomainQueuePauseContext(
   target: Target,
   reopenFloor: JournalReopenFloor | null,
   messageIds: readonly string[],
+  releasedMailTurn?: string,
   snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
 ): QueuePauseContext {
   const prefix = [target.sessionId, target.epoch] as const
@@ -124,7 +130,7 @@ export function readJournalDomainQueuePauseContext(
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
-        ? failedTurnLimitFacts(db, target, turnItemId, commandTurn)
+        ? failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn)
         : {}),
       reopenFloor
     },
@@ -138,16 +144,49 @@ function failedTurnLimitFacts(
   db: Database.Database,
   target: Target,
   turnItemId: string,
-  commandTurn: boolean
-): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> {
+  commandTurn: boolean,
+  releasedMailTurn?: string
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> & { released?: true } {
   const status = new JournalSqlStatusContext(
     new JournalSqlScope(db, target.sessionId, target.epoch)
   )
-  const failedAtUsageLimit = readJournalSqlTurnUsageLimit(status, turnItemId) !== null
+  const limit = readJournalSqlTurnUsageLimit(status, turnItemId)
+  if (!limit) {
+    return { failedAtUsageLimit: false, limitAwaitsContinue: false }
+  }
+  const cut = commandTurn ? readJournalSqlUsageLimitCut(status) : null
+  // A command may have hit a later limit than the request the host released.
+  const released = commandTurn
+    ? !!cut && cut.turnItemId === releasedMailTurn && cut.resetsAt === limit.resetsAt
+    : turnItemId === releasedMailTurn
   return {
-    failedAtUsageLimit,
-    limitAwaitsContinue:
-      failedAtUsageLimit && (!commandTurn || readJournalSqlUsageLimitCut(status) !== null)
+    failedAtUsageLimit: true,
+    limitAwaitsContinue: !released && (!commandTurn || !!cut),
+    ...(released ? { released: true } : {})
+  }
+}
+
+/** An accepted mail turn lifts the failure. Keep earlier personal drafts held until a person continues. */
+export function protectDraftsOnMailRelease(
+  db: Database.Database,
+  target: Target,
+  sequence: number,
+  { releasedMailTurn }: { releasedMailTurn?: string },
+  source: AgentMessageSource | undefined
+): void {
+  if (!releasedMailTurn || !orchestrationMailNotice(source)) {
+    return
+  }
+  const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
+  if (
+    turnItemId &&
+    failedQueueTurnSequence(
+      failedAt,
+      readJournalDomainQueueStopState(db, target).marks.resumedSequence
+    ) &&
+    failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn).released
+  ) {
+    writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
   }
 }
 
@@ -175,4 +214,19 @@ export function writeJournalDomainQueueReopenMark(
     throw new Error('journal queue reopen targets a retired chat epoch')
   }
   invalidateJournalDomainQueue(db, target, sequence)
+}
+
+export function journalFailureHoldsMail(
+  db: Database.Database,
+  target: Target,
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
+  mailNotice = true
+): boolean {
+  return readJournalDomainQueuePauseContext(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    [],
+    mailNotice ? facts.releasedMailTurn : undefined
+  ).pauses.some(failureHoldsMail)
 }

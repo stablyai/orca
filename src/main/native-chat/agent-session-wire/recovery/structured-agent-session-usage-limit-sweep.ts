@@ -189,8 +189,6 @@ export async function runUsageLimitContinueSweep(args: {
     candidates,
     scopedIds,
     activeCut,
-    noteLimitReached,
-    noteLimitedCut,
     continuable,
     eligible,
     publishScheduled
@@ -220,7 +218,7 @@ export async function runUsageLimitContinueSweep(args: {
     const read = activeCut(id, rawRead)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
-      noteLimitReached?.(id, read)
+      args.noteLimitReached?.(id, read)
       if (!deps.accountSwitch?.wasSwitched(id, read)) {
         automatic?.collect(id, read)
       }
@@ -229,7 +227,7 @@ export async function runUsageLimitContinueSweep(args: {
         continue
       }
     }
-    noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
+    args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
     if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
       attempts.delete(id)
@@ -262,6 +260,9 @@ export async function runUsageLimitContinueSweep(args: {
           })
         }
       }
+    }
+    if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
+      await deps.updateMailHold?.(id, rawRead, cut, holds)
     }
     const canTry = cut && continuable(id, cut) && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
     if (canTry) {

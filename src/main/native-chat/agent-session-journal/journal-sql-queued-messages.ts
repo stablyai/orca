@@ -80,6 +80,12 @@ export type JournalSqlQueueWrite =
 export class SqlJournalQueuedMessages {
   /** Read-only custody for each sender; the host installs its orchestration owner once. */
   mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
+  mailRelease?: { turnItemId: string; current: () => boolean }
+
+  get releasedMailTurn(): string | undefined {
+    return this.mailRelease?.current() ? this.mailRelease.turnItemId : undefined
+  }
+
   readonly editLeases: SqlQueuedMessageEditLeases
   private revisionKey: string
   private waitingCardCount: number | undefined
@@ -100,6 +106,7 @@ export class SqlJournalQueuedMessages {
   facts(mail?: JournalMailCustody): JournalSqlQueueFacts {
     return {
       reopenFloor: this.reopenFloor(),
+      releasedMailTurn: this.releasedMailTurn,
       ...(mail?.length ? { mail } : {})
     }
   }

@@ -216,7 +216,7 @@ function publishBatchBlock(
 
 async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
   const picksApply = isAgentSessionProviderSwitchReleased()
-  const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
+  const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}:${journal.queuedMessages.releasedMailTurn ?? ''}`
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
   if (memo && memo.key === key && memo.floor === floor) {

@@ -306,5 +306,8 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     cancelled: 'automatic continue was cancelled for this chat',
     failed: 'automatic continue gave up on this chat'
   }[limit.state]
+  if (limit.state !== 'failed') {
+    return `Queued. ${recipient} stopped at its usage limit and ${why}. Delivery waits for quota to reset or for a person to continue the chat.`
+  }
   return `Queued. ${recipient} stopped at its usage limit and Orca will not continue it on its own (${why}); delivery waits until a person continues the chat.`
 }
