@@ -23,7 +23,12 @@ import { getEphemeralVmHostState } from '../../../../../../shared/execution-host
 import { getVmStateLabel, VmStateIcon, WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import { ReviewIcon } from '@/components/github/review-status-icon'
-import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
+import { reviewStateLabel } from '../metadata/WorktreeCardMetadataStatusBadges'
+import {
+  getReviewLabel,
+  getReviewStatusLabel,
+  STALE_REVIEW_SHIMMER
+} from '../review/worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorkspaceReviewChecksSummary } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import {
@@ -171,12 +176,19 @@ export function WorktreeCardStatusSlot({
     canShowReviewStatus && isSleeping
       ? `${reviewLabel} · ${getSleepingStatusLabel(t)}`
       : reviewLabel
+  const queuedLaneLabel =
+    canShowReviewStatus &&
+    !collectionChecks &&
+    prDisplay?.state === 'open' &&
+    prDisplay.inMergeQueue
+      ? `${laneLabel} · ${reviewStateLabel('open', getReviewLabel(prDisplay), t, true)}`
+      : laneLabel
   const hasAlertDot = isUnread || hasHeldBrowserPrompt
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const statusWithUnread =
     newCardStyle && isUnread
-      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: laneLabel })
-      : laneLabel
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: queuedLaneLabel })
+      : queuedLaneLabel
   const passiveStatusAnnouncement = hasHeldBrowserPrompt
     ? `${statusWithUnread} · ${pendingPromptLabel}`
     : statusWithUnread
