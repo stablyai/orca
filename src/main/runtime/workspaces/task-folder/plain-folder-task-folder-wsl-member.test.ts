@@ -78,7 +78,7 @@ it('refuses a WSL Git member under a Windows-drive task root before creating any
       requestedName: 'feat',
       fallbackId: 'abc'
     })
-  ).rejects.toThrow()
+  ).rejects.toThrow(/is in WSL \(Ubuntu\)/)
   expect(mkdir).not.toHaveBeenCalled()
   expect(addTaskFolderGitMember).not.toHaveBeenCalled()
   expect(runTaskFolderGit).not.toHaveBeenCalled()
