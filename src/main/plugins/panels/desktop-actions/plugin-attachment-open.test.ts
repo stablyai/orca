@@ -24,6 +24,8 @@ let stores: { local: string; server: string }
 let opened: string[]
 let reads: string[]
 let revoked: boolean
+let asked: { fileName: string; hostName: string | null }[]
+let answer: 'allowed' | 'cancelled' | 'unavailable'
 
 function deps(pluginId = 'acme.files'): PluginAttachmentOpenDeps {
   return {
@@ -32,10 +34,17 @@ function deps(pluginId = 'acme.files'): PluginAttachmentOpenDeps {
     // Each host reads its own store, as the desktop's and the server's stores do.
     readerFor: async (host) => {
       const root = host.kind === 'local' ? stores.local : stores.server
-      return (request) => {
-        reads.push(request.path)
-        return readAttachmentTextChunk(root, request)
+      return {
+        read: (request) => {
+          reads.push(request.path)
+          return readAttachmentTextChunk(root, request)
+        },
+        hostName: host.kind === 'local' ? null : 'build-box'
       }
+    },
+    confirm: async (file) => {
+      asked.push(file)
+      return answer
     },
     assertActive: () => {
       if (revoked) {
@@ -71,6 +80,8 @@ beforeEach(async () => {
   opened = []
   reads = []
   revoked = false
+  asked = []
+  answer = 'allowed'
 })
 
 afterEach(async () => {
@@ -90,6 +101,26 @@ describe('attachment.open', () => {
       expect((await stat(opened[0]!)).mode & 0o777).toBe(0o600)
       expect((await stat(join(opened[0]!, '..'))).mode & 0o777).toBe(0o700)
     }
+  })
+
+  it('asks the person, naming the file and its computer, and reads nothing unless allowed', async () => {
+    const path = await stored(stores.server, 'scan.png')
+    answer = 'cancelled'
+    await expect(openPluginAttachment({ hostId: 'runtime:box', path }, deps())).resolves.toEqual({
+      opened: false,
+      reason: 'cancelled'
+    })
+    answer = 'unavailable'
+    await expect(openPluginAttachment({ hostId: 'runtime:box', path }, deps())).resolves.toEqual({
+      opened: false,
+      reason: 'consent-unavailable'
+    })
+    expect(asked).toEqual([
+      { fileName: 'scan.png', hostName: 'build-box' },
+      { fileName: 'scan.png', hostName: 'build-box' }
+    ])
+    expect(reads).toEqual([])
+    expect(opened).toEqual([])
   })
 
   it('leaves only the finished copy, and none for a plugin that lost its approval', async () => {

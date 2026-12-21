@@ -20,6 +20,8 @@ export type PluginSystemSettings = {
   pluginReplacementsOff?: string[]
   /** Qualified plugin key → hosts the person always allows its frames to open. Main-only. */
   pluginExternalHostGrants?: Record<string, string[]>
+  /** Qualified plugin keys the person always allows to open chat files. Main-only. */
+  pluginAttachmentOpenGrants?: string[]
   /** Only toggles the app rail's Plugins page; Plugins stay reachable from Settings. */
   showPluginsButton?: boolean
 }

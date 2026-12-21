@@ -35783,6 +35783,13 @@
       "title": "Salvar arquivo",
       "allFiles": "Todos os arquivos"
     },
+    "frameAttachmentOpen": {
+      "open": "Abrir",
+      "cancel": "Cancelar",
+      "message": "{{plugin}} quer abrir {{file}} de {{host}}",
+      "alwaysAllow": "Sempre permitir arquivos de chat para este plugin",
+      "thisComputer": "este computador"
+    },
     "frameOpenExternal": {
       "open": "Abrir",
       "cancel": "Cancelar",

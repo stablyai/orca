@@ -208,15 +208,18 @@ export function installPluginDesktopFrameServices(
         { pairedServerAttachmentReader },
         { getAgentSessionAttachmentStore },
         { openPathWithSystemDefault },
-        { markPluginSavedFileAsDownloaded }
+        { markPluginSavedFileAsDownloaded },
+        { confirmPluginAttachmentOpen }
       ] = await Promise.all([
         import('./plugin-attachment-open'),
         import('./plugin-attachment-remote-read'),
         import('../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'),
         import('../../../system-default-open-path'),
-        import('./plugin-save-as-download-mark')
+        import('./plugin-save-as-download-mark'),
+        import('./plugin-attachment-open-consent')
       ])
-      await admit(callingWindow(scope), pluginId)
+      const window = callingWindow(scope)
+      await admit(window, pluginId)
       await copiesCleared
       return openPluginAttachment(file, {
         pluginId,
@@ -229,12 +232,21 @@ export function installPluginDesktopFrameServices(
               scope.signal
             )
           }
-          const store = getAgentSessionAttachmentStore()
-          if (!store) {
+          const attachments = getAgentSessionAttachmentStore()
+          if (!attachments) {
             throw new Error('chat attachments are not available here')
           }
-          return (request) => store.readTextChunk(request)
+          return { read: (request) => attachments.readTextChunk(request), hostName: null }
         },
+        confirm: (named) =>
+          confirmPluginAttachmentOpen({
+            ...named,
+            window,
+            store,
+            pluginId,
+            pluginName: scope.pluginName ?? pluginId,
+            signal: scope.signal
+          }),
         assertActive: () => scope.assertActive(),
         open: (path) => openPathWithSystemDefault(path),
         markDownloaded: markPluginSavedFileAsDownloaded

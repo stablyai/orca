@@ -124,10 +124,10 @@ declare module 'orca/host' {
       result: { status: "saved" | "cancelled" }
       surfaces: "panel" | "editor"
     }
-    /** Opens a file from a chat's attachment store, on this computer or a paired server, in the computer's default app. Only committed store files of up to 50 MB, and only pictures, PDF, HTML, Markdown, text, CSV and office documents. Orca reads it through the store's own checks, keeps a private copy until it restarts, and opens that. Needs a click or key press in the frame; desktop app only. Since host API 1.11. */
+    /** Opens a file from a chat's attachment store, on this computer or a paired server, in the computer's default app. Only committed store files of up to 50 MB, and only pictures, PDF, HTML, Markdown, text, CSV and office documents. Orca asks the person first, naming the file and its computer, unless they always allowed the plugin; `opened` is false if they cancel. It reads the file through the store's own checks, keeps a private copy until it restarts, and opens that. Needs a click or key press in the frame; desktop app only. Since host API 1.11. */
     "attachment.open": {
       params: { hostId: string; path: string }
-      result: { opened: boolean; reason?: string }
+      result: { opened: boolean; reason?: "cancelled" | "consent-unavailable" | "not-confirmed" }
       surfaces: "panel" | "editor"
     }
     /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. Since host API 1.2. */

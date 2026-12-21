@@ -15,6 +15,8 @@ import {
   type ParsedExecutionHost
 } from '../../../../shared/execution-host/execution-host'
 import { PLUGIN_ATTACHMENT_OPEN_EXTENSIONS } from '../../../../shared/plugins/workers/plugin-host-api-attachment'
+import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginActionConfirmation } from '../../consent/plugin-confirmation-subject'
 import {
   isAgentSessionAttachmentPartFile,
   isAgentSessionAttachmentUploadId
@@ -30,7 +32,12 @@ export type PluginAttachmentOpenDeps = {
   /** The store read of the host that holds the file; it refuses paths outside its store. */
   readerFor: (
     host: Extract<ParsedExecutionHost, { kind: 'local' | 'runtime' }>
-  ) => Promise<AttachmentRangeRead>
+  ) => Promise<{ read: AttachmentRangeRead; hostName: string | null }>
+  /** Asks the person, unless they always allowed this plugin; `hostName` null is this computer. */
+  confirm: (file: {
+    fileName: string
+    hostName: string | null
+  }) => Promise<PluginActionConfirmation>
   /** Throws once the plugin lost its approval. */
   assertActive: () => void
   /** '' once opened, else why not. */
@@ -62,7 +69,7 @@ function storeFileOf(path: string): { uploadId: string; name: string } | null {
 export async function openPluginAttachment(
   params: { hostId: string; path: string },
   deps: PluginAttachmentOpenDeps
-): Promise<{ opened: boolean; reason?: string }> {
+): Promise<PluginHostResult<'attachment.open'>> {
   const host = parseExecutionHostId(params.hostId)
   if (host?.kind !== 'local' && host?.kind !== 'runtime') {
     throw new Error('hostId must be local or runtime:<environment>')
@@ -75,7 +82,11 @@ export async function openPluginAttachment(
   if (!PLUGIN_ATTACHMENT_OPEN_EXTENSIONS.includes(extension)) {
     throw new Error(`plugins cannot open ${extension ? `.${extension}` : 'these'} files`)
   }
-  const read = await deps.readerFor(host)
+  const { read, hostName } = await deps.readerFor(host)
+  const answer = await deps.confirm({ fileName: file.name, hostName })
+  if (answer !== 'allowed') {
+    return { opened: false, reason: answer === 'cancelled' ? 'cancelled' : 'consent-unavailable' }
+  }
   const content = await readAttachmentBase64InRanges(
     read,
     params.path,
@@ -109,7 +120,7 @@ export async function openPluginAttachment(
     throw error
   }
   const failure = await deps.open(target)
-  return failure ? { opened: false, reason: failure.slice(0, 500) } : { opened: true }
+  return failure ? { opened: false, reason: 'not-confirmed' } : { opened: true }
 }
 
 /** Written and marked under a private name, then renamed: an opener never sees a partial or

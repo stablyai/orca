@@ -35147,6 +35147,13 @@
       "title": "保存文件",
       "allFiles": "所有文件"
     },
+    "frameAttachmentOpen": {
+      "open": "打开",
+      "cancel": "取消",
+      "message": "{{plugin}} 想要打开 {{host}} 上的 {{file}}",
+      "alwaysAllow": "始终允许此插件打开聊天文件",
+      "thisComputer": "此电脑"
+    },
     "frameOpenExternal": {
       "open": "打开",
       "cancel": "取消",

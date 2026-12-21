@@ -35006,6 +35006,13 @@
       "title": "Datei speichern",
       "allFiles": "Alle Dateien"
     },
+    "frameAttachmentOpen": {
+      "open": "Öffnen",
+      "cancel": "Abbrechen",
+      "message": "{{plugin}} möchte {{file}} von {{host}} öffnen",
+      "alwaysAllow": "Chat-Dateien für dieses Plugin immer erlauben",
+      "thisComputer": "diesem Computer"
+    },
     "frameOpenExternal": {
       "open": "Öffnen",
       "cancel": "Abbrechen",

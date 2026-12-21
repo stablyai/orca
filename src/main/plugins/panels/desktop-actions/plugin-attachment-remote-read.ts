@@ -7,6 +7,7 @@ import {
   environmentCall,
   resolveAttachmentEnvironmentId
 } from '../../../ipc/agent-attachments/agent-session-attachment-environment-call'
+import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { AttachmentRangeRead } from './plugin-attachment-open'
 
 const hostStatusSchema = lazyZodSchema(() =>
@@ -17,8 +18,12 @@ export async function pairedServerAttachmentReader(
   userDataPath: string,
   selector: string,
   signal?: AbortSignal
-): Promise<AttachmentRangeRead> {
+): Promise<{ read: AttachmentRangeRead; hostName: string }> {
   const environmentId = await resolveAttachmentEnvironmentId(userDataPath, selector)
+  const hostName = await resolveEnvironment(userDataPath, environmentId).then(
+    ({ name }) => name,
+    () => selector
+  )
   const status = hostStatusSchema.parse(
     await environmentCall({ userDataPath, environmentId, signal })('status.get', undefined)
   )
@@ -31,5 +36,5 @@ export async function pairedServerAttachmentReader(
     signal,
     expectedEnvironmentRuntimeId: status.runtimeId
   })
-  return (request) => call('agentSessionAttachment.readTextChunk', request)
+  return { read: (request) => call('agentSessionAttachment.readTextChunk', request), hostName }
 }

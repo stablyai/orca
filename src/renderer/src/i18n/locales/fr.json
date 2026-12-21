@@ -35745,6 +35745,13 @@
       "title": "Enregistrer le fichier",
       "allFiles": "Tous les fichiers"
     },
+    "frameAttachmentOpen": {
+      "open": "Ouvrir",
+      "cancel": "Annuler",
+      "message": "{{plugin}} veut ouvrir {{file}} depuis {{host}}",
+      "alwaysAllow": "Toujours autoriser les fichiers de chat pour ce plugin",
+      "thisComputer": "cet ordinateur"
+    },
     "frameOpenExternal": {
       "open": "Ouvrir",
       "cancel": "Annuler",

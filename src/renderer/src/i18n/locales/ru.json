@@ -36233,6 +36233,13 @@
       "title": "Сохранить файл",
       "allFiles": "Все файлы"
     },
+    "frameAttachmentOpen": {
+      "open": "Открыть",
+      "cancel": "Отмена",
+      "message": "{{plugin}} хочет открыть {{file}} с {{host}}",
+      "alwaysAllow": "Всегда разрешать этому плагину файлы чатов",
+      "thisComputer": "этого компьютера"
+    },
     "frameOpenExternal": {
       "open": "Открыть",
       "cancel": "Отмена",
