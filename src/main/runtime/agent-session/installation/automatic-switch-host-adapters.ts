@@ -44,6 +44,7 @@ import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
+import { withPinnedWorktrees } from '../../../providers/accounts/automatic-switch-pinned-worktrees'
 import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
 
 export type HostAutomaticSwitchAdapterDeps = {
@@ -287,8 +288,8 @@ export function createHostAutomaticSwitchAdapters(
   })
   return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
     ...[
-      managedAdapter('claude', 'Claude'),
-      managedAdapter('codex', 'Codex'),
+      withPinnedWorktrees(managedAdapter('claude', 'Claude'), deps.settings, terminalRuntime),
+      withPinnedWorktrees(managedAdapter('codex', 'Codex'), deps.settings, terminalRuntime),
       antigravityAdapter
     ].map((adapter) => [adapter.provider, adapter] as const),
     ['opencode', openCode],

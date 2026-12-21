@@ -42,6 +42,9 @@ export function eligibleAccountSwitchCut(
     return null
   }
   const adapter = auto.automaticSwitchAdapters.get(record.provider)
+  if (adapter?.excludesWorkspace?.(record.location.workspaceId)) {
+    return null
+  }
   const floor = afterByProvider ? afterByProvider.get(record.provider) : adapter?.after()
   if (floor === undefined || !Number.isFinite(floor) || turnEndedAt <= floor) {
     return null
