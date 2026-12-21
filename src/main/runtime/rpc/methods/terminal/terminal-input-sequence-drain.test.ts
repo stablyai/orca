@@ -33,9 +33,10 @@ it('drains only the admitted strict prefix until a new subscription resumes admi
   await expect(interrupt).resolves.toEqual({ kind: 'applied', appliedSeq: 2 })
   await drain
   await expect(fresh).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
-  expect(writes).toEqual(['text', '\x03'])
   expect(ledger.isClosing('pty', 'phone')).toBe(true)
   expect(ledger.openStrictSession('phone', binding)).toBeNull()
+  await expect(send(2, '\x03')).resolves.toEqual({ kind: 'applied', appliedSeq: 2 })
+  expect(writes).toEqual(['text', '\x03'])
   ledger.finishLeave('pty', 'phone')
   ledger.resume('pty', 'phone')
   expect(ledger.isClosing('pty', 'phone')).toBe(false)

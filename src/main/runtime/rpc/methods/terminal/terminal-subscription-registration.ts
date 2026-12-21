@@ -101,7 +101,7 @@ export function registerTerminalSubscription({
   }
   const drainInput = (): Promise<void> | undefined => {
     leaving = true
-    if (!presence) {
+    if (released || ended || !presence) {
       return
     }
     const { ptyId, clientId } = presence

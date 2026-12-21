@@ -153,9 +153,6 @@ export class TerminalInputSequenceLedger {
         (session.closing && strict.pending > 0 && seq > session.appliedSeq))
         ? Promise.resolve<TerminalInputAdmission>({ kind: 'delivery-unknown', appliedSeq: seq })
         : refuse()
-    if (session.closing) {
-      return stopped()
-    }
     if (strict.blocked) {
       return stopped()
     }
@@ -164,6 +161,11 @@ export class TerminalInputSequenceLedger {
     } catch {
       strict.blocked = true
       return refuse()
+    }
+    if (session.closing) {
+      return strict.fingerprints.get(seq) === fingerprint && seq <= session.appliedSeq
+        ? Promise.resolve({ kind: 'applied', appliedSeq: seq })
+        : stopped()
     }
     const prior = strict.fingerprints.get(seq)
     if (
