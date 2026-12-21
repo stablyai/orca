@@ -103,6 +103,9 @@ export class AgentModelCatalogStore {
     this.persistence = persistence
     this.observationSequence.attach(persistence.observationLedger)
     const loaded = await persistence.load()
+    this.observationSequence.reconcile(
+      Math.max(0, ...loaded.map((entry) => entry.observationSeq ?? 0))
+    )
     if (
       this.persistence === persistence &&
       hydratePersistedAgentModelCatalogEntries(this.lifetimeState(), loaded)

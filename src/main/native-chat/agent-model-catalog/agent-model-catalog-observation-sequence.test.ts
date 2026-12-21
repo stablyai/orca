@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
+import SyncDatabase from '../../sqlite/sync-database'
 import { createAgentModelCatalogObservationLedger } from './agent-model-catalog-observation-ledger'
 import {
   AGENT_MODEL_CATALOG_OBSERVATION_BLOCK,
@@ -12,7 +13,7 @@ import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-pe
 import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
 
 const SCOPE = 'codex-sequence'
-const LEDGER = 'agent-model-catalog-observation-seq.json'
+const LEDGER = 'agent-model-catalog-observation-seq.db'
 const listing: AgentModelCatalogSuccess = {
   origin: 'probe',
   models: [{ id: 'model-a', label: 'model-a', isDefault: true, efforts: [] }],
@@ -89,14 +90,14 @@ it('every scope draws from one counter, so evicted scopes keep nothing in memory
 
 it('an untrusted reservation stops issuing and is left for inspection', async () => {
   const dir = await stateDir()
-  writeFileSync(join(dir, LEDGER), '{"reserved":"broken"}')
+  writeFileSync(join(dir, LEDGER), 'not a database')
   const { store, observe } = await run(dir)
   await observe()
   // The listing is kept, but nothing claims to have observed it.
   expect(store.get(SCOPE)?.models.map((model) => model.id)).toEqual(['model-a'])
   expect(store.observation(SCOPE)?.observationSeq).toBeUndefined()
   expect(store.observation(SCOPE)?.confirmedAt).toBeUndefined()
-  expect(readFileSync(join(dir, LEDGER), 'utf8')).toBe('{"reserved":"broken"}')
+  expect(readFileSync(join(dir, LEDGER), 'utf8')).toBe('not a database')
 })
 
 it('a durable store issues no sequence before its ledger is attached', async () => {
@@ -159,4 +160,65 @@ it('a reservation that cannot be written issues nothing', () => {
   const memory = createAgentModelCatalogObservationSequence(false)
   expect(memory.next(41)).toBe(42)
   expect(memory.next()).toBe(43)
+})
+
+/** Another connection to the ledger file, as a second writer or a reader would hold one. */
+function otherConnection(dir: string): SyncDatabase {
+  const db = new SyncDatabase(join(dir, LEDGER), { timeout: 0 })
+  onTestFinished(() => db.close())
+  return db
+}
+
+function storedReservation(dir: string): number {
+  const db = new SyncDatabase(join(dir, LEDGER), { readonly: true })
+  try {
+    return Number(db.prepare('SELECT reserved FROM ledger WHERE id = 1').get()?.reserved)
+  } finally {
+    db.close()
+  }
+}
+
+it('a write lock held elsewhere refuses the reservation, and the next one continues correctly', async () => {
+  const dir = await stateDir()
+  const ledger = createAgentModelCatalogObservationLedger(dir)
+  onTestFinished(() => ledger.close())
+  expect(ledger.reserve(1, 4)).toEqual({ start: 1, limit: 4 })
+  const writer = otherConnection(dir)
+  writer.exec('BEGIN IMMEDIATE')
+  expect(ledger.reserve(5, 4)).toBeNull()
+  writer.exec('ROLLBACK')
+  expect(storedReservation(dir)).toBe(4)
+  expect(ledger.reserve(5, 4)).toEqual({ start: 5, limit: 8 })
+})
+
+it('a COMMIT that cannot complete issues nothing and leaves the stored reservation', async () => {
+  const dir = await stateDir()
+  const ledger = createAgentModelCatalogObservationLedger(dir)
+  onTestFinished(() => ledger.close())
+  expect(ledger.reserve(1, 4)).toEqual({ start: 1, limit: 4 })
+  // A reader's shared lock lets BEGIN IMMEDIATE and the update through but blocks the commit.
+  const reader = otherConnection(dir)
+  reader.exec('BEGIN')
+  reader.prepare('SELECT reserved FROM ledger').get()
+  expect(ledger.reserve(5, 4)).toBeNull()
+  reader.exec('COMMIT')
+  expect(storedReservation(dir)).toBe(4)
+  expect(ledger.reserve(5, 4)).toEqual({ start: 5, limit: 8 })
+})
+
+it('a lost ledger beside restored observations is not started again from zero', async () => {
+  const dir = await stateDir()
+  const first = await run(dir)
+  const before = await first.observe()
+  expect(before).toBeGreaterThan(0)
+  await first.persistence.close()
+  for (const suffix of ['', '-journal']) {
+    rmSync(join(dir, `${LEDGER}${suffix}`), { force: true })
+  }
+  const later = await run(dir)
+  expect(later.store.observation(SCOPE)?.observationSeq).toBe(before)
+  await later.observe()
+  // The restored number is kept, but no new one is issued from a ledger that cannot vouch for it.
+  expect(later.store.observation(SCOPE)?.observationSeq).toBe(before)
+  expect(later.store.issuedObservationSeq()).toBeUndefined()
 })
