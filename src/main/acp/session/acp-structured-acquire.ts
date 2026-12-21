@@ -191,6 +191,9 @@ export async function acquireAcpStructuredSession(input: {
           input.onConnectionLost(session, error)
         }
       },
+      onOutputLoopDetected: () => {
+        void connection.cancel().catch(() => {})
+      },
       providerSessionId,
       dialect: spec.dialect,
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),

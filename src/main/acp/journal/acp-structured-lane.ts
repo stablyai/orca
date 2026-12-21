@@ -32,6 +32,7 @@ import {
   type AcpLaneEntry
 } from './acp-lane-entries'
 import { AcpLaneTurnWatchers } from './acp-lane-turn-watchers'
+import { AcpOutputLoopGuard } from '../timeline/acp-output-loop-guard'
 
 export type AcpStructuredLaneDeps = {
   sink: ProviderTimelineSink
@@ -56,6 +57,7 @@ export type AcpStructuredLaneDeps = {
   onAgentTurnEnded?: () => void
   /** An unprompted agent turn settled a session-loss notice. */
   onSessionLost?: (error: Error) => void
+  onOutputLoopDetected?: (turnId: string) => void
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
 }
@@ -78,6 +80,7 @@ export class AcpStructuredLane {
   private ended = false
   private disposed = false
   private readonly logger: StructuredAgentSessionLogger
+  private readonly outputLoopGuard = new AcpOutputLoopGuard()
 
   constructor(private readonly deps: AcpStructuredLaneDeps) {
     this.logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
@@ -151,11 +154,22 @@ export class AcpStructuredLane {
       return
     }
     // Before the batch: a turn end published first would read as a wait on a task still in the dock.
-    this.backlog.push(
-      ...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()),
-      ...events,
-      ...acpChildWorkEntries(this.translator.subagents.drainEvidence())
-    )
+    this.backlog.push(...acpChildWorkEntries(this.translator.backgroundTasks.drainRemovals()))
+    for (const event of events) {
+      if (event.type === 'text.delta' && event.channel === 'assistant') {
+        const turnId = event.join?.turn ?? this.openTurnId ?? undefined
+        if (
+          this.deps.agent === 'antigravity' &&
+          this.outputLoopGuard.observe(turnId, event.channel, event.text)
+        ) {
+          if (turnId) this.deps.onOutputLoopDetected?.(turnId)
+          continue
+        }
+      }
+      if (event.type === 'turn.end' && event.turn) this.outputLoopGuard.end(event.turn)
+      this.backlog.push(event)
+    }
+    this.backlog.push(...acpChildWorkEntries(this.translator.subagents.drainEvidence()))
     const publish = this.translator.publication()
     if (publish) {
       this.backlog.push({ type: 'ownership.publish', publish })
@@ -200,6 +214,7 @@ export class AcpStructuredLane {
     this.disposed = true
     this.backpressure.close()
     this.translator.dispose()
+    this.outputLoopGuard.dispose()
     this.agentTurn.dispose()
     this.assembler.dispose()
     this.turnWatchers.close()
