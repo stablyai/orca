@@ -1,4 +1,4 @@
-import { isAgentHookInstallAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -27,8 +27,7 @@ export function structuredAgentSettingGates(
     piManagedExtensionsEnabled: () => {
       const settings = getSettings()
       return (
-        isAgentStatusHooksEnabledForAgent(settings, 'pi') &&
-        isAgentHookInstallAllowed(settings, 'pi')
+        isAgentStatusHooksEnabledForAgent(settings, 'pi') && isAgentHookWriteAllowed(settings, 'pi')
       )
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),

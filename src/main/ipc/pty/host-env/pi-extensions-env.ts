@@ -1,7 +1,7 @@
-import type { AgentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
+import type { AgentHookWritePermission } from './assembly'
 import { clearPiAgentShadowEnv, exposePiManagedExtensionEnv } from './pi-agent'
 import type { BuildPtyHostEnvOptions } from './types'
 
@@ -19,7 +19,7 @@ export function applyPiManagedExtensionEnv(
     preexistingPiAgentDir: string | undefined
     preexistingOmpAgentDir: string | undefined
     preexistingPrimeAgentDir: string | undefined
-    isAgentHookAllowed?: AgentHookInstallPermission
+    isAgentHookAllowed?: AgentHookWritePermission
   }
 ): void {
   const isAllowed = (agent: PiAgentKind): boolean => params.isAgentHookAllowed?.(agent) ?? true
@@ -52,6 +52,20 @@ export function applyPiManagedExtensionEnv(
             : baseEnv.PI_CONFIG_DIR !== undefined
               ? { configDirName: baseEnv.PI_CONFIG_DIR }
               : {})
+        }
+      )
+      Object.assign(baseEnv, ompEnv)
+      exposePiManagedExtensionEnv(baseEnv, 'omp', ompEnv)
+    } else if (params.shouldInstallOmpExtensions && params.shouldPrepareOmpShadow && opts.isWsl) {
+      // Exempt WSL guest OMP via its userData drvfs extension without writing into native Windows ~/.omp.
+      const ompEnv = piTitlebarExtensionService.buildPtyEnv(
+        id,
+        params.preexistingOmpAgentDir,
+        'omp',
+        {
+          materializeDefaultHome: false,
+          cliOnPath: false,
+          configDirName: '.omp'
         }
       )
       Object.assign(baseEnv, ompEnv)

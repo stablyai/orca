@@ -1,25 +1,21 @@
 import {
-  isAgentHookInstallAllowed,
-  type AgentHookConsentGlobalSettings
+  isAgentHookWriteAllowed,
+  type AgentHookWriteSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { ManagedHookDetectionSettings } from '../../agent-hooks/installation/managed-hook-detection-commands'
 import { openCode2HookService, openCodeHookService } from './hook-service'
 
 // Refresh running OpenCode 2 services on upgrade without waiting for a pane to rewrite the plugin.
-export function refreshInstalledOpenCodeStatusPlugins(
-  settings: ManagedHookDetectionSettings & AgentHookConsentGlobalSettings,
-  consentActive?: boolean
-): void {
+export function refreshInstalledOpenCodeStatusPlugins(settings: AgentHookWriteSettings): void {
   if (
     isAgentStatusHooksEnabledForAgent(settings, 'opencode') &&
-    isAgentHookInstallAllowed(settings, 'opencode', consentActive)
+    isAgentHookWriteAllowed(settings, 'opencode')
   ) {
     openCodeHookService.refreshInstalledPlugins()
   }
   if (
     isAgentStatusHooksEnabledForAgent(settings, 'opencode2') &&
-    isAgentHookInstallAllowed(settings, 'opencode2', consentActive)
+    isAgentHookWriteAllowed(settings, 'opencode2')
   ) {
     openCode2HookService.refreshInstalledPlugins()
   }

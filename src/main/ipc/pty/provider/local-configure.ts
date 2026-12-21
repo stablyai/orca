@@ -5,7 +5,8 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { agentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
@@ -57,6 +58,13 @@ export function configureLocalPtyProvider(args: {
     baseEnv,
     ctx
   ) => {
+    const isWsl = ctx?.isWsl === true
+    if (!isWsl) {
+      const birthProof = pendingAgentHookBirthProof()
+      if (birthProof) {
+        await birthProof
+      }
+    }
     if (!ctx?.antigravityAccountPrepared) {
       await prepareAntigravityAccountForTerminalLaunch({
         launchAgent: ctx?.launchAgent,
@@ -101,22 +109,25 @@ export function configureLocalPtyProvider(args: {
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
+    const claudeHooksAllowed = isWsl || isAgentHookWriteAllowed(ptySettings, 'claude')
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
       agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(ptySettings)
+        ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
         : Promise.resolve(undefined),
-      ctx?.isWsl === true && agentStatusHooksEnabled
-        ? loadWslHookRelayManager()
-        : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
+      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+      agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
         ? isClaudeSideloadingRefused({
             configDir: readEnvironmentVariable(baseEnv, 'CLAUDE_CONFIG_DIR', process.platform),
             env: { ...process.env, ...baseEnv },
-            machineOnly: ctx?.isWsl === true
+            machineOnly: isWsl
           })
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
+    const isHookWriteAllowed = getSettings
+      ? (agent: string) =>
+          !pendingAgentHookBirthProof() && isAgentHookWriteAllowed(getSettings(), agent)
+      : undefined
     const env = buildPtyHostEnv(
       id,
       baseEnv,
@@ -146,7 +157,7 @@ export function configureLocalPtyProvider(args: {
         networkProxySettings: ptySettings,
         routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.()
       },
-      agentHookInstallPermission(getSettings)
+      isHookWriteAllowed
     )
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE

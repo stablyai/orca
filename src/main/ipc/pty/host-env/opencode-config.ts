@@ -12,7 +12,7 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
-import type { AgentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookWritePermission } from './assembly'
 import type { BuildPtyHostEnvOptions } from './types'
 
 type OpenCodeSourceConfig = {
@@ -23,7 +23,7 @@ type OpenCodeSourceConfig = {
 export function captureOpenCodeSourceConfig(
   env: Record<string, string>,
   userDataPath: string,
-  isAgentHookAllowed?: AgentHookInstallPermission
+  isAgentHookAllowed?: AgentHookWritePermission
 ): OpenCodeSourceConfig {
   const isLegacyDirectory = (dir: string | undefined): boolean =>
     isOpenCodeLegacySharedConfigDir(dir, userDataPath)
@@ -61,7 +61,7 @@ export function applyOpenCodeStatusPluginEnv(
     | 'agentsOnPath'
   >,
   command: string | undefined,
-  isAgentHookAllowed?: AgentHookInstallPermission
+  isAgentHookAllowed?: AgentHookWritePermission
 ): 'opencode' | 'opencode2' | null {
   const agent = selectOpenCodeHookAgent(
     options.launchAgent,

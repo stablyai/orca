@@ -25,7 +25,6 @@ import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-star
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { AgentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
@@ -42,12 +41,14 @@ import { applyManagedDataAccountEnvironment } from '../../../managed-data-accoun
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
+export type AgentHookWritePermission = (agent: string) => boolean
+
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions,
-  isAgentHookAllowed?: AgentHookInstallPermission
+  isAgentHookAllowed?: AgentHookWritePermission
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
@@ -55,7 +56,13 @@ export function buildPtyHostEnv(
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, isAgentHookAllowed)
   const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: launchCommandHint })
-  applyClaudeAgentViewEnv(baseEnv, opts)
+  if (isAgentHookAllowed?.('claude') ?? true) {
+    applyClaudeAgentViewEnv(baseEnv, opts)
+  } else {
+    stripInheritedClaudePluginDir(baseEnv, 'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR')
+    delete baseEnv.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
+    delete baseEnv.ORCA_CLAUDE_CONFIG_DIR
+  }
   const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent
     : opts.launchAgent === undefined
@@ -113,12 +120,17 @@ export function buildPtyHostEnv(
   const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
   if (opts.agentStatusHooksEnabled && isMimoLaunchCommand(launchCommandHint)) {
     mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
-    const overlay = mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
-    if (overlay && overlay !== mimoSourceConfigDir) {
-      baseEnv.MIMOCODE_CONFIG_DIR = overlay
-      baseEnv.ORCA_MIMOCODE_CONFIG_DIR = overlay
-      if (mimoSourceConfigDir) {
-        baseEnv.ORCA_MIMOCODE_SOURCE_CONFIG_DIR = mimoSourceConfigDir
+    if (
+      isTuiAgentEnabled('mimo-code', opts.disabledTuiAgents) &&
+      (isAgentHookAllowed?.('mimo-code') ?? true)
+    ) {
+      const overlay = mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
+      if (overlay && overlay !== mimoSourceConfigDir) {
+        baseEnv.MIMOCODE_CONFIG_DIR = overlay
+        baseEnv.ORCA_MIMOCODE_CONFIG_DIR = overlay
+        if (mimoSourceConfigDir) {
+          baseEnv.ORCA_MIMOCODE_SOURCE_CONFIG_DIR = mimoSourceConfigDir
+        }
       }
     }
   }

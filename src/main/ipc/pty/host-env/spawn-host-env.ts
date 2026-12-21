@@ -9,7 +9,11 @@ import { readEnvironmentVariable } from '../../../../shared/shell/launch/environ
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { agentHookInstallPermission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  pendingAgentHookBirthProof,
+  runSyncOrAfterAgentHookBirthProof
+} from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -46,13 +50,18 @@ export type { PtySpawnCodexResumeDeps, PtySpawnHostEnv }
  */
 export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const target = args.codexSelectionTarget
+  const isWslTarget =
+    target.runtime === 'wsl' || shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   return runAsWslLaunchUserAct(
     {
       isWsl: target.runtime === 'wsl',
       passiveRestore: args.wslPassiveRestore === true,
       distro: args.expectedWslDistro || target.wslDistro?.trim() || null
     },
-    () => resolvePtySpawnHostEnvForAct(args)
+    () =>
+      isWslTarget
+        ? resolvePtySpawnHostEnvForAct(args)
+        : runSyncOrAfterAgentHookBirthProof(() => resolvePtySpawnHostEnvForAct(args))
   )
 }
 
@@ -191,12 +200,13 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
     const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
+    const claudeHooksAllowed = isWsl || isAgentHookWriteAllowed(ptySettings, 'claude')
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused] = await Promise.all([
       agentStatusHooksEnabled
-        ? detectBareShellPluginAgentsOnPath(ptySettings)
+        ? detectBareShellPluginAgentsOnPath(ptySettings, { isWsl })
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-      agentStatusHooksEnabled && claudeEnabled
+      agentStatusHooksEnabled && claudeEnabled && claudeHooksAllowed
         ? isClaudeSideloadingRefused({
             configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
             env: { ...process.env, ...env },
@@ -205,6 +215,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(false)
     ])
     await readPersistedWindowsPathSegmentsAsync()
+    const isHookWriteAllowed = deps.getSettings
+      ? (agent: string) =>
+          !pendingAgentHookBirthProof() && isAgentHookWriteAllowed(deps.getSettings?.(), agent)
+      : undefined
     buildPtyHostEnv(
       sessionId,
       env,
@@ -231,7 +245,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         deferGitConfigGuardToDaemon:
           args.provider.supportsGitCredentialGuardHost?.(sessionId) === true
       },
-      agentHookInstallPermission(deps.getSettings ? () => deps.getSettings?.() : undefined)
+      isHookWriteAllowed
     )
     stampWslOrchestrationCompatibilityHost(
       env,
