@@ -87,11 +87,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   BOT_CHATS_CLOSE_COMMAND_SPEC,
   {
     path: ['bot', 'chats', 'new'],
-    summary: 'Start a new chat with a bot, on another agent or with a first message if given',
+    summary: 'Start a bot chat with an optional agent override and first message',
     usage: 'orca bot chats new --bot <name> [--agent <id>] [--prompt <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'prompt'],
     notes: [
-      'Prints the chat id for orca agent send and wait. An empty chat already open is reused. --agent overrides the bot default; --prompt sends the first message.'
+      'Reuses an open empty chat when possible. Use the session ID with `orca agent send`. With --prompt, use the returned request ID with `orca agent wait` on the same host.'
     ]
   },
   {
