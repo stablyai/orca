@@ -36064,7 +36064,6 @@
     "startAndRetry": "Başlat ve yeniden dene"
   },
   "agentHooks": {
-    "disabledAll": "CLI kancaları kapatıldı",
     "installFailedTitle": "{{agent}} için CLI kancaları yüklenemedi",
     "removeFailedTitle": "{{agent}} için CLI kancaları kaldırılamadı",
     "syntaxErrorLine": "Ayar dosyasında bir söz dizimi hatası var.",

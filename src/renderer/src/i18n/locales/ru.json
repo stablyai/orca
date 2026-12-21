@@ -37390,7 +37390,6 @@
     "startAndRetry": "Запустить и повторить"
   },
   "agentHooks": {
-    "disabledAll": "CLI-хуки отключены",
     "installFailedTitle": "Не удалось установить CLI-хуки для {{agent}}",
     "removeFailedTitle": "Не удалось удалить CLI-хуки для {{agent}}",
     "syntaxErrorLine": "В файле настроек есть синтаксическая ошибка.",

@@ -36064,7 +36064,6 @@
     "startAndRetry": "启动并重试"
   },
   "agentHooks": {
-    "disabledAll": "已停用 CLI 钩子",
     "installFailedTitle": "无法为 {{agent}} 安装 CLI 钩子",
     "removeFailedTitle": "无法移除 {{agent}} 的 CLI 钩子",
     "syntaxErrorLine": "其设置文件有语法错误。",

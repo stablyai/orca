@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, TriangleAlert } from 'lucide-react'
-import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -8,7 +7,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { cn } from '@/lib/class-names'
-import { appStoreActions } from '@/store/actions'
 import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
@@ -27,9 +25,11 @@ import {
 } from './AgentHookInstallFailedDialog'
 
 export function AgentStatusHooksSetting({
-  settings
+  settings,
+  updateSettings
 }: {
   settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const enabled = settings.agentStatusHooksEnabled !== false
@@ -68,21 +68,7 @@ export function AgentStatusHooksSetting({
         onChange={() => {
           // Turning the switch back on starts with the list closed.
           setOpen(false)
-          // Confirm only a committed save; a failed one leaves the switch on its saved value.
-          void appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: !enabled }).then(
-            () => {
-              if (listed) {
-                toast.success(t('agentHooks.disabledAll', 'Disabled CLI hooks'))
-              }
-            },
-            () =>
-              toast.error(
-                t(
-                  'settings.agents.localSaveFailed',
-                  'Agent settings could not be saved. Try again.'
-                )
-              )
-          )
+          void updateSettings({ agentStatusHooksEnabled: !enabled })
         }}
         ariaLabel={title}
       />

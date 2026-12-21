@@ -36727,7 +36727,6 @@
     "startAndRetry": "Démarrer et réessayer"
   },
   "agentHooks": {
-    "disabledAll": "Hooks CLI désactivés",
     "installFailedTitle": "Impossible d’installer les hooks CLI pour {{agent}}",
     "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
     "syntaxErrorLine": "Son fichier de paramètres contient une erreur de syntaxe.",

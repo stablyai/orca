@@ -36050,7 +36050,6 @@
     "startAndRetry": "起動して再試行"
   },
   "agentHooks": {
-    "disabledAll": "CLI フックを無効にしました",
     "installFailedTitle": "{{agent}} の CLI フックをインストールできませんでした",
     "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
     "syntaxErrorLine": "設定ファイルに構文エラーがあります。",

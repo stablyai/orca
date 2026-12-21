@@ -36727,7 +36727,6 @@
     "startAndRetry": "Iniciar y reintentar"
   },
   "agentHooks": {
-    "disabledAll": "Hooks de CLI desactivados",
     "installFailedTitle": "No se pudieron instalar los hooks de CLI para {{agent}}",
     "removeFailedTitle": "No se pudieron quitar los hooks de CLI para {{agent}}",
     "syntaxErrorLine": "Su archivo de configuración tiene un error de sintaxis.",
