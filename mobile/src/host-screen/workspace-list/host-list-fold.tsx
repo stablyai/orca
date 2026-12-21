@@ -173,6 +173,8 @@ export function FoldRow({
       aria-hidden={folding}
     >
       <View
+        // Out of flow while the height animates: inside the clipped, zero-height frame it would measure zero.
+        style={framed && !reduced ? styles.measured : undefined}
         onLayout={(event) => {
           const height = event.nativeEvent.layout.height
           if (height !== natural) {
@@ -187,5 +189,6 @@ export function FoldRow({
 }
 
 const styles = StyleSheet.create({
-  clip: { overflow: 'hidden' }
+  clip: { overflow: 'hidden' },
+  measured: { position: 'absolute', top: 0, left: 0, right: 0 }
 })
