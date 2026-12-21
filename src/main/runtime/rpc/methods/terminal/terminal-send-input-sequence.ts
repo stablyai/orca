@@ -129,7 +129,8 @@ export function withTerminalInputSequence(
             return 'delivery-unknown'
           }
           return receipt?.accepted === true ? 'applied' : 'refused'
-        }
+        },
+        signal
       )
       .then((admission) => {
         if (result !== undefined && admission.kind === 'applied') {

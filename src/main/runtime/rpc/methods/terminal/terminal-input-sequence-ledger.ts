@@ -1,17 +1,13 @@
 import { randomUUID } from 'node:crypto'
+import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import { reserveTerminalInputSequenceBudget } from './terminal-input-sequence-budget'
 import {
   drainTerminalInputSequence,
   finishTerminalInputSequenceLeave,
   resumeTerminalInputSequence,
   type TerminalInputSequenceLeave
 } from './terminal-input-sequence-leave'
-import {
-  TERMINAL_ORDERED_INPUT_MAX_BYTES,
-  TERMINAL_ORDERED_INPUT_MAX_WAITERS,
-  TERMINAL_ORDERED_INPUT_HOST_MAX_BYTES,
-  TERMINAL_ORDERED_INPUT_HOST_MAX_WAITERS,
-  type TerminalInputSessionBinding
-} from '../../../../../shared/terminal/input/terminal-ordered-input'
+import type { TerminalInputSessionBinding } from '../../../../../shared/terminal/input/terminal-ordered-input'
 
 // Bound per-PTY/client-session entries; evicted idle sessions have no pending acknowledgements.
 export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS = 4096
@@ -52,8 +48,7 @@ export class TerminalInputSequenceLedger {
   readonly id = randomUUID()
   private readonly sessions = new Map<string, Session>()
   private readonly legacyPending = new Map<string, number>()
-  private strictPending = 0
-  private strictBytes = 0
+  private readonly strictBudget = { pending: 0, bytes: 0 }
 
   trackLegacy<T>(ptyId: string, owner: string, write: () => Promise<T>): Promise<T> {
     const key = this.strictKey(ptyId, owner)
@@ -135,7 +130,8 @@ export class TerminalInputSequenceLedger {
     bytes: number,
     fingerprint: string,
     assertBinding: (binding: TerminalInputSessionBinding) => void,
-    write: (binding: TerminalInputSessionBinding) => Promise<TerminalInputWriteOutcome>
+    write: (binding: TerminalInputSessionBinding) => Promise<TerminalInputWriteOutcome>,
+    signal?: AbortSignal
   ): Promise<TerminalInputAdmission> {
     const key = this.strictKey(ptyId, owner)
     const session = this.sessions.get(key)
@@ -150,7 +146,8 @@ export class TerminalInputSequenceLedger {
     }
     const pending = strict.pendingResults?.get(seq)
     if (pending && strict.fingerprints.get(seq) === fingerprint) {
-      return pending
+      const release = reserveTerminalInputSequenceBudget(strict, this.strictBudget, bytes)
+      return release ? waitForPromiseWithSignal(pending, signal).finally(release) : refuse()
     }
     const stopped = () =>
       strict.fingerprints.get(seq) === fingerprint && session.unknownSeqs.has(seq)
@@ -174,12 +171,13 @@ export class TerminalInputSequenceLedger {
     if (
       this.legacyPending.has(key) ||
       (prior !== undefined && prior !== fingerprint) ||
-      (seq <= session.appliedSeq && prior === undefined) ||
-      strict.pending >= TERMINAL_ORDERED_INPUT_MAX_WAITERS ||
-      this.strictPending >= TERMINAL_ORDERED_INPUT_HOST_MAX_WAITERS ||
-      strict.bytes + bytes > TERMINAL_ORDERED_INPUT_MAX_BYTES ||
-      this.strictBytes + bytes > TERMINAL_ORDERED_INPUT_HOST_MAX_BYTES
+      (seq <= session.appliedSeq && prior === undefined)
     ) {
+      strict.blocked = true
+      return refuse()
+    }
+    const release = reserveTerminalInputSequenceBudget(strict, this.strictBudget, bytes)
+    if (!release) {
       strict.blocked = true
       return refuse()
     }
@@ -190,10 +188,6 @@ export class TerminalInputSequenceLedger {
         strict.fingerprints.delete(oldest.value)
       }
     }
-    strict.pending += 1
-    strict.bytes += bytes
-    this.strictPending += 1
-    this.strictBytes += bytes
     this.sessions.delete(key)
     this.sessions.set(key, session)
     const pendingResults = (strict.pendingResults ??= new Map())
@@ -236,10 +230,7 @@ export class TerminalInputSequenceLedger {
         if (pendingResults.size === 0) {
           strict.pendingResults = undefined
         }
-        strict.pending -= 1
-        strict.bytes -= bytes
-        this.strictPending -= 1
-        this.strictBytes -= bytes
+        release()
       })
     pendingResults.set(seq, run)
     session.tail = run.then(() => undefined)
