@@ -35,7 +35,8 @@ const agents = z.object({
       name: z.string().nullish(),
       cwd: z.string().nullish(),
       foreground_cwd: z.string().nullish(),
-      agent_status: z.string()
+      agent_status: z.string(),
+      agent_session: z.object({ agent: z.string(), value: z.string() }).nullish()
     })
   )
 })

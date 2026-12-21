@@ -16,6 +16,7 @@ import { pushBranch } from '../orca/git-workspace'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
 import { promptFor, ticketBranch, ticketSlug, toSession } from '../orca/session-view'
 import { cleanupSession } from './cleanup-session'
+import { readClaudeReport, type RunReport } from './claude-transcript'
 import { createHerdrCli, type AgentRow, type HerdrExec } from './herdr-cli'
 import { herdrRunnerOptions } from './runner-options'
 import { isInside, ticketWorktree } from './worktree'
@@ -160,19 +161,27 @@ export function createHerdrRunnerWith(
     }
   }
 
-  async function finish(record: SessionRecord): Promise<RunOutcome> {
+  async function reportOf(record: SessionRecord, agent: AgentRow): Promise<RunReport> {
+    const session = agent.agent_session
+    return session?.agent === 'claude'
+      ? readClaudeReport(session.value, record.workspacePath)
+      : { summary: '', cost: 0 }
+  }
+
+  async function finish(record: SessionRecord, agent: AgentRow): Promise<RunOutcome> {
     const request = claimChecks.get(record.id)
-    const done: RunOutcome = { kind: 'done', cost: 0, summary: '' }
+    const { summary, cost } = await reportOf(record, agent)
+    const done: RunOutcome = { kind: 'done', cost, summary }
     if (record.kind === 'folder' || !record.branch) {
       return done
     }
     if (!request || !(await request.holdsClaim())) {
-      return { kind: 'unknown', cost: 0, reason: 'finished but not pushed: claim not confirmed' }
+      return { kind: 'unknown', cost, reason: 'finished but not pushed: claim not confirmed' }
     }
     const { remote } = setup().options
     return (await pushBranch(exec, record.workspacePath, remote, record.branch))
       ? done
-      : { kind: 'blocked', cost: 0, reason: 'the ticket branch could not be pushed' }
+      : { kind: 'blocked', cost, reason: 'the ticket branch could not be pushed' }
   }
 
   /** Null while the run is still going, or while nothing can be proven. */
@@ -180,10 +189,11 @@ export function createHerdrRunnerWith(
     const { state, agent } = await look(record)
     // Herdr reports `done` until someone views the pane, and `idle` from then on.
     if (agent?.agent_status === 'done' || agent?.agent_status === 'idle') {
-      return finish(record)
+      return finish(record, agent)
     }
     if (agent?.agent_status === 'blocked') {
-      return { kind: 'blocked', cost: 0, reason: 'needs input' }
+      const { summary, cost } = await reportOf(record, agent)
+      return { kind: 'blocked', cost, reason: summary || 'needs input' }
     }
     return state === 'dead'
       ? { kind: 'crash', cost: 0, reason: 'the agent exited before finishing' }
