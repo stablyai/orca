@@ -110,8 +110,9 @@ describe('ChatAgentWatchdog when the user stops retrying', () => {
 })
 
 describe('ChatAgentWatchdog when the user stops retrying after dispatch', () => {
-  it('withdraws the attempt at its stop and never retries it', async () => {
+  it('withdraws the attempt at its stop, saves that at once, and never retries it', async () => {
     const timers: (() => void)[] = []
+    let savedPhase: string | undefined
     let releaseStop = (): void => {}
     let wantedAtStop: boolean | null = null
     const pane: ChatAgentWatchdogPane = {
@@ -130,7 +131,9 @@ describe('ChatAgentWatchdog when the user stops retrying after dispatch', () => 
         return wantedAtStop ? { ok: true } : { ok: false, reason: 'failed' }
       },
       autoRestartEnabled: () => true,
-      save: () => {},
+      save: (records) => {
+        savedPhase = records.get(pane.paneKey)?.state.phase
+      },
       publish: () => {},
       now: () => 1_000_000,
       schedule: (run) => {
@@ -151,6 +154,8 @@ describe('ChatAgentWatchdog when the user stops retrying after dispatch', () => 
     timers.splice(0).forEach((run) => run())
     await new Promise((resolve) => setTimeout(resolve, 0))
     watchdog.cancelRestart(pane.paneKey)
+    // A host stopped before the attempt settles restores this record: it must not hold a pending resume.
+    expect(savedPhase).toBe('gave-up')
     releaseStop()
     await new Promise((resolve) => setTimeout(resolve, 0))
 

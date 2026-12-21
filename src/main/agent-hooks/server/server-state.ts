@@ -1,3 +1,4 @@
+import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 import { AgentHookServerStateContract } from './server-state-contract'
 import { createCanonicalAgentStatusStore } from '../../native-chat/agent-session-wire/command-details/structured-command-detail-slots'
 
@@ -58,8 +59,9 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     /** The host's word that the pane's shell holds its PTY alone, whatever launch it ran; null
      *  where the host gives none (remote, Windows), so a command mark stands as on main. */
     confirmShellAlone?(paneKey: string, agent?: string): Promise<boolean | null>
-    /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. */
-    agentExited?(paneKey: string): void
+    /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. `process`: the
+     *  ended local agent's own, when known. */
+    agentExited?(paneKey: string, process?: AgentProcessIdentity): void
     /** Claude waited on its model this long with no hook; true keeps the stopwatch running. */
     modelWaitElapsed?(paneKey: string, wait: TerminalModelWait): Promise<boolean>
     ownsProcess(paneKey: string, ptyId: string, incarnationId?: string): boolean

@@ -47,7 +47,8 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
         now.ended ||
         (ended?.process && isSameAgentProcess(now.process, ended.process))
       ) {
-        this.terminalPaneLifecycle?.agentExited?.(resolved)
+        const local = this.state.lastStatusByPaneKey.get(resolved)?.connectionId === null
+        this.terminalPaneLifecycle?.agentExited?.(resolved, local ? ended?.process : undefined)
       }
     }
     return result

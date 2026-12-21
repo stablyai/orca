@@ -122,8 +122,9 @@ export class ChatAgentWatchdog {
       paneKey,
       this.restartsInFlight.has(paneKey) || this.restartProofDeadline.has(paneKey)
     )
+    // Saved at once, an attempt in flight too: a host stopped before it settles must not restore a pending resume.
     const record = this.records.get(paneKey)
-    if (record?.state.phase === 'restarting' && !this.restartsInFlight.has(paneKey)) {
+    if (record?.state.phase === 'restarting') {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
     }
   }

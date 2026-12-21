@@ -32,23 +32,24 @@ vi.mock('../../../agent-hooks/server/windows-hook-agent-process', async (importO
 const PTY = 'pty-terminal-view'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 let runtime: OrcaRuntimeService | null = null
-let agentProcess: ChildProcess | null = null
+const agentProcesses: ChildProcess[] = []
 
 afterEach(async () => {
   await runtime?.onPtyExit(PTY, 0)
   runtime = null
-  agentProcess?.kill('SIGKILL')
-  agentProcess = null
+  for (const child of agentProcesses.splice(0)) {
+    child.kill('SIGKILL')
+  }
   inFront.clear()
 })
 
 async function terminalViewPane(
   rows: AgentStatusIpcPayload[] = [],
-  hookProcess: AgentProcessIdentity | null = null
+  hookProcess: AgentProcessIdentity | null | (() => AgentProcessIdentity | null) = null
 ): Promise<{ host: OrcaRuntimeService; handle: string }> {
   const host = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => rows.filter((row) => row.paneKey === paneKey),
-    readHookAgentProcess: () => hookProcess
+    readHookAgentProcess: () => (typeof hookProcess === 'function' ? hookProcess() : hookProcess)
   })
   runtime = host
   host.attachWindow(1)
@@ -210,6 +211,9 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   host.onPtyData(PTY, '\x1b]133;C\x07', 3)
   host.onPtyData(PTY, '\x1b]133;D;0\x07', 4)
+  // Another agent run meanwhile ended: its proof names its own process, which the stopped one never reported.
+  host.observeWorkerAgentExit(paneKey, { pid: 4242, platform: 'linux', startTime: 'other-agent' })
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   host.observeWorkerAgentExit(paneKey)
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
@@ -225,7 +229,7 @@ async function stoppedAgentProcess(): Promise<{
 }> {
   // Its own session, with no terminal: running again, it is behind every shell, as `bg` leaves it.
   const child = spawn('sleep', ['60'], { stdio: 'ignore', detached: true })
-  agentProcess = child
+  agentProcesses.push(child)
   const pid = child.pid
   if (!pid) {
     throw new Error('the stand-in agent did not start')
@@ -283,5 +287,44 @@ it.skipIf(process.platform === 'win32')(
       ok: false,
       reason: 'suspended'
     })
+  }
+)
+
+// Two agents stopped in one shell are two jobs: the second one's end leaves the first one's session held.
+it.skipIf(process.platform === 'win32')(
+  'keeps the first stopped agent held when a second agent stopped in the same terminal ends',
+  async () => {
+    const first = await stoppedAgentProcess()
+    const second = await stoppedAgentProcess()
+    let reported = first.identity
+    const liveAgentRow: AgentStatusIpcPayload = {
+      paneKey: makePaneKey('tab-1', LEAF),
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      state: 'working',
+      prompt: '',
+      agentType: 'claude',
+      receivedAt: 1,
+      stateStartedAt: 1
+    }
+    const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    await stopAgent(host, handle)
+    reported = second.identity
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+    second.child.kill('SIGKILL')
+    await once(second.child, 'exit')
+    const paneKey = makePaneKey('tab-1', LEAF)
+    host.observeWorkerAgentExit(paneKey, second.identity)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
+      ok: false,
+      reason: 'suspended'
+    })
+    first.child.kill('SIGKILL')
+    await once(first.child, 'exit')
+    host.observeWorkerAgentExit(paneKey, first.identity)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   }
 )
