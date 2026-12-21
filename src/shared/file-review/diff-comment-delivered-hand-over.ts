@@ -65,17 +65,19 @@ function withoutDeliveredContributions(
     return note
   }
   const delivered = new Set<string>()
+  // A person's edit of a later note's primary finding was never sent; its unchanged joined findings were.
+  let primarySent = false
   for (const snapshot of candidates) {
     const sent = snapshot.aiReview
     const sameRevision = snapshot.id === note.id && sameNoteText(note, snapshot)
     const laterInChain =
       tag.handOver !== undefined &&
-      note.updatedAt === undefined &&
       chainRoot(snapshot) === tag.handOver.root &&
       (sent?.handOver?.count ?? 0) < tag.handOver.count
     if (sent && (sameRevision || laterInChain)) {
       delivered.add(contributionKey(primaryContribution(snapshot, sent), snapshot))
       sent.also?.forEach((entry) => delivered.add(contributionKey(entry, snapshot)))
+      primarySent ||= sameRevision || note.updatedAt === undefined
     }
   }
   if (delivered.size === 0) {
@@ -84,7 +86,7 @@ function withoutDeliveredContributions(
   const also = (tag.also ?? []).filter((entry) => !delivered.has(contributionKey(entry, note)))
   const left =
     also.length === (tag.also ?? []).length ? note : { ...note, aiReview: withAlso(tag, also) }
-  return delivered.has(contributionKey(primaryContribution(note, tag), note))
+  return primarySent && delivered.has(contributionKey(primaryContribution(note, tag), note))
     ? withoutPrimaryFinding(left, takenIds)
     : left
 }
