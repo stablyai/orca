@@ -9,6 +9,7 @@ import {
 } from '../refresh/checks-panel-git-status-snapshot'
 import { resolveHostedReviewCreationProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
+import { resolveChecksPanelCreateProviderInput } from './checks-panel-review'
 import { resolveChecksPanelReviewLookup } from './checks-panel-review-lookup-authority'
 import {
   computeChecksPanelConfirmedReadiness,
@@ -177,18 +178,14 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     hostedReviewCreationSnapshot?.requestKey === hostedReviewCreationRequestKey
       ? hostedReviewCreationSnapshot.data
       : null
-  const linkedNonGitHubProvider =
-    linkedGitLabMR != null
-      ? 'gitlab'
-      : linkedBitbucketPR != null
-        ? 'bitbucket'
-        : linkedAzureDevOpsPR != null
-          ? 'azure-devops'
-          : linkedGiteaPR != null
-            ? 'gitea'
-            : undefined
   const hostedReviewCreateProvider = resolveHostedReviewCreationProvider(
-    hostedReviewCreation?.provider ?? linkedNonGitHubProvider
+    resolveChecksPanelCreateProviderInput({
+      snapshotProvider: hostedReviewCreation?.provider,
+      linkedGitLabMR,
+      linkedBitbucketPR,
+      linkedAzureDevOpsPR,
+      linkedGiteaPR
+    })
   )
   // Only GitHub uses its refresh coordinator; linked reviews disambiguate the provider resolver's null-to-GitHub default.
   const hasNonGitHubLinkedReview =

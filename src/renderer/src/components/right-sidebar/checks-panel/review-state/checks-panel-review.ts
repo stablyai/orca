@@ -30,6 +30,33 @@ export function isNonGitHubHostedReview(
   return review != null && review.provider !== 'github' && review.provider !== 'unsupported'
 }
 
+export function resolveChecksPanelCreateProviderInput(args: {
+  snapshotProvider: HostedReviewProvider | null | undefined
+  linkedGitLabMR: number | null
+  linkedBitbucketPR: number | null
+  linkedAzureDevOpsPR: number | null
+  linkedGiteaPR: number | null
+}): HostedReviewProvider | null | undefined {
+  if (
+    args.snapshotProvider &&
+    args.snapshotProvider !== 'github' &&
+    args.snapshotProvider !== 'unsupported'
+  ) {
+    return args.snapshotProvider
+  }
+  const linkedNonGitHubProvider: HostedReviewProvider | undefined =
+    args.linkedGitLabMR != null
+      ? 'gitlab'
+      : args.linkedBitbucketPR != null
+        ? 'bitbucket'
+        : args.linkedAzureDevOpsPR != null
+          ? 'azure-devops'
+          : args.linkedGiteaPR != null
+            ? 'gitea'
+            : undefined
+  return linkedNonGitHubProvider ?? args.snapshotProvider
+}
+
 export function selectChecksPanelReview({
   hostedReview,
   pr,

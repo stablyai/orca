@@ -7,6 +7,7 @@ import type {
 import {
   isDetailedChecksPanelReviewProvider,
   isNonGitHubHostedReview,
+  resolveChecksPanelCreateProviderInput,
   selectChecksPanelReview,
   type ChecksPanelReviewSelectionInput
 } from './checks-panel-review'
@@ -100,5 +101,46 @@ describe('selectChecksPanelReview', () => {
     expect(isDetailedChecksPanelReviewProvider('gitea')).toBe(false)
     expect(isDetailedChecksPanelReviewProvider('unsupported')).toBe(false)
     expect(isDetailedChecksPanelReviewProvider(null)).toBe(false)
+  })
+})
+
+describe('resolveChecksPanelCreateProviderInput', () => {
+  const noLinks = {
+    linkedGitLabMR: null,
+    linkedBitbucketPR: null,
+    linkedAzureDevOpsPR: null,
+    linkedGiteaPR: null
+  }
+
+  it.each([
+    ['gitlab', { ...noLinks, linkedGitLabMR: 12 }],
+    ['bitbucket', { ...noLinks, linkedBitbucketPR: 12 }],
+    ['azure-devops', { ...noLinks, linkedAzureDevOpsPR: 12 }],
+    ['gitea', { ...noLinks, linkedGiteaPR: 12 }]
+  ] as const)(
+    'prefers linked %s over github, unsupported, or missing snapshots',
+    (expected, links) => {
+      for (const snapshotProvider of ['github', 'unsupported', undefined] as const) {
+        expect(resolveChecksPanelCreateProviderInput({ snapshotProvider, ...links })).toBe(expected)
+      }
+    }
+  )
+
+  it('keeps an explicit non-GitHub snapshot provider', () => {
+    expect(
+      resolveChecksPanelCreateProviderInput({
+        snapshotProvider: 'bitbucket',
+        ...noLinks,
+        linkedGitLabMR: 12
+      })
+    ).toBe('bitbucket')
+  })
+
+  it('falls back to snapshotProvider when no non-GitHub review is linked', () => {
+    for (const snapshotProvider of ['github', 'unsupported', undefined] as const) {
+      expect(resolveChecksPanelCreateProviderInput({ snapshotProvider, ...noLinks })).toBe(
+        snapshotProvider
+      )
+    }
   })
 })

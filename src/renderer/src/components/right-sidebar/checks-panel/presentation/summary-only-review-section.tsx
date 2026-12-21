@@ -114,9 +114,7 @@ export function SummaryOnlyHostedReviewChecks({
   providerName: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const noReportedChecks = review.checksSummary
-    ? review.checksSummary.total === 0
-    : review.status === 'neutral'
+  const noReportedChecks = review.checksSummary?.total === 0
   const outcome = noReportedChecks
     ? 'none'
     : getProviderChecksOutcome(review.checksSummary, review.status)
