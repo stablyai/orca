@@ -38,7 +38,7 @@ export function installScreencastFitScaleReporting(): void {
       !('scale' in value) ||
       typeof value.scale !== 'number' ||
       !Number.isFinite(value.scale) ||
-      value.scale <= 0 ||
+      value.scale < 0 ||
       value.scale > 1
     ) {
       return

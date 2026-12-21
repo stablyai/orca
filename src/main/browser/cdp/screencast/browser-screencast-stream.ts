@@ -115,6 +115,7 @@ export async function startBrowserScreencast(
       enqueue,
       readZoomFactor,
       applyDeviceMetricsOverride: viewport.applyDeviceMetricsOverride,
+      isDeviceMetricsApplied: viewport.isApplied,
       invalidateDeviceMetrics: deviceMetrics.invalidate,
       runExclusiveCapture,
       observeGuestViewSize: viewport.observeGuestViewSize,

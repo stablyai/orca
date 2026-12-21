@@ -124,7 +124,7 @@ async function submitViewportCommand<T>(
   send: () => Promise<T>,
   sessionId?: string
 ): Promise<T> {
-  invalidateWheelRouteCache(guest)
+  invalidateWheelRouteCache(guest, true)
   try {
     return sessionId === undefined &&
       (method === 'Emulation.setDeviceMetricsOverride' ||
@@ -140,7 +140,7 @@ async function submitViewportCommand<T>(
         )
       : await send()
   } finally {
-    invalidateWheelRouteCache(guest)
+    invalidateWheelRouteCache(guest, true)
   }
 }
 

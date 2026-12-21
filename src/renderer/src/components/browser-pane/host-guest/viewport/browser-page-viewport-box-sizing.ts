@@ -83,7 +83,6 @@ function updateScreencastFitTransform(viewport: BrowserPageBoxElements): void {
     availW > 0 && availH > 0 && contentW > 0 && contentH > 0
       ? Math.min(1, availW / contentW, availH / contentH)
       : 1
-  reportBrowserPageFitScale(viewport.content, fitScale)
   if (fitScale < 1) {
     viewport.content.style.marginLeft = '0'
     viewport.content.style.marginRight = '0'
@@ -92,6 +91,7 @@ function updateScreencastFitTransform(viewport: BrowserPageBoxElements): void {
   } else {
     clearScreencastFitTransform(viewport.content)
   }
+  reportBrowserPageFitScale(viewport.content, fitScale)
 }
 
 function clearScreencastFitTransform(content: HTMLDivElement): void {

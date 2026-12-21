@@ -15,14 +15,24 @@ it('preserves the submitted transform across rejection and out-of-order replies'
   await submitGuestCdpInputScale(guest, 2, async () => {})
   const rejected = write(-1)
   expect(point).toThrow('viewport is changing')
+  expect(() =>
+    scaleGuestCdpInput(
+      guest,
+      'Input.dispatchMouseEvent',
+      { type: 'mouseReleased', x: 10, y: 20 },
+      undefined
+    )
+  ).toThrow('viewport is changing')
   expect(
     scaleGuestCdpInput(
       guest,
       'Input.dispatchMouseEvent',
       {
         type: 'mouseReleased',
-        x: 10,
-        y: 20,
+        x: -1,
+        y: -1,
+        button: 'none',
+        clickCount: 0,
         buttons: 2
       },
       undefined

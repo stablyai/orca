@@ -214,6 +214,8 @@ export function waitForOffscreenNativeCaptureLaneFree(
 /** Captures a viewport image via `webContents.capturePage`, enforcing single-flight offscreen lane occupancy. */
 export async function captureScreencastNativePageImage(args: {
   size: { width: number; height: number }
+  hostDeviceScaleFactor: number
+  onViewportMismatch: () => void
   webContents: WebContents
   holdPaint: CapturePaintHold
   captureSignal: AbortSignal
@@ -284,6 +286,17 @@ export async function captureScreencastNativePageImage(args: {
       })
       if (captureState.lostLaneRace) {
         continue
+      }
+      const capturedSize = image?.getSize()
+      if (
+        capturedSize?.width &&
+        capturedSize.height &&
+        (Math.abs(capturedSize.width - args.size.width * args.hostDeviceScaleFactor) > 1 ||
+          Math.abs(capturedSize.height - args.size.height * args.hostDeviceScaleFactor) > 1) &&
+        !args.isStale()
+      ) {
+        args.onViewportMismatch()
+        return null
       }
       return image
     } catch (error) {

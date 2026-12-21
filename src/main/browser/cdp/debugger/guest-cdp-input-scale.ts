@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
 
 const wheelFits = new WeakMap<WebContents, number>()
 
@@ -71,6 +72,21 @@ export function prepareGuestCdpInput(
   if (!params || !method.startsWith('Input.')) {
     return params
   }
+  if (
+    method === 'Input.dispatchMouseEvent' &&
+    params.type === 'mouseWheel' &&
+    wheelFits.get(guest) === 0
+  ) {
+    // A retry wakes a hidden owner even if its previous fit acknowledgment missed the paint hold.
+    if (guest.hostWebContents) {
+      const release = rendererPublicationThrottle.acquire(guest.hostWebContents)
+      setTimeout(release, 500)
+    }
+    throw new BrowserError(
+      'browser_cdp_error',
+      'The browser pane is fitting; retry the wheel input.'
+    )
+  }
   const current = !sessionId ? scales.get(guest) : undefined
   if (
     current?.confirmed === false &&
@@ -78,16 +94,6 @@ export function prepareGuestCdpInput(
       'y' in params ||
       (Array.isArray(params.touchPoints) && params.touchPoints.length > 0))
   ) {
-    if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') {
-      return {
-        ...params,
-        x: -1,
-        y: -1,
-        button: 'none',
-        buttons: params.buttons ?? 0,
-        clickCount: 0
-      }
-    }
     if (!(
       method === 'Input.dispatchMouseEvent' &&
       typeof params.x === 'number' &&
