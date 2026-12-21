@@ -71,11 +71,12 @@ it('merges overlapping row commands and keeps the master on with an empty select
   expect(readPersistedState().settings.agentHookAdmission).toEqual({
     version: 3,
     phase: 'settled',
-    selectedHookIds: ['pi', 'opencode']
+    selectedHookIds: ['hermes', 'pi', 'opencode']
   })
   await saveAgentHookEdit(store, {}, { agent: 'pi', enabled: false })
   expect(store.getSettings().agentStatusHooksEnabled).toBe(true)
   await saveAgentHookEdit(store, {}, { agent: 'opencode', enabled: false })
+  await saveAgentHookEdit(store, {}, { agent: 'hermes', enabled: false })
   expect(readPersistedState().settings.agentHookAdmission).toEqual({
     version: 3,
     phase: 'settled',
@@ -96,7 +97,7 @@ it('compares inherited preferences only for Chat-capable agents and keeps plugin
   expect(readPersistedState().settings.agentHookAdmission).toEqual({
     version: 3,
     phase: 'settled',
-    selectedHookIds: ['pi']
+    selectedHookIds: ['hermes', 'pi']
   })
   expect(agentHookTransition(saved.result, { nativeChatProviders: { pi: true } }).patch).toEqual({})
 })
@@ -110,15 +111,19 @@ function kimiStore(store = chatStore()) {
   return store
 }
 
-it.each(['row', 'master'])(
-  'installs and selects only Hermes after Chat setup until %s off',
+it.each(['row', 'master', 'late install'])(
+  'installs only the Hermes plugin after Chat setup (%s)',
   async (command) => {
     vi.stubEnv('HERMES_HOME', join(home.path, '.hermes'))
     const store = kimiStore(createStore())
     const commands = store.getSettings().agentCmdOverrides
+    const hermes = join(home.path, process.platform === 'win32' ? 'hermes.cmd' : 'hermes')
     store.updateSettings({
       agentDefaultSurface: 'chat',
-      agentCmdOverrides: { ...commands, hermes: commands.kimi }
+      agentCmdOverrides: {
+        ...commands,
+        hermes: command === 'late install' ? hermes : commands.kimi
+      }
     })
     await startAgentHookBirthProof(store, {
       active: true,
@@ -128,24 +133,30 @@ it.each(['row', 'master'])(
     store.updateOnboarding({ lastCompletedStep: 1 })
     await advanceAgentHookAdmission(store)
     const settings = store.getSettings()
-    expect(settings.agentHookAdmission).toEqual({
-      version: 3,
-      phase: 'awaiting_launch',
-      selectedHookIds: ['hermes']
-    })
-    await reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      isQuitting: () => false,
-      shouldHydrateShellPath: false
-    })
+    expect(settings.agentStatusHooksEnabled).toBe(false)
+    expect(settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled', autoOff: true })
+    const startup = () =>
+      reconcileStartupManagedAgentHooks({
+        getSettings: () => store.getSettings(),
+        isQuitting: () => false,
+        shouldHydrateShellPath: false
+      })
+    if (command === 'late install') {
+      await startup()
+      expect(hermesHookService.getStatus().state).toBe('not_installed')
+      writeFileSync(hermes, '', { mode: 0o755 })
+    }
+    await startup()
     expect(hermesHookService.getStatus().state).toBe('installed')
     expect(kimiHookService.getStatus().state).toBe('not_installed')
     expect(
       AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(settings, agent))
     ).toEqual(['hermes'])
-    const switched = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
-    await switched.hookResult
-    expect(isAgentStatusHooksEnabledForAgent(switched.result, 'hermes')).toBe(true)
+    if (command === 'late install') {
+      const switched = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+      await switched.hookResult
+      expect(isAgentStatusHooksEnabledForAgent(switched.result, 'hermes')).toBe(true)
+    }
     const off =
       command === 'row'
         ? await saveAgentHookEdit(store, {}, { agent: 'hermes', enabled: false })
@@ -155,6 +166,20 @@ it.each(['row', 'master'])(
     expect(isAgentStatusHooksEnabledForAgent(off.result, 'hermes')).toBe(false)
   }
 )
+
+it('repairs the Hermes launch home during automatic off and respects a disabled agent', async () => {
+  vi.stubEnv('HERMES_HOME', join(home.path, '.hermes'))
+  const store = kimiStore()
+  const commands = store.getSettings().agentCmdOverrides
+  store.updateSettings({ agentCmdOverrides: { ...commands, hermes: commands.kimi } })
+  const runtime = new RuntimeClientSettingsController(store)
+  const plugin = join(home.path, 'plugins', 'orca-status', '__init__.py')
+  await runtime.update({ agentDefaultEnv: { hermes: { HERMES_HOME: home.path } } })
+  expect(existsSync(plugin)).toBe(true)
+  await runtime.update({ disabledTuiAgents: ['hermes'] })
+  expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'hermes')).toBe(false)
+  expect(existsSync(plugin)).toBe(false)
+})
 
 it('installs hooks for both agents inheriting a global switch to CLI and skips Chat overrides', async () => {
   const store = kimiStore()
@@ -318,7 +343,7 @@ it('preserves offline status membership and clears stale choices in the same mas
   expect(readAgentHookSettingsFromProfileState(location).agentHookAdmission).toEqual({
     version: 3,
     phase: 'settled',
-    selectedHookIds: ['pi']
+    selectedHookIds: ['hermes', 'pi']
   })
   updateAgentHookSettingsInProfileState(location, true)
   expect(readPersistedState().settings.agentHookAdmission).toEqual({ version: 3, phase: 'settled' })

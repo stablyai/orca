@@ -47,8 +47,13 @@ export function agentHookTransition(
   if (!admission) {
     return unchanged
   }
+  const automaticTargets = () =>
+    AGENT_HOOK_WRITE_TARGETS.filter((agent) => isAgentStatusHooksEnabledForAgent(before, agent))
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
-    return { patch: agentHookMasterPatch(admission, edit.agentStatusHooksEnabled), targets: [] }
+    const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
+    return before.agentStatusHooksEnabled === false && !edit.agentStatusHooksEnabled
+      ? { patch, targets: automaticTargets(), remove: true }
+      : { patch, targets: [] }
   }
   const enabled = before.agentStatusHooksEnabled !== false && admission.phase !== 'waiting'
   if (
@@ -60,14 +65,18 @@ export function agentHookTransition(
     return unchanged
   }
 
-  const selected = new Set(enabled ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS) : [])
+  const selected = new Set(
+    enabled ? (admission.selectedHookIds ?? AGENT_HOOK_WRITE_TARGETS) : automaticTargets()
+  )
   let targets: AgentHookWriteTarget[]
   if (row) {
     if (row.enabled && selected.has(row.agent)) {
       return { patch: {}, targets: [row.agent] }
     }
     if (!row.enabled && !selected.has(row.agent)) {
-      return enabled ? unchanged : { patch: agentHookMasterPatch(admission, false), targets: [] }
+      return enabled || selected.size
+        ? unchanged
+        : { patch: agentHookMasterPatch(admission, false), targets: [] }
     }
     targets = [row.agent]
     if (!row.enabled) {

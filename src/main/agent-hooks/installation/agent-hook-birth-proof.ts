@@ -4,8 +4,6 @@ import {
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { OnboardingState } from '../../../shared/onboarding/onboarding-state-types'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
@@ -40,12 +38,7 @@ function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
   return tracked
 }
 
-type AdmissionSettings = Partial<
-  Pick<
-    GlobalSettings,
-    'agentHookAdmission' | 'agentDefaultSurface' | 'agentCmdOverrides' | 'disabledTuiAgents'
-  >
->
+type AdmissionSettings = Partial<Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface'>>
 type AdmissionPatch = { agentHookAdmission: AgentHookAdmission; agentStatusHooksEnabled: boolean }
 export type BirthProofStore = {
   profileBornThisLoad: boolean
@@ -82,26 +75,11 @@ const waiting: AdmissionPatch = {
   agentHookAdmission: { ...AGENT_HOOK_BIRTH_ADMISSION, autoOff: true }
 }
 
-// Hermes Chat tools also need the plugin to identify their session.
-async function installedChatHooks(settings: AdmissionSettings | undefined) {
-  if (settings?.agentDefaultSurface !== 'chat') {
-    return []
-  }
-  const { detectLocalTuiAgentCliPresence } = await import('./local-agent-cli-presence')
-  const agents = ['hermes'] as const
-  const presence = await detectLocalTuiAgentCliPresence(agents, settings, {
-    shouldHydrateShellPath: getAppEnvironment().isPackaged()
-  }).catch(() => null)
-  return agents.filter((agent) => presence?.[agent]?.state === 'found')
-}
-
 async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<void> {
   const patch = { ...waiting }
   const barrier = pendingProof
   let decided = false
   try {
-    const ready = reachedMilestone(store)
-    const chatHooks = ready ? await installedChatHooks(store.getSettings?.()) : []
     await store.updateSettingsAndFlush(patch, {
       notifyListeners: true,
       shouldUpdate: (current) => {
@@ -113,15 +91,12 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
         ) {
           return false
         }
-        decided = ready && reachedMilestone(store)
+        decided = reachedMilestone(store)
         if (decided) {
           const cli = current.agentDefaultSurface !== 'chat'
-          const selectedHookIds = cli
-            ? undefined
-            : chatHooks.filter((agent) => isTuiAgentEnabled(agent, current.disabledTuiAgents))
-          patch.agentStatusHooksEnabled = !selectedHookIds || selectedHookIds.length > 0
-          patch.agentHookAdmission = patch.agentStatusHooksEnabled
-            ? { version: 3, phase: 'awaiting_launch', selectedHookIds }
+          patch.agentStatusHooksEnabled = cli
+          patch.agentHookAdmission = cli
+            ? { version: 3, phase: 'awaiting_launch' }
             : { version: 3, phase: 'settled', autoOff: true }
         }
         return birth || decided
