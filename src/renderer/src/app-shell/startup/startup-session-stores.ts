@@ -4,6 +4,7 @@ import { collectFolderWorkspaceKeysFromSession } from '../../lib/workspace/persi
 import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import { seedHydratedMainOwnedSessionBaselines } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
+import { noteLaunchSessionPanes } from '../../lib/workspace/persistence/launch-session-panes'
 import { loadChunkWithRetry } from './lazy-with-retry'
 import type { StartupActions } from './startup-actions-selector'
 import type * as LayoutStreamsModule from './reconcile-hydrated-workspace-tab-models'
@@ -34,6 +35,7 @@ export function hydrateStartupSessionStores(
       sessionRead.runtimeHostIdByWorkspaceSessionKey
     )
   }
+  noteLaunchSessionPanes(sessionRead.session)
   timeRendererStartupSyncStep('hydrate-session-stores', () => {
     // The read's host-ownership fields are named as the hydration options it feeds.
     actions.hydrateWorkspaceSession(sessionRead.session, {

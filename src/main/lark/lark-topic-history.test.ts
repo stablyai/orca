@@ -19,9 +19,8 @@ import {
   topicMentionEvent,
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -97,9 +96,20 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     service.repliesFilled()
     await vi.waitFor(() =>
       expect(
-        server.ops.some((op) => op.kind === 'patch' && op.messageId === pipStatusOp.messageId)
+        server.ops.some(
+          (op) =>
+            op.kind === 'reply' &&
+            op.messageId !== pipStatusOp.messageId &&
+            op.content?.includes('Latency p99 jumped to 840ms after build 412.')
+        )
       ).toBe(true)
     )
+    const pipAnswerOp = server.ops.find(
+      (op) =>
+        op.kind === 'reply' &&
+        op.messageId !== pipStatusOp.messageId &&
+        op.content?.includes('Latency p99 jumped to 840ms after build 412.')
+    )!
 
     threadMessages.omt_alpha = [
       historyTextMsg({
@@ -137,7 +147,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
         title: null
       }),
       historyCard2Msg({
-        id: pipStatusOp.messageId,
+        id: pipAnswerOp.messageId,
         threadId: 'omt_alpha',
         rootId: 'om_root',
         createTime: '1700000005000',

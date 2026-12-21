@@ -1,4 +1,4 @@
-// The Bots section's search: a bot or group matches by name, a bot also by its purpose.
+// Match a name first, then a bot’s purpose or a group’s members.
 // Case- and accent-insensitive substring or word-prefix matching, with no typo tolerance:
 // in a filter that hides everything else, a near-miss reads as a wrong result.
 
@@ -129,7 +129,7 @@ export type BotSearchMatch<E> = {
   entry: E
   /** Marks in the name; empty when only the purpose matched. */
   nameRanges: BotSearchRange[]
-  /** Set when the purpose matched and the name didn't. */
+  /** Set when the bot's purpose or group's member list matched but the name didn't. */
   purpose: { text: string; ranges: BotSearchRange[] } | null
 }
 
@@ -184,7 +184,7 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
         byName.push({ entry, nameRanges, purpose: null })
         continue
       }
-      const text = entry.kind === 'bot' ? currentPurposeOf(entry) : null
+      const text = currentPurposeOf(entry)
       if (text !== (item.purpose?.text ?? null)) {
         item.purpose = text ? { text, indexed: indexText(text) } : null
       }

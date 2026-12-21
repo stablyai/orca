@@ -26,12 +26,10 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import * as codexBotTools from '../launch/codex-bot-tools-fit'
+import { prepareCodexThreadLaunch } from '../launch/codex-background-compaction'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  restoredCodexSessionOptions,
-  reportedCodexSessionOptions
-} from '../catalog/codex-structured-session-options'
+import * as codexSessionOptions from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
@@ -42,6 +40,7 @@ import {
 } from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
+import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
 import {
   assertCodexConnectionOpen,
   codexSessionLifecycle,
@@ -103,9 +102,7 @@ export async function openCodexStructuredSession(
   // A read-only thread opens only with every MCP server its config has turned off.
   const opening = await wait(withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs))
   current()
-  const threadLaunch = await wait(
-    codexBotTools.withCodexBotToolsAndSkills(connection, opening, log)
-  )
+  const prepared = await wait(prepareCodexThreadLaunch(connection, opening, { init, log }))
   current()
   const commandEnv = {
     ...launch.commandEnv,
@@ -114,7 +111,7 @@ export async function openCodexStructuredSession(
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
-      { ...threadLaunch, commandEnv },
+      { ...prepared.launch, commandEnv },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
     )
@@ -123,10 +120,7 @@ export async function openCodexStructuredSession(
   start.setPrimaryThreadId(opened.threadId)
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
-  // A kept app-server's output since the last ack is replayed in order instead of history catch-up.
   const keptRunning = connection.relay?.reattached === true
-  // A kept run on a shared server replays nothing: it catches up from history, then reads its
-  // running state (numbering, commands, helpers) as a replayed one does.
   const rebuilt = connection.relay?.rebuilt === true
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
   const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
@@ -213,12 +207,15 @@ export async function openCodexStructuredSession(
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
+    ...(prepared.backgroundCompactionApplied !== undefined
+      ? { backgroundCompactionApplied: prepared.backgroundCompactionApplied }
+      : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
     launchedCli,
     connection,
-    ...codexSessionLifecycle(input.fence, generation),
+    ...codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
     threadId: opened.threadId,
     historyMode: opened.historyMode,
     permissions: {
@@ -236,7 +233,7 @@ export async function openCodexStructuredSession(
     ),
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
-    options: restoredCodexSessionOptions(input.options),
+    options: codexSessionOptions.restoredCodexSessionOptions(input.options),
     reportedOptions: reportedCodexThreadOptions(opened),
     nativeDefaults: serviceTier ? { serviceTier } : {},
     appliedTurnOptions: {
@@ -274,7 +271,7 @@ export async function openCodexStructuredSession(
     kept.spawns,
     start.subagentExecutions
   )
-  kept.settleUnrebuilt?.()
+  runWhileSettlingKeptCodexSession(session, kept.settleUnrebuilt)
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
@@ -303,6 +300,6 @@ export async function openCodexStructuredSession(
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
-    reportedOptions: reportedCodexSessionOptions(session)
+    reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session)
   }
 }

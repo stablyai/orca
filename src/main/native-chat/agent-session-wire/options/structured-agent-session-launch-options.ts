@@ -1,11 +1,17 @@
 // Apply bot-level launch options to existing structured sessions using native chat's option path.
 import {
+  buildAtRestLaunchPatch,
+  buildLaunchOptionsPatch,
   shallowOptionsEqual,
-  type AtRestAgentSessionOptionsReplacement
+  type AtRestAgentSessionOptionsReplacement,
+  type LaunchOptionsStageTarget
 } from '../../../runtime/agent-session/records/agent-session-record-options'
+import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import { resolveSwitchModelDisplayLabel } from '../operations/structured-agent-session-provider-handoff'
+import * as stageOp from '../operations/structured-agent-session-target-selection'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
@@ -28,6 +34,8 @@ type LaunchOptionsInput = {
   provider: string
   options: Readonly<Record<string, string>>
   previousOptions?: Readonly<Record<string, string>>
+  changedBy?: AgentSessionChangeOrigin
+  stageTargets?: readonly LaunchOptionsStageTarget[]
 }
 
 const warnSync = (
@@ -149,8 +157,10 @@ async function applySingleLaunchOptions(
       )
       const persist = (options: Record<string, string>) =>
         store.replaceSessionOptions({ sessionId, fence, options, now: context.now() })
+      const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
+      const meta = { now: context.now(), by: input.changedBy, label }
       try {
-        await persist(nextOptions)
+        await store.replaceSessionOptions(await buildLaunchOptionsPatch(record, nextOptions, meta))
       } catch (error) {
         rollbackChild?.()
         throw error
@@ -221,6 +231,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   sessionIds: readonly string[],
   input: LaunchOptionsInput
 ): Promise<void> {
+  await stageOp.stageBotLaunchTargets(context, input.stageTargets, input.changedBy)
   const { store, agents } = context.deps
   const def = agents.definition(input.provider)
   if (!def || sessionIds.length === 0) {
@@ -230,6 +241,8 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   const liveIds: string[] = []
   const atRestBatch: AtRestAgentSessionOptionsReplacement[] = []
   const atRestCleared = new Map<string, string[]>()
+  const label = resolveSwitchModelDisplayLabel.bind(null, context.deps)
+  const meta = { now, by: input.changedBy, label, cache: new Map<string, string | undefined>() }
   for (const sessionId of sessionIds) {
     if (
       context.sessions.has(sessionId) ||
@@ -251,14 +264,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
     const previous = record.options ?? {}
     const computed = computeNextLaunchOptions(previous, record.provider, def, input)
     if (computed) {
-      atRestBatch.push({
-        sessionId,
-        fence: record.lease.runtimeFence,
-        expectedUpdatedAt: record.updatedAt,
-        expectedOptions: previous,
-        options: computed.nextOptions,
-        now
-      })
+      atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta))
       if (computed.clearedKeys.length > 0) {
         atRestCleared.set(sessionId, computed.clearedKeys)
       }
