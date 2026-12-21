@@ -5,6 +5,7 @@ import type {
   SubmissionRejectionFact,
   ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { ProviderRelayNoSpawnReason } from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
 import { restoreKeptChatAfterRefusal } from './structured-agent-session-kept-agent'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
@@ -61,6 +62,8 @@ export type StructuredAgentSessionResumeOutcome =
       argumentProblem?: AgentSessionArgumentProblem
       retry?: boolean
       /** The verdict's single-use allowance: a send's start replays it once at most. */
+      replayAccount?: AgentSessionAccountHome
+      replayReason?: ProviderRelayNoSpawnReason
       replayOnce?: AgentSessionStartReplayKey
       /** A replayed start's launch resolved to another account than its replay was allowed for. */
       accountFenced?: true
@@ -291,7 +294,9 @@ export function structuredAgentSessionStartRefused(
     ...(expired ? { expired: true as const } : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(failure ? { failure: failure.fact } : {}),
-    ...(replayOnce === undefined ? {} : { replayOnce }),
+    ...(replayOnce === undefined
+      ? {}
+      : { replayOnce, replayAccount: failure?.replayAccount, replayReason: failure?.replayReason }),
     ...(isLaunchAccountFenced(error) ? { accountFenced: true as const } : {}),
     retry
   }

@@ -95,3 +95,13 @@ export function codexRunAccount(
     ...(route === 'managed' && binding?.accountId ? { accountId: binding.accountId } : {})
   }
 }
+
+export function codexReplayAccount(launch: {
+  codexHome: string | null
+  env?: NodeJS.ProcessEnv
+}): AgentSessionAccountHome {
+  return agentSessionAccountHome(
+    CODEX_STRUCTURED_AGENT,
+    launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+  )
+}

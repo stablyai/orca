@@ -49,6 +49,7 @@ export function structuredAgentSessionStartReplay(
       scope: 'start-replay',
       sessionId,
       replay,
+      ...(pending?.answer.replayReason ? { noSpawnReason: pending.answer.replayReason } : {}),
       ...fields
     })
   /** The start ends with the verdict it would have replayed, as a final answer: its key is spent,
@@ -121,7 +122,9 @@ export function structuredAgentSessionStartReplay(
         return refuse(result, key, why)
       }
       spent.add(key)
-      const launched = children.find((child) => child.generation === result.startKey)?.accountHome
+      const launched =
+        result.replayAccount ??
+        children.find((child) => child.generation === result.startKey)?.accountHome
       pending = { key, answer: result, ...(launched ? { launched } : {}) }
       log(key, { decision: 'replay' })
       return undefined

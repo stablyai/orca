@@ -1,6 +1,9 @@
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { codexReplayAccount } from '../launch/codex-structured-launch-account'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   isAgentSessionPreSpawnError,
+  launchAccountFencedError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { withLaunchModel } from '../launch/codex-structured-launch-resolution'
@@ -248,5 +251,11 @@ export async function prepareCodexConnectionLaunch(
     }
     throw launchPreparationFailure(error)
   })
+  if (
+    acquireInput.accountFence &&
+    !agentSessionAccountHomesEqual(acquireInput.accountFence, codexReplayAccount(resolvedLaunch))
+  ) {
+    throw launchAccountFencedError()
+  }
   return withLaunchModel(resolvedLaunch, acquireInput.options)
 }
