@@ -120,8 +120,8 @@ export function syncBoundedMentionQueue(
       const inp = { clientId: botClientId(client) }
       const suf = need(hostQueryKey(pid, botPurposesQuery.family, { exec }, inp), fixedStale)
       if (suf) {
-        const opts = hostQueryOptions(botPurposesQuery, client, pid, { exec }, inp)
-        nextAct = [`ar:${base}:${suf}`, () => qc.fetchQuery(opts).then(() => {})]
+        const o = () => hostQueryOptions(botPurposesQuery, client, pid, { exec }, inp)
+        nextAct = [`ar:${base}:${suf}`, () => qc.fetchQuery(o()).then(() => {})]
       }
     }
   }
@@ -142,8 +142,8 @@ export function syncBoundedMentionQueue(
       const qk = hostQueryKey(s.pairedHostId, query.family, { exec: s.exec }, inp)
       const suf = need(qk, msOf, ok && ((d) => ok(d, s)))
       if (suf) {
-        const opts = hostQueryOptions(query, s.rpcClient, s.pairedHostId, { exec: s.exec }, inp)
-        add(`${pre}:${admit(s, feed)}:${suf}`, () => qc.fetchQuery(opts).then(() => {}))
+        const o = () => hostQueryOptions(query, s.rpcClient, s.pairedHostId, { exec: s.exec }, inp)
+        add(`${pre}:${admit(s, feed)}:${suf}`, () => qc.fetchQuery(o()).then(() => {}))
       }
     }
   }

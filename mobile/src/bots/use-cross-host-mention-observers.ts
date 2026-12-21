@@ -1,6 +1,6 @@
 // Live-only observers for cross-host `@` mentions: zero subscriptions while closed, retained inputs across warm reopens.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -37,6 +37,7 @@ const EMPTY: readonly never[] = []
 const EMPTY_CAT: ReadonlyMap<string, PublicHostCatalogEntry> = new Map()
 const EMPTY_MAP: ReadonlyMap<string, never> = new Map<string, never>()
 const NO_SUB = () => () => {}
+const NO_VAL = () => null
 type KeptMap<T> = { t: readonly HostTarget[]; s: string; m: ReadonlyMap<string, T> }
 const stampOf = (
   rs: readonly { dataUpdateCount?: number; dataUpdatedAt: number; isStale?: boolean }[]
@@ -148,11 +149,16 @@ export function useObservedBotPurposes(
     }
   }, [client, hostId, exec])
   const q = useQuery({ ...opt, subscribed: on })
-  const st = qc.getQueryState(opt.queryKey)
-  return [
-    q.data ?? EMPTY_MAP,
-    on ? `${st?.dataUpdateCount ?? 0}:${st?.isInvalidated ? 1 : 0}` : null
-  ]
+  const sub = useMemo(() => {
+    const h = hashKey(opt.queryKey)
+    return (cb: () => void) =>
+      qc.getQueryCache().subscribe((e) => e.type === 'updated' && e.query.queryHash === h && cb())
+  }, [qc, opt.queryKey])
+  const get = () => {
+    const st = qc.getQueryState(opt.queryKey)
+    return `${st?.dataUpdateCount ?? 0}:${st?.isInvalidated ? 1 : 0}`
+  }
+  return [q.data ?? EMPTY_MAP, useSyncExternalStore(on ? sub : NO_SUB, on ? get : NO_VAL, NO_VAL)]
 }
 
 export function useCrossHostQueryMap<TIn extends HostQueryParams, T>(
