@@ -17,6 +17,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { resolveComposerAddProjectDefaultHostId } from '../project-selection/composer-add-project-default-host'
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
 import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creation/project-host-setup-options'
@@ -45,6 +46,7 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'ephemeralVmRecipeError'
   | 'onManageProjects'
   | 'onManageHosts'
+  | 'onOpenFolderAsBlankWorkspace'
 > & {
   disabled?: boolean
   projectDescriptionId: string
@@ -104,6 +106,7 @@ export function NewWorkspaceComposerProjectSection({
   sshStatusLabel,
   connectButtonLabel,
   selectedProjectName,
+  onOpenFolderAsBlankWorkspace,
   onManageProjects = openManageProjectsSettings,
   onManageHosts = openManageHostsSettings
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
@@ -147,6 +150,11 @@ export function NewWorkspaceComposerProjectSection({
     () => projectOptions.find((option) => option.id === selectedProjectOptionId) ?? null,
     [projectOptions, selectedProjectOptionId]
   )
+  // Why: the OS picker returns a client-local path, so the blank-workspace shortcut only fits the local host and an empty selection.
+  const showOpenFolderAsBlankWorkspace =
+    onOpenFolderAsBlankWorkspace !== undefined &&
+    selectedProjectOptionId === null &&
+    (defaultAddProjectHostId === null || defaultAddProjectHostId === LOCAL_EXECUTION_HOST_ID)
   return (
     <fieldset disabled={disabled} className="space-y-1">
       <div className={cn('grid gap-3', shouldShowRunTargetPicker && 'grid-cols-2')}>
@@ -232,6 +240,9 @@ export function NewWorkspaceComposerProjectSection({
                       : null
                   )
                 }}
+                onOpenFolderAsBlankWorkspace={
+                  showOpenFolderAsBlankWorkspace ? onOpenFolderAsBlankWorkspace : undefined
+                }
                 addProjectMenu={comboboxAddProjectMenu}
                 placeholder={
                   projectPlaceholder ??

@@ -12,12 +12,16 @@ import {
   rankProjectOptions,
   sectionProjectOptions
 } from './project-combobox-matching'
+import { focusCascadedAddProjectMenuFirstItem } from './ProjectComboboxAddProjectOption'
+import type { ProjectComboboxAddProjectMenu } from './ProjectComboboxAddProjectOption'
 import {
-  focusCascadedAddProjectMenuFirstItem,
-  ProjectComboboxAddProjectOption,
-  type ProjectComboboxAddProjectMenu
-} from './ProjectComboboxAddProjectOption'
-import { ProjectOptionMark, ProjectOptionRow } from './ProjectComboboxRow'
+  ADD_PROJECT_KEY,
+  MANAGE_PROJECTS_KEY,
+  NON_DEFAULT_PROJECT_KEYS,
+  OPEN_BLANK_WORKSPACE_KEY,
+  ProjectComboboxListbox
+} from './ProjectComboboxListbox'
+import { ProjectOptionMark } from './ProjectComboboxRow'
 import { useRecentProjectIds } from './use-recent-project-ids'
 import { isWithinComboboxRoot, useTypeAheadCombobox } from '../type-ahead/use-type-ahead-combobox'
 import {
@@ -32,6 +36,7 @@ type ProjectComboboxProps = {
   onValueSelected?: (projectId: string) => void
   onAddProject?: () => void
   onManageProjects?: () => void
+  onOpenFolderAsBlankWorkspace?: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
   placeholder?: string
   triggerClassName?: string
@@ -39,9 +44,6 @@ type ProjectComboboxProps = {
   describedBy?: string
 }
 
-const ADD_PROJECT_KEY = 'add-project'
-const MANAGE_PROJECTS_KEY = 'manage-projects'
-const NON_DEFAULT_PROJECT_KEYS: ReadonlySet<string> = new Set([MANAGE_PROJECTS_KEY])
 const ROOT_ATTRIBUTE = 'data-project-combobox-root'
 
 function preventInsideControlDismiss(event: {
@@ -61,6 +63,7 @@ export default function ProjectCombobox({
   onValueSelected,
   onAddProject,
   onManageProjects,
+  onOpenFolderAsBlankWorkspace,
   addProjectMenu,
   placeholder = 'Choose project',
   triggerClassName,
@@ -75,6 +78,7 @@ export default function ProjectCombobox({
   const recentIds = useRecentProjectIds()
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
+  const hasOpenBlankWorkspaceRow = Boolean(onOpenFolderAsBlankWorkspace)
   // Derive keys from the displayed sections: folder grouping changes raw rank order, so keyboard selection must follow what users see.
   const deriveRowKeys = useCallback(
     (query: string): string[] => [
@@ -84,9 +88,10 @@ export default function ProjectCombobox({
         recentIds
       ).flatMap((section) => section.items.map((match) => match.option.id)),
       ...(hasAddProjectRow ? [ADD_PROJECT_KEY] : []),
+      ...(hasOpenBlankWorkspaceRow ? [OPEN_BLANK_WORKSPACE_KEY] : []),
       ...(hasManageProjectsRow ? [MANAGE_PROJECTS_KEY] : [])
     ],
-    [hasAddProjectRow, hasManageProjectsRow, options, recentIds]
+    [hasAddProjectRow, hasManageProjectsRow, hasOpenBlankWorkspaceRow, options, recentIds]
   )
   const {
     query,
@@ -144,10 +149,21 @@ export default function ProjectCombobox({
         onManageProjects?.()
         return
       }
+      if (key === OPEN_BLANK_WORKSPACE_KEY) {
+        onOpenFolderAsBlankWorkspace?.()
+        return
+      }
       onValueChange(key)
       onValueSelected?.(key)
     },
-    [close, onAddProject, onManageProjects, onValueChange, onValueSelected]
+    [
+      close,
+      onAddProject,
+      onManageProjects,
+      onOpenFolderAsBlankWorkspace,
+      onValueChange,
+      onValueSelected
+    ]
   )
 
   const handleKeyDown = useCallback(
@@ -327,87 +343,28 @@ export default function ProjectCombobox({
           onFocusOutside={preventInsideControlDismiss}
           onInteractOutside={preventInsideControlDismiss}
         >
-          {/* Keep scrolling options and pinned Add under the same listbox. */}
-          <div
-            id={listId}
-            role="listbox"
-            aria-label={t('auto.components.new.workspace.ProjectCombobox.listLabel', 'Projects')}
-            className="flex min-h-0 flex-col"
-          >
-            {/* Presentation preserves listbox ownership through this scrolling wrapper. */}
-            <div
-              ref={setListNode}
-              role="presentation"
-              className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-sleek"
-            >
-              {matches.length === 0 ? (
-                // Match row height so empty results stay visually neutral.
-                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
-                  {options.length === 0
-                    ? t(
-                        'auto.components.new.workspace.ProjectCombobox.noProjects',
-                        'No projects yet.'
-                      )
-                    : t(
-                        'auto.components.new.workspace.ProjectCombobox.empty',
-                        'No projects match your search.'
-                      )}
-                </p>
-              ) : null}
-              {sections.map((section) => (
-                // Group role preserves accessible ownership and makes section headings announceable.
-                <div key={section.key} role="group" aria-label={section.heading ?? undefined}>
-                  {section.heading ? (
-                    <div
-                      aria-hidden="true"
-                      className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase"
-                    >
-                      {section.heading}
-                    </div>
-                  ) : null}
-                  {section.items.map((scored) => (
-                    <ProjectOptionRow
-                      key={scored.option.id}
-                      option={scored.option}
-                      nameHits={scored.nameHits}
-                      detailHits={scored.detailHits}
-                      armed={armedKey === scored.option.id}
-                      current={scored.option.id === value}
-                      ambiguous={ambiguous.has(scored.option.id)}
-                      optionId={armedKey === scored.option.id ? `${listId}-armed` : undefined}
-                      onArm={() => {
-                        setCascadeOpen(false)
-                        arm(scored.option.id)
-                      }}
-                      onCommit={() => commit(scored.option.id)}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-            <ProjectComboboxAddProjectOption
-              optionId={armedKey === ADD_PROJECT_KEY ? `${listId}-armed` : undefined}
-              armed={armedKey === ADD_PROJECT_KEY}
-              manageOptionId={armedKey === MANAGE_PROJECTS_KEY ? `${listId}-armed` : undefined}
-              manageArmed={armedKey === MANAGE_PROJECTS_KEY}
-              cascadeOpen={cascadeOpen}
-              cascadeAutoFocus={cascadeAutoFocus}
-              addProjectMenu={addProjectMenu}
-              onAddProject={onAddProject}
-              onManageProjects={onManageProjects}
-              onArm={() => arm(ADD_PROJECT_KEY)}
-              onArmManage={() => {
-                setCascadeOpen(false)
-                arm(MANAGE_PROJECTS_KEY)
-              }}
-              onCommitPlain={() => commit(ADD_PROJECT_KEY)}
-              onCommitManage={() => commit(MANAGE_PROJECTS_KEY)}
-              onCascadeOpenChange={setCascadeOpen}
-              onCascadeAutoFocusChange={setCascadeAutoFocus}
-              onCloseCombobox={close}
-              onFocusSearchInput={() => inputRef.current?.focus()}
-            />
-          </div>
+          <ProjectComboboxListbox
+            listId={listId}
+            setListNode={setListNode}
+            matches={matches}
+            optionsCount={options.length}
+            sections={sections}
+            ambiguous={ambiguous}
+            armedKey={armedKey}
+            value={value}
+            cascadeOpen={cascadeOpen}
+            cascadeAutoFocus={cascadeAutoFocus}
+            addProjectMenu={addProjectMenu}
+            onAddProject={onAddProject}
+            onManageProjects={onManageProjects}
+            onOpenFolderAsBlankWorkspace={onOpenFolderAsBlankWorkspace}
+            arm={arm}
+            commit={commit}
+            setCascadeOpen={setCascadeOpen}
+            setCascadeAutoFocus={setCascadeAutoFocus}
+            close={close}
+            onFocusSearchInput={() => inputRef.current?.focus()}
+          />
         </PopoverContent>
       ) : null}
     </Popover>

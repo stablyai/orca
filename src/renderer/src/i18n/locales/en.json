@@ -18894,7 +18894,8 @@
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
             "projectDetail": "Project",
-            "manageProjects": "Manage projects"
+            "manageProjects": "Manage projects",
+            "openFolderAsBlankWorkspace": "Open folder as blank workspace…"
           },
           "RunTargetCombobox": {
             "listLabel": "Run targets",

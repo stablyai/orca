@@ -11,7 +11,7 @@ import type {
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
   useManageProjectsSettingsAction
@@ -47,8 +47,6 @@ import {
   resolveQuickWorkspaceAgentSelection
 } from '../../../../../shared/agent-launch/catalog/quick-workspace-agent-selection'
 import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,7 +55,7 @@ import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-r
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { useComposerSubmitShortcut } from './use-composer-submit-shortcut'
 import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
@@ -293,6 +291,18 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
+  const handleOpenFolderAsBlankWorkspace = useCallback(async (): Promise<void> => {
+    const path = await window.api.repos.pickFolder()
+    if (!path) {
+      return
+    }
+    // Why: one step from an empty composer to a folder workspace — the add action reuses or creates the folder project and reveals its workspace.
+    const repo = await appStoreActions.addNonGitFolder(path, { runtimeEnvironmentId: null })
+    if (!repo) {
+      return
+    }
+    onClose()
+  }, [onClose])
   const isFolderWorkspaceTarget =
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
     'project-group'
@@ -303,30 +313,13 @@ function QuickTabBody({
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
-  const nestedDialogOpen =
-    agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
-  useEffect(() => {
-    if (nestedDialogOpen) {
-      // Nested dialogs own input; never submit the underlying composer through this capture handler.
-      return
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      // Creation uses the screen submit chord, outside configurable app commands.
-      if (
-        !isScreenSubmitShortcut(event) ||
-        !(event.target instanceof HTMLElement) ||
-        !shouldAllowComposerEnterSubmitTarget(event.target, composerRef.current) ||
-        createDisabled ||
-        composerRef.current?.hasAttribute('data-sparse-preset-editing')
-      ) {
-        return
-      }
-      event.preventDefault()
-      void handleCreate()
-    }
-    addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [composerRef, createDisabled, handleCreate, nestedDialogOpen])
+  useComposerSubmitShortcut({
+    nestedDialogOpen:
+      agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0,
+    composerRef,
+    createDisabled,
+    onCreate: handleCreate
+  })
 
   const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
@@ -398,6 +391,7 @@ function QuickTabBody({
         onCreate={() => void handleCreate()}
         onAddProjectOverride={addProject.handleOpenAddProject}
         onAddProjectEntryRequest={addProject.handleOpenAddProjectEntryRequest}
+        onOpenFolderAsBlankWorkspace={handleOpenFolderAsBlankWorkspace}
         onNestedDialogOpenChange={addProject.handleNestedDialogOpenChange}
         onManageProjects={handleManageProjects}
         onManageHosts={handleManageHosts}
