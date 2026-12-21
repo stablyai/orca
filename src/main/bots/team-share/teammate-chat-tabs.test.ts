@@ -10,7 +10,13 @@ import {
   savedIds
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { showBotSessionTab } from '../bot-session-tab-show'
+import { closeFinishedBotChat } from '../bot-finished-chat-close'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chat-reach'
+import { deliverPeerMailToBot } from '../../runtime/rpc/methods/orchestration/federation/peer-mail-bot-delivery'
+import { teammateTabListKey } from './teammate-rules'
 import { ownerUntouchedBy } from './owner-untouched-by.test-support'
 import { seedFinishedTurn } from './seed-finished-turn.test-support'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -49,7 +55,79 @@ for (const [method, close] of Object.entries(closes)) {
     expect(await r.hostChats()).toEqual([C])
     expect(r.host.isSessionTabVisible(C)).toBe(true)
   })
+
+  it(`${method}: ends a finished chat a teammate closes in their own list when nobody else holds it`, async () => {
+    const r = await rig()
+    await r.reveal('owner-desk', O)
+    const chat = await r.create('mate-desk')
+    await r.host.deps.store.setUserConversationName(chat, 'Sprint Plan', 'rename')
+    expect(r.host.deps.store.isSessionInBackground(chat)).toBe(true)
+
+    await ownerUntouchedBy(r, () => close(r, chat), { ends: true })
+
+    expect(r.mine().chats).toEqual([])
+    expect(r.mineSaved()).toEqual([])
+    expect(r.host.hasSession(chat)).toBe(false)
+    expect(r.host.deps.store.isSessionInBackground(chat)).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(chat)).toBe('closed')
+  })
 }
+
+it('delivers mail to a finished teammate chat after closing and reopening it with bots.chats.open', async () => {
+  const r = await rig()
+  await r.reveal('owner-desk', O)
+  await r.runtime.ensureStructuredAgentSessionHost()
+  const chat = await r.create('mate-desk')
+  await r.host.deps.store.setUserConversationName(chat, 'Sprint Plan', 'rename')
+  const agent = r.runtime.bots.list()[0]!
+
+  await ownerUntouchedBy(r, () => r.closeMine(chat), { ends: true })
+  expect(r.host.deps.store.isSessionInBackground(chat)).toBe(false)
+  expect(await botChatTakingMail(r.runtime, agent, chat)).toBeNull()
+
+  await ownerUntouchedBy(r, () =>
+    r.call('owner-desk', 'bots.chats.open', { bot: agent.name, chatId: chat, focus: false })
+  )
+  expect(r.mine().chats).toEqual([chat])
+  expect(r.host.isSessionTabVisible(chat)).toBe(false)
+  expect(r.host.deps.store.isSessionInBackground(chat)).toBe(true)
+  expect(await botChatTakingMail(r.runtime, agent, chat)).toMatchObject({ sessionId: chat })
+
+  vi.spyOn(r.runtime.bots, 'enabled').mockReturnValue(true)
+  const messageId = 'msg_000000000901'
+  expect(
+    await deliverPeerMailToBot(
+      r.runtime,
+      {
+        conversationId: 'peerconv_000000000901',
+        messageId,
+        to: `bot:${agent.name}`,
+        senderLabel: 'Mate helper',
+        subject: 'Follow-up after reopen',
+        type: 'question',
+        chat,
+        askers: [{ kind: 'owner' }]
+      },
+      'peer-fingerprint-mate',
+      undefined,
+      TEAMMATE
+    )
+  ).toBe('delivered')
+  expect(r.runtime.getOrchestrationDb().getMessageById(messageId)?.to_handle).toBe(
+    `orca_session_id:${chat}`
+  )
+})
+
+it('reports false from closeFinishedBotChat when clearing a teammate chat background hold fails', async () => {
+  const r = await rig()
+  const chat = await r.create('mate-desk')
+  await r.host.deps.store.setUserConversationName(chat, 'Sprint Plan', 'rename')
+  await r.runtime.closeChatTabs({ people: [teammateTabListKey(TEAMMATE)], sessionId: chat })
+  vi.spyOn(r.host, 'setSessionTabVisibility').mockRejectedValueOnce(new Error('disk full'))
+
+  expect(await closeFinishedBotChat(r.runtime, TEAMMATE.botId, chat, 'user')).toBe(false)
+  expect(r.host.deps.store.isSessionInBackground(chat)).toBe(true)
+})
 
 it('keeps the owner’s own close of the shared chat as it is: the chat runs on', async () => {
   const r = await rig()

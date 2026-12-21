@@ -7,7 +7,7 @@ import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+import { isHeldInChatTab, retireClosedChatTabs } from './structured-agent-session-tab-guard'
 
 export { isHeldInChatTab }
 
@@ -135,7 +135,21 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  const retired = await retireClosedChatTabs(
+    host,
+    sessionId,
+    surface,
+    options.runtime,
+    options.chatGone,
+    () => retireCapturedStructuredSessionSurface(host, sessionId, surface, options.runtime)
+  )
+  if (retired.error !== undefined) {
+    const reason =
+      retired.error instanceof Error
+        ? retired.error.message
+        : 'Recording the closed chat tab failed.'
+    return { stopped: false, closeAttempted: true, reason }
+  }
   await handOver?.()
   return {
     stopped: true,
@@ -163,7 +177,12 @@ async function settleCancelledStart(
     if (!structuredSessionCloseSettled(sessionId)) {
       return false
     }
-    await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
+    const retired = await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone, () =>
+      retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
+    )
+    if (retired.error !== undefined) {
+      return false
+    }
     await handOver?.()
     return true
   } catch (error) {
@@ -221,31 +240,6 @@ export function structuredSessionSurfaceIsCurrent(
     )
   } catch {
     return false
-  }
-}
-
-/** A system close's tabs (rule 4, teammate-rules.ts). A chat that is gone closes in every list that
- *  holds it, each by its person: the owner's (the host's list) and each teammate's. Otherwise it is
- *  for whom the chat was created, read from its stamp: a teammate's chat in their Home closes in
- *  their own list only, and the host's list and window keep whatever the owner opened. */
-async function retireClosedChatTabs(
-  host: StructuredAgentSessionHost,
-  sessionId: string,
-  surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime | undefined,
-  chatGone: true | undefined
-): Promise<void> {
-  // Whose it is can go unknown once its starter is gone (a teammate's closed terminal): it closes in
-  // every list that holds it, as a gone chat does.
-  const person = runtime && !chatGone ? runtime.chatTabPersonOf(sessionId) : 'no-one'
-  const closed = !runtime
-    ? { hostList: true }
-    : await runtime.closeChatTabs({
-        people: person === 'no-one' ? runtime.chatTabPeople(sessionId) : [person],
-        sessionId
-      })
-  if (closed.hostList) {
-    await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
   }
 }
 

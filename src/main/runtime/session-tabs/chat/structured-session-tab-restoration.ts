@@ -37,6 +37,7 @@ import type { TerminalProcessInspection as PtyProcessInspection } from '../../..
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { windowOwns } from '../person/person-workspace-target'
+import { holdBackgroundSessionTab } from '../../agent-session/lifecycle/structured-agent-session-tab-guard'
 
 export type AgentLaunchScope = Parameters<
   OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce['getAgentLaunchPlatformForWorkspace']
@@ -144,6 +145,10 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
   async publishStructuredAgentSessionTab(input: PersonChatTabPublication): Promise<void> {
     input.workspaceAuthority?.check()
     if (this.publishPersonChatTab(input)) {
+      const host = getStructuredAgentSessionHost()
+      if (host) {
+        await holdBackgroundSessionTab(host, input.sessionId)
+      }
       return
     }
     const { tabId, current, eligible } = await admitStructuredSessionTabPublication(input, () =>
