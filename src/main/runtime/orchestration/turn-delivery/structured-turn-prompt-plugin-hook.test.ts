@@ -176,4 +176,55 @@ describe('structuredTurnPromptPluginHook', () => {
 
     expect(agents).toEqual(['codex', 'gemini'])
   })
+
+  it('keeps the text an earlier try already put in the chat, past the cache and a restart', async () => {
+    let asked = 0
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        asked += 1
+        return Promise.resolve({
+          kind: 'continue',
+          payload: { ...(typeof payload === 'object' ? payload : {}), prompt: 'asked again' }
+        })
+      }
+    })
+    const sent: AgentJournalMessageItem = {
+      ...slackMessage,
+      blocks: [{ type: 'text', text: '[checked] merge PR 7' }]
+    }
+
+    const retry = await structuredTurnPromptPluginHook({
+      sessionId: 'chat-1',
+      operationId: 'op-sent',
+      body: slackMessage,
+      readRecord: () => record,
+      readSent: () => Promise.resolve(sent)
+    })
+
+    expect(retry.blocks).toEqual(sent.blocks)
+    expect(asked).toBe(0)
+  })
+
+  it('asks again when the staged agent changes while plugins decide', async () => {
+    let staged = 'gemini'
+    const agents: unknown[] = []
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        agents.push(typeof payload === 'object' && payload && 'agent' in payload && payload.agent)
+        staged = 'codex'
+        return Promise.resolve({ kind: 'continue', payload })
+      }
+    })
+
+    await structuredTurnPromptPluginHook({
+      sessionId: 'chat-1',
+      operationId: 'op-restaged',
+      body: slackMessage,
+      readRecord: () => ({ ...record, stagedTargetSelection: { agent: staged } })
+    })
+
+    expect(agents).toEqual(['gemini', 'codex'])
+  })
 })
