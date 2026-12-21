@@ -18,9 +18,9 @@ export const NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS =
 export const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =
   'pointer-events-none relative ms-auto flex size-5 shrink-0 items-center justify-center text-chat-foreground-faint group-hover/timeline-row:text-chat-foreground'
 
-/** Hover/focus-only visibility on hover-capable devices; always visible on touch devices. */
+/** Hover/focus-only visibility on hover-capable devices; always visible on touch devices or while open. */
 export const NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS =
-  'transition-opacity motion-reduce:transition-none can-hover:opacity-0 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100'
+  'transition-[opacity,transform] motion-reduce:transition-none can-hover:opacity-0 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100 group-open/timeline-row:opacity-100 group-data-[state=open]/timeline-row:opacity-100'
 
 export function NativeChatTimelineRightSlot({
   kind,
@@ -41,7 +41,7 @@ export function NativeChatTimelineRightSlot({
       data-reveal-on-hover={revealOnHover ? 'true' : 'false'}
       className={cn(
         NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS,
-        revealOnHover && NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS,
+        revealOnHover && !open && NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS,
         className
       )}
     >
