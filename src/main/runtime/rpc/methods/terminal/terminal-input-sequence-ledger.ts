@@ -19,6 +19,7 @@ export type TerminalInputWriteOutcome = 'applied' | 'refused' | 'delivery-unknow
 export type TerminalInputAdmission = {
   kind: 'applied' | 'delivery-unknown' | 'resend'
   appliedSeq: number
+  partial?: true
 }
 
 // Remember bounded unknown outcomes; duplicates older than that window also remain unknown.
@@ -39,6 +40,7 @@ type Session = {
     bytes: number
     fingerprints: Map<number, string>
     pendingResults?: Map<number, Promise<TerminalInputAdmission>>
+    partialSeq?: number
   }
 }
 
@@ -130,7 +132,7 @@ export class TerminalInputSequenceLedger {
     bytes: number,
     fingerprint: string,
     assertBinding: (binding: TerminalInputSessionBinding) => void,
-    write: (binding: TerminalInputSessionBinding) => Promise<TerminalInputWriteOutcome>,
+    write: (binding: TerminalInputSessionBinding) => Promise<TerminalInputWriteOutcome | 'partial'>,
     signal?: AbortSignal
   ): Promise<TerminalInputAdmission> {
     const key = this.strictKey(ptyId, owner)
@@ -151,7 +153,11 @@ export class TerminalInputSequenceLedger {
     }
     const stopped = () =>
       strict.fingerprints.get(seq) === fingerprint && session.unknownSeqs.has(seq)
-        ? Promise.resolve<TerminalInputAdmission>({ kind: 'delivery-unknown', appliedSeq: seq })
+        ? Promise.resolve<TerminalInputAdmission>({
+            kind: 'delivery-unknown',
+            appliedSeq: seq,
+            ...(strict.partialSeq === seq ? { partial: true as const } : {})
+          })
         : refuse()
     if (strict.blocked) {
       return stopped()
@@ -206,7 +212,7 @@ export class TerminalInputSequenceLedger {
           strict.blocked = true
           return { kind: 'resend', appliedSeq: session.appliedSeq }
         }
-        let outcome: TerminalInputWriteOutcome
+        let outcome: TerminalInputWriteOutcome | 'partial'
         try {
           assertBinding(strict.binding)
           outcome = await write(strict.binding)
@@ -220,10 +226,17 @@ export class TerminalInputSequenceLedger {
           return { kind: 'resend', appliedSeq: session.appliedSeq }
         }
         session.appliedSeq = seq
-        if (outcome === 'delivery-unknown') {
+        if (outcome === 'partial') {
+          strict.partialSeq = seq
+        }
+        if (outcome !== 'applied') {
           rememberUnknown(session, seq)
         }
-        return { kind: outcome, appliedSeq: seq }
+        return {
+          kind: outcome === 'partial' ? 'delivery-unknown' : outcome,
+          appliedSeq: seq,
+          ...(outcome === 'partial' ? { partial: true as const } : {})
+        }
       })
       .finally(() => {
         pendingResults.delete(seq)

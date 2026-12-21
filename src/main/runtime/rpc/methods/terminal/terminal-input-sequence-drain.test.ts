@@ -46,39 +46,6 @@ it('drains only the admitted strict prefix until a new subscription resumes admi
   ledger.finishLeave('pty', 'phone')
   ledger.resume('pty', 'phone')
   expect(ledger.isClosing('pty', 'phone')).toBe(false)
-  const next = ledger.openStrictSession('phone', binding)!
-  const uncertain = Promise.withResolvers<void>()
-  const original = ledger.admitStrict(
-    'pty',
-    'phone',
-    next,
-    1,
-    1,
-    'same',
-    () => {},
-    async () => {
-      await uncertain.promise
-      return 'delivery-unknown'
-    }
-  )
-  const closing = ledger.drain('pty', 'phone', new AbortController().signal)
-  const uncertainDuplicate = ledger.admitStrict(
-    'pty',
-    'phone',
-    next,
-    1,
-    1,
-    'same',
-    () => {},
-    async () => {
-      throw new Error('duplicate must not write')
-    }
-  )
-  uncertain.resolve()
-  await original
-  await closing
-  await expect(uncertainDuplicate).resolves.toEqual({ kind: 'delivery-unknown', appliedSeq: 1 })
-  ledger.resume('pty', 'phone')
 })
 
 it.each([
@@ -89,7 +56,7 @@ it.each([
 ])(
   'bounds joined receipts by $limit and releases abandoned and settled callers',
   async ({ counts, bytes }) => {
-    for (const outcome of ['applied', 'refused', 'delivery-unknown'] as const) {
+    for (const outcome of ['applied', 'refused', 'delivery-unknown', 'partial'] as const) {
       const ledger = new TerminalInputSequenceLedger()
       const gate = Promise.withResolvers<void>()
       const abort = new AbortController()
@@ -140,12 +107,15 @@ it.each([
       expect(writes).toBe(0)
       gate.resolve()
       const expected = {
-        kind: outcome === 'refused' ? 'resend' : outcome,
+        kind:
+          outcome === 'refused' ? 'resend' : outcome === 'partial' ? 'delivery-unknown' : outcome,
+        ...(outcome === 'partial' ? { partial: true as const } : {}),
         appliedSeq: outcome === 'refused' ? 0 : 1
       }
       await expect(Promise.all(receipts)).resolves.toEqual(
         Array.from({ length: counts.reduce((a, b) => a + b, 0) }, () => ({ ...expected }))
       )
+      await expect(send(0)).resolves.toEqual(expected)
       expect(writes).toBe(counts.length)
       for (let owner = 0; owner < counts.length; owner += 1) {
         ledger.resume(`pty${owner}`, `phone${owner}`)

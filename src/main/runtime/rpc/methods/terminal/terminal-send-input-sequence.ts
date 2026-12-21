@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/terminal/input/terminal-ordered-input'
 import { defineMethod, type RpcContext } from '../../core'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
+import { writeUnverifiable } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SendParams = z.infer<typeof TerminalSend>
 type BeforeWrite = (ptyId?: string) => void
@@ -126,13 +127,26 @@ export function withTerminalInputSequence(
           // The existing handler owns this result; the sequence ledger only interprets its provider receipt.
           const receipt = result.send
           if (receipt?.writeSettlement?.outcome === 'unverifiable') {
-            return 'delivery-unknown'
+            return receipt.writeSettlement.reason === 'partial_write'
+              ? 'partial'
+              : 'delivery-unknown'
           }
           return receipt?.accepted === true ? 'applied' : 'refused'
         },
         signal
       )
       .then((admission) => {
+        if (admission.partial) {
+          return {
+            send: {
+              handle: params.terminal,
+              bytesWritten: 0,
+              ...result?.send,
+              accepted: false,
+              writeSettlement: writeUnverifiable('partial_write', true)
+            }
+          }
+        }
         if (result !== undefined && admission.kind === 'applied') {
           return result
         }
