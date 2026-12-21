@@ -41,9 +41,16 @@ export type WorktreeVisibilityDefaults = {
   sourcePreferences?: WorktreeVisibilitySourcePreferences
 }
 
+export type PendingProjectChatRelocation = {
+  fromRoot: string
+  toRoot: string
+  pairs: { oldId: string; newId: string }[]
+}
+
 export type Repo = {
   id: string
   path: string
+  pendingChatRelocation?: PendingProjectChatRelocation
   displayName: string
   badgeColor: string
   repoIcon?: RepoIcon | null

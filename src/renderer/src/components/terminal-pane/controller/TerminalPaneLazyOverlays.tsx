@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
+import { useTerminalMovedFolderRecovery } from '../errors/terminal-error-moved-folder'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 import { useAppStore } from '@/store/index'
@@ -124,6 +125,18 @@ export function TerminalPaneLazyOverlays({
         }
       : undefined
 
+  const { locating: locatingFolder, onLocateFolder } = useTerminalMovedFolderRecovery({
+    error: visibleTerminalError?.error ?? null,
+    worktreeId: controller.worktreeId ?? null,
+    paneOnClient,
+    onRelocated: () => {
+      dismissTerminalError()
+      if (activePane) {
+        void paneTransportsRef.current.get(activePane.id)?.retryRecovery?.()
+      }
+    }
+  })
+
   return (
     <>
       {/* Let SSH recovery and a stopped WSL distro's Start own the pane instead of the raw error toast. */}
@@ -157,6 +170,8 @@ export function TerminalPaneLazyOverlays({
                 onOpenNewTerminal={() => void openTerminalBesideTab(tabId)}
                 onClosePane={() => handleRequestClosePane(activePane.id)}
                 onConnectHost={connectHost}
+                onLocateFolder={onLocateFolder}
+                locatingFolder={locatingFolder}
                 wslBridgeDistro={wslBridgeDistro}
               />
             </Suspense>,

@@ -117,7 +117,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Repo-backed setups mirror safe fields onto the repo record.',
       '--host picks the setup when the project is set up on more than one host under the same setup id.',
-      'Path and availability state changes are only supported for independent setup records.'
+      'Availability state changes are only supported for independent setup records; --path alone relocates a moved local project.'
     ],
     examples: [
       'orca project setup-update --setup github:stablyai/orca::gpu --display-name "GPU VM"',
