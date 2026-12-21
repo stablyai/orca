@@ -1,15 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  getLocalExecutionHostLabel,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SettingsSearchableSelect,
   type SettingsSearchableSelectOption
@@ -38,12 +32,6 @@ export function SettingsHostScopePicker({
   onChoose
 }: SettingsHostScopePickerProps): React.JSX.Element {
   const t = useTranslate()
-  // Subscribe narrowly so renames and SSH label updates refresh the host picker.
-  const hostSettingOverrides = useAppStoreKey(
-    'settings',
-    (settings) => settings?.hostSettingOverrides
-  )
-  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const scopeEnvironmentId = runtimeTargetEnvironmentId(scope.target)
   const value = scopeEnvironmentId
     ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
@@ -52,12 +40,6 @@ export function SettingsHostScopePicker({
   const selectedEnvironmentAvailable = environments.some(
     (environment) => environment.id === scopeEnvironmentId
   )
-  const labelState = {
-    ...useAppStore.getState(),
-    settings: hostSettingOverrides ? { hostSettingOverrides } : null,
-    runtimeEnvironments: environments,
-    sshTargetLabels
-  }
   const options: SettingsSearchableSelectOption[] = [
     {
       value: LOCAL_VALUE,
@@ -65,21 +47,11 @@ export function SettingsHostScopePicker({
     },
     ...environments
       .filter((environment) => scope.available || environment.id !== scopeEnvironmentId)
-      .map((environment) => {
-        const displayLabel = selectExecutionHostDisplayLabel(
-          labelState,
-          toRuntimeExecutionHostId(environment.id),
-          { t }
-        )
-        return {
-          value: `${ENVIRONMENT_VALUE_PREFIX}${environment.id}`,
-          label: displayLabel,
-          keywords:
-            displayLabel === environment.name
-              ? [environment.id]
-              : [environment.id, environment.name]
-        }
-      })
+      .map((environment) => ({
+        value: `${ENVIRONMENT_VALUE_PREFIX}${environment.id}`,
+        label: environment.name,
+        keywords: [environment.id]
+      }))
   ]
   if (scopeEnvironmentId && (!scope.available || !selectedEnvironmentAvailable)) {
     options.push({

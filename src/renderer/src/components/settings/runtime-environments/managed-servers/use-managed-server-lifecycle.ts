@@ -190,9 +190,10 @@ export function useManagedServerLifecycle({
         (action === 'stop' && result.outcome === 'unlinked') ||
         (action === 'forget' && result.outcome === 'forgotten')
       ) {
-        clearRemovedHostDisplayLabel(
+        await clearRemovedHostDisplayLabel(
           useAppStore.getState(),
-          toRuntimeExecutionHostId(environment.id)
+          toRuntimeExecutionHostId(environment.id),
+          {}
         )
       }
       if (

@@ -42,6 +42,12 @@ export function useRuntimeEnvironmentMutationActions({
   const [name, setName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
+  const displayLabelOf = (environmentId: string): string =>
+    selectExecutionHostDisplayLabel(
+      useAppStore.getState(),
+      toRuntimeExecutionHostId(environmentId),
+      { t }
+    )
 
   const closeAddServerForm = (): void => {
     if (isSaving) {
@@ -95,13 +101,7 @@ export function useRuntimeEnvironmentMutationActions({
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.serverAlreadyPaired',
             'This server is already paired as {{value0}}; updated its connection.',
-            {
-              value0: selectExecutionHostDisplayLabel(
-                useAppStore.getState(),
-                toRuntimeExecutionHostId(result.environment.id),
-                { t }
-              )
-            }
+            { value0: displayLabelOf(result.environment.id) }
           )
         )
       }
@@ -119,13 +119,7 @@ export function useRuntimeEnvironmentMutationActions({
             t(
               'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
               'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
-              {
-                value0: selectExecutionHostDisplayLabel(
-                  useAppStore.getState(),
-                  toRuntimeExecutionHostId(result.environment.id),
-                  { t }
-                )
-              }
+              { value0: displayLabelOf(result.environment.id) }
             )
           )
         }
@@ -168,10 +162,10 @@ export function useRuntimeEnvironmentMutationActions({
         return false
       }
       const hostId = toRuntimeExecutionHostId(environment.id)
-      const displayName = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId, { t })
+      const displayName = displayLabelOf(environment.id)
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
       // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
-      clearRemovedHostDisplayLabel(useAppStore.getState(), hostId)
+      await clearRemovedHostDisplayLabel(useAppStore.getState(), hostId, { displayName, t })
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".

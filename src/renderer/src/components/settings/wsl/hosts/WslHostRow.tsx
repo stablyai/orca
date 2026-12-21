@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { FolderInput, Pencil, TerminalSquare, Trash2 } from 'lucide-react'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
@@ -8,7 +8,7 @@ import {
   type WslHostStatus
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
+import { getHostDisplayLabelOverride } from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadWslDeploymentLink } from '../../../../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
 import { translate } from '@/i18n/i18n'
@@ -26,6 +26,7 @@ import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
 import { isOrcadUncountedTerminalsDeferral } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
+import { HostRenameDialog } from '../../../sidebar/host-lifecycle/HostRenameDialog'
 import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
 import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
 import { wslMoveOrchestratorLine } from '../../../wsl-move/wsl-move-orchestrator-copy'
@@ -93,7 +94,6 @@ export type WslHostRowProps = {
     pastLiveTerminals?: WslHostPastLiveTerminals
   ) => Promise<void>
   onRestart: (environment: PublicKnownRuntimeEnvironment) => void
-  onRename?: (environment: PublicKnownRuntimeEnvironment, trigger: HTMLButtonElement | null) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
   connectOnLaunch: boolean
   /** Null while the switch can't be saved (an older main). */
@@ -111,20 +111,17 @@ export function WslHostRow({
   setConfirmingForceId,
   connect,
   onRestart,
-  onRename,
   onRemove,
   connectOnLaunch,
   onConnectOnLaunchChange
 }: WslHostRowProps): React.JSX.Element {
   const t = useTranslate()
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
   const hostId = toRuntimeExecutionHostId(environment.id)
-  const savedDisplayLabel = useAppStoreKey('settings', (settings) =>
-    getHostSettingOverride(settings, hostId, 'displayLabel')
+  const savedDisplayLabel = useAppStoreKey('settings', (s) =>
+    getHostDisplayLabelOverride(s, hostId)
   )
-  const displayTitle = savedDisplayLabel ?? environment.name
-  const descriptor =
-    savedDisplayLabel && savedDisplayLabel !== environment.name ? environment.name : null
   const desktopSignedIn = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'connected'
@@ -172,11 +169,13 @@ export function WslHostRow({
         onRemoveHost={() => onRemove(environment)}
       />
     ) : undefined
-  return (
+  const row = (
     <ServerListRow
       sectionId={environment.id}
-      name={displayTitle}
-      descriptor={descriptor}
+      name={savedDisplayLabel ?? environment.name}
+      descriptor={
+        savedDisplayLabel && savedDisplayLabel !== environment.name ? environment.name : null
+      }
       icon={<TerminalSquare className="size-4" />}
       menuTriggerRef={menuTriggerRef}
       chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
@@ -272,12 +271,10 @@ export function WslHostRow({
               {t('auto.components.settings.wslHosts.connect', 'Connect')}
             </DropdownMenuItem>
           ) : null}
-          {onRename ? (
-            <DropdownMenuItem onSelect={() => onRename(environment, menuTriggerRef.current)}>
-              <Pencil />
-              {t('auto.components.sidebar.HostSectionHeaderMenu.8d1e2f3a4b', 'Rename…')}
-            </DropdownMenuItem>
-          ) : null}
+          <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+            <Pencil />
+            {t('auto.components.sidebar.HostSectionHeaderMenu.8d1e2f3a4b', 'Rename…')}
+          </DropdownMenuItem>
           {!offersMove ? null : (
             <DropdownMenuItem
               onSelect={() => openWslMoveDialogFor(environment.orcadDeployment.distro)}
@@ -297,5 +294,19 @@ export function WslHostRow({
         </>
       }
     />
+  )
+  return (
+    <>
+      {row}
+      {renameOpen ? (
+        <HostRenameDialog
+          open
+          onOpenChange={setRenameOpen}
+          hostId={hostId}
+          derivedLabel={environment.name}
+          returnFocusRef={menuTriggerRef}
+        />
+      ) : null}
+    </>
   )
 }

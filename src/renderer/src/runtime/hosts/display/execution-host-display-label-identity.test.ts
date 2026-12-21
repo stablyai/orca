@@ -1,37 +1,51 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
-import {
-  applyResolvedHostRename,
-  resolveHostDisplayLabelIdentity,
-  resolveHostDisplayLabelOverride
-} from '../../../../../shared/execution-host/host-display-label-identity'
+import { resolveHostDisplay } from '../../../../../shared/execution-host/host-display-resolution'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
-import { runtimeEnvironmentStatusFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { clearRemovedHostDisplayLabel } from '@/components/sidebar/host-lifecycle/host-rename-remove'
+import {
+  applyResolvedHostRename,
+  clearRemovedHostDisplayLabel,
+  hasHostDisplayLabelIdentityChanged,
+  resolveHostDisplayLabelIdentity,
+  resolveHostDisplayLabelOverride
+} from '@/components/sidebar/host-lifecycle/host-rename-remove'
 import { useAppStore } from '@/store'
-import { selectExecutionHostDisplayLabel } from './execution-host-display-label'
+import {
+  selectExecutionHostDisplayLabel,
+  selectExecutionHostDisplayLabelOverride,
+  selectHostRenameDerivedLabel
+} from './execution-host-display-label'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   setRelayedWslHosts([])
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
 const managedEnv = {
   id: 'env-managed',
-  name: 'server-raw',
+  name: 'builder',
   orcadDeployment: { kind: 'ssh', sshTargetId: 'ssh-box' }
+} as unknown as PublicKnownRuntimeEnvironment
+
+const tunnelEnv = {
+  id: 'env-tunnel',
+  name: 'tunneled-box',
+  connectionDependency: 'ssh-tunnel',
+  sshAccess: { sshTargetId: 'ssh-box' }
 } as unknown as PublicKnownRuntimeEnvironment
 
 const sshHostId = toSshExecutionHostId('ssh-box')
 const runtimeHostId = toRuntimeExecutionHostId('env-managed')
+const tunnelHostId = toRuntimeExecutionHostId('env-tunnel')
 
 describe('managed-orcad twin display-label identity and reset invariants', () => {
   it('prefers the SSH override over a legacy runtime override on both routes without mutating stored conflicts', () => {
@@ -44,7 +58,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
         }
       }
     }
-    const sshTargetLabels = new Map([['ssh-box', 'ssh-box-default']])
+    const sshTargetLabels = new Map([['ssh-box', 'Lab']])
 
     for (const managedKind of ['managed', 'relay'] as const) {
       const sshConnectionStates = new Map<string, SshConnectionState>([
@@ -87,21 +101,23 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
     expect(settings.hostSettingOverrides[runtimeHostId]?.displayLabel).toBe('Legacy Name')
   })
 
-  it('writes one SSH override and clears only the redundant runtime displayLabel on save and reset', () => {
-    const sshTargetIds = new Set(['ssh-box'])
-    const fromRuntime = resolveHostDisplayLabelIdentity(runtimeHostId, {
-      runtimeEnvironments: [managedEnv],
-      sshTargetIds
-    })
-    const fromSsh = resolveHostDisplayLabelIdentity(sshHostId, {
-      runtimeEnvironments: [managedEnv],
-      sshTargetIds
-    })
+  it('writes one SSH override, clears legacy runtime displayLabel on save/reset, and keeps orphans and plain tunnels separate', () => {
+    const sshTargetLabels = new Map([['ssh-box', 'Lab']])
+    const live = { runtimeEnvironments: [managedEnv, tunnelEnv], sshTargetLabels }
+    const fromRuntime = resolveHostDisplayLabelIdentity(runtimeHostId, live)
+    const fromSsh = resolveHostDisplayLabelIdentity(sshHostId, live)
     expect(fromRuntime).toEqual({
       canonicalHostId: sshHostId,
-      legacyRuntimeHostIds: [runtimeHostId]
+      legacyRuntimeHostId: runtimeHostId,
+      present: true
     })
     expect(fromSsh).toEqual(fromRuntime)
+
+    // Plain SSH tunnels never merge with their SSH target.
+    expect(resolveHostDisplayLabelIdentity(tunnelHostId, live)).toEqual({
+      canonicalHostId: tunnelHostId,
+      present: true
+    })
 
     const initial = {
       hostSettingOverrides: {
@@ -139,18 +155,69 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
       [sshHostId]: { defaultWorktreeLocation: '/srv/ssh' },
       [runtimeHostId]: { terminalRemotePredictiveEcho: 'always' }
     })
-
-    // Orphan managed server (SSH target gone) keeps its runtime ID.
-    const orphanIdentity = resolveHostDisplayLabelIdentity(runtimeHostId, {
-      runtimeEnvironments: [managedEnv],
-      sshTargetIds: new Set()
-    })
-    expect(orphanIdentity).toEqual({ canonicalHostId: runtimeHostId, legacyRuntimeHostIds: [] })
   })
 
-  it('clears only the departed runtime displayLabel on permanent removal, preserving a surviving SSH twin', () => {
+  it('detects mid-edit twin loss when the SSH target disappears while keeping the orphan runtime', () => {
+    const withTwin = {
+      runtimeEnvironments: [managedEnv],
+      sshTargetLabels: new Map([['ssh-box', 'Lab']])
+    }
+    const orphanOnly = {
+      runtimeEnvironments: [managedEnv],
+      sshTargetLabels: new Map<string, string>()
+    }
+
+    const openedFromRuntime = resolveHostDisplayLabelIdentity(runtimeHostId, withTwin)
+    const afterLossFromRuntime = resolveHostDisplayLabelIdentity(runtimeHostId, orphanOnly)
+    expect(afterLossFromRuntime).toEqual({ canonicalHostId: runtimeHostId, present: true })
+    expect(hasHostDisplayLabelIdentityChanged(openedFromRuntime, afterLossFromRuntime)).toBe(true)
+
+    const openedFromSsh = resolveHostDisplayLabelIdentity(sshHostId, withTwin)
+    const afterLossFromSsh = resolveHostDisplayLabelIdentity(sshHostId, orphanOnly)
+    expect(afterLossFromSsh).toEqual({ canonicalHostId: sshHostId, present: false })
+    expect(hasHostDisplayLabelIdentityChanged(openedFromSsh, afterLossFromSsh)).toBe(true)
+  })
+
+  it('preserves main fallbacks and descriptor deduplication when unrenamed and after reset', () => {
+    const sshTargetLabels = new Map([['ssh-box', 'Lab']])
+    useAppStore.setState({
+      settings: { hostSettingOverrides: {} } as never,
+      runtimeEnvironments: [managedEnv],
+      sshTargetLabels
+    })
+    const state = useAppStore.getState()
+    // Global runtime readers keep environment.name rather than switching to the SSH label.
+    expect(selectExecutionHostDisplayLabel(state, runtimeHostId)).toBe('builder')
+    expect(selectHostRenameDerivedLabel(state, runtimeHostId)).toBe('Lab')
+    // Unrenamed Settings row deduplicates machineName against environment.name (OS alone).
+    const unrenamedOverride = selectExecutionHostDisplayLabelOverride(state, runtimeHostId)
+    expect(
+      resolveHostDisplay({
+        name: unrenamedOverride ?? managedEnv.name,
+        machineName: 'builder',
+        platform: 'linux'
+      }).descriptorLine
+    ).toBe('Linux')
+
+    // Once renamed, both global readers and descriptor reflect the custom name.
+    useAppStore.setState({
+      settings: { hostSettingOverrides: { [sshHostId]: { displayLabel: 'Custom Box' } } } as never
+    })
+    const renamedState = useAppStore.getState()
+    expect(selectExecutionHostDisplayLabel(renamedState, runtimeHostId)).toBe('Custom Box')
+    const renamedOverride = selectExecutionHostDisplayLabelOverride(renamedState, runtimeHostId)
+    expect(
+      resolveHostDisplay({
+        name: renamedOverride ?? managedEnv.name,
+        machineName: 'builder',
+        platform: 'linux'
+      }).descriptorLine
+    ).toBe('Linux · builder')
+  })
+
+  it('awaits removal label cleanup, preserves surviving twins, and surfaces write failures separately', async () => {
     let written: unknown = null
-    clearRemovedHostDisplayLabel(
+    const cleared = await clearRemovedHostDisplayLabel(
       {
         settings: {
           hostSettingOverrides: {
@@ -158,19 +225,38 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
             [runtimeHostId]: { displayLabel: 'Drop Runtime', defaultWorktreeLocation: '/srv' }
           }
         },
-        updateSettings: (updates) => {
+        updateSettingsOrThrow: async (updates) => {
           written = updates.hostSettingOverrides
         }
       },
       runtimeHostId
     )
+    expect(cleared).toBe(true)
     expect(written).toEqual({
       [sshHostId]: { displayLabel: 'Keep SSH' },
       [runtimeHostId]: { defaultWorktreeLocation: '/srv' }
     })
+
+    const rejectingState = {
+      settings: { hostSettingOverrides: { [runtimeHostId]: { displayLabel: 'Drop Runtime' } } },
+      updateSettingsOrThrow: async () => {
+        throw new Error('Disk full')
+      }
+    }
+    await expect(clearRemovedHostDisplayLabel(rejectingState, runtimeHostId)).rejects.toThrow(
+      'Disk full'
+    )
+
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    const ok = await clearRemovedHostDisplayLabel(rejectingState, runtimeHostId, {
+      displayName: 'builder'
+    })
+    expect(ok).toBe(false)
+    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('builder'))
+    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('Disk full'))
   })
 
-  it('propagates parent renames to relayed WSL hosts while letting an independent distro rename or folded direct copy win', () => {
+  it('propagates parent renames to relayed WSL hosts and keeps direct-pairing reads and edits on the same identity', () => {
     const pairedWin = { id: 'win', name: 'Desk PC' } as unknown as PublicKnownRuntimeEnvironment
     const directUbuntu = {
       id: 'direct-ubuntu',
@@ -197,7 +283,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
     // Parent renamed -> relayed WSL composite reflects parent's new display name.
     useAppStore.setState({
       settings: { hostSettingOverrides: { [winHostId]: { displayLabel: 'Work PC' } } } as never,
-      runtimeEnvironments: [pairedWin]
+      runtimeEnvironments: [pairedWin, directUbuntu]
     })
     expect(selectExecutionHostDisplayLabel(useAppStore.getState(), relayedHostId)).toBe(
       'Ubuntu on Work PC'
@@ -213,7 +299,8 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
       'Ubuntu on Work PC'
     )
 
-    // Independent rename on the relayed distro itself wins over the parent composite.
+    // Independent rename on the relayed distro wins over the parent composite, and does not
+    // silently diverge direct-pairing reads from editor identity.
     useAppStore.setState({
       settings: {
         hostSettingOverrides: {
@@ -222,30 +309,13 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
         }
       } as never
     })
-    expect(selectExecutionHostDisplayLabel(useAppStore.getState(), relayedHostId)).toBe('Linux Dev')
-
-    // Folded direct copy shares the direct pairing's display label across both IDs.
-    const liveDirect = runtimeEnvironmentStatusFromSnapshot({
-      environmentId: 'direct-ubuntu',
-      pairingRevision: 0,
-      sequence: 1,
-      checkedAt: 1,
-      status: {
-        runtimeId: 'rt-1',
-        hostDescriptor: { installationId: 'inst-ubuntu' }
-      } as RuntimeStatus,
-      verification: 'verified',
-      transport: 'ready'
-    })
-    useAppStore.setState({
-      settings: {
-        hostSettingOverrides: { [directHostId]: { displayLabel: 'Direct Ubuntu Name' } }
-      } as never,
-      runtimeEnvironments: [pairedWin, directUbuntu],
-      runtimeStatusByEnvironmentId: new Map([['direct-ubuntu', liveDirect]])
-    })
-    expect(selectExecutionHostDisplayLabel(useAppStore.getState(), relayedHostId)).toBe(
-      'Direct Ubuntu Name'
+    const state = useAppStore.getState()
+    expect(selectExecutionHostDisplayLabel(state, relayedHostId)).toBe('Linux Dev')
+    expect(selectExecutionHostDisplayLabelOverride(state, directHostId)).toBe(
+      resolveHostDisplayLabelOverride(
+        state.settings,
+        resolveHostDisplayLabelIdentity(directHostId, state)
+      )
     )
   })
 })

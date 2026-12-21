@@ -3,7 +3,9 @@ import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { HostRenameDialog } from '../../../sidebar/host-lifecycle/HostRenameDialog'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
@@ -78,12 +80,6 @@ type RuntimeServerRowProps = {
   ) => void
   /** Desktop only: send new projects back to this computer from the default server's menu. */
   onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
-  onRename?: (
-    environment: PublicKnownRuntimeEnvironment,
-    hostId: ExecutionHostId,
-    derivedTitle: string,
-    trigger: HTMLButtonElement | null
-  ) => void
   onCheckForUpdates?: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
   onChanged?: () => void
   /** Re-reads SSH hosts; the route dialog lists them. */
@@ -113,7 +109,6 @@ export function RuntimeServerRow({
   onRemove,
   onMakeDefault,
   onMakeLocalDefault,
-  onRename,
   onCheckForUpdates,
   onChanged,
   onRefreshSshTargets,
@@ -125,10 +120,25 @@ export function RuntimeServerRow({
   const [repairOpen, setRepairOpen] = useState(false)
   const repairTriggerRef = useRef<HTMLButtonElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const deployment = getOrcadSshDeployment(environment)
-  const row = useRuntimeServerRowState(environment, details, sshTargets)
+  const row = useRuntimeServerRowState(environment, details)
+  const liveSshLabel = useAppStoreFieldsWhen(
+    Boolean(deployment),
+    ['sshTargetLabels', 'sshTargetsHydrated'],
+    (s) =>
+      deployment
+        ? (s.sshTargetLabels.get(deployment.sshTargetId) ??
+          (s.sshTargetsHydrated
+            ? undefined
+            : sshTargets.find((target) => target.id === deployment.sshTargetId)?.label))
+        : undefined,
+    undefined
+  )
+  const derivedTitle = deployment ? (liveSshLabel ?? environment.name) : environment.name
+  const displayName = row.savedDisplayLabel ? row.title : deployment ? derivedTitle : row.title
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
@@ -306,7 +316,7 @@ export function RuntimeServerRow({
     <>
       <ServerListRow
         sectionId={environment.id}
-        name={row.title}
+        name={displayName}
         descriptor={row.hostDescriptorText}
         layout="inline-status"
         chips={
@@ -354,17 +364,7 @@ export function RuntimeServerRow({
             onDisconnect={() => onDisconnect(environment)}
             onMakeDefault={() => onMakeDefault?.(environment, menuTriggerRef.current)}
             onMakeLocalDefault={() => onMakeLocalDefault?.(menuTriggerRef.current)}
-            onRename={
-              onRename
-                ? () =>
-                    onRename(
-                      environment,
-                      row.renameHostId,
-                      row.derivedTitle,
-                      menuTriggerRef.current
-                    )
-                : undefined
-            }
+            onRename={() => setRenameOpen(true)}
             onCheckForUpdates={
               onCheckForUpdates
                 ? (options) => onCheckForUpdates(options, menuTriggerRef.current)
@@ -402,6 +402,15 @@ export function RuntimeServerRow({
           targets={sshTargets}
           onOpenChange={setSshDialogOpen}
           onChanged={() => onChanged?.()}
+        />
+      ) : null}
+      {renameOpen ? (
+        <HostRenameDialog
+          open
+          onOpenChange={setRenameOpen}
+          hostId={toRuntimeExecutionHostId(environment.id)}
+          derivedLabel={derivedTitle}
+          returnFocusRef={menuTriggerRef}
         />
       ) : null}
     </>

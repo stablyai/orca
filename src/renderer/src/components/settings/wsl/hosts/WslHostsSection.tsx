@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type {
   WslHostConnectIntent,
@@ -19,7 +19,6 @@ import {
   type AddRemoteHostMode
 } from '../../../sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { HostRemoveDialog } from '../../../sidebar/host-lifecycle/HostRemoveDialog'
-import { HostRenameDialog } from '../../../sidebar/host-lifecycle/HostRenameDialog'
 import { WslHostRestartAsWslHostDialog } from './WslHostRestartAsWslHostDialog'
 import {
   useWslHostsAcceptNewWork,
@@ -63,13 +62,16 @@ export function WslHostsSection({
   const [dialogMode, setDialogMode] = useState<AddRemoteHostMode | null>(null)
   const [connectingId, setConnectingId] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PublicKnownRuntimeEnvironment | null>(null)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const renameTriggerRef = useRef<HTMLButtonElement | null>(null)
   // Forcing past an uncounted census may end terminals the server runs itself, so it asks first.
   const [confirmingForceId, setConfirmingForceId] = useState<string | null>(null)
   const [restarting, setRestarting] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const hosts = environments.filter(isWslHostRuntimeEnvironment)
-  const renaming = renamingId ? (hosts.find((host) => host.id === renamingId) ?? null) : null
+  const hostDisplayLabel = (environmentId: string): string =>
+    selectExecutionHostDisplayLabel(
+      useAppStore.getState(),
+      toRuntimeExecutionHostId(environmentId),
+      { t }
+    )
   const connectOnLaunch = useWslHostConnectOnLaunch(hosts)
   // The switch stays reachable while off; disabled hosts stay listed so projects cannot appear to vanish.
   if (!wslHostsAvailable()) {
@@ -151,10 +153,6 @@ export function WslHostsSection({
                 setConfirmingForceId={setConfirmingForceId}
                 connect={connect}
                 onRestart={setRestarting}
-                onRename={(env, trigger) => {
-                  renameTriggerRef.current = trigger
-                  setRenamingId(env.id)
-                }}
                 onRemove={setRemoving}
                 connectOnLaunch={connectOnLaunch.isOn(environment.id)}
                 onConnectOnLaunchChange={
@@ -169,15 +167,7 @@ export function WslHostsSection({
       ) : null}
       {enabled && !serverFilesMissing ? <WslMoveUnfinishedNotice /> : null}
       <WslHostRestartAsWslHostDialog
-        hostName={
-          restarting
-            ? selectExecutionHostDisplayLabel(
-                useAppStore.getState(),
-                toRuntimeExecutionHostId(restarting.id),
-                { t }
-              )
-            : null
-        }
+        hostName={restarting ? hostDisplayLabel(restarting.id) : null}
         onOpenChange={(open) => {
           if (!open) {
             setRestarting(null)
@@ -191,16 +181,6 @@ export function WslHostsSection({
           }
         }}
       />
-      {renaming ? (
-        <HostRenameDialog
-          key={toRuntimeExecutionHostId(renaming.id)}
-          open
-          onOpenChange={(open) => !open && setRenamingId(null)}
-          hostId={toRuntimeExecutionHostId(renaming.id)}
-          derivedLabel={renaming.name}
-          returnFocusRef={renameTriggerRef}
-        />
-      ) : null}
       {removing ? (
         <HostRemoveDialog
           open
@@ -211,11 +191,7 @@ export function WslHostsSection({
             }
           }}
           hostId={toRuntimeExecutionHostId(removing.id)}
-          label={selectExecutionHostDisplayLabel(
-            useAppStore.getState(),
-            toRuntimeExecutionHostId(removing.id),
-            { t }
-          )}
+          label={hostDisplayLabel(removing.id)}
           target={{ kind: 'wsl', environmentId: removing.id }}
         />
       ) : null}

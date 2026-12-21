@@ -6,18 +6,12 @@ import {
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
-import {
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { duplicatePairedServerNames } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
@@ -62,12 +56,6 @@ type RuntimeServerListProps = {
     trigger: HTMLButtonElement | null
   ) => void
   onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
-  onRename?: (
-    environment: PublicKnownRuntimeEnvironment,
-    hostId: ExecutionHostId,
-    derivedTitle: string,
-    trigger: HTMLButtonElement | null
-  ) => void
   onCheckForUpdates: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
   onRecheck: () => void
   rechecking: boolean
@@ -91,17 +79,12 @@ export function RuntimeServerList({
   onRemove,
   onMakeDefault,
   onMakeLocalDefault,
-  onRename,
   onCheckForUpdates,
   onRecheck,
   rechecking,
   onChanged
 }: RuntimeServerListProps): React.JSX.Element {
   const t = useTranslate()
-  const hostSettingOverrides = useAppStoreKey(
-    'settings',
-    (settings) => settings?.hostSettingOverrides
-  )
   const { api, pending, targets, resumingId, resume, reload } = managedCatalog
 
   if (environments.length === 0 && pending.length === 0) {
@@ -150,7 +133,6 @@ export function RuntimeServerList({
           onRemove,
           onMakeDefault,
           onMakeLocalDefault,
-          onRename,
           onCheckForUpdates,
           onRefreshSshTargets: () => void reload().catch(() => {}),
           onRecheck,
@@ -175,15 +157,7 @@ export function RuntimeServerList({
         <ServerListRow
           key={row.migrationId}
           layout="inline-status"
-          name={
-            getHostSettingOverride(
-              { hostSettingOverrides },
-              toSshExecutionHostId(row.sshTargetId),
-              'displayLabel'
-            ) ??
-            targets.find((target) => target.id === row.sshTargetId)?.label ??
-            row.name
-          }
+          name={targets.find((target) => target.id === row.sshTargetId)?.label ?? row.name}
           meta={<span className="truncate">{migrationPhaseLabel(row.phase, t)}</span>}
           status={{
             label: t('auto.components.settings.serverList.movePaused', 'Move paused'),

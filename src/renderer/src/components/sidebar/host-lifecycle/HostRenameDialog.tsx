@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -16,16 +16,13 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import {
-  runtimeEnvironmentById,
-  runtimeEnvironmentByManagedSshTargetId
-} from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   applyResolvedHostRename,
+  hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
   resolveHostDisplayLabelOverride
-} from '../../../../../shared/execution-host/host-display-label-identity'
+} from './host-rename-remove'
 import { appStoreActions } from '@/store/actions'
 
 type HostRenameDialogProps = {
@@ -34,9 +31,8 @@ type HostRenameDialogProps = {
   hostId: ExecutionHostId
   /** The label the host shows by default, used as the placeholder and reset target. */
   derivedLabel: string
-  /** Optional ref to refocus on close (e.g. row menu trigger) with optional fallback. */
+  /** Optional ref to refocus on close (e.g. row menu trigger). */
   returnFocusRef?: React.RefObject<HTMLButtonElement | null>
-  fallbackFocusRef?: React.RefObject<HTMLButtonElement | null>
 }
 
 export function HostRenameDialog({
@@ -44,47 +40,42 @@ export function HostRenameDialog({
   onOpenChange,
   hostId,
   derivedLabel,
-  returnFocusRef,
-  fallbackFocusRef
+  returnFocusRef
 }: HostRenameDialogProps): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const hostSettingOverrides = useAppStoreKey(
-    'settings',
-    (settings) => settings?.hostSettingOverrides
-  )
+  const hostSettingOverrides = useAppStoreKey('settings', (s) => s?.hostSettingOverrides)
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
-  const identity = useMemo(
-    () =>
-      resolveHostDisplayLabelIdentity(hostId, {
-        sshTargetIds: sshTargetLabels,
-        getEnvironmentById: (id) => runtimeEnvironmentById(runtimeEnvironments, id),
-        getEnvironmentByManagedSshTargetId: (targetId) =>
-          runtimeEnvironmentByManagedSshTargetId(runtimeEnvironments, targetId)
-      }),
-    [hostId, runtimeEnvironments, sshTargetLabels]
-  )
-  const currentOverride = resolveHostDisplayLabelOverride({ hostSettingOverrides }, identity)
+  const liveIdentity = resolveHostDisplayLabelIdentity(hostId, {
+    runtimeEnvironments,
+    sshTargetLabels
+  })
+  const [openedIdentity] = useState(() => liveIdentity)
+  const identityChanged = hasHostDisplayLabelIdentityChanged(openedIdentity, liveIdentity)
+  const currentOverride = resolveHostDisplayLabelOverride({ hostSettingOverrides }, liveIdentity)
   const [value, setValue] = useState(currentOverride ?? '')
   const [saving, setSaving] = useState(false)
 
-  // Seed persisted names on every open so canceled drafts cannot reappear.
-  const [seededFor, setSeededFor] = useState({ open, currentOverride })
-  if (seededFor.open !== open || seededFor.currentOverride !== currentOverride) {
-    setSeededFor({ open, currentOverride })
-    if (open) {
-      setValue(currentOverride ?? '')
+  useEffect(() => {
+    if (open && identityChanged && !saving) {
+      onOpenChange(false)
     }
-  }
+  }, [open, identityChanged, saving, onOpenChange])
 
   const commit = async (nextLabel: string): Promise<void> => {
     if (saving) {
       return
     }
+    const liveState = useAppStore.getState()
+    const currentIdentity = resolveHostDisplayLabelIdentity(hostId, liveState)
+    if (hasHostDisplayLabelIdentityChanged(openedIdentity, currentIdentity)) {
+      onOpenChange(false)
+      return
+    }
     const { nextOverrides, changed } = applyResolvedHostRename(
-      useAppStore.getState().settings,
-      identity,
+      liveState.settings,
+      currentIdentity,
       nextLabel
     )
     if (!changed) {
@@ -109,30 +100,21 @@ export function HostRenameDialog({
     }
   }
 
+  const close = (): void => onOpenChange(false)
+  const submit = (): void => void commit(value)
+  const reset = (): void => void commit('')
+  const refocus = (event: Event): void => {
+    if (returnFocusRef?.current?.isConnected) {
+      event.preventDefault()
+      returnFocusRef.current.focus()
+    }
+  }
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!saving) {
-          onOpenChange(next)
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
       <DialogContent
         className="sm:max-w-md"
-        onCloseAutoFocus={
-          returnFocusRef
-            ? (event) => {
-                const trigger = returnFocusRef.current
-                returnFocusRef.current = null
-                const target = trigger?.isConnected ? trigger : fallbackFocusRef?.current
-                if (target?.isConnected) {
-                  event.preventDefault()
-                  target.focus()
-                }
-              }
-            : undefined
-        }
+        onCloseAutoFocus={returnFocusRef ? refocus : undefined}
       >
         <DialogHeader>
           <DialogTitle>
@@ -159,7 +141,7 @@ export function HostRenameDialog({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                void commit(value)
+                submit()
               }
             }}
           />
@@ -169,20 +151,15 @@ export function HostRenameDialog({
             type="button"
             variant="ghost"
             disabled={!currentOverride || saving}
-            onClick={() => void commit('')}
+            onClick={reset}
           >
             {t('auto.components.sidebar.HostRenameDialog.4d5e6f7a8b', 'Reset to default')}
           </Button>
           <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving}
-              onClick={() => onOpenChange(false)}
-            >
+            <Button type="button" variant="outline" disabled={saving} onClick={close}>
               {t('auto.components.sidebar.HostRenameDialog.5e6f7a8b9c', 'Cancel')}
             </Button>
-            <Button type="button" disabled={saving} onClick={() => void commit(value)}>
+            <Button type="button" disabled={saving} onClick={submit}>
               {t('auto.components.sidebar.HostRenameDialog.6f7a8b9c0d', 'Save')}
             </Button>
           </div>

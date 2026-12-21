@@ -1,18 +1,15 @@
 import {
-  getOrcadSshDeployment,
   runtimePairingRepairRoute,
   type PublicKnownRuntimeEnvironment,
   type RuntimePairingRepairRoute
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { resolveHostDisplayLabelOverride } from '../../../../../../shared/execution-host/host-display-label-identity'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { resolveHostDisplay } from '../../../../../../shared/execution-host/host-display-resolution'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  resolveHostDisplayLabelIdentity,
+  resolveHostDisplayLabelOverride
+} from '../../../sidebar/host-lifecycle/host-rename-remove'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
@@ -49,44 +46,26 @@ export type RuntimeServerRowState = {
   descriptorStatus: RuntimeStatus | null | undefined
   hostDescriptorText: string | null
   title: string
-  derivedTitle: string
-  renameHostId: ExecutionHostId
+  savedDisplayLabel: string | undefined
 }
 
 const selectEntry = (entry: RuntimeEnvironmentStatus | undefined) => entry
 
 export function useRuntimeServerRowState(
   environment: PublicKnownRuntimeEnvironment,
-  details: RuntimeHostDetails | undefined,
-  sshTargets: readonly SshTarget[] = []
+  details: RuntimeHostDetails | undefined
 ): RuntimeServerRowState {
   const t = useTranslate()
-  const deployment = getOrcadSshDeployment(environment)
-  const managedSshTargetId = deployment?.sshTargetId ?? null
-  const managedSshTarget = managedSshTargetId
-    ? sshTargets.find((target) => target.id === managedSshTargetId)
-    : undefined
-  const storeSshTargetLabel = useAppStoreKey('sshTargetLabels', (labels) =>
-    managedSshTargetId ? labels.get(managedSshTargetId) : undefined
+  const savedDisplayLabel = useAppStoreFields(
+    ['settings', 'runtimeEnvironments', 'sshTargetLabels'],
+    (s) =>
+      resolveHostDisplayLabelOverride(
+        s.settings,
+        resolveHostDisplayLabelIdentity(toRuntimeExecutionHostId(environment.id), s, environment)
+      )
   )
-  const runtimeHostId = toRuntimeExecutionHostId(environment.id)
-  const hasTwinSshTarget = Boolean(
-    managedSshTargetId && (managedSshTarget !== undefined || storeSshTargetLabel !== undefined)
-  )
-  const renameHostId: ExecutionHostId =
-    hasTwinSshTarget && managedSshTargetId
-      ? toSshExecutionHostId(managedSshTargetId)
-      : runtimeHostId
-  const labelIdentity = hasTwinSshTarget
-    ? { canonicalHostId: renameHostId, legacyRuntimeHostIds: [runtimeHostId] }
-    : { canonicalHostId: runtimeHostId, legacyRuntimeHostIds: [] }
-  const savedDisplayLabel = useAppStoreKey('settings', (settings) =>
-    resolveHostDisplayLabelOverride(settings, labelIdentity)
-  )
-  const derivedTitle = deployment
-    ? (managedSshTarget?.label ?? storeSshTargetLabel ?? environment.name)
-    : environment.name
-  const effectiveName = savedDisplayLabel ?? derivedTitle
+  // Deduplicate machineName against environment.name unless renamed so unrenamed rows keep main defaults.
+  const effectiveName = savedDisplayLabel ?? environment.name
   const runtimeStatusEntry = useRuntimeHostStatusSelector(environment.id, selectEntry)
   // Share the host verdict across Settings surfaces: an unverifiable probe can leave transport connected, so raw entry.status would offer Connect while repository setup still reports reachability.
   const entryReachable =
@@ -155,8 +134,7 @@ export function useRuntimeServerRowState(
     descriptorStatus,
     hostDescriptorText: hostDisplay.descriptorLine,
     title: hostDisplay.title,
-    derivedTitle,
-    renameHostId
+    savedDisplayLabel
   }
 }
 

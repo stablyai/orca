@@ -252,32 +252,25 @@ export function buildExecutionHostRegistry(args: {
   }
   const resolveOverride = (host: ExecutionHostRegistryEntry): string | undefined => {
     const visible = host.mergedIntoHostId ? (hosts.get(host.mergedIntoHostId) ?? host) : host
-    // Managed twins prefer the SSH override, then a legacy runtime override, on both routes.
-    const sshAliasId = visible.aliasHostIds?.find((aliasHostId) => aliasHostId.startsWith('ssh:'))
+    const sshAliasId = visible.aliasHostIds?.find((id) => id.startsWith('ssh:'))
     return (
       (sshAliasId ? overrides.get(sshAliasId) : undefined) ??
       overrides.get(visible.id) ??
-      visible.aliasHostIds?.map((aliasHostId) => overrides.get(aliasHostId)).find(Boolean)
+      visible.aliasHostIds?.map((id) => overrides.get(id)).find(Boolean)
     )
   }
   return [...hosts.values()].map((host) => {
-    const directLabel = resolveOverride(host)
-    if (directLabel) {
-      return {
-        ...host,
-        label: directLabel,
-        ...(host.kind === 'local' ? { isDefaultLocalLabel: false } : {})
-      }
+    const label = resolveOverride(host)
+    if (label) {
+      return { ...host, label, ...(host.kind === 'local' ? { isDefaultLocalLabel: false } : {}) }
     }
     const relayed = relayedWslHostOf(host.id)
-    if (relayed) {
-      const parentHostId = toRuntimeExecutionHostId(relayed.pairedEnvironmentId)
-      const parent = hosts.get(parentHostId)
-      const parentLabel = parent ? resolveOverride(parent) : overrides.get(parentHostId)
-      if (parentLabel) {
-        return { ...host, label: formatRelayedWslHostLabel(relayed.distro, parentLabel) }
-      }
-    }
-    return host
+    const parentId = relayed && toRuntimeExecutionHostId(relayed.pairedEnvironmentId)
+    const parentLabel =
+      parentId &&
+      (hosts.has(parentId) ? resolveOverride(hosts.get(parentId)!) : overrides.get(parentId))
+    return relayed && parentLabel
+      ? { ...host, label: formatRelayedWslHostLabel(relayed.distro, parentLabel) }
+      : host
   })
 }
