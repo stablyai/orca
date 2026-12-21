@@ -146,6 +146,9 @@ export function runLayoutStreamFlushPass(args: {
     args.projection.forgetPartitions(true)
     args.remotePool.markRecheckAll()
     args.logFailure('projection', error)
+    if (args.remoteDirty.recheckAll) {
+      args.remotePool.invalidate()
+    }
     return true
   }
 }

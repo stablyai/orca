@@ -134,12 +134,16 @@ export class RemoteLayoutSubscriptionPool {
       }
       this.markRecheckAll()
       this.deps.logFailure('remote handles', error)
-      for (const invalidate of this.invalidations.values()) {
-        try {
-          invalidate()
-        } catch (error) {
-          this.deps.logFailure('remote invalidation', error)
-        }
+      this.invalidate()
+    }
+  }
+
+  invalidate(): void {
+    for (const invalidate of this.invalidations.values()) {
+      try {
+        invalidate()
+      } catch (error) {
+        this.deps.logFailure('remote invalidation', error)
       }
     }
   }
