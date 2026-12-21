@@ -1,4 +1,5 @@
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
 import { parseOrcaRuntimeHomeCommand } from './runtime-home-hook-command'
@@ -23,10 +24,9 @@ import {
 
 const CODEX_FORM_MARKER_PREFIX = /^:\s+orca-agent-hook-form=\d+;\s*/
 const ALIAS_PANE_GUARD_CLAUSE = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ]'
-const HISTORICAL_CURSOR_PERMISSION_REPLY = '{"permission":"allow"}'
-const HISTORICAL_CURSOR_PERMISSION_FALLBACK = `printf '%s\\n' ${quotePosixShell(HISTORICAL_CURSOR_PERMISSION_REPLY)}; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
-const isHistoricalCursorPermissionEnv = (env: ManagedHookEnvPair | null): boolean =>
-  env?.[0] === 'ORCA_CURSOR_HOOK_RESPONSE' && env[1] === HISTORICAL_CURSOR_PERMISSION_REPLY
+const HIST_CURSOR_PERM_INV = `; then ORCA_CURSOR_HOOK_RESPONSE='{"permission":"allow"}' /bin/sh `
+const HIST_CURSOR_PERM_END =
+  '; else printf \'%s\\n\' \'{"permission":"allow"}\'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'
 const CODEX_SILENT_PANE_EXIT_PREFIX = `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: false })}; `
 const ALIAS_SILENT_PANE_EXIT_PREFIX = `${buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true })}; `
 const ALIAS_REPLY_PANE_EXIT_PREFIXES = MANAGED_HOOK_NEUTRAL_STDOUT_LITERALS.map((reply) => ({
@@ -44,32 +44,50 @@ const POSIX_FALLBACK_PRINTF_PREFIXES = [
   { prefix: "printf '{}\\n';", reply: '{}', isHistorical: false }
 ] as const
 
-type ParsedPosixFallback = {
-  reply: string | undefined
-  isHistorical: boolean
-  isNoDrainExit: boolean
-}
+type ParsedPosixFallback = { reply?: string; isHistorical: boolean; isNoDrainExit: boolean }
 export type PosixCommandParsers = {
   isManagedScriptPath: (rawPath: string, scriptNames: ReadonlySet<string>) => boolean
   parseDirectShell: (
     command: string,
     ctx: PowerShellOwnershipDeps,
-    options?: { runtimeHome?: boolean; exactRawPath?: string; allowHistorical?: boolean }
+    options?: { runtimeHome?: boolean; exactRawPath?: string }
   ) => { env: ManagedHookEnvPair | null } | null
+}
+
+// Frozen 4c8a3e3f25c^ Cursor permission getPosixManagedCommand/getManagedCommand templates.
+function buildHistoricalCursorPermissionCommand(scriptPath: string, wrapped: boolean): string {
+  const q = quotePosixShell(scriptPath)
+  const raw = `if ${ALIAS_PANE_GUARD_CLAUSE} && [ -f ${q} ] && [ -r ${q} ] && [ -x ${q} ]${HIST_CURSOR_PERM_INV}${q}${HIST_CURSOR_PERM_END}`
+  return wrapped ? `/bin/sh -c ${quoteStartupArg(raw, 'posix')}` : raw
+}
+
+function isHistoricalCursorPermissionCommand(cmd: string, ctx: PowerShellOwnershipDeps): boolean {
+  if (ctx.agentName !== 'cursor' || !cmd.includes('{"permission":"allow"}')) {
+    return false
+  }
+  const wrapped = cmd.startsWith('/bin/sh -c ')
+  const inner = wrapped ? unquoteSinglePosixToken(cmd.slice('/bin/sh -c '.length)) : cmd
+  const before = inner?.endsWith(HIST_CURSOR_PERM_END)
+    ? inner.slice(0, -HIST_CURSOR_PERM_END.length)
+    : null
+  const invIdx = before?.lastIndexOf(HIST_CURSOR_PERM_INV) ?? -1
+  const path =
+    before && invIdx !== -1
+      ? unquoteSinglePosixToken(before.slice(invIdx + HIST_CURSOR_PERM_INV.length))
+      : null
+  return (
+    path !== null &&
+    ctx.isManagedScriptPathValue(path, ctx.scriptNames) &&
+    cmd === buildHistoricalCursorPermissionCommand(path, wrapped)
+  )
 }
 
 function parseOrcaPosixFallback(fallback: string): ParsedPosixFallback | null {
   let rest = fallback.trim()
-  if (rest === HISTORICAL_CURSOR_PERMISSION_FALLBACK) {
-    return { reply: HISTORICAL_CURSOR_PERMISSION_REPLY, isHistorical: true, isNoDrainExit: false }
-  }
   let reply: string | undefined
   let isHistorical = false
   const pf = POSIX_FALLBACK_PRINTF_PREFIXES.find((e) => rest.startsWith(e.prefix))
   if (pf) {
-    if (pf.reply === HISTORICAL_CURSOR_PERMISSION_REPLY) {
-      return null
-    }
     ;({ reply, isHistorical } = pf)
     rest = rest.slice(pf.prefix.length).trimStart()
   }
@@ -103,10 +121,7 @@ function parseOrcaPosixFallback(fallback: string): ParsedPosixFallback | null {
   return validTail ? { reply, isHistorical, isNoDrainExit: false } : null
 }
 
-function sameRuntimeHomeFallbacks(
-  a: ParsedPosixFallback | null,
-  b: ParsedPosixFallback | null
-): ParsedPosixFallback | null {
+function sameRuntimeHomeFallbacks(a: ParsedPosixFallback | null, b: ParsedPosixFallback | null) {
   return a &&
     b &&
     !a.isHistorical &&
@@ -133,7 +148,7 @@ function parseManagedPosixIfWrapper(
   command: string,
   ctx: PowerShellOwnershipDeps,
   parsers: PosixCommandParsers,
-  options: { runtimeHome?: boolean; exactRawPath?: string; allowHistorical?: boolean } = {}
+  options: { runtimeHome?: boolean; exactRawPath?: string } = {}
 ) {
   const trimmed = command.trim()
   if (!trimmed.startsWith('if ') || !trimmed.endsWith('; fi')) {
@@ -142,7 +157,6 @@ function parseManagedPosixIfWrapper(
   let rest = trimmed.slice('if '.length, -'; fi'.length)
   let branchCount = 0
   let hasPaneGuard = false
-  let hasHistoricalPermissionEnv = false
   let env: ManagedHookEnvPair | null = null
   const pathMatches =
     options.exactRawPath !== undefined
@@ -151,9 +165,7 @@ function parseManagedPosixIfWrapper(
   while (rest.length > 0) {
     if (branchCount > 0 && rest.startsWith('; else ')) {
       const fallback = parseOrcaPosixFallback(rest.slice('; else '.length))
-      return fallback
-        ? { env, fallback, hasPaneGuard, branchCount, hasHistoricalPermissionEnv }
-        : null
+      return fallback ? { env, fallback, hasPaneGuard } : null
     }
     if (branchCount > 0 && !rest.startsWith('; elif ')) {
       return null
@@ -171,24 +183,17 @@ function parseManagedPosixIfWrapper(
       ctx,
       options
     )
-    if (
-      !isOrcaPosixCondition(condition, pathMatches, {
-        allowBarePaneKey: ctx.agentName === 'codex'
-      }) ||
-      !parsedBody
-    ) {
+    const allowBarePaneKey = ctx.agentName === 'codex'
+    if (!isOrcaPosixCondition(condition, pathMatches, { allowBarePaneKey }) || !parsedBody) {
       return null
     }
     branchCount += 1
     hasPaneGuard ||= condition.includes(ALIAS_PANE_GUARD_CLAUSE)
-    hasHistoricalPermissionEnv ||= isHistoricalCursorPermissionEnv(parsedBody.env)
     env = parsedBody.env ?? env
     rest = nextIdx === -1 ? '' : afterThen.slice(nextIdx)
   }
   const emptyFallback = { reply: undefined, isHistorical: false, isNoDrainExit: false }
-  return branchCount > 0
-    ? { env, fallback: emptyFallback, hasPaneGuard, branchCount, hasHistoricalPermissionEnv }
-    : null
+  return branchCount > 0 ? { env, fallback: emptyFallback, hasPaneGuard } : null
 }
 
 function stripLeadingPosixWrapperPrefixes(command: string, ctx: PowerShellOwnershipDeps) {
@@ -208,12 +213,8 @@ function stripLeadingPosixWrapperPrefixes(command: string, ctx: PowerShellOwners
   }
   // Historical async entries exported before the wrapper; early-exit ones export after the pane exit.
   if (command.startsWith(POSIX_HOOK_ASYNC_FLAG)) {
-    return {
-      rest: command.slice(POSIX_HOOK_ASYNC_FLAG.length),
-      hasPaneExit: false,
-      paneExitReply: undefined,
-      nonRuntimeHomeOnly: false
-    }
+    const rest = command.slice(POSIX_HOOK_ASYNC_FLAG.length)
+    return { rest, hasPaneExit: false, paneExitReply: undefined, nonRuntimeHomeOnly: false }
   }
   const replyEntry = ALIAS_REPLY_PANE_EXIT_PREFIXES.find((e) => command.startsWith(e.prefix))
   const silent = replyEntry ? null : stripOpt(command, ALIAS_SILENT_PANE_EXIT_PREFIX)
@@ -230,6 +231,9 @@ export function isManagedPosixWrapperCommand(
   ctx: PowerShellOwnershipDeps,
   parsers: PosixCommandParsers
 ): boolean {
+  if (isHistoricalCursorPermissionCommand(command, ctx)) {
+    return true
+  }
   let rest = command.trim()
   if (rest.startsWith('/bin/sh -c ')) {
     const unwrapped = unquoteSinglePosixToken(rest.slice('/bin/sh -c '.length))
@@ -270,23 +274,11 @@ export function isManagedPosixWrapperCommand(
       isAllowedManagedHookReply(fb.reply, ctx, { allowHistorical: false, runtimeHome: true })
     )
   }
-  const parsedIf = parseManagedPosixIfWrapper(stripped.rest, ctx, parsers, {
-    allowHistorical: !stripped.hasPaneExit
-  })
+  const parsedIf = parseManagedPosixIfWrapper(stripped.rest, ctx, parsers)
   if (!parsedIf) {
     return false
   }
-  const { fallback, env, hasPaneGuard, branchCount, hasHistoricalPermissionEnv } = parsedIf
-  if (hasHistoricalPermissionEnv || fallback.reply === HISTORICAL_CURSOR_PERMISSION_REPLY) {
-    return (
-      ctx.agentName === 'cursor' &&
-      stripped.rest === rest &&
-      branchCount === 1 &&
-      hasPaneGuard &&
-      hasHistoricalPermissionEnv &&
-      fallback.reply === HISTORICAL_CURSOR_PERMISSION_REPLY
-    )
-  }
+  const { fallback, env, hasPaneGuard } = parsedIf
   const strictShape = stripped.hasPaneExit || fallback.isNoDrainExit
   const shapeOk = stripped.hasPaneExit
     ? !fallback.isNoDrainExit && fallback.reply === stripped.paneExitReply

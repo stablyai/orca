@@ -459,6 +459,10 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -r '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ] && [ -x '/Users/dev/.orca/agent-hooks/cursor-hook.sh' ]; then ORCA_CURSOR_HOOK_RESPONSE='{\"permission\":\"allow\"}' /bin/sh '/Users/dev/.orca/agent-hooks/cursor-hook.sh'; else printf '%s\\n' '{\"permission\":\"allow\"}'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi"
     const curPermManaged =
       "/bin/sh -c 'if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -r '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"' ] && [ -x '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"' ]; then ORCA_CURSOR_HOOK_RESPONSE='\"'\"'{\"permission\":\"allow\"}'\"'\"' /bin/sh '\"'\"'/Users/dev/.orca/agent-hooks/cursor-hook.sh'\"'\"'; else printf '\"'\"'%s'\"\\\\\"'n'\"'\"' '\"'\"'{\"permission\":\"allow\"}'\"'\"'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'"
+    const curPermPosixQuoted =
+      "if [ -n \"${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}\" ] && [ -f '/Users/Jane O'\\''Connor/.orca/agent-hooks/cursor-hook.sh' ] && [ -r '/Users/Jane O'\\''Connor/.orca/agent-hooks/cursor-hook.sh' ] && [ -x '/Users/Jane O'\\''Connor/.orca/agent-hooks/cursor-hook.sh' ]; then ORCA_CURSOR_HOOK_RESPONSE='{\"permission\":\"allow\"}' /bin/sh '/Users/Jane O'\\''Connor/.orca/agent-hooks/cursor-hook.sh'; else printf '%s\\n' '{\"permission\":\"allow\"}'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi"
+    const curPermManagedQuoted =
+      '/bin/sh -c \'if [ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && [ -f \'"\'"\'/Users/Jane O\'"\'""\\\\""\'""\'"\'Connor/.orca/agent-hooks/cursor-hook.sh\'"\'"\' ] && [ -r \'"\'"\'/Users/Jane O\'"\'""\\\\""\'""\'"\'Connor/.orca/agent-hooks/cursor-hook.sh\'"\'"\' ] && [ -x \'"\'"\'/Users/Jane O\'"\'""\\\\""\'""\'"\'Connor/.orca/agent-hooks/cursor-hook.sh\'"\'"\' ]; then ORCA_CURSOR_HOOK_RESPONSE=\'"\'"\'{"permission":"allow"}\'"\'"\' /bin/sh \'"\'"\'/Users/Jane O\'"\'""\\\\""\'""\'"\'Connor/.orca/agent-hooks/cursor-hook.sh\'"\'"\'; else printf \'"\'"\'%s\'"\\\\"\'n\'"\'"\' \'"\'"\'{"permission":"allow"}\'"\'"\'; { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi\''
 
     const owned: [string, (c: string | undefined) => boolean, string][] = [
       ['current claude', mC, curC],
@@ -478,6 +482,16 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ['unprefixed agy', mA, agyUnpfx],
       ['historical cursor perm POSIX', isCursorManagedCommand, curPermPosix],
       ['historical cursor perm managed', isCursorManagedCommand, curPermManaged],
+      [
+        'historical cursor perm POSIX (space+apostrophe)',
+        isCursorManagedCommand,
+        curPermPosixQuoted
+      ],
+      [
+        'historical cursor perm managed (space+apostrophe)',
+        isCursorManagedCommand,
+        curPermManagedQuoted
+      ],
       ['Qwen post-drain {}', mQ, qwen('$env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE')]
     ]
     const u = { type: 'command' as const, command: 'echo user' }
@@ -558,6 +572,32 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ['Cursor perm no-drain exit 0', isCursorManagedCommand, curPermPosix.replace(dr, 'exit 0')],
       ['Cursor perm no-drain colon', isCursorManagedCommand, curPermPosix.replace(dr, ':')],
       ['Cursor perm elif override', isCursorManagedCommand, curPermElif],
+      [
+        'Cursor perm different invocation path',
+        isCursorManagedCommand,
+        curPermPosix.replace(
+          `/bin/sh '${base}/cursor-hook.sh'`,
+          "/bin/sh '/other/.orca/agent-hooks/cursor-hook.sh'"
+        )
+      ],
+      [
+        'Cursor perm missing -x test',
+        isCursorManagedCommand,
+        curPermPosix.replace(` && [ -x '${base}/cursor-hook.sh' ]`, '')
+      ],
+      [
+        'Cursor perm bash instead of /bin/sh',
+        isCursorManagedCommand,
+        curPermPosix.replace(`/bin/sh '${base}/cursor-hook.sh'`, `bash '${base}/cursor-hook.sh'`)
+      ],
+      [
+        'Cursor perm added || :',
+        isCursorManagedCommand,
+        curPermPosix.replace(
+          `/bin/sh '${base}/cursor-hook.sh'`,
+          `/bin/sh '${base}/cursor-hook.sh' || :`
+        )
+      ],
       ['case arm', mC, caseArm],
       ['Qwen alias removed', mQ, qwen('$env:ORCA_PANE_KEY')]
     ]
