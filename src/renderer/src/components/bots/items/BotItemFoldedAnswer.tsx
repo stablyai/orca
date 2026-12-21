@@ -67,9 +67,9 @@ export function BotItemFoldedLine({
   const words = skipped ? t('bots.items.ask.skipped', 'Skipped') : shown.words
   return (
     <div className="group/answer">
-      <div className="flex min-h-7 w-full min-w-0 items-start gap-2.5 py-1 text-[13px] leading-[19px]">
+      <div className="flex min-h-7 w-full min-w-0 items-start gap-2.5 py-1 text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)]">
         {/* On the key column: the check's box matches the reply rows' key width and gap. */}
-        <span className="flex h-[19px] w-4.5 shrink-0 items-center justify-center">
+        <span className="flex h-[var(--bot-item-text-leading,19px)] w-4.5 shrink-0 items-center justify-center">
           {skipped ? (
             <Minus aria-hidden className="size-3.5 text-muted-foreground" />
           ) : (
@@ -97,7 +97,7 @@ export function BotItemFoldedLine({
               }
             )}
             // Takes no room until hover or focus, so a short answer keeps one line; always shown on touch.
-            className="sr-only -mr-1 shrink-0 rounded-sm px-1 text-xs leading-[19px] text-muted-foreground outline-none group-focus-within/answer:not-sr-only group-hover/answer:not-sr-only hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:none)]:not-sr-only"
+            className="sr-only -mr-1 shrink-0 rounded-sm px-1 text-xs leading-[var(--bot-item-text-leading,19px)] text-muted-foreground outline-none group-focus-within/answer:not-sr-only group-hover/answer:not-sr-only hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:none)]:not-sr-only"
             onClick={onOpen}
           >
             {t('bots.items.ask.change', 'Change')}

@@ -401,7 +401,7 @@ function BotItemCommentField({
                 onCompositionEnd={editorCompositionEnd}
                 onBlur={editorBlur}
                 className={cn(
-                  'scrollbar-sleek block overflow-y-auto bg-transparent py-1.5 text-[13px] leading-5 text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate',
+                  'scrollbar-sleek block overflow-y-auto bg-transparent py-1.5 text-[length:var(--bot-item-text-size,13px)] leading-[calc(var(--bot-item-text-size,13px)*20/13)] text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate',
                   layout.inset,
                   layout.height
                 )}

@@ -30,7 +30,7 @@ export function BotItemLoading(): React.JSX.Element {
             <dd className="flex h-6 min-w-0 items-center">
               <span className={cn(BAR, 'h-2.5 w-[70%] max-w-[220px]')} />
             </dd>
-            <dt className="leading-[18px] text-muted-foreground">
+            <dt className="leading-[var(--bot-item-meta-leading,18px)] text-muted-foreground">
               {t('bots.items.field.doneMeans', 'Done means')}
             </dt>
             <dd className="min-w-0">

@@ -65,7 +65,7 @@ export function BotItemHeader({
       <div>
         <h2
           title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          className="line-clamp-2 break-words text-[length:var(--bot-item-title-size,15px)] font-semibold leading-[var(--bot-item-title-leading,21px)] text-foreground [@media(max-height:620px)]:line-clamp-1"
         >
           <span className="font-normal tabular-nums text-muted-foreground">
             {formatBotItemNumber(item.number)}

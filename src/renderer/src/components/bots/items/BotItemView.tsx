@@ -335,7 +335,7 @@ export function BotItemBody({
                           {item.description ? (
                             <BotItemClampedText
                               text={item.description}
-                              clampClassName="max-h-[57px]"
+                              clampClassName="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"
                               // Opening the description above the Activity must not follow it to the end.
                               onToggle={leaveEnd}
                             />
@@ -353,10 +353,10 @@ export function BotItemBody({
                             </dd>
                             {item.doneMeans ? (
                               <>
-                                <dt className="leading-[18px] text-muted-foreground">
+                                <dt className="leading-[var(--bot-item-meta-leading,18px)] text-muted-foreground">
                                   {t('bots.items.field.doneMeans', 'Done means')}
                                 </dt>
-                                <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
+                                <dd className="leading-[var(--bot-item-meta-leading,18px)] text-foreground [overflow-wrap:anywhere]">
                                   {item.doneMeans}
                                 </dd>
                               </>

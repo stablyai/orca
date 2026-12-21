@@ -198,7 +198,7 @@ export function BotItemCommentCard({
           type="button"
           aria-expanded={false}
           title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           ref={summary}
           onClick={() => {
             setUnfolded(true)
@@ -227,7 +227,11 @@ export function BotItemCommentCard({
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            <BotItemClampedText
+              text={words}
+              clampClassName="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"
+              variant="underlined"
+            />
           ) : (
             <BotItemMarkdown
               text={words}

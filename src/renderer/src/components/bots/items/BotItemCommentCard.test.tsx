@@ -36,7 +36,9 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
     configurable: true,
     get(this: HTMLElement) {
-      return this.className.includes('max-h-[57px]') ? Math.min(tall(this), 57) : tall(this)
+      return this.className.includes('max-h-[calc(var(--bot-item-text-leading,19px)*3)]')
+        ? Math.min(tall(this), 57)
+        : tall(this)
     }
   })
 })
@@ -99,14 +101,18 @@ it('expands a clamped plain comment on keyboard focus-visible of a hidden link',
   render(<Activity item={asking(null)} events={[long, newer]} />)
 
   const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
-  const clampBox = longCard.querySelector<HTMLElement>('[class*="max-h-[57px]"]')!
+  const clampBox = longCard.querySelector<HTMLElement>(
+    '[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]'
+  )!
   const link = longCard.querySelector<HTMLAnchorElement>('a')!
   vi.spyOn(clampBox, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 57))
   vi.spyOn(link, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 95, 100, 19))
   vi.spyOn(link, 'matches').mockImplementation((selector) => selector === ':focus-visible')
 
   fireEvent.focus(link)
-  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(
+    longCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeNull()
 })
 
 it('does not expand a clamped plain comment on keyboard focus-visible of a visible link', () => {
@@ -119,14 +125,18 @@ it('does not expand a clamped plain comment on keyboard focus-visible of a visib
   render(<Activity item={asking(null)} events={[long, newer]} />)
 
   const longCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
-  const clampBox = longCard.querySelector<HTMLElement>('[class*="max-h-[57px]"]')!
+  const clampBox = longCard.querySelector<HTMLElement>(
+    '[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]'
+  )!
   const link = longCard.querySelector<HTMLAnchorElement>('a')!
   vi.spyOn(clampBox, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 57))
   vi.spyOn(link, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 10, 100, 19))
   vi.spyOn(link, 'matches').mockImplementation((selector) => selector === ':focus-visible')
 
   fireEvent.focus(link)
-  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  expect(
+    longCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeTruthy()
 })
 
 it('does not expand a clamped plain comment on mouse click of a visible link', () => {
@@ -146,7 +156,9 @@ it('does not expand a clamped plain comment on mouse click of a visible link', (
   fireEvent.mouseDown(link)
   fireEvent.focus(link)
   fireEvent.click(link)
-  expect(longCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
+  expect(
+    longCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeTruthy()
 })
 
 it('shows the newest plain comment unclamped while older plain comments stay clamped', () => {
@@ -163,8 +175,12 @@ it('shows the newest plain comment unclamped while older plain comments stay cla
 
   const olderCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
   const latestCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
-  expect(olderCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
-  expect(latestCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(
+    olderCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeTruthy()
+  expect(
+    latestCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeNull()
   expect(toggles()).toHaveLength(1)
   expect(olderCard.contains(toggles()[0]!)).toBe(true)
   expect(shownWhole('c2')).toBe(true)
@@ -184,8 +200,12 @@ it('keeps the newest bot comment expanded after an owner reply', () => {
 
   const olderCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
   const latestCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
-  expect(olderCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
-  expect(latestCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(
+    olderCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeTruthy()
+  expect(
+    latestCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeNull()
   expect(toggles()).toHaveLength(1)
   expect(olderCard.contains(toggles()[0]!)).toBe(true)
   expect(shownWhole('c2')).toBe(true)
@@ -235,8 +255,12 @@ it('does not let a pending or refused owner comment collapse the newest bot comm
     }
     const olderCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c1"]')!
     const latestCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
-    expect(olderCard.querySelector('[class*="max-h-[57px]"]')).toBeTruthy()
-    expect(latestCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+    expect(
+      olderCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+    ).toBeTruthy()
+    expect(
+      latestCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+    ).toBeNull()
     expect(toggles()).toHaveLength(1)
     expect(olderCard.contains(toggles()[0]!)).toBe(true)
     expect(shownWhole('c2')).toBe(true)
@@ -288,8 +312,12 @@ it('shows a plain bot comment in full after an open ask', () => {
 
   const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
   const followUpCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="c2"]')!
-  expect(askCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
-  expect(followUpCard.querySelector('[class*="max-h-[57px]"]')).toBeNull()
+  expect(
+    askCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeNull()
+  expect(
+    followUpCard.querySelector('[class*="max-h-[calc(var(--bot-item-text-leading,19px)*3)]"]')
+  ).toBeNull()
   expect(toggles()).toHaveLength(0)
   expect(shownWhole('c2')).toBe(true)
 })

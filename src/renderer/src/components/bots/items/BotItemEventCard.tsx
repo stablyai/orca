@@ -290,10 +290,10 @@ function OrcaEventRow({
 }): React.JSX.Element {
   const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   return (
-    <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[18px] text-muted-foreground">
+    <div className="relative flex min-w-0 flex-wrap items-start gap-x-2 px-4 py-[3px] text-xs leading-[var(--bot-item-meta-leading,18px)] text-muted-foreground">
       <span
         className={cn(
-          'flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
+          'flex h-[var(--bot-item-meta-leading,18px)] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]',
           event.kind !== 'edited' && 'self-center'
         )}
       >
@@ -316,7 +316,7 @@ function OrcaEventRow({
 }
 
 export const BOT_ITEM_EVENT_BODY =
-  'text-[13px] leading-[19px] text-muted-foreground [overflow-wrap:anywhere]'
+  'text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)] text-muted-foreground [overflow-wrap:anywhere]'
 
 export function BotItemEventCard({
   bot,

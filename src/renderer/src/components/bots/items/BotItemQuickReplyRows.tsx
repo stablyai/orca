@@ -22,8 +22,8 @@ import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 const ROW =
-  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
-const OPTION_SLOT = 'flex h-[19px] shrink-0 items-center'
+  'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[length:var(--bot-item-text-size,13px)] leading-[var(--bot-item-text-leading,19px)]'
+const OPTION_SLOT = 'flex h-[var(--bot-item-text-leading,19px)] shrink-0 items-center'
 
 /** An open question's rows: a tinted block on the body's edges, under the question. */
 const BOT_ITEM_OPEN_QUESTION_BLOCK =
