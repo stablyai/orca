@@ -3,7 +3,8 @@
 import { structuredSessionOpenFailure } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import {
   canonicalExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
@@ -77,6 +78,16 @@ export function openBotItemWorker(
     return
   }
   if (!deps.client || !dispatchId) {
+    if (
+      known.note === 'handed-over' &&
+      known.worktreeId &&
+      !origin?.executionHost &&
+      parseExecutionHostId(workerHost)?.kind === 'runtime'
+    ) {
+      deps.open(known)
+    } else if (!onOrigin) {
+      deps.showToast(mobileStructuredSessionOpenMessage('unreachable', known.title))
+    }
     return
   }
   void locateBotItemWorker(deps.client, dispatchId, deps.current, deps.hostContext).then(

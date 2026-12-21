@@ -33,6 +33,7 @@ export type MobilePairedRedirectContext = MobileResolvedSessionHost &
 export type MobilePairedRedirectTarget = MobileResolvedSessionHost & {
   client: RpcClient
   generation: number | undefined
+  hostClient: RpcClient
 }
 
 export type MobilePairedRedirectHop =
@@ -92,7 +93,7 @@ export async function resolveMobilePairedRedirectTarget(
       pairedPeerFingerprint === expectedPeer && (hostId !== origin.hostId || !originLocal)
   )
   if (paired && current()) {
-    return { ...paired, generation: paired.client.getGeneration?.() }
+    return { ...paired, hostClient: paired.client, generation: paired.client.getGeneration?.() }
   }
   return new Promise((resolve) => {
     let found: MobilePairedRedirectTarget | null = null
@@ -164,6 +165,7 @@ export async function resolveMobilePairedRedirectTarget(
                   hostId: entry.hostId,
                   executionHost: host.hostId,
                   expectedPeerFingerprint: expectedPeer,
+                  hostClient: entry.client,
                   client: peerBoundRpcClient(routed, expectedPeer),
                   generation: routedGeneration
                 })
@@ -242,7 +244,10 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   const targetCurrent = () =>
     originCurrent() &&
     target.client.getState() === 'connected' &&
-    target.client.getGeneration?.() === target.generation
+    target.client.getGeneration?.() === target.generation &&
+    hostContext
+      .getAllClients()
+      .some((entry) => entry.hostId === target.hostId && entry.client === target.hostClient)
   if (hop.kind === 'terminal') {
     const terminal = await openMobileAgentMessageTerminal(
       target.client,

@@ -111,25 +111,29 @@ it.each([
   }
 )
 
-it('uses native pairing identity for a direct redirect', async () => {
-  const key = 'mt1RN5NZVzOzfULPE4FZDgLGFf54JQ0xpH5Rph3vqW8='
-  const peer = 'BXEzAxQuGWSoZbxzTil8XiHn8N5i34kEujby8z2gWA4'
-  const home = client(() => ({
-    location: null,
-    pairedServer: 'seed-server',
-    pairedServerFingerprint: peer
-  }))
-  const target = client((method) => {
-    if (method === 'orchestration.partyOpen') {
-      return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
-    }
-  })
-  const forged = client(() => ({ peerFingerprint: peer }))
-  seedConnectionHostStatus(forged, { peerFingerprint: peer })
-  const { openMobileStructuredSessionWithRedirect } =
-    await import('./mobile-paired-server-redirect')
-  expect(
-    await openMobileStructuredSessionWithRedirect({
+it.each([false, true])(
+  'binds direct redirects to the selected client (replaced=%s)',
+  async (replace) => {
+    const key = 'mt1RN5NZVzOzfULPE4FZDgLGFf54JQ0xpH5Rph3vqW8='
+    const peer = 'BXEzAxQuGWSoZbxzTil8XiHn8N5i34kEujby8z2gWA4'
+    const home = client(() => ({
+      location: null,
+      pairedServer: 'seed-server',
+      pairedServerFingerprint: peer
+    }))
+    const clone = client(() => undefined)
+    let replaced = false
+    const target = client((method) => {
+      if (method === 'orchestration.partyOpen') {
+        replaced = replace
+        return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
+      }
+    })
+    const forged = client(() => ({ peerFingerprint: peer }))
+    seedConnectionHostStatus(forged, { peerFingerprint: peer })
+    const { openMobileStructuredSessionWithRedirect } =
+      await import('./mobile-paired-server-redirect')
+    const result = await openMobileStructuredSessionWithRedirect({
       client: home,
       current: () => true,
       source,
@@ -144,11 +148,19 @@ it('uses native pairing identity for a direct redirect', async () => {
           },
           {
             hostId: 'seed-target',
-            client: target,
+            client: replaced ? clone : target,
             pairedPeerFingerprint: pairedPeerFingerprint(key)
           }
         ]
       }
     })
-  ).toMatchObject({ worktreeId: 'folder:/seed', resolvedHost: { hostId: 'seed-target' } })
-})
+    if (replace) {
+      expect(result).toMatchObject({ failure: { reason: 'unreachable' } })
+    } else {
+      expect(result).toMatchObject({
+        worktreeId: 'folder:/seed',
+        resolvedHost: { hostId: 'seed-target' }
+      })
+    }
+  }
+)

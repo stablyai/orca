@@ -35,7 +35,7 @@ import {
 import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
 import type { MobileResolvedSessionHost } from './native-chat/agent-session/mobile-paired-server-redirect'
-import { useRpcClientContext } from '../transport/connection/rpc-client-context'
+import { useGetAllClients } from '../transport/connection/rpc-client-context-contract'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
@@ -68,7 +68,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   const hostRouter = useRouteHandoff()
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
-  const rpcClients = useRpcClientContext()
+  const getAllClients = useGetAllClients()
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
@@ -124,7 +124,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     openMobileAutomations,
     nativeChatController,
     pageKey,
-    getAllClients: rpcClients.getAllClients
+    getAllClients
   }
   const actionsRef = useRef(latest)
   const mountedRef = useRef(true)

@@ -9,7 +9,7 @@ import {
   type StructuredSessionOpenFailure
 } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useRpcClientContext } from '../transport/connection/rpc-client-context'
+import { useGetAllClients } from '../transport/connection/rpc-client-context-contract'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import {
@@ -39,17 +39,17 @@ export function useMobileAgentMessageNavigation(
   >,
   hostRoute?: { hostId: string; executionHost?: ExecutionHostId }
 ) {
-  const rpcClients = useRpcClientContext()
+  const getAllClients = useGetAllClients()
   const hostContext = useMemo(
     () =>
       hostRoute
         ? {
             hostId: hostRoute.hostId,
             executionHost: hostRoute.executionHost,
-            getAllClients: rpcClients.getAllClients
+            getAllClients
           }
         : undefined,
-    [hostRoute?.hostId, hostRoute?.executionHost, rpcClients.getAllClients]
+    [hostRoute?.hostId, hostRoute?.executionHost, getAllClients]
   )
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
   const hostUpdate = useHostUpdateToast()

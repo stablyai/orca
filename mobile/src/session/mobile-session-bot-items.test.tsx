@@ -74,10 +74,6 @@ vi.mock('../bots/use-route-bot', () => ({
   useRouteBot: () => mockRouteBot
 }))
 
-vi.mock('../transport/connection/rpc-client-context', () => ({
-  useRpcClientContext: () => ({ getAllClients: () => [] })
-}))
-
 vi.mock('../worktree/execution-hosts/use-workspace-client', () => ({
   useRouteCapability: () => mockItemsCap
 }))
@@ -162,6 +158,9 @@ function makeHostController(overrides: {
   activeSessionTabId?: string | null
   browserScreencastSupported?: boolean
   handleCreateBrowserRef?: { current: ((url: string) => void) | undefined }
+  handleDictationToggle?: ReturnType<typeof vi.fn>
+  handleDictationPressIn?: ReturnType<typeof vi.fn>
+  handleDictationPressOut?: ReturnType<typeof vi.fn>
 }): MobileSessionController {
   const controller = {
     routeBot: overrides.routeBot,
@@ -193,9 +192,9 @@ function makeHostController(overrides: {
     cancelDictation: vi.fn(),
     dictationEnabled: false,
     dictationMode: 'toggle',
-    handleDictationToggle: vi.fn(),
-    handleDictationPressIn: vi.fn(),
-    handleDictationPressOut: vi.fn(),
+    handleDictationToggle: overrides.handleDictationToggle ?? vi.fn(),
+    handleDictationPressIn: overrides.handleDictationPressIn ?? vi.fn(),
+    handleDictationPressOut: overrides.handleDictationPressOut ?? vi.fn(),
     chatDictationPreview: null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies every property read by MobileSessionBotItemsHost.
@@ -338,7 +337,7 @@ describe('useMobileSessionBot cold intent & workspace reset (STA-21488 & STA-214
   })
 })
 
-describe('MobileSessionBotItemsHost showSignIn (STA-21490)', () => {
+describe('MobileSessionBotItemsHost showSignIn & memoization (STA-21490 & STA-21491)', () => {
   it('does not open a duplicate browser tab when showSignIn runs while parent session stream is blurred (STA-21490)', async () => {
     const createBrowser = vi.fn()
     const liveTab = makeBrowserTab('page-42', 'https://linear.app/oauth')
@@ -525,6 +524,54 @@ describe('MobileSessionBotItemsHost showSignIn (STA-21490)', () => {
 
     expect(createBrowser).toHaveBeenCalledTimes(1)
     expect(createBrowser).toHaveBeenCalledWith('https://linear.app/oauth-err')
+  })
+
+  it('memoizes the published botItemsPage closure across unrelated session renders (STA-21491)', () => {
+    const routeBot = makeRouteBot()
+    const handleDictationToggle = vi.fn()
+    const handleDictationPressIn = vi.fn()
+    const handleDictationPressOut = vi.fn()
+    const makeTabs = (count: number): MobileSessionTab[] =>
+      Array.from({ length: count }, (_, i) => ({
+        type: 'terminal',
+        id: `t-${i}`,
+        title: `Term ${i}`,
+        isActive: i === 0,
+        terminal: `h-${i}`
+      }))
+
+    const buildController = (count: number) => {
+      const tabs = makeTabs(count)
+      return makeHostController({
+        routeBot,
+        client: null,
+        sessionTabs: tabs,
+        sessionTabsRef: { current: tabs },
+        activeSessionTabId: count > 0 ? 't-0' : null,
+        browserScreencastSupported: false,
+        handleDictationToggle,
+        handleDictationPressIn,
+        handleDictationPressOut
+      })
+    }
+
+    const seenHosts: (BotItemsPageHost | null)[] = []
+    function Reader() {
+      const host = useBotItemsPageHost(botItemsPageKey('host-1', 'wt-1'))
+      seenHosts.push(host)
+      return null
+    }
+
+    const r = mount(createElement(MobileSessionBotItemsHost, { controller: buildController(1) }))
+    mount(createElement(Reader))
+    const firstHost = seenHosts.at(-1)
+    expect(firstHost).not.toBeNull()
+
+    act(() => {
+      r.update(createElement(MobileSessionBotItemsHost, { controller: buildController(2) }))
+    })
+    const secondHost = seenHosts.at(-1)
+    expect(secondHost).toBe(firstHost)
   })
 })
 

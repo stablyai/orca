@@ -17,7 +17,7 @@ import { botHomeWorktreeId } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useOpenBotHome } from './use-open-bot-home'
-import { useRpcClientContext } from '../transport/connection/rpc-client-context'
+import { useGetAllClients } from '../transport/connection/rpc-client-context-contract'
 
 export function useMobileBotGroupItemOpeners({
   client,
@@ -38,7 +38,7 @@ export function useMobileBotGroupItemOpeners({
 }) {
   const openMobileSession = useOpenMobileSession()
   const openBotHome = useOpenBotHome()
-  const rpcClients = useRpcClientContext()
+  const getAllClients = useGetAllClients()
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -97,7 +97,7 @@ export function useMobileBotGroupItemOpeners({
         hostContext: {
           hostId,
           executionHost,
-          getAllClients: rpcClients.getAllClients
+          getAllClients
         },
         open: (target, resolvedHost) => {
           if (target.worktreeId) {

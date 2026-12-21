@@ -1,5 +1,6 @@
 // The columns that place a Dispatch under the chat that created it. A bot's chats tree re-reads only the
 // Dispatches a change touched, by id, instead of its whole history.
+import { STRUCTURED_WORKER_INCARNATION_PREFIX } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { exposeUtcTimestamp } from '../utc-timestamp'
@@ -9,6 +10,7 @@ import type { CreatedDispatch } from './dispatch-context-store'
 export type DispatchCreatorLink = CreatedDispatch & {
   status: DispatchContextRow['status']
   assigneeOrcaSessionId: string | null
+  reassigned?: true
   assigneePaneKey: string | null
   worktreeId: string | null
   /** Epoch ms it settled, else when it was created. */
@@ -29,6 +31,11 @@ export type DispatchCreatorLink = CreatedDispatch & {
 }
 
 export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_orca_session_id, d.creator_pane_key,
+  CASE WHEN d.process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || d.assignee_orca_session_id
+    THEN EXISTS (SELECT 1 FROM dispatch_contexts prior
+      WHERE prior.assignee_orca_session_id = d.assignee_orca_session_id
+        AND prior.process_incarnation = d.process_incarnation AND prior.rowid < d.rowid)
+    ELSE 0 END AS reassigned,
   d.assignee_orca_session_id, d.assignee_pane_key, COALESCE(w.worktree_id, r.worktree_id, f.remote_worktree_id) AS worktree_id,
   COALESCE(d.completed_at, d.created_at) AS at, d.completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
@@ -54,7 +61,7 @@ export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
     WHEN ${REMOTE_ACTIVE} AND rl.state = 'closed' THEN 'server_unlinked'
     ELSE rd.last_failure END AS last_failure,
   rd.creator_orca_session_id, rd.creator_pane_key,
-  NULL AS assignee_orca_session_id, NULL AS assignee_pane_key, rd.worktree_id,
+  0 AS reassigned, NULL AS assignee_orca_session_id, NULL AS assignee_pane_key, rd.worktree_id,
   CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at,
   CASE WHEN ${REMOTE_LIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
@@ -76,6 +83,7 @@ export function dispatchLinkRows(rows: unknown[]): DispatchCreatorLink[] {
       ? [
           {
             id: row.id,
+            ...('reassigned' in row && row.reassigned === 1 ? { reassigned: true as const } : {}),
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column's CHECK constraint limits it to DispatchContextRow's statuses.
             status: ('status' in row ? row.status : 'pending') as DispatchContextRow['status'],
             creatorOrcaSessionId: textOrNull(

@@ -10,6 +10,36 @@ function row(name: string, input: unknown, state: 'running' | 'completed' = 'com
   return nativeChatToolLineLabel({ type: 'tool-call', name, input, state })
 }
 
+describe('PowerShell command previews', () => {
+  it('decodes a single Codex script before clipping and keeps the launcher in details', () => {
+    const launcher = String.raw`"C:\\Users\\Example\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\pwsh.exe"`
+    const command = `${launcher} -Command 'Write-Output -- /bin/bash -c "git status"'`
+    expect(row('shell', { command })).toMatchObject({
+      target: 'Write-Output -- /bin/bash -c "git status"',
+      commandDetail: command
+    })
+    expect(row('shell', { command: `${launcher} -Command Get-Location` }).target).toBe(
+      'Get-Location'
+    )
+  })
+
+  it('only unwraps a complete, standalone PowerShell command', () => {
+    const launch = "PowerShell.exe -NoProfile -c 'git status'"
+    expect(row('shell', { command: launch }).target).toBe('git status')
+    expect(row('PowerShell', { command: launch }).target).toBe(launch)
+    for (const command of [
+      `${launch} | more`,
+      'pwsh -File task.ps1',
+      'pwsh -Command -',
+      String.raw`pwsh -Command .\scripts\build.ps1`,
+      "pwsh -c 'oops",
+      `other${launch}`
+    ]) {
+      expect(row('shell', { command }).target).toBe(command)
+    }
+  })
+})
+
 const steps = [
   { status: 'done', title: 'build' },
   { status: 'in_progress', title: 'flash the device' },
