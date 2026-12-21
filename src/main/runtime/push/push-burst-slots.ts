@@ -55,13 +55,18 @@ type SlotDevice = { pushRegistration?: { tokenDigest?: string } }
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
 export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
-  // Per slot, each push of the coverage window: the token digest of the registration the gateway took it for.
-  private readonly coverage = new Map<string, CoveredDelivery[]>()
+  // Per slot, its latest reservation's push: the token digest of the registration the gateway took it for.
+  private readonly coverage = new Map<string, CoveredDelivery>()
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
     const slot = slotKey(holder, subject)
-    return reserveNotificationCooldown(this.reservedAt, slot, at) ? slot : null
+    if (!reserveNotificationCooldown(this.reservedAt, slot, at)) {
+      return null
+    }
+    // A new reservation is new news; an earlier push, even one the gateway takes late, no longer covers it.
+    this.coverage.delete(slot)
+    return slot
   }
 
   recordDelivery(slot: string, deliveredDigest: Promise<string | undefined>): void {
@@ -69,18 +74,14 @@ export class PushBurstSlots {
     if (at === undefined) {
       return
     }
-    for (const [key, deliveries] of this.coverage) {
-      const fresh = deliveries.filter((delivery) => isCoverageFresh(delivery.at, at))
-      if (fresh.length === 0) {
+    for (const [key, delivery] of this.coverage) {
+      if (!isCoverageFresh(delivery.at, at)) {
         this.coverage.delete(key)
-      } else if (fresh.length < deliveries.length) {
-        this.coverage.set(key, fresh)
       }
     }
     // Re-insert so the oldest slot is first when the cap evicts.
-    const deliveries = this.coverage.get(slot) ?? []
     this.coverage.delete(slot)
-    this.coverage.set(slot, [...deliveries, { at, deliveredDigest }])
+    this.coverage.set(slot, { at, deliveredDigest })
     if (this.coverage.size > MAX_COVERED_SLOTS) {
       const oldest = this.coverage.keys().next()
       if (!oldest.done) {
@@ -108,13 +109,12 @@ export class PushBurstSlots {
     timer.unref?.()
     try {
       const answers = asked.map(async (digest) => {
-        const deliveries = (
-          this.coverage.get(slotKey(digestHolder(digest), request.subject)) ?? []
-        ).filter((delivery) => isCoverageFresh(delivery.at, now))
-        const delivered = await Promise.all(
-          deliveries.map((delivery) => Promise.race([delivery.deliveredDigest, late]))
-        )
-        return delivered.includes(digest) ? [digest] : []
+        const delivery = this.coverage.get(slotKey(digestHolder(digest), request.subject))
+        return delivery &&
+          isCoverageFresh(delivery.at, now) &&
+          (await Promise.race([delivery.deliveredDigest, late])) === digest
+          ? [digest]
+          : []
       })
       return (await Promise.all(answers)).flat()
     } finally {

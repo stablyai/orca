@@ -34,6 +34,12 @@ describe('PushBurstSlots', () => {
     expect(await slots.coveredDigests(devices, { ...request, subject: 'other' }, 8_000)).toEqual([])
     expect(await slots.coveredDigests(devices, request, PUSH_COVERAGE_WINDOW_MS)).toEqual([])
     expect(slots.reserve(holder, 'subject', 4_999)).toBeNull()
-    expect(slots.reserve(holder, 'subject', 5_000)).not.toBeNull()
+    // A later alert on the subject reserves anew; its failed push is not covered by the earlier one.
+    const next = slots.reserve(holder, 'subject', 5_000)
+    if (!next) {
+      throw new Error('the burst cooldown must release at 5 s')
+    }
+    slots.recordDelivery(next, Promise.resolve(undefined))
+    expect(await slots.coveredDigests(devices, request, 8_000)).toEqual([])
   })
 })
