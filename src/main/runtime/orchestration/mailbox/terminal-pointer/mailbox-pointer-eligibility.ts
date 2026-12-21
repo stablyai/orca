@@ -8,6 +8,33 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 
 export type OrchestrationMessageWaiter = { typeFilter: string[] | undefined }
 
+const PASSIVE_ORCHESTRATION_POINTER_TYPES = ['heartbeat', 'status'] as const
+const PASSIVE_ORCHESTRATION_POINTER_TYPE_SET: ReadonlySet<string> = new Set(
+  PASSIVE_ORCHESTRATION_POINTER_TYPES
+)
+
+export function isPassiveOrchestrationMessageType(messageType: string): boolean {
+  return PASSIVE_ORCHESTRATION_POINTER_TYPE_SET.has(messageType)
+}
+
+export function reservedOrchestrationPointerTypesForWaiters(
+  waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined
+): Set<string> {
+  const reservedTypes = new Set<string>()
+  if (!waiters || waiters.size === 0) {
+    return reservedTypes
+  }
+  for (const type of PASSIVE_ORCHESTRATION_POINTER_TYPES) {
+    reservedTypes.add(type)
+  }
+  for (const waiter of waiters) {
+    for (const type of waiter.typeFilter ?? []) {
+      reservedTypes.add(type)
+    }
+  }
+  return reservedTypes
+}
+
 export function messageTypeHasOrchestrationWaiter(
   waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined,
   messageType: string
@@ -54,10 +81,8 @@ type PointerSelection = {
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
   const excludedTypes = new Set(input.reservedTypes)
-  for (const waiter of input.waiters ?? []) {
-    for (const type of waiter.typeFilter ?? []) {
-      excludedTypes.add(type)
-    }
+  for (const type of reservedOrchestrationPointerTypesForWaiters(input.waiters)) {
+    excludedTypes.add(type)
   }
   return {
     excludeTypes: [...excludedTypes],
@@ -126,6 +151,13 @@ export function shouldReleaseOrchestrationPointer(
     return true
   }
   if (messages.some((message) => messageTypeHasOrchestrationWaiter(waiters, message.type))) {
+    return true
+  }
+  if (
+    (waiters?.size ?? 0) > 0 &&
+    messages.length > 0 &&
+    messages.every((message) => isPassiveOrchestrationMessageType(message.type))
+  ) {
     return true
   }
   return !(

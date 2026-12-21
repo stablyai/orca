@@ -19,6 +19,8 @@ import type { DeferredReservedTypesByMailbox } from '../terminal-pointer/mailbox
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import {
   hasUnfilteredOrchestrationWaiter,
+  isPassiveOrchestrationMessageType,
+  reservedOrchestrationPointerTypesForWaiters,
   selectOrchestrationPointerBatch
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
@@ -117,9 +119,15 @@ export class OrchestrationMailboxNotificationCoordinator<
         )
       : []
     if (consumers.length === 0) {
-      const reservedTypes = new Set(
-        waiters ? [...waiters].flatMap((waiter) => waiter.typeFilter ?? []) : []
-      )
+      if (
+        waiters?.size &&
+        arrivedTypes &&
+        arrivedTypes.length > 0 &&
+        arrivedTypes.every(isPassiveOrchestrationMessageType)
+      ) {
+        return
+      }
+      const reservedTypes = reservedOrchestrationPointerTypesForWaiters(waiters)
       // Let a check awakened in this drain mark its rows read before the push re-reads them.
       queueMicrotask(() => {
         try {
