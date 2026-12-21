@@ -2,31 +2,30 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { encodePersistedAgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   assertLegacyAiVaultResumeAllowed,
   findResumeOwnership
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
-import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
-import {
-  journalDeletedSession,
-  writeDeletedChat
-} from '../../../native-chat/agent-session-journal/journal-deleted-chats'
+import { journalDeletedSession } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { buildProviderSwitchHandoff } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import {
+  acceptHandoff,
+  applyStore,
+  clearChat,
+  forgetChat,
+  forgetIdle,
   HOMES,
   NOW,
-  ownedLinks,
-  releasedChat
+  openOwnedTestDatabase,
+  releasedChat,
+  saveRecords,
+  switchedChat
 } from './agent-session-owned-conversations.test-fixture'
-import { writeAgentSessionOwnedConversations } from './agent-session-owned-conversations-table'
-import type { AgentSessionStoreCommand } from './agent-session-store-command'
 import {
   seedTestAgentSessionRecordStore,
-  storedTestAgentSessionRecord,
   withTestAgentSessionDatabase
 } from './agent-session-record-store-persistence.test-fixture'
 import {
@@ -50,46 +49,13 @@ const tempDir = () => {
   return dir
 }
 
-const clear = (store: Store, sessionId: string, operationId: string) =>
-  store.commitOperationReceipt(
-    store.conversationReceipts.clear(
-      () => ({
-        sessionId,
-        fence: 2,
-        command: {
-          command: 'clear',
-          phase: 'committed',
-          state: 'completed',
-          callerKey: 'c',
-          operationId
-        },
-        now: NOW
-      }),
-      { callerKey: 'c', operationId }
-    )
-  )
-
-const switchToCodex = (store: Store, sessionId: string, operationId: string) =>
-  store.updateRecord(sessionId, {
-    kind: 'commit-provider-switch',
-    commit: {
-      provider: 'codex',
-      accountHome: HOMES.codex,
-      handoff: buildProviderSwitchHandoff({
-        record: store.getRecord(sessionId)!,
-        previousHandoff: undefined,
-        fromProvider: 'claude',
-        targetProvider: 'codex',
-        switchBoundaryOperationId: operationId,
-        now: NOW
-      }),
-      switchBoundaryOperationId: operationId,
-      now: NOW
-    }
-  })
+const clear = (store: Store, sessionId: string, operationId: string) => {
+  const { clear: request, operation } = clearChat(sessionId, operationId)
+  return store.commitOperationReceipt(store.conversationReceipts.clear(() => request, operation))
+}
 
 describe('displaced conversation ownership', () => {
-  it('keeps each lost identity with its chat through clear, switch, idle cleanup, handoff acceptance and restart', async () => {
+  it('keeps each lost identity with its chat through clear, switch, idle cleanup, handoff and restart, and guards its terminal resume', async () => {
     const dir = tempDir()
     const piRowId = '019fd532-7c11-7a90-b6de-4e1a2c3d5f99'
     const piPath = `/home/dev/.pi/agent/sessions/2026-08-11T00-00-00-000Z_${piRowId}.jsonl`
@@ -103,46 +69,18 @@ describe('displaced conversation ownership', () => {
         releasedChat('chat-pi-1', 'pi', [piPath]),
         releasedChat('chat-idle', 'claude', ['idle-1']),
         releasedChat('chat-active', 'claude', ['active-head']),
-        releasedChat('chat-handoff', 'codex', [], {
-          providerContextBoundary: { operationId: 'sw-old', afterFence: 2, clearedAt: NOW },
-          providerHandoff: {
-            fromProvider: 'claude',
-            toProvider: 'codex',
-            switchedAt: NOW,
-            previousHandleChain: encodePersistedAgentSessionProviderHandleChain(
-              ownedLinks('claude', handoffIds, 'chat-handoff-prev')
-            ),
-            previousAccountHome: HOMES.claude,
-            switchBoundaryOperationId: 'sw-old',
-            contextRequired: true
-          }
-        })
+        switchedChat('chat-handoff', handoffIds)
       ]
     })
     await withTestAgentSessionDatabase(dir, (db) => {
-      const insert = db.prepare(
-        'INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?, NULL)'
-      )
-      handoffIds.forEach((id, i) =>
-        insert.run(
-          'claude',
-          id,
-          ['forgotten-chat', 'deleted-chat', 'chat-active', 'unreadable-chat'][i]
-        )
-      )
-      db.prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)').run(
-        'unreadable-chat',
-        '{}'
-      )
-      writeDeletedChat(db, {
-        chatId: 'deleted-chat',
-        sessionIds: ['deleted-chat'],
-        conversations: []
-      })
-      db.prepare(
-        `INSERT INTO journal_chat_state (session_id, workspace_id, epoch, last_sequence, last_activity_at)
-         VALUES ('chat-idle', 'workspace-1', 'e1', 1, ?)`
-      ).run(NOW - 100_000)
+      db.exec(`INSERT INTO agent_session_owned_conversations VALUES
+        ('claude', 'adopted-1', 'forgotten-chat', NULL), ('claude', 'deleted-1', 'deleted-chat', NULL),
+        ('claude', 'active-1', 'chat-active', NULL), ('claude', 'unread-1', 'unreadable-chat', NULL);
+        INSERT INTO agent_session_records VALUES ('unreadable-chat', '{}');
+        INSERT INTO agent_session_store_meta VALUES ('chat.deleted:deleted-chat',
+          '{"chatId":"deleted-chat","sessionIds":["deleted-chat"],"conversations":[]}');
+        INSERT INTO journal_chat_state (session_id, workspace_id, epoch, last_sequence, last_activity_at)
+        VALUES ('chat-idle', 'workspace-1', 'e1', 1, ${NOW - 100_000})`)
     })
     const owners = (store: Store) =>
       [...handoffIds, 'clear-1', 'switch-1', 'idle-1'].map(
@@ -150,17 +88,29 @@ describe('displaced conversation ownership', () => {
       )
 
     const store = await openTestAgentSessionRecordStore(dir)
-    expect(owners(store).slice(0, 4)).toEqual([
-      'chat-handoff',
-      'deleted-chat',
-      'chat-active',
-      'unreadable-chat'
-    ])
+    const expected = ['chat-handoff', 'deleted-chat', 'chat-active', 'unreadable-chat']
+    expect(owners(store).slice(0, 4)).toEqual(expected)
     await clear(store, 'chat-clear', 'op-clear-1')
     await clear(store, 'chat-clear', 'op-clear-2')
     await clear(store, 'chat-codex', 'op-clear-3')
     await clear(store, 'chat-pi-1', 'op-clear-pi')
-    await switchToCodex(store, 'chat-switch', 'sw-new')
+    await store.updateRecord('chat-switch', {
+      kind: 'commit-provider-switch',
+      commit: {
+        provider: 'codex',
+        accountHome: HOMES.codex,
+        handoff: buildProviderSwitchHandoff({
+          record: store.getRecord('chat-switch')!,
+          previousHandoff: undefined,
+          fromProvider: 'claude',
+          targetProvider: 'codex',
+          switchBoundaryOperationId: 'sw-new',
+          now: NOW
+        }),
+        switchBoundaryOperationId: 'sw-new',
+        now: NOW
+      }
+    })
     await store.updateRecord('chat-switch', {
       kind: 'commit-provider-switch',
       commit: { provider: 'claude', accountHome: HOMES.claude, restorePrevious: true, now: NOW + 1 }
@@ -175,17 +125,8 @@ describe('displaced conversation ownership', () => {
     await store.updateRecord('chat-handoff', { kind: 'clear-provider-handoff', now: NOW + 2 })
     await closeTestAgentSessionDatabase(dir)
 
-    const expected = [
-      'chat-handoff',
-      'deleted-chat',
-      'chat-active',
-      'unreadable-chat',
-      'chat-clear',
-      'chat-switch',
-      'chat-idle'
-    ]
     const reopened = await openTestAgentSessionRecordStore(dir)
-    expect(owners(reopened)).toEqual(expected)
+    expect(owners(reopened)).toEqual([...expected, 'chat-clear', 'chat-switch', 'chat-idle'])
     expect(reopened.findOwnedConversations('codex', 'clear-1')[0]?.sessionId).toBe('chat-codex')
     expect(reopened.findOwnedConversations('pi', piRowId)[0]).toMatchObject({
       nativeId: piPath,
@@ -194,30 +135,9 @@ describe('displaced conversation ownership', () => {
     expect(reopened.findOwnedConversations('claude', 'adopted-1')[0]?.accountHomeJson).toBe(
       JSON.stringify(HOMES.claude)
     )
-
-    expect(
-      await reopened.forgetChat({
-        chatId: 'chat-handoff',
-        sessionIds: ['chat-handoff'],
-        conversations: handoffIds.map((providerSessionId) => ({
-          provider: 'claude',
-          providerSessionId
-        }))
-      })
-    ).toBe(true)
-    expect(reopened.listOwnedConversationsForSession('chat-handoff')).toEqual([])
-    expect(reopened.isDeletedConversation('claude', 'adopted-1')).toBe(true)
-  })
-
-  it('refuses terminal resume of an earlier transcript a live chat still owns', async () => {
-    const dir = tempDir()
-    await seedTestAgentSessionRecordStore(dir, {
-      records: [releasedChat('chat-guard', 'claude', ['guard-1'])]
-    })
-    const store = await openTestAgentSessionRecordStore(dir)
-    await switchToCodex(store, 'chat-guard', 'sw-guard')
+    // The live chat's earlier transcript refuses a terminal resume.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these lookups read only the host's store.
-    setStructuredAgentSessionHost({ deps: { store } } as never)
+    setStructuredAgentSessionHost({ deps: { store: reopened } } as never)
     const resume = {
       executionHostId: 'local',
       codexHome: null,
@@ -227,85 +147,63 @@ describe('displaced conversation ownership', () => {
     expect(() =>
       assertLegacyAiVaultResumeAllowed({
         ...resume,
-        sessionId: 'guard-1',
-        filePath: '/home/dev/.claude-work/projects/r/guard-1.jsonl'
+        sessionId: 'adopted-1',
+        filePath: '/home/dev/.claude-work/projects/r/adopted-1.jsonl'
       })
     ).toThrow('agent_session_ownership_unknown')
-    expect(findResumeOwnership({ ...resume, sessionId: 'guard-1', filePath: '' })).toMatchObject({
-      sessionId: 'chat-guard',
+    expect(findResumeOwnership({ ...resume, sessionId: 'adopted-1', filePath: '' })).toMatchObject({
+      sessionId: 'chat-handoff',
       ownerProvider: 'codex',
       displaced: true,
       key: { home: HOMES.claude }
     })
+
+    expect(
+      await reopened.forgetChat({
+        chatId: 'chat-handoff',
+        sessionIds: ['chat-handoff'],
+        conversations: handoffIds.map((id) => ({ provider: 'claude', providerSessionId: id }))
+      })
+    ).toBe(true)
+    expect(reopened.listOwnedConversationsForSession('chat-handoff')).toEqual([])
+    expect(reopened.isDeletedConversation('claude', 'adopted-1')).toBe(true)
   })
 
   it('trusts only the committed tombstone after a rolled-back delete of a longer lineage', () => {
-    const { db } = openJournalDomainDatabase(join(tempDir(), 'domain.db'))
-    cleanup.push(() => db.close())
-    const save = db.prepare(
-      'INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)'
-    )
-    const root = releasedChat('chat-root', 'claude', [], {
-      conversationCommand: {
-        command: 'clear',
-        phase: 'committed',
-        state: 'completed',
-        replacementSessionId: 'chat-child',
-        operationId: 'clear-root',
-        callerKey: 'c'
-      }
-    })
+    const { db, close } = openOwnedTestDatabase()
+    cleanup.push(close)
     const child = releasedChat('chat-child', 'claude', ['child-1'])
-    for (const record of [root, child]) {
-      save.run(record.sessionId, JSON.stringify(storedTestAgentSessionRecord(record)))
-    }
-    const apply = (command: AgentSessionStoreCommand) =>
+    saveRecords(db, [
+      releasedChat('chat-root', 'claude', [], {
+        conversationCommand: {
+          command: 'clear',
+          phase: 'committed',
+          state: 'completed',
+          replacementSessionId: 'chat-child',
+          operationId: 'clear-root',
+          callerKey: 'c'
+        }
+      }),
+      child
+    ])
+    const forget = (sessionIds: string[]) =>
       applyJournalWriterStoreEffect(db, {
         kind: 'store',
-        mutation: { input: { kind: 'command', command } }
+        mutation: { input: forgetChat('chat-root', sessionIds) }
       }).value
-    const forget = (sessionIds: string[]) =>
-      apply({
-        kind: 'forget-chat',
-        chatId: 'chat-root',
-        sessionIds,
-        conversations: [],
-        legacyTabIds: []
-      })
     expect(() =>
       runJournalTransaction(db, () => {
         forget(['chat-root', 'chat-child'])
         throw new Error('abort')
       })
     ).toThrow('abort')
-    const idle = {
-      kind: 'forget-idle',
-      sessionId: 'chat-child',
-      location: child.location,
-      idleBefore: NOW,
-      legacyTabIds: [],
-      tabless: true
-    } as const
-    expect(runJournalTransaction(db, () => apply(idle))).toBe(true)
+    expect(applyStore(db, forgetIdle(child)).value).toBe(true)
     expect(runJournalTransaction(db, () => forget(['chat-root']))).toBe(true)
-    const handoff = (nativeId: string, prior: string) =>
-      runJournalTransaction(db, () => {
-        db.prepare(
-          'INSERT OR REPLACE INTO agent_session_owned_conversations VALUES (?, ?, ?, NULL)'
-        ).run('claude', nativeId, prior)
-        return writeAgentSessionOwnedConversations(db, {
-          upsert: [],
-          upsertOverAbsent: [
-            { provider: 'claude', nativeId, sessionId: 'new-owner', accountHomeJson: null }
-          ],
-          removeBySessionIds: []
-        }).upsertOverAbsent.length
-      })
     expect([
       journalDeletedSession(db, 'chat-root'),
       journalDeletedSession(db, 'chat-child'),
-      handoff('child-1', 'chat-child'),
-      handoff('root-1', 'chat-root')
+      acceptHandoff(db, 'child-1', 'chat-child'),
+      acceptHandoff(db, 'root-1', 'chat-root')
     ]).toEqual([true, false, 1, 0])
   })
 })

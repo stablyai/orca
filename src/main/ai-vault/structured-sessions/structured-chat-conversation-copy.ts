@@ -29,7 +29,9 @@ export async function copyStructuredChatConversation(
       ? host.deps.store.requireWritableRecord(ownership.sessionId)
       : undefined
   const copy = host?.deps.adapter.copyConversation
-  if (!host || !ownership || !record || !copy) {
+  // A launch reads the chat's live agent, so a conversation from before an agent switch stays uncopyable.
+  const switched = ownership?.displaced && ownership.provider !== record?.provider
+  if (!host || !ownership || !record || !copy || switched) {
     throw new Error('This chat is no longer in Orca, so it cannot be copied to a new CLI.')
   }
   return copyStructuredChatRecordConversation(
