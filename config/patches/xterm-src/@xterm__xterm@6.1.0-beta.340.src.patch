@@ -2142,6 +2142,55 @@ index d45938515e7a9903de0da0d61716fd42e4deea0c..17d6577e388eb2e4397338093e353738
    private _canvas: OffscreenCanvas | HTMLCanvasElement;
    private _ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
  
+diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
+index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
+--- a/src/browser/services/SelectionService.ts
++++ b/src/browser/services/SelectionService.ts
+@@ -94,6 +94,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * The animation frame ID used for refreshing the selection.
+    */
+   private _refreshAnimationFrame: number | undefined;
++  private _refreshWindow: Window | undefined;
+ 
+   /**
+    * Whether selection is enabled.
+@@ -150,6 +151,12 @@ export class SelectionService extends Disposable implements ISelectionService {
+     this._activeSelectionMode = SelectionMode.NORMAL;
+ 
+     this._register(toDisposable(() => {
++      // Hidden windows may never run the queued refresh. Frame IDs belong to the scheduling window.
++      if (this._refreshAnimationFrame !== undefined) {
++        this._refreshWindow?.cancelAnimationFrame(this._refreshAnimationFrame);
++        this._refreshAnimationFrame = undefined;
++        this._refreshWindow = undefined;
++      }
+       this._removeMouseDownListeners();
+     }));
+ 
+@@ -277,9 +284,13 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * selection on Linux.
+    */
+   public refresh(isLinuxMouseSelection?: boolean): void {
++    if (this._store.isDisposed) {
++      return;
++    }
+     // Queue the refresh for the renderer
+-    if (!this._refreshAnimationFrame) {
+-      this._refreshAnimationFrame = this._coreBrowserService.window.requestAnimationFrame(() => this._refresh());
++    if (this._refreshAnimationFrame === undefined) {
++      this._refreshWindow = this._coreBrowserService.window;
++      this._refreshAnimationFrame = this._refreshWindow.requestAnimationFrame(() => this._refresh());
+     }
+ 
+     // If the platform is Linux and the refresh call comes from a mouse event,
+@@ -298,6 +309,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    */
+   private _refresh(): void {
+     this._refreshAnimationFrame = undefined;
++    this._refreshWindow = undefined;
+     this._onRedrawRequest.fire({
+       start: this._model.finalSelectionStart,
+       end: this._model.finalSelectionEnd,
 diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
 index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
 --- a/src/common/CircularList.ts

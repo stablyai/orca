@@ -1478,6 +1478,10 @@
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
     },
+    "serverHostHealth": {
+      "startOnComputer": "Start on computer",
+      "openOnComputer": "Open on computer"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "your computer",
       "distroHost": "WSL distro {{distro}}",
@@ -9725,6 +9729,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
             }
           },
