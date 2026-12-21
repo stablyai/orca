@@ -44,7 +44,7 @@ export function handleTerminalWorkspaceKeyDown(
     mobileEmulatorEnabled,
     terminalShortcutPolicy
   } = controller
-  // A refused split activation parks focus on the host, outside both chat editors.
+  // Focus can stay on an inactive split title or its pane host if activation fails.
   if (event.target instanceof Element && event.target.hasAttribute('data-pane-activation-guard')) {
     return
   }
