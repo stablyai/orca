@@ -113,6 +113,7 @@ it('reconciles verified work published from the original chat without another di
     const output = formatDispatchInspection(dispatchInspection.parse(inspected))
     expect(output).toContain('taskStatus=failed')
     expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
+    expect(output).toContain('orca orchestration request-show --request')
 
     await harness.call(
       'orchestration.taskUpdate',

@@ -311,7 +311,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             `If the work is already complete, have its coordinator use orca orchestration task-update with --id ${ctx.task_id}, --status completed, and --result describing the verified evidence.`,
             ctx.status === 'circuit_broken'
               ? 'The retry limit was reached. If work remains, report the blocker to the user for a decision before retrying or starting replacement work.'
-              : 'If work still remains, use the follow-up action in the worker report. If Orca printed a request ID for an interrupted send, replay it with --retry-request before making another request.'
+              : 'If work still remains, use the follow-up action in the worker report. Before another send after an interruption, follow the original command’s recovery instructions. If it printed a request ID, check it with orca orchestration request-show --request <request_id> on the same host and from the same caller. An absent receipt leaves delivery unknown.'
           ].join(' ')
         : undefined
       return { dispatch: ctx ?? null, taskStatus, next }
