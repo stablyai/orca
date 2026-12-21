@@ -24907,6 +24907,7 @@
       },
       "signInNotice": {
         "signedIn": "Connecté. Renvoyez votre message.",
+        "signedInNextAccount": "Connecté. Votre prochain message utilisera « {{nextAccount}} ».",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
         "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",

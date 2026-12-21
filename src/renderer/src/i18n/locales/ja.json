@@ -24062,6 +24062,7 @@
       },
       "signInNotice": {
         "signedIn": "サインインしました。もう一度送信してください。",
+        "signedInNextAccount": "サインインしました。次のメッセージでは「{{nextAccount}}」を使用します。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
         "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",

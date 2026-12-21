@@ -25009,6 +25009,7 @@
       },
       "signInNotice": {
         "signedIn": "Oturum açıldı. Yeniden gönderin.",
+        "signedInNextAccount": "Oturum açıldı. Sonraki mesajınızda “{{nextAccount}}” kullanılacak.",
         "notSent": "Gönderilmedi: {{agent}} oturumu açık değil.",
         "notSignedIn": "{{agent}} oturumu açık değil.",
         "notSignedInOnAccount": "{{agent}} için “{{account}}” hesabında oturum açık değil.",

@@ -23,7 +23,7 @@ export type NativeChatSignInButton = {
 export type NativeChatSignInNoticeView = {
   signedIn: boolean
   button: NativeChatSignInButton | null
-  /** Replaces the sentence where Sign in needs a step it can't do itself, so the step never hides in a tooltip. */
+  /** Replaces the row's usual words where the user needs to know what comes next, so it never hides in a tooltip. */
   steps?: string
 }
 
@@ -164,7 +164,20 @@ export function nativeChatSignInNoticeView(
     return null
   }
   if (signIn.signedIn) {
-    return { signedIn: true, button: null }
+    const nextAccount = input.setup?.nextAccountLabel
+    return {
+      signedIn: true,
+      button: null,
+      ...(nextAccount
+        ? {
+            steps: t(
+              'components.native-chat.signInNotice.signedInNextAccount',
+              'Signed in. Your next message uses {{nextAccount}}.',
+              { nextAccount }
+            )
+          }
+        : {})
+    }
   }
   // Pi and OMP open their CLI; the user still types its login command there.
   const slashCommand =

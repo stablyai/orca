@@ -25883,6 +25883,7 @@
       },
       "signInNotice": {
         "signedIn": "Вход выполнен. Отправьте снова.",
+        "signedInNextAccount": "Вход выполнен. Для следующего сообщения будет использоваться «{{nextAccount}}».",
         "notSent": "Не отправлено: вход в {{agent}} не выполнен.",
         "notSignedIn": "Вход в {{agent}} не выполнен.",
         "notSignedInOnAccount": "Вход в {{agent}} с учётной записью «{{account}}» не выполнен.",

@@ -16,6 +16,7 @@ import {
   type NativeChatSignInButton,
   type NativeChatSignInNoticeView
 } from './native-chat-sign-in-notice'
+import { useNativeChatFailedTurnSetup } from './use-native-chat-failed-turn-setup'
 
 const TEXT = 'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere]'
 
@@ -49,9 +50,10 @@ export function NativeChatSignInRow({
           surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'
         )}
       >
-        {view.signedIn
-          ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
-          : (view.steps ?? sentence)}
+        {view.steps ??
+          (view.signedIn
+            ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
+            : sentence)}
       </p>
       {view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
     </div>
@@ -102,10 +104,16 @@ export function NativeChatTranscriptSignInNotice({
   className?: string
 }): React.ReactNode {
   const t = useTranslate()
-  const setup = useNativeChatHostSetupView()
+  const chatSetup = useNativeChatHostSetupView()
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
-  const plain = setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
+  const settled = chatSetup?.signInInComposer || isNativeChatFailureRowResolved(chatSetup, rowId)
+  const setup = useNativeChatFailedTurnSetup(chatSetup, {
+    rowId,
+    account,
+    skip: settled || sent
+  })
+  const plain = settled || setup === undefined
   const view = plain
     ? null
     : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)

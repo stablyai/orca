@@ -24251,6 +24251,7 @@
       },
       "signInNotice": {
         "signedIn": "Sesión iniciada. Vuelve a enviarlo.",
+        "signedInNextAccount": "Sesión iniciada. Tu próximo mensaje usará «{{nextAccount}}».",
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
         "notSignedInOnAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}».",

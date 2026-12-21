@@ -35,10 +35,8 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
-  activeSignInAccountLabel,
-  launchedManagedSignInAccountId
+  activeSignInAccountLabel
 } from './native-chat-sign-in-account'
-import { useNativeChatFailedTurnAccountId } from './use-native-chat-failed-turn-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
@@ -102,8 +100,15 @@ export type NativeChatHostSetup = {
   signInInComposer?: boolean
   /** The saved account this chat's sign-in targets, when known. */
   signInAccountLabel?: string
-  /** The selection, when the failed turn ran on another account: a person's next message uses it. */
+  /** On a failed turn's row, the selection when that turn ran on another account: a person's next message uses it. */
   nextAccountLabel?: string
+  /** A chat on this computer whose turns can run on saved accounts; a failed turn's row signs in its own. */
+  savedAccountChat?: {
+    agent: 'claude' | 'codex'
+    sessionId: string
+    failure: unknown
+    failureRows: number
+  }
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
   /** Host display name so a not-signed-in notice says which host's login was checked. */
@@ -123,8 +128,6 @@ type NativeChatHostSetupInput = {
   worktreeId: string | null
   groupId?: string
   account: AgentSessionAccountKind | undefined
-  /** The transcript line that reports the failure `account` came from. */
-  failedItemId?: string
   /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
   hasSignInNotice?: boolean
   failure: unknown
@@ -137,12 +140,10 @@ type NativeChatHostSetupInput = {
 function useNativeChatSignIn(
   input: NativeChatHostSetupInput,
   terminal: NativeChatHostCommandTerminal | null,
-  accountId: string | null
+  accountId: string | null,
+  signInFailureRows: number
 ): NativeChatSignIn | null {
   const managedProvider = input.agent === 'codex' ? 'codex' : 'claude'
-  const signInFailureRows = input.startFailures.filter((fact) =>
-    isNativeChatSignInFailureKind(fact.kind)
-  ).length
   const managed = useManagedAccountSignIn(
     managedProvider,
     accountId,
@@ -272,34 +273,28 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
   const t = useTranslate()
-  const selectedAccountId = useAppStoreKey('settings', (settings) =>
+  const accountId = useAppStoreKey('settings', (settings) =>
     activeManagedSignInAccountId(settings, input)
   )
-  const failedTurnAccountId = useNativeChatFailedTurnAccountId(input)
-  const launchedAccountId = useAppStoreKey('settings', (settings) =>
-    launchedManagedSignInAccountId(settings, input.agent, failedTurnAccountId)
-  )
-  // The next message relaunches on the selection, but the failure is the account that turn ran on.
-  const accountId = launchedAccountId ?? selectedAccountId
-  // Until the host says which account a turn's failure ran on, name none rather than the selection.
-  const namedAccountId = input.failedItemId ? launchedAccountId : selectedAccountId
-  const rawSignInAccountLabel = useAppStore((s) =>
-    activeSignInAccountLabel(s, input, namedAccountId)
-  )
-  const nextAccountLabel = useAppStore((s) => {
-    if (!launchedAccountId || launchedAccountId === selectedAccountId) {
-      return undefined
-    }
-    return selectedAccountId
-      ? activeSignInAccountLabel(s, input, selectedAccountId)
-      : t('accounts.claude.systemDefault', 'System default')
-  })
+  const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
   const hostLabel = useAppStore((s) =>
     input.hasSignInNotice ? nativeChatSignInHostLabel(s, input.target, t) : null
   )
   // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
-  const signIn = useNativeChatSignIn(input, terminal, accountId)
+  const signInFailureRows = input.startFailures.filter((fact) =>
+    isNativeChatSignInFailureKind(fact.kind)
+  ).length
+  const signIn = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
+  const { agent, sessionId, failure } = input
+  const local = input.target.kind === 'local'
+  const savedAccountChat = useMemo<NativeChatHostSetup['savedAccountChat']>(
+    () =>
+      local && (agent === 'claude' || agent === 'codex')
+        ? { agent, sessionId, failure, failureRows: signInFailureRows }
+        : undefined,
+    [local, agent, sessionId, failure, signInFailureRows]
+  )
   // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
   const signInAccountLabel =
     input.agent === 'antigravity' && signIn === null ? undefined : rawSignInAccountLabel
@@ -319,7 +314,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       host: input.target,
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
-      ...(nextAccountLabel ? { nextAccountLabel } : {}),
+      ...(savedAccountChat ? { savedAccountChat } : {}),
       ...(switchedToSignInAccount ? { switchedToSignInAccount } : {}),
       ...(hostLabel ? { hostLabel } : {})
     }),
@@ -330,7 +325,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       input.target,
       unresolvedFailureRows,
       signInAccountLabel,
-      nextAccountLabel,
+      savedAccountChat,
       switchedToSignInAccount,
       hostLabel
     ]

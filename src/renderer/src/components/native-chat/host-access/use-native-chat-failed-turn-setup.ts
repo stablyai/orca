@@ -1,0 +1,94 @@
+import { useEffect, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { readLocalFailureLaunchedAccountId } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
+import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
+import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
+import type { NativeChatHostSetup } from './native-chat-host-setup'
+import {
+  activeManagedSignInAccountId,
+  activeSignInAccountLabel,
+  launchedManagedSignInAccountId
+} from './native-chat-sign-in-account'
+
+const LOCAL = { kind: 'local' } as const
+
+/** Asked of the host because the transcript never carries account ids: undefined until it answers,
+ *  null when it recorded none. */
+function useFailedTurnAccountId(
+  sessionId: string | undefined,
+  rowId: string | undefined
+): string | null | undefined {
+  const [answer, setAnswer] = useState<{ rowId: string; accountId: string | null } | null>(null)
+  useEffect(() => {
+    if (sessionId === undefined || rowId === undefined) {
+      return
+    }
+    let cancelled = false
+    const settle = (accountId: string | null): void => {
+      if (!cancelled) {
+        setAnswer({ rowId, accountId })
+      }
+    }
+    void readLocalFailureLaunchedAccountId(sessionId, rowId).then(settle, () => settle(null))
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId, rowId])
+  return answer && answer.rowId === rowId ? answer.accountId : undefined
+}
+
+/** The chat's setup for one not-signed-in row, with Sign in and names for the account that row's turn
+ *  ran on rather than the selected one; undefined until the host says which. */
+export function useNativeChatFailedTurnSetup(
+  setup: NativeChatHostSetup | null,
+  row: { rowId: string | undefined; account: AgentSessionAccountKind | undefined; skip: boolean }
+): NativeChatHostSetup | null | undefined {
+  const t = useTranslate()
+  // A failed start has no turn to ask about; it was tried on the selection.
+  const chat =
+    !row.skip &&
+    row.account !== 'system' &&
+    row.rowId !== undefined &&
+    !isStructuredAgentSessionStartFailureRow(row.rowId)
+      ? setup?.savedAccountChat
+      : undefined
+  const agent = chat?.agent ?? 'claude'
+  const recordedId = useFailedTurnAccountId(chat?.sessionId, chat && row.rowId)
+  const accountId = useAppStoreKey('settings', (settings) =>
+    launchedManagedSignInAccountId(settings, agent, recordedId ?? null)
+  )
+  const selectedId = useAppStoreKey('settings', (settings) =>
+    activeManagedSignInAccountId(settings, { agent, account: 'managed', target: LOCAL })
+  )
+  const label = useAppStoreKey('settings', (settings) =>
+    activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, accountId)
+  )
+  const selectedLabel = useAppStoreKey('settings', (settings) =>
+    activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, selectedId)
+  )
+  const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
+  if (!setup || !chat) {
+    return setup
+  }
+  if (recordedId === undefined) {
+    return undefined
+  }
+  if (!accountId) {
+    return { ...setup, signInAccountLabel: undefined, switchedToSignInAccount: false }
+  }
+  return {
+    ...setup,
+    signIn,
+    signInAccountLabel: label,
+    ...(accountId === selectedId
+      ? {}
+      : {
+          nextAccountLabel: selectedId
+            ? selectedLabel
+            : t('accounts.claude.systemDefault', 'System default'),
+          switchedToSignInAccount: false
+        })
+  }
+}

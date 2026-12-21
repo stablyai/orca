@@ -26234,6 +26234,7 @@
       },
       "signInNotice": {
         "signedIn": "Login feito. Envie novamente.",
+        "signedInNextAccount": "Login feito. Sua próxima mensagem usará “{{nextAccount}}”.",
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
         "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",

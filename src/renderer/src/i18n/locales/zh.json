@@ -24020,6 +24020,7 @@
       },
       "signInNotice": {
         "signedIn": "已登录，请重新发送",
+        "signedInNextAccount": "已登录。你的下一条消息将使用“{{nextAccount}}”。",
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
         "notSignedInOnAccount": "{{agent}} 尚未使用“{{account}}”账户登录。",

@@ -24979,6 +24979,7 @@
       },
       "signInNotice": {
         "signedIn": "Angemeldet. Erneut senden.",
+        "signedInNextAccount": "Angemeldet. Deine nächste Nachricht verwendet „{{nextAccount}}“.",
         "notSent": "Nicht gesendet: {{agent}} ist nicht angemeldet.",
         "notSignedIn": "{{agent}} ist nicht angemeldet.",
         "notSignedInOnAccount": "{{agent}} ist nicht mit dem Konto „{{account}}“ angemeldet.",

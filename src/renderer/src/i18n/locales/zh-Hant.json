@@ -24969,6 +24969,7 @@
       },
       "signInNotice": {
         "signedIn": "已登入。請重新傳送。",
+        "signedInNextAccount": "已登入。你的下一則訊息將使用「{{nextAccount}}」。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
         "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
