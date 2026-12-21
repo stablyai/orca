@@ -223,7 +223,7 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
   {
     id: 'revyl',
     name: 'Revyl',
-    line: 'Test apps on cloud iOS, Android, web and Macs',
+    line: 'Run and test apps on cloud iOS, Android and web',
     url: 'https://backend.revyl.ai/api/v1/mcp',
     signIn: 'browser',
     category: 'coding'
