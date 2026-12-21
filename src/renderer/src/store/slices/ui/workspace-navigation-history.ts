@@ -1,7 +1,6 @@
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   automationsPageLocationKey,
@@ -10,7 +9,10 @@ import {
 } from './automations-page-location'
 import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
 import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
-import type { WorktreeNavHistoryTaskDetailEntry } from './task-detail-history-entry'
+import {
+  getTaskDetailHistoryKey,
+  type WorktreeNavHistoryTaskDetailEntry
+} from './task-detail-history-entry'
 import { leaveSettingsThen } from '../../../components/settings/page/settings-leave-guard'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
@@ -110,20 +112,7 @@ export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
   }
-  const sourceScope =
-    entry.sourceContext?.provider === entry.source
-      ? getTaskSourceCacheScope(entry.sourceContext)
-      : 'legacy'
-  if (entry.source === 'github') {
-    return `view:task-detail:github:${sourceScope}:${entry.workItem.repoId}:${entry.workItem.type}:${entry.workItem.number}:${entry.initialTab ?? 'conversation'}`
-  }
-  if (entry.source === 'gitlab') {
-    return `view:task-detail:gitlab:${sourceScope}:${entry.workItem.repoId}:${entry.workItem.type}:${entry.workItem.number}`
-  }
-  if (entry.source === 'jira') {
-    return `view:task-detail:jira:${sourceScope}:${entry.issue.siteId ?? 'selected'}:${entry.issue.key}`
-  }
-  return `view:task-detail:linear:${sourceScope}:${entry.issue.workspaceId ?? 'selected'}:${entry.issue.id}`
+  return getTaskDetailHistoryKey(entry)
 }
 
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
