@@ -103,35 +103,29 @@ export type CmdGuardOptions = {
   env?: NodeJS.ProcessEnv
 }
 
-function resolveCmdFallbackLiteral(
-  quoting: WindowsGuardedCmdQuoting,
-  scriptPath: string,
-  options: CmdGuardOptions
-): string | null | undefined {
-  const fb = options.fallbackStdout
-  if (fb === undefined) {
-    return options.fallbackJsonObject ? '{}' : undefined
-  }
-  return fb === '{}' || isAllowedNonEmptyJsonFallback(quoting, scriptPath, fb)
-    ? fb
-    : options.allowJsonObjectFallback
-      ? '{}'
-      : null
-}
-
 /** Wraps a cmd-safe drive-letter `.cmd`/`.exe` path in a pane-and-existence guard. */
 export function buildWindowsGuardedCmdHookCommand(
   scriptPath: string,
   options: CmdGuardOptions = {}
 ): string | null {
-  const quoting = options.quoting ?? 'unquoted'
-  const pathValid = (
-    quoting === 'argv' ? SAFE_WINDOWS_ARGV_FILE_PATH : SAFE_WINDOWS_CMD_FILE_PATH
-  ).test(scriptPath)
+  const q = options.quoting ?? 'unquoted'
+  const pathOk = (q === 'argv' ? SAFE_WINDOWS_ARGV_FILE_PATH : SAFE_WINDOWS_CMD_FILE_PATH).test(
+    scriptPath
+  )
   const args = options.args ?? []
-  const cmdFallback = pathValid ? resolveCmdFallbackLiteral(quoting, scriptPath, options) : null
+  const fb = options.fallbackStdout
+  const cmdFallback =
+    fb === undefined
+      ? options.fallbackJsonObject
+        ? '{}'
+        : undefined
+      : fb === '{}' || isAllowedNonEmptyJsonFallback(q, scriptPath, fb)
+        ? fb
+        : options.allowJsonObjectFallback
+          ? '{}'
+          : null
   if (
-    !pathValid ||
+    !pathOk ||
     args.length > 1 ||
     args.some((a) => !SAFE_WINDOWS_CMD_ARG.test(a)) ||
     cmdFallback === null
@@ -139,25 +133,25 @@ export function buildWindowsGuardedCmdHookCommand(
     return null
   }
   const elseClause = cmdFallback ? ` else (echo ${cmdFallback})` : ''
+  const pathArg = q === 'argv' ? `'${scriptPath}'` : scriptPath
+  const callTarget = args.length > 0 ? `${pathArg} ${args.join(' ')}` : pathArg
   const paneExit = cmdFallback ? `(echo ${cmdFallback}& exit 0)` : 'exit 0'
-  const callTarget = args.length > 0 ? `${scriptPath} ${args.join(' ')}` : scriptPath
-  if (quoting === 'cmd-inline') {
-    return `(${PANE_CHECK_SOURCE} ${paneExit}) & if exist ${scriptPath} (call ${callTarget} 2>nul || exit /b 0)${elseClause}`
+  const inner = `(${PANE_CHECK_SOURCE} ${paneExit}) & if exist ${pathArg} (call ${callTarget} 2>nul || exit /b 0)${elseClause}`
+  if (q === 'cmd-inline') {
+    return inner
   }
   const cmdExe = resolveSafeWindowsCmdExe(options.env)
   if (cmdExe === null) {
     return null
   }
-  if (quoting === 'unquoted') {
+  if (q === 'unquoted') {
     const unquotedExit = cmdFallback ? `(echo ${cmdFallback}^& exit 0)` : 'exit 0'
     return `${cmdExe} /d /v:off /c (${PANE_CHECK_SOURCE} ${unquotedExit}) ^& if exist ${scriptPath} (call ${callTarget} 2^>nul ^|^| exit /b 0)${elseClause}`
   }
-  if (quoting === 'argv') {
-    const argvTarget = args.length > 0 ? `'${scriptPath}' ${args.join(' ')}` : `'${scriptPath}'`
-    return `'${cmdExe}' /d /v:off /c (${PANE_CHECK_SOURCE} ${paneExit}) & if exist '${scriptPath}' (call ${argvTarget} 2>nul || exit /b 0)${elseClause}`
+  if (q === 'argv') {
+    return `'${cmdExe}' /d /v:off /c ${inner}`
   }
-  const inner = `(${PANE_CHECK_SOURCE} ${paneExit}) & if exist ${scriptPath} (call ${callTarget} 2>nul || exit /b 0)${elseClause}`
-  return quoting === 'shell-neutral'
+  return q === 'shell-neutral'
     ? `${cmdExe.replaceAll('\\', '/')} /d/v:off/c "${inner}"`
     : `${cmdExe} /d /v:off /c "${inner}"`
 }
@@ -226,23 +220,21 @@ function matchPaneGuardedCmd(
   if (!match) {
     return null
   }
-  const [, cmdExe, paneFallback, checkPath, callPath, arg, elseFallback] = match
-  const exeValid =
-    quoting === 'cmd-inline'
-      ? cmdExe === ''
-      : (quoting === 'shell-neutral'
-          ? SAFE_WINDOWS_CMD_EXE_FORWARD_PATH
-          : SAFE_WINDOWS_CMD_EXE_PATH
-        ).test(cmdExe)
-  const pathValid = (
+  const [, cmdExe, paneFb, checkPath, callPath, arg, elseFb] = match
+  const exeRe =
+    quoting === 'shell-neutral' ? SAFE_WINDOWS_CMD_EXE_FORWARD_PATH : SAFE_WINDOWS_CMD_EXE_PATH
+  const pathRe =
     quoting === 'argv' ? SAFE_ORCA_MANAGED_WINDOWS_ARGV_PATH : SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH
-  ).test(checkPath)
-  const fallbackValid =
-    paneFallback === elseFallback &&
-    (paneFallback === undefined ||
-      paneFallback === '{}' ||
-      isAllowedNonEmptyJsonFallback(quoting, checkPath, paneFallback))
-  return exeValid && fallbackValid && checkPath === callPath && pathValid
+  const isPrompt = checkPath.toLowerCase().endsWith(CURSOR_PROMPT_WRAPPER_SUFFIX)
+  const fbOk =
+    paneFb === elseFb &&
+    (isPrompt
+      ? isAllowedNonEmptyJsonFallback(quoting, checkPath, paneFb ?? '')
+      : paneFb === undefined || paneFb === '{}')
+  return (quoting === 'cmd-inline' ? cmdExe === '' : exeRe.test(cmdExe)) &&
+    fbOk &&
+    checkPath === callPath &&
+    pathRe.test(checkPath)
     ? { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
     : null
 }
@@ -258,14 +250,16 @@ export function parseWindowsGuardedCmdHookCommandDetails(
       return parsed
     }
   }
-  const legacyCaret = matchGuardedCmdScriptPath(trimmed, GUARDED_CMD_PATTERN)
-  if (legacyCaret !== null) {
-    return { scriptPath: legacyCaret, args: [], quoting: 'unquoted', hasPaneGuard: false }
+  for (const [quoting, pattern] of [
+    ['unquoted', GUARDED_CMD_PATTERN],
+    ['quoted', LEGACY_QUOTED_GUARDED_CMD_PATTERN]
+  ] as const) {
+    const path = matchGuardedCmdScriptPath(trimmed, pattern)
+    if (path !== null) {
+      return { scriptPath: path, args: [], quoting, hasPaneGuard: false }
+    }
   }
-  const legacyQuoted = matchGuardedCmdScriptPath(trimmed, LEGACY_QUOTED_GUARDED_CMD_PATTERN)
-  return legacyQuoted !== null
-    ? { scriptPath: legacyQuoted, args: [], quoting: 'quoted', hasPaneGuard: false }
-    : null
+  return null
 }
 
 /** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */

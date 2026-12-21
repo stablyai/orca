@@ -271,11 +271,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ])
     }
     const copilotPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd'
-    expect(
-      matchesCopilot(
-        `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} mine 2>nul || exit /b 0) else (echo {})"`
-      )
-    ).toBe(false)
+    const badCopilot = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} mine 2>nul || exit /b 0) else (echo {})"`
+    expect(matchesCopilot(badCopilot)).toBe(false)
     const directPreserved = [
       { command: grokPath, args: ['--custom'] },
       { command: 'sh', args: ['-c', '/opt/team/agent-hooks/claude-hook.sh'] },
@@ -284,29 +281,47 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(removeManagedCommands(directPreserved, matchesGrok)).toEqual(directPreserved)
     expect(removeManagedCommands(directPreserved, matchesClaudeCmd)).toEqual(directPreserved)
     const claudeSpaced = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
-    expect(
-      matchesClaudeCmd(
-        wrapWindowsHookCommand(claudeSpaced, {}, { fallbackStdout: '{}' }).replace(
-          /^[^\s]+/,
-          'X:/Tools/pwsh.exe'
-        )
-      )
-    ).toBe(false)
-    expect(
-      matchesClaudeCmd(
-        wrapWindowsHookCommand(claudeSpaced, { MY_TEAM: 'X' }, { fallbackStdout: '{}' })
-      )
-    ).toBe(false)
-    expect(
-      matchesClaudeCmd(
-        "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }"
-      )
-    ).toBe(false)
+    const psClaude = wrapWindowsHookCommand(claudeSpaced, {}, { fallbackStdout: '{}' })
+    const psTeam = wrapWindowsHookCommand(
+      claudeSpaced,
+      { ORCA_MY_TEAM: 'X' },
+      { fallbackStdout: '{}' }
+    )
+    const psNonOrcaExe =
+      "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }"
     const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
-    expect(
-      matchesClaudeCmd(
-        `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`
+    const rtTampered = rt.replaceAll(
+      '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
+      '/tmp/agent-hooks/claude-hook.cmd'
+    )
+    const rtLoop1 = `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`
+    const rtLoop2 = rt
+      .replace('win32*) ', `win32*) ${' ;; *) x'.repeat(2000)}`)
+      .replace(' ;; esac; else case', ' ;; bad; else case')
+    for (const c of [
+      psClaude.replace(/^[^\s]+/, 'X:/Tools/pwsh.exe'),
+      psTeam,
+      psNonOrcaExe,
+      rtTampered,
+      rtLoop1,
+      rtLoop2
+    ]) {
+      expect(matchesClaudeCmd(c)).toBe(false)
+    }
+    const cursorSpaced = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\cursor-hook.cmd'
+    for (const c of [
+      wrapWindowsHookCommand(
+        cursorSpaced,
+        { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":false}' },
+        { fallbackStdout: '{"continue":true}' }
+      ),
+      wrapWindowsHookCommand(
+        cursorSpaced,
+        { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' },
+        { fallbackStdout: '{"continue":false}' }
       )
-    ).toBe(false)
+    ]) {
+      expect(matchesCursor(c)).toBe(false)
+    }
   })
 })

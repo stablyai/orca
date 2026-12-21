@@ -135,12 +135,14 @@ function isOrcaPosixFallback(fallback: string): boolean {
 }
 
 function isOrcaRuntimeHomeFallback(fallback: string): boolean {
-  const match = fallback
-    .trim()
-    .match(
-      /^case\s+"\$\{OSTYPE-\}"\s+in\s+msys\*\|cygwin\*\|win32\*\)\s+([\s\S]+?)\s+;;\s+\*\)\s+([\s\S]+?)\s+;;\s+esac$/
-    )
-  return match !== null && isOrcaPosixFallback(match[1]) && isOrcaPosixFallback(match[2])
+  const s = fallback.trim()
+  const pre = 'case "${OSTYPE-}" in msys*|cygwin*|win32*) '
+  const i = s.startsWith(pre) && s.endsWith(' ;; esac') ? s.indexOf(' ;; *) ', pre.length) : -1
+  return (
+    i !== -1 &&
+    isOrcaPosixFallback(s.slice(pre.length, i)) &&
+    isOrcaPosixFallback(s.slice(i + 7, -8))
+  )
 }
 
 function isManagedPosixIfWrapper(command: string, scriptNames: ReadonlySet<string>): boolean {
@@ -199,13 +201,14 @@ function isManagedPosixWrapperCommand(command: string, deps: PowerShellOwnership
   }
   const runtimeHome = parseOrcaRuntimeHomeCommand(rest)
   if (runtimeHome) {
+    const [missing, winScript, psInv, psFb, winFb, posix] = runtimeHome
     return (
-      isOrcaRuntimeHomeFallback(runtimeHome.missingFallback) &&
-      isManagedScriptPath(runtimeHome.windowsScript, deps.scriptNames) &&
-      isManagedPowerShellEncodedCommand(runtimeHome.windowsPsInvocation, deps) &&
-      isOrcaPosixFallback(runtimeHome.windowsPsFallback) &&
-      isOrcaPosixFallback(runtimeHome.windowsFinalFallback) &&
-      isManagedPosixIfWrapper(runtimeHome.posixBranch, deps.scriptNames)
+      isOrcaRuntimeHomeFallback(missing) &&
+      isManagedScriptPath(winScript, deps.scriptNames) &&
+      isManagedPowerShellEncodedCommand(psInv, deps) &&
+      isOrcaPosixFallback(psFb) &&
+      isOrcaPosixFallback(winFb) &&
+      isManagedPosixIfWrapper(posix, deps.scriptNames)
     )
   }
   return isManagedPosixIfWrapper(rest, deps.scriptNames)

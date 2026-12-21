@@ -100,11 +100,6 @@ export function wrapRuntimeHomeHookCommand(
   return `if [ -z "\${HOME-}" ]; then ${missingScriptFallback}; else case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${windowsBranch} ;; *) ${posixBranch} ;; esac; fi`
 }
 
-const RUNTIME_HOME_PREFIX = 'if [ -z "${HOME-}" ]; then '
-const RUNTIME_HOME_OSTYPE_SWITCH = '; else case "${OSTYPE-}" in msys*|cygwin*|win32*) '
-const RUNTIME_HOME_POSIX_SWITCH = ' ;; *) '
-const RUNTIME_HOME_SUFFIX = ' ;; esac; fi'
-const WINDOWS_BRANCH_PANE_GUARD = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && '
 const WINDOWS_BRANCH_MARKERS = [
   ' ]; then case "${HOME-}" in ',
   ') if [ -f "${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then ',
@@ -112,39 +107,32 @@ const WINDOWS_BRANCH_MARKERS = [
   '; fi ;; *) ',
   ' ;; esac; else '
 ] as const
-
-export type ParsedRuntimeHomeCommand = {
-  missingFallback: string
-  windowsScript: string
-  windowsPsInvocation: string
-  windowsPsFallback: string
-  windowsFinalFallback: string
-  posixBranch: string
-}
+const WINDOWS_SCRIPT_OPERAND = /^"\$\{HOME-\}\/\.orca\/agent-hooks\/[A-Za-z0-9_-]+\.cmd"$/
 
 /** Monotonic O(N) parser for Orca's runtime-home shell wrapper; avoids backtracking on malformed input. */
-export function parseOrcaRuntimeHomeCommand(command: string): ParsedRuntimeHomeCommand | null {
-  if (!command.startsWith(RUNTIME_HOME_PREFIX) || !command.endsWith(RUNTIME_HOME_SUFFIX)) {
+export function parseOrcaRuntimeHomeCommand(
+  command: string
+): [string, string, string, string, string, string] | null {
+  const pre = 'if [ -z "${HOME-}" ]; then '
+  const mid = '; else case "${OSTYPE-}" in msys*|cygwin*|win32*) '
+  const suf = ' ;; esac; fi'
+  if (!command.startsWith(pre) || !command.endsWith(suf)) {
     return null
   }
-  const ostypeIdx = command.indexOf(RUNTIME_HOME_OSTYPE_SWITCH, RUNTIME_HOME_PREFIX.length)
-  const end = command.length - RUNTIME_HOME_SUFFIX.length
-  const posixIdx = ostypeIdx === -1 ? -1 : command.lastIndexOf(RUNTIME_HOME_POSIX_SWITCH, end)
-  if (ostypeIdx === -1 || posixIdx <= ostypeIdx + RUNTIME_HOME_OSTYPE_SWITCH.length) {
+  const ostypeIdx = command.indexOf(mid, pre.length)
+  const end = command.length - suf.length
+  const posixIdx = ostypeIdx === -1 ? -1 : command.lastIndexOf(' ;; *) ', end)
+  if (ostypeIdx === -1 || posixIdx <= ostypeIdx + mid.length) {
     return null
   }
-  const win = command.slice(ostypeIdx + RUNTIME_HOME_OSTYPE_SWITCH.length, posixIdx).trim()
-  if (!win.startsWith('if ') || !win.endsWith('; fi')) {
+  const win = command.slice(ostypeIdx + mid.length, posixIdx).trim()
+  const guard = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && '
+  let pos = 3 + (win.startsWith(guard, 3) ? guard.length : 0)
+  if (!win.startsWith('if ') || !win.endsWith('; fi') || !win.startsWith('[ -f ', pos)) {
     return null
   }
-  let pos =
-    'if '.length +
-    (win.startsWith(WINDOWS_BRANCH_PANE_GUARD, 3) ? WINDOWS_BRANCH_PANE_GUARD.length : 0)
-  if (!win.startsWith('[ -f ', pos)) {
-    return null
-  }
-  pos += '[ -f '.length
-  const body = win.slice(0, -'; fi'.length)
+  pos += 5
+  const body = win.slice(0, -4)
   const parts: string[] = []
   for (const marker of WINDOWS_BRANCH_MARKERS) {
     const idx = body.indexOf(marker, pos)
@@ -155,14 +143,14 @@ export function parseOrcaRuntimeHomeCommand(command: string): ParsedRuntimeHomeC
     pos = idx + marker.length
   }
   parts.push(body.slice(pos))
-  return parts[0] === parts[4]
-    ? {
-        missingFallback: command.slice(RUNTIME_HOME_PREFIX.length, ostypeIdx),
-        windowsScript: parts[0],
-        windowsPsInvocation: parts[2],
-        windowsPsFallback: parts[3],
-        windowsFinalFallback: parts[5],
-        posixBranch: command.slice(posixIdx + RUNTIME_HOME_POSIX_SWITCH.length, end)
-      }
+  return parts[0] === parts[4] && WINDOWS_SCRIPT_OPERAND.test(parts[0])
+    ? [
+        command.slice(pre.length, ostypeIdx),
+        parts[0],
+        parts[2],
+        parts[3],
+        parts[5],
+        command.slice(posixIdx + 7, end)
+      ]
     : null
 }

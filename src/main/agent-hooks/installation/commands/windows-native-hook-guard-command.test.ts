@@ -51,7 +51,12 @@ describe('Windows native hook guard', () => {
       exePath,
       agent: 'claude'
     })
-    for (const env of [ENV, { SystemRoot: 'D:\\Custom Windows' }, { SystemRoot: 'D:\\Fenêtres' }]) {
+    for (const env of [
+      ENV,
+      { SystemRoot: 'D:\\' },
+      { SystemRoot: 'D:\\Custom Windows' },
+      { SystemRoot: 'D:\\Fenêtres' }
+    ]) {
       const spacedRootGuard = buildWindowsNativeHookGuard(exeIn('C:\\Users\\Alice'), 'claude', env)!
       expect(parseWindowsNativeHookGuard(spacedRootGuard.command, spacedRootGuard.args!)).toEqual({
         exePath: exeIn('C:\\Users\\Alice'),

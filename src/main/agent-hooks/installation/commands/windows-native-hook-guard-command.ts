@@ -14,8 +14,8 @@ const GUARDED_EXIST_PREFIX = [
 const GUARDED_NEUTRAL_SUFFIX = '|| (echo {}& exit 0)) else (echo {}& exit 0)'.split(' ')
 const LEGACY_CMD_PREFIX = [...CMD_FLAGS, '2>nul'] as const
 const LEGACY_NEUTRAL_REPLY = '|| (echo {}& exit 0)'.split(' ')
-// Canonical System32 cmd.exe (including spaced/Unicode SystemRoot); rejects arbitrary cmd.exe paths.
-const CANONICAL_CMD_EXE_PATH = /^[A-Za-z]:\\[^"<>|?*\p{Cc}]+\\System32\\cmd\.exe$/iu
+// Canonical System32 cmd.exe (including drive-root or spaced/Unicode SystemRoot); rejects arbitrary cmd.exe paths.
+const CANONICAL_CMD_EXE_PATH = /^[A-Za-z]:\\(?:[^"<>|?*\p{Cc}]+\\)?System32\\cmd\.exe$/iu
 const GUARDABLE_PATH = /^[A-Za-z]:\\[^"<>|?*\p{Cc}]+$/u
 const CMD_ESCAPE = /[()&^,;=]|%(?![()&^,;=])/g
 const AGENT_NAME = /^[a-z0-9-]+$/
@@ -98,8 +98,7 @@ export function parseWindowsNativeHookGuard(
     const callIdx = GUARDED_EXIST_PREFIX.length + 2
     return existArg === args[callIdx] ? parseGuardedPair(existArg, args[callIdx + 1]) : null
   }
-  const legacyFixed = [...LEGACY_CMD_PREFIX, null, null, ...LEGACY_NEUTRAL_REPLY]
-  return matchFixed(args, legacyFixed)
+  return matchFixed(args, [...LEGACY_CMD_PREFIX, null, null, ...LEGACY_NEUTRAL_REPLY])
     ? parseGuardedPair(args[LEGACY_CMD_PREFIX.length], args[LEGACY_CMD_PREFIX.length + 1])
     : null
 }

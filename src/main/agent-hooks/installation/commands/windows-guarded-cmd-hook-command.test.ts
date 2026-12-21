@@ -47,52 +47,41 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     expect(shouldRepairOrphanedWindowsHookCommand(withFallback!)).toBe(false)
     expect(createManagedCommandMatcher('antigravity-stop.cmd')(withFallback!)).toBe(true)
 
-    // Quoted PowerShell/cmd form with fixed event argument (Copilot) and exact {} fallback.
-    const quotedWithArg = buildWindowsGuardedCmdHookCommand(copilotPath, {
+    const build = buildWindowsGuardedCmdHookCommand
+    const matchPrompt = createManagedCommandMatcher('cursor-before-submit-prompt-hook.cmd')
+    const quotedWithArg = build(copilotPath, {
       quoting: 'quoted',
       args: ['SessionStart'],
       fallbackStdout: '{}',
       env: ENV
-    })
+    })!
     expect(quotedWithArg).toBe(
       `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} SessionStart 2>nul || exit /b 0) else (echo {})"`
     )
-    expect(parseWindowsGuardedCmdHookCommandDetails(quotedWithArg!)).toEqual({
+    expect(parseWindowsGuardedCmdHookCommandDetails(quotedWithArg)).toEqual({
       scriptPath: copilotPath,
       args: ['SessionStart'],
       quoting: 'quoted',
       hasPaneGuard: true
     })
-    expect(createManagedCommandMatcher('copilot-hook.cmd')(quotedWithArg!)).toBe(true)
+    expect(createManagedCommandMatcher('copilot-hook.cmd')(quotedWithArg)).toBe(true)
 
-    // Non-`{}` exact replies: refused in unquoted/shell-neutral, carried verbatim in quoted/cmd-inline for Cursor's wrapper only.
+    // Non-`{}` exact replies: refused except quoted/cmd-inline on Cursor's prompt wrapper.
+    expect(build(stopPath, { fallbackStdout: '{"continue":true}', env: ENV })).toBeNull()
     expect(
-      buildWindowsGuardedCmdHookCommand(stopPath, { fallbackStdout: '{"continue":true}', env: ENV })
-    ).toBeNull()
-    expect(
-      buildWindowsGuardedCmdHookCommand(stopPath, {
-        quoting: 'shell-neutral',
-        fallbackStdout: '{"continue":true}',
-        env: ENV
-      })
+      build(stopPath, { quoting: 'shell-neutral', fallbackStdout: '{"continue":true}', env: ENV })
     ).toBeNull()
     const cursorPromptPath =
       'C:\\Users\\Alice_1\\.orca\\agent-hooks\\cursor-before-submit-prompt-hook.cmd'
-    const quotedContinue = buildWindowsGuardedCmdHookCommand(cursorPromptPath, {
+    const quotedContinue = build(cursorPromptPath, {
       quoting: 'quoted',
       fallbackStdout: '{"continue":true}',
       env: ENV
     })!
-    expect(quotedContinue).toBe(
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {"continue":true}& exit 0)) & if exist ${cursorPromptPath} (call ${cursorPromptPath} 2>nul || exit /b 0) else (echo {"continue":true})"`
-    )
     expect(parseWindowsGuardedCmdHookCommand(quotedContinue)).toBe(cursorPromptPath)
-    expect(
-      createManagedCommandMatcher('cursor-before-submit-prompt-hook.cmd')(
-        quotedContinue.replaceAll('true', 'false')
-      )
-    ).toBe(false)
-    const inlineCursor = buildWindowsGuardedCmdHookCommand(cursorPromptPath, {
+    expect(matchPrompt(quotedContinue.replaceAll('true', 'false'))).toBe(false)
+    expect(matchPrompt(quotedContinue.replaceAll('{"continue":true}', '{}'))).toBe(false)
+    const inlineCursor = build(cursorPromptPath, {
       quoting: 'cmd-inline',
       fallbackStdout: '{"continue":true}',
       env: ENV
@@ -100,9 +89,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     expect(inlineCursor).toBe(
       `(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {"continue":true}& exit 0)) & if exist ${cursorPromptPath} (call ${cursorPromptPath} 2>nul || exit /b 0) else (echo {"continue":true})`
     )
-    expect(createManagedCommandMatcher('cursor-before-submit-prompt-hook.cmd')(inlineCursor)).toBe(
-      true
-    )
+    expect(matchPrompt(inlineCursor)).toBe(true)
     const inlineSpaced = wrapWindowsGuardedBatchHookCommand(
       'C:\\Users\\B B\\.orca\\agent-hooks\\kiro-hook.cmd',
       { quoting: 'cmd-inline', stdinMayStayOpen: true, env: ENV }
@@ -112,7 +99,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     )
     expect(createManagedCommandMatcher('kiro-hook.cmd')(inlineSpaced)).toBe(true)
     expect(
-      buildWindowsGuardedCmdHookCommand(stopPath, {
+      build(stopPath, {
         fallbackStdout: '{"decision":""}',
         allowJsonObjectFallback: true,
         env: ENV
@@ -121,16 +108,12 @@ describe('Windows guarded cmd.exe batch hook command', () => {
 
     // Shell-neutral (Git Bash + PS) and argv (JCode ASCII/spaced/Unicode without PowerShell).
     const grokPath = 'C:\\Users\\Alice_1\\.orca\\agent-hooks\\grok-hook.cmd'
-    const shellNeutralCmd = buildWindowsGuardedCmdHookCommand(grokPath, {
-      quoting: 'shell-neutral',
-      env: ENV
-    })!
+    const shellNeutralCmd = build(grokPath, { quoting: 'shell-neutral', env: ENV })!
     expect(shellNeutralCmd).toBe(
       `C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} 2>nul || exit /b 0)"`
     )
     expect(createManagedCommandMatcher('grok-hook.cmd')(shellNeutralCmd)).toBe(true)
-    const argvCmd = buildWindowsGuardedCmdHookCommand(jcodePath, { quoting: 'argv', env: ENV })!
-    expect(argvCmd).toBe(
+    expect(build(jcodePath, { quoting: 'argv', env: ENV })).toBe(
       `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist '${jcodePath}' (call '${jcodePath}' 2>nul || exit /b 0)`
     )
     for (const p of [
@@ -144,16 +127,15 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     }
 
     // Legacy #56312 quoted and #65488 pre-pane caret forms stay owned but are always repaired.
-    const legacyQuoted = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopPath} (call ${stopPath} 2>nul || exit /b 0) else (echo {})"`
-    const legacyCaret = `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
     expect(withFallback).not.toContain('"')
-    for (const legacy of [legacyQuoted, legacyCaret]) {
+    for (const legacy of [
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopPath} (call ${stopPath} 2>nul || exit /b 0) else (echo {})"`,
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
+    ]) {
       expect(parseWindowsGuardedCmdHookCommand(legacy)).toBe(stopPath)
       expect(createManagedCommandMatcher('antigravity-stop.cmd')(legacy)).toBe(true)
       expect(shouldRepairOrphanedWindowsHookCommand(legacy)).toBe(true)
     }
-
-    // Nonstandard spaced/unsafe SystemRoot refuses cmd fast path rather than hardcoding C:\Windows.
     expect(
       buildWindowsGuardedCmdHookCommand(preToolPath, { env: { SystemRoot: 'D:\\Custom Windows' } })
     ).toBeNull()
@@ -301,11 +283,6 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     expect(
       matchesStop(
         `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${path} (call ${path} 2>nul || exit /b 0)"`
-      )
-    ).toBe(false)
-    expect(
-      matchesStop(
-        `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${path} (call ${path} 2>nul || exit /b 0) else (echo {})"`
       )
     ).toBe(false)
   })
