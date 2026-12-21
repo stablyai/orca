@@ -21,6 +21,13 @@ type GitHubMetadataOptions = {
   /** The repo owner's transport; absent reads through this app. */
   target?: RuntimeClientTarget | null
   ownerRepo?: GitHubOwnerRepo | null
+  /** Mounted by a click (a popover, New issue): may start a stopped WSL distro (E9). */
+  wakeWslDistro?: boolean
+}
+
+// A waking read has its own entry: a passive refusal's failure memory or in-flight read can't answer it.
+function metadataRequestKey(cacheKey: string | null, wakeWslDistro: boolean | undefined) {
+  return cacheKey && wakeWslDistro ? `${cacheKey}\0wake` : cacheKey
 }
 
 export type RepoLabelsMetadataState = MetadataListState<string> & {
@@ -57,12 +64,14 @@ export function useRepoLabels(
   const repositoryKey = ownerRepo
     ? `${repoSelector}::${githubRepoIdentityKey(ownerRepo)}::${bound?.sourceContext ? getTaskSourceCacheScope(bound.sourceContext) : ''}::${operationScope}`
     : `${repoSelector}::${operationScope}`
-  const cacheKey =
+  const cacheKey = metadataRequestKey(
     repoPath || repoId
       ? runtimeEnvironmentId
         ? `runtime:${runtimeEnvironmentId}:${repositoryKey}`
         : repositoryKey
-      : null
+      : null,
+    options?.wakeWslDistro
+  )
 
   const result = useMetadataListRequest<GitHubLabelEntry>({
     cacheKey,
@@ -82,7 +91,8 @@ export function useRepoLabels(
             repoId: repoId ?? undefined,
             ...(bound?.sourceContext ? { sourceContext: bound.sourceContext } : {}),
             ...exact,
-            includeColors: true
+            includeColors: true,
+            ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
           })
       })
       return toGitHubLabelEntries(items)
@@ -121,12 +131,14 @@ export function useRepoAssignees(
   const repositoryKey = ownerRepo
     ? `${repoSelector}::${githubRepoIdentityKey(ownerRepo)}::${bound?.sourceContext ? getTaskSourceCacheScope(bound.sourceContext) : ''}::${operationScope}`
     : `${repoSelector}::${operationScope}`
-  const cacheKey =
+  const cacheKey = metadataRequestKey(
     repoPath || repoId
       ? runtimeEnvironmentId
         ? `runtime:${runtimeEnvironmentId}:${repositoryKey}`
         : repositoryKey
-      : null
+      : null,
+    options?.wakeWslDistro
+  )
 
   const result = useMetadataListRequest({
     cacheKey,
@@ -145,7 +157,8 @@ export function useRepoAssignees(
             repoPath: repoPath ?? '',
             repoId: repoId ?? undefined,
             ...(bound?.sourceContext ? { sourceContext: bound.sourceContext } : {}),
-            ...exact
+            ...exact,
+            ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
           })
       })
     }

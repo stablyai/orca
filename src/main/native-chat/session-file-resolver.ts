@@ -28,6 +28,7 @@ import {
 } from './transcript-discovery/host-readable-transcript-path'
 import type { SessionIdLookupAgent } from './transcript-discovery/session-file-id-layouts'
 import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan'
+import { findClaudeCwdSessionFile } from './transcript-discovery/session-file-resolver-claude-probe'
 import {
   findHostSessionFile,
   type HostSessionLookupOptions
@@ -68,6 +69,8 @@ export type ResolveSessionFileOptions = {
   claudeProjectsDir?: string
   /** Claude and Grok: probe this cwd's project bucket or session group first in each host root. */
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
@@ -176,6 +179,7 @@ async function resolveSessionFileById(
     return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
       wslTier: wslTier && !override,
       cwd: options.cwd,
+      cwdBucketOnly: options.cwdBucketOnly,
       signal,
       assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
@@ -254,6 +258,21 @@ async function resolveTiered(
   return findFirstInDirs(agent, sessionId, wslDirs, options)
 }
 
+async function findWslDirSessionFile(
+  agent: SessionIdLookupAgent,
+  dir: string,
+  sessionId: string,
+  options: HostSessionLookupOptions
+): Promise<string | null> {
+  if (agent === 'claude') {
+    const cwdHit = await findClaudeCwdSessionFile(dir, sessionId, options)
+    if (cwdHit || options.cwdBucketOnly) {
+      return cwdHit
+    }
+  }
+  return findWslSessionPath(agent, dir, sessionId, options.signal, options.includeCompressed)
+}
+
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
 async function findFirstInDirs(
   agent: SessionIdLookupAgent,
@@ -267,7 +286,7 @@ async function findFirstInDirs(
   for (const dir of dirs) {
     try {
       const hit = isWslUncPath(dir)
-        ? await findWslSessionPath(agent, dir, sessionId, signal, options.includeCompressed)
+        ? await findWslDirSessionFile(agent, dir, sessionId, options)
         : await findHostSessionFile(agent, dir, sessionId, options)
       if (hit) {
         const resolved = resolveHit ? await resolveHit(hit, dir) : hit
