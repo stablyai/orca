@@ -195,11 +195,23 @@ describe('orca telegram actions via connector.act', () => {
     await host.start()
     runtime.telegramHost = host
 
-    await host.stateStore.recordPerson(SCOUT, { userId: String(SAM), name: 'Sam', username: 'sam' })
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: String(SAM),
+      name: 'Sam',
+      username: 'Sam',
+      seenInDm: true
+    })
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: String(UNSEEN_MEMBER),
+      name: 'Alex',
+      username: 'alex',
+      seenInDm: false
+    })
     await host.stateStore.recordPerson(SCOUT, {
       userId: '9009',
       name: 'Stranger',
-      username: 'stranger'
+      username: 'stranger',
+      seenInDm: true
     })
     await host.stateStore.recordGroupChat(SCOUT, GROUP)
 
@@ -261,7 +273,7 @@ describe('orca telegram actions via connector.act', () => {
         result: {
           matches: [
             { ref: `telegram:${SCOUT}:${OWNER}`, label: 'Maya Lin (@mayalin, owner)' },
-            { ref: `telegram:${SCOUT}:${SAM}`, label: 'Sam (@sam)' },
+            { ref: `telegram:${SCOUT}:${SAM}`, label: 'Sam (@Sam)' },
             { ref: `telegram:${SCOUT}:${GROUP}`, label: 'Launch (Telegram group)' }
           ]
         }
@@ -290,7 +302,7 @@ describe('orca telegram actions via connector.act', () => {
       ok: true,
       result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${OWNER}:1001` } } }
     })
-    const samPost = await act('post', '@sam', { text: 'Ready for review.' })
+    const samPost = await act('post', '@Sam', { text: 'Ready for review.' })
     expect(samPost).toMatchObject({
       ok: true,
       result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1002` } } }
@@ -302,6 +314,23 @@ describe('orca telegram actions via connector.act', () => {
       ok: true,
       result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${GROUP}:12:1003` } } }
     })
+    await host.stateStore.bindThread(SCOUT, {
+      conversationId: `telegram:${SCOUT}:${GROUP}:chain:50`,
+      botId: bot.id,
+      chatId: GROUP,
+      kind: 'chain',
+      rootMessageId: 50,
+      messageIds: [50],
+      updatedAt: 1
+    })
+    const chainPost = await act('post', `telegram:${SCOUT}:${GROUP}:50`, { text: 'In chain.' })
+    expect(chainPost).toMatchObject({
+      ok: true,
+      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${GROUP}:1004` } } }
+    })
+    expect(host.stateStore.findThreadByReply(SCOUT, GROUP, 1004)?.conversationId).toBe(
+      `telegram:${SCOUT}:${GROUP}:chain:50`
+    )
     expect(sendCalls()).toEqual([
       {
         token: SCOUT_TOKEN,
@@ -332,6 +361,14 @@ describe('orca telegram actions via connector.act', () => {
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
         message_thread_id: 12
+      },
+      {
+        token: SCOUT_TOKEN,
+        chat_id: GROUP,
+        text: 'In chain.',
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true },
+        reply_parameters: { message_id: 50 }
       }
     ])
   })

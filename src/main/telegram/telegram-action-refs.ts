@@ -206,7 +206,10 @@ export async function resolveTelegramActionHost(
 
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */
 export async function sendTelegramActionPost(
-  stateStore: Pick<TelegramHostService['stateStore'], 'findThreadByTopic' | 'findThreadByReply'>,
+  stateStore: Pick<
+    TelegramHostService['stateStore'],
+    'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread'
+  >,
   entry: { client: TelegramBotApiClient; label: string },
   dest: PostableTelegramRef,
   args: ConnectorActionArgs,
@@ -256,6 +259,14 @@ export async function sendTelegramActionPost(
       signal: context.signal
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
+    if (dest.kind === 'message' && threadId === undefined) {
+      const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
+      if (chain) {
+        await stateStore
+          .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
+          .catch(() => undefined)
+      }
+    }
     const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
     return { ok: true, result: { target: { ref, label: entry.label } } }
   } catch (error) {

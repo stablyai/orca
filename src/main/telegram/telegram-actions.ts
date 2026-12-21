@@ -95,7 +95,7 @@ function listDestinations(
         name,
         username,
         label: meta.length ? `${name} (${meta.join(', ')})` : name,
-        seen: kind === 'owner' || Boolean(p),
+        seen: kind === 'owner' || (p !== undefined && p.seenInDm !== false),
         lastSeenAt: p?.lastSeenAt ?? 0
       })
     }
@@ -170,7 +170,9 @@ function resolveTarget(
     dest = parsed
   } else {
     const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
-    const handle = trimmed.startsWith('@') ? normalizeTelegramUsername(trimmed) : undefined
+    const handle = trimmed.startsWith('@')
+      ? normalizeTelegramUsername(trimmed).toLowerCase()
+      : undefined
     const found = entries.filter((e) =>
       numeric
         ? String(e.chatId) === trimmed

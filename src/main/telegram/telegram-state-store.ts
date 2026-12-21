@@ -130,7 +130,18 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    bot.seenPeople[person.userId] = { ...person, lastSeenAt: now }
+    const prev = bot.seenPeople[person.userId]
+    const seenInDm =
+      person.seenInDm === true || prev?.seenInDm === true
+        ? true
+        : person.seenInDm === false
+          ? false
+          : prev?.seenInDm
+    bot.seenPeople[person.userId] = {
+      ...person,
+      ...(seenInDm !== undefined ? { seenInDm } : {}),
+      lastSeenAt: now
+    }
     if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
       const entries = Object.entries(bot.seenPeople).sort(
         (a, b) => b[1].lastSeenAt - a[1].lastSeenAt
