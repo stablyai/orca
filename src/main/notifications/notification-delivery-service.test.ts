@@ -92,7 +92,7 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(announced.hasAnnouncement(request)).toBe(false)
 })
 
-it('a desktop-only completion leaves the tray clear and the next phone alert eligible', () => {
+it('a desktop-only worker burst leaves coordinator desktop, phone and tray alerts intact', () => {
   const phone: string[] = []
   let trayAttention = false
   const service = createNotificationDeliveryService({
@@ -118,11 +118,12 @@ it('a desktop-only completion leaves the tray clear and the next phone alert eli
   expect(service.dispatch({ ...done, notificationId: 'worker', desktopOnly: true })).toEqual({
     delivered: true
   })
-  expect(trayAttention).toBe(false)
-  expect(service.dispatch({ ...done, notificationId: 'coordinator' })).toEqual({
+  expect(service.dispatch({ ...done, notificationId: 'worker-2', desktopOnly: true })).toEqual({
     delivered: false,
     reason: 'cooldown'
   })
+  expect(trayAttention).toBe(false)
+  expect(service.dispatch({ ...done, notificationId: 'coordinator' })).toEqual({ delivered: true })
   expect(phone).toEqual(['coordinator'])
   expect(trayAttention).toBe(true)
 })

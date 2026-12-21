@@ -32,6 +32,7 @@ import {
 } from '@/attention/bot-spawned-agent'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
+import { findRegisteredTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { readNotificationPaneTitle } from './read-notification-pane-title'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
@@ -208,10 +209,16 @@ export function dispatchTerminalNotification(
           return false
         }
         const layout = state.terminalLayoutsByTabId[pane.tabId]
-        const ptyId = layout?.ptyIdsByLeafId?.[pane.leafId]
-        return (
-          layout?.activeLeafId === pane.leafId && (!event.ptyId || !ptyId || event.ptyId === ptyId)
-        )
+        const mounted = findRegisteredTerminalTab(pane.tabId, worktreeId)?.tab
+        const manager = mounted?.getManager()
+        const activePane = manager?.getActivePane()
+        const activeLeafId = manager ? activePane?.leafId : layout?.activeLeafId
+        if (activeLeafId !== pane.leafId) {
+          return false
+        }
+        const livePtyId = activePane && mounted?.getPtyIdForPane(activePane.id)
+        const ptyId = livePtyId ?? layout?.ptyIdsByLeafId?.[pane.leafId]
+        return !event.ptyId || !ptyId || event.ptyId === ptyId
       },
       botSpawnedNews: () =>
         isBotSpawnedNewsMuted(

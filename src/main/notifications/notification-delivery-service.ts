@@ -68,6 +68,7 @@ export function createNotificationDeliveryService(
   deps: NotificationDeliveryDependencies
 ): NotificationDeliveryService {
   const recentDesktopNotifications = new Map<string, number>()
+  const recentDesktopOnlyNotifications = new Map<string, number>()
   const recentMobileNotifications = new Map<string, number>()
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
@@ -258,7 +259,7 @@ export function createNotificationDeliveryService(
         // Collapse unkeyed worktree events across sources; attention keys isolate their own repeats.
         if (
           !reserveNotificationCooldown(
-            recentDesktopNotifications,
+            request.desktopOnly ? recentDesktopOnlyNotifications : recentDesktopNotifications,
             dedupeKeyFor(request),
             deps.now()
           )
