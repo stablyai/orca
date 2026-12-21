@@ -13,6 +13,7 @@ import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
+import type { AgentHookRowState } from '../../../../../../preload/api/preferences/settings-api'
 import type { AgentHookInstallStatus } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
 /** Up to three agent names joined in the copy's language. */
@@ -54,6 +55,16 @@ export function agentHookSyntaxErrorPaths(
   return statuses.every((status) => status.failureKind === 'parse' && status.configPath)
     ? statuses.map((status) => status.configPath)
     : null
+}
+
+/** A failed install is obsolete once every failed agent reads back installed with no recorded failure. */
+export function isAgentHookInstallFailureResolved(
+  statuses: readonly AgentHookInstallStatus[],
+  rows: readonly AgentHookRowState[]
+): boolean {
+  return statuses.every(({ agent }) =>
+    rows.some((row) => row.agent === agent && row.present !== false && !row.failure)
+  )
 }
 
 // Some failed writes, such as a swallowed Codex write error, report no detail.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { CircleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import {
   AgentHookInstallFailedDialog,
   agentHookInstallFailedTitle,
   agentHookSyntaxErrorPaths,
+  isAgentHookInstallFailureResolved,
   joinAgentLabels
 } from '../settings/agents/behavior/AgentHookInstallFailedDialog'
 
@@ -226,7 +227,8 @@ function InstallFailedCard({
 export function AgentHookNotices(): React.JSX.Element | null {
   const t = useTranslate()
   const [details, setDetails] = useState<AgentHookInstallStatus[] | null>(null)
-  // The store holds committed settings only, so a rolled-back save keeps the notice.
+  const stopWatchingFailure = useRef<(() => void) | null>(null)
+  // The store holds committed settings only, so a rolled-back save keeps the notices.
   const hooksOff = useAppStoreKey(
     'settings',
     (settings) => settings?.agentStatusHooksEnabled === false
@@ -234,26 +236,58 @@ export function AgentHookNotices(): React.JSX.Element | null {
   useEffect(() => {
     if (hooksOff) {
       toast.dismiss(NOTICE_TOAST_ID)
+      toast.dismiss(FAILED_TOAST_ID)
     }
   }, [hooksOff])
-  useEffect(
-    () =>
-      window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
-        if (notice.kind === 'on') {
-          toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
-          return
+  useEffect(() => {
+    const unsubscribe = window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
+      if (notice.kind === 'on') {
+        toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
+        return
+      }
+      const { statuses } = notice
+      const agents = statuses.map((status) => status.agent)
+      stopWatchingFailure.current?.()
+      // A later successful write for these agents, from any window or the CLI, retires the card.
+      const stop =
+        window.api.settings.onAgentHookOutcomes?.((outcomes) => {
+          if (!agents.some((agent) => outcomes.includes(agent))) {
+            return
+          }
+          void window.api.settings
+            .getAgentHookRows?.(agents)
+            .then((rows) => {
+              if (
+                stopWatchingFailure.current === stop &&
+                isAgentHookInstallFailureResolved(statuses, rows)
+              ) {
+                toast.dismiss(FAILED_TOAST_ID)
+              }
+            })
+            .catch((error: unknown) => console.error('Failed to read agent hooks:', error))
+        }) ?? null
+      stopWatchingFailure.current = stop
+      const onDetails = (): void => {
+        toast.dismiss(FAILED_TOAST_ID)
+        setDetails(statuses)
+      }
+      toast.custom(() => <InstallFailedCard statuses={statuses} onDetails={onDetails} />, {
+        ...CARD_TOAST,
+        id: FAILED_TOAST_ID,
+        onDismiss: () => {
+          if (stopWatchingFailure.current === stop) {
+            stop?.()
+            stopWatchingFailure.current = null
+          }
         }
-        const onDetails = (): void => {
-          toast.dismiss(FAILED_TOAST_ID)
-          setDetails(notice.statuses)
-        }
-        toast.custom(() => <InstallFailedCard statuses={notice.statuses} onDetails={onDetails} />, {
-          ...CARD_TOAST,
-          id: FAILED_TOAST_ID
-        })
-      }),
-    []
-  )
+      })
+    })
+    return () => {
+      unsubscribe?.()
+      stopWatchingFailure.current?.()
+      stopWatchingFailure.current = null
+    }
+  }, [])
   return details ? (
     <AgentHookInstallFailedDialog
       statuses={details}
