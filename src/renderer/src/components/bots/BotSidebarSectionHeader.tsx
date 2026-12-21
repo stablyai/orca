@@ -33,6 +33,7 @@ export function BotSidebarSectionHeader({
   newMenuOpen,
   onNewMenuOpenChange,
   canCreateGroup,
+  bots,
   onNewBot,
   onImport,
   onNewGroup
@@ -56,6 +57,7 @@ export function BotSidebarSectionHeader({
   newMenuOpen: boolean
   onNewMenuOpenChange: (open: boolean) => void
   canCreateGroup: boolean
+  bots: readonly Bot[]
   onNewBot: () => void
   onImport: () => void
   onNewGroup: (preset?: BotGroupPreset) => void
@@ -110,6 +112,7 @@ export function BotSidebarSectionHeader({
               open={newMenuOpen}
               onOpenChange={onNewMenuOpenChange}
               canCreateGroup={canCreateGroup}
+              bots={bots}
               hideNewGroupWhenUnavailable={windowScoped}
               onNewBot={onNewBot}
               onImport={onImport}

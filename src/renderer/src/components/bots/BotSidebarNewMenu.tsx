@@ -27,6 +27,7 @@ import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { useBotGroupPresets, type BotGroupPreset } from './bot-group-presets'
 import { useBots } from '@/lib/bot-catalog'
+import type { Bot } from '../../../../shared/bot-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { presetPick } from './bot-group-members-dialog-roster'
 import { BotGroupPresetsDialog } from './BotGroupPresetsDialog'
@@ -39,7 +40,8 @@ export function BotSidebarNewMenu({
   onNewBot,
   onImport,
   onNewGroup,
-  onNewFolder
+  onNewFolder,
+  bots: windowBots
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -49,6 +51,8 @@ export function BotSidebarNewMenu({
   onImport: () => void
   onNewGroup: (preset?: BotGroupPreset) => void
   onNewFolder?: () => void
+  /** The bots this sidebar can start a group with; all listed bots when absent. */
+  bots?: readonly Bot[]
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
@@ -57,14 +61,15 @@ export function BotSidebarNewMenu({
     : t('bots.groups.newGroup', 'New group')
   const presets = useBotGroupPresets()
   const [managingPresets, setManagingPresets] = React.useState(false)
-  const blockedReason = canCreateGroup
-    ? null
-    : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+  const needsTwo = t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+  const blockedReason = canCreateGroup ? null : needsTwo
   const newGroupLabel = t('bots.groups.presets.custom', 'New group…')
-  const bots = useBots()
+  const listedBots = useBots()
+  const bots = windowBots ?? listedBots
   const canMix = !isPairedWebClientWindow()
   const presetReason = (preset: BotGroupPreset): string | null =>
     blockedReason ??
+    (preset.botKeys.length < 2 ? needsTwo : null) ??
     (presetPick(preset.botKeys, bots, canMix).length === preset.botKeys.length
       ? null
       : t(

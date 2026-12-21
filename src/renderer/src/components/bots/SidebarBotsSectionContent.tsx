@@ -243,6 +243,7 @@ export function SidebarBotsSectionContent({
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
             canCreateGroup={bots.length >= 2}
+            bots={bots}
             onNewBot={openNewBot}
             onImport={() => setCreation('import')}
             onNewGroup={groupEditor.newGroup}
