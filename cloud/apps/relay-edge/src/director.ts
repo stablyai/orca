@@ -18,7 +18,7 @@ import { ASSIGNMENT_LIMITS } from '../../../packages/relay-contract/src/assignme
 import { hashCredential } from '../../relay/src/credentials/credential-store'
 import type { VerifyBody } from './admin'
 import { b64url } from './bytes'
-import { HOST_CAPABILITIES_HEADER, directorAlternateCellUrls, directorAuthOrigin, directorFallbackCellUrl, directorFrontDoorFor, directorLocationHint, directorRegionCatalog, parseHostCapabilities, type DirectorConfig } from './director-config'
+import { HOST_CAPABILITIES_HEADER, directorAlternateCellUrls, directorAuthOrigin, directorFrontDoorFor, directorLocationHint, directorRegionCatalog, parseHostCapabilities, type DirectorConfig } from './director-config'
 import type { DirectorAsk } from './director-assign'
 import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay-director'
 import { HOST_ID, readBearer, type RelayJwtResult } from './jwt'
@@ -166,7 +166,7 @@ async function resolve(request: Request, ctx: DirectorContext): Promise<Response
   const { relayHostId, resumeToken } = body.data
   let answer: DirectorVerifyAnswer
   try {
-    answer = await ctx.host(relayHostId).directorVerify({ relayHostId, kind: 'resume', tokenHash: hashCredential(resumeToken) }, directorFallbackCellUrl(ctx.config, relayHostId))
+    answer = await ctx.host(relayHostId).directorVerify({ relayHostId, kind: 'resume', tokenHash: hashCredential(resumeToken) }, ctx.config.edgeUrl)
   } catch {
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
   }
@@ -247,7 +247,7 @@ async function inviteMove(request: Request, relayHostId: string, ctx: DirectorCo
     if (answered) { return }
     answered = true
     clearTimeout(timer)
-    void answerInviteFrame(event.data, relayHostId, ctx.host(relayHostId), directorFallbackCellUrl(ctx.config, relayHostId)).then((answer) => {
+    void answerInviteFrame(event.data, relayHostId, ctx.host(relayHostId), ctx.config.edgeUrl).then((answer) => {
       try {
         server.send(answer.frame)
         server.close(answer.code, answer.reason)

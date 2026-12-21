@@ -208,12 +208,11 @@ export function directorCellUrl(config: DirectorConfig, relayHostId: string, cou
   return directorFrontDoorFor(config, relayHostId, country)?.url ?? config.edgeUrl
 }
 
-// The cell URL for a host this endpoint never answered (resolve and the invite move, from a row a
-// legacy push left): the front door for a listed host, else the edge. A phone's country says
-// nothing about the host's network, so it is not consulted.
-export function directorFallbackCellUrl(config: DirectorConfig, relayHostId: string): string {
-  return directorFrontDoorFor(config, relayHostId, undefined)?.url ?? config.edgeUrl
-}
+// Resolve and the invite move answer the URL this endpoint last handed the host. For a row a
+// legacy push left (no URL recorded) they answer the edge URL, listed or not: what the push placed.
+// A phone moves only to a strictly newer epoch, so a same-epoch answer naming another URL is one
+// it cannot take; only an assign changes the host's URL (directorFrontDoorFor), and the URL it
+// records is what these answer from then on.
 
 // AssignmentResponse.authOrigin, as the legacy director's edgeAuthOrigin (cloud/apps/relay/src/
 // edge-relay-route.ts): only for an ask carrying front-door-auth-v1, only with

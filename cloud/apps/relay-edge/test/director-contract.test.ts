@@ -8,7 +8,7 @@ import { RelayHttpError, requestRelayAssignment } from '../../../../src/main/run
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
-import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
+import { RelayDirectorMoveNotNewerError, resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
 import { ALIAS_HOST, DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -316,12 +316,12 @@ describe('desktop and phone: a host listed in DIRECTOR_FRONT_DOOR_HOSTS', () => 
     expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: unlisted.fetch })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
   })
 
-  it('a row a legacy push left (no URL recorded) is answered the front door at its epoch, no bump, no wipe', async () => {
+  it('a row a legacy push left (no URL recorded): resolve answers the edge until the desktop assigns, which records the front door at its epoch, no wipe', async () => {
     const d = director(LISTED)
     await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 4 })
     await pairPhone(d)
-    // Resolve before any edge assign: the listed host's fallback is the front door.
-    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 4 })
+    // Before any edge assign: the edge URL, what the push placed (never a same-epoch move elsewhere).
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 4 })
     expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 4 })
     expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 4 })
   })
@@ -343,12 +343,25 @@ describe('desktop and phone: a host listed in DIRECTOR_FRONT_DOOR_HOSTS', () => 
     expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: unlisted })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 6 })
   })
 
-  it('an invite for a listed host moves the phone to the front door', async () => {
+  // A pending invite naming the edge origin at the pushed epoch, for a host listed after the push
+  // (the cutover): the move echoes the phone's own assignment, which it keeps and redials. A
+  // same-epoch move naming the front door would be refused as not newer.
+  it('a pending invite naming the edge origin for a listed legacy-pushed host is echoed, never a same-epoch move', async () => {
+    const d = director(LISTED)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    const relay: Omit<Parameters<typeof resolvePairingInviteThroughDirector>[0]['relay'], 'inviteToken'> = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: EDGE_URL, assignmentEpoch: 2, relayHostId: HOST, inviteExpiresAt: Date.now() + 60_000 }
+    const invite = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
+    const answer = await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: invite.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) }).catch((e: unknown) => e)
+    expect(answer).toBeInstanceOf(RelayDirectorMoveNotNewerError)
+    expect(answer).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 2, currentCellUrl: EDGE_URL, currentAssignmentEpoch: 2 })
+  })
+
+  it('an invite for a listed host moves the phone to the front door once the desktop assigned', async () => {
     const d = director(LISTED)
     await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
     const relay: Omit<Parameters<typeof resolvePairingInviteThroughDirector>[0]['relay'], 'inviteToken'> = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: 'https://old.cell.example', assignmentEpoch: 0, relayHostId: HOST, inviteExpiresAt: Date.now() + 60_000 }
     const before = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
-    expect(await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: before.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    expect(await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: before.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 2 })
     await assign(d, { fetch: d.fetchFrom('US') })
     const after = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-2')
     expect(await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: after.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })

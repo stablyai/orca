@@ -1,7 +1,7 @@
 // Edge-native director configuration and its pure rules: off unless DIRECTOR_HOSTNAME is set and
 // valid, and country routing to the front door.
 import { describe, expect, it } from 'vitest'
-import { directorAlternateCellUrls, directorAuthOrigin, directorCellUrl, directorFallbackCellUrl, directorFrontDoorFor, directorLocationHint, parseDirectorConfig, type DirectorConfig } from '../src/director-config'
+import { directorAlternateCellUrls, directorAuthOrigin, directorCellUrl, directorFrontDoorFor, directorLocationHint, parseDirectorConfig, type DirectorConfig } from '../src/director-config'
 import { ALIAS_HOST, DIRECTOR_HOST, EDGE_URL, FRONT_DOOR_URL } from './director-fixture'
 
 // Obviously fake 16-character host ids.
@@ -151,11 +151,6 @@ describe('per-host front door (DIRECTOR_FRONT_DOOR_HOSTS)', () => {
     expect(directorLocationHint(directorFrontDoorFor(listed, LISTED, 'US'), 'us-central1')).toBe('enam')
     expect(directorLocationHint(directorFrontDoorFor(listed, LISTED, 'US'), undefined)).toBeUndefined()
     expect(directorLocationHint(directorFrontDoorFor(listed, LISTED, 'CN'), 'us-central1')).toBe('apac')
-  })
-
-  it('the resolve and invite fallback is the front door for a listed host, whatever the asker country', () => {
-    expect(directorFallbackCellUrl(listed, LISTED)).toBe(FRONT_DOOR_URL)
-    expect(directorFallbackCellUrl(listed, UNLISTED)).toBe(EDGE_URL)
   })
 
   it('authOrigin applies to a listed host answered with the front door', () => {
