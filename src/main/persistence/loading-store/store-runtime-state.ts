@@ -179,6 +179,8 @@ export class StoreRuntimeState {
   readonly gitUsernameCache = new Map<string, string>()
   readonly protectedSecrets: ProtectedSecretPersistence
   loadNeedsSave = false
+  /** As of the load's sweeps: a later failed record read must not reopen what they purged. */
+  loadProvedReposUnmoved = false
   originalExperimentalNativeChat?: { readonly experimentalNativeChat: unknown }
   flushOrThrow!: () => void
   runDurableMutation!: RunDurableMutationFn

@@ -14,9 +14,10 @@ import type {
   GOOGLE_SETUP_STARTED_FROM,
   GoogleSetupKeyCandidate
 } from '../../../../../../shared/rpc-contract/google-setup-params'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
+import {
+  googleSetupAwaitsKey,
+  type GoogleSetupCard,
+  type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
 import type { GoogleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
 
@@ -230,7 +231,23 @@ export async function startGoogleSetupInChat(
   bot: Pick<Bot, 'id'> & Parameters<typeof openBotHomeTab>[0],
   from: (typeof GOOGLE_SETUP_STARTED_FROM)[number],
   options?: { newApp?: true }
-): Promise<void> {
-  await callBotRpc(bot, 'bots.googleSetup.start', { botId: bot.id, from, ...options })
+): Promise<GoogleSetupRun> {
+  const { run } = await callBotRpc<{ run: GoogleSetupRun }>(bot, 'bots.googleSetup.start', {
+    botId: bot.id,
+    from,
+    ...options
+  })
   await openBotHomeTab(bot)
+  return run
+}
+
+/** Starts the setup on an app already on the host: the run carries on from the team's app. */
+export async function startImportedGoogleSetupInChat(
+  bot: Parameters<typeof startGoogleSetupInChat>[0]
+): Promise<void> {
+  const run = await startGoogleSetupInChat(bot, 'add-connector')
+  // A run past the key needs no import: an older host would re-run it and wake the bot.
+  if (googleSetupAwaitsKey(run)) {
+    await answerGoogleSetup(bot, 'path', ['import'])
+  }
 }

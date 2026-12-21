@@ -156,7 +156,7 @@ async function readPrivatePosixCredentialFile(path: string): Promise<string | nu
       throw new Error('unsafe credential file')
     }
     const bytes = await readPrivateHandleBounded(handle, metadata.size)
-    return decodeUtf8CredentialBytes(bytes)
+    return bytes.length ? decodeUtf8CredentialBytes(bytes) : null
   } finally {
     await handle.close()
   }
@@ -166,7 +166,7 @@ export async function readAntigravityCredentialFile(path: string): Promise<strin
   try {
     if (process.platform === 'win32') {
       const raw = await readPrivateWindowsCredentialFile(path, MAX_ANTIGRAVITY_CREDENTIAL_BYTES)
-      return raw ? decodeUtf8CredentialBytes(raw) : null
+      return raw?.length ? decodeUtf8CredentialBytes(raw) : null
     }
     return await readPrivatePosixCredentialFile(path)
   } catch {
