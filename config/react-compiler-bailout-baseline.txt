@@ -109,7 +109,7 @@
 7 src/renderer/src/components/editor/rich-markdown/commands/useRichMarkdownMenuController.ts
 1 src/renderer/src/components/editor/rich-markdown/document/useRichMarkdownReconcileRoundTrip.ts
 1 src/renderer/src/components/editor/rich-markdown/instance/useRichMarkdownEditorInstance.ts
-2 src/renderer/src/components/editor/rich-markdown/links/useLinkBubble.ts
+1 src/renderer/src/components/editor/rich-markdown/links/useLinkBubble.ts
 4 src/renderer/src/components/editor/rich-markdown/review/useRichMarkdownReviewController.ts
 1 src/renderer/src/components/editor/rich-markdown/review/useRichMarkdownReviewData.ts
 12 src/renderer/src/components/editor/rich-markdown/tables/RichMarkdownTableControls.tsx

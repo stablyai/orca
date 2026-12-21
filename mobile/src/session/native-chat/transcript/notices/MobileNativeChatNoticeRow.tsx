@@ -1,5 +1,4 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
@@ -9,6 +8,7 @@ import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-nati
 import { MobileNativeChatInterruptedContinueButton } from './MobileNativeChatInterruptedContinueButton'
 import {
   nativeChatNoticeBlock,
+  nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -20,11 +20,17 @@ import {
   MobileNativeChatNoticeContext
 } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileNativeChatChecklist } from '../../input/tasks/MobileNativeChatTaskList'
+import {
+  planDocumentChecklist,
+  planStepLabelMarkdown
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
   MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
+  MobileNativeChatHarnessSwitchedDivider,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -36,7 +42,7 @@ import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatAccountSwitchNoticeText } from './native-chat-account-switch-notice-text'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { mobileNoticeLook, noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -119,7 +125,7 @@ export function MobileNativeChatNoticeRow({
   if (botCard) {
     return botCard
   }
-  const look = mobileNoticeLook(notice, cardId)
+  const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const failureDetail = agentSessionFailureDetailText(failure)
@@ -192,15 +198,7 @@ export function MobileNativeChatNoticeRow({
     case 'compaction':
       return <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
     case 'harness-switched':
-      return (
-        <MobileNativeChatDivider
-          label={t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
-            from: mobileTuiAgentLabel(look.fromAgent),
-            to: mobileTuiAgentLabel(look.toAgent)
-          })}
-          fontScale={fontScale}
-        />
-      )
+      return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
@@ -271,18 +269,31 @@ export function MobileNativeChatNoticeRow({
               )}
         </MobileNativeChatQuietNotice>
       )
-    case 'plan':
+    case 'plan': {
+      const checklist = planDocumentChecklist(notice.text)
+      const planMarkdown = (content: string) => (
+        <MobileNativeChatMarkdown
+          content={content}
+          rangeSelectable
+          textScale={fontScale}
+          onLongPress={onLongPress}
+        />
+      )
       return (
         <View style={styles.card}>
           <Text style={styles.planTitle}>{copy.plan}</Text>
-          <MobileNativeChatMarkdown
-            content={notice.text}
-            rangeSelectable
-            textScale={fontScale}
-            onLongPress={onLongPress}
-          />
+          {checklist ? (
+            <MobileNativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(planStepLabelMarkdown(text))}
+              fontScale={fontScale}
+            />
+          ) : (
+            planMarkdown(notice.text)
+          )}
         </View>
       )
+    }
     case 'aside':
       return (
         <MobileNativeChatQuietNotice {...quiet}>

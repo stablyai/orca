@@ -251,7 +251,9 @@ export async function getRuntimeGitRemoteFileUrl(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       relativePath: args.relativePath,
       line: args.line,
-      endLine: args.endLine
+      endLine: args.endLine,
+      // Only a click asks, a user act; the local twin is ungated.
+      wakeWslDistro: true
     },
     { timeoutMs: 15_000 }
   )
@@ -272,7 +274,7 @@ export async function getRuntimeGitRemoteCommitUrl(
   return callRuntimeRpc<string | null>(
     target,
     'git.remoteCommitUrl',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), sha: args.sha },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), sha: args.sha, wakeWslDistro: true },
     { timeoutMs: 15_000 }
   )
 }
