@@ -40,10 +40,20 @@ export function AgentHookInstallFailedDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(false)
+  const summary = (
+    <>
+      <span className="shrink-0 font-medium text-foreground">{label}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {isAgentHookParseFailure(status)
+          ? t('agentHooks.syntaxErrorShort', 'Syntax error')
+          : status.detail}
+      </span>
+    </>
+  )
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
+        <DialogHeader className="text-left">
           <DialogTitle>
             <span className="flex items-center gap-2">
               <CircleAlert className="size-4 shrink-0 text-destructive" />
@@ -54,46 +64,48 @@ export function AgentHookInstallFailedDialog({
             {t('agentHooks.fixThenRetry', 'Fix the file, then try again.')}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-w-0">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-            className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <span className="shrink-0 font-medium text-foreground">{label}</span>
-            <span className="truncate">
-              {isAgentHookParseFailure(status)
-                ? t('agentHooks.syntaxErrorShort', 'Syntax error')
-                : status.detail}
-            </span>
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
-                expanded && 'rotate-90'
-              )}
-            />
-          </button>
-          {expanded ? (
-            <div className="relative mt-2 rounded-lg border border-input bg-muted/25 py-2 pr-9 pl-3">
-              <pre className="font-mono text-xs leading-[18px] break-all whitespace-pre-wrap text-muted-foreground">
-                {status.configPath}
-              </pre>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="icon-xs"
-                aria-label={t('agentHooks.copyPath', 'Copy path')}
-                className="absolute top-1.5 right-1.5"
-                onClick={() => void window.api.ui.writeClipboardText(status.configPath)}
-              >
-                <Copy />
-              </Button>
-            </div>
-          ) : null}
-        </div>
-        <DialogFooter>
+        {/* Only a known file path has anything to disclose or copy. */}
+        {status.configPath ? (
+          <div className="min-w-0">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              className="inline-flex max-w-full min-w-0 items-start gap-1.5 rounded-sm text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              {summary}
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  'mt-[3px] size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+                  expanded && 'rotate-90'
+                )}
+              />
+            </button>
+            {expanded ? (
+              <div className="relative mt-2 rounded-lg border border-input bg-muted/25 py-2 pr-9 pl-3">
+                <pre className="font-mono text-xs leading-[18px] break-all whitespace-pre-wrap text-muted-foreground">
+                  {status.configPath}
+                </pre>
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  aria-label={t('agentHooks.copyPath', 'Copy path')}
+                  className="absolute top-1.5 right-1.5"
+                  onClick={() => void window.api.ui.writeClipboardText(status.configPath)}
+                >
+                  <Copy />
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
+            {summary}
+          </div>
+        )}
+        <DialogFooter className="flex-row flex-wrap justify-end">
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('common.close', 'Close')}
           </Button>

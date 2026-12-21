@@ -11,7 +11,7 @@ import type {
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
-import type { AgentHookEnableResult } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
@@ -23,13 +23,21 @@ export const settingsApi = {
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
-  setAgentHookEnabled: (args: { agent: string; enabled: boolean }): Promise<void> =>
-    ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
+  setAgentHookEnabled: (args: {
+    agent: string
+    enabled: boolean
+    retry?: boolean
+  }): Promise<void> => ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 
-  onAgentHookEnableResult: (callback: (result: AgentHookEnableResult) => void): (() => void) =>
+  getAgentHookInstallFailures: (): Promise<AgentHookInstallStatus[]> =>
+    ipcRenderer.invoke('settings:get-agent-hook-install-failures'),
+
+  onAgentHookInstallFailures: (
+    callback: (failures: AgentHookInstallStatus[]) => void
+  ): (() => void) =>
     subscribeToIpc(
-      'agentHooks:enableResult',
-      (_event: Electron.IpcRendererEvent, result: AgentHookEnableResult) => callback(result)
+      'agentHooks:installFailures',
+      (_event: Electron.IpcRendererEvent, failures: AgentHookInstallStatus[]) => callback(failures)
     ),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>

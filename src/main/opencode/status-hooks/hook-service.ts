@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { notePluginStatusWrite } from '../../agent-hooks/installation/plugin-status-write'
 import { join } from 'node:path'
 import {
   existsSync,
@@ -49,6 +50,8 @@ type OpenCodeHookVariant = {
   /** Install a TUI copy only for OpenCode variants that support it. */
   installsTuiPlugin?: boolean
   tuiOnlyDirectory?: string
+  /** The plugin agent whose launch status this variant writes. */
+  statusAgent?: 'opencode' | 'opencode2'
 }
 
 // IDs are hashed downstream, so separators are valid; cap pathological input.
@@ -63,6 +66,7 @@ export class OpenCodeHookService {
   private readonly overlayDir: string
   private readonly installsTuiPlugin: boolean
   private readonly tuiOnlyDirectory: string | undefined
+  private readonly statusAgent: string | undefined
   readonly configDirGc: OpenCodeDirGcLifecycle
 
   constructor(variant?: OpenCodeHookVariant | (() => string)) {
@@ -79,11 +83,13 @@ export class OpenCodeHookService {
             legacyHooksDir: OPENCODE_LEGACY_HOOKS_DIR,
             overlayDir: OPENCODE_OVERLAY_DIR,
             pluginSource: getOpenCodePluginSource,
-            installsTuiPlugin: true
+            installsTuiPlugin: true,
+            statusAgent: 'opencode'
           })
     this.pluginSource = config.pluginSource
     this.installsTuiPlugin = config.installsTuiPlugin === true
     this.tuiOnlyDirectory = config.tuiOnlyDirectory
+    this.statusAgent = config.statusAgent
     this.pluginFileName = config.pluginFileName
     this.legacyHooksDir = config.legacyHooksDir
     this.overlayDir = config.overlayDir
@@ -121,6 +127,7 @@ export class OpenCodeHookService {
     existingConfigDir?: string | undefined,
     defaultConfigDir?: string
   ): Record<string, string> {
+    this.noteStatusWrite(false)
     if (!isUsableId(ptyId)) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
     }
@@ -130,6 +137,7 @@ export class OpenCodeHookService {
     if (!existingConfigDir || existingConfigDir === managedConfigDir) {
       try {
         this.writePluginToConfigDir(defaultConfigDir ?? resolveOpenCodeConfigDirectory())
+        this.noteStatusWrite(true)
         return {}
       } catch {
         return {}
@@ -151,6 +159,7 @@ export class OpenCodeHookService {
         this.mirrorUserConfig(existingConfigDir, overlayDir)
       }
       this.writePluginIntoOverlay(overlayDir)
+      this.noteStatusWrite(true)
       this.configDirGc.reference(overlayDir)
       return { OPENCODE_CONFIG_DIR: overlayDir }
     } catch {
@@ -285,6 +294,12 @@ export class OpenCodeHookService {
     writeOpenCodeOverlayManifest(overlayDir, nextManifest)
   }
 
+  private noteStatusWrite(written: boolean): void {
+    if (this.statusAgent) {
+      notePluginStatusWrite(this.statusAgent, written)
+    }
+  }
+
   private writePluginIntoOverlay(overlayDir: string): void {
     this.writePluginToDirectory(overlayDir, 'overlay')
   }
@@ -321,5 +336,6 @@ export const openCode2HookService = new OpenCodeHookService({
   legacyHooksDir: OPENCODE2_LEGACY_HOOKS_DIR,
   overlayDir: 'opencode2-config-overlays',
   pluginSource: getOpenCode2PluginSource,
-  installsTuiPlugin: true
+  installsTuiPlugin: true,
+  statusAgent: 'opencode2'
 })

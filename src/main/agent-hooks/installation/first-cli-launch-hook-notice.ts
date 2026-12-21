@@ -1,5 +1,6 @@
 import { isRestoreSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
+  isAgentHookInstallFailure,
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission,
   type AgentHookAdmission,
@@ -20,20 +21,16 @@ type NoticeSettings = NonNullable<AgentStatusHooksSettings> &
 export type FirstCliLaunchStore = {
   getSettings: () => NoticeSettings
   updateSettingsAndFlush: (
-    updates: { agentHookAdmission: AgentHookAdmission },
-    options?: { shouldUpdate?: (current: NoticeSettings) => boolean }
+    updates: Record<string, never>,
+    options: {
+      shouldUpdate: (current: NoticeSettings) => boolean
+      deriveUpdates: (current: NoticeSettings) => { agentHookAdmission: AgentHookAdmission }
+    }
   ) => Promise<unknown>
   isWritesFrozen?: () => boolean
 }
 
-/** A committed launch: only a fresh local process the user started can settle the first-launch notice. */
-export type CliAgentLaunchCandidate = {
-  agent: string | null | undefined
-  eligible: boolean
-  send: (notice: AgentHookNotice) => unknown
-}
-
-/** `typed`: an agent the shell's foreground scan found; otherwise the spawn request. */
+/** `typed`: an agent typed in a shell, already checked against fresh typed input; otherwise the spawn request. */
 export type CliLaunch =
   | 'typed'
   | {
@@ -41,20 +38,28 @@ export type CliLaunch =
       wslDistro?: string | null
       spawnIntent?: unknown
       resumeProviderSession?: unknown
+      reopensPane?: unknown
     }
 
-/** A new local process the user asked for, or an agent typed in a shell since main attached. */
-export function isFreshLocalCliLaunch(
-  launch: CliLaunch,
-  run: { freshSpawn: boolean; firstUserInputAt: number | null }
-): boolean {
-  return launch === 'typed'
-    ? run.firstUserInputAt !== null
-    : run.freshSpawn &&
-        !launch.connectionId &&
-        !launch.wslDistro &&
-        !isRestoreSpawnIntent(launch.spawnIntent) &&
-        launch.resumeProviderSession == null
+/** A committed launch; only a fresh local process the user started can settle the first-launch notice. */
+export type CliAgentLaunchCandidate = {
+  agent: string | null | undefined
+  launch: CliLaunch
+  run: { freshSpawn: boolean }
+  send: (notice: AgentHookNotice) => unknown
+}
+
+/** A new local process the user asked for, never a restored or reopened pane, or an agent typed in a shell. */
+export function isFreshLocalCliLaunch(launch: CliLaunch, run: { freshSpawn: boolean }): boolean {
+  return (
+    launch === 'typed' ||
+    (run.freshSpawn &&
+      !launch.connectionId &&
+      !launch.wslDistro &&
+      !launch.reopensPane &&
+      !isRestoreSpawnIntent(launch.spawnIntent) &&
+      launch.resumeProviderSession == null)
+  )
 }
 
 /** `installed`, a failed status, or null when the install was skipped or its result is unknown. */
@@ -63,11 +68,11 @@ export type FirstCliLaunchVerdict = 'installed' | AgentHookInstallStatus | null
 export type FirstCliLaunchDeps = {
   store?: FirstCliLaunchStore
   verify?: (agent: AgentHookWriteTarget) => Promise<FirstCliLaunchVerdict>
-  reportFailure?: (status: AgentHookInstallStatus) => void
 }
 
-let settleChain: Promise<unknown> = Promise.resolve()
 let desktop: Required<FirstCliLaunchDeps> | undefined
+// One verification per agent at a time; concurrent launches of that agent join it.
+const verifying = new Map<AgentHookWriteTarget, Promise<boolean>>()
 // One failure toast per agent per app session; the phase stays armed for a later launch.
 const failureShown = new Set<string>()
 
@@ -76,26 +81,27 @@ export function bindFirstCliLaunch(deps: Required<FirstCliLaunchDeps>): void {
   desktop = deps
 }
 
-function serialize(run: () => Promise<boolean>): Promise<boolean> {
-  const next = settleChain.then(run, run).catch((error: unknown) => {
-    console.warn('[agent-hooks] CLI hooks notice failed:', error)
-    return false
-  })
-  settleChain = next
-  return next
-}
+const isAwaitingLaunch = (settings: NoticeSettings): boolean =>
+  readAgentHookAdmission(settings)?.phase === 'awaiting_launch'
 
-/** Settles awaiting_launch once; returns whether this call settled it. */
-async function settleAwaitingLaunch(store: FirstCliLaunchStore): Promise<boolean> {
-  const admission = readAgentHookAdmission(store.getSettings())
-  if (admission?.phase !== 'awaiting_launch' || isHookStartupQuitting(store)) {
-    return false
-  }
+/** Writes only the phase, against the record as the write lands; true only for the committed winner. */
+async function settleAwaitingLaunch(
+  store: FirstCliLaunchStore,
+  accept: (current: NoticeSettings) => boolean
+): Promise<boolean> {
+  let won = false
   await store.updateSettingsAndFlush(
-    { agentHookAdmission: { ...admission, phase: 'settled' } },
-    { shouldUpdate: (current) => readAgentHookAdmission(current)?.phase === 'awaiting_launch' }
+    {},
+    {
+      shouldUpdate: (current) =>
+        isAwaitingLaunch(current) && accept(current) && !isHookStartupQuitting(store),
+      deriveUpdates: (current) => {
+        won = true
+        return { agentHookAdmission: { ...readAgentHookAdmission(current)!, phase: 'settled' } }
+      }
+    }
   )
-  return readAgentHookAdmission(store.getSettings())?.phase === 'settled'
+  return won
 }
 
 /** The first eligible CLI launch shows the notice after a verified install, or the failure toast. */
@@ -105,63 +111,78 @@ export function noteCommittedCliAgentLaunch(
 ): Promise<boolean> {
   const store = deps.store ?? desktop?.store
   const verify = deps.verify ?? desktop?.verify
-  const reportFailure = deps.reportFailure ?? desktop?.reportFailure
   const target = candidate.agent ? normalizeAgentHookWriteTarget(candidate.agent) : null
-  const eligible = (): boolean =>
-    Boolean(store && target && verify) &&
-    readAgentHookAdmission(store!.getSettings())?.phase === 'awaiting_launch' &&
-    isAgentStatusHooksEnabledForAgent(store!.getSettings(), target!)
-  if (!candidate.eligible || !eligible()) {
+  if (
+    !store ||
+    !verify ||
+    !target ||
+    verifying.has(target) ||
+    !isFreshLocalCliLaunch(candidate.launch, candidate.run)
+  ) {
     return Promise.resolve(false)
   }
-  return serialize(async () => {
-    if (!eligible()) {
-      return false
-    }
-    const verdict = await verify!(target!)
-    if (verdict !== 'installed') {
-      if (verdict && !failureShown.has(target!) && eligible()) {
-        failureShown.add(target!)
-        reportFailure?.(verdict)
+  const eligible = (settings: NoticeSettings): boolean =>
+    isAwaitingLaunch(settings) && isAgentStatusHooksEnabledForAgent(settings, target)
+  if (!eligible(store.getSettings())) {
+    return Promise.resolve(false)
+  }
+  const run = (async () => {
+    const verdict = await verify(target)
+    if (verdict !== null && verdict !== 'installed') {
+      if (!failureShown.has(target) && eligible(store.getSettings())) {
+        failureShown.add(target)
         candidate.send({ kind: 'failed', status: verdict })
       }
       return false
     }
-    if (!(await settleAwaitingLaunch(store!))) {
+    if (verdict !== 'installed' || !(await settleAwaitingLaunch(store, eligible))) {
       return false
     }
+    failureShown.delete(target)
     candidate.send({ kind: 'on' })
     return true
-  })
+  })()
+    .catch((error: unknown) => {
+      console.warn('[agent-hooks] CLI hooks notice failed:', error)
+      return false
+    })
+    .finally(() => verifying.delete(target))
+  verifying.set(target, run)
+  return run
 }
 
-/** A desktop edit that moved the global default from Chat to CLI and installed without failures. */
-export function noteGlobalCliDefault(
+/** A desktop edit that moved the global default from Chat to CLI, verified for the agents it installed. */
+export async function noteGlobalCliDefault(
   store: FirstCliLaunchStore,
   before: NoticeSettings,
   after: NoticeSettings,
-  failures: readonly AgentHookInstallStatus[],
+  statuses: readonly AgentHookInstallStatus[],
   send: (notice: AgentHookNotice) => unknown
 ): Promise<boolean> {
+  const stillCli = (settings: NoticeSettings): boolean =>
+    settings.agentDefaultSurface !== 'chat' &&
+    settings.agentStatusHooksEnabled !== false &&
+    (readAgentHookAdmission(settings)?.phase ?? 'waiting') !== 'waiting' &&
+    statuses.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
   if (
     before.agentDefaultSurface !== 'chat' ||
     after.agentDefaultSurface === 'chat' ||
-    failures.length > 0 ||
-    after.agentStatusHooksEnabled === false ||
-    (readAgentHookAdmission(after)?.phase ?? 'waiting') === 'waiting'
+    !statuses.some((status) => status.state === 'installed') ||
+    statuses.some(isAgentHookInstallFailure) ||
+    !stillCli(store.getSettings())
   ) {
-    return Promise.resolve(false)
+    return false
   }
-  return serialize(async () => {
-    // The notice shows once: this edit settles a profile still waiting for its first launch.
-    await settleAwaitingLaunch(store)
-    send({ kind: 'on' })
-    return true
-  })
+  // A profile still awaiting its first launch shows the notice once, to whichever claim settles it.
+  if (isAwaitingLaunch(store.getSettings()) && !(await settleAwaitingLaunch(store, stillCli))) {
+    return false
+  }
+  send({ kind: 'on' })
+  return true
 }
 
 export function resetFirstCliLaunchHookNoticeForTesting(): void {
-  settleChain = Promise.resolve()
   desktop = undefined
+  verifying.clear()
   failureShown.clear()
 }

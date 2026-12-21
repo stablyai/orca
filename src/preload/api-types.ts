@@ -11,7 +11,7 @@ import type {
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
-import type { AgentHookNoticeApi } from './api/agent-hook-notice/agent-hook-notice-api'
+import type { AgentHookNotice } from '../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { SkillsApi } from './api/skills/agent-skill-api'
 import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-status-api'
 import type {
@@ -139,7 +139,7 @@ export type PreloadApi = {
   telemetryAssignBrowserExtensionsBanner: TelemetryApi['telemetryAssignBrowserExtensionsBanner']
   telemetryAcknowledgeBanner: TelemetryApi['telemetryAcknowledgeBanner']
   agentCliAutoUpdate: typeof agentCliAutoUpdateApi
-  agentHookNotice: AgentHookNoticeApi
+  agentHookNotice: { onNotice: (callback: (notice: AgentHookNotice) => void) => () => void }
   settings: SettingsApi
   agentAwake: AgentAwakeApi
   localhostWorktreeLabels: LocalhostWorktreeLabelsApi

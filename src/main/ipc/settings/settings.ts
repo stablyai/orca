@@ -1,8 +1,8 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   isPerfNoticeOff,
   PERF_NOTICE_IDS,
@@ -141,9 +141,9 @@ export function registerSettingsHandlers(
         import('../../agent-hooks/installation/agent-hook-enable-result'),
         import('../../agent-hooks/installation/first-cli-launch-hook-notice'),
         hookResult
-      ]).then(([{ sendSettingsHookResult }, { noteGlobalCliDefault }, failures]) => {
-        sendSettingsHookResult(sanitizedArgs, failures)
-        return noteGlobalCliDefault(store, before, result, failures, (notice) => {
+      ]).then(([{ publishAgentHookResult }, { noteGlobalCliDefault }, statuses]) => {
+        publishAgentHookResult(store, statuses)
+        return noteGlobalCliDefault(store, before, result, statuses, (notice) => {
           if (!event.sender.isDestroyed()) {
             event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, notice)
           }
@@ -166,6 +166,12 @@ export function registerSettingsHandlers(
     const { setAgentHookRow } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
     await setAgentHookRow(store, args)
+  })
+
+  ipcMain.handle('settings:get-agent-hook-install-failures', async () => {
+    const { readAgentHookInstallFailures } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return readAgentHookInstallFailures(store)
   })
 
   ipcMain.handle(

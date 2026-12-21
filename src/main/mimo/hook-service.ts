@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { notePluginStatusWrite } from '../agent-hooks/installation/plugin-status-write'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { isAbsolute, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -93,6 +94,7 @@ export class MimoCodeHookService {
   /** MIMOCODE_CONFIG_DIR adds a config layer; MIMOCODE_HOME would also move auth and session data. */
   buildPtyEnv(_ptyId: string, existingConfigDir?: string): { MIMOCODE_CONFIG_DIR?: string } {
     const fallback = { MIMOCODE_CONFIG_DIR: existingConfigDir }
+    notePluginStatusWrite('mimo-code', false)
     const root = join(getAppEnvironment().getPath('userData'), MIMOCODE_HOOKS_DIR)
     const overlay = existingConfigDir
       ? join(root, SOURCE_CONFIG_OVERLAYS_DIR, sourceOverlayDirName(existingConfigDir))
@@ -112,6 +114,7 @@ export class MimoCodeHookService {
         join(pluginsDir, ORCA_MIMOCODE_PLUGIN_FILE),
         getOpenCodeFamilyPluginSource('/hook/mimo-code', { emitSessionStart: false })
       )
+      notePluginStatusWrite('mimo-code', true)
     } catch {
       return fallback
     }
