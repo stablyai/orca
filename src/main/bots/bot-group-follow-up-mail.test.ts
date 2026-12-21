@@ -318,9 +318,7 @@ describe("a room worker's follow-up reports", () => {
           applied.push(action.page)
         }
       },
-      (error: unknown) => {
-        throw error
-      },
+      (error: unknown) => { throw error },
       () => open
     )
     const current = { ...recent, hasEarlier: true }
@@ -328,6 +326,10 @@ describe("a room worker's follow-up reports", () => {
     await started.promise
     // A duplicate load waits for the page already on its way instead of starting another read.
     const duplicate = readEarlier(current)
+    let duplicateSettled = false
+    void duplicate.then(() => (duplicateSettled = true))
+    await new Promise((resolve) => setTimeout(resolve, 0)) // let the duplicate's continuations run
+    expect(duplicateSettled).toBe(false) // still waiting on the first page
     open = false
     batch.resolve({ ...recent, messages: [], nextReply: { anchor: wake.sequence, id: 1 } })
     await Promise.all([first, duplicate])

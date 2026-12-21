@@ -49,12 +49,19 @@ export function useBotGroupMessageRail({
     if (!element || !list) {
       return
     }
+    const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 2
     const clicked = clickedRef.current
     if (clicked !== null) {
       // Keep a clicked tick lit until the reader scrolls away from where the jump landed.
       const index = items.find((item) => item.id === clicked)?.slotIndex
       const top = index == null ? null : list.rowTop(index)
-      if (top !== null && Math.abs(top - element.scrollTop) <= ACTIVE_FOLD_SLACK_PX + 1) {
+      // A post near the tail cannot reach the top: the browser clamps the jump at the end, so its
+      // unclamped top stays below scrollTop. Hold it while the viewport is still at the end.
+      const clampedLanding = atEnd && top !== null && top > element.scrollTop
+      if (
+        top !== null &&
+        (clampedLanding || Math.abs(top - element.scrollTop) <= ACTIVE_FOLD_SLACK_PX + 1)
+      ) {
         return
       }
       clickedRef.current = null
@@ -63,7 +70,6 @@ export function useBotGroupMessageRail({
     if (current.length === 0) {
       return
     }
-    const atEnd = element.scrollTop + element.clientHeight >= element.scrollHeight - 2
     if (atEnd) {
       setActiveId(current.at(-1)?.id ?? null)
       return

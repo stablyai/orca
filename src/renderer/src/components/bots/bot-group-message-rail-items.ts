@@ -55,6 +55,12 @@ export function botGroupRailReplyPreview(
       const reply = posted.has(turn.operationId) ? posted.get(turn.operationId) : turn.reply
       return typeof reply === 'string' ? reply : ''
     })
+    .concat(
+      // Answers from bots on other computers are stored on the post's remote asks.
+      (message.remoteAsks ?? []).map((ask) =>
+        ask.reply?.kind === 'answer' ? ask.reply.text : ''
+      )
+    )
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()

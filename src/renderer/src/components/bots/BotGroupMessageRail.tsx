@@ -81,7 +81,7 @@ export function BotGroupMessageRail({
 }: {
   ref?: Ref<BotGroupMessageRailHandle>
   roomId: string
-  group: Pick<BotGroup, 'id' | 'hostId'> | undefined
+  group: Pick<BotGroup, 'id' | 'hostId' | 'members' | 'remoteMembers'> | undefined
   threadId: string | undefined
   messages: readonly TimelineMessage[]
   ownerRows: ReadonlyMap<string, NativeChatMessage>

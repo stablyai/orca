@@ -51,7 +51,7 @@ export function useBotGroupRailOutline({
   hasEarlier,
   isVisible
 }: {
-  group: Pick<BotGroup, 'id' | 'hostId'> | undefined
+  group: Pick<BotGroup, 'id' | 'hostId' | 'members' | 'remoteMembers'> | undefined
   threadId: string | undefined
   /** Sequence of the oldest loaded post; older pages are read before it. */
   oldestSequence: number | undefined
@@ -61,6 +61,12 @@ export function useBotGroupRailOutline({
   const groupId = group?.id
   const hostId = group?.hostId
   const room = `${hostId ?? ''}:${groupId ?? ''}:${threadId ?? ''}`
+  // A member change can rewrite the replies stored on older posts, so previews read under the
+  // previous membership are dropped and read again.
+  const members = [
+    ...(group?.members ?? []).map((member) => member.sessionId),
+    ...(group?.remoteMembers ?? []).map((member) => JSON.stringify(member))
+  ].join('|')
   const [cache, setCacheState] = useState<OutlineCache | null>(null)
   const cacheRef = useRef<OutlineCache | null>(null)
   const setCache = (next: OutlineCache): void => {
@@ -68,6 +74,21 @@ export function useBotGroupRailOutline({
     setCacheState(next)
   }
   const [pass, setPass] = useState(0)
+
+  const membersRef = useRef<{ room: string; members: string } | null>(null)
+  useEffect(() => {
+    const previous = membersRef.current
+    membersRef.current = { room, members }
+    if (
+      previous !== null &&
+      previous.room === room &&
+      previous.members !== members &&
+      cacheRef.current !== null
+    ) {
+      cacheRef.current = null
+      setCacheState(null)
+    }
+  }, [room, members])
 
   useEffect(() => {
     if (!groupId || !hostId || !isVisible || !hasEarlier || oldestSequence === undefined) {
@@ -174,7 +195,7 @@ export function useBotGroupRailOutline({
     return () => {
       closed = true
     }
-  }, [groupId, hostId, threadId, oldestSequence, hasEarlier, isVisible, room, pass])
+  }, [groupId, hostId, threadId, oldestSequence, hasEarlier, isVisible, room, pass, members])
 
   if (!hasEarlier || cache === null || cache.room !== room) {
     return null

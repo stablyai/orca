@@ -112,3 +112,30 @@ describe('botGroupRailReplyPreview with placed replies', () => {
     expect(botGroupRailReplyPreview(timeline, 'm1', loaded, replies)).toBe('First done Third done')
   })
 })
+
+describe('botGroupRailReplyPreview with remote member answers', () => {
+  it("includes a remote member's completed answer and skips asks without one", () => {
+    const owner = { kind: 'owner' } as const
+    const remote = (requestId: string, reply?: { kind: 'answer'; text: string } | { kind: 'notice' }) =>
+      ({
+        requestId,
+        state: 'sent',
+        ...(reply ? { reply } : {})
+      }) as unknown as NonNullable<BotGroupMessage['remoteAsks']>[number]
+    const messages = [
+      post('m1', 1, owner, 'Status?', {
+        turns: [turn('o1', 'Local done')],
+        remoteAsks: [
+          remote('r1', { kind: 'answer', text: 'Remote\ndone' }),
+          remote('r2', { kind: 'notice' }),
+          remote('r3')
+        ]
+      }),
+      post('m2', 2, owner, 'Remote only?', {
+        remoteAsks: [remote('r4', { kind: 'answer', text: 'Only remote' })]
+      })
+    ]
+    expect(botGroupRailReplyPreview(messages, 'm1')).toBe('Local done Remote done')
+    expect(botGroupRailReplyPreview(messages, 'm2')).toBe('Only remote')
+  })
+})
