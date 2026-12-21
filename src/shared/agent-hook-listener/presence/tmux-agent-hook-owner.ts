@@ -35,7 +35,12 @@ export class TmuxAgentHookOwner {
     return this.options.now?.() ?? Date.now()
   }
 
-  async ingest(source: AgentHookSource, body: unknown, env: string): Promise<boolean> {
+  async ingest(
+    source: AgentHookSource,
+    body: unknown,
+    env: string,
+    canCommit?: () => boolean
+  ): Promise<boolean> {
     if (source !== 'opencode' && source !== 'opencode2') {
       return false
     }
@@ -50,6 +55,7 @@ export class TmuxAgentHookOwner {
     const root = await this.options.getRoot(paneKey).catch(() => null)
     if (
       !root ||
+      canCommit?.() === false ||
       this.stopped ||
       this.options.isRetired?.(paneKey) ||
       !('worktreeId' in body) ||

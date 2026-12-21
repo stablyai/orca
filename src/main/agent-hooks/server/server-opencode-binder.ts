@@ -1,4 +1,5 @@
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { HookServerStartOptions } from './server-types'
 import {
   advanceBinderCursor,
   applyBinderOwnerships,
@@ -38,22 +39,10 @@ export type OpenCodeBinderLoopDeps = {
 
 /** Bind shared OpenCode 1 serve sessions to attach panes; remove with OpenCode 1 support (#21359). */
 export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersistence {
-  protected allowLocalHook?: (source: AgentHookSource, paneKey?: string) => boolean
-  private binderVariants = 0
+  protected allowLocalHook: HookServerStartOptions['allowLocalHook']
 
-  private enabledBinderVariants(): number {
-    if (!this.allowLocalHook) {
-      return 3
-    }
-    return Number(this.allowLocalHook('opencode')) + 2 * Number(this.allowLocalHook('opencode2'))
-  }
-
-  private allowBinderPane(paneKey: string): boolean {
-    if (!this.allowLocalHook) {
-      return true
-    }
-    const agent = this.state.lastStatusByPaneKey.get(paneKey)?.payload.agentType
-    return this.allowLocalHook(agent === 'opencode2' ? 'opencode2' : 'opencode')
+  private openCodeBinderAllowed(): boolean {
+    return this.allowLocalHook?.('opencode') !== false
   }
 
   private openCodeBinderTimer: ReturnType<typeof setInterval> | null = null
@@ -77,14 +66,13 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
   }
 
   protected startOpenCodeBinderLoop(): void {
-    const variants = this.enabledBinderVariants()
-    if (this.binderVariants !== variants) {
-      if (this.binderVariants) {
+    if (!this.openCodeBinderAllowed()) {
+      if (this.openCodeBinderTimer || this.openCodeBinderKickTimer || this.openCodeBinderRunning) {
         this.stopOpenCodeBinderLoop()
       }
-      this.binderVariants = variants
+      return
     }
-    if (!variants || this.openCodeBinderTimer) {
+    if (this.openCodeBinderTimer) {
       return
     }
     this.openCodeBinderTimer = setInterval(() => {
@@ -99,7 +87,6 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
 
   protected stopOpenCodeBinderLoop(): void {
     // Invalidate in-flight rounds so they cannot restore stopped state.
-    this.binderVariants = 0
     this.openCodeBinderGeneration += 1
     if (this.openCodeBinderTimer) {
       clearInterval(this.openCodeBinderTimer)
@@ -116,8 +103,11 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
   }
 
   /** Coalesce birth-triggered kicks so new sessions bind before the next poll. */
-  protected kickOpenCodeBinder(): void {
-    if (!this.enabledBinderVariants() || this.openCodeBinderKickTimer) {
+  protected kickOpenCodeBinder(source: AgentHookSource): void {
+    if (this.allowLocalHook && source !== 'opencode') {
+      return
+    }
+    if (!this.openCodeBinderAllowed() || this.openCodeBinderKickTimer) {
       return
     }
     this.openCodeBinderKickTimer = setTimeout(() => {
@@ -130,7 +120,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
   }
 
   protected async runOpenCodeBinderRoundOnce(): Promise<number> {
-    if (!this.enabledBinderVariants() || this.openCodeBinderRunning) {
+    if (!this.openCodeBinderAllowed() || this.openCodeBinderRunning) {
       return 0
     }
     this.openCodeBinderRunning = true
@@ -157,10 +147,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
       if (sessions.length === 0) {
         return 0
       }
-      const allPanes = deps.listPanes()
-      const panes = this.allowLocalHook
-        ? allPanes.filter((pane) => this.allowBinderPane(pane.paneKey))
-        : allPanes
+      const panes = deps.listPanes()
       const processes = panes.length === 0 ? [] : await deps.sweep()
       if (generation !== this.openCodeBinderGeneration) {
         return 0
@@ -168,7 +155,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
       const knownOwners = new Map<string, string>()
       for (const session of sessions) {
         const bound = lookupOpenCodeSessionPane(this.state, session.id)
-        if (bound && this.allowBinderPane(bound.paneKey)) {
+        if (bound) {
           knownOwners.set(session.id, bound.paneKey)
         }
         this.openCodeBinderParents.delete(session.id)
@@ -181,7 +168,7 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
         }
         this.openCodeBinderParents.delete(oldest)
       }
-      const round = runOpenCodeBinderRound({
+      const { ownerships } = runOpenCodeBinderRound({
         nowMs,
         sessions,
         panes,
@@ -189,9 +176,6 @@ export abstract class AgentHookServerOpenCodeBinder extends AgentHookServerPersi
         knownOwners,
         parentBySessionId: this.openCodeBinderParents
       })
-      const ownerships = this.allowLocalHook
-        ? round.ownerships.filter((owner) => this.allowBinderPane(owner.paneKey))
-        : round.ownerships
       const boundIds = new Set(ownerships.map((ownership) => ownership.sessionId))
       const applied = applyBinderOwnerships(this.state, panes, ownerships, nowMs)
       for (const session of sessions) {

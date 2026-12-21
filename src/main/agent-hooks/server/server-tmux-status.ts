@@ -1,3 +1,6 @@
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { parseHookPayloadForPrefetch } from '../../../shared/agent-hook-listener/hook-envelope'
+import type { HookServerStartOptions } from './server-types'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { TmuxAgentHookOwner } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-owner'
 import type { TmuxManagedPty } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-contract'
@@ -109,6 +112,28 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     this.emitEnrichedStatus(tmuxCliWriterEvent(after))
   }
 
+  protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
+
+  // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
+  private isOpenClaude(body: unknown, paneKey?: string): boolean {
+    if (!isRecord(body)) {
+      return false
+    }
+    const payload =
+      typeof body.payload === 'string'
+        ? parseHookPayloadForPrefetch(body, body.payload)
+        : body.payload
+    if (isRecord(payload) && typeof payload.transcript_path === 'string') {
+      const home = /(?:^|[\\/])\.(openclaude|claude)[\\/]projects[\\/]/i.exec(
+        payload.transcript_path
+      )
+      if (home) {
+        return home[1].toLowerCase() === 'openclaude'
+      }
+    }
+    return !!paneKey && this.hookPaneAgent?.(paneKey) === 'openclaude'
+  }
+
   protected acceptsHook(source: AgentHookSource, body: unknown): boolean {
     if (!this.allowLocalHook) {
       return true
@@ -117,12 +142,18 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'
         ? this.resolvePaneKeyAlias(body.paneKey.trim())
         : undefined
-    return this.allowLocalHook(source, paneKey)
+    const agent = source === 'claude' && this.isOpenClaude(body, paneKey) ? 'openclaude' : source
+    return this.allowLocalHook(agent, paneKey)
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
     return this.acceptsHook(source, body)
-      ? this.owner.ingest(source, body, this.env)
+      ? this.owner.ingest(
+          source,
+          body,
+          this.env,
+          this.allowLocalHook ? () => this.acceptsHook(source, body) : undefined
+        )
       : Promise.resolve(true)
   }
 

@@ -160,7 +160,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       })
       retainOpenCodeWriterTopology(event, source, body)
       if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
-        this.kickOpenCodeBinder()
+        this.kickOpenCodeBinder(source)
       }
       return {
         event,

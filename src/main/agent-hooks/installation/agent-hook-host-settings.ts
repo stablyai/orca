@@ -1,3 +1,6 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
+import type { HookServerStartOptions } from '../server/server-types'
 import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
@@ -81,6 +84,36 @@ export function ptyHookSettings(
         disabledTuiAgents: current?.disabledTuiAgents
       }
     }
+  }
+}
+
+export function hookServerSettings(
+  settings: HookSettings,
+  getRuntime: () =>
+    | Pick<OrcaRuntimeService, 'getPaneTerminalAgent' | 'getTrackedPtyTitle'>
+    | null
+    | undefined
+): HookServerStartOptions {
+  const allowLocalHook = localAgentHookFilter(settings)
+  return {
+    statusHooksEnabled: agentHookTransportEnabled(settings),
+    allowLocalHook,
+    hookPaneAgent: allowLocalHook
+      ? (paneKey) => {
+          const ptyId = getPtyIdForPaneKey(paneKey)
+          const runtime = getRuntime()
+          if (!ptyId || !runtime) {
+            return undefined
+          }
+          const agent = runtime.getPaneTerminalAgent(ptyId)
+          if (agent === 'claude' || agent === 'openclaude') {
+            return agent
+          }
+          return titleHasAgentName(runtime.getTrackedPtyTitle(ptyId) ?? '', 'openclaude')
+            ? 'openclaude'
+            : undefined
+        }
+      : undefined
   }
 }
 

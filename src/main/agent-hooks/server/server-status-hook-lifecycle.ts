@@ -168,10 +168,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return committed
   }
 
-  setStatusHooksEnabled(
-    enabled: boolean,
-    allowLocalHook?: (source: AgentHookSource, paneKey?: string) => boolean
-  ): void {
+  setStatusHooksEnabled(enabled: boolean, allowLocalHook?: typeof this.allowLocalHook): void {
     const filterChanged = this.allowLocalHook !== allowLocalHook
     this.allowLocalHook = allowLocalHook
     if (enabled === this.statusHooksEnabled) {

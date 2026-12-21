@@ -31,8 +31,7 @@ import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/hom
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
   applyHookSettings,
-  agentHookTransportEnabled,
-  localAgentHookFilter
+  hookServerSettings
 } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
@@ -285,8 +284,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         })
       }
       await agentHookServer.start({
-        statusHooksEnabled: agentHookTransportEnabled(settings),
-        allowLocalHook: localAgentHookFilter(settings),
+        ...hookServerSettings(settings, () => state.core.runtime),
         env: app.isPackaged ? 'production' : 'development',
         // Hooks read this file at invocation to reach the new process after restart; namespace dev worktrees sharing orca-dev.
         userDataPath: app.getPath('userData'),

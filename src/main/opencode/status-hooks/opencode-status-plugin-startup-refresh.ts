@@ -23,27 +23,47 @@ export function refreshOpenCodeStatusPluginsAfterAdmission(
   if (proof) {
     return proof.then(() => {
       if (!isHookStartupQuitting(store)) {
-        refreshOpenCodeStatusPluginsAfterAdmission(store, null)
+        return refreshOpenCodeStatusPluginsAfterAdmission(store, null)
       }
     })
   }
   const settings = store.getSettings()
   const admission = settings.agentHookAdmission
-  if (admission?.version !== 3 || admission.phase !== 'waiting') {
+  if (admission?.version !== 3) {
     refreshInstalledOpenCodeStatusPlugins(settings)
     return
   }
-  const unsubscribe = store.onSettingsChanged((updates, current) => {
-    if (!('agentHookAdmission' in updates)) {
-      return
-    }
-    const next = current.agentHookAdmission
-    if (next?.version === 3 && next.phase === 'waiting') {
-      return
-    }
-    unsubscribe()
+  if (admission.phase !== 'waiting') {
+    refreshAdmittedPlugins(settings)
+    return
+  }
+  return new Promise<void>((resolve) => {
+    const unsubscribe = store.onSettingsChanged((updates, current) => {
+      const next = current.agentHookAdmission
+      if (!('agentHookAdmission' in updates) || (next?.version === 3 && next.phase === 'waiting')) {
+        return
+      }
+      unsubscribe()
+      setImmediate(resolve)
+    })
+  }).then(() => {
     if (!isHookStartupQuitting(store)) {
-      refreshInstalledOpenCodeStatusPlugins(current)
+      refreshAdmittedPlugins(store.getSettings())
     }
   })
+}
+
+function refreshAdmittedPlugins(settings: ManagedHookDetectionSettings): void {
+  for (const [agent, service] of [
+    ['opencode', openCodeHookService],
+    ['opencode2', openCode2HookService]
+  ] as const) {
+    if (isAgentStatusHooksEnabledForAgent(settings, agent)) {
+      try {
+        service.refreshInstalledPlugins()
+      } catch (error) {
+        console.warn(`[${agent}] Failed to refresh status plugins:`, error)
+      }
+    }
+  }
 }

@@ -44,6 +44,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
       }
       return
     }
+    this.hookPaneAgent = options?.hookPaneAgent
     this.allowLocalHook = options?.allowLocalHook
     this.statusHooksEnabled = options?.statusHooksEnabled !== false
 

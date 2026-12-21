@@ -218,49 +218,61 @@ describe('local plugin selection', () => {
     ).toBe(true)
   })
 
-  it('refreshes only the selected OpenCode variant after waiting, then releases the startup listener', () => {
-    const seed = (agent: string) =>
-      writeFixture(
-        join(userData, `${agent}-hooks`, 'shared', 'plugins', `orca-${agent}-status.js`),
-        'old'
+  it.each([false, true])(
+    'defers startup refresh and isolates a broken first overlay (%s)',
+    async (broken) => {
+      const seed = (agent: string) =>
+        writeFixture(
+          join(userData, `${agent}-hooks`, 'shared', 'plugins', `orca-${agent}-status.js`),
+          'old'
+        )
+      const first = seed('opencode')
+      const second = seed('opencode2')
+      const files = () => [first, second].map((file) => readFileSync(file, 'utf8') !== 'old')
+      const waiting: GlobalSettings = {
+        ...selected(),
+        agentStatusHooksEnabled: false,
+        agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
+      }
+      const listeners = new Set<
+        (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void
+      >()
+      if (broken) {
+        writeFixture(join(userData, 'opencode-config-overlays'), 'not a directory')
+      }
+      let current = waiting
+      const refresh = refreshOpenCodeStatusPluginsAfterAdmission(
+        {
+          getSettings: () => current,
+          isWritesFrozen: () => false,
+          onSettingsChanged(listener) {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          }
+        },
+        null
       )
-    const first = seed('opencode')
-    const second = seed('opencode2')
-    const files = () => [first, second].map((file) => readFileSync(file, 'utf8') !== 'old')
-    const waiting: GlobalSettings = {
-      ...selected(),
-      agentStatusHooksEnabled: false,
-      agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
+      expect(files()).toEqual([false, false])
+      current = broken ? selected('opencode', 'opencode2') : selected('opencode2')
+      for (const listener of listeners) {
+        listener({ agentHookAdmission: current.agentHookAdmission }, current)
+      }
+      expect(files()).toEqual([false, false])
+      await refresh
+      expect(files()).toEqual([broken, true])
+      if (broken) {
+        return
+      }
+      for (const listener of listeners) {
+        listener(selected('opencode'), selected('opencode'))
+      }
+      expect(files()).toEqual([false, true])
+      seed('opencode2')
+      const env = launch(selected('opencode'), { agentsOnPath: new Set(['opencode', 'opencode2']) })
+      expect(env.ORCA_OPENCODE_AGENT).toBe('opencode')
+      expect(files()).toEqual([true, false])
     }
-    const listeners = new Set<
-      (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void
-    >()
-    refreshOpenCodeStatusPluginsAfterAdmission(
-      {
-        getSettings: () => waiting,
-        isWritesFrozen: () => false,
-        onSettingsChanged(listener) {
-          listeners.add(listener)
-          return () => listeners.delete(listener)
-        }
-      },
-      null
-    )
-    expect(files()).toEqual([false, false])
-    const enabled = selected('opencode2')
-    for (const listener of listeners) {
-      listener({ agentHookAdmission: enabled.agentHookAdmission }, enabled)
-    }
-    expect(files()).toEqual([false, true])
-    for (const listener of listeners) {
-      listener(selected('opencode'), selected('opencode'))
-    }
-    expect(files()).toEqual([false, true])
-    seed('opencode2')
-    const env = launch(selected('opencode'), { agentsOnPath: new Set(['opencode', 'opencode2']) })
-    expect(env.ORCA_OPENCODE_AGENT).toBe('opencode')
-    expect(files()).toEqual([true, false])
-  })
+  )
 
   it('uses the same selection for daemon and in-process launches', async () => {
     class FixtureProvider extends LocalPtyProvider {

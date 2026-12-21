@@ -42,7 +42,9 @@ class FixtureServer extends AgentHookServer {
   }
 }
 
-const select = (...selectedHookIds: ('pi' | 'claude' | 'opencode' | 'opencode2')[]) =>
+const select = (
+  ...selectedHookIds: ('pi' | 'claude' | 'openclaude' | 'opencode' | 'opencode2')[]
+) =>
   localAgentHookFilter({
     agentStatusHooksEnabled: true,
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds }
@@ -95,6 +97,46 @@ it('blocks cached local hooks after deselection while accepting the selected sib
   }
 })
 
+it('separates OpenClaude and Claude on their shared live and replay route', async () => {
+  server = new FixtureServer()
+  await server.start({
+    allowLocalHook: select('openclaude'),
+    hookPaneAgent: (paneKey) => (paneKey === PANE ? 'openclaude' : 'claude')
+  })
+  const prompt = (name: string) => ({
+    hook_event_name: 'UserPromptSubmit',
+    session_id: name,
+    prompt: name
+  })
+  const open = buildBody(prompt('open'))
+  const claude = buildBody(prompt('claude'), { paneKey: GOOD_PANE, tabId: 'tab-good' })
+  await postHookEvent(server, claude)
+  await postHookEvent(server, open)
+  expect(server.getStatusSnapshotForPane(GOOD_PANE)).toEqual([])
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('open')
+  const replay = (agent: string) =>
+    server.replay({
+      ...buildBody(
+        { ...prompt(agent), transcript_path: `/fixture/.${agent}/projects/p/s.jsonl` },
+        { paneKey: FRESH_PANE, tabId: 'tab-fresh' }
+      ),
+      source: 'claude',
+      receivedAt: Date.now()
+    })
+  await replay('claude')
+  expect(server.getStatusSnapshotForPane(FRESH_PANE)).toEqual([])
+  server.setStatusHooksEnabled(true, select('claude'))
+  await replay('openclaude')
+  expect(server.getStatusSnapshotForPane(FRESH_PANE)).toEqual([])
+  await postHookEvent(server, { ...open, payload: prompt('denied') })
+  await postHookEvent(server, claude)
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('open')
+  expect(server.getStatusSnapshotForPane(GOOD_PANE)[0]?.prompt).toBe('claude')
+  server.setStatusHooksEnabled(true, select('openclaude'))
+  await replay('openclaude')
+  expect(server.getStatusSnapshotForPane(FRESH_PANE)[0]?.prompt).toBe('openclaude')
+})
+
 it('rejects a deselected tmux source before it creates an inner status row', async () => {
   server = new FixtureServer()
   await server.start({ allowLocalHook: select('opencode2') })
@@ -108,6 +150,32 @@ it('rejects a deselected tmux source before it creates an inner status row', asy
   server.setTmuxManagedPtyResolver(async () => ({ pid: 42, incarnation: 'fixture', scope }))
   const body = { ...buildBody({ hook_event_name: 'SessionStart', sessionID: 'session' }), tmux }
   await postHookEvent(server, body, '/hook/opencode')
+  expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
+})
+
+it('drops a tmux post deselected while resolving its managed PTY', async () => {
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('opencode') })
+  const resolving = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const scope = {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'wt-1',
+    workspaceKind: 'folder'
+  } as const
+  server.setTmuxManagedPtyResolver(async () => {
+    resolving.resolve()
+    await release.promise
+    return { pid: 42, incarnation: 'fixture', scope }
+  })
+  const tmux = { pane: '%1', socket: '/fixture/tmux' }
+  const body = { ...buildBody({ hook_event_name: 'SessionStart', sessionID: 'session' }), tmux }
+  const post = postHookEvent(server, body, '/hook/opencode')
+  await resolving.promise
+  server.setStatusHooksEnabled(true, select('pi'))
+  release.resolve()
+  await post
   expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
 })
 
@@ -188,4 +256,37 @@ it('invalidates a binder sweep when the last OpenCode selection disappears', asy
   server.setStatusHooksEnabled(true, select('opencode'))
   await server.round
   expect(server.boundPane(row.id)).toBe(PANE)
+})
+
+it('never starts or authorizes the OpenCode 1 binder from a v2-only pane', async () => {
+  server = new FixtureServer()
+  const id = 'ses-v1'
+  server.binder({
+    listSessions: async () => [{ id, directory: '/project', createdAtMs: 2, parentId: null }],
+    listPanes: () => [{ paneKey: PANE, directory: '/project', shellPid: 1, worktreeId: 'wt-1' }],
+    sweep: async () => [
+      {
+        pid: 2,
+        ppid: 1,
+        startedAtMs: 1,
+        executable: 'opencode',
+        argv: ['opencode', '--session', id]
+      }
+    ]
+  })
+  await server.start({ allowLocalHook: select('pi') })
+  server.setStatusHooksEnabled(true, select('opencode2'))
+  await postHookEvent(
+    server,
+    buildBody({ hook_event_name: 'SessionStart', sessionID: 'ses-v2' }),
+    '/hook/opencode2'
+  )
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.agentType).toBe('opencode2')
+  expect(server.round).toBeUndefined()
+  server.setStatusHooksEnabled(true, select('opencode', 'opencode2'))
+  const first = server.round
+  await first
+  expect(server.boundPane(id)).toBe(PANE)
+  server.setStatusHooksEnabled(true, select('opencode'))
+  expect(server.round).toBe(first)
 })
