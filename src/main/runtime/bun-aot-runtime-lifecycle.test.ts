@@ -37,6 +37,34 @@ describe('pruneBunAotRuntimes', () => {
     }
   })
 
+  it('removes an empty launcher root after channel pruning without deleting unrelated entries', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-prune-'))
+    dirs.push(userDataPath)
+    const root = join(userDataPath, 'runtime', 'bun-aot')
+    const stale = join(root, '1.4.315')
+    const next = join(root, '1.4.316-rc.1')
+    const unknown = join(root, '1.4.314')
+    const prune = (): Promise<void> =>
+      pruneBunAotRuntimes({ userDataPath, keepVersions: new Set(), pruneChannel: 'stable' })
+
+    await mkdir(next, { recursive: true })
+    await writeFile(unknown, 'not a runtime directory')
+    await mkdir(stale)
+    await prune()
+    expect(await exists(stale)).toBe(false)
+    expect(await exists(next)).toBe(true)
+    expect(await exists(unknown)).toBe(true)
+
+    await rm(next, { recursive: true })
+    await rm(unknown)
+    await mkdir(stale)
+    await prune()
+    expect(await exists(root)).toBe(false)
+    await mkdir(root)
+    await prune()
+    expect(await exists(root)).toBe(false)
+  })
+
   it('prunes stale versions and keeps active, newest staged, and live terminal/relay daemon pinned versions', async () => {
     const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-prune-'))
     dirs.push(userDataPath)
@@ -222,14 +250,14 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     await writeFile(markerPath, 'daemon_launch_failed\n')
     await writeFile(join(staleDir, 'orca-runtime'), 'stale')
 
-    // Booting under a kill-switch/0% rollout still reports disabledAfterFailure so pruning preserves it.
+    // Booting with Bun disabled skips failure-marker disk I/O while pruning still preserves the marker.
     const pausedBoot = await initializeInstalledBunAotRuntime({
       enabled: false,
       userDataPath,
       appVersion,
       trackBoot: false
     })
-    expect(pausedBoot).toEqual({ active: false, bundled: false, disabledAfterFailure: true })
+    expect(pausedBoot).toEqual({ active: false, bundled: false, disabledAfterFailure: false })
 
     const manager = new BunAotRuntimeManager(userDataPath, appVersion)
     const trips: string[] = []

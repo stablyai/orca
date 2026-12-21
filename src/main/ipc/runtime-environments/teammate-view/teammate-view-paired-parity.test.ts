@@ -152,19 +152,25 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
       const connected = Response.parse(
         await handlers.get('runtimeEnvironments:connect')!(at.event, { selector: environmentId })
       )
-      // Connect opens the shared control link asynchronously; wait for its onReady and ready-probe
-      // requests to settle so getStatus snapshots remoteControl deterministically under load.
-      await vi.waitFor(() =>
-        expect(getRemoteRuntimeSharedControlDiagnostics(environmentId)).toMatchObject({
-          state: 'ready',
-          pendingRequestCount: 0
-        })
-      )
-      const status = Response.parse(
-        await handlers.get('runtimeEnvironments:getStatus')!(at.event, {
-          selector: environmentId,
-          force: true
-        })
+      // The async account declaration can start between observing an idle link and taking its snapshot.
+      const idle = z.object({ state: z.literal('ready'), pendingRequestCount: z.literal(0) })
+      const idleStatus = z.object({ remoteControl: idle })
+      const status = await vi.waitUntil(
+        async () => {
+          if (!idle.safeParse(getRemoteRuntimeSharedControlDiagnostics(environmentId)).success) {
+            return undefined
+          }
+          const snapshot = Response.parse(
+            await handlers.get('runtimeEnvironments:getStatus')!(at.event, {
+              selector: environmentId,
+              force: true
+            })
+          )
+          return !snapshot.ok || idleStatus.safeParse(snapshot.result).success
+            ? snapshot
+            : undefined
+        },
+        { timeout: 10_000 }
       )
       const called = Response.parse(
         await handlers.get('runtimeEnvironments:call')!(at.event, {

@@ -1,0 +1,41 @@
+// Shared placeholder line for files in earlier thread/topic messages across connectors.
+const MAX_NAME_LENGTH = 64
+const SAFE_MESSAGE_REF = /^[A-Za-z0-9:._/%-]+$/
+const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/
+const FILE_TYPE = /^[a-z0-9.+-]{1,64}\/[a-z0-9.+-]{1,64}$/i
+export const MAX_HISTORY_FILES_PER_MESSAGE = 10
+
+export type ConnectorHistoryFile = { id?: string; name?: string; type?: string; kind?: string }
+
+// A name keeps letters, digits and a few separators, so it can't end the line or bracket a role.
+export function shownConnectorName(name: string | undefined): string | null {
+  const shown = name
+    ?.normalize('NFKC')
+    .replace(/[^\p{L}\p{M}\p{N} .'_-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH)
+    .trim()
+  return shown ? shown : null
+}
+
+/** Formats one earlier-message file line for any connector CLI command. */
+export function formatConnectorFileLine(
+  file: ConnectorHistoryFile,
+  ref: string | null,
+  command = 'slack',
+  options?: { prefix?: string; fallback?: string }
+): string {
+  const kind = file.kind || 'file'
+  const name = shownConnectorName(file.name)
+  const type = file.type && FILE_TYPE.test(file.type) ? `, ${file.type}` : ''
+  const prefix = options?.prefix ?? ''
+  if (ref === null || !SAFE_MESSAGE_REF.test(ref) || !file.id || !FILE_ID.test(file.id)) {
+    return (
+      options?.fallback ??
+      `[${kind}${name ? `: ${name}${type}` : type ? `: ${type.slice(2)}` : ''}]`
+    )
+  }
+  const label = name ?? (prefix ? 'a file' : undefined)
+  return `[${prefix}${kind} ${file.id}${label ? `: ${label}${type}` : type}; \`orca ${command} read ${ref} --download ${file.id}\` saves it]`
+}

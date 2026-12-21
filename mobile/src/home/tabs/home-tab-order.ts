@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react'
 export const HOME_DESTINATIONS = [
   'bots',
   'agents',
-  'usage',
   'activity',
+  'usage',
   'automations',
   'tasks',
   'artifacts'
