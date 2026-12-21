@@ -721,7 +721,6 @@ describe('antigravity per-chat session store', () => {
   })
 
   it('shares plugin_bin via Orca fallback when canonical is absent, then canonical once present, replacing legacy slot copies', async () => {
-    pinLegacyRouting()
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-plugin-bin-')
     const prepare = async (sessionId: string) => {
       const spy = pinLegacyRouting()
