@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
 import type * as Crypto from 'node:crypto'
-const fault = vi.hoisted(() => ({ uuid: '', hold: '', held: Promise.resolve() }))
+const fault = vi.hoisted(() => ({ uuid: '', hold: '', held: Promise.resolve(), reached: () => {} }))
 vi.mock('node:crypto', async (original) => {
   const crypto = await original<typeof Crypto>()
   return {
@@ -25,6 +25,7 @@ vi.mock('node:fs/promises', async (original) => {
     <A extends unknown[], R>(io: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {
       if (fault.hold && String(args[0]).startsWith(fault.hold)) {
+        fault.reached()
         await fault.held
       }
       return io(...args)
@@ -58,7 +59,8 @@ const exists = (path: string) =>
     () => false
   )
 
-function hold(path: string): () => void {
+function hold(path: string, reached: () => void = () => {}): () => void {
+  fault.reached = reached
   let release = () => {}
   fault.held = new Promise<void>((resolve) => (release = resolve))
   fault.hold = path
@@ -149,8 +151,13 @@ it('retires queued writes on disconnect but lets an accepted commit finish', asy
   expect(await exists(part)).toBe(false)
   expect(store.isUploadInFlight(uploadId)).toBe(false)
   expect(store.isUploadInFlight(sibling.uploadId)).toBe(true)
-  const finish = hold(join(root, sibling.uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE))
+  const renaming = Promise.withResolvers<void>()
+  const finish = hold(
+    join(root, sibling.uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE),
+    renaming.resolve
+  )
   const commit = store.commitUpload({ callerKey: 'phone', ...sibling })
+  await renaming.promise
   connections.cleanupForConnection('socket-b')
   finish()
   const { path } = await commit
