@@ -71,6 +71,7 @@ const discord = createConnectorHostState<BotDiscordView>({
   loading: { status: 'loading' },
   ask: askDiscord,
   shape: linkShape,
+  followBotsSettings: () => true,
   returnUrl: () => lastCallbackOriginUrl
 })
 

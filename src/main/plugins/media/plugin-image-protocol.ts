@@ -11,7 +11,6 @@ import { declaredPluginImages } from './plugin-image-artifact-validation'
 import type { PluginImageCache } from './plugin-image-cache'
 import { readPluginFontSlot, type CheckedPluginFont } from './plugin-font-files'
 import { parsePluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
-import { createMediaRangeResponse } from '../../media/media-range-response'
 
 export type PluginImageProtocolDependencies = {
   cache: Pick<PluginImageCache, 'get'>
@@ -85,6 +84,7 @@ export function createPluginImageRequestHandler(
         // Why ranges: for non-HTTP schemes Chromium writes the body at the requested offset, so a
         // mid-file request must get only that slice.
         const { bytes } = asset
+        const { createMediaRangeResponse } = await import('../../media/media-range-response')
         const response = await createMediaRangeResponse(request, asset.mimeType, {
           size: bytes.byteLength,
           read: async (offset, length) => bytes.subarray(offset, offset + length),

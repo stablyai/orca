@@ -1,11 +1,6 @@
 // Deterministic offline fake Telegram Bot API + Managed Bots pairing server for CI tests.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import type {
-  TelegramBotFullInfo,
-  TelegramChatMember,
-  TelegramMessage,
-  TelegramUpdate
-} from '../telegram-api-types'
+import type { TelegramBotFullInfo, TelegramChatMember, TelegramUpdate } from '../telegram-api-types'
 import {
   FakeTelegramPairingStore,
   parseJsonObject,
@@ -14,7 +9,11 @@ import {
   type FakeTelegramPairingRecord
 } from './fake-telegram-pairing'
 import * as fakePhotos from './fake-telegram-profile-photo'
-import { handleFakeGetUpdates } from './fake-telegram-updates'
+import {
+  buildFakeSentMessage,
+  handleFakeGetUpdates,
+  parseMultipartFields
+} from './fake-telegram-updates'
 
 export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
 
@@ -24,6 +23,8 @@ export type FakeTelegramFault = {
   description: string
   retryAfterSec?: number
   migrateToChatId?: number
+  /** Destroys the TCP socket after reading the request body to simulate a dropped connection. */
+  drop?: boolean
 }
 
 export type FakeTelegramRecordedCall = {
@@ -200,12 +201,17 @@ export class FakeTelegramServer {
     if (!bot) {
       return sendJsonResponse(res, 401, { ok: false, error_code: 401, description: 'Unauthorized' })
     }
-    const isMultipart = (req.headers['content-type'] ?? '').includes('multipart/form-data')
-    const body = isMultipart ? {} : parseJsonObject(rawBody)
+    const contentType = req.headers['content-type'] ?? ''
+    const isMultipart = contentType.includes('multipart/form-data')
+    const body = isMultipart ? parseMultipartFields(rawBody, contentType) : parseJsonObject(rawBody)
     this.calls.push({ token: token!, method: method!, body, ...(isMultipart ? { rawBody } : {}) })
     const faultQueue = bot.faults.get(method!)
     if (faultQueue && faultQueue.length > 0) {
       const fault = faultQueue.shift()!
+      if (fault.drop) {
+        req.socket.destroy()
+        return
+      }
       return sendJsonResponse(res, fault.status, {
         ok: false,
         error_code: fault.errorCode,
@@ -226,8 +232,22 @@ export class FakeTelegramServer {
     if (method === 'getMe') {
       return sendJsonResponse(res, 200, { ok: true, result: bot.info })
     }
-    if (method === 'setMySettings' && typeof body.can_read_all_group_messages === 'boolean') {
-      bot.info = { ...bot.info, can_read_all_group_messages: body.can_read_all_group_messages }
+    if (method === 'setMySettings') {
+      bot.info = {
+        ...bot.info,
+        ...(typeof body.can_read_all_group_messages === 'boolean'
+          ? { can_read_all_group_messages: body.can_read_all_group_messages }
+          : {}),
+        ...(typeof body.has_topics_enabled === 'boolean'
+          ? { has_topics_enabled: body.has_topics_enabled }
+          : {}),
+        ...(typeof body.allows_users_to_create_topics === 'boolean'
+          ? { allows_users_to_create_topics: body.allows_users_to_create_topics }
+          : {}),
+        ...(typeof body.has_topic_sidebar === 'boolean'
+          ? { has_topic_sidebar: body.has_topic_sidebar }
+          : {})
+      }
     }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })
@@ -240,14 +260,7 @@ export class FakeTelegramServer {
       return handleFakeGetUpdates(bot, body, res)
     }
     if (method === 'sendMessage' || method === 'sendPhoto' || method === 'sendDocument') {
-      const chatId = Number(body.chat_id ?? 0)
-      const message: TelegramMessage = {
-        message_id: this.nextMessageId++,
-        chat: { id: chatId, type: chatId < 0 ? 'supergroup' : 'private' },
-        from: bot.info,
-        date: Math.floor(Date.now() / 1000),
-        ...(typeof body.text === 'string' ? { text: body.text } : {})
-      }
+      const message = buildFakeSentMessage(method, bot.info, this.nextMessageId++, body)
       return sendJsonResponse(res, 200, { ok: true, result: message })
     }
     if (method === 'getFile') {

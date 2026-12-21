@@ -87,6 +87,12 @@ const {
   finalizePackagedRipgrep
 } = require('./bundled-ripgrep-resources.cjs')
 const {
+  BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
+  assertBundledBunAotRuntimeReady,
+  stageBundledBunAotRuntime,
+  verifyBundledBunAotRuntimeSmoke
+} = require('./bundled-bun-aot-runtime.cjs')
+const {
   verifyPackagedWindowsNodePty
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-node-pty-job-ownership.cjs')
 const {
@@ -180,7 +186,9 @@ const rootPackageVersion = JSON.parse(
 const isWindowsBuild = isWindowsElectronBuilderTarget()
 const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
-  packageVersion: rootPackageVersion
+  packageVersion: rootPackageVersion,
+  isWindowsBuild,
+  windowsSigningProvider: process.env.ORCA_WINDOWS_SIGNING_PROVIDER
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
@@ -228,8 +236,14 @@ const emojiShortcodeDatasetResource = {
 }
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
+const worktreeCowCloneBuildDir = 'native/worktree-cow-clone/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
 const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
+const worktreeCowCloneExtraResource = {
+  from: `${worktreeCowCloneBuildDir}/\${arch}`,
+  to: 'bin',
+  filter: ['orca-worktree-cow-clone']
+}
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -245,7 +259,6 @@ function createPlatformRustHelperResources(platform) {
     }
   ]
 }
-
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
@@ -360,6 +373,7 @@ module.exports = {
     '!**/.vscode/*',
     // Repo inputs already bundled/copied through extraResources would bloat app.asar.
     '!src{,/**/*}',
+    '!out/desktop-bun-aot{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -396,6 +410,7 @@ module.exports = {
     // for decoding minified crash traces. The app never loads them (no
     // sourceMappingURL is emitted), and packing them would add ~34MB to app.asar.
     '!out/**/*.map',
+    '!out/mobile-web-sourcemaps/**',
     // Why: Vite's manifest is only used to project the paired web client.
     '!out/renderer/.vite{,/**/*}',
     // The installed browser serves its allowlisted assets from the unpacked renderer.
@@ -520,6 +535,10 @@ module.exports = {
     assertNotDarkBuild([join(__dirname, '..', 'out', 'main'), mobileWebBundleDir, orcadTemplateDir])
     assertPackagedNativeVariantsInstalled(context.electronPlatformName, context.arch)
     assertBundledRipgrepInstalled()
+    assertBundledBunAotRuntimeReady(
+      context.electronPlatformName,
+      normalizeElectronArchitecture(context.arch)
+    )
     assertProcessHostOutputBuilt()
     assertOrcadTemplateBuilt()
     assertMobileWebBundleBuilt(mobileWebBundleDir)
@@ -544,6 +563,22 @@ module.exports = {
           )
         }
       ),
+      ...(context.electronPlatformName !== 'win32'
+        ? [
+            import('./scripts/native-build/build-worktree-cow-clone.mjs').then(
+              ({ buildWorktreeCowClone }) => {
+                const arch = normalizeElectronArchitecture(context.arch)
+                buildWorktreeCowClone(
+                  join(__dirname, '..', worktreeCowCloneBuildDir, arch, 'orca-worktree-cow-clone'),
+                  arch,
+                  {
+                    glibcFloor: context.electronPlatformName === 'linux' ? 'desktop' : false
+                  }
+                )
+              }
+            )
+          ]
+        : []),
       import('./scripts/native-build/build-orca-sidecar.mjs').then(({ buildOrcaSidecar }) => {
         const sidecarName =
           context.electronPlatformName === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
@@ -691,6 +726,13 @@ module.exports = {
       }
     }
     assertNoWindowsExecutablesInRuntimeNodeModules(resourcesDir, context.electronPlatformName)
+    const packagedArch = normalizeElectronArchitecture(context.arch)
+    // Stage before Linux glibc floor so bundled orca-runtime is held to the same arch and Ubuntu 20.04 floor.
+    const bundledBunAotPath = stageBundledBunAotRuntime({
+      resourcesDir,
+      platform: context.electronPlatformName,
+      arch: packagedArch
+    })
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
     if (context.electronPlatformName === 'linux') {
@@ -709,6 +751,25 @@ module.exports = {
     const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
     const hostArchEnum = archEnumByNodeArch[process.arch]
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
+    if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
+      await signMacStandaloneHelper(
+        bundledBunAotPath,
+        'bun aot runtime',
+        context.packager,
+        resolve(__dirname, '../resources/build/entitlements.mac.plist')
+      )
+    }
+    const isUnsignedLocalVersionOverride =
+      Boolean(localBuildVersion) && !process.env.ORCA_WINDOWS_SIGNING_PROVIDER
+    verifyBundledBunAotRuntimeSmoke(bundledBunAotPath, {
+      platform: context.electronPlatformName,
+      arch: packagedArch,
+      canExecuteTargetArch,
+      expectedVersion: context.packager.appInfo.version,
+      allowedEmbeddedVersions: isUnsignedLocalVersionOverride
+        ? [context.packager.appInfo.version, rootPackageVersion]
+        : [context.packager.appInfo.version]
+    })
     if (context.electronPlatformName === 'win32') {
       verifyPackagedWindowsNodePty(resourcesDir, context.arch, { canExecuteTargetArch })
       verifyPackagedWindowsAgentHook(resourcesDir, context.arch)
@@ -764,6 +825,7 @@ module.exports = {
     }
     const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
+      version: context.packager.appInfo.version,
       signMacBinary: (path) =>
         signMacStandaloneHelper(
           path,
@@ -802,6 +864,11 @@ module.exports = {
       await signMacStandaloneHelper(
         join(resourcesDir, '..', 'MacOS', 'orca-screen-geometry'),
         'orca-screen-geometry',
+        context.packager
+      )
+      await signMacStandaloneHelper(
+        join(resourcesDir, 'bin', 'orca-worktree-cow-clone'),
+        'worktree cow clone',
         context.packager
       )
       const orcaSidecarBin = join(resourcesDir, 'bin', 'orca-sidecar')
@@ -849,7 +916,6 @@ module.exports = {
       )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
-    const packagedArch = normalizeElectronArchitecture(context.arch)
     verifyPackagedRustTerminalHostBoots(resourcesDir, {
       platform: context.electronPlatformName,
       arch: packagedArch,
@@ -953,6 +1019,7 @@ module.exports = {
       : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
+      ...BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
       ...orcadTemplateMacSignIgnore,
       // afterPack signs it before the orcad template hashes it.
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
@@ -970,6 +1037,7 @@ module.exports = {
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('darwin'),
       ...createPackagedRuntimeNodeModuleResources('darwin'),
       {
@@ -1057,6 +1125,7 @@ module.exports = {
     },
     extraResources: [
       ...commonExtraResources,
+      worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('linux'),
       ...createPackagedRuntimeNodeModuleResources('linux'),
       {

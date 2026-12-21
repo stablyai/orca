@@ -18,12 +18,14 @@ import { TerminalPaneMobileDriverPortals } from '../mobile-driver/TerminalPaneMo
 import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProcessExitPortals'
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
+import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
@@ -111,7 +113,8 @@ export function TerminalPaneSurface({
     worktreeId
   } = controller
   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
-  const paneOnClient = useAppStore(
+  const paneOnClient = useAppStoreFields(
+    workspaceOwnerKeys,
     (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID
   )
   const errorReplacedByStartCard = useWslHostStartCardReplacesPaneError(
@@ -119,8 +122,9 @@ export function TerminalPaneSurface({
     activePaneRuntimeEnvironmentId
   )
   const hasPaneHeader = showsPaneHeaders({ showSplitButton })
-  const chatMatchesTerminal = useAppStore(
-    (state) => state.settings?.nativeChatAppearance?.matchTerminalInterface === true
+  const chatMatchesTerminal = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatAppearance?.matchTerminalInterface === true
   )
   const documentDark = useDocumentDarkTheme()
   const chatPaneHeader =
@@ -205,6 +209,18 @@ export function TerminalPaneSurface({
       <TerminalPaneProcessExitPortals controller={controller} />
       <TerminalPaneSshReconnectPortals controller={controller} />
       {daemonActions.pending && <DaemonActionDialog api={daemonActions} />}
+      {isVisible &&
+        !contextMenu.open &&
+        !controller.terminalLinkActionRequest &&
+        managedPanes.map((pane) => (
+          <TerminalUrlHover
+            key={pane.leafId}
+            paneId={pane.id}
+            terminal={pane.terminal}
+            worktreeId={worktreeId}
+            paneTransportsRef={paneTransportsRef}
+          />
+        ))}
       <TerminalPaneLazyOverlays
         controller={controller}
         paneOnClient={paneOnClient}

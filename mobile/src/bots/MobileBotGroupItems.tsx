@@ -346,6 +346,7 @@ export function MobileBotGroupItems({
         client={client}
         hostKey={hostBotsKey(hostId, executionHost)}
         hostId={hostId}
+        executionHost={executionHost}
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
@@ -361,12 +362,14 @@ export function MobileBotGroupItems({
           openBotItemFile({
             path,
             router,
+            client,
             hostId,
             executionHost,
             worktreeId: botHomeWorktreeId(itemBot),
             t,
             toast: showToast,
-            onRequestClose: onClose
+            onRequestClose: onClose,
+            current: () => showing.current.visible && showing.current.item === itemUid
           })
         }
         onCommentBoxHeight={setBoxHeight}

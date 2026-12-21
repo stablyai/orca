@@ -48,10 +48,14 @@ export function clearClosedMainEffectDelegatePin(): void {
   }
 }
 
-export function resetClosedMainEffectDelegateForTests(): void {
+export function clearClosedMainEffectDelegateState(): void {
   closedMainEffectDelegateWebContentsId = null
   activeMainWorkingByPaneKey.clear()
   seededDelegatePanes.clear()
+}
+
+export function resetClosedMainEffectDelegateForTests(): void {
+  clearClosedMainEffectDelegateState()
 }
 
 export function clearClosedMainWorkingBaselineForPane(paneKey: string): void {

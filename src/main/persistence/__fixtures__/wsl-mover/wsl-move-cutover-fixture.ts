@@ -14,7 +14,8 @@ export function wslMoveCutoverFixture(
   extra: Partial<WslMoveCutover> = {},
   scope: { repoIds?: string[]; folderWorkspaceIds?: string[] } = {},
   dormantState?: OrcadMigrationDormantStatePayload,
-  distro = 'Ubuntu'
+  distro = 'Ubuntu',
+  distroGuid?: string
 ): WslMoveCutover {
   const repoIds = scope.repoIds ?? ['repo-1']
   const folderWorkspaceIds = scope.folderWorkspaceIds ?? []
@@ -27,7 +28,8 @@ export function wslMoveCutoverFixture(
       distro,
       scopeRepoIds: repoIds,
       scopeFolderWorkspaceIds: folderWorkspaceIds,
-      generation: 1
+      generation: 1,
+      ...(distroGuid ? { distroGuid } : {})
     },
     payload: {
       repositories: repoIds.map((id) => ({

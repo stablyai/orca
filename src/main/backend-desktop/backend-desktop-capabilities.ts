@@ -13,6 +13,7 @@ import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-wo
 import { isTelemetryEnabled } from '../telemetry/client'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+import { windowOfSender } from '../window/app-window-registry'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
 import {
@@ -123,6 +124,10 @@ export function admitBackendPortRequest(
   sender: WebContents
   senderFrame: WebFrameMain
   role: BackendDocumentRole
+  webContentsId: number
+  windowKey: string
+  trust: 'full' | 'companion'
+  isRegistered(): boolean
   token: string
   purpose: BackendConnectionPurpose
 } {
@@ -135,10 +140,28 @@ export function admitBackendPortRequest(
   }
   const { sender, senderFrame } = event
   const role = senderFrame && senderFrame === sender.mainFrame && backendDocumentRole(sender)
-  if (!senderFrame || !role) {
+  const entry = role && windowOfSender(sender)
+  if (
+    !senderFrame ||
+    !role ||
+    !entry ||
+    entry.window.webContents !== sender ||
+    role !== (entry.trust === 'full' ? 'main' : entry.kind === 'space' ? 'space' : 'popout')
+  ) {
     throw new Error('This document cannot connect to Orca.')
   }
-  return { sender, senderFrame, role, token, purpose }
+  const { webContentsId, windowKey, trust } = entry
+  return {
+    sender,
+    senderFrame,
+    role,
+    token,
+    purpose,
+    webContentsId,
+    windowKey,
+    trust,
+    isRegistered: () => windowOfSender(sender) === entry && backendDocumentRole(sender) === role
+  }
 }
 
 export const BACKEND_IDLE_STOP_MS = 2 * 60_000
@@ -166,10 +189,11 @@ export class BackendIdleStopTimer {
   }
 }
 
-/** Cleanly closes the control RPC channel and kills the backend child if it does not exit in time. */
+/** Signals explicit stop, closes control/owner-watch channels, and kills the backend child if it does not exit in time. */
 export async function stopBackendUtilityChild(args: {
   child: UtilityProcess | null
   control: { close(): void } | null
+  closeOwnerWatch?: (() => void) | null
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
@@ -188,6 +212,11 @@ export async function stopBackendUtilityChild(args: {
       }
     }
   }, args.deadlineMs)
+  deadline.unref?.()
+  try {
+    child.postMessage({ type: 'stop' })
+  } catch {}
+  args.closeOwnerWatch?.()
   args.control?.close()
   await args.exited
   clearTimeout(deadline)

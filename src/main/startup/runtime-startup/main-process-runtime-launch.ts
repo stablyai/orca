@@ -25,6 +25,7 @@ import {
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
+import { abortMainProcessQuit } from '../quit/main-process-quit'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
@@ -179,6 +180,7 @@ async function launchDesktopMode(
   // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
   void appWindowList
     .restoreSecondaryWindowsAfterPrimary(win, {
+      prepareRestore: () => state.core.runtime?.windowOwnership.claimsReady,
       onComplete: async () => {
         await state.core.runtime?.windowOwnership.finishRestore()
       }
@@ -209,7 +211,12 @@ async function launchDesktopMode(
     void state.mainProcessI18nReady.then(() => {
       // Initialization failure can leave no Store; do not throw inside Electron listeners.
       const store = state.store
-      if (store && store.getOnboarding().closedAt !== null) {
+      // Wizard finishers already set notificationPermissionRequested; skippers register once onboarding settles.
+      if (
+        store &&
+        store.getOnboarding().closedAt !== null &&
+        store.getOnboardingProgress().onboardingSettled !== false
+      ) {
         triggerStartupNotificationRegistration(store)
       }
     })
@@ -260,6 +267,7 @@ export async function initializeMainProcessRuntimeLaunch(
       runtime,
       nativeSettings: state.nativeSettings,
       isQuitting: () => state.isQuitting,
+      onQuitAborted: abortMainProcessQuit,
       getKeybindings: () => state.core.keybindings?.getOverrides()
     })
     // Subscribe synchronously and start the async read off the primary window's critical path.

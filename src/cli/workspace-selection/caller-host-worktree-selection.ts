@@ -62,7 +62,9 @@ function enclosingCandidatesOnHost<Row extends CatalogRow>(
       continue
     }
     // WSL comparison keys are not raw paths; only use them for rank and equivalence.
-    const comparisonPath = contains(row.path, isOnCallerFilesystem(row))
+    const local = isOnCallerFilesystem(row)
+    const comparisonPath =
+      contains(row.path, local) ?? (row.taskFolderRoot ? contains(row.taskFolderRoot, local) : null)
     if (comparisonPath !== null) {
       candidates.push({ row, comparisonPath })
     }

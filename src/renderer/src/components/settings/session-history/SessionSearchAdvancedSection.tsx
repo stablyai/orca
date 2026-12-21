@@ -15,7 +15,7 @@ export function sessionSearchClearDescription(enabled: boolean, t: Translate = t
   return enabled
     ? t(
         'sessionHistory.settings.deleteEnabled',
-        'Turns off search and removes the searchable copy from this computer. Your agent sessions are not affected.'
+        'Disable search and delete this computer’s index. Agent sessions stay intact.'
       )
     : t(
         'sessionHistory.settings.deleteDisabled',

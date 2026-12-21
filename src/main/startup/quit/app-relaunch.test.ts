@@ -35,7 +35,9 @@ it('records a failed relaunch registration and rethrows it to the caller', () =>
   expect(breadcrumb).toHaveBeenLastCalledWith(
     'app_relaunch_failed',
     { reason: 'admin-restart' },
-    'TypeError'
+    'TypeError',
+    undefined,
+    'sync'
   )
 })
 
@@ -45,7 +47,9 @@ it('treats a relaunch Electron could not register as a failure', () => {
   expect(breadcrumb).toHaveBeenLastCalledWith(
     'app_relaunch_failed',
     { reason: 'renderer-request' },
-    'Error'
+    'Error',
+    undefined,
+    'sync'
   )
 })
 
@@ -55,7 +59,9 @@ it('records a failed relaunch without throwing when the caller quits either way'
   expect(breadcrumb).toHaveBeenLastCalledWith(
     'app_relaunch_failed',
     { reason: 'gpu-fallback' },
-    'Error'
+    'Error',
+    undefined,
+    'sync'
   )
 })
 

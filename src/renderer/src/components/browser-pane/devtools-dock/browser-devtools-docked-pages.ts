@@ -1,5 +1,5 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
 import { browserDevToolsDockFraction } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 
 // Why module state: main reports dock changes for pages whose chrome may be unmounted
@@ -31,6 +31,6 @@ function subscribe(listener: () => void): () => void {
 /** Flex for the page box while its DevTools are docked beside it; null when they aren't. */
 export function useBrowserDevToolsDockPageFlex(browserPageId: string): string | null {
   const docked = useSyncExternalStore(subscribe, () => dockedPageIds.has(browserPageId))
-  const fraction = useAppStore((s) => browserDevToolsDockFraction(s.browserDevToolsDock))
+  const fraction = useAppStoreKey('browserDevToolsDock', browserDevToolsDockFraction)
   return docked ? `${1 - fraction} 1 0%` : null
 }

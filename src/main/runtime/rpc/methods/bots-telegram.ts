@@ -26,6 +26,7 @@ import {
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../telegram/telegram-setup-service'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import {
   connectTelegramWithToken,
   telegramClaimState
@@ -46,6 +47,7 @@ const pairingClient = (ctx: RpcContext) =>
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
     offError: BOT_TELEGRAM_OFF,
+    isEnabled: telegramConnectorOn,
     getHost: (ctx) => ctx.runtime.telegramHost,
     getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
     overwriteCredentials: (filePath, cred) =>
