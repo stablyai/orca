@@ -222,3 +222,20 @@ it("fails a chat worker's start still being decided when its chat is closed", as
   expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
   expect(r.db.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
 })
+
+it("settles a chat's Dispatch that names it by address alone when the chat is closed", async () => {
+  rig = await open()
+  const r = rig
+  const task = r.db.createTask({ runId: createRun(r.db, coordinator).id, spec: 'work' })
+  const dispatch = r.db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: formatOrcaSessionAddress(worker),
+    creator: { kind: 'system' },
+    maxDepth: 5
+  })
+  r.db.db
+    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = NULL WHERE id = ?')
+    .run(dispatch.id)
+  await r.hide(worker)
+  expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+})

@@ -1,7 +1,11 @@
 // Guards PR #72422: settling the chats a workspace removal closes runs inside the chat store's queue and
-// again once it commits, so its database work must not grow with the chats, bots, other Runs or /clear
-// chain; only with the Runs it unbinds. Its record reads grow by one per chat.
+// again once it commits, so its database work must not grow with the bots, other Runs, /clear chain or
+// Dispatch history; only with the chats it hides and the Runs it unbinds. Its record reads grow by one per chat.
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { countIo } from '../../../../../shared/testing/operation-count.test-support'
@@ -24,11 +28,13 @@ const RUN_READ = /\bFROM (runs|peer_runs)\b/
 async function closeWorkspace(size: number) {
   // The live chat ends a /clear chain of `size` steps and coordinates `size` Runs; `size` idle chats
   // hold nothing; `size` bot chats in one bot's home each coordinate a Run; `size` Runs belong to
-  // other chats and `size` more bots live elsewhere. One batch holds them all.
+  // other chats and `size` more bots live elsewhere. Every chat has `size` completed Dispatches, and one
+  // more chat works an open Dispatch that names it only by address. One batch holds them all.
   const chain = Array.from({ length: size + 1 }, (_, n) => chat(1, n))
   const idle = Array.from({ length: size }, (_, n) => chat(2, n))
   const botChats = Array.from({ length: size }, (_, n) => chat(4, n))
   const live = chain[size]
+  const addressed = chat(6, 0)
   const home = { workspaceId: folderWorkspaceKey('home') }
   const records = [
     ...chain.map((sessionId, n) =>
@@ -50,7 +56,8 @@ async function closeWorkspace(size: number) {
       })
     ),
     ...idle.map((sessionId) => agentSessionRecordFixture({ sessionId, location })),
-    ...botChats.map((sessionId) => agentSessionRecordFixture({ sessionId, location: home }))
+    ...botChats.map((sessionId) => agentSessionRecordFixture({ sessionId, location: home })),
+    agentSessionRecordFixture({ sessionId: addressed, location })
   ]
   const counts = { sql: 0, runReads: 0, records: 0, botLists: 0, ownership: 0 }
   const bots = [
@@ -61,7 +68,7 @@ async function closeWorkspace(size: number) {
   bots.find = (...args: Parameters<typeof find>) => (counts.ownership++, find(...args))
   const rig = await openHideRig({
     records,
-    sessionTabs: [live, ...idle, ...botChats].map((sessionId) => ({
+    sessionTabs: [live, ...idle, ...botChats, addressed].map((sessionId) => ({
       tabId: `tab-${sessionId}`,
       sessionId
     })),
@@ -70,6 +77,24 @@ async function closeWorkspace(size: number) {
   const runs = Array.from({ length: size }, () => createRun(rig.db, chain[0]).id)
   const botRuns = botChats.map((sessionId) => createRun(rig.db, sessionId).id)
   idle.forEach((_, n) => createRun(rig.db, chat(3, n)))
+  const history = createRun(rig.db, chat(5, 0)).id
+  const assign = (sessionId: OrcaSessionId) =>
+    rig.db.createDispatchContext({
+      taskId: rig.db.createTask({ runId: history, spec: 'work' }).id,
+      assigneeHandle: formatOrcaSessionAddress(sessionId),
+      creator: { kind: 'system' },
+      maxDepth: 5
+    }).id
+  const complete = rig.db.db.prepare(
+    "UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?"
+  )
+  for (const sessionId of [live, ...idle, ...botChats, addressed]) {
+    Array.from({ length: size }, () => complete.run(assign(sessionId)))
+  }
+  const open = assign(addressed)
+  rig.db.db
+    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = NULL WHERE id = ?')
+    .run(open)
   const read = rig.store.getConversation
   vi.spyOn(rig.store, 'getConversation').mockImplementation((id) => (counts.records++, read(id)))
   for (const method of ['all', 'get', 'run'] as const) {
@@ -87,7 +112,10 @@ async function closeWorkspace(size: number) {
   try {
     const before = io.read()
     await retireStructuredSessionTabsForWorktree(
-      [...chain, ...idle, ...botChats].map((sessionId) => ({ sessionId, agent: 'claude' as const }))
+      [...chain, ...idle, ...botChats, addressed].map((sessionId) => ({
+        sessionId,
+        agent: 'claude' as const
+      }))
     )
     expect(io.delta(before)).toMatchObject({ fs: 0, rpc: 0 })
   } finally {
@@ -98,6 +126,7 @@ async function closeWorkspace(size: number) {
     expect(runs.map((run) => rig.db.getRun(run)?.coordinator_orca_session_id ?? null)).toEqual(
       runs.map(() => null)
     )
+    expect(rig.db.getDispatchContextById(open)?.status).toBe('failed')
     expect(botRuns.map((run) => rig.db.getRun(run)?.coordinator_orca_session_id)).toEqual(botChats)
     return counts
   } finally {
@@ -105,11 +134,12 @@ async function closeWorkspace(size: number) {
   }
 }
 
-it('closing a workspace costs one work lookup and one bot read per pass, and SQL only per Run it unbinds', async () => {
-  // Both passes: 5 statements, then 7 per Run unbound (2 of them Run reads); bots read once per pass
-  // and judged once per workspace; records read 4 + 5 per `size`.
+it('closing a workspace costs one Run lookup and one bot read per pass, two Dispatch probes per chat, and SQL per Run it unbinds', async () => {
+  // Both passes: 50 statements, then 15 per `size`: 2 probes per chat per pass for its `2 * size` chats
+  // and 7 per Run unbound (2 of them Run reads); bots read once per pass and judged once per workspace;
+  // records read 8 + 5 per `size`.
   expect({ n: await closeWorkspace(2), tenN: await closeWorkspace(20) }).toEqual({
-    n: { sql: 19, runReads: 7, records: 14, botLists: 2, ownership: 3 },
-    tenN: { sql: 145, runReads: 43, records: 104, botLists: 2, ownership: 3 }
+    n: { sql: 80, runReads: 9, records: 18, botLists: 2, ownership: 3 },
+    tenN: { sql: 350, runReads: 45, records: 108, botLists: 2, ownership: 3 }
   })
 })

@@ -52,13 +52,11 @@ export type ChatWorkDeps = WorkerTurnStopReportDeps & {
   bots: () => readonly Pick<Bot, 'folderWorkspaceId'>[] | undefined
 }
 
-// Roots that still owe an open Dispatch or coordinate a local Run, from the two indexed columns.
-const HOLDING_WORK_SQL = `SELECT s.value AS root FROM json_each(?) AS s
-  WHERE (? AND EXISTS (SELECT 1 FROM dispatch_contexts d
-      WHERE d.assignee_orca_session_id = s.value AND d.status IN ('pending', 'dispatched')))
-    OR EXISTS (SELECT 1 FROM runs r
-      WHERE r.coordinator_orca_session_id = s.value AND r.legacy = 0
-        AND NOT EXISTS (SELECT 1 FROM peer_runs p WHERE p.run_id = r.id))`
+// Roots that coordinate a local Run, from the indexed coordinator column.
+const COORDINATING_SQL = `SELECT s.value AS root FROM json_each(?) AS s
+  WHERE EXISTS (SELECT 1 FROM runs r
+    WHERE r.coordinator_orca_session_id = s.value AND r.legacy = 0
+      AND NOT EXISTS (SELECT 1 FROM peer_runs p WHERE p.run_id = r.id))`
 
 /** Settles the work of each chat that runs its lineage now: each open Dispatch it works ends through its
  *  worker's exit, then its local Runs are unbound. A bot's chat is left to its handover, and a chat
@@ -95,12 +93,12 @@ export function settleChatWork(
       return chats.map(({ sessionId }) => sessionId)
     }
     const roots = chats.flatMap(({ root }) => (root ? [root] : []))
-    const holding = new Set(
+    const coordinating = new Set(
       roots.length === 0
         ? []
         : db.db
-            .prepare(HOLDING_WORK_SQL)
-            .all(JSON.stringify(roots), end === 'forgotten' ? 0 : 1)
+            .prepare(COORDINATING_SQL)
+            .all(JSON.stringify(roots))
             .map((row) => String(row.root))
     )
     let bots: ReturnType<ChatWorkDeps['bots']> | null = null
@@ -116,10 +114,12 @@ export function settleChatWork(
     }
     for (const { sessionId, root, workspaceId } of chats) {
       try {
-        if ((root && !holding.has(root)) || isBotHome(workspaceId)) {
+        const dispatches = end === 'forgotten' ? [] : chatWorkerDispatches(sessionId, db)
+        const runRoot = root && coordinating.has(root) ? root : null
+        if ((dispatches.length === 0 && !runRoot) || isBotHome(workspaceId)) {
           continue
         }
-        settleOneChat(db, runtimeId, sessionId, root, end, deps)
+        settleOneChat(db, runtimeId, sessionId, dispatches, runRoot, end, deps)
       } catch (error) {
         console.warn('[orchestration] a chat was not settled as it ended', sessionId, error)
       }
@@ -149,13 +149,14 @@ function settleOneChat(
   db: OrchestrationDb,
   runtimeId: string,
   sessionId: string,
+  dispatches: ReturnType<typeof chatWorkerDispatches>,
   root: string | null,
   end: ChatEnd,
   deps: ChatWorkDeps
 ): void {
   // A system close stops the agent before it hides; a person's close of a running one stops it after.
   const processExited = structuredSessionCloseSettled(sessionId)
-  for (const { dispatch, from } of end === 'forgotten' ? [] : chatWorkerDispatches(sessionId, db)) {
+  for (const { dispatch, from } of dispatches) {
     const state = db.getWorkerDispatch(dispatch.id)?.state
     // A paired Dispatch ends on its own host; a structured worker's undecided start reports its own outcome.
     const deciding = state === 'starting' || state === 'start_unknown'
