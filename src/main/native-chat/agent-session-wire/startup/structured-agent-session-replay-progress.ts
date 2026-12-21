@@ -1,3 +1,4 @@
+import { releaseLeaseOfEndedStructuredAgentSessionChild } from '../termination/structured-agent-session-child-close'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionEndedChild } from '../host/structured-agent-session-host-types'
 import { endedProviderRelayCursor } from '../../../provider-relay/provider-relay-ended-cursor'
@@ -51,6 +52,9 @@ export async function stalledStructuredAgentReplay(
     } else if (cursor === null && previous?.submissionId === submissionId) {
       previous.ending = ended
     }
+    if (stalled && (await releaseLeaseOfEndedStructuredAgentSessionChild(context, sessionId))) {
+      retryEndedLease(context, sessionId, ended)
+    }
     return stalled
   })
   const previous = session.replayProgress
@@ -77,6 +81,9 @@ export async function stalledStructuredAgentReplay(
     }
   }
   const wake = () => {
+    if (stopped) {
+      return
+    }
     stop()
     if (current()) {
       context.wakeDelivery?.(sessionId)
@@ -124,4 +131,54 @@ export async function stalledStructuredAgentReplay(
     stop()
     throw error
   }
+}
+
+// The ended child's lease still needs release even if the queued message is withdrawn.
+const releasing = new WeakSet<StructuredAgentSessionEndedChild>()
+
+function retryEndedLease(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  ended: StructuredAgentSessionEndedChild
+): void {
+  if (releasing.has(ended)) {
+    return
+  }
+  releasing.add(ended)
+  let delay = 250
+  let timer: ReturnType<typeof setTimeout>
+  let unsubscribe = () => {}
+  const stop = () => {
+    clearTimeout(timer)
+    releasing.delete(ended)
+    unsubscribe()
+  }
+  const retry = async () => {
+    const pending = await context
+      .serialize(sessionId, async () => {
+        const session = context.sessions.get(sessionId)
+        if (!releasing.has(ended) || session?.lastEndedChild !== ended || session.child) {
+          return false
+        }
+        return releaseLeaseOfEndedStructuredAgentSessionChild(context, sessionId)
+      })
+      .catch(() => true)
+    if (!pending || !releasing.has(ended)) {
+      stop()
+      return
+    }
+    delay = Math.min(delay * 2, 30_000)
+    timer = setTimeout(retry, delay)
+    timer.unref?.()
+  }
+  timer = setTimeout(retry, delay)
+  timer.unref?.()
+  unsubscribe = context.sessions.observeConversationPublications(sessionId, {
+    next: ({ kind }) => {
+      if (kind === 'detach' || kind === 'end') {
+        stop()
+      }
+    },
+    error: stop
+  })
 }

@@ -175,7 +175,6 @@ async function runStart(
   accountFence?: AgentSessionAccountHome
 ): Promise<StructuredAgentSessionResumeOutcome> {
   if (await stalledStructuredAgentReplay(context, sessionId, startedFor, lock)) {
-    await lock.commit(() => releaseLeaseOfEndedStructuredAgentSessionChild(context, sessionId))
     return { ...failedStructuredAgentSessionStart(), aborted: true }
   }
   // Never start beside a closing child; unverifiable exit refuses the restart.

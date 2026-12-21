@@ -133,6 +133,9 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
   if (blockRelease) {
     expect(rig.store.getRecord(SESSION)?.lease.claimStatus).toBe('live')
     blockRelease = false
+    await eventually(() =>
+      expect(rig!.store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
+    )
   }
   expect(acquisitions).toBe(2)
   await conversationDelivery.loop.wake(SESSION)
