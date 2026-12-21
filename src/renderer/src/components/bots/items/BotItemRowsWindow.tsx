@@ -39,6 +39,7 @@ import {
   rowTabTarget,
   type BotItemRowEdge
 } from './bot-item-row-tab-stops'
+import { useBotItemRowFocusRecovery } from './use-bot-item-row-focus-recovery'
 
 /** Drawn past each edge of the panel, so a scroll shows rows already there. */
 const OVERSCAN_PX = 300
@@ -265,6 +266,7 @@ export function BotItemRowsWindow({
   // The row an arrow moved to: drawn, then focused as it mounts (scrolled to, unless `quiet`).
   // Focus somewhere in the group: the end's Shift+Tab entry steps aside.
   const [focusWithin, setFocusWithin] = useState(false)
+  const focusRecovery = useBotItemRowFocusRecovery({ container, items, all, disabled })
   const [target, setTarget] = useState<
     (RowPick & { quiet?: boolean; edge?: BotItemRowEdge }) | null
   >(null)
@@ -385,8 +387,12 @@ export function BotItemRowsWindow({
         aria-rowcount={all ? undefined : count}
         className="-mb-0.5"
         onKeyDown={onKeyDown}
-        onFocus={() => setFocusWithin(true)}
+        onFocus={(event) => {
+          setFocusWithin(true)
+          focusRecovery.onFocus(event)
+        }}
         onBlur={(event) => {
+          focusRecovery.onBlur(event)
           const left = groupFocusLeft(event)
           setFocusWithin(left === 'within')
           if (left === 'page') {

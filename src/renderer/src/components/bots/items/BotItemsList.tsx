@@ -260,12 +260,13 @@ function BotItemGroup({
     focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
   )
   const [shown, setShown] = useState(Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1))
+  // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
+  const activeAsks = searching ? NO_ASKS : asks
   const [needsYouExpanded, setNeedsYouExpanded] = useState(
     () =>
       needsYou &&
-      !searching &&
       focusIndex >= 0 &&
-      asks.needs.length + asks.stoppedForSignIn.length + focusIndex >= NEEDS_YOU_CAP
+      activeAsks.needs.length + activeAsks.stoppedForSignIn.length + focusIndex >= NEEDS_YOU_CAP
   )
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
@@ -295,9 +296,10 @@ function BotItemGroup({
   })
   const [confirming, setConfirming] = useState(false)
   const [reading, setReading] = useState(false)
-  // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
-  const activeAsks = searching ? NO_ASKS : asks
   const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
+  if (useNeedsYouSection && needsYouExpanded && !backItem && (!open || count === 0)) {
+    setNeedsYouExpanded(false)
+  }
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
   if (count === 0) {
     return null
