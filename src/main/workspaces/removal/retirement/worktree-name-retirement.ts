@@ -94,7 +94,8 @@ async function getRetirementProbePath(
   settings: RetirementPathSettings,
   readHome: WslHomeRead
 ): Promise<string> {
-  const pathSettings = getWorktreePathSettings(repo, settings)
+  // The mirror distro places workspaces in its home, so the key must match the backfill scan and the create path.
+  const pathSettings = getWorktreePathSettings(repo, settings, settings.wslMirrorDistro)
   return repo.connectionId
     ? computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, pathSettings, {
         useConfiguredAbsolutePath: hasRepoWorktreeBasePath(repo)
@@ -145,8 +146,8 @@ async function getRetirementCollisionKey(
     await getRetirementProbePath(repo, settings, readHome)
   )
   // Do not cache a stopped distro's fallback namespace; a later successful home probe can change it.
-  const wsl = parseWslPath(repo.path)
-  if (wsl && !hasCachedWslHome(wsl.distro)) {
+  const homeDistro = parseWslPath(repo.path)?.distro ?? settings.wslMirrorDistro
+  if (homeDistro && !hasCachedWslHome(homeDistro)) {
     return key
   }
   if (collisionKeyCache.size >= COLLISION_KEY_CACHE_MAX) {
@@ -170,11 +171,16 @@ function sshTargetLookup(store: { getSshTarget?: SshTargetLookup }): SshTargetLo
 function readNamespaceRegistry(
   store: RetirementReadStore,
   repo: Repo,
-  namespaceKey: string,
+  namespaceKeys: readonly string[],
   lookup: SshTargetLookup
 ): RetiredNameRegistry {
   let registry = EMPTY_RETIRED_NAME_REGISTRY
-  for (const key of retirementNamespaceKeysToRead(repo, namespaceKey, lookup)) {
+  const keys = new Set(
+    namespaceKeys.flatMap((namespaceKey) =>
+      retirementNamespaceKeysToRead(repo, namespaceKey, lookup)
+    )
+  )
+  for (const key of keys) {
     const stored = store.getRetiredWorktreeNameRegistryForNamespace?.(key)
     registry = stored ? mergeRetiredNameRegistries(registry, stored) : registry
   }
@@ -207,9 +213,15 @@ export async function getRetiredNameRegistryForRepo(
   let registry = store.getRetiredWorktreeNameRegistry(repo.id)
   if (store.getRetiredWorktreeNameRegistryForNamespace) {
     collisionKey ??= await getRetirementCollisionKey(repo, pathSettings, lookup, readHome)
+    const namespaceKeys = [collisionKey]
+    if (pathSettings.wslMirrorDistro) {
+      // Mirror repos' names were once stored under the unmirrored Windows key; read it, write only the new one.
+      const { wslMirrorDistro: _mirror, ...unmirrored } = pathSettings
+      namespaceKeys.push(await getRetirementCollisionKey(repo, unmirrored, lookup, readHome))
+    }
     registry = mergeRetiredNameRegistries(
       registry,
-      readNamespaceRegistry(store, repo, collisionKey, lookup)
+      readNamespaceRegistry(store, repo, namespaceKeys, lookup)
     )
   }
   for (const candidate of repos) {
@@ -226,7 +238,8 @@ export async function getRetiredNameRegistryForRepo(
         candidate,
         withMirrorDistro(store, candidate, settings),
         lookup,
-        readHome
+        // A peer's distro is no part of this act: never start it to compare keys (E9).
+        wslHomeUnlessStopped
       )) !== collisionKey
     ) {
       continue
