@@ -50,6 +50,12 @@ running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
 that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 
+- When the user wants a background team to own a deliverable through independent
+  review and repair, start one lead per independent outcome with
+  `--review-before-done --spec "<goal, acceptance checks, limits>" --agent <agent>`
+  on the Run home. The lead takes routine feedback in its own mailbox. Send changes
+  to that lead. Keep unrelated work moving. Report the verified outcome and
+  remaining decisions, with evidence. Do not silently drop the flag on refusal.
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load

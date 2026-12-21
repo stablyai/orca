@@ -1,3 +1,4 @@
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import {
@@ -49,6 +50,16 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  if (
+    params.reviewBeforeDone &&
+    (helperCreator?.depth ?? 0) + 2 > runtime.getNestedWorkerMaxDepth()
+  ) {
+    throw new OrchestrationError(
+      'nested_worker_depth_exceeded',
+      '--review-before-done needs room for the lead and a reviewer. No worker started.',
+      { effectsApplied: false }
+    )
+  }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -86,6 +97,7 @@ export function createLocalWorkerStartDispatch(
       ]
     : []
   const startOptions = {
+    ...(params.reviewBeforeDone ? { reviewBeforeDone: true } : {}),
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,

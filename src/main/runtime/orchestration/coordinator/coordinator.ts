@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- Coordinator recovery lease stays with the scheduler loop. */
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { totalTaskCount } from '../db/tasks/task-status-queries'
 import type { MessageRow, CoordinatorStatus } from '../db/orchestration-records'
@@ -15,6 +16,7 @@ import {
 } from './dispatch/coordinator-task-dispatch'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { coordinatorMessageAction } from './coordinator-message-routing'
 
 export type CoordinatorOptions = {
   spec: string
@@ -22,6 +24,7 @@ export type CoordinatorOptions = {
   pollIntervalMs?: number
   maxConcurrent?: number
   worktree?: string
+  schedulerOwner?: string
   onLog?: (msg: string) => void
 }
 
@@ -55,6 +58,7 @@ export class Coordinator {
       pollIntervalMs: options.pollIntervalMs ?? DEFAULT_POLL_MS,
       maxConcurrent: options.maxConcurrent ?? MAX_CONCURRENT_DEFAULT,
       worktree: options.worktree,
+      schedulerOwner: options.schedulerOwner ?? 'runtime:unknown',
       onLog: options.onLog ?? (() => {})
     }
     this.state = {
@@ -100,12 +104,20 @@ export class Coordinator {
     escalations: MessageRow[]
   }> {
     this.state.runId = runId
+    if (!this.db.claimCoordinatorRunScheduler(runId, this.opts.schedulerOwner)) {
+      throw new Error(`Coordinator scheduler lease is held for Run ${runId}`)
+    }
     this.opts.onLog(`Coordinator run ${runId} started`)
+    let leaseLost = false
 
     try {
       await this.decompose()
 
       while (!this.stopped) {
+        if (!this.db.renewCoordinatorRunScheduler(runId, this.opts.schedulerOwner)) {
+          leaseLost = true
+          throw new Error(`Coordinator scheduler lease was lost for Run ${runId}`)
+        }
         const converged = await this.tick()
         if (converged) {
           break
@@ -129,6 +141,7 @@ export class Coordinator {
       const finalStatus =
         this.stopped || failedTasks.length > 0 || !allDone ? 'failed' : 'completed'
       this.db.updateCoordinatorRun(runId, finalStatus)
+      this.db.releaseCoordinatorRunScheduler(runId, this.opts.schedulerOwner)
       this.opts.onLog(`Coordinator run ${runId} ${finalStatus}`)
 
       return {
@@ -139,7 +152,12 @@ export class Coordinator {
         escalations: this.state.escalations
       }
     } catch (err) {
+      if (leaseLost) {
+        this.db.releaseCoordinatorRunScheduler(runId, this.opts.schedulerOwner, true)
+        throw err
+      }
       this.db.updateCoordinatorRun(runId, 'failed')
+      this.db.releaseCoordinatorRunScheduler(runId, this.opts.schedulerOwner, true)
       throw err
     }
   }
@@ -178,10 +196,15 @@ export class Coordinator {
     for (const msg of messages) {
       switch (msg.type) {
         case 'worker_done':
+        case 'merge_ready':
           this.handleLifecycleMessage(msg)
           break
         case 'escalation':
           this.handleEscalation(msg)
+          break
+        case 'question':
+        case 'handoff':
+          this.handleOwnerAttention(msg)
           break
         case 'decision_gate':
           openDecisionGateFromMessage(this.db, msg, this.opts.onLog)
@@ -191,11 +214,14 @@ export class Coordinator {
           break
         case 'dispatch':
         case 'heartbeat':
-        case 'handoff':
-        case 'merge_ready':
-        case 'question':
           break
       }
+    }
+
+    if (messages.some((message) => coordinatorMessageAction(message) === 'owner_attention')) {
+      this.opts.onLog(
+        'Owner attention is pending; a coordinator Agent or decision gate must handle it.'
+      )
     }
 
     this.db.markAsRead(
@@ -217,9 +243,13 @@ export class Coordinator {
     }
   }
 
-  private handleEscalation(msg: MessageRow): void {
-    this.opts.onLog(`Escalation from ${msg.from_handle}: ${msg.subject}`)
+  private handleOwnerAttention(msg: MessageRow): void {
+    this.opts.onLog(`Owner attention from ${msg.from_handle}: ${msg.subject}`)
     this.state.escalations.push(msg)
+  }
+
+  private handleEscalation(msg: MessageRow): void {
+    this.handleOwnerAttention(msg)
 
     const circuitBrokenTaskId = applyEscalationToDispatch(this.db, msg, this.opts.onLog)
     if (circuitBrokenTaskId) {

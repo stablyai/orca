@@ -1,3 +1,4 @@
+import type { WorkerStartInput } from '../worker-start-input'
 import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import { createWorkerFollowUpQualification } from '../../follow-up/worker-follow-up-admission'
 import { liveDispatchCreatorEvaluation } from '../../../../../../orchestration/db/dispatch-depth'
@@ -114,6 +115,38 @@ export function assertHelperStartScope(
 
 function fenced(message: string): OrchestrationError {
   return new OrchestrationError('consumer_fenced', message)
+}
+
+export function assertWorkerPlacementOrigin(
+  params: WorkerStartInput,
+  orchestrationCaller: OrchestrationEntryCaller | undefined
+): string {
+  if (params.adoptTaskId !== undefined && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run names its Task IDs. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+  const placement = params.worktree ?? 'current'
+  if (
+    params.crossStoreParent &&
+    (orchestrationCaller?.kind !== 'peer' || placement !== 'new-child')
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "Only the paired Orca coordinating a Run names its own workspace as a new-child's parent. No effects were applied.",
+      { effectsApplied: false }
+    )
+  }
+  if (params.botOwner && orchestrationCaller?.kind !== 'peer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Only the paired Orca coordinating a Run stamps its agent owner on a worker workspace. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+  return placement
 }
 
 export function assertPeerWorkerPlacement(

@@ -1,8 +1,13 @@
+/* oxlint-disable max-lines */
+import { workContext } from '../../../persistant/observe'
+import { withCollaborationHint } from '../../session/structured/delivery/persistant-collaboration'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { useMemo, type Dispatch, type SetStateAction } from 'react'
+import { useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { NativeChatWorkIntent } from './native-chat-work-intent'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import {
@@ -114,6 +119,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   const { setOptionPickerRequest, onError, harnessSwitch } = args
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
   const { transportEnabled } = args
+  const workIdRef = useRef<string | null>(null)
   const t = useTranslate()
   const sendBlockedReason =
     args.sendBlockedReason ??
@@ -170,6 +176,12 @@ export function useNativeChatStructuredComposerTransport(args: {
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
+      ...(worktreeId
+        ? {
+            collaborationHint: (text: string) =>
+              withCollaborationHint(text, () => workContext(props.sessionId, text))
+          }
+        : {}),
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {
         if (sendBlockedReason !== null) {
@@ -257,6 +269,42 @@ export function useNativeChatStructuredComposerTransport(args: {
       sessionId: props.sessionId,
       runtimeEnvironmentId:
         props.target.kind === 'local' ? null : (props.target.environmentId ?? null),
+      onWorkIntent: (intent: NativeChatWorkIntent) => {
+        if (workIdRef.current || intent.kind !== 'execute') {
+          return
+        }
+        void callRuntimeRpc<{ work: { id: string } | null }>(
+          props.target,
+          'orchestration.persistant.workGet',
+          { sessionId: props.sessionId },
+          { background: true, skipCompatibilityCheck: true }
+        )
+          .then((existing) => {
+            if (existing.work) {
+              return existing
+            }
+            return callRuntimeRpc<{ work: { id: string } }>(
+              props.target,
+              'orchestration.persistant.workCreate',
+              {
+                project: null,
+                sessionId: props.sessionId,
+                title: intent.title,
+                objective: intent.objective,
+                acceptance: 'Keep the result inspectable and report blockers or decisions.',
+                authority:
+                  'Execute within the user-approved task scope. Ask before irreversible actions.'
+              },
+              { background: true, skipCompatibilityCheck: true }
+            )
+          })
+          .then((result) => {
+            if (result.work) {
+              workIdRef.current = result.work.id
+            }
+          })
+          .catch(() => undefined)
+      },
       ...(!transportEnabled
         ? {
             sessionPending: true,
