@@ -16,7 +16,8 @@ export const STRUCTURED_AGENT_SESSION_CONVERSATION_MARKDOWN_METHOD = defineMetho
     return journalConversationMarkdown(
       await host.journalReads(sessionId),
       (items) => recoverImportedMarkdown(host.deps, sessionId, items, ctx.signal),
-      ctx.signal
+      ctx.signal,
+      Boolean(host.deps.store.getRecord(sessionId)?.forkedFrom)
     )
   }
 })

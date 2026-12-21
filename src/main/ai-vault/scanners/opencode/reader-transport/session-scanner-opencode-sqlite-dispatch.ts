@@ -69,7 +69,10 @@ export async function handleOpenCodeSqliteRequest(
   request: OpenCodeSqliteWorkerRequest
 ): Promise<OpenCodeSqliteWorkerResponse> {
   try {
-    if (request.kind === 'conversation-markdown') {
+    if (
+      request.kind === 'conversation-markdown' ||
+      request.kind === 'imported-conversation-markdown'
+    ) {
       const { readSqliteConversationMarkdown } =
         await import('../../../transcripts/sqlite-conversation-markdown')
       return { id: request.id, ok: true, value: readSqliteConversationMarkdown(request) }

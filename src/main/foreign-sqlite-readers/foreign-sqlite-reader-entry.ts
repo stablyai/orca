@@ -34,6 +34,7 @@ const OPENCODE_REQUEST_KINDS: Record<OpenCodeSqliteWorkerRequest['kind'], true> 
   parse: true,
   capture: true,
   'conversation-markdown': true,
+  'imported-conversation-markdown': true,
   'native-page': true,
   'native-signal': true,
   'hermes-history': true,

@@ -41,6 +41,8 @@ export type LegacyImportOptions = ResolveSessionFileOptions & {
   source?: AdoptedTranscriptSource
   limits?: JournalPayloadLimits
   decodedMessageIdentities?: true
+  requestedPiItems?: ReadonlySet<string>
+  codexSources?: Parameters<typeof decodeJsonlReplacementItems>[0]['codexSources']
   signal?: AbortSignal
 }
 
@@ -152,6 +154,8 @@ export async function readLegacyTranscriptItems(
         : options.codexSessionsDirs,
       signal: options.signal,
       decodedMessageIdentities: options.decodedMessageIdentities,
+      requestedPiItems: options.requestedPiItems,
+      codexSources: options.codexSources,
       limits,
       createCollector
     })

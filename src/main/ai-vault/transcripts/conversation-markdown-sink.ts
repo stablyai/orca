@@ -43,6 +43,7 @@ export function createMarkdownTurnSink(turns: ConversationMarkdownTurn[]): Trans
     reset() {
       turns.length = 0
     },
-    markIncomplete: incompleteConversation
+    markIncomplete: incompleteConversation,
+    invalidRecord: incompleteConversation
   }
 }

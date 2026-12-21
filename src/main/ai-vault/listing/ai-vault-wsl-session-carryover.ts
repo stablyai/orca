@@ -8,6 +8,10 @@ import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 // The WSL rows of the last scan whose WSL roots a confirmed running list named, per scope key.
 // Map order is recency: the oldest scope is evicted past the cap, so retired scopes don't pile up.
 const lastConfirmedWslSessions = new Map<string, AiVaultSession[]>()
+// A stopped distro vanishes from lists, but its last displayed rows can still authorize a user wake.
+const wakeableWslRows = new Map<string, Set<string>>()
+type HistoryRowIdentity = Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath'>
+const rowKey = (row: HistoryRowIdentity) => JSON.stringify([row.agent, row.sessionId, row.filePath])
 
 /** Scopes kept: the active one plus a few recently switched away from, for switching back. */
 export const AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT = 4
@@ -39,7 +43,15 @@ export function carryOverUnconfirmedWslSessions(
   wslConfirmed: boolean
 ): AiVaultListResult {
   if (wslConfirmed) {
-    rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession))
+    const rows = result.sessions.filter(isWslSession)
+    rememberConfirmedWslSessions(scopeKey, rows)
+    if (rows.length) {
+      wakeableWslRows.delete(scopeKey)
+      wakeableWslRows.set(scopeKey, new Set(rows.map(rowKey)))
+      if (wakeableWslRows.size > AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT) {
+        wakeableWslRows.delete(wakeableWslRows.keys().next().value!)
+      }
+    }
     return result
   }
   const confirmed = lastConfirmedWslSessions.get(scopeKey)
@@ -71,4 +83,11 @@ export function carryOverUnconfirmedWslSessions(
 
 export function resetAiVaultWslSessionCarryover(): void {
   lastConfirmedWslSessions.clear()
+  wakeableWslRows.clear()
+}
+
+/** A prior confirmed scan can authorize waking a displayed row after the list cache expires. */
+export function isConfirmedWslHistoryRow(source: HistoryRowIdentity) {
+  const key = rowKey(source)
+  return Array.from(wakeableWslRows.values()).some((rows) => rows.has(key))
 }

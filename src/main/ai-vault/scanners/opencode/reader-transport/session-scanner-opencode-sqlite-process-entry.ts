@@ -94,7 +94,10 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   return (
     (value.kind === 'parse' ||
       value.kind === 'capture' ||
-      value.kind === 'conversation-markdown') &&
+      value.kind === 'conversation-markdown' ||
+      (value.kind === 'imported-conversation-markdown' &&
+        'imported' in value &&
+        !!value.imported)) &&
     'dbPath' in value &&
     typeof value.dbPath === 'string' &&
     'sessionId' in value &&
@@ -127,7 +130,8 @@ if (!isMainThread) {
     void handleOpenCodeSqliteRequest(request).then((response) => {
       try {
         if (
-          request.kind === 'conversation-markdown' &&
+          (request.kind === 'conversation-markdown' ||
+            request.kind === 'imported-conversation-markdown') &&
           response.ok &&
           typeof response.value === 'string'
         ) {

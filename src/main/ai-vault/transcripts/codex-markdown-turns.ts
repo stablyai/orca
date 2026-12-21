@@ -52,7 +52,8 @@ function codexMessage(
 
 export async function readCodexMarkdownTurns(
   filePath: string,
-  roots?: readonly string[]
+  roots?: readonly string[],
+  codexSources?: Parameters<typeof readCodexLocalHistory>[0]['codexSources']
 ): Promise<ConversationMarkdownTurn[]> {
   const turns: ConversationMarkdownTurn[] = []
   const starts: number[] = []
@@ -61,6 +62,7 @@ export async function readCodexMarkdownTurns(
   await readCodexLocalHistory({
     filePath,
     roots,
+    codexSources,
     maxRecordBytes: Infinity,
     visit: () => {},
     visitRecord: ({ record, paginated }) => {

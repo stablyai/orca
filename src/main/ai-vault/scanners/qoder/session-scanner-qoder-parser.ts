@@ -38,7 +38,7 @@ function createQoderState(
 
 function consumeQoderLine(state: ClaudeSessionParseState, line: string): void {
   // Qoder 1.1.64 shares Claude's turns, titles and tool blocks, with extra startup records.
-  const record = parseJsonObject(line)
+  const record = parseJsonObject(line, state.accumulator.messages.invalidRecord)
   if (!record) {
     return
   }

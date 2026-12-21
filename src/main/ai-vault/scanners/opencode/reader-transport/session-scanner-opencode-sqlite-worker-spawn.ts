@@ -278,10 +278,11 @@ async function openCodeClientForDb(dbPath: string, signal?: AbortSignal) {
 }
 
 export async function readSqliteConversationMarkdownForHost(
-  args: Parameters<OpenCodeSqliteWorkerClient['conversationMarkdown']>[0]
+  args: Parameters<OpenCodeSqliteWorkerClient['conversationMarkdown']>[0],
+  signal?: AbortSignal
 ) {
-  const { client, readerDbPath } = await openCodeClientForDb(args.dbPath)
-  return client.conversationMarkdown({ ...args, dbPath: readerDbPath })
+  const { client, readerDbPath } = await openCodeClientForDb(args.dbPath, signal)
+  return client.conversationMarkdown({ ...args, dbPath: readerDbPath }, signal)
 }
 
 export async function readOpenCodeForkCoverageViaWorker(

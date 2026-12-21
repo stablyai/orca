@@ -1,4 +1,6 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { decodePiSessionEntryLine } from './journal-pi-active-branch'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
@@ -39,8 +41,10 @@ export async function decodeJsonlReplacementItems(input: {
   agent: AgentType
   sessionId: string
   decodedMessageIdentities?: true
+  requestedPiItems?: ReadonlySet<string>
   source?: AdoptedTranscriptSource
   codexSessionsDirs?: string[]
+  codexSources?: Parameters<typeof readLegacyImportTranscript>[0]['codexSources']
   signal?: AbortSignal
   limits: JournalPayloadLimits
   createCollector?: LegacyTranscriptCollectorFactory
@@ -78,6 +82,7 @@ export async function decodeJsonlReplacementItems(input: {
       {
         filePath: input.filePath,
         codex: input.transcriptAgent === 'codex',
+        codexSources: input.codexSources,
         roots: input.codexSessionsDirs
       },
       (line, fallbackId, recordId, selected = true) => {
@@ -90,6 +95,16 @@ export async function decodeJsonlReplacementItems(input: {
         const currentLineIndex = lineIndex++
         if (collector) {
           collector.record(line, fallbackId, currentLineIndex)
+          return null
+        }
+        if (input.requestedPiItems) {
+          const identity = tracker.identify(line, currentLineIndex)
+          if (input.requestedPiItems.has(agentJournalItemKey(identity))) {
+            const message = decodePiSessionEntryLine(line, fallbackId)
+            if (message) {
+              retained.push(toItem(message, identity))
+            }
+          }
           return null
         }
         const message = TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)

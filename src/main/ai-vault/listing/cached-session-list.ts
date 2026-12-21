@@ -23,10 +23,7 @@ import {
   resolveLocalAiVaultScanRoots
 } from '../discovery/ai-vault-scan-roots'
 import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
-import {
-  codexConversationPage,
-  mergeCodexPaginatedSessionRows
-} from './codex-paginated-session-rows'
+import { resolveCodexConversationPage } from './codex-paginated-session-rows'
 import {
   attachAiVaultScopeCwdAliases,
   resolveAiVaultScopeRealPaths
@@ -237,23 +234,19 @@ export function aiVaultSessionListCacheGeneration(): number {
 
 /** Resolve a row on its owning host before reading any client-supplied transcript path. */
 export async function findLocalHistorySession(
-  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>
+  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>,
+  fresh = false
 ) {
   const match = (result: AiVaultListResult) => {
     const matches = (row: AiVaultListResult['sessions'][number]) =>
       row.agent === source.agent &&
       row.filePath === source.filePath &&
       row.sessionId === source.sessionId
-    if (source.agent === 'codex') {
-      const merged = mergeCodexPaginatedSessionRows(result.sessions).find(matches)
-      if (merged) {
-        return codexConversationPage(merged)
-      }
-    }
-    return result.sessions.find(matches)
+    const row = result.sessions.find(matches)
+    return row?.agent === 'codex' ? resolveCodexConversationPage(result.sessions, row) : row
   }
   for (const entry of cachedLists.values()) {
-    if (source.agent === 'codex') {
+    if (fresh || source.agent === 'codex') {
       break
     } // A limited scan may omit a reverted or archived page.
     const row = match(entry.result)
@@ -264,6 +257,7 @@ export async function findLocalHistorySession(
   return match(
     await listAiVaultSessions({
       unlimited: true,
+      force: fresh || source.agent === 'codex',
       includeAntigravityIdeSessions: source.agent === 'antigravity'
     })
   )

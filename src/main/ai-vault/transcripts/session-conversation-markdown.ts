@@ -63,7 +63,8 @@ function messageTurn(message: Record<string, unknown> | null): ConversationMarkd
 export async function readMessageGraph(
   path: string,
   sessionId?: string,
-  selectedLeaf?: string
+  selectedLeaf?: string,
+  requiredAncestors?: Set<string>
 ): Promise<ConversationMarkdownTurn[]> {
   const nodes = new Map<string, { parent: string | null; turn: ConversationMarkdownTurn | null }>()
   let leaf: string | null = null
@@ -102,7 +103,11 @@ export async function readMessageGraph(
       turns.push(node.turn)
     }
     nodes.delete(leaf)
+    requiredAncestors?.delete(leaf)
     leaf = node.parent
+  }
+  if (requiredAncestors?.size) {
+    incompleteConversation()
   }
   return turns.toReversed()
 }

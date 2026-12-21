@@ -3,7 +3,11 @@ import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
-import { codexHistorySources, codexPhysicalRolloutId } from './codex-rollout-history-source'
+import {
+  codexHistorySources,
+  codexPhysicalRolloutId,
+  type CodexHistorySources
+} from './codex-rollout-history-source'
 import { readCodexRolloutBytes } from './codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../transcript-streaming/transcript-stream-lines'
 import { isCodexVisibleHistoryRecord } from '../../transcript-decoding/transcript-line-decoders-codex'
@@ -38,12 +42,13 @@ export type CodexHistoryRecord = {
 export async function readCodexLocalHistory(input: {
   filePath: string
   roots?: readonly string[]
+  codexSources?: CodexHistorySources
   /** Explicit whole-conversation exports may include individual messages beyond the import budget. */
   maxRecordBytes?: number
   visitRecord?: (record: CodexHistoryRecord) => void
   visit: (line: string, fallbackId: string, selected: boolean, recordId?: string) => void
 }): Promise<number> {
-  const sources = await codexHistorySources(input.filePath, input.roots)
+  const sources = input.codexSources ?? (await codexHistorySources(input.filePath, input.roots))
   const seen = new Set<string>()
   const segments: HistorySegment[] = []
   let path = sources.path

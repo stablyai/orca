@@ -59,6 +59,9 @@ vi.mock('../runtime-environments/relayed-wsl/relayed-wsl-host-connection', () =>
       if (method === 'aiVault.prepareSessionResume') {
         return { id: 'r', ok: true, result: { useRealCodexHome: true }, _meta: meta }
       }
+      if (method === 'aiVault.exportConversationMarkdown') {
+        return { id: 'r', ok: true, result: '## User\n\nhello', _meta: meta }
+      }
       if (method === 'aiVault.deleteSession') {
         return { id: 'r', ok: true, result: { outcome: 'deleted' }, _meta: meta }
       }
@@ -327,6 +330,23 @@ describe('a person’s action on a relayed WSL host its machine listed idle', ()
   const wakes = () => relayed.map(({ method, send }) => [method, send.idlePassive === true])
 
   beforeEach(() => noteRelayedWslHostsListed('windows', [idleHost]))
+
+  it('exports a conversation through the idle host’s wake route', async () => {
+    const { registerAiVaultTranscriptHandlers } = await import('./ai-vault-transcript-handlers')
+    let copy: (() => unknown) | undefined
+    registerAiVaultTranscriptHandlers(
+      {
+        handle(channel, listener) {
+          if (channel === 'aiVault:exportConversationMarkdown') {
+            copy = () => Reflect.apply(listener, undefined, [undefined, row])
+          }
+        }
+      },
+      () => '/data'
+    )
+    await expect(copy?.()).resolves.toBe('## User\n\nhello')
+    expect(wakes()).toEqual([['aiVault.exportConversationMarkdown', false]])
+  })
 
   it('lists the host as a call for a person’s Refresh or host pick', async () => {
     await list({ wake: true, force: true })

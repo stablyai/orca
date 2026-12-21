@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
 import { nativeChatMessageCopyText } from '../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
@@ -14,7 +15,8 @@ import { incompleteConversation } from './conversation-markdown-sink'
 export async function journalConversationMarkdown(
   reads: Pick<AgentSessionJournalReads, 'cursor' | 'historyOrigin' | 'visitItems' | 'itemFence'>,
   recover: (items: AgentJournalRenderItem[]) => Promise<string>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  forked = false
 ): Promise<string> {
   const cursor = await reads.cursor()
   const origin = usableJournalHistoryOrigin(await reads.historyOrigin(signal))
@@ -27,7 +29,16 @@ export async function journalConversationMarkdown(
   items.sort((a, b) => a.sequence - b.sequence || (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
   // Legacy imports have fence zero. Their first surviving message may be halfway through the file.
   let firstLive = 0
-  while (firstLive < items.length && (await reads.itemFence(items[firstLive]!.itemId)) === 0) {
+  // A fork can itself inherit a truncated import. Only a native first turn proves this prefix is journal-owned.
+  const firstProvider = parseAgentJournalItemKey(items[0]?.itemId ?? '')?.provider
+  const nativeFork =
+    (origin?.kind === 'native_copy' || (forked && !origin)) &&
+    (firstProvider === 'orca' || firstProvider === 'codex')
+  while (
+    !nativeFork &&
+    firstLive < items.length &&
+    (await reads.itemFence(items[firstLive]!.itemId)) === 0
+  ) {
     firstLive++
   }
   if (origin?.kind === 'legacy_import' && !firstLive) {

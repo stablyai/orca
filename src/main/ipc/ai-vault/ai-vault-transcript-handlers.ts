@@ -27,7 +27,10 @@ export function registerAiVaultTranscriptHandlers(
           host.environmentId,
           'aiVault.exportConversationMarkdown',
           { agent: args.agent, filePath: args.filePath, sessionId: args.sessionId },
-          AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS
+          AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
+          undefined,
+          undefined,
+          { wake: true }
         )
         if (response.ok && typeof response.result === 'string') {
           return response.result

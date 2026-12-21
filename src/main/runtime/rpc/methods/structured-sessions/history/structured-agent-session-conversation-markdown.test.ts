@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { recoverImportedMarkdown } from '../../../../../ai-vault/transcripts/recover-imported-markdown'
+import { journalConversationMarkdown } from '../../../../../ai-vault/transcripts/journal-conversation-markdown'
 import { agentJournalItemKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -23,9 +25,99 @@ let root: string | undefined
 
 afterEach(async () => {
   clearStructuredHostStub()
+  vi.unstubAllEnvs()
   if (root) {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+it('renders a native fork’s zero-fence prefix and refuses an unverified imported fork', async () => {
+  const item: AgentJournalRenderItem = {
+    itemId: agentJournalItemKey({ provider: 'orca', clientMessageId: 'forked' }),
+    sequence: 1,
+    revision: 1,
+    observedAt: 0,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'copied' }] }
+  }
+  const reads = {
+    cursor: async () => ({ epoch: 'epoch', sequence: 1 }),
+    historyOrigin: async () => null,
+    itemFence: async () => 0,
+    visitItems: async (_filter: unknown, visit: JournalItemLinkageVisitor) => {
+      visit(item.itemId, 1, item.body, item, item)
+    }
+  }
+  const recover = vi.fn(async () => {
+    throw new Error('unavailable')
+  })
+  expect(await journalConversationMarkdown(reads, recover, undefined, true)).toBe(
+    '## User\n\ncopied'
+  )
+  expect(recover).not.toHaveBeenCalled()
+  item.itemId = agentJournalItemKey({
+    provider: 'legacy',
+    agent: 'pi',
+    sessionId: 'source',
+    recordId: 'a'
+  })
+  await expect(journalConversationMarkdown(reads, recover, undefined, true)).rejects.toThrow(
+    'unavailable'
+  )
+})
+
+it('verifies retained Pi turns even when a large abandoned branch precedes the final branch summary', async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-markdown-pi-'))
+  vi.stubEnv('PI_CODING_AGENT_DIR', root)
+  const file = join(root, `${id}.jsonl`)
+  const message = (key: string, parentId: string | null, text: string) => ({
+    type: 'message',
+    id: key,
+    parentId,
+    message: { role: 'user', content: text }
+  })
+  const rows = [
+    { type: 'session', version: 3, id, cwd: root },
+    message('a', null, 'kept'),
+    ...Array.from({ length: 18 }, (_, i) =>
+      message(`b${i}`, i === 0 ? 'a' : `b${i - 1}`, 'x'.repeat(1024 * 1024))
+    ),
+    { type: 'branch_summary', id: 'tip', parentId: 'a', summary: 'went back' }
+  ]
+  await writeFile(file, rows.map((row) => JSON.stringify(row)).join('\n'))
+  const prepared = await prepareLegacyTranscriptImport({
+    agent: 'pi',
+    sessionId: file,
+    options: { filePath: file }
+  })
+  if (!prepared.ok) {
+    throw new Error(prepared.error)
+  }
+  const items = prepared.items.map(({ identity, body }, sequence) => ({
+    itemId: agentJournalItemKey(identity),
+    body,
+    sequence,
+    revision: 1,
+    observedAt: 0
+  }))
+  expect(items).toHaveLength(2)
+  const record = agentSessionRecordFixture({
+    sessionId: SESSION,
+    provider: 'pi',
+    launchDirectory: root,
+    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: root },
+    providerHandleChain: [
+      {
+        handle: { transport: 'jsonl-rpc', agent: 'pi', nativeId: file },
+        linkId: 'source',
+        origin: 'adopted',
+        mintedAtFence: 1,
+        observedAt: 0
+      }
+    ]
+  })
+  const host = hostStub()
+  Object.assign(host.deps.store, { getRecord: () => record })
+  expect(await recoverImportedMarkdown(host.deps, SESSION, items)).toBe('## User\n\nkept')
 })
 
 it('recovers the evicted active OMP prefix and appends live journal messages only after verifying the source', async () => {

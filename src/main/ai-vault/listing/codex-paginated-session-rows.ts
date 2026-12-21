@@ -20,6 +20,22 @@ export function codexConversationPage(row: AiVaultSession): AiVaultSession {
   return latestConversationPages.get(row) ?? row
 }
 
+export function resolveCodexConversationPage(sessions: AiVaultSession[], anchor: AiVaultSession) {
+  const scope = parseCanonicalCodexRollout(anchor.filePath)
+  if (!scope || anchor.subagent !== null) {
+    return anchor
+  }
+  const pages = sessions.filter(
+    (row) =>
+      row.agent === 'codex' &&
+      row.subagent === null &&
+      row.sessionId === anchor.sessionId &&
+      row.executionHostId === anchor.executionHostId &&
+      parseCanonicalCodexRollout(row.filePath)?.namespace === scope.namespace
+  )
+  return codexConversationPage(mergeCodexPaginatedSessionRows(pages)[0]!)
+}
+
 function parseSortTime(updatedAt: string | null, modifiedAt: string): number {
   const time = Date.parse(updatedAt ?? modifiedAt)
   return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY

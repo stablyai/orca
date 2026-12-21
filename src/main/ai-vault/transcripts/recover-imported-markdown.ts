@@ -1,4 +1,7 @@
 import { stat } from 'node:fs/promises'
+import { verifiedCodexHistorySources } from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import { readCodexMarkdownTurns } from './codex-markdown-turns'
+import { importedOpenCodeTail } from './imported-opencode-tail'
 import { extname, resolve } from 'node:path'
 import { forEachSessionFile } from '../discovery/session-scanner-discovery'
 import {
@@ -117,11 +120,48 @@ export async function recoverImportedMarkdown(
     }
   }
   const before = await stat(path)
+  if (agent === 'opencode' || agent === 'opencode2' || agent === 'zcode') {
+    const { validateAdoptedOpenCodeSource } =
+      await import('../../native-chat/agent-session-journal/history-import/adopted-transcript-source')
+    const cwd = await validateAdoptedOpenCodeSource(
+      path,
+      { providerSessionId, workspaceCwd },
+      signal
+    )
+    const tail = importedOpenCodeTail()
+    for (const { itemId, body } of items.toReversed()) {
+      const key = parseAgentJournalItemKey(itemId)
+      if (key?.provider !== 'legacy' || key.agent !== agent || key.sessionId !== importId) {
+        return incompleteConversation()
+      }
+      tail.add(key.recordId, body)
+    }
+    const { readSqliteConversationMarkdownForHost } =
+      await import('../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn')
+    const markdown = await readSqliteConversationMarkdownForHost(
+      {
+        dbPath: path,
+        sessionId: providerSessionId,
+        agent: agent === 'opencode' ? undefined : agent,
+        imported: { cwd, ...tail.finish() }
+      },
+      signal
+    )
+    const after = await stat(path)
+    if (before.dev !== after.dev || before.ino !== after.ino) {
+      return incompleteConversation()
+    }
+    return markdown
+  }
+  const codexSources =
+    agent === 'codex' ? await verifiedCodexHistorySources(path, [store]) : undefined
   const prepared = await readLegacyTranscriptItems({
     agent,
     sessionId: importId,
     options: {
       filePath: path,
+      codexSources,
+      requestedPiItems: agent === 'pi' ? new Set(items.map((item) => item.itemId)) : undefined,
       signal,
       source: { providerSessionId, workspaceCwd, conversationStore: store }
     }
@@ -137,12 +177,11 @@ export async function recoverImportedMarkdown(
   )
   let last = -1
   for (const item of items) {
-    if (agent === 'pi' && item.body.kind === 'message' && item.body.role === 'system') {
-      continue
-    }
     const at = positions.get(item.itemId)
     const body = at === undefined ? undefined : messages[at]?.body
-    if (at === undefined || at <= last || !body) {
+    // Pi presents a compaction summary before the older messages it kept.
+    const summary = agent === 'pi' && item.body.kind === 'message' && item.body.role === 'system'
+    if (at === undefined || (!summary && at <= last) || !body) {
       return incompleteConversation()
     }
     if (!isDeepStrictEqual(item.body, body)) {
@@ -160,27 +199,42 @@ export async function recoverImportedMarkdown(
         return incompleteConversation()
       }
     }
-    last = at
+    if (!summary) {
+      last = at
+    }
   }
   let markdown: string
   if (agent === 'omp' || agent === 'pi') {
-    const tip = messages[last]?.identity
+    const tip = (agent === 'pi' ? messages.at(-1) : messages[last])?.identity
     if (tip?.provider !== 'legacy') {
       return incompleteConversation()
     }
-    const selected = last === messages.length - 1 ? undefined : tip.recordId
-    markdown = formatConversationMarkdown(await readMessageGraph(path, providerSessionId, selected))
+    const selected = agent !== 'pi' && last === messages.length - 1 ? undefined : tip.recordId
+    const ancestors =
+      agent === 'pi'
+        ? new Set(
+            messages.flatMap(({ identity }) =>
+              identity.provider === 'legacy' ? [identity.recordId] : []
+            )
+          )
+        : undefined
+    markdown = formatConversationMarkdown(
+      await readMessageGraph(path, providerSessionId, selected, ancestors)
+    )
   } else {
     // A later provider suffix is also journaled. Without its exact import boundary copying both would duplicate turns.
     if (last !== messages.length - 1) {
       return incompleteConversation()
     }
-    markdown = await readSessionConversationMarkdown(
-      { agent, sessionId: providerSessionId, filePath: path },
-      [store]
-    )
+    markdown = codexSources
+      ? formatConversationMarkdown(await readCodexMarkdownTurns(path, [store], codexSources))
+      : await readSessionConversationMarkdown(
+          { agent, sessionId: providerSessionId, filePath: path },
+          [store]
+        )
   }
   const after = await stat(path)
+  await codexSources?.verify()
   if (before.ino !== after.ino || before.size !== after.size || before.ctimeMs !== after.ctimeMs) {
     return incompleteConversation()
   }

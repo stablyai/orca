@@ -26,6 +26,7 @@ export type TranscriptMessageSink = {
   reset?: () => void
   /** Discard the read for consumers while allowing a bounded preview to be returned. */
   markIncomplete?: () => void
+  invalidRecord?: () => void
 }
 
 export const NO_TRANSCRIPT_MESSAGES: TranscriptMessageSink = {

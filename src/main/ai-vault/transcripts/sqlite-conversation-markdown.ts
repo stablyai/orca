@@ -1,10 +1,18 @@
 import type { ConversationMarkdownTurn } from '../../../shared/native-chat/transcript/conversation-markdown'
+import { importedOpenCodeTail } from './imported-opencode-tail'
+import { readOpenCodeTranscriptPage } from '../../native-chat/transcript-history/opencode/transcript-opencode-sqlite-query'
+import { hasOpenCode2Session } from '../../native-chat/transcript-history/opencode/transcript-opencode2-sqlite'
+import { legacyItemBody } from '../../native-chat/agent-session-journal/history-import/journal-replacement-items'
+import { LEGACY_IMPORT_BLOCK_LIMITS } from '../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { formatConversationMarkdown } from '../../../shared/native-chat/transcript/conversation-markdown'
 import { columnExists } from '../../opencode-usage/schema-helpers'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { withOpenCode2SessionParts } from '../../native-chat/transcript-history/opencode/opencode2-session-parts'
 import { readOpenCodeDatabase } from '../scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
-import type { SqliteReaderAgent } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
+import type {
+  ImportedOpenCodePrefix,
+  SqliteReaderAgent
+} from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 import { parseDevinSqliteSession } from '../scanners/devin/session-scanner-devin-sqlite'
 import { parseHermesSqliteSession } from '../scanners/hermes/session-scanner-hermes-sqlite'
 import { zcodeTranscriptOrder } from '../scanners/zcode/session-scanner-zcode-order'
@@ -133,6 +141,7 @@ function openCode2Turns(db: SyncDatabase, id: string): ConversationMarkdownTurn[
 /** Runs in the store's reader worker, including inside WSL. */
 export function readSqliteConversationMarkdown(args: {
   agent?: SqliteReaderAgent
+  imported?: ImportedOpenCodePrefix
   dbPath: string
   sessionId: string
   platform: NodeJS.Platform
@@ -151,6 +160,24 @@ export function readSqliteConversationMarkdown(args: {
     dbPath,
     read(db) {
       db.exec('BEGIN')
+      if (args.imported) {
+        const table = agent === 'opencode2' ? 'session_v2' : 'session'
+        const cwd = db
+          .prepare(`SELECT directory FROM ${table} WHERE id = ?`)
+          .get(sessionId)?.directory
+        if (
+          cwd !== args.imported.cwd ||
+          hasOpenCode2Session(db, sessionId) !== (agent === 'opencode2') ||
+          readRevert(db, table, sessionId)
+        ) {
+          return incompleteConversation()
+        }
+        verifyImportedOpenCodeTail(
+          db,
+          { dbPath, sessionId, agent: agent === 'zcode' ? agent : undefined },
+          args.imported
+        )
+      }
       return formatConversationMarkdown(
         agent === 'opencode2'
           ? openCode2Turns(db, sessionId)
@@ -158,4 +185,51 @@ export function readSqliteConversationMarkdown(args: {
       )
     }
   })
+}
+
+function verifyImportedOpenCodeTail(
+  db: SyncDatabase,
+  args: { dbPath: string; sessionId: string; agent?: 'zcode' },
+  imported: ImportedOpenCodePrefix
+) {
+  const tail = importedOpenCodeTail()
+  let remaining = imported.count
+  if (!Number.isSafeInteger(remaining) || remaining <= 0) {
+    return incompleteConversation()
+  }
+  let beforeMessageRowId: number | undefined
+  while (remaining > 0) {
+    const page = readOpenCodeTranscriptPage(
+      {
+        ...args,
+        limit: Math.min(remaining, 500),
+        beforeMessageRowId
+      },
+      db
+    )
+    if (!page) {
+      return incompleteConversation()
+    }
+    for (const { message } of page.items.toReversed()) {
+      const body = legacyItemBody(message, LEGACY_IMPORT_BLOCK_LIMITS)
+      if (body.kind !== 'message') {
+        continue
+      }
+      tail.add(message.id, body)
+      if (--remaining === 0) {
+        if (tail.finish().digest !== imported.digest) {
+          return incompleteConversation()
+        }
+        return
+      }
+    }
+    if (
+      !page.hasMore ||
+      page.beforeMessageRowId === null ||
+      page.beforeMessageRowId === beforeMessageRowId
+    ) {
+      return incompleteConversation()
+    }
+    beforeMessageRowId = page.beforeMessageRowId
+  }
 }

@@ -1,6 +1,10 @@
-import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { verifiedCodexHistorySources } from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import { readCodexMarkdownTurns } from './codex-markdown-turns'
+import { importedOpenCodeTail } from './imported-opencode-tail'
+import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import { afterEach, it, expect } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { writeOpenCodeSqliteDatabase } from '../scanners/opencode/sqlite/session-scanner-opencode-sqlite-fixture'
@@ -49,6 +53,130 @@ it('exports only visible OpenCode parts before a saved undo boundary', async () 
   expect(
     readSqliteConversationMarkdown({ dbPath, sessionId: 'session', platform: process.platform })
   ).toBe('## User\n\nfirst\n\n## Assistant\n\n    code  ')
+})
+
+it.each(['cursor', 'codebuddy', 'qoder', 'gemini'] as const)(
+  'refuses a torn %s export while still listing the readable turn',
+  async (agent) => {
+    const filePath = await transcript([
+      {
+        type: agent === 'codebuddy' ? 'message' : 'user',
+        role: 'user',
+        content: 'question',
+        message: { role: 'user', content: 'question' }
+      }
+    ])
+    const read = () => readSessionConversationMarkdown({ agent, filePath })
+    expect(await read()).toBe('## User\n\nquestion')
+    await appendFile(filePath, '\n{"role":"assistant"')
+    await expect(read()).rejects.toThrow('unavailable')
+    const session = await parseAgentSessionFile(
+      {
+        agent,
+        codexHome: null,
+        file: { path: filePath, mtimeMs: 0, modifiedAt: new Date(0).toISOString() }
+      },
+      process.platform
+    )
+    expect(session?.previewMessages[0]?.text).toBe('question')
+  }
+)
+
+it('preserves Codebuddy Markdown whitespace in array blocks', async () => {
+  const filePath = await transcript([
+    {
+      type: 'message',
+      role: 'assistant',
+      content: [
+        { type: 'output_text', text: '    code  ' },
+        { type: 'text', text: '  ' },
+        { type: 'text', text: 'next  ' }
+      ]
+    }
+  ])
+  expect(await readSessionConversationMarkdown({ agent: 'codebuddy', filePath })).toBe(
+    '## Assistant\n\n    code  \n\nnext  '
+  )
+})
+
+it('refuses an imported OpenCode prefix after a WAL commit changes its verified tail or revert', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-markdown-wal-'))
+  directories.push(root)
+  const dbPath = join(root, 'opencode.db')
+  writeOpenCodeSqliteDatabase(dbPath, [
+    { id: 'chat', directory: root, turns: [{ role: 'user', parts: ['question'] }] }
+  ])
+  const writer = new SyncDatabase(dbPath)
+  const tail = importedOpenCodeTail()
+  tail.add('chat-msg-0-1740000060000', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'question' }]
+  })
+  const proof = tail.finish()
+  const imported = { cwd: root, ...proof }
+  const read = () =>
+    readSqliteConversationMarkdown({
+      dbPath,
+      sessionId: 'chat',
+      platform: process.platform,
+      imported
+    })
+  try {
+    writer.exec('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0')
+    // Commit on a second connection exactly when the reader compares the retained tail.
+    expect(
+      readSqliteConversationMarkdown({
+        dbPath,
+        sessionId: 'chat',
+        platform: process.platform,
+        imported: {
+          ...imported,
+          get digest() {
+            writer.exec(`UPDATE part SET data=json_set(data,'$.text','edited')`)
+            return proof.digest
+          }
+        }
+      })
+    ).toBe('## User\n\nquestion')
+    expect(read).toThrow('unavailable')
+    writer.exec(
+      `UPDATE part SET data=json_set(data,'$.text','question'); UPDATE session SET revert=json_object('messageID',(SELECT id FROM message))`
+    )
+    expect(read).toThrow('unavailable')
+  } finally {
+    writer.close()
+  }
+})
+
+it('rejects a competing archived Codex ancestor and changes to a pinned prefix', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-markdown-lineage-'))
+  directories.push(root)
+  const sessions = join(root, 'sessions'),
+    archive = join(root, 'archived_sessions')
+  await Promise.all([mkdir(sessions), mkdir(archive)])
+  const parent = await writeCodexHistoryFixture(sessions, '01a17c7f-6f58-7a73-b87a-a8702ff2da17', [
+    'first'
+  ])
+  const child = await writeCodexHistoryFixture(
+    sessions,
+    '01a17c81-30d1-72f0-b84e-002ddfe6fd47',
+    ['last'],
+    parent.position
+  )
+  const sources = await verifiedCodexHistorySources(child.filePath, [sessions])
+  await readCodexMarkdownTurns(child.filePath, [sessions], sources)
+  await sources.verify()
+  const twin = join(archive, basename(parent.filePath))
+  await copyFile(parent.filePath, twin)
+  await expect(sources.verify()).rejects.toThrow('unavailable')
+  const contested = await verifiedCodexHistorySources(child.filePath, [sessions])
+  await expect(readCodexMarkdownTurns(child.filePath, [sessions], contested)).rejects.toThrow(
+    'unavailable'
+  )
+  await rm(twin)
+  await appendFile(parent.filePath, '\n')
+  await expect(sources.verify()).rejects.toThrow('changed')
 })
 
 it('reads Gemini message bodies beyond the search capture limit', async () => {

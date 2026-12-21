@@ -1,6 +1,7 @@
 import type { AiVaultConversationMarkdownArgs } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { findLocalHistorySession } from '../listing/cached-session-list'
+import { isConfirmedWslHistoryRow } from '../listing/ai-vault-wsl-session-carryover'
 import { AI_VAULT_AGENT_SOURCES } from '../discovery/session-scanner-agent-sources'
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import { readSessionConversationMarkdown } from './session-conversation-markdown'
@@ -15,11 +16,18 @@ import {
 export async function exportHistoryConversationMarkdown(
   source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>
 ): Promise<string> {
-  const row = await findLocalHistorySession(source)
+  const distro = wslDistroForPath(source.filePath)
+  const wakeBeforeScan = distro && isConfirmedWslHistoryRow(source)
+  if (wakeBeforeScan) {
+    await wakeNativeChatTranscriptDistro(distro)
+  }
+  const row = await findLocalHistorySession(source, Boolean(wakeBeforeScan))
   if (!row || splitOrcaJournalSessionPath(row.filePath)) {
     throw new Error('The provider transcript is unavailable.')
   }
-  await wakeNativeChatTranscriptDistro(wslDistroForPath(row.filePath))
+  if (!wakeBeforeScan) {
+    await wakeNativeChatTranscriptDistro(wslDistroForPath(row.filePath))
+  }
   if (row.agent === 'codex') {
     const options = await localAiVaultScanRoots()
     const roots = AI_VAULT_AGENT_SOURCES.codex?.rootDirs(options, options.wslHomeDirs)

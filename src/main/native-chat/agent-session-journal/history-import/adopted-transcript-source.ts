@@ -187,13 +187,10 @@ export async function validateAdoptedOpenCodeSource(
   dbPath: string,
   source: AdoptedTranscriptSource,
   signal?: AbortSignal
-): Promise<void> {
-  await assertAdoptedSourceIdentity(
-    source,
-    await readAdoptedOpenCodeIdentity(dbPath, source, signal),
-    true,
-    signal
-  )
+): Promise<string> {
+  const actual = await readAdoptedOpenCodeIdentity(dbPath, source, signal)
+  await assertAdoptedSourceIdentity(source, actual, true, signal)
+  return actual.cwd!
 }
 
 // Agents record their folder in the opening records, so reading stops there; one record may hold

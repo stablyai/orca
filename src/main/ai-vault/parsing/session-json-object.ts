@@ -1,15 +1,23 @@
 import { asRecord } from './session-record-fields'
 
-export function parseJsonObject(line: string): Record<string, unknown> | null {
+export function parseJsonObject(
+  line: string,
+  onInvalid?: () => void
+): Record<string, unknown> | null {
   if (!line.trim()) {
     return null
   }
   try {
     const parsed = JSON.parse(line) as unknown
-    return asRecord(parsed)
+    const record = asRecord(parsed)
+    if (record) {
+      return record
+    }
   } catch {
-    return null
+    // Most list readers tolerate incomplete writes at the end of a transcript.
   }
+  onInvalid?.()
+  return null
 }
 
 const QUOTE = 0x22
