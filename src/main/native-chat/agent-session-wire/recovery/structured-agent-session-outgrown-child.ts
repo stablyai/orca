@@ -123,6 +123,8 @@ async function launchedWithOutdatedCli(
   return await outdated().catch(() => false)
 }
 
+export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
+
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
 export async function retireOutgrownStructuredAgentSessionChild(
   sessionId: string,
@@ -136,8 +138,10 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     launchAuthRetired?: () => boolean
+    launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
+    runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -153,13 +157,23 @@ export async function retireOutgrownStructuredAgentSessionChild(
       currentWorkOnce: () => Promise<JournalWorkAnswer<'child-work'> | null>
     }
   }
-): Promise<void> {
+): Promise<OutgrownAccountSwitchOutcome> {
   if (!session?.child) {
-    return
+    return 'current'
   }
   const { child } = session
   const { accountSwitch } = deps
   if (accountSwitch) {
+    if (child.phase === 'starting') {
+      return accountSwitch.committed() ? 'deferred' : 'current'
+    }
+    if (child.close) {
+      if (child.close.cause === 'evict' && accountSwitch.committed()) {
+        // Omit `onlyIf`: stopStructuredAgentSessionAgentUnderSerialize skips when `onlyIf && child.close`.
+        await stopOutgrown(sessionId, deps)
+      }
+      return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
+    }
     // The account first: its lookup can wait on files while the provider opens work.
     if (
       !(await launchedUnderOtherAccount(
@@ -169,7 +183,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
         deps.launchAuthRetired
       ))
     ) {
-      return
+      return 'current'
     }
     const unchanged = unchangedStructuredAgentSessionChild(session, child)
     const work = await accountSwitch.currentWorkOnce()
@@ -179,7 +193,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
       structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
       structuredAgentSessionChildOwesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
     if (!work || owes(work)) {
-      return
+      return 'deferred'
     }
     // Anything written since that read, owed since, or the selection moving on keeps the agent.
     await stopOutgrown(
@@ -187,10 +201,11 @@ export async function retireOutgrownStructuredAgentSessionChild(
       deps,
       () => unchanged() && !owes(work) && accountSwitch.committed()
     )
-    return
+    return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
+    launchFence: deps.runLaunchFence,
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
   const reason =
@@ -221,18 +236,18 @@ export async function retireOutgrownStructuredAgentSessionChild(
                     ? 'cli-upgrade'
                     : null
   if (reason === null) {
-    return
+    return 'current'
   }
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
-  // Once switched away from a spent account, open in-process subagents no longer hold replacement,
-  // and a person's explicit send also retires over background commands instead of failing at once.
+  // Once switched away from a spent account (excluding same-account auth retirement), open
+  // subagents no longer hold replacement, and a person's send also retires over background commands.
   const switchedSpentAccount =
     spentAccount &&
     (await launchedUnderOtherAccount(
       session.child,
       deps.launchAccountHome,
       deps.launchAccountKey,
-      deps.launchAuthRetired
+      deps.launchAuthSwitched
     ))
   const canDropNonAgentChildWork = switchedSpentAccount && isPersonSend(deps.next)
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
@@ -249,12 +264,13 @@ export async function retireOutgrownStructuredAgentSessionChild(
     (!spentAccount &&
       structuredAgentSessionChildOwesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork()))
   if (owes()) {
-    return
+    return 'deferred'
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+  return session.child === child ? 'deferred' : 'retired'
 }
 
 function stopOutgrown(

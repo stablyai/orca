@@ -14,8 +14,7 @@ import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-
 import type {
   PreparedCheckoutMissReason,
   PreparedCheckoutOrigin,
-  PreparedCheckoutReset,
-  WorktreeCreatePhase
+  PreparedCheckoutReset
 } from '../../../../shared/worktree/creation/create-timing-vocabulary'
 import type {
   AddWorktreeOptions,
@@ -37,13 +36,15 @@ import {
   type ReservedPreparation
 } from './worktree-create-preparation-reservation'
 import {
+  PreparedCheckoutBranchConfigError,
   PreparedWorktreeFinalizationPendingError,
   finalizePreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
+import { hasBranchConditionalConfigInclude } from '../../../git/worktrees/creation/worktree-cow-config-fingerprint'
 import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../execution-host/project-runtime-git-options'
 import {
   computeWorkspaceRootAsync,
@@ -54,7 +55,7 @@ import {
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
-import type { ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
+import { timePhase, type ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 
@@ -76,14 +77,6 @@ export type PreparedWorktreeCreateAttempt =
       rearm: () => void
     }
   | { status: 'miss'; reason: PreparedCheckoutMissReason; rearm?: () => void }
-
-function timePhase<T>(
-  args: ConsumePreparedWorktreeArgs,
-  phase: WorktreeCreatePhase,
-  operation: () => Promise<T>
-): Promise<T> {
-  return args.timing ? args.timing.time(phase, operation) : operation()
-}
 
 export type WorktreePreparationStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> & {
   getSettings(): Pick<
@@ -115,11 +108,18 @@ async function prepareWorktreeCreateInBackground(
   }
   const options = getLocalProjectWorktreeGitOptions(store, repo)
   // Resolve WSL homes asynchronously with createLocalWorktree's mirror distro and root key.
-  const workspaceRoot = await computeWorkspaceRootAsync(
-    repo.path,
-    getWorktreePathSettings(repo, store.getSettings(), getWorktreeMirrorDistro(store, repo))
-  )
-  const canonicalBase = await canonicalBaseRef(repo.path, baseBranch, options)
+  const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
+  const [workspaceRoot, canonicalBase, hasBranchInclude] = await Promise.all([
+    computeWorkspaceRootAsync(
+      repo.path,
+      getWorktreePathSettings(repo, store.getSettings(), mirrorDistro)
+    ),
+    canonicalBaseRef(repo.path, baseBranch, options),
+    hasBranchConditionalConfigInclude(repo.path, options)
+  ])
+  if (hasBranchInclude) {
+    return
+  }
   // Project removal already released this repo's checkouts; arming one now would orphan it.
   if (store.getRepo && !store.getRepo(repo.id)) {
     return
@@ -307,15 +307,15 @@ async function attemptPreparedWorktreeCreate(
       releaseClaimAfterCreate(reservation)()
       throw error.originalError
     }
+    const rearm = releaseClaimAfterCreate(reservation)
+    if (error instanceof PreparedCheckoutBranchConfigError) {
+      return { status: 'miss', reason: 'branch_config', rearm }
+    }
     console.warn(
       '[worktree-create] prepared checkout could not be finalized; using normal add',
       error
     )
-    return {
-      status: 'miss',
-      reason: 'finalize_failed',
-      rearm: releaseClaimAfterCreate(reservation)
-    }
+    return { status: 'miss', reason: 'finalize_failed', rearm }
   }
 }
 

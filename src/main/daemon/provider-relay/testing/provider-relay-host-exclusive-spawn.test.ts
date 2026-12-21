@@ -3,15 +3,17 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PROVIDER_RELAY_SPAWN_UNPROVEN } from '../../protocol/daemon-errors'
 import type { ProviderRelaySpawnSpec } from '../../protocol/daemon-provider-relay-protocol'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
 import { ProviderRelayHost } from '../provider-relay-host'
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null }
 
-/** An agent that runs until its close, which proves root and tree gone. */
-function runningAgent(): ManagedProviderProcess {
+/** An agent that runs until its close, which proves root and tree gone unless `unproven`. */
+function runningAgent(unproven = false): ManagedProviderProcess {
   const child = Object.assign(new EventEmitter(), {
     pid: 42_420,
     stdin: new PassThrough(),
@@ -45,6 +47,9 @@ function runningAgent(): ManagedProviderProcess {
     stderrTail: () => '',
     onExit: (listener: (exit: Exit) => void) => void listeners.push(listener),
     close: async () => {
+      if (unproven) {
+        return { root: 'live', tree: 'unverifiable' }
+      }
       if (!exitStatus) {
         exitStatus = { code: 0, signal: null }
         child.stdout.end()
@@ -67,8 +72,16 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function start(): Promise<{
-    spawn: (chatKey: string, exclusive?: true) => ReturnType<ProviderRelayHost['spawn']>
+  async function start(opts?: {
+    platform?: NodeJS.Platform
+    unproven?: () => boolean
+    onSpawn?: () => void
+  }): Promise<{
+    spawn: (
+      chatKey: string,
+      exclusive?: true,
+      agent?: string
+    ) => ReturnType<ProviderRelayHost['spawn']>
     started: () => number
     stopAccepting: () => void
     relays: ProviderRelayHost
@@ -80,7 +93,7 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       runtimeDir: dir,
       appVersion: '1.0.0',
       entryPath: null,
-      platform: 'linux',
+      platform: opts?.platform ?? 'linux',
       acceptsWork: () => accepting,
       onLiveCountChanged: () => {},
       log: () => {},
@@ -88,12 +101,13 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
         directory: dir,
         spawn: () => {
           started += 1
-          return runningAgent()
+          opts?.onSpawn?.()
+          return runningAgent(opts?.unproven?.() ?? false)
         },
         reaper: () => ({
           capture: async () => {},
-          reap: async () => 'exited',
-          treeVerdict: 'exited',
+          reap: async () => (opts?.unproven?.() ? 'unverifiable' : 'exited'),
+          treeVerdict: opts?.unproven?.() ? 'unverifiable' : 'exited',
           forcedReapAttempted: false
         })
       })
@@ -106,13 +120,8 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
       ownerExecutable: '/usr/local/bin/orca-provider-exec'
     }
     return {
-      spawn: (chatKey, exclusive) =>
-        relays.spawn(
-          { ...spec, ...(exclusive ? { exclusive } : {}) },
-          chatKey,
-          undefined,
-          'claude'
-        ),
+      spawn: (chatKey, exclusive, agent = 'claude') =>
+        relays.spawn({ ...spec, ...(exclusive ? { exclusive } : {}) }, chatKey, undefined, agent),
       started: () => started,
       stopAccepting: () => void (accepting = false),
       relays
@@ -161,5 +170,34 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
     expect(await relays.close(first.relayId, undefined)).toBe(true)
 
     expect(await spawn('chat-a', true)).toHaveProperty('relayId')
+  })
+
+  it('refuses an uncontained Windows codex-shared relay only after proving exit', async () => {
+    let unproven = false
+    const makeJob = () =>
+      WindowsKillOnCloseJob.create({
+        createKillOnCloseJob: () => ({ id: 'j' }),
+        assignProcessToJob: () => false,
+        isProcessInJob: () => false,
+        terminateJob: () => true,
+        releaseJob: () => true
+      })!
+    let job = makeJob()
+    const { spawn, relays } = await start({
+      platform: 'win32',
+      unproven: () => unproven,
+      onSpawn: () => void (job.unassigned = true)
+    })
+    Object.defineProperty(relays, 'supported', { value: true })
+    vi.spyOn(relays.windowsJobs, 'create').mockImplementation(() => (job = makeJob()))
+    expect(await spawn('codex-pool:k:1', undefined, 'codex-shared')).toEqual({
+      refused: 'unavailable'
+    })
+    expect(relays.liveCount).toBe(0)
+    unproven = true
+    await expect(spawn('codex-pool:k:2', undefined, 'codex-shared')).rejects.toThrow(
+      PROVIDER_RELAY_SPAWN_UNPROVEN
+    )
+    expect(relays.liveCount).toBe(1)
   })
 })

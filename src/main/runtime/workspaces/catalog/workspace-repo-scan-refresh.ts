@@ -107,7 +107,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
     const adminVerifier = gitOptions.wslDistro
       ? undefined
-      : createLocalAdminFingerprintVerifier(repo)
+      : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
     const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
