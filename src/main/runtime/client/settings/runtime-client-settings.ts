@@ -41,6 +41,7 @@ import {
   projectHostNotificationSettings,
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
+  runtimeClientSettingsUpdateMovesWorktreeRoots,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
   type RuntimeHostDisplayLabelOverrides
@@ -51,7 +52,7 @@ import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reco
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
-/** Which Orca cloud services this host registered; headless hosts register none. */
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
   artifacts(): boolean
   skills(): boolean
@@ -173,11 +174,11 @@ export class RuntimeClientSettingsController {
       updates.agentSkillSharingEnabled !== undefined &&
       this.sharingServices?.skills() === false
     ) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
     if (updates.artifactSharingEnabled !== undefined) {
       if (this.sharingServices?.artifacts() === false) {
-        throw new SharingUnavailableOnHostError()
+        throw new SharingUnavailableOnHostError('artifacts')
       }
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
         throw new Error('Artifact sharing is turned off by your team.')
@@ -192,8 +193,8 @@ export class RuntimeClientSettingsController {
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)
-    // Nesting moves the worktree roots the base-directory watcher follows.
-    if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
+    // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
+    if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
     }
     const reconcile = settingsUpdateHookReconcile(beforeSettings, settings, updates)

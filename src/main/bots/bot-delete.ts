@@ -9,6 +9,7 @@ import {
   requireStoredBot
 } from './bot-controller-store'
 import { assertBotOwnsHome, botHomeFolder } from './bot-home'
+import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { assertBotNotProtected } from './bot-protection'
 
 /** Cleanup a caller needs before the bot goes; it must not call back into the controller's queue. */
@@ -19,6 +20,7 @@ export async function deleteStoredBot(
   deps: BotControllerDependencies,
   { botId, deleteFolder }: BotDeleteParams,
   includePending: boolean,
+  forgetAvatarUpload: (botId: string) => void,
   beforeDelete?: BotBeforeDelete
 ): Promise<{ deleted: boolean }> {
   const store = requireBotStore(deps.getStore())
@@ -39,11 +41,14 @@ export async function deleteStoredBot(
     // Stops the workspace's processes, which could otherwise hold the folder open.
     await deps.deleteFolderWorkspace(workspace.id)
   }
-  if (deleteFolder) {
-    // Before the record goes, so a failed removal can be retried.
-    await deps.filesystem.removeTree(folderPath)
-  }
-  store.removeBot(bot)
+  await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+    if (deleteFolder) {
+      // Before the record goes, so a failed removal can be retried.
+      await deps.filesystem.removeTree(folderPath)
+    }
+    store.removeBot(bot)
+  })
+  forgetAvatarUpload(bot.id)
   await persistBotStore(store)
   notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
   await deps.forgetBot?.(bot.id)

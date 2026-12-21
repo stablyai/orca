@@ -1,3 +1,4 @@
+import { GIT_CHECK_IGNORE_RPC_PATH_LIMIT } from '../../git/paths/git-check-ignore-stdio'
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -19,16 +20,19 @@ export const GitStatusParams = lazyZodSchema(() =>
     admissionTier: OptionalGitAdmissionTier,
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
+    includeUpstreamStatus: z.boolean().optional(),
     bypassEffectiveUpstreamNegativeCache: z.boolean().optional(),
     reuseLineStats: z.boolean().optional(),
     // Shape is re-validated host-side before it reaches a git argv.
-    branchLineTotalMergeBase: z.string().optional()
+    branchLineTotalMergeBase: z.string().optional(),
+    /** A user act (switching here, Retry) that may start a stopped WSL distro (E9). */
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
 export const GitCheckIgnored = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    paths: z.array(z.string().min(1, 'Missing path')).max(2000)
+    paths: z.array(z.string().min(1, 'Missing path')).max(GIT_CHECK_IGNORE_RPC_PATH_LIMIT)
   })
 )
 

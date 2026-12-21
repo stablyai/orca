@@ -56,19 +56,23 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       worktreePath,
       includeIgnored,
       includeLineStats,
+      includeUpstreamStatus,
       bypassEffectiveUpstreamNegativeCache,
       reuseLineStats,
       branchLineTotalMergeBase,
-      requestToken
+      requestToken,
+      wakeWslDistro
     }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       const params = {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         includeIgnored,
         includeLineStats,
+        ...(includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         bypassEffectiveUpstreamNegativeCache,
         reuseLineStats,
-        ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {})
+        ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       }
       // Why: no token = nothing to cancel (pooled); a token routes via the subscription bridge so cancelStatus can abort.
       if (!requestToken) {
@@ -153,23 +157,24 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(divergedProbeMode ? { divergedProbeMode } : {})
       })
     },
-    fetch: ({ worktreePath, pushTarget }) =>
-      callGitWriteRpc('git.fetch', worktreePath, { pushTarget }),
-    syncFork: async ({ worktreePath, expectedUpstream }) => {
+    fetch: ({ worktreePath, pushTarget, forSync }) =>
+      callGitWriteRpc('git.fetch', worktreePath, { pushTarget, forSync }),
+    syncFork: async ({ worktreePath, expectedUpstream, background }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
         'git.forkSync',
         {
           worktree: toRuntimeWorktreeSelector(worktree.id),
-          expectedUpstream
+          expectedUpstream,
+          ...(background ? { background } : {})
         },
         60_000
       )
     },
     push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
       callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
-    pull: ({ worktreePath, pushTarget }) =>
-      callGitWriteRpc('git.pull', worktreePath, { pushTarget }),
+    pull: ({ worktreePath, pushTarget, afterFetch }) =>
+      callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>
       callGitWriteRpc('git.fastForward', worktreePath, { pushTarget }),
     rebaseFromBase: async ({ worktreePath, baseRef }) => {

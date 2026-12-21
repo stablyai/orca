@@ -1,4 +1,5 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   MuseUsageBreakdownKind,
   MuseUsageBreakdownRow,
@@ -48,7 +49,7 @@ export function buildMuseUsageSummary(
     events += row.eventCount
     const model = row.model ?? 'Unknown model'
     byModel.set(model, (byModel.get(model) ?? 0) + row.totalTokens)
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   }
   return {
     scope,
@@ -57,7 +58,7 @@ export function buildMuseUsageSummary(
     events,
     ...totals,
     topModel: highestUsageKey(byModel),
-    topProject: highestUsageKey(byProject),
+    topProject: highestUsageProjectLabel(byProject, filteredDaily),
     hasAnyMuseData: filteredSessions.length > 0 || filteredDaily.length > 0
   }
 }
@@ -90,22 +91,7 @@ export function buildMuseUsageBreakdownRows(
     rows.set(key, existing)
   }
 
-  for (const session of filteredSessions) {
-    const keys =
-      kind === 'model'
-        ? session.locationModelBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.modelKey)
-        : session.locationBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.locationKey)
-    for (const key of new Set(keys)) {
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-    }
-  }
+  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
 }

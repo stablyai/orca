@@ -61,11 +61,13 @@ export function useBotPictureSetting(
   const t = useTranslate()
   const [kept, setKeptState] = useState(() => keptFrom(bot.avatar, 0, -1))
   const [shown, setShown] = useState(() => savedChoice(bot.avatar))
-  const keptSrc = useBotAvatarLook({
+  const keptLook = useBotAvatarLook({
     id: bot.id,
     hostId: bot.hostId,
     avatar: kept?.png ? null : (kept?.avatar ?? null)
-  }).src
+  })
+  // Saves and Undo send this src as the kept upload's PNG, so an earlier version's held picture is not it.
+  const keptSrc = keptLook.held ? null : keptLook.src
   const src = kept?.png ? `${PNG_DATA_URL_PREFIX}${kept.png}` : keptSrc
   const savedDescription = useSavedPictureDescription({
     id: bot.id,

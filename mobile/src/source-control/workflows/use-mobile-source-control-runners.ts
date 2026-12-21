@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -269,9 +270,10 @@ export function useMobileSourceControlRunners(params: Params) {
         params: {
           hostId,
           worktreeId,
-          tab: 'history'
+          tab: 'history',
+          [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
         }
-      } as Parameters<typeof router.push>[0])
+      })
     }
   }, [hostId, onOpenHistory, router, setShowActionSheet, worktreeId])
 

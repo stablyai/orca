@@ -136,7 +136,8 @@ export const GitPushTargetParam = lazyZodSchema(() =>
     remoteName: z.string(),
     branchName: z.string(),
     remoteUrl: z.string().optional(),
-    remoteCreated: z.boolean().optional()
+    remoteCreated: z.boolean().optional(),
+    localBranchName: z.string().optional()
   })
 )
 
@@ -150,6 +151,8 @@ export const GitPush = lazyZodSchema(() =>
 
 export const GitTargetedRemote = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    afterFetch: z.boolean().optional(),
+    forSync: z.boolean().optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )
@@ -170,7 +173,9 @@ export const GitForkSync = lazyZodSchema(() =>
       owner: z.string().trim().min(1),
       repo: z.string().trim().min(1),
       host: z.string().trim().optional()
-    })
+    }),
+    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it (E9).
+    background: z.boolean().optional()
   })
 )
 
