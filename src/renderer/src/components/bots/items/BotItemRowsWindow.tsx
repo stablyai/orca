@@ -33,7 +33,6 @@ import {
 import {
   focusBotItemBackRow,
   focusBotItemRow,
-  focusWindowRowAt,
   groupFocusLeft,
   handleBotItemRowsKeyDown,
   registerBotItemGroupFocus,
@@ -346,11 +345,11 @@ export function BotItemRowsWindow({
   const focusTarget = useCallback(
     (node: HTMLElement | null) => {
       if (node) {
-        focusBotItemRow(node, edge, disabled, quiet)
+        focusBotItemRow(node, edge, rowsTakeFocus, quiet, searchArrows)
         setTarget(null)
       }
     },
-    [quiet, edge, disabled]
+    [quiet, edge, rowsTakeFocus, searchArrows]
   )
   const focusBack = useCallback(
     (node: HTMLElement | null) => {
@@ -362,19 +361,22 @@ export function BotItemRowsWindow({
     [onBackFocused, rowsTakeFocus]
   )
 
-  const focusAt = useLatestHandler((index: number): boolean =>
-    focusWindowRowAt(container.current, items, index, rowsTakeFocus, setTarget)
-  )
-  const focusEdge = useLatestHandler((edge: 'first' | 'last'): boolean =>
-    focusAt(edge === 'first' ? 0 : items.length - 1)
-  )
+  const focusEdge = useLatestHandler((edge: 'first' | 'last'): boolean => {
+    const at = edge === 'first' ? 0 : items.length - 1
+    const item = items[at]
+    if (!item) {
+      return false
+    }
+    setTarget({ uid: item.uid, at })
+    return true
+  })
   useLayoutEffect(() => {
     const el = container.current
     return searchArrows && el ? registerBotItemGroupFocus(el, focusEdge) : undefined
   }, [searchArrows, focusEdge])
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void =>
-    handleBotItemRowsKeyDown(event, { all, disabled, searchArrows, items, focusAt, setTarget })
+    handleBotItemRowsKeyDown(event, { all, disabled, searchArrows, items, setTarget })
 
   // A long group is a grid, the role assistive tech knows may be partly drawn: it says how many rows
   // there are and which one this is, and moves between rows with the arrows.

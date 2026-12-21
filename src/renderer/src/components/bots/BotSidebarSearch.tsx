@@ -23,7 +23,6 @@ import {
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
-import { handleSearchInputKeyDown } from './bot-search-keys'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
@@ -289,25 +288,29 @@ function BotSidebarSearchPanel({
           adornment={hasQuery ? 'trailing' : 'none'}
           className="[&::-webkit-search-cancel-button]:hidden"
           onChange={(event) => changeQuery(event.target.value)}
-          onKeyDown={(event) =>
-            handleSearchInputKeyDown(event, {
-              onArrowDown: () => {
-                const firstResult = event.currentTarget
-                  .closest('[data-bot-sidebar-search]')
-                  ?.querySelector<HTMLButtonElement>('[data-bot-search-result]')
-                if (!firstResult) {
-                  return false
-                }
+          onKeyDown={(event) => {
+            if (
+              event.key === 'ArrowDown' &&
+              !event.nativeEvent.isComposing &&
+              event.keyCode !== 229
+            ) {
+              const firstResult = event.currentTarget
+                .closest('[data-bot-sidebar-search]')
+                ?.querySelector<HTMLButtonElement>('[data-bot-search-result]')
+              if (firstResult) {
+                event.preventDefault()
                 firstResult.focus()
-                return true
-              },
-              onEnter: () => {
-                if (first) {
-                  onSelect(first.entry)
-                }
               }
-            })
-          }
+              return
+            }
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) {
+              return
+            }
+            event.preventDefault()
+            if (first) {
+              onSelect(first.entry)
+            }
+          }}
         />
         {hasQuery ? (
           <Button

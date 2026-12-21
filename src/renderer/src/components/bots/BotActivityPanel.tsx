@@ -193,7 +193,7 @@ function BotActivityTab({
     groups: list.groups,
     panelRef: scroll,
     enabled: canSearch,
-    onOpen: offline || seenAtOpen === null ? undefined : (item) => openItem(item.uid)
+    onOpen: offline ? undefined : (item) => openItem(item.uid)
   })
   const walkList = useMemo(
     () =>
@@ -353,6 +353,7 @@ function BotActivityTab({
           search={{
             query: search.query,
             result: search.result,
+            enterTargetUid: search.firstMatch?.uid ?? null,
             onClear: () => search.dismiss(true)
           }}
         />

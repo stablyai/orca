@@ -1,8 +1,7 @@
 // Where Tab stops inside an item row, for a long group that moves Tab on to the next row.
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { revealFocusBelowBotPanelHeader } from '../BotPanelStickyHeader'
-import { isPlainSearchKey, verticalArrowDirection } from '../bot-search-keys'
+import { isPlainSearchKey } from './bot-item-search-keys'
 
 /** Which end of a row focus enters at: Tab forward lands on its first control, Shift+Tab on its last. */
 export type BotItemRowEdge = 'first' | 'last'
@@ -45,14 +44,17 @@ export function focusBotItemRow(
   row: HTMLElement,
   edge: BotItemRowEdge | undefined,
   disabled: boolean,
-  quiet: boolean
+  quiet: boolean,
+  reveal = false
 ): void {
   const control = rowFocusControl(row, edge, disabled)
-  if (!control) {
-    return
+  if (quiet && control) {
+    revealFocusBelowBotPanelHeader(control, row)
   }
-  control.focus({ preventScroll: quiet })
-  revealFocusBelowBotPanelHeader(control, row)
+  control?.focus({ preventScroll: quiet })
+  if (reveal && !quiet && control) {
+    revealFocusBelowBotPanelHeader(control, row)
+  }
 }
 
 /** Tab or Shift+Tab, with no other modifier and not already handled. */
@@ -128,27 +130,6 @@ export function stepAcrossSearchGroups(
   return false
 }
 
-/** Focuses a row in `container` directly if drawn, else asks the window to draw and focus it. */
-export function focusWindowRowAt(
-  container: HTMLElement | null,
-  items: readonly BotItem[],
-  index: number,
-  rowsTakeFocus: boolean,
-  setTarget: (target: { uid: string; at: number }) => void
-): boolean {
-  const item = items[index]
-  if (!item) {
-    return false
-  }
-  const row = container?.querySelector<HTMLElement>(`:scope > [data-bot-item-index="${index}"]`)
-  if (row) {
-    focusBotItemRow(row, undefined, rowsTakeFocus, false)
-    return row.contains(document.activeElement)
-  }
-  setTarget({ uid: item.uid, at: index })
-  return true
-}
-
 /** Handles Tab, grid arrows (ArrowUp/ArrowDown/Home/End), and cross-group search arrows. */
 export function handleBotItemRowsKeyDown(
   event: React.KeyboardEvent<HTMLDivElement>,
@@ -157,11 +138,10 @@ export function handleBotItemRowsKeyDown(
     disabled: boolean
     searchArrows: boolean
     items: readonly BotItem[]
-    focusAt: (index: number) => boolean
     setTarget: (target: { uid: string; at: number; edge?: BotItemRowEdge }) => void
   }
 ): void {
-  const { all, disabled, searchArrows, items, focusAt, setTarget } = ctx
+  const { all, disabled, searchArrows, items, setTarget } = ctx
   if (!all && plainTab(event)) {
     const next = disabled ? null : rowTabTarget(event, items)
     if (next) {
@@ -174,9 +154,7 @@ export function handleBotItemRowsKeyDown(
     (!searchArrows && all) ||
     !isPlainSearchKey(event) ||
     !(event.target instanceof Element) ||
-    !event.currentTarget.contains(event.target) ||
-    isEditableTarget(event.target) ||
-    event.target.closest('[role="menu"], [role="menubar"], [role="listbox"]')
+    !event.currentTarget.contains(event.target)
   ) {
     return
   }
@@ -185,27 +163,29 @@ export function handleBotItemRowsKeyDown(
   if (at < 0) {
     return
   }
-  const direction = verticalArrowDirection(event)
-  if (direction !== null) {
-    const nextIndex = at + direction
-    if (nextIndex >= 0 && nextIndex < items.length) {
+  const dir = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (dir !== 0) {
+    const nextIndex = at + dir
+    const item = items[nextIndex]
+    if (item) {
       event.preventDefault()
-      focusAt(nextIndex)
+      setTarget({ uid: item.uid, at: nextIndex })
     } else if (searchArrows) {
       event.preventDefault()
       stepAcrossSearchGroups(
         event.currentTarget.closest('[data-bot-items-scroller]'),
         event.currentTarget,
-        direction
+        dir
       )
     }
     return
   }
   if (!all && (event.key === 'Home' || event.key === 'End')) {
     const nextIndex = event.key === 'Home' ? 0 : items.length - 1
-    if (nextIndex !== at) {
+    const item = items[nextIndex]
+    if (nextIndex !== at && item) {
       event.preventDefault()
-      focusAt(nextIndex)
+      setTarget({ uid: item.uid, at: nextIndex })
     }
   }
 }

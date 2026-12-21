@@ -16,7 +16,7 @@ import { useAppStore } from '@/store'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { createBotItemsSearchIndex } from '../../../../../shared/bots/bot-items-search'
-import { handleSearchInputKeyDown } from '../bot-search-keys'
+import { isPlainSearchKey } from './bot-item-search-keys'
 import { stepAcrossSearchGroups } from './bot-item-row-tab-stops'
 
 const SEARCH_INPUT_ATTR = 'data-bot-items-search-input'
@@ -42,6 +42,11 @@ export function useBotItemsSearch({
   const runSearch = useMemo(() => (open ? createBotItemsSearchIndex(groups) : null), [open, groups])
   const result = useMemo(() => (runSearch ? runSearch(query) : null), [runSearch, query])
   const searching = open && result !== null
+  const firstMatch = useMemo(
+    () =>
+      result ? (BOT_ITEM_GROUP_IDS.map((id) => result.groups[id][0]).find(Boolean) ?? null) : null,
+    [result]
+  )
 
   const openSearch = (): void => {
     if (inputRef.current) {
@@ -109,18 +114,17 @@ export function useBotItemsSearch({
   }
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (!searching) {
+    if (!searching || !isPlainSearchKey(event)) {
       return
     }
-    handleSearchInputKeyDown(event, {
-      onArrowDown: () => stepAcrossSearchGroups(panelRef.current, null, 1),
-      onEnter: () => {
-        const first = BOT_ITEM_GROUP_IDS.map((id) => result.groups[id][0]).find(Boolean)
-        if (first) {
-          onOpen?.(first)
-        }
+    if (event.key === 'ArrowDown' && stepAcrossSearchGroups(panelRef.current, null, 1)) {
+      event.preventDefault()
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (firstMatch) {
+        onOpen?.(firstMatch)
       }
-    })
+    }
   }
 
   return {
@@ -128,6 +132,7 @@ export function useBotItemsSearch({
     query,
     searching,
     result,
+    firstMatch,
     inputRef,
     buttonRef,
     openSearch,

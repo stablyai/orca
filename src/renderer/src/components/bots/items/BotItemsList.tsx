@@ -78,6 +78,8 @@ export type BotItemsListProps = {
   personMark?: ((item: BotItem) => string | null) | null
   /** Active search matches keyed by item uid; null when not searching. */
   searchMatches?: ReadonlyMap<string, BotItemSearchMatch> | null
+  /** First visible search match uid: quietly highlighted while the search field has focus. */
+  enterTargetUid?: string | null
   /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
   numberItems?: readonly BotItem[]
 }
@@ -171,10 +173,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     props.staleDays === null
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: props.staleDays })
-  const enterTargetUid =
-    props.searchMatches && !props.offline
-      ? (BOT_ITEM_GROUP_IDS.map((id) => groups[id][0]).find(Boolean)?.uid ?? null)
-      : null
+  const enterTargetUid = props.offline ? null : (props.enterTargetUid ?? null)
   const list = (
     <div
       ref={listRef}
@@ -250,7 +249,6 @@ function BotItemGroup({
   snoozing: BotItemSnoozing
   onCancelAll: (() => Promise<void>) | null
   staleReason: string
-  enterTargetUid: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const items = groups[id]
@@ -417,7 +415,7 @@ function BotItemGroup({
             backUid={backItem?.uid ?? null}
             onBackFocused={backFocused}
             disabled={offline}
-            recoverFocus={needsYou && searching}
+            recoverFocus={searching}
             searchArrows={searching}
           />
           {more > 0 ? (

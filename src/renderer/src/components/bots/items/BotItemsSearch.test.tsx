@@ -147,6 +147,7 @@ function Harness({
           search={{
             query: search.query,
             result: search.result,
+            enterTargetUid: search.firstMatch?.uid ?? null,
             onClear: () => search.dismiss(true)
           }}
         />
@@ -407,7 +408,9 @@ describe('BotItemsSearch', () => {
     searchWorkingDone10.focus()
     view.rerender(<Harness items={mixed.filter((item) => item.number !== 10)} />)
     expect(document.activeElement).not.toBe(needDone1)
-    expect(document.activeElement).toBe(document.body)
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="11"] [data-bot-item-open]')
+    )
 
     // After a null-target blur settles, the stale held control is cleared.
     needDone1.focus()
@@ -528,38 +531,19 @@ describe('BotItemsSearch', () => {
     )
   })
 
-  it('highlights the first match, opens the current highlighted match on Enter, and restores query and focus on Back', async () => {
+  it('opens the current first match on Enter from the field, follows live updates, and restores query and focus on Back', async () => {
     const view = render(<Harness />, { wrapper: TooltipProvider })
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
     fireEvent.change(input, { target: { value: 'webhook' } })
 
-    // First match (#7) carries the enterTarget highlight and Enter shortcut; others do not.
-    expect(
-      document.querySelector('[data-bot-item="7"]')?.hasAttribute('data-bot-search-enter-target')
-    ).toBe(true)
-    expect(
-      document
-        .querySelector('[data-bot-item="7"] [data-bot-item-open]')
-        ?.getAttribute('aria-keyshortcuts')
-    ).toBe('Enter')
-    expect(
-      document.querySelector('[data-bot-item="8"]')?.hasAttribute('data-bot-search-enter-target')
-    ).toBe(false)
-
-    // Live update prepends a newer match (#1001): highlight shifts and Enter opens #1001, not stale #7.
+    // Live update prepends a newer match (#1001): Enter opens #1001, never stale #7.
     const newer = makeTestBotItem(1001, {
       status: 'needs_you',
       title: 'Triage urgent Stripe webhook spike',
       lastActivityAt: NOW - 100
     })
     view.rerender(<Harness items={[newer, ...ITEMS]} />)
-    expect(
-      document.querySelector('[data-bot-item="1001"]')?.hasAttribute('data-bot-search-enter-target')
-    ).toBe(true)
-    expect(
-      document.querySelector('[data-bot-item="7"]')?.hasAttribute('data-bot-search-enter-target')
-    ).toBe(false)
 
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(document.querySelector('[data-opened-uid]')?.getAttribute('data-opened-uid')).toBe(
@@ -575,6 +559,52 @@ describe('BotItemsSearch', () => {
     )
     expect(document.activeElement).toBe(
       document.querySelector('[data-bot-item="1001"] [data-bot-item-open]')
+    )
+  })
+
+  it('recovers focus when a picked search result finishes and moves to another group so arrows keep working', () => {
+    const items = [
+      makeTestBotItem(11, {
+        status: 'working',
+        title: 'Audit webhook retries',
+        lastActivityAt: NOW - 100
+      }),
+      makeTestBotItem(12, {
+        status: 'working',
+        title: 'Fix webhook timeout',
+        lastActivityAt: NOW - 200
+      }),
+      makeTestBotItem(31, {
+        status: 'done',
+        title: 'Ship webhook metrics',
+        lastActivityAt: NOW - 400
+      })
+    ]
+    const view = render(<Harness items={items} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'webhook' } })
+    input.focus()
+
+    // Pick #11 with ArrowDown, then finish #11 so it moves from In progress into Closed.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="11"] [data-bot-item-open]')
+    )
+    const finished = items.map((item) =>
+      item.number === 11
+        ? { ...item, status: 'done' as const, closedAt: NOW, lastActivityAt: NOW }
+        : item
+    )
+    view.rerender(<Harness items={finished} />)
+
+    // Focus recovers to #12 in In progress, and ArrowDown keeps stepping into Closed.
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="12"] [data-bot-item-open]')
+    )
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="11"] [data-bot-item-open]')
     )
   })
 
@@ -741,9 +771,8 @@ describe('BotItemsSearch', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(document.querySelector('[data-opened-uid]')).toBeNull()
 
-    // No matches: no enterTarget highlight, ArrowDown stays in input, Enter opens nothing.
+    // No matches: ArrowDown stays in input, Enter opens nothing.
     fireEvent.change(input, { target: { value: 'no-such-match' } })
-    expect(document.querySelector('[data-bot-search-enter-target]')).toBeNull()
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(input)
     fireEvent.keyDown(input, { key: 'Enter' })
