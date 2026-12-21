@@ -63,6 +63,20 @@ export function runWorktreeDeleteWithToast(
       : resolveWorktreeOperationRoute(currentState, worktreeId)
     const hasKnownChanges =
       (useAppStore.getState().gitStatusByWorktree[worktreeId]?.length ?? 0) > 0
+    // Only this computer's own rows can be forgotten here; paired clients have no forget on their host.
+    const removableHere =
+      !isPairedWebClientWindow() &&
+      (!target.executionHostId || target.executionHostId === LOCAL_EXECUTION_HOST_ID)
+    const offlineDistro = state?.wslOfflineDistro
+    // Without the button, point at the host computer that can remove it.
+    const shownError =
+      offlineDistro && !removableHere
+        ? translate(
+            'wslMove.offline.hostRefusal',
+            "Orca on the host computer can't open this workspace while {{distro}} is offline there. Remove it from Orca on that computer.",
+            { distro: offlineDistro }
+          )
+        : error
     // Lazy: the failure toast chunk loads only when a delete actually fails.
     return loadChunkWithRetry(() => import('./delete-worktree-failure-toast'), {
       reloadKey: 'delete-worktree-failure-toast',
@@ -70,7 +84,7 @@ export function runWorktreeDeleteWithToast(
     }).then(
       ({ showDeleteWorktreeFailureToast }) => {
         showDeleteWorktreeFailureToast({
-          error,
+          error: shownError,
           canForceDelete: state?.canForceDelete ?? false,
           canWaiveArchiveHook: state?.canWaiveArchiveHook === true,
           forceDeleteReason: state?.forceDeleteReason ?? null,
@@ -98,11 +112,8 @@ export function runWorktreeDeleteWithToast(
           worktreeName,
           nestedRemovalTarget: route ? target : undefined,
           onNestedDeleted: () => options.onForceDeleted?.(target),
-          // Only this computer's own rows can be forgotten here; paired clients have no forget on their host.
-          ...(state?.wslOfflineDistro &&
-          !isPairedWebClientWindow() &&
-          (!target.executionHostId || target.executionHostId === LOCAL_EXECUTION_HOST_ID)
-            ? { onRemoveFromOrca: () => openOfflineForget(state.wslOfflineDistro) }
+          ...(offlineDistro && removableHere
+            ? { onRemoveFromOrca: () => openOfflineForget(offlineDistro) }
             : {})
         })
       },

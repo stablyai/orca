@@ -25855,7 +25855,7 @@
         "disconnectedHostLine": "{{host}} は接続されていません。ファイルはホストに残ります。",
         "filesStayLine": "ファイルは {{host}} に残ります。",
         "removing": "削除中…",
-        "wslOfflineLine": "{{name}} は {{distro}} 内にあり、Orca は Windows から開かなくなりました。Orca はターミナルを停止し、このワークスペースを登録解除します。ファイルは WSL に残るので、WSL ターミナルから開いてください。"
+        "wslOfflineLine": "{{name}} には {{distro}} 内のファイルがあり、Orca は Windows から開かなくなりました。Orca はターミナルを停止し、このワークスペースを登録解除します。ファイルはすべてそのまま残ります。"
       }
     },
     "terminal": {
@@ -30359,6 +30359,7 @@
       "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
       "driveRefusal": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "driveProjectRefusal": "このワークスペースは {{distro}} 内にあり、Orca は Windows から開かなくなりました。Orca から削除する（ファイルは {{distro}} に残ります）か、WSL ターミナルから開いてください。",
+      "hostRefusal": "{{distro}} がホストコンピューター上でオフラインの間、そこにある Orca はこのワークスペースを開けません。そのコンピューターの Orca から削除してください。",
       "workspaceTitle": "オフライン: {{distro}} 内",
       "workspaceWhy": "Orca は WSL 内のフォルダーを Windows から開かなくなりました。Orca から削除する（ファイルは WSL に残ります）か、WSL ターミナルから開いてください。",
       "folderRestartWhy": "WSL ホストはオフです。Orca を再起動すると、これらのフォルダーワークスペースを再び Windows から開けます。Orca から削除することもできます。ファイルはそのまま残ります。",
