@@ -254,6 +254,9 @@ export type UISlicePersistence = {
   updateChangelog: ChangelogData | null
   // Why: UpdateCard is lazy-loaded and may miss the transient checking status; hold manual-check intent until a terminal state consumes it.
   updateUserInitiatedCycle: boolean
+  // Why: Settings shows its own update failures inline, so the sidebar skips runs started there.
+  updateSettingsRun: 'requested' | 'running' | null
+  setUpdateStartedInSettings: (startedInSettings: boolean) => void
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
   clearDismissedUpdateVersion: () => void

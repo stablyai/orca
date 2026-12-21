@@ -10,11 +10,7 @@ import {
   setProviderRelayRunPlacement
 } from '../../../../provider-relay/app-provider-relays'
 import { daemon, INSTANCE, relay } from './provider-relay-kept-run.test-fixture'
-import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
-  type QueuedMessageTestRig
-} from './structured-agent-session-queued-message-rig.test-fixture'
+import * as queue from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   HOST_TEST_NOW,
@@ -22,7 +18,7 @@ import {
   hostTestAttachParams
 } from './structured-agent-session-host-test-data.test-fixture'
 
-let rig: QueuedMessageTestRig | undefined
+let rig: queue.QueuedMessageTestRig | undefined
 
 afterEach(async () => {
   await rig?.dispose()
@@ -98,7 +94,7 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
     appVersion: 'test',
     idleStopMs: () => null
   })
-  rig = await createQueuedMessageTestRig({
+  rig = await queue.createQueuedMessageTestRig({
     restartable: true,
     wrapAdapter: (adapter) => ({
       ...adapter,
@@ -182,7 +178,7 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
 
   const peer = 'unaffected-chat'
   const envelope = { ...hostTestAttachParams(null).envelope, sessionId: peer }
-  await rig.host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(null, { envelope }))
+  await rig.host.attach(queue.QUEUED_RIG_CALLER, hostTestAttachParams(null, { envelope }))
   const other = rig.send('unaffected', undefined, { sessionId: peer })
   await other.result
   await eventually(async () =>

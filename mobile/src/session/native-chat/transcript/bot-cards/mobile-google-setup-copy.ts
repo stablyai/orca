@@ -6,6 +6,7 @@ import type {
   GoogleSetupStep
 } from '../../../../../../src/shared/google/google-setup-run'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { formatList } from '../../../../i18n/list-format'
 
 export function googleSetupPathTitle(t: Translate, mode: GoogleSetupMode): string {
   switch (mode) {
@@ -59,8 +60,11 @@ export function googleServicesList(
   locale: string,
   choices: readonly GoogleServiceChoice[]
 ): string {
-  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-    choices.map((choice) => googleChoiceLabel(t, choice))
+  return formatList(
+    t,
+    choices.map((choice) => googleChoiceLabel(t, choice)),
+    locale,
+    { type: 'conjunction' }
   )
 }
 

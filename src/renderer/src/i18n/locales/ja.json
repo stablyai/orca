@@ -484,6 +484,7 @@
         "delete": "削除…",
         "neverHeading_other": "保存しないサイト ({{count}} 件)",
         "removeNever": "削除",
+        "importBlockedByTeam": "パスワードのインポートはチームによってオフにされています。",
         "importFailed": "パスワードをインポートできませんでした",
         "importDuplicates": "{{count}} 件は保存済み",
         "importConflicts": "{{count}} 件は別のパスワードが保存済みのため既存のものを保持",
@@ -1221,6 +1222,14 @@
         "hooksStillPresent": "このファイルに Orca フックがまだ残っています。",
         "otherBuildUsesHooks": "{{otherBuild}} が引き続きこれらのフックを使用しています。",
         "otherBuildUsesScripts": "{{otherBuild}} が引き続き使用しています。",
+        "daemonsUnverified": "どのターミナルデーモンが実行中か確認できませんでした。",
+        "daemonStopUnconfirmed": "ターミナルのバックグラウンドプロセスが停止したことを確認できませんでした。",
+        "daemonReplaced": "別のターミナルデーモンが起動しました。アンインストールの内容をもう一度確認してください。",
+        "retiredMacServiceStopUnconfirmed": "macOS で使われなくなったターミナルサービスが停止したことを確認できませんでした。",
+        "daemonStillRunning": "ターミナルのバックグラウンドプロセスはまだ実行中です。",
+        "macServicePidUnverified": "macOS ターミナルサービスの PID を確認できませんでした",
+        "macServicesTooMany": "macOS ターミナルサービスが多すぎるため、安全に復旧できません",
+        "macServiceReleaseFailed": "macOS ターミナルサービスの登録を解除できませんでした。",
         "stillInstalledUnits": "まだインストールされています: {{units}}",
         "stillUsedByAgents": "{{names}} が引き続き使用しています。",
         "unverifiedDaemon": "Orca はプロセス ID を確認できませんでした。ターミナルのバックグラウンドプロセスを手動で停止してください。"
@@ -31201,14 +31210,6 @@
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}} を {{agent}} に切り替えますか？",
-      "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",
-      "kept": "保持: ソウル、メモリー、オートメーション、コネクター",
-      "notKept": "保持しない: 現在の会話",
-      "threads": "既存の Orca チャットがある Slack スレッドは、そのチャットの Agent のままです",
-      "action": "{{agent}} に切り替える"
-    },
     "avatar": {
       "intake": {
         "tooBig": "この画像は 10 MB を超えています。",
@@ -35083,7 +35084,7 @@
     "homeAgentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
-      "body": "このチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
+      "body": "ホームチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットがメッセージを早めに読みます",
@@ -35996,6 +35997,10 @@
   },
   "projectSetup": {
     "absolutePath": "プロジェクトのパスは絶対パスである必要があります",
+    "folderDoesNotExist": "フォルダーが存在しません: {{path}}。既存のフォルダーを選択してください。",
+    "pathNotFolder": "パスはフォルダーではありません: {{path}}。フォルダーを選択してください。",
+    "sourceIdentityUnconfirmed": "ソースホスト上のプロジェクトの識別情報を確認できませんでした。",
+    "folderInaccessible": "フォルダーにアクセスできません: {{path}}。権限を確認して、もう一度お試しください。",
     "folderAlreadyLinked": "このフォルダーはすでに別のプロジェクトにリンクされています。",
     "folderRequired": "フォルダープロジェクトは、選択したホスト上のフォルダーにリンクする必要があります。",
     "ambiguousSourceFolder": "ソースフォルダーを 1 つに特定できません。プロジェクトをもう一度選択してください。",
