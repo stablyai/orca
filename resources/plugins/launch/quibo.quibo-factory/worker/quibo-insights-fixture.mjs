@@ -157,6 +157,7 @@ function parseClaudeCodeOtelDocs(docs) {
 // src/renderer/src/components/quibo-insights/insights-fixture-data.ts
 var s = (key, stringValue) => ({ key, value: { stringValue } });
 var BASE = 176e10;
+var DAY = 864e5;
 var ns = (ms) => String(Math.round(ms) * 1e6);
 function trace(traceId, session, startOffsetMs, seeds) {
   return seeds.map(([spanId, parent, name, off, dur, err]) => ({
@@ -170,7 +171,6 @@ function trace(traceId, session, startOffsetMs, seeds) {
     status: { code: err ? 2 : 1 }
   }));
 }
-var DAY = 864e5;
 var costRows = [
   [0, "sess-fix-auth", "claude-sonnet-5-5", 0.42, 18200, 2100],
   [36e5, "sess-fix-auth", "claude-sonnet-5-5", 0.77, 31e3, 4800],
@@ -232,7 +232,21 @@ var FIXTURE_OTEL_EXPORT = {
   ]
 };
 var FIXTURE_PARSED = parseClaudeCodeOtel(FIXTURE_OTEL_EXPORT);
+var ticketEvent = (ticketId, type, data, offsetMs) => ({
+  ticketId,
+  type,
+  data,
+  createdAt: new Date(BASE + offsetMs).toISOString()
+});
+var FIXTURE_TICKET_EVENTS = [
+  ticketEvent("Q-101", "blocked", { reason: "Missing GitHub token for CI status" }, 0),
+  ticketEvent("Q-104", "blocked", { reason: "Missing GitHub token for CI status" }, DAY),
+  ticketEvent("Q-107", "failed", { error: "Merge conflict in src/main/index.ts" }, DAY + 36e5),
+  ticketEvent("Q-109", "escalated", { reason: "Spec needs owner approval" }, 2 * DAY),
+  ticketEvent("Q-110", "comment", { body: "looks good" }, 2 * DAY + 6e4)
+];
 export {
   FIXTURE_OTEL_EXPORT,
-  FIXTURE_PARSED
+  FIXTURE_PARSED,
+  FIXTURE_TICKET_EVENTS
 };

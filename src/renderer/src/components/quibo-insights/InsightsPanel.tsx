@@ -7,8 +7,15 @@ import {
   type CostEvent,
   type InsightsTrace
 } from '../../../../packages/quibo/src/insights/otel-parser'
+import {
+  failureSignalsFromTicketEvents,
+  failureSignalsFromTraces,
+  groupFailures,
+  type FailureGroup,
+  type TicketHistoryEvent
+} from '../../../../packages/quibo/src/insights/failure-groups'
 
-type InsightsTab = 'traces' | 'costs'
+type InsightsTab = 'traces' | 'costs' | 'issues'
 
 const usd = (n: number): string => `$${n.toFixed(2)}`
 const tokens = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
@@ -52,6 +59,40 @@ function TracesView({ traces }: { traces: InsightsTrace[] }): React.JSX.Element 
             <td className="px-3 py-2 text-right tabular-nums">{t.toolCalls}</td>
             <td className="px-3 py-2">
               <Badge variant={t.status === 'error' ? 'destructive' : 'secondary'}>{t.status}</Badge>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function IssuesView({ groups }: { groups: FailureGroup[] }): React.JSX.Element {
+  if (groups.length === 0) {
+    return <p className="p-6 text-sm text-muted-foreground">No failures recorded yet.</p>
+  }
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-border/50 text-left text-xs text-muted-foreground">
+          <th className="px-3 py-2 font-medium">Reason</th>
+          <th className="px-3 py-2 text-right font-medium">Count</th>
+          <th className="px-3 py-2 font-medium">Tickets</th>
+          <th className="px-3 py-2 text-right font-medium">Traces</th>
+          <th className="px-3 py-2 font-medium">Last seen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map((g) => (
+          <tr key={g.key} className="border-b border-border/30 hover:bg-accent/50">
+            <td className="max-w-xs truncate px-3 py-2 text-xs" title={g.label}>
+              {g.label}
+            </td>
+            <td className="px-3 py-2 text-right tabular-nums">{g.count}</td>
+            <td className="px-3 py-2 font-mono text-xs">{g.ticketIds.join(', ') || '-'}</td>
+            <td className="px-3 py-2 text-right tabular-nums">{g.traceIds.length}</td>
+            <td className="px-3 py-2 tabular-nums text-muted-foreground">
+              {g.lastSeenMs ? day(g.lastSeenMs) : '-'}
             </td>
           </tr>
         ))}
@@ -110,20 +151,32 @@ function CostsView({ events }: { events: CostEvent[] }): React.JSX.Element {
   )
 }
 
+const NO_TICKET_EVENTS: TicketHistoryEvent[] = []
+
 export function InsightsPanel({
   traces,
   costEvents,
+  ticketEvents = NO_TICKET_EVENTS,
   initialTab = 'traces'
 }: {
   traces: InsightsTrace[]
   costEvents: CostEvent[]
+  ticketEvents?: TicketHistoryEvent[]
   initialTab?: InsightsTab
 }): React.JSX.Element {
   const [tab, setTab] = useState<InsightsTab>(initialTab)
+  const failureGroups = useMemo(
+    () =>
+      groupFailures([
+        ...failureSignalsFromTicketEvents(ticketEvents),
+        ...failureSignalsFromTraces(traces)
+      ]),
+    [traces, ticketEvents]
+  )
   return (
     <div className="flex flex-col bg-background text-foreground">
       <div role="tablist" className="flex gap-1 border-b border-border/50 px-3 pt-2">
-        {(['traces', 'costs'] as const).map((id) => (
+        {(['traces', 'costs', 'issues'] as const).map((id) => (
           <button
             key={id}
             role="tab"
@@ -140,7 +193,9 @@ export function InsightsPanel({
           </button>
         ))}
       </div>
-      {tab === 'traces' ? <TracesView traces={traces} /> : <CostsView events={costEvents} />}
+      {tab === 'traces' && <TracesView traces={traces} />}
+      {tab === 'costs' && <CostsView events={costEvents} />}
+      {tab === 'issues' && <IssuesView groups={failureGroups} />}
     </div>
   )
 }

@@ -1,7 +1,9 @@
 import { parseClaudeCodeOtel } from '../../../../packages/quibo/src/insights/otel-parser'
+import type { TicketHistoryEvent } from '../../../../packages/quibo/src/insights/failure-groups'
 
 const s = (key: string, stringValue: string) => ({ key, value: { stringValue } })
 const BASE = 1_760_000_000_000
+const DAY = 86_400_000
 const ns = (ms: number): string => String(Math.round(ms) * 1_000_000)
 
 type SpanSeed = [string, string | null, string, number, number, boolean?]
@@ -19,7 +21,6 @@ function trace(traceId: string, session: string, startOffsetMs: number, seeds: S
   }))
 }
 
-const DAY = 86_400_000
 const costRows: [number, string, string, number, number, number][] = [
   [0, 'sess-fix-auth', 'claude-sonnet-5-5', 0.42, 18_200, 2_100],
   [3_600_000, 'sess-fix-auth', 'claude-sonnet-5-5', 0.77, 31_000, 4_800],
@@ -83,3 +84,23 @@ export const FIXTURE_OTEL_EXPORT = {
 }
 
 export const FIXTURE_PARSED = parseClaudeCodeOtel(FIXTURE_OTEL_EXPORT)
+
+const ticketEvent = (
+  ticketId: string,
+  type: string,
+  data: Record<string, unknown>,
+  offsetMs: number
+): TicketHistoryEvent => ({
+  ticketId,
+  type,
+  data,
+  createdAt: new Date(BASE + offsetMs).toISOString()
+})
+
+export const FIXTURE_TICKET_EVENTS: TicketHistoryEvent[] = [
+  ticketEvent('Q-101', 'blocked', { reason: 'Missing GitHub token for CI status' }, 0),
+  ticketEvent('Q-104', 'blocked', { reason: 'Missing GitHub token for CI status' }, DAY),
+  ticketEvent('Q-107', 'failed', { error: 'Merge conflict in src/main/index.ts' }, DAY + 3_600_000),
+  ticketEvent('Q-109', 'escalated', { reason: 'Spec needs owner approval' }, 2 * DAY),
+  ticketEvent('Q-110', 'comment', { body: 'looks good' }, 2 * DAY + 60_000)
+]
