@@ -210,8 +210,26 @@ export type UISliceCore = {
   newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
-    options?: { recordTasksInteraction?: boolean }
+    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list (E9). */
+    options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
+  /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL (E9). */
+  taskOpenAct: { nonce: number; source: TaskProvider }
+  consumedTaskOpenActNonce: number
+  /** Records an entry into Tasks showing the requested source. */
+  recordTaskOpenAct: (requested: TaskProvider | undefined) => void
+  /**
+   * Spends the entry once: its source if unspent, else null. A list pass names its own `source`, so it
+   * spends only an entry into that source and leaves another source's entry for that source's list.
+   * `shownProviders`: the page's providers; an entry into one it hides is an entry into its fallback.
+   */
+  consumeTaskOpenAct: (
+    source?: TaskProvider,
+    shownProviders?: readonly TaskProvider[]
+  ) => TaskProvider | null
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  taskRepoPickNonce: number
+  recordTaskRepoPick: () => void
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void

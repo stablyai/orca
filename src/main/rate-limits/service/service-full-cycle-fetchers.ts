@@ -89,6 +89,7 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
+  explicit?: boolean
   previousState: InternalRateLimitState
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
@@ -155,7 +156,7 @@ export function startFullCycleProviderFetches(
           ({ fetchMistralVibeRateLimits }) =>
             vibeSignal.aborted
               ? providerDisabledUsageSnapshot('mistral-vibe')
-              : fetchMistralVibeRateLimits({ signal: vibeSignal })
+              : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
         )
       )
   const cursorResultPromise = settleSiblingProviderFetch(
@@ -237,6 +238,8 @@ export function startFullCycleProviderFetches(
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
+                  explicit: args.explicit === true,
+                  previousReading: previousState.claude,
                   signal: args.claudeFetchSignal
                 })
         ),

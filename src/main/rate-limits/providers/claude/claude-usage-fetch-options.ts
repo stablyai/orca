@@ -1,6 +1,7 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
+import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 
 /** A hash of the token the usage server rejected, never the token itself. */
 export type ClaudeRejectedToken = { fingerprint: string; error: unknown; rejectedAt: number }
@@ -10,12 +11,13 @@ export type ClaudeRateLimitFetchOptions = {
   allowPtyFallback?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: NetworkProxySettings
-  /** By login home; a token listed here is re-sent at most hourly. */
   rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
-  /** Bypass the rejected-token hold for this read without clearing holds on unread accounts. */
   ignoreRejectedTokenHold?: boolean
-  /** Defaults true for the active host account; inactive account reads set false. */
   includeResetGrants?: boolean
+  explicit?: boolean
+  requestedAt?: number
+  previousReading?: ProviderRateLimits | null
+  onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome) => void
   signal?: AbortSignal
 }
 
@@ -26,5 +28,7 @@ export type ClaudeManagedAccountUsageOptions = {
   readsByHome?: Map<string, Promise<ProviderRateLimits>>
   rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
   ignoreRejectedTokenHold?: boolean
+  requestedAt?: number
+  onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome) => void
   signal?: AbortSignal
 }

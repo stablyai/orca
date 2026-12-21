@@ -11,7 +11,7 @@ import type { GatedUsageProvider } from './service-types'
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
   protected async runFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: { force?: boolean; explicit?: boolean; explicitTargetKey?: string }
   ): Promise<void> {
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
