@@ -32420,7 +32420,12 @@
         "pick": "Zugewiesen an: {{name}}",
         "paused": "Pausiert"
       },
-      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut."
+      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut.",
+      "search": {
+        "label": "Elemente suchen",
+        "placeholder": "Elemente suchen…",
+        "noMatches": "Keine Elemente passen zu „{{query}}“."
+      }
     },
     "search": {
       "open": "Bots suchen",
