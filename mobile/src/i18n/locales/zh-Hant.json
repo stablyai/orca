@@ -1754,7 +1754,10 @@
       "title": "沒有符合項目",
       "clearSearch": "清除搜尋"
     },
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}和{{last}}",
+    "listOr": "{{head}}或{{last}}"
   },
   "components": {
     "accountsSnapshot": {

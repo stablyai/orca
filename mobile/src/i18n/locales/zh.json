@@ -1754,7 +1754,10 @@
     "unknown": "未知",
     "waitingForHost": "正在等待主机…",
     "connectingToHost": "正在连接主机…",
-    "loading": "正在加载…"
+    "loading": "正在加载…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}和{{last}}",
+    "listOr": "{{head}}或{{last}}"
   },
   "components": {
     "accountsSnapshot": {
