@@ -157,6 +157,7 @@ export type ProviderRateLimits = {
     | 'muse'
     | 'deepseek'
     | 'mistral-vibe'
+    | 'xiaomi-mimo'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -297,6 +298,7 @@ export type RateLimitState = {
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
+  xiaomiMimo: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -313,6 +315,8 @@ export type RateLimitState = {
   zcodePlanApiKeyConfigured?: boolean
   /** Expose DeepSeek API key presence (saved or env) only; retain secret in main and keep DeepSeek visible across reloads. */
   deepseekApiKeyConfigured?: boolean
+  /** Cookie is stored outside GlobalSettings; this durable flag keeps MiMo visible across reloads/snapshot refreshes. */
+  xiaomiMimoCookieConfigured?: boolean
   claudeTarget: RateLimitRuntimeTarget
   codexTarget: RateLimitRuntimeTarget
   antigravityTarget?: RateLimitRuntimeTarget

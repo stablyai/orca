@@ -1,6 +1,7 @@
 import type { MiniMaxCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { DeepSeekCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { XiaomiMimoCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/xiaomi-mimo-credentials-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
@@ -82,6 +83,35 @@ export function callMiniMaxCredentials(
       return callHost(environmentId, 'accounts.minimaxSaveSessionCookie', { cookie: value })
     case 'clearCookie':
       return callHost(environmentId, 'accounts.minimaxClearSessionCookie')
+  }
+}
+
+export type XiaomiMimoCredentialAction = 'getStatus' | 'saveCookie' | 'clearCookie'
+
+export function callXiaomiMimoCredentials(
+  owner: RuntimeClientTarget,
+  action: XiaomiMimoCredentialAction,
+  value = ''
+): Promise<XiaomiMimoCredentialsStatus> {
+  if (owner.kind === 'local') {
+    const api = window.api.xiaomiMimoCredentials
+    switch (action) {
+      case 'getStatus':
+        return api.getStatus()
+      case 'saveCookie':
+        return api.saveCookie(value)
+      case 'clearCookie':
+        return api.clearCookie()
+    }
+  }
+  const { environmentId } = owner
+  switch (action) {
+    case 'getStatus':
+      return callHost(environmentId, 'accounts.xiaomiMimoCredentialsStatus')
+    case 'saveCookie':
+      return callHost(environmentId, 'accounts.xiaomiMimoSaveSessionCookie', { cookie: value })
+    case 'clearCookie':
+      return callHost(environmentId, 'accounts.xiaomiMimoClearSessionCookie')
   }
 }
 

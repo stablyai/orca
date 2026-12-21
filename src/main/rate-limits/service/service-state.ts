@@ -35,6 +35,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
+import { XiaomiMimoCycleState } from './service-xiaomi-mimo-cycle-state'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -51,7 +52,8 @@ export abstract class RateLimitServiceState {
     zcode: null,
     muse: null,
     deepseek: null,
-    mistralVibe: null
+    mistralVibe: null,
+    xiaomiMimo: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
@@ -77,7 +79,8 @@ export abstract class RateLimitServiceState {
     zcode: 0,
     muse: 0,
     deepseek: 0,
-    'mistral-vibe': 0
+    'mistral-vibe': 0,
+    'xiaomi-mimo': 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -94,7 +97,8 @@ export abstract class RateLimitServiceState {
     zcode: 0,
     muse: 0,
     deepseek: 0,
-    'mistral-vibe': 0
+    'mistral-vibe': 0,
+    'xiaomi-mimo': 0
   }
   protected mainWindow: BrowserWindow | null = null
   protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
@@ -148,6 +152,7 @@ export abstract class RateLimitServiceState {
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
   protected deepseekFetchGeneration = 0
+  protected readonly xiaomiMimoCycle = new XiaomiMimoCycleState()
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()

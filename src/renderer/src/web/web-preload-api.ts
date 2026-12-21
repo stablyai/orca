@@ -11,7 +11,8 @@ import {
   createGrokAccountsApi,
   createZcodePlanCredentialsApi,
   createOpenCodeGoCredentialsApi,
-  createMiniMaxCredentialsApi
+  createMiniMaxCredentialsApi,
+  createXiaomiMimoCredentialsApi
 } from './preload-api/agents/web-agent-accounts-api'
 import { createWebAgentStatusApi } from './preload-api/agents/web-agent-status-api'
 import { createWebAiVaultApi } from './preload-api/agents/web-ai-vault-api'
@@ -156,6 +157,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     rateLimits: createRateLimitsApi(),
     opencodeGoCredentials: createOpenCodeGoCredentialsApi(),
     minimaxCredentials: createMiniMaxCredentialsApi(),
+    xiaomiMimoCredentials: createXiaomiMimoCredentialsApi(),
     zcodePlanCredentials: createZcodePlanCredentialsApi(),
     deepseekCredentials: createDeepSeekCredentialsApi(),
     grokAccounts: createGrokAccountsApi(),

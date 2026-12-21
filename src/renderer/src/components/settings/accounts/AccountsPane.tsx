@@ -22,7 +22,7 @@ import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { renderAccountsUsageSections } from './accounts-pane-usage-sections'
+import { AccountsUsageSections } from './accounts-pane-usage-sections'
 import type {
   AccountsPaneProps,
   AccountsPaneSectionModel,
@@ -70,8 +70,6 @@ export function AccountsPane({
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const codexRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codex)
   const codexRateLimitTarget = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codexTarget)
-  const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
-  const deepSeekRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.deepseek)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
@@ -367,12 +365,14 @@ export function AccountsPane({
     managedDataShown ? (
       <ManagedDataAccountsSection key="devin" provider="devin" {...managedData} />
     ) : null,
-    ...renderAccountsUsageSections({
-      searchQuery,
-      accountOwnerKey,
-      isRemoteAccountScope,
-      readsOwnerGrokCursor: readsOwnerLocalAccounts,
-      remoteCliUsage:
+    <AccountsUsageSections
+      key={`usage:${accountOwnerKey}`}
+      searchQuery={searchQuery}
+      accountOwnerKey={accountOwnerKey}
+      isRemoteAccountScope={isRemoteAccountScope}
+      readsOwnerGrokCursor={readsOwnerLocalAccounts}
+      remoteRateLimits={remoteRateLimits}
+      remoteCliUsage={
         !readsOwnerLocalAccounts && scopeEnvironmentId
           ? {
               environmentId: scopeEnvironmentId,
@@ -382,16 +382,13 @@ export function AccountsPane({
               onRefreshed: (provider, next) =>
                 roster.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, next)
             }
-          : null,
-      usageCredentialHost,
-      usageCredentialHostNamed,
-      usageHostSettings,
-      miniMaxRateLimits,
-      deepSeekRateLimits: isRemoteAccountScope
-        ? (remoteRateLimits?.deepseek ?? null)
-        : deepSeekRateLimits,
-      recordFeatureInteraction
-    })
+          : null
+      }
+      usageCredentialHost={usageCredentialHost}
+      usageCredentialHostNamed={usageCredentialHostNamed}
+      usageHostSettings={usageHostSettings}
+      recordFeatureInteraction={recordFeatureInteraction}
+    />
   ]
 
   return (

@@ -3,6 +3,7 @@ import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
 import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
+import { hasXiaomiMimoSessionCookie } from '../../xiaomi-mimo/xiaomi-mimo-cookie-store'
 import { MIN_REFETCH_MS, type ActiveProviderState } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -65,23 +66,27 @@ export async function readPersistedCredentialFlags(): Promise<{
   minimaxApiKeyConfigured: boolean
   zcodePlanApiKeyConfigured: boolean
   deepseekApiKeyConfigured: boolean
+  xiaomiMimoCookieConfigured: boolean
 }> {
   const [
     minimaxCookieConfigured,
     minimaxApiKeyConfigured,
     zcodePlanApiKeyConfigured,
-    deepseekApiKeyConfigured
+    deepseekApiKeyConfigured,
+    xiaomiMimoCookieConfigured
   ] = await Promise.all([
     hasMiniMaxSessionCookie(),
     hasMiniMaxApiKey(),
     hasZcodePlanApiKey(),
-    hasDeepSeekApiKey()
+    hasDeepSeekApiKey(),
+    hasXiaomiMimoSessionCookie()
   ])
   return {
     minimaxCookieConfigured,
     minimaxApiKeyConfigured,
     zcodePlanApiKeyConfigured,
-    deepseekApiKeyConfigured
+    deepseekApiKeyConfigured,
+    xiaomiMimoCookieConfigured
   }
 }
 

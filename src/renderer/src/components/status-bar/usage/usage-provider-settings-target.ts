@@ -33,6 +33,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-deepseek'
     case 'mistral-vibe':
       return 'accounts-mistral-vibe'
+    case 'xiaomi-mimo':
+      return 'accounts-xiaomi-mimo'
   }
 }
 

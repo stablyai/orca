@@ -8,6 +8,7 @@ import type {
   DeepSeekCredentialsApi,
   GrokAccountsApi,
   MinimaxCredentialsApi,
+  XiaomiMimoCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
@@ -200,6 +201,7 @@ export type PreloadApi = {
     clearApiKey: () => Promise<{ apiKeyConfigured: boolean }>
   }
   minimaxCredentials: MinimaxCredentialsApi
+  xiaomiMimoCredentials: XiaomiMimoCredentialsApi
   zcodePlanCredentials: ZcodePlanCredentialsApi
   deepseekCredentials: DeepSeekCredentialsApi
   grokAccounts: GrokAccountsApi

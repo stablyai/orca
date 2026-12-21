@@ -54,7 +54,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
-  mistralVibe: 'mistral-vibe'
+  mistralVibe: 'mistral-vibe',
+  xiaomiMimo: 'xiaomi-mimo'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -129,6 +130,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    xiaomiMimoCookieConfigured: partial.xiaomiMimoCookieConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -172,6 +174,9 @@ function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): bo
   if (key === 'minimax') {
     return local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
   }
+  if (key === 'xiaomiMimo') {
+    return local.xiaomiMimoCookieConfigured === true
+  }
   if (key === 'zcode') {
     return local.zcodePlanApiKeyConfigured === true
   }
@@ -192,7 +197,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'copilot',
   'muse',
   'deepseek',
-  'mistralVibe'
+  'mistralVibe',
+  'xiaomiMimo'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */

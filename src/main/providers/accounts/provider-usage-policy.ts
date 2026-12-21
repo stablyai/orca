@@ -13,6 +13,7 @@ type UsagePolicySettings = {
   claudeManagedAccounts: readonly unknown[]
   codexManagedAccounts: readonly unknown[]
   geminiCliOAuthEnabled?: boolean
+  xiaomiMimoDisabled?: boolean
 }
 
 type UsagePolicyUI = {
@@ -80,6 +81,12 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'minimax':
     case 'deepseek':
+      return usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'xiaomi-mimo':
+      // The setting is the user's opt-out; a visible surface alone does not re-enable it.
+      if (settings.xiaomiMimoDisabled === true) {
+        return 'disabled'
+      }
       return usageSurfaceShown ? 'enabled' : 'disabled'
     case 'zcode':
       if (isTuiAgentEnabled('zcode', disabled)) {

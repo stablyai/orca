@@ -280,6 +280,11 @@ export function createProviderAccountServices(
     const resolved = await readDeepSeekApiKey()
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
+  rateLimits.setXiaomiMimoConfigResolver(async () => {
+    const { readXiaomiMimoSessionCookie } =
+      await import('../../xiaomi-mimo/xiaomi-mimo-cookie-store')
+    return { sessionCookie: (await readXiaomiMimoSessionCookie()) ?? '' }
+  })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
