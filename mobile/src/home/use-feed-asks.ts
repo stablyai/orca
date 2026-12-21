@@ -39,9 +39,9 @@ export function useFeedAsks(input: {
   clients: readonly { hostId: string; client: RpcClient }[]
   active: boolean
   now: number
-}): { asks: readonly FeedAsk[]; askingBotIds: ReadonlySet<string> } {
+}): { asks: readonly FeedAsk[]; askingBotIds: ReadonlySet<string>; loading: boolean } {
   const t = useMobileTranslation()
-  const { askingBots, itemsByBot } = useActivityBotItems(
+  const { askingBots, itemsByBot, loading } = useActivityBotItems(
     input.bots,
     input.clients,
     input.active,
@@ -49,7 +49,7 @@ export function useFeedAsks(input: {
   )
   const clears = useActivityItemClears()
   const { agents, now } = input
-  return useMemo(() => {
+  const listed = useMemo(() => {
     const asks: FeedAsk[] = []
     for (const row of agents) {
       const ask = rowNeedsYou(row) ? feedAskLine(row.entry.agent, t) : null
@@ -80,4 +80,5 @@ export function useFeedAsks(input: {
     )
     return { asks, askingBotIds }
   }, [agents, askingBots, itemsByBot, clears, now, t])
+  return { ...listed, loading }
 }

@@ -71,7 +71,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         onPress={props.onPairDesktop}
         style={({ pressed }) => [homeListStyles.row, styles.pair, pressed && styles.pressed]}
       >
-        <View style={homeListStyles.status}>
+        <View style={[homeListStyles.status, styles.pairLane]}>
           <Plus size={16} color={colors.accentBlue} strokeWidth={2.4} />
         </View>
         <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
@@ -117,6 +117,8 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
 
 const stylesSheet = themedStyleSheet((colors) => ({
   pair: { alignItems: 'center', minHeight: 46 },
+  // The row centres its one line, so the lane drops the title offset two-line rows need.
+  pairLane: { marginTop: 0 },
   pressed: { backgroundColor: colors.translucentFill },
   pairText: { ...type.rowTitle, color: colors.accentBlue }
 }))

@@ -40,7 +40,7 @@ import {
 import { homeBotFolders } from '../bots/home-bot-folders'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
-import { FeedSkeletonRows } from './MobileHomeFeedTab'
+import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const LOADING_ROWS = Array.from({ length: 7 }, () => 64)

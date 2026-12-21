@@ -39,9 +39,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   asks: readonly FeedAsk[]
   hosts: readonly HostProfile[]
   handlers: AgentListRowHandlers
-  /** A computer's first read is still out. */
+  /** Chats or the bots' questions are still being read: only the placeholder shows, so the
+   *  sections land together instead of one pushing the other down. */
   pending: boolean
-  /** Stands in for the rows not in yet while pending. */
   placeholder: ReactNode
   /** No section sits above it. */
   first: boolean
@@ -144,7 +144,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const lines = feedAskRows(asks, props.bots)
   const moreAsks = lines.length - FEED_ASKS_SHOWN
   const moreWorking = working.length - FEED_WORKING_SHOWN
-  if (props.pending && props.rows.length === 0 && asks.length === 0) {
+  if (props.pending) {
     return <>{props.placeholder}</>
   }
   return (
@@ -173,7 +173,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             />
           ) : null}
         </>
-      ) : props.pending ? null : (
+      ) : (
         <View style={styles.calm}>
           <Text style={styles.calmTitle}>
             {t('home.feed.nothingNeedsYou', 'Nothing needs you')}
@@ -201,7 +201,6 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           ) : null}
         </>
       ) : null}
-      {props.pending ? props.placeholder : null}
     </>
   )
 })

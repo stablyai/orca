@@ -41,6 +41,8 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   onOpen: (row: HomeBotRow) => void
   /** Bots not read yet: grey circles keep the strip's room. */
   placeholders: number
+  /** Keeps their room without drawing them, so a quick read never flashes them. */
+  placeholdersHidden: boolean
   /** Bots with a row in Needs you: only these show the ask. */
   askingBotIds: ReadonlySet<string>
 }) {
@@ -63,7 +65,7 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
         />
       ))}
       {PLACEHOLDER_KEYS.slice(0, props.placeholders).map((key) => (
-        <View key={key} style={styles.tile}>
+        <View key={key} style={[styles.tile, props.placeholdersHidden && styles.hidden]}>
           <View style={styles.slot}>
             <View style={styles.placeholderAvatar} />
           </View>
@@ -184,6 +186,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     maxWidth: RING + 4
   },
   nameStrong: { color: colors.textPrimary, fontWeight: '600' },
+  hidden: { opacity: 0 },
   placeholderAvatar: {
     width: AVATAR,
     height: AVATAR,
