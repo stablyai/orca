@@ -4,6 +4,7 @@ import { OrcaRuntimeWithGetOrchestrationDispatchAuthority } from './terminal-orc
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRuntimeWithGetOrchestrationDispatchAuthority {
+  abstract setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void
   protected abstract enqueueLayout(
     ptyId: string,
     target: PtyLayoutTarget
@@ -41,6 +42,11 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       }
       const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(cols, rows)
 
+      // Legacy phone-fit selects phone width explicitly, like choosing Auto.
+      if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
+        this.setMobileDisplayMode(ptyId, 'auto')
+      }
+
       const currentSize = this.getTerminalSize(ptyId)
       const existing = this.terminalFitOverrides.get(ptyId)
       // Capture baseline cols/rows for the return value (existing override's
@@ -75,6 +81,14 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       }
       if (!result.ok) {
         throw new Error('resize_failed')
+      }
+
+      const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+      if (subscriber && this.layouts.get(ptyId) === result.state) {
+        subscriber.viewport = { cols: clampedCols, rows: clampedRows }
+        subscriber.wasResizedToPhone = true
+        subscriber.previousCols ??= previousCols
+        subscriber.previousRows ??= previousRows
       }
 
       // Why: mobile-fit via resizeForClient is a deliberate mobile action;
