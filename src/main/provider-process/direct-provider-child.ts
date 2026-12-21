@@ -64,6 +64,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     this.wired = wireDirectProviderTransport(raw, this, {
       stdinFinish: () => this.stdinEnded(),
       stdinEnd: () => this.faultOwnership.stop('stdin', this.wired.input.end),
+      stdinEndRequest: this.refreshProtected ? () => this.stdinEnded() : undefined,
       controlEnd: (c) => {
         this.connected = false
         this.transportEnded(c)
@@ -129,14 +130,13 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       throw new Error('Provider launch canceled before registration')
     }
     const dir = this.bootId !== null ? providerOwnershipDirectory() : ''
-    const v = this.refreshProtected ? 2 : 1
     this.publication = publishProviderOwnership(
       dir,
       this.bootId,
       leaderPid,
       watcherPid,
       this.raw.pid,
-      v
+      this.refreshProtected ? 2 : 1
     )
     this.ownership = await this.publication
     if (this.canceled) {
@@ -166,28 +166,24 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       : false
   }
   requestNativeClose(intent: 'term-brief' | 'reap'): boolean {
-    if (this.settled || this.groupVerdict === 'exited') {
-      return false
-    }
-    return !this.released
-      ? this.cancelLaunch()
-      : intent === 'reap'
-        ? this.forceReap()
-        : this.startTerm(false, true)
+    return this.settled || this.groupVerdict === 'exited'
+      ? false
+      : !this.released
+        ? this.cancelLaunch()
+        : intent === 'reap'
+          ? this.forceReap()
+          : this.startTerm(false, true)
   }
   kill(signal: NodeJS.Signals | number = 'SIGTERM'): boolean {
-    if (this.settled || this.groupVerdict === 'exited') {
-      return false
-    }
-    const root = (s: NodeJS.Signals | number): boolean =>
-      group.signalLiveDirectProviderRoot(this, s)
-    return this.stop.routeKill(
-      signal,
-      this.released,
-      this.cancelLaunch,
-      () => this.startTerm(),
-      root
-    )
+    return this.settled || this.groupVerdict === 'exited'
+      ? false
+      : this.stop.routeKill(
+          signal,
+          this.released,
+          this.cancelLaunch,
+          () => this.startTerm(),
+          (s) => group.signalLiveDirectProviderRoot(this, s)
+        )
   }
 
   private readonly cancelLaunch = (): boolean => {

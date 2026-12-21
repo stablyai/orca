@@ -23,12 +23,9 @@ export type ProviderControlCommand = 'stdin-end' | 'term' | 'term-brief' | 'reap
 export function wireDirectProviderTransport(
   raw: ProviderOwnerProcess,
   streams: { stdin: PassThrough; stdout: PassThrough; stderr: PassThrough },
-  cb: {
-    stdinFinish: () => void
-    stdinEnd: () => void
+  cb: Record<'stdinFinish' | 'stdinEnd' | 'watcherEnd' | 'cancel', () => void> & {
+    stdinEndRequest?: () => void
     controlEnd: (c?: ProviderControlCompletion) => void
-    watcherEnd: () => void
-    cancel: () => void
     error: (e: unknown) => void
   }
 ) {
@@ -37,7 +34,8 @@ export function wireDirectProviderTransport(
   const control = c instanceof Duplex ? c : undefined
   const gate = g instanceof Writable ? g : undefined
   const status = dest && st instanceof Readable ? st : null
-  const input = pipeDirectProviderInput(dest, streams.stdin, cb.stdinFinish, cb.stdinEnd)
+  const { stdinFinish, stdinEnd, stdinEndRequest } = cb
+  const input = pipeDirectProviderInput(dest, streams.stdin, stdinFinish, stdinEnd, stdinEndRequest)
   const releaseOut = pipeDirectProviderOutput(raw, streams.stdout, streams.stderr)
   if (control) {
     readProviderControlCompletion(control, (comp) => {
@@ -86,20 +84,16 @@ export class DirectProviderStop {
   }
 
   remainingRefreshMs(): number {
-    return this.refreshAllowanceMs
-      ? Math.max(
-          0,
-          (this.stopStartedAt ||= performance.now()) + this.refreshAllowanceMs - performance.now()
-        )
+    const allow = this.refreshAllowanceMs
+    return allow
+      ? Math.max(0, (this.stopStartedAt ||= performance.now()) + allow - performance.now())
       : 0
   }
 
   get maxStopMs(): number {
+    const { stdinEndGraceMs, sigtermGraceMs } = this.spec
     return (
-      this.spec.stdinEndGraceMs +
-      this.spec.sigtermGraceMs +
-      PROVIDER_GROUP_REAP_TIMEOUT_MS +
-      this.refreshAllowanceMs
+      stdinEndGraceMs + sigtermGraceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS + this.refreshAllowanceMs
     )
   }
 
@@ -186,18 +180,14 @@ export class DirectProviderStop {
     }
     if (this.phase === 'stdin' && !watcherConnected) {
       clearTimeout(this.watchdog)
-      this.watchdog = setTimeout(
-        term,
-        Math.max(0, this.stdinDeadline + this.refreshAllowanceMs - performance.now())
-      )
+      const wait = Math.max(0, this.stdinDeadline + this.refreshAllowanceMs - performance.now())
+      this.watchdog = setTimeout(term, wait)
     } else if (this.phase === 'term' && !watcherConnected) {
       term()
       if (this.refreshAllowanceMs) {
         clearTimeout(this.watchdog)
-        this.watchdog = setTimeout(
-          this.forceReap,
-          Math.max(0, this.termDeadline + this.refreshAllowanceMs - performance.now())
-        )
+        const wait = Math.max(0, this.termDeadline + this.refreshAllowanceMs - performance.now())
+        this.watchdog = setTimeout(this.forceReap, wait)
       }
     }
   }

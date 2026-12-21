@@ -115,10 +115,11 @@ static int print_process_row(const char *text) {
         return EXIT_BOOTSTRAP;
     }
     char frame[128];
-    int length = snprintf(frame, sizeof frame, "%ld %ld %ld %lld %lld\n", (long)pid,
+    int length = snprintf(frame, sizeof frame, "%ld %ld %ld %lld %lld %d\n", (long)pid,
                           (long)row.kp_eproc.e_ppid, (long)row.kp_eproc.e_pgid,
                           (long long)row.kp_proc.p_starttime.tv_sec,
-                          (long long)row.kp_proc.p_starttime.tv_usec);
+                          (long long)row.kp_proc.p_starttime.tv_usec,
+                          row.kp_proc.p_stat == SZOMB ? 1 : 0);
     return length > 0 && (size_t)length < sizeof frame &&
                    write_all(1, frame, (size_t)length) == 0
                ? 0

@@ -11,17 +11,13 @@ export function claudeRefreshLockPath(
   cwd: string,
   platform: NodeJS.Platform = process.platform
 ): string {
-  const config = readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform)
-  const home =
-    readEnvironmentVariable(env, platform === 'win32' ? 'USERPROFILE' : 'HOME', platform) ||
-    (platform === 'win32' ? readEnvironmentVariable(env, 'HOME', platform) : undefined)
-  const api = platform === 'win32' ? win32 : posix
-  const base = config || api.join(home || homedir(), '.claude')
-  return (platform !== 'win32' && process.platform !== 'win32' ? resolve : api.resolve)(
-    cwd,
-    base,
-    '.oauth_refresh.lock'
-  )
+  const win = platform === 'win32'
+  const read = (key: string) => readEnvironmentVariable(env, key, platform)
+  const home = read(win ? 'USERPROFILE' : 'HOME') || (win ? read('HOME') : undefined)
+  const api = win ? win32 : posix
+  const base = read('CLAUDE_CONFIG_DIR') || api.join(home || homedir(), '.claude')
+  const fn = !win && process.platform !== 'win32' ? resolve : api.resolve
+  return fn(cwd, base, '.oauth_refresh.lock')
 }
 
 export function refreshLockForLaunch(
@@ -44,15 +40,7 @@ export function providerExecProtocolArgs(
     Record<'lifetime' | 'closeRequest', string> & { claudeRefreshLock?: string }
 ): string[] {
   const lock = o.claudeRefreshLock
-  return [
-    lock ? '--cli-input-fd7-refresh-v2' : '--cli-input-fd7',
-    `${o.stdinEndGraceMs}`,
-    `${o.sigtermGraceMs}`,
-    o.lifetime,
-    o.closeRequest,
-    ...(lock ? [lock] : []),
-    '--',
-    launch.command,
-    ...launch.args
-  ]
+  const flag = lock ? '--cli-input-fd7-refresh-v2' : '--cli-input-fd7'
+  const head = [flag, `${o.stdinEndGraceMs}`, `${o.sigtermGraceMs}`, o.lifetime, o.closeRequest]
+  return [...head, ...(lock ? [lock] : []), '--', launch.command, ...launch.args]
 }

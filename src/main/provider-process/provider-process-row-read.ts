@@ -126,7 +126,7 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
 
 async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
   try {
-    const args = ['-o', 'pid=,ppid=,pgid=,lstart=', '-p', String(pid)]
+    const args = ['-o', 'pid=,ppid=,pgid=,tpgid=,stat=,lstart=', '-p', String(pid)]
     // Stable locale makes repeated start markers comparable.
     const env = { ...process.env, LANG: 'C', LC_ALL: 'C', TZ: 'UTC0' }
     const result =
@@ -142,15 +142,29 @@ async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
         timeoutMs: PROCESS_ROW_TIMEOUT_MS,
         maxOutputBytes: 4096
       }))
-    const row = parseProcessTable(result.stdout).find((entry) => entry.pid === pid)
-    if (row) {
-      const startedAtMs = Date.parse(`${row.startedAt} UTC`)
-      return Number.isFinite(startedAtMs)
-        ? { ...row, startedAt: new Date(startedAtMs).toISOString(), startResolution: 'second' }
-        : 'unverifiable'
+    const row = result.timedOut ? null : parsePsProcessRow(pid, result.stdout)
+    if (row !== null) {
+      return row
     }
     // ps exits 1 with no rows for a pid that does not exist; anything else is a failed read.
     return !result.timedOut && result.code === 1 ? null : 'unverifiable'
+  } catch {
+    return 'unverifiable'
+  }
+}
+
+export function parsePsProcessRow(pid: number, stdout: string): ProcessRowRead {
+  try {
+    const row = parseProcessTable(stdout, { stat: true }).find((entry) => entry.pid === pid)
+    if (!row) {
+      return null
+    }
+    const ms = Date.parse(`${row.startedAt} UTC`)
+    const { ppid, pgid, zombie } = row
+    const z = zombie ? { zombie } : {}
+    return Number.isFinite(ms)
+      ? { pid, ppid, pgid, startedAt: new Date(ms).toISOString(), startResolution: 'second', ...z }
+      : 'unverifiable'
   } catch {
     return 'unverifiable'
   }

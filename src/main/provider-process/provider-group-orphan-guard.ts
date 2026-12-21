@@ -101,7 +101,10 @@ export async function sweepOrphanedProviderGroup(
     if (deps.signal?.aborted) {
       return 'refused'
     }
-    if (!row || row === 'unverifiable' || !sameProviderProcess(expected, row)) {
+    if (row && row !== 'unverifiable' && !sameProviderProcess(expected, row)) {
+      return 'refused'
+    }
+    if (!row || row === 'unverifiable') {
       continue
     }
     try {

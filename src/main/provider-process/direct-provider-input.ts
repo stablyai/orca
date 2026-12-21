@@ -6,9 +6,25 @@ export function pipeDirectProviderInput(
   destination: Writable | undefined,
   input: PassThrough,
   onFinish: () => void,
-  onEnd: () => void
+  onEnd: () => void,
+  onEndRequest?: () => void
 ): { release: () => void; end: () => void } {
   let released = false
+  let endRequested = false
+  if (onEndRequest) {
+    const endInput = input.end
+    Object.defineProperty(input, 'end', {
+      configurable: true,
+      value(...args: unknown[]): unknown {
+        const result: unknown = Reflect.apply(endInput, input, args)
+        if (!released && !endRequested) {
+          endRequested = true
+          onEndRequest()
+        }
+        return result
+      }
+    })
+  }
   const onError = (error: Error): void => {
     input.destroy(error)
   }
