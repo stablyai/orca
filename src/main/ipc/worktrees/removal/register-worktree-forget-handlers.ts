@@ -7,11 +7,11 @@ import { parseWorktreeId } from '../paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { mergeExternalWorktreeInboxPaths } from '../../../../shared/worktree/visibility/external-worktree-inbox'
+import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { rememberForgottenWorktreePaths } from './forgotten-worktree-paths'
 
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -128,6 +128,9 @@ export function registerWorktreeForgetHandlers(
         })
 
         runtime.clearOptimisticReconcileToken(args.worktreeId)
+        const forgottenMembers = repo
+          ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers
+          : undefined
         // Resolve omitted hosts too, or orphan cleanup purges the local partition and leaves remote state.
         removeWorktreeMetadataAndTransientState(
           { store, runtime },
@@ -135,17 +138,13 @@ export function registerWorktreeForgetHandlers(
           ownerHost?.id,
           args.snapshotPruneBatchId
         )
-        // Git still lists a local checkout whose files stay; keep it out of the sidebar until re-imported.
-        if (
-          repo &&
-          !isFolderRepo(repo) &&
-          getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-        ) {
-          store.updateRepo(repo, {
-            forgottenWorktreePaths: mergeExternalWorktreeInboxPaths(repo.forgottenWorktreePaths, [
-              parseWorktreeId(args.worktreeId).worktreePath
-            ])
-          })
+        if (repo) {
+          rememberForgottenWorktreePaths(
+            store,
+            repo,
+            parseWorktreeId(args.worktreeId).worktreePath,
+            forgottenMembers
+          )
         }
         // Cached authorization outlives metadata; invalidate it before the forgotten path can remain accessible.
         invalidateAuthorizedRootsCache()
