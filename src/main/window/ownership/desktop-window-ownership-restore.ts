@@ -35,7 +35,7 @@ export function registerDesktopWindowOwnershipRestore(params: {
     }
     return {
       restorable: true,
-      kind: restored.kind,
+      ...(restored.kind !== record.kind ? { kind: restored.kind } : {}),
       payload: encodeWindowOwnershipPayload(restored.payload)
     }
   })

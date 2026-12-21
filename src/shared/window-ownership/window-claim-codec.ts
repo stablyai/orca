@@ -12,15 +12,13 @@ import {
   isNonFloatingWindowClaim,
   isSidebarWindowClaims,
   isTabWindowClaims,
-  type BotWindowClaim,
   type ClaimItemIdentity,
   type GroupClaimReturnTo,
   type PersistedMixedWindowClaim,
   type WindowClaim,
   type WindowOwnershipPayload,
   type WindowOwnershipView,
-  type WindowWorkspaceRef,
-  type WorkspaceWindowClaim
+  type WindowWorkspaceRef
 } from './window-claim-types'
 import { cloneSplitSelection, parseSplitSelection } from './window-split-selection'
 
@@ -164,9 +162,15 @@ function parseMixedClaimsEntries(
   }
   const entries: PersistedMixedWindowClaim[] = []
   for (const item of raw) {
-    if (!isPlainObject(item) || !Number.isInteger(item.index) || (item.index as number) <= 0) {
+    if (
+      !isPlainObject(item) ||
+      typeof item.index !== 'number' ||
+      !Number.isInteger(item.index) ||
+      item.index <= 0
+    ) {
       return null
     }
+    const index = item.index
     const parsed = parseWindowClaim(item.claim)
     if (
       !parsed ||
@@ -180,7 +184,7 @@ function parseMixedClaimsEntries(
       return null
     }
     seenItems.add(itemId)
-    entries.push({ index: item.index as number, claim: parsed })
+    entries.push({ index, claim: parsed })
   }
   return entries
 }
@@ -211,21 +215,26 @@ function mergeEncodedClaims(
     slots[cursor] = claim
     cursor += 1
   }
-  return slots as WindowClaim[]
+  const merged: WindowClaim[] = []
+  for (const slot of slots) {
+    if (!slot) {
+      return null
+    }
+    merged.push(slot)
+  }
+  return merged
 }
 
 export function encodeWindowOwnershipPayload(
   payload: WindowOwnershipPayload
 ): WindowOwnershipPayload {
+  const { activeWorkspace, activeRepoId, split } = payload.view
   const clonedView: WindowOwnershipView = {
-    activeWorkspace: payload.view.activeWorkspace
-      ? {
-          hostId: payload.view.activeWorkspace.hostId,
-          workspaceKey: payload.view.activeWorkspace.workspaceKey
-        }
+    activeWorkspace: activeWorkspace
+      ? { hostId: activeWorkspace.hostId, workspaceKey: activeWorkspace.workspaceKey }
       : null,
-    activeRepoId: payload.view.activeRepoId,
-    ...(payload.view.split ? { split: cloneSplitSelection(payload.view.split) } : {})
+    activeRepoId,
+    ...(split ? { split: cloneSplitSelection(split) } : {})
   }
   const clonedClaims = payload.claims.map(cloneWindowClaim)
   if (!isMixedSidebarClaims(clonedClaims)) {
@@ -244,7 +253,7 @@ export function encodeWindowOwnershipPayload(
     if (claim.kind === primaryKind || isFloatingTerminalWindowClaim(claim)) {
       primaryClaims.push(claim)
     } else if (claim.kind === 'bot' || claim.kind === 'workspace') {
-      mixedClaims.push({ index, claim: claim as BotWindowClaim | WorkspaceWindowClaim })
+      mixedClaims.push({ index, claim })
     }
   }
   return {

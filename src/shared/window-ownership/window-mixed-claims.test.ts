@@ -7,7 +7,8 @@ import {
   encodeWindowOwnershipPayload,
   isBotWindowClaims,
   parseWindowClaim,
-  projectIdentityOf
+  projectIdentityOf,
+  type WindowClaim
 } from './window-claims'
 import { HOST, botClaim } from './window-bot-claims.test-fixture'
 import { EMPTY_VIEW, persisted, projClaim, wsClaim, wsId } from './window-ownership.test-fixture'
@@ -61,11 +62,14 @@ describe('mixed sidebar window codec and restore', () => {
       if (raw.v !== 1 || !Array.isArray(raw.claims) || raw.claims.length === 0) {
         return null
       }
-      const parsed = raw.claims.map(parseWindowClaim)
-      if (parsed.some((claim) => claim === null)) {
-        return null
+      const claims: WindowClaim[] = []
+      for (const item of raw.claims) {
+        const parsed = parseWindowClaim(item)
+        if (!parsed) {
+          return null
+        }
+        claims.push(parsed)
       }
-      const claims = parsed as NonNullable<(typeof parsed)[number]>[]
       if (claims.some((claim) => claim.kind === 'bot') && !isBotWindowClaims(claims)) {
         return null
       }
