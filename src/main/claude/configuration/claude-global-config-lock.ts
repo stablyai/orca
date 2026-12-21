@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { resolve } from 'node:path'
 import { lock } from '../../../shared/filesystem/file-lock'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 
@@ -6,13 +8,23 @@ const NEVER_STALE_MS = 2 ** 30
 const LOCK_RETRIES = { retries: 4, factor: 2, minTimeout: 50, maxTimeout: 250 }
 // Serialize local updates to avoid exhausting file-lock retries during launch bursts.
 const updateQueueByConfigFile = new Map<string, Promise<void>>()
+const activeKeys = new AsyncLocalStorage<ReadonlySet<string>>()
+const lockKey = (file: string): string =>
+  process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file)
 
-/** Orca's own writers of one Claude config file, one at a time. */
+/** Orca's own writers of one Claude config file, one at a time (non-reentrant per key). */
 export function runSerializedForClaudeConfig<T>(
   configFile: string,
   run: () => Promise<T>
 ): Promise<T> {
-  return runKeyedSerializedOperation(updateQueueByConfigFile, configFile, run)
+  const key = lockKey(configFile)
+  const held = activeKeys.getStore()
+  if (held?.has(key)) {
+    return Promise.reject(new Error('Re-entrant Claude config lock call would deadlock'))
+  }
+  return runKeyedSerializedOperation(updateQueueByConfigFile, key, () =>
+    activeKeys.run(new Set([...(held ?? []), key]), run)
+  )
 }
 
 /** The lock Claude Code itself takes on its config. */
@@ -54,4 +66,16 @@ export function withClaudeGlobalConfigLock<T>(
   edit: () => Promise<T>
 ): Promise<T | 'locked'> {
   return runSerializedForClaudeConfig(configFile, () => underClaudeConfigLock(configFile, edit))
+}
+
+/** Acquire primary (`.claude.json`) strictly before legacy (`.config.json`). */
+export function withClaudeGlobalConfigLocks<T>(
+  primaryFile: string,
+  legacyFile: string,
+  edit: () => Promise<T>
+): Promise<T | 'locked'> {
+  if (lockKey(primaryFile) === lockKey(legacyFile)) {
+    return withClaudeGlobalConfigLock(primaryFile, edit)
+  }
+  return withClaudeGlobalConfigLock(primaryFile, () => withClaudeGlobalConfigLock(legacyFile, edit))
 }

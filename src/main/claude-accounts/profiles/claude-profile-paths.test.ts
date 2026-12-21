@@ -18,6 +18,8 @@ vi.mock('node:fs', async (original) => {
   return { ...fs, unlinkSync: vi.fn(fs.unlinkSync) }
 })
 import {
+  CLAUDE_PROFILE_CLEANUP_VERSION,
+  claudeProfileMarkerPath,
   describeClaudeProfile,
   prepareClaudeProfileDirectory,
   readUserClaudeConfigDir,
@@ -167,5 +169,62 @@ describe('Claude profile namespace', () => {
     expect(readUserClaudeConfigDir({ claude_config_dir: 'C:\\Users\\Alice\\.work' }, 'win32')).toBe(
       'C:\\Users\\Alice\\.work'
     )
+  })
+
+  it('preserves higher cleanupVersion across missing-home recreation and concurrent updates and rejects malformed values', () => {
+    const dir = root()
+    const userHome = root()
+    const profile = describeClaudeProfile(dir, 'a', local)
+    const marker = claudeProfileMarkerPath(profile)
+
+    const fresh = prepareClaudeProfileDirectory(dir, profile, userHome)
+    expect({
+      firstSetup: fresh.firstSetup,
+      cleanupVersion: fresh.cleanupVersion,
+      eligibleForCleanup: fresh.eligibleForCleanup
+    }).toEqual({ firstSetup: true, cleanupVersion: null, eligibleForCleanup: false })
+    fresh.markSetUp()
+    expect(JSON.parse(readFileSync(marker, 'utf8')).cleanupVersion).toBe(
+      CLAUDE_PROFILE_CLEANUP_VERSION
+    )
+
+    // Unversioned existing profile is eligible; concurrent v2 publication is never downgraded.
+    writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
+    const eligible = prepareClaudeProfileDirectory(dir, profile, userHome)
+    expect({
+      firstSetup: eligible.firstSetup,
+      cleanupVersion: eligible.cleanupVersion,
+      eligibleForCleanup: eligible.eligibleForCleanup
+    }).toEqual({ firstSetup: false, cleanupVersion: null, eligibleForCleanup: true })
+    const future = { version: 1, accountId: 'a', runtime: 'host', cleanupVersion: 2 }
+    writeFileSync(marker, `${JSON.stringify(future)}\n`)
+    eligible.markSetUp(1)
+    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(future)
+
+    // Missing home with higher cleanupVersion must NOT unlink or downgrade the marker.
+    rmSync(profile.home, { recursive: true, force: true })
+    const recreated = prepareClaudeProfileDirectory(dir, profile, userHome)
+    expect({
+      firstSetup: recreated.firstSetup,
+      cleanupVersion: recreated.cleanupVersion,
+      eligibleForCleanup: recreated.eligibleForCleanup
+    }).toEqual({ firstSetup: true, cleanupVersion: 2, eligibleForCleanup: false })
+    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(future)
+    recreated.markSetUp()
+    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(future)
+
+    // Swapping profile.home before markSetUp refuses to stamp the replaced directory.
+    writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
+    const prepared = prepareClaudeProfileDirectory(dir, profile, userHome)
+    rmSync(profile.home, { recursive: true, force: true })
+    mkdirSync(profile.home, { recursive: true })
+    expect(() => prepared.markSetUp(1)).toThrow('identity changed')
+
+    for (const bad of [0, -1, 1.5, '1', null]) {
+      writeFileSync(marker, `${JSON.stringify({ ...future, cleanupVersion: bad })}\n`)
+      expect(() => prepareClaudeProfileDirectory(dir, profile, userHome)).toThrow(
+        'cleanup version invalid'
+      )
+    }
   })
 })

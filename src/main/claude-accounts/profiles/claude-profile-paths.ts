@@ -69,34 +69,56 @@ export function describeClaudeProfile(
   }
 }
 
+export const CLAUDE_PROFILE_CLEANUP_VERSION = 1
+export type PreparedClaudeProfile = ((cleanupVersion?: number) => void) & {
+  firstSetup: boolean
+  cleanupVersion: number | null
+  eligibleForCleanup: boolean
+  markSetUp: (cleanupVersion?: number) => void
+}
+
+const isValidCleanupVersion = (cv: unknown): cv is number =>
+  typeof cv === 'number' && Number.isSafeInteger(cv) && cv >= 1
+const surfaceErr = (c: ClaudeProfileSurfaceError['code'], m: string) =>
+  new ClaudeProfileSurfaceError(c, m)
+const distroOf = (p: ClaudeProfileDescriptor) =>
+  p.target.runtime === 'wsl' ? p.target.distro : undefined
+
 // Persist host-local identity in a stable key order for comparison.
-function ownershipRecord(
-  version: unknown,
-  accountId: unknown,
-  runtime: unknown,
-  distro: unknown
-): string {
-  return JSON.stringify({ version, accountId, runtime, distro })
+function ownershipRecord(v: unknown, a: unknown, r: unknown, d: unknown, cv?: number): string {
+  const base = { version: v, accountId: a, runtime: r, distro: d }
+  return JSON.stringify(cv === undefined ? base : { ...base, cleanupVersion: cv })
 }
 
-function comparableOwnershipRecord(
-  version: unknown,
-  accountId: unknown,
-  runtime: unknown,
-  distro: unknown
-): string {
-  return ownershipRecord(
-    version,
-    accountId,
-    runtime,
-    runtime === 'wsl' && typeof distro === 'string' ? distro.trim().toLowerCase() : distro
-  )
+export const formatProfileMarkerRecord = (p: ClaudeProfileDescriptor, cv?: number): string =>
+  ownershipRecord(p.version, p.accountId, p.target.runtime, distroOf(p), cv)
+
+const comparableOwnership = (v: unknown, a: unknown, r: unknown, d: unknown): string =>
+  ownershipRecord(v, a, r, r === 'wsl' && typeof d === 'string' ? d.trim().toLowerCase() : d)
+
+export function validateProfileMarkerObject(
+  value: unknown,
+  profile: ClaudeProfileDescriptor
+): { cleanupVersion: number | null } {
+  if (!isProfileObject(value)) {
+    throw surfaceErr('unreadable', 'Claude profile marker is unreadable')
+  }
+  const { version: v, accountId: a, target: t } = profile
+  const want = comparableOwnership(v, a, t.runtime, distroOf(profile))
+  if (comparableOwnership(value.version, value.accountId, value.runtime, value.distro) !== want) {
+    throw surfaceErr('invalid-profile', 'Claude profile belongs to another account or target')
+  }
+  const cv = Object.hasOwn(value, 'cleanupVersion') ? value.cleanupVersion : undefined
+  if (cv !== undefined && !isValidCleanupVersion(cv)) {
+    throw surfaceErr('invalid-profile', 'Claude profile cleanup version invalid')
+  }
+  return { cleanupVersion: cv ?? null }
 }
 
-function readOwnershipMarker(file: string): string | null {
+function readOwnershipMarker(file: string, profile: ClaudeProfileDescriptor) {
   try {
     if (!lstatSync(file).isFile()) {
-      throw new ClaudeProfileSurfaceError('invalid-profile', 'Claude profile marker is not a file')
+      throw surfaceErr('invalid-profile', 'Claude profile marker is not a file')
     }
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -106,10 +128,9 @@ function readOwnershipMarker(file: string): string | null {
   }
   const marker = readClaudeProfileObject(file)
   if (marker.kind !== 'present') {
-    throw new ClaudeProfileSurfaceError('unreadable', 'Claude profile marker is unreadable')
+    throw surfaceErr('unreadable', 'Claude profile marker is unreadable')
   }
-  const { version, accountId, runtime, distro } = marker.value
-  return comparableOwnershipRecord(version, accountId, runtime, distro)
+  return validateProfileMarkerObject(marker.value, profile)
 }
 
 // Setup writes this marker only after completing successfully.
@@ -124,42 +145,28 @@ export function prepareClaudeProfileDirectory(
   profile: ClaudeProfileDescriptor,
   userHome: string,
   userConfigDir?: string
-): () => void {
+): PreparedClaudeProfile {
   let expected: ClaudeProfileDescriptor
   try {
     expected = describeClaudeProfile(dataRoot, profile.accountId, profile.target)
   } catch (error) {
-    throw new ClaudeProfileSurfaceError('invalid-profile', String(error))
+    throw surfaceErr('invalid-profile', String(error))
   }
   if (profile.version !== 1 || profile.home !== expected.home) {
-    throw new ClaudeProfileSurfaceError(
-      'invalid-profile',
-      'Claude profile does not match its account namespace'
-    )
+    throw surfaceErr('invalid-profile', 'Claude profile does not match its account namespace')
   }
   assertClaudeProfileDescendant(dataRoot, profile.home)
   assertOutsideDefaultClaudeHomes(profile.home, userHome, userConfigDir)
   const markerPath = claudeProfileMarkerPath(profile)
-  const distro = profile.target.runtime === 'wsl' ? profile.target.distro : undefined
-  const record = ownershipRecord(profile.version, profile.accountId, profile.target.runtime, distro)
-  const marker = readOwnershipMarker(markerPath)
-  if (
-    marker !== null &&
-    marker !==
-      comparableOwnershipRecord(profile.version, profile.accountId, profile.target.runtime, distro)
-  ) {
-    throw new ClaudeProfileSurfaceError(
-      'invalid-profile',
-      'Claude profile belongs to another account or target'
-    )
-  }
+  const [readMarker, statHome] = [
+    () => readOwnershipMarker(markerPath, profile),
+    () => lstatSync(profile.home, { bigint: true })
+  ]
+  const marker = readMarker()
   let missingHome = false
   try {
-    if (!lstatSync(profile.home).isDirectory()) {
-      throw new ClaudeProfileSurfaceError(
-        'invalid-profile',
-        'Claude profile home is not a directory'
-      )
+    if (!statHome().isDirectory()) {
+      throw surfaceErr('invalid-profile', 'Claude profile home is not a directory')
     }
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
@@ -167,15 +174,39 @@ export function prepareClaudeProfileDirectory(
     }
     missingHome = true
   }
-  if (missingHome && marker !== null) {
+  const keepHigher = (marker?.cleanupVersion ?? 0) > CLAUDE_PROFILE_CLEANUP_VERSION
+  if (missingHome && marker !== null && !keepHigher) {
     unlinkSync(markerPath)
   }
   mkdirSync(profile.home, { recursive: true, mode: 0o700 })
-  return () => {
-    if (marker === null || missingHome) {
-      writeFileAtomically(markerPath, `${record}\n`, { mode: 0o600 })
+  const initialHome = statHome()
+  const homeId = `${initialHome.dev}:${initialHome.ino}`
+  const firstSetup = marker === null || missingHome
+  const cleanupVersion = keepHigher
+    ? marker!.cleanupVersion
+    : firstSetup
+      ? null
+      : marker.cleanupVersion
+  const eligibleForCleanup = !firstSetup && cleanupVersion === null
+  const markSetUp = (target?: number): void => {
+    const desired = target ?? (firstSetup ? CLAUDE_PROFILE_CLEANUP_VERSION : undefined)
+    if (desired !== undefined && !isValidCleanupVersion(desired)) {
+      throw surfaceErr('invalid-profile', 'Claude profile cleanup version invalid')
+    }
+    const cur = statHome()
+    if (!cur.isDirectory() || `${cur.dev}:${cur.ino}` !== homeId) {
+      throw surfaceErr('retained-conflict', 'Claude profile home identity changed')
+    }
+    const live = readMarker()
+    if (live !== null && (desired === undefined || (live.cleanupVersion ?? 0) >= desired)) {
+      return
+    }
+    if (firstSetup || desired !== undefined) {
+      const text = `${formatProfileMarkerRecord(profile, desired)}\n`
+      writeFileAtomically(markerPath, text, { mode: 0o600 })
     }
   }
+  return Object.assign(markSetUp, { firstSetup, cleanupVersion, eligibleForCleanup, markSetUp })
 }
 
 function assertClaudeProfileDescendant(root: string, destination: string): void {

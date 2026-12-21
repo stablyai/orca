@@ -32,17 +32,17 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function digestValue(entry: unknown): string {
+export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
 }
 
 // Digests, not values, so proxy keys in settings are not stored a second time.
-function digestSettings(value: Record<string, unknown>): Record<string, string> {
+export function digestSettings(value: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
 }
 
 // Keep only the account's managed commands alongside the latest personal user commands.
-function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
+export function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
   const filtered = removeManagedHooks(settings)
   const hooks = filtered.config.hooks ?? {}
   const matches = createManagedCommandMatcher(getManagedScriptFileName())
@@ -79,7 +79,7 @@ function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
 }
 
 // Earlier records hashed either the entire environment or only removed sign-in values.
-function legacyEnvDigests(env: unknown): string[] {
+export function legacyEnvDigests(env: unknown): string[] {
   if (!isPlainRecord(env)) {
     return []
   }
@@ -99,7 +99,7 @@ function legacyEnvDigests(env: unknown): string[] {
   return filtered.length ? [raw, digestValue(Object.fromEntries(filtered))] : [raw]
 }
 
-function mergeSettings(
+export function mergeSettings(
   defaults: Record<string, unknown>,
   digests: Record<string, string>,
   current: ClaudeProfileRead<Record<string, unknown>>,
@@ -168,7 +168,7 @@ function mergeSettings(
 
 type StatusLineSync = { copied?: string; pending?: true }
 
-function syncStatusLine(
+export function syncStatusLine(
   personal: Record<string, unknown>,
   account: Record<string, unknown>,
   settings: Record<string, unknown>,
@@ -281,10 +281,15 @@ export async function syncClaudeProfileSettings(
         skipManagedHooks
       )
     }
+    const emptyLocal =
+      basename(source) === 'settings.local.json' &&
+      current.kind === 'absent' &&
+      !Object.keys(defaults).length &&
+      !Object.keys(settings).length
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
-        : current.kind === 'absent' && input.kind === 'absent'
+        : current.kind === 'absent' && (input.kind === 'absent' || emptyLocal)
     if (unchanged) {
       outcome = 'unchanged'
     }

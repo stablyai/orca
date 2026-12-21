@@ -647,3 +647,22 @@ it('syncs preferences while preserving malformed profile servers', async () => {
     mcpServers: { tool, broken: null }
   })
 })
+
+it('keeps an empty filtered settings.local.json absent on subsequent ordinary syncs', async () => {
+  const source = join(dir, 'settings.local.json')
+  const target = join(dir, 'profile-settings.local.json')
+  const record = join(dir, 'settings.local-sync.json')
+  writeFileSync(
+    source,
+    JSON.stringify({
+      apiKeyHelper: '/bin/personal-key',
+      env: { ANTHROPIC_API_KEY: 'sk-personal-only' }
+    })
+  )
+  writeFileSync(record, '{}\n')
+
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(existsSync(target)).toBe(false)
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(existsSync(target)).toBe(false)
+})

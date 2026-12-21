@@ -83,7 +83,10 @@ describe('provisionClaudeProfile', () => {
       'settings.old.json'
     ]
     for (const name of [...shared, ...leaked]) {
-      writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')
+      writeFileSync(
+        join(defaultHome, name),
+        '{"model":"opus","env":{"ANTHROPIC_API_KEY":"sk-old"}}'
+      )
     }
 
     // Directories are linked whatever their name; scripts in them may be configured commands.
