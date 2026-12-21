@@ -1365,7 +1365,7 @@
     "worktree.resolveCallerParent"
   ],
   "hostWindow": {
-    "refused": ["terminal.reveal"],
+    "refused": ["gitcode.testConnection", "terminal.reveal"],
     "conditional": {
       "activatesOnlyForCaller": ["worktree.create"],
       "callerNavigation": ["agentSession.reveal", "worktree.activate"],
