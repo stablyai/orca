@@ -144,6 +144,8 @@ export function projectRemoteSessionWorker(
     status: record.status,
     worker_state: record.workerState
   })
+  // A server reset abandons the dispatch without proving that its process stopped.
+  const abandoned = record.workerState === 'abandoned'
   const reporting =
     record.linkState === 'open' &&
     !['start_unknown', 'stop_unknown'].includes(record.workerState ?? '')
@@ -157,7 +159,7 @@ export function projectRemoteSessionWorker(
         : 'failed'
       : record.workerState === 'succeeded'
         ? 'completed'
-        : record.workerState === 'failed'
+        : record.workerState === 'failed' || abandoned
           ? 'failed'
           : 'stopped'
   const progress =
@@ -173,7 +175,7 @@ export function projectRemoteSessionWorker(
     state,
     activity: 'unknown',
     pendingQuestion: record.pendingQuestion,
-    liveness: terminal ? 'exited' : 'unverifiable',
+    liveness: terminal && !abandoned ? 'exited' : 'unverifiable',
     host: 'remote',
     hostEnvironmentId: record.environmentId,
     worktreeId: record.worktreeId,
