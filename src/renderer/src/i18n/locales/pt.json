@@ -23581,7 +23581,7 @@
         "checking": "Verificando...",
         "53c4b8e148": "Nenhum agente de autenticação usável respondeu à solicitação de instalação privilegiada.",
         "aa57fa4f80": "Comando copiado. Encerre o Orca, execute-o em um terminal do sistema para instalar {{value0}}, e depois reabra o Orca.",
-        "b7e7c5bc95": "O Orca verifica o arquivo baixado em relação aos metadados do release no momento em que constrói este comando. O pacote do sistema em si não tem a assinatura verificada, e o Orca não pode garantir o arquivo depois desse ponto."
+        "b7e7c5bc95": "Antes de instalar, o comando copiado verifica uma cópia protegida com a soma de verificação SHA-512 da versão. Essa etapa não verifica a assinatura do pacote. Se a verificação falhar, baixe o pacote novamente."
       },
       "agent": {
         "AgentCombobox": {

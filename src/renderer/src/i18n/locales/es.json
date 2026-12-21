@@ -21754,7 +21754,7 @@
         "checking": "Comprobando...",
         "53c4b8e148": "Ningún agente de autenticación utilizable respondió a la solicitud de instalación con privilegios.",
         "aa57fa4f80": "Comando copiado. Cierra Orca, ejecútalo en un terminal del sistema para instalar {{value0}} y vuelve a abrir Orca.",
-        "b7e7c5bc95": "Orca comprueba el archivo descargado con los metadatos de la versión en el momento en que crea este comando. El paquete del sistema en sí no tiene verificación de firma, y Orca no puede responder por el archivo después de ese punto."
+        "b7e7c5bc95": "Antes de instalar, el comando copiado verifica una copia protegida con la suma de comprobación SHA-512 de la versión. Esto no verifica la firma del paquete. Si falla la comprobación, vuelve a descargar el paquete."
       },
       "BrowserPane": {
         "streamConnectionLost": "Se perdió la conexión con el servidor remoto.",

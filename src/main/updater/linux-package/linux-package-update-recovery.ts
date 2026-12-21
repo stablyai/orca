@@ -38,7 +38,7 @@ export type LinuxPackageRevealResult =
   | { ok: false; reason: LinuxPackageRecoveryUnavailableReason }
 
 type ValidationResult =
-  | { ok: true; artifact: LinuxPackageArtifact }
+  | { ok: true; artifact: LinuxPackageArtifact; expectedDigest: Buffer; size: number }
   | { ok: false; reason: 'missing' | 'not-regular' | 'hash-mismatch' | 'read-failed' }
 
 let trackedArtifact: LinuxPackageArtifact | null = null
@@ -208,7 +208,7 @@ async function validateArtifact(artifact: LinuxPackageArtifact): Promise<Validat
     ) {
       return { ok: false, reason: 'hash-mismatch' }
     }
-    return { ok: true, artifact }
+    return { ok: true, artifact, expectedDigest, size: stats.size }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code
     return { ok: false, reason: code === 'ENOENT' ? 'missing' : 'read-failed' }
@@ -229,7 +229,7 @@ function runValidation(artifact: LinuxPackageArtifact): Promise<ValidationResult
   return promise
 }
 
-/** Release-metadata integrity only; a same-user process can still replace the file after validation. */
+/** The cache can change after this check, so the install command verifies its own private copy. */
 async function validateTrackedArtifact(
   recovery: LinuxPackageInstallRecovery
 ): Promise<ValidationResult> {
@@ -251,8 +251,13 @@ export async function resolveLinuxPackageInstallInstructions(
   if (!validation.ok) {
     return validation
   }
-  const { artifact } = validation
-  const command = buildLinuxPackageInstallCommand(artifact.packageType, artifact.path)
+  const { artifact, expectedDigest, size } = validation
+  const command = buildLinuxPackageInstallCommand(
+    artifact.packageType,
+    artifact.path,
+    expectedDigest,
+    size
+  )
   if (!command.ok) {
     return command
   }

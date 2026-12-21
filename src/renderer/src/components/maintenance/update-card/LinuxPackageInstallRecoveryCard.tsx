@@ -45,7 +45,7 @@ export function LinuxPackageInstallRecoveryCard({
   )
   const TRUST_NOTE = t(
     'auto.components.LinuxPackageInstallRecoveryCard.b7e7c5bc95',
-    'Orca checks the downloaded file against the release metadata at the moment it builds this command. The system package itself is not signature-checked, and Orca cannot vouch for the file after that point.'
+    'Before installation, the copied command checks a private copy against the release’s SHA-512 checksum. This does not verify a package signature. If the check fails, download the package again.'
   )
   const CHECKING_LABEL = t(
     'auto.components.LinuxPackageInstallRecoveryCard.checking',

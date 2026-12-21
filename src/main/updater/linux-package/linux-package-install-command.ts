@@ -1,4 +1,4 @@
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe as quote } from '../../../shared/shell/launch/shell-argument-quoting'
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
@@ -14,7 +14,7 @@ type PackageManagerCandidate = PackageManagerStep[]
 // (dnf4, dnf5, yum, apt, zypper, rpm), so every candidate must also repair that state.
 const DEB_PACKAGE_MANAGERS: PackageManagerCandidate[] = [
   [
-    // Preset apt's own root fallback for file: reads (_apt can't read ~/.cache); network methods stay sandboxed.
+    // Only file: reads need root for the private staging directory. Network methods stay sandboxed.
     // --reinstall also installs when absent and upgrades when older, so it replaces a bare install.
     {
       name: 'apt',
@@ -32,12 +32,12 @@ const RPM_PACKAGE_MANAGERS: PackageManagerCandidate[] = [
   // -f already reinstalls a damaged same-version package, and install still upgrades.
   [{ name: 'zypper', args: ['--no-refresh', 'install', '--allow-unsigned-rpm', '-f'] }],
   [
-    { name: 'dnf', args: ['reinstall', '--nogpgcheck'] },
-    { name: 'dnf', args: ['install', '--nogpgcheck'] }
+    { name: 'dnf', args: ['reinstall'] },
+    { name: 'dnf', args: ['install'] }
   ],
   [
-    { name: 'yum', args: ['reinstall', '--nogpgcheck'] },
-    { name: 'yum', args: ['install', '--nogpgcheck'] }
+    { name: 'yum', args: ['reinstall'] },
+    { name: 'yum', args: ['install'] }
   ],
   // rpm -Uvh refuses an already-installed version; --replacepkgs makes it re-unpack anyway.
   [{ name: 'rpm', args: ['-Uvh', '--replacepkgs'] }]
@@ -71,9 +71,10 @@ export function hasTrustedPackageManagerFor(packageType: LinuxRootPackageType): 
 /** Produces a command for the user to run and confirm in their terminal. */
 export function buildLinuxPackageInstallCommand(
   packageType: LinuxRootPackageType,
-  packagePath: string
+  packagePath: string,
+  expectedDigest: Buffer,
+  size: number
 ): LinuxPackageInstallCommandResult {
-  // Absolute paths prevent option injection in managers that lack -- support.
   if (!path.isAbsolute(packagePath)) {
     return { ok: false, reason: 'invalid-package-path' }
   }
@@ -91,18 +92,32 @@ export function buildLinuxPackageInstallCommand(
         resolvable = false
         break
       }
-      // No -y/--noconfirm: the user must see and confirm the privileged transaction.
-      commands.push(
-        [
-          sudoPath,
-          managerPath,
-          ...step.args,
-          quotePosixShellDoubleQuotedApostrophe(packagePath)
-        ].join(' ')
-      )
+      commands.push([managerPath, ...step.args, '"$pkg"'].join(' '))
     }
     if (resolvable) {
-      return { ok: true, command: commands.join(' ; ') }
+      // The caller opens the cache file. Only the protected copy is verified and installed as root.
+      const script = [
+        `export PATH=${TRUSTED_EXECUTABLE_DIRECTORIES.join(':')}`,
+        'dir=$(mktemp -d /var/tmp/orca.XXXXXXXXXX) || exit 1',
+        `pkg="$dir/orca.${packageType}"`,
+        'trap \'rm -f "$pkg"; rmdir "$dir"\' EXIT',
+        'trap "exit 1" HUP INT TERM',
+        // Bound the privileged write and include one extra byte to reject appended data.
+        [
+          `head -c ${size + 1} > "$pkg"`,
+          `&& echo "${expectedDigest.toString('hex')}  $pkg" | sha512sum -c -`,
+          '|| { echo "Verification failed. Reopen Orca and download the update again." >&2; exit 1; }'
+        ].join(' '),
+        'exec </dev/tty',
+        'printf "Install the verified Orca package? [y/N] "',
+        'read -r answer || exit 1',
+        'case "$answer" in y|Y) ;; *) exit 1 ;; esac',
+        ...commands
+      ].join('; ')
+      return {
+        ok: true,
+        command: `${sudoPath} /bin/sh -c ${quote(script)} < ${quote(packagePath)}`
+      }
     }
   }
   return { ok: false, reason: 'no-package-manager' }
