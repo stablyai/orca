@@ -31,7 +31,8 @@ export function NativeChatFileCard({
   detail,
   meta,
   uploadState,
-  action
+  action,
+  preview
 }: {
   variant: 'row' | 'card'
   path: string
@@ -41,6 +42,8 @@ export function NativeChatFileCard({
   meta: ReactNode
   uploadState?: NativeChatStagedUploadState
   action: NativeChatFileCardAction | null
+  /** A card's picture of the file (an image, a PDF's first page), drawn above its name. */
+  preview?: ReactNode
 }): React.JSX.Element {
   const row = variant === 'row'
   const uploadCtx = useContext(NativeChatComposerHostOfflineContext)
@@ -49,7 +52,7 @@ export function NativeChatFileCard({
     uploadState.retryable !== false &&
     !(uploadState.unreachable && uploadCtx?.hostOffline)
   const uploadActive = uploadState?.status === 'uploading'
-  const content = (
+  const body = (
     <>
       {row ? (
         <FileTypeIcon filePath={path} className="size-3.5 shrink-0" />
@@ -83,13 +86,25 @@ export function NativeChatFileCard({
       )}
     </>
   )
+  const content =
+    preview && !row ? (
+      <>
+        <span className="block h-36 w-full overflow-hidden border-b border-chat-code-border bg-chat-code-surface">
+          {preview}
+        </span>
+        <span className="flex min-w-0 items-center gap-2.5 px-2.5 py-2">{body}</span>
+      </>
+    ) : (
+      body
+    )
   const className = cn(
     'flex min-w-0 items-center text-left text-xs text-chat-foreground-faint',
     row
       ? 'h-6 flex-1 gap-2 rounded-md pl-1.5 pr-2'
       : // Never wider than its column, so a long name truncates instead of overflowing a narrow chat.
         cn(
-          'max-w-[min(18rem,100%)] gap-2.5 rounded-lg border px-2.5 py-2',
+          'max-w-[min(18rem,100%)] rounded-lg border',
+          preview ? 'w-72 flex-col items-stretch overflow-hidden' : 'gap-2.5 px-2.5 py-2',
           uploadFailed ? 'border-destructive/70' : 'border-chat-code-border'
         )
   )
