@@ -20,26 +20,21 @@ export function agentCreateFailureStatus({
   code: string
   data?: unknown
 }): 'unconfirmed' | 'refused' | undefined {
-  if (code === 'unauthorized' || code === 'forbidden' || code === 'runtime_environment_changed') {
-    return undefined
-  }
-  if (
-    typeof data === 'object' &&
-    data !== null &&
-    'notDispatched' in data &&
-    data.notDispatched === true
-  ) {
-    return undefined
-  }
-  if (code === 'runtime_manually_disconnected') {
-    if (
-      typeof data === 'object' &&
-      data !== null &&
-      'createUnconfirmed' in data &&
-      typeof data.createUnconfirmed === 'boolean'
-    ) {
+  if (typeof data === 'object' && data !== null) {
+    if ('notDispatched' in data && data.notDispatched === true) {
+      return undefined
+    }
+    if ('createUnconfirmed' in data && typeof data.createUnconfirmed === 'boolean') {
       return data.createUnconfirmed ? 'unconfirmed' : 'refused'
     }
+  }
+  if (
+    code === 'unauthorized' ||
+    code === 'forbidden' ||
+    code === 'account_preparation_failed' ||
+    code === 'runtime_manually_disconnected' ||
+    code === 'runtime_environment_changed'
+  ) {
     return undefined
   }
   return code === 'runtime_timeout' ||

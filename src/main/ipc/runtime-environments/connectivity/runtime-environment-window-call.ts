@@ -162,8 +162,9 @@ export async function callFromWindow(
   } catch (error) {
     const failure = runtimeEnvironmentCallFailure(environment, args.method, error)
     if (failure) {
-      if (isTerminalCreate && !dispatched) {
-        failure.error.data = { notDispatched: true }
+      if (isTerminalCreate) {
+        // A client-side failure after dispatch cannot prove that the host refused the create.
+        failure.error.data = dispatched ? { createUnconfirmed: true } : { notDispatched: true }
       }
       return failure
     }

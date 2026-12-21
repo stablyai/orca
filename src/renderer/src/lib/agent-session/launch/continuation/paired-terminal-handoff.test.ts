@@ -56,6 +56,9 @@ it.each([
   ['available but disconnected before dispatch', false, 0],
   ['available but disconnected before retry', 'unconfirmed', 1],
   ['available but unauthorized before retry', 'unconfirmed', 1],
+  ['available but account preparation failed before dispatch', false, 0],
+  ['available but account preparation failed before retry', 'unconfirmed', 1],
+  ['available with invalid response after dispatch', 'unconfirmed', 1],
   ['available but re-paired before retry', 'unconfirmed', 1],
   ['available with masked admission before retry', 'unconfirmed', 1],
   ['available with masked refusal', false, 0],
@@ -151,6 +154,12 @@ it.each([
             }
           }
         }
+        if (destination.includes('account preparation failed')) {
+          return {
+            ok: false,
+            error: { code: 'account_preparation_failed', message: 'Preparation failed' }
+          }
+        }
         if (destination.includes('unauthorized before')) {
           return { ok: false, error: { code: 'unauthorized', message: 'Denied' } }
         }
@@ -187,6 +196,16 @@ it.each([
           }
         }
         terminals.add(id)
+        if (destination === 'available with invalid response after dispatch') {
+          return {
+            ok: false,
+            error: {
+              code: 'invalid_runtime_response',
+              message: 'Invalid reply',
+              data: { createUnconfirmed: true }
+            }
+          }
+        }
         if (destination === 'available with a masked create') {
           return {
             ok: false,
