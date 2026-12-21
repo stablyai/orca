@@ -253,7 +253,9 @@ export function AgentSessionContinuationDialog({
     // A late finish is reported by the launch's own owners, never by a dialog it no longer holds.
     if (launched && !signal?.aborted) {
       onOpenChange(false)
-      onStarted?.()
+      if (launched === true) {
+        onStarted?.()
+      }
     }
   }
 

@@ -62,6 +62,7 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   ) => boolean | void
   /** Recheck a delayed launch without repeating the workspace reveal. */
   canOpenAfterAdmission?: () => boolean
+  onCancelledCreateRetry?: () => void
   /** Opens instead of this agent's terminal when the host declines its structured chat. */
   onStructuredHostDeclined?: () => StructuredLaunchTerminal
 }

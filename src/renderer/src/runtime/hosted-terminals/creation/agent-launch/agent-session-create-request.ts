@@ -18,6 +18,8 @@ import {
 import { toRuntimeWorktreeSelector } from '../../../rpc/targets/runtime-worktree-selector'
 import type { captureRuntimeEnvironmentCall } from '../../../web-session-tabs-sync/identity/web-runtime-session-environment'
 
+import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '../terminal-create-contracts'
+
 type AgentCreateCall =
   | { method: 'terminal.createAgentSession'; params: RuntimeCreateAgentSessionRequest }
   | { method: 'session.tabs.createTerminal'; params: object }
@@ -25,7 +27,10 @@ type AgentCreateCall =
 export function guardAgentCreate(
   call: ReturnType<typeof captureRuntimeEnvironmentCall>,
   environmentId: string,
-  isCancelled?: () => boolean
+  {
+    isCancelled,
+    onCancelledCreateRetry
+  }: Pick<CreateWebRuntimeSessionTerminalOnHostArgs, 'isCancelled' | 'onCancelledCreateRetry'>
 ) {
   let dispatchedId: string | undefined
   return async (request: AgentCreateCall & { timeoutMs: number }) => {
@@ -38,13 +43,17 @@ export function guardAgentCreate(
     // A lost request and a lost reply look alike. Only the host knows whether it accepted the ID.
     if (
       request.method === 'terminal.createAgentSession' &&
-      request.params.clientOperationId === dispatchedId &&
-      (await runtimeEnvironmentSupportsCapability(
-        environmentId,
-        AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
-      ))
+      request.params.clientOperationId === dispatchedId
     ) {
-      return call({ ...request, params: { ...request.params, clientOperationReplayOnly: true } })
+      onCancelledCreateRetry?.()
+      if (
+        await runtimeEnvironmentSupportsCapability(
+          environmentId,
+          AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
+        )
+      ) {
+        return call({ ...request, params: { ...request.params, clientOperationReplayOnly: true } })
+      }
     }
     throw new DOMException('Agent launch cancelled', 'AbortError')
   }

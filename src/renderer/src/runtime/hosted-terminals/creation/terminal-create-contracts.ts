@@ -61,6 +61,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
 export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionTerminalArgs & {
   environmentId: string | null
   isCancelled?: () => boolean
+  onCancelledCreateRetry?: () => void
 }
 
 export type CreatedWebRuntimeSessionTerminal = {

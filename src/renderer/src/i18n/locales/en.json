@@ -25754,6 +25754,7 @@
       }
     },
     "agentSessionContinuation": {
+      "startUnconfirmed": "Orca could not confirm whether {{agent}} started in {{workspace}}. Check its terminals before starting again.",
       "preparingContext": "Preparing saved chat context…",
       "handOffToAnotherAgent": "Hand off to agent",
       "untitledSession": "Current session",

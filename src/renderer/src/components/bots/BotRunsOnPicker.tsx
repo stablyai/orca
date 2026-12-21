@@ -5,6 +5,7 @@ import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
+import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotAgent } from '../../../../shared/bot-types'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { COMBOBOX_FIELD_SHELL } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
@@ -174,6 +175,7 @@ export function BotRunsOnPicker({
           ) : (
             <BotAgentLaunchPicker
               key={host.hostId}
+              disabled={host.hostId === UNRESOLVED_OWNER_HOST_ID}
               hostId={host.hostId}
               model={model}
               choices={choices.length ? choices : [chosen]}

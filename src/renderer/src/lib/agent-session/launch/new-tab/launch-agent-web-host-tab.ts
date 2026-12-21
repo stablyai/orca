@@ -57,6 +57,7 @@ export async function launchAgentInWebHostTab(args: {
   onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
+  onCancelledCreateRetry?: () => void
 }): Promise<{ delivered: boolean; failureNotified: boolean } & AgentTerminalLaunchCompletion> {
   const {
     agent,
@@ -115,6 +116,7 @@ export async function launchAgentInWebHostTab(args: {
     launch = {
       worktreeId,
       environmentId,
+      onCancelledCreateRetry: args.onCancelledCreateRetry,
       isCancelled: args.isCancelled,
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       targetGroupId: groupId,

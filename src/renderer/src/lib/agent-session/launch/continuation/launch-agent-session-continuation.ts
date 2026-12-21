@@ -1,3 +1,8 @@
+import {
+  notifyDeliveryFailed,
+  notifyDeliveryUnconfirmed,
+  notifyStartUnconfirmed
+} from './continuation-delivery-notifications'
 import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
@@ -131,7 +136,7 @@ export async function launchAgentSessionContinuation({
   chatSessionOptions,
   agentArgs,
   replacedSessionId
-}: LaunchAgentSessionContinuationArgs): Promise<boolean> {
+}: LaunchAgentSessionContinuationArgs): Promise<boolean | 'unconfirmed'> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
   let deliveryUnconfirmed = false
@@ -203,6 +208,7 @@ export async function launchAgentSessionContinuation({
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
   // Once a destination is lost, neither a retry nor a later prompt may revive this launch.
   let cancelled = false
+  let cancelledCreateRetry = false
   const canOpen = validateDestination
     ? () => {
         cancelled ||= signal?.aborted || !validateDestination(executionHostId)
@@ -220,7 +226,10 @@ export async function launchAgentSessionContinuation({
             providesInitialSurface: true
           }) !== false
       : undefined,
-    canOpenAfterAdmission: canOpen
+    canOpenAfterAdmission: canOpen,
+    onCancelledCreateRetry: () => {
+      cancelledCreateRetry = true
+    }
   })
   if (!result || 'refused' in result) {
     return false
@@ -241,14 +250,18 @@ export async function launchAgentSessionContinuation({
       })
     }
   }
-  // A launch still waiting on its host has opened nothing yet: the handoff counts once a chat or
-  // terminal exists, so a declined or cancelled one leaves the dialog open to retry.
+  // An explicit destination must survive admission even when a provisional chat already exists.
   if (
-    result.surface.kind === 'host-published' &&
-    (result.structuredSettlement || validateDestination)
+    validateDestination ||
+    (result.surface.kind === 'host-published' && result.structuredSettlement)
   ) {
     const settled = await settleAgentTabLaunch(result)
     if (settled.kind === 'cancelled' || settled.kind === 'failed') {
+      // Older hosts cannot look up a lost reply safely. Even a lookup can race the original request.
+      if (cancelledCreateRetry) {
+        notifyStartUnconfirmed(label, workspaceName, prompt)
+        return 'unconfirmed'
+      }
       return false
     }
     if (settled.kind === 'structured') {
@@ -280,40 +293,4 @@ export async function launchAgentSessionContinuation({
       })
   }
   return true
-}
-
-function notifyDeliveryFailed(agentLabel: string, prompt: string): void {
-  toast.error(
-    translate(
-      'components.agentSessionContinuation.deliveryFailed',
-      'The new {{agent}} session started, but its context could not be sent.',
-      { agent: agentLabel }
-    ),
-    copyPromptToastAction(prompt)
-  )
-}
-
-/** The prompt was written to the PTY but the agent never showed an input-ready composer. */
-function notifyDeliveryUnconfirmed(agentLabel: string, prompt: string): void {
-  toast.warning(
-    translate(
-      'components.agentSessionContinuation.deliveryUnconfirmed',
-      'Orca could not confirm {{agent}} received the session context. Check the new session, and paste it yourself if its input is empty.',
-      { agent: agentLabel }
-    ),
-    copyPromptToastAction(prompt)
-  )
-}
-
-function copyPromptToastAction(prompt: string): {
-  action: { label: string; onClick: () => void }
-} {
-  return {
-    action: {
-      label: translate('components.agentSessionContinuation.copyPrompt', 'Copy prompt'),
-      onClick: () => {
-        void window.api.ui.writeClipboardText(prompt)
-      }
-    }
-  }
 }

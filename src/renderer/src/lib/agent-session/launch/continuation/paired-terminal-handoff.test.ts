@@ -35,8 +35,9 @@ it.each([
   ['lost during negotiation', false, 0],
   ['cancelled before dispatch', false, 0],
   ['cancelled after dispatch', true, 1],
-  ['lost after a dropped request', false, 0],
-  ['lost after a dropped request on an older host', false, 0],
+  ['lost after a dropped request', 'unconfirmed', 0],
+  ['lost after a dropped request on an older host', 'unconfirmed', 0],
+  ['lost after a dropped reply on an older host', 'unconfirmed', 1],
   ['available after a dropped request', true, 1],
   ['still available', true, 1]
 ] as const)(
@@ -111,6 +112,10 @@ it.each([
           }
         }
         terminals.add(id)
+        if (destination.includes('dropped reply') && !recovered) {
+          available = false
+          throw new Error('Lost create response')
+        }
         if (destination === 'cancelled after dispatch' && !controller.signal.aborted) {
           controller.abort()
           throw new Error('Lost create response')

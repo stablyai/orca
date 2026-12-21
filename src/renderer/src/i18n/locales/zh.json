@@ -24522,6 +24522,7 @@
       }
     },
     "agentSessionContinuation": {
+      "startUnconfirmed": "Orca 无法确认 {{agent}} 是否已在 {{workspace}} 中启动。请先检查该工作区的终端，再决定是否重新启动。",
       "preparingContext": "正在准备已保存的聊天上下文…",
       "handOffToAnotherAgent": "交接给智能体",
       "untitledSession": "当前会话",
