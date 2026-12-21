@@ -37,14 +37,9 @@ export function searchWindowsPathDirectories(pathValue: string, env: NodeJS.Proc
   return dirs
 }
 
-const stalledDirectories = new Map<string, Promise<boolean>>()
+const stalledDirectories = new Set<string>()
 const activeDirectoryProbes = new Map<string, Promise<void>>()
 const slotWaiters: (() => void)[] = []
-
-export function clearStalledWindowsPathDirectories(): void {
-  stalledDirectories.clear()
-  activeDirectoryProbes.clear()
-}
 
 export async function defaultIsFileAsync(filePath: string): Promise<boolean> {
   try {
@@ -122,12 +117,10 @@ export async function probeCandidateAsync(
         resolve(outcome)
       }
       timer = setTimeout(() => {
-        stalledDirectories.set(dirKey, probePromise)
+        stalledDirectories.add(dirKey)
         const clearStalled = (): void => {
-          if (stalledDirectories.get(dirKey) === probePromise) {
-            stalledDirectories.delete(dirKey)
-            slotWaiters.shift()?.()
-          }
+          stalledDirectories.delete(dirKey)
+          slotWaiters.shift()?.()
         }
         void probePromise.then(clearStalled, clearStalled)
         finish('timeout')
@@ -140,9 +133,7 @@ export async function probeCandidateAsync(
     })
   } finally {
     clearTimeout(timer)
-    if (activeDirectoryProbes.get(dirKey) === gate) {
-      activeDirectoryProbes.delete(dirKey)
-    }
+    activeDirectoryProbes.delete(dirKey)
     releaseGate()
     slotWaiters.shift()?.()
   }
