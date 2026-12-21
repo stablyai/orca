@@ -148,6 +148,13 @@ export function useBotFolderDrag(
   }, [id, listRef, manual, sessionRef])
 }
 
+function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => void {
+  const afterSignature = JSON.stringify(after)
+  return () => {
+    void saveFolders((current) => (JSON.stringify(current) === afterSignature ? before : current))
+  }
+}
+
 export function dropInBotFolders(
   event: PointerEvent,
   id: string,
@@ -170,6 +177,8 @@ export function dropInBotFolders(
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
       let switched = false
+      let beforeLayout: FolderLayout | null = null
+      let afterLayout: FolderLayout | null = null
       void saveFolders((layout) => {
         const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
           manual,
@@ -177,10 +186,14 @@ export function dropInBotFolders(
           visibleOrder: visibleIds
         })
         switched = result.switchesToManual
+        beforeLayout = layout
+        afterLayout = result.layout
         return result.layout
       }).then((saved) => {
-        if (saved && switched) {
-          switchBotSortToManualAfterDrop()
+        if (saved && switched && beforeLayout && afterLayout) {
+          switchBotSortToManualAfterDrop({
+            onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+          })
         }
       })
     }
@@ -195,6 +208,8 @@ export function dropInBotFolders(
     drag.layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
     null
   const switchesToManual = !manual && relativeTo !== undefined && after !== undefined
+  let beforeLayout: FolderLayout | null = null
+  let afterLayout: FolderLayout | null = null
   void saveFolders((layout) => {
     const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
     const moved = moveToFolder(
@@ -203,12 +218,19 @@ export function dropInBotFolders(
       { folder, relativeTo, after },
       switchesToManual ? visibleIds : savedIds
     )
-    return moved === base ? layout : moved
+    if (moved === base) {
+      return layout
+    }
+    beforeLayout = layout
+    afterLayout = moved
+    return moved
   }).then((saved) => {
     if (saved) {
       drag.clearSelection()
-      if (switchesToManual) {
-        switchBotSortToManualAfterDrop()
+      if (switchesToManual && beforeLayout && afterLayout) {
+        switchBotSortToManualAfterDrop({
+          onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+        })
       }
     }
   })

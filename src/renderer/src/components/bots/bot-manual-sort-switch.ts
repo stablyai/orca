@@ -14,7 +14,7 @@ export const BOT_SORT_LABELS: Record<BotSidebarSortBy, (t: Translate) => string>
   name: (t) => t('bots.options.sortName', 'Name')
 }
 
-export function switchBotSortToManualAfterDrop(): void {
+export function switchBotSortToManualAfterDrop(options?: { onRestore?: () => void }): void {
   switchListSortToManualAfterDrop({
     toastId: BOT_MANUAL_SORT_SWITCH_TOAST_ID,
     selectSortBy: (state) => state.botSidebarView.sortBy,
@@ -23,6 +23,7 @@ export function switchBotSortToManualAfterDrop(): void {
     description: translate(
       'bots.options.manualSortSwitchDescription',
       'Manual keeps bots where you drop them.'
-    )
+    ),
+    onRestore: options?.onRestore
   })
 }

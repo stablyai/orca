@@ -11,6 +11,7 @@ export type ManualSortSwitchToastConfig<SortBy extends string> = {
   setSortBy: (sortBy: SortBy | 'manual') => void
   labelOf: (sortBy: SortBy) => string | undefined
   description: string
+  onRestore?: () => void
 }
 
 export function switchListSortToManualAfterDrop<SortBy extends string>(
@@ -54,6 +55,7 @@ export function switchListSortToManualAfterDrop<SortBy extends string>(
             ),
             onClick: () => {
               if (!retired) {
+                config.onRestore?.()
                 config.setSortBy(previousSortBy)
               }
             }
