@@ -112,21 +112,27 @@ export function usePromptCacheBreakdown(view: number): Loaded {
   const [recheck, setRecheck] = React.useState({ view, count: 0 })
   const rechecks = recheck.view === view ? recheck.count : 0
   const pending = loaded.kind === 'loaded' && loaded.breakdown.pending
+  // The next recheck waits for this round's answer, so a slow host's reply is never dropped.
+  const [settled, setSettled] = React.useState<{ target: unknown; view: number; count: number }>()
+  const roundSettled =
+    settled?.target === target && settled.view === view && settled.count === rechecks
   React.useEffect(() => {
-    if (!pending || rechecks >= MAX_RECHECKS) {
+    if (!pending || !roundSettled || rechecks >= MAX_RECHECKS) {
       return
     }
     const timer = setTimeout(() => setRecheck({ view, count: rechecks + 1 }), RECHECK_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [pending, rechecks, view])
+  }, [pending, roundSettled, rechecks, view])
   React.useEffect(() => {
     let cancelled = false
+    const round = { target, view, count: rechecks }
     callRuntimeRpc<unknown>(target, 'automation.promptCacheStats', undefined, {
       background: true
     }).then(
       (result) => {
         if (!cancelled) {
           setLoaded({ kind: 'loaded', breakdown: parsePromptCacheBreakdown(result) })
+          setSettled(round)
         }
       },
       // A host that predates the method, or can't be reached, shows none; a failed recheck keeps
@@ -134,6 +140,7 @@ export function usePromptCacheBreakdown(view: number): Loaded {
       () => {
         if (!cancelled) {
           setLoaded((last) => (last.kind === 'loaded' ? last : { kind: 'unavailable' }))
+          setSettled(round)
         }
       }
     )
