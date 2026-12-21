@@ -42,18 +42,6 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.usageLimitContinueSearchReset', 'reset']
     ])
   },
-  fallbackAgents: {
-    targetSectionId: 'chat-fallback-agents',
-    title: translate('settings.fallbackAgents.title', 'Fallback agents'),
-    description: translate(
-      'settings.fallbackAgents.description',
-      'When an agent hits a usage limit, the same chat continues on the next agent in this order. Used by bot chats that follow the shared list; empty turns it off.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.fallbackAgents.searchLimit', 'usage limit'),
-      ...translateSearchKeyword('settings.fallbackAgents.searchBackup', 'backup agent')
-    ]
-  },
   idleStop: {
     targetSectionId: 'chat-idle-stop',
     title: translate('components.settings.nativeChat.idleStopTitle', 'Stop idle agents after'),
