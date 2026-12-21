@@ -1,6 +1,6 @@
 import type { GlobalSettings } from '../../../settings/global-settings-types'
 import { ownRetainedString } from '../../../text/own-retained-string'
-import { terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
+import { shouldDetachTerminalTail, terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
 
 export type TerminalColorSchemeMode = 'dark' | 'light'
 
@@ -139,9 +139,7 @@ function extractPrivateModeScanTail(input: string): string {
   }
   // Match the replay tracker's budget, including its normalization of 8-bit CSI to ESC [.
   const retainedLength = tail.length + (paramsStart === 2 ? 1 : 0)
-  return retainedLength >= 15 && input.length >= 300 * (retainedLength + 80)
-    ? ownRetainedString(tail)
-    : tail
+  return shouldDetachTerminalTail(input, tail, retainedLength) ? ownRetainedString(tail) : tail
 }
 
 function isIncompletePrivateModeParams(params: string): boolean {

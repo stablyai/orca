@@ -12,3 +12,16 @@ export function terminalModeScanTail(input: string, limit: number): string {
   const start = Math.max(window.lastIndexOf('\x1b'), window.lastIndexOf('\x9b'))
   return start === -1 ? '' : window.slice(start)
 }
+
+export function shouldDetachTerminalTail(
+  input: string,
+  tail: string,
+  normalizedLength = tail.length
+): boolean {
+  // Budget 100× per tail across three trackers, including their object overhead.
+  if (tail.length < 13 || input.length < 300 * (normalizedLength + 80)) {
+    return false
+  }
+  // A normalized C1 prefix adds two units to an already detached 11–12 unit payload.
+  return tail.length >= 15 || input.endsWith(tail)
+}
