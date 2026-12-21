@@ -92,6 +92,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'cdp-screenshot-stitch-worker-entry': resolve(
     'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'
   ),
+  // Streams >32 MiPx static PNGs into tile-sized thumbnails off main and orcad's event loop.
+  'oversized-png-thumbnail-worker-entry': resolve(
+    'src/main/media/oversized-png-thumbnail-worker-entry.ts'
+  ),
   // Copies and reads another browser's cookie store to list its sites.
   'browser-cookie-source-sites-worker-entry': resolve(
     'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'

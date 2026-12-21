@@ -67,7 +67,8 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
   'worker-thread-child-process-entry',
-  'cdp-screenshot-stitch-worker-entry'
+  'cdp-screenshot-stitch-worker-entry',
+  'oversized-png-thumbnail-worker-entry'
 ] as const
 
 export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] as const

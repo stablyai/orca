@@ -12,6 +12,10 @@ import {
   readLocalFileBounded,
   readLocalFilePrefix
 } from './local-regular-file-read'
+import {
+  tryReadOversizedPngThumbnailFromHandle,
+  type readOversizedPngThumbnail
+} from '../../media/oversized-png-thumbnail-client'
 
 // Monaco degrades features on large files; a 5MB cap would reject ordinary logs and JSON.
 export const MAX_TEXT_FILE_SIZE = 50 * 1024 * 1024
@@ -31,7 +35,12 @@ export type LocalFileContent = {
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
 export async function readLocalFileContent(
   filePath: string,
-  options: { imageBySignature?: boolean; notebookLimit?: boolean } = {}
+  options: {
+    imageBySignature?: boolean
+    notebookLimit?: boolean
+    oversizedPngThumbnail?: boolean
+    downscaleOversizedPng?: typeof readOversizedPngThumbnail
+  } = {}
 ): Promise<LocalFileContent> {
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
@@ -58,6 +67,23 @@ export async function readLocalFileContent(
       throw fileTooLargeError(stats.size, sizeLimit)
     }
     if (mimeType) {
+      if (options.oversizedPngThumbnail === true && mimeType === 'image/png') {
+        const thumbnail = await tryReadOversizedPngThumbnailFromHandle(
+          handle,
+          filePath,
+          stats,
+          sizeLimit,
+          options.downscaleOversizedPng
+        )
+        if (thumbnail) {
+          return {
+            content: thumbnail.toString('base64'),
+            isBinary: true,
+            isImage: true,
+            mimeType: 'image/png'
+          }
+        }
+      }
       const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
       return {
         content: buffer.toString('base64'),

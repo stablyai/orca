@@ -1,5 +1,6 @@
 import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
 import {
+  computeContainThumbnailSize,
   isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
@@ -220,17 +221,22 @@ export function computeThumbnailDrawPlan(
     return null
   }
   if (geometry.crop === 'contain') {
-    if (bitmapWidth <= geometry.targetWidth && bitmapHeight <= geometry.targetHeight) {
+    const fitted = computeContainThumbnailSize(
+      bitmapWidth,
+      bitmapHeight,
+      geometry.targetWidth,
+      geometry.targetHeight
+    )
+    if (!fitted) {
       return null
     }
-    const scale = Math.min(geometry.targetWidth / bitmapWidth, geometry.targetHeight / bitmapHeight)
     return {
       sx: 0,
       sy: 0,
       sw: bitmapWidth,
       sh: bitmapHeight,
-      dw: Math.max(1, Math.round(bitmapWidth * scale)),
-      dh: Math.max(1, Math.round(bitmapHeight * scale))
+      dw: fitted.width,
+      dh: fitted.height
     }
   }
   // Crop to target aspect first, cap scale at 1 (no upscaling), and skip only when neither crop nor resize is needed.

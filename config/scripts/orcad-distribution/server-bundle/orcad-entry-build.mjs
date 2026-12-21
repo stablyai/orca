@@ -60,7 +60,8 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
   googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
   cookieSourceSites:
-    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts',
+  oversizedPngThumbnail: 'src/main/media/oversized-png-thumbnail-worker-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
