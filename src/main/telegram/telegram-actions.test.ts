@@ -357,6 +357,25 @@ describe('orca telegram actions via connector.act', () => {
     ])
   })
 
+  it('resolves numeric targets by chat id even when a group shares the same name', async () => {
+    bot = { ...bot, members: [...bot.members, member('-1009003', String(SAM), { kind: 'group' })] }
+    await host.stateStore.recordGroupChat(SCOUT, -1009003)
+    const res = await act('post', String(SAM), { text: 'Direct by id.' })
+    expect(res).toMatchObject({
+      ok: true,
+      result: { ok: true, result: { target: { ref: `telegram:${SCOUT}:${SAM}:1000` } } }
+    })
+    expect(sendCalls()).toEqual([
+      {
+        token: SCOUT_TOKEN,
+        chat_id: SAM,
+        text: 'Direct by id.',
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true }
+      }
+    ])
+  })
+
   it('refuses unallowed recipients, unseen members/groups, and unclaimed or cross-bot links', async () => {
     for (const target of ['@stranger', '9009', '6003', '6004', `telegram:${SCOUT}:9009`]) {
       expect(await act('post', target, { text: 'hi' })).toMatchObject({

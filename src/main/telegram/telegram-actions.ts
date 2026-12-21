@@ -195,7 +195,10 @@ function resolveTarget(
     entry = entries.find((e) => e.botId === parsed.telegramBotId && e.chatId === parsed.chatId)
     dest = parsed
   } else {
-    const exact = matchDestinations(entries, trimmed).filter((m) => m.exact)
+    const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
+    const exact = matchDestinations(entries, trimmed).filter(
+      (m) => m.exact && (!numeric || String(m.entry.chatId) === trimmed)
+    )
     if (exact.length > 1) {
       const list = exact
         .slice(0, 8)
