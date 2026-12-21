@@ -22,8 +22,10 @@ export async function readClipboardPasteContent(
 ): Promise<ClipboardPasteContent> {
   const reader = clipboardFormatSnapshot()
   const { clipboardChangeCount } = reader
-  const plain = await readClipboardPlainText(reader).catch((error) => {
-    // If the initial read failed, native fallback could block on the same owner or paste a newer copy.
+  // Text controls can retry natively, which would ask the same unresponsive owner again.
+  const allowAlternateFormats =
+    clipboardChangeCount !== undefined && !textOnly && options.imageProbe !== undefined
+  const plain = await readClipboardPlainText(reader, allowAlternateFormats).catch((error) => {
     if (clipboardChangeCount !== undefined) {
       throw new Error(CLIPBOARD_READ_INTERRUPTED_ERROR, { cause: error })
     }
