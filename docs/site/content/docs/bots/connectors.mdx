@@ -1,11 +1,12 @@
 ---
 title: Bot connectors
-description: 'Reach your bot from Telegram, Slack, GitHub and Linear, start automations, and let it work in your Google account.'
+description: 'Reach your bot from Telegram, Slack, Discord, GitHub and Linear, start automations, and let it work in your Google account.'
 keywords:
   [
     'bots',
     'connectors',
     'slack bot',
+    'discord bot',
     'github bot',
     'linear bot',
     'google',
@@ -18,30 +19,33 @@ keywords:
 
 import { Callout } from '@/components/docs/prose'
 
-Connectors do three things: let people ask your bot from Telegram, Slack, GitHub and Linear; start its automations when something happens there, or when a webhook is called; and let it work in your other apps, such as Google.
+Connectors do three things: let people ask your bot from Telegram, Feishu/Lark, iMessage, Slack, Discord, GitHub and Linear; start its automations when something happens there, or when a webhook is called; and let it work in your other apps, such as Google.
 
-To add one, open the bot's **Connectors** tab, select **Add a connector** (or **Add** once it has one), and pick the service. Slack, GitHub and Linear cards have a **How to ask** line that shows exactly how to reach that bot.
+To add one, open the bot's **Connectors** tab, select **Add a connector** (or **Add** once it has one), and pick the service. Slack, Discord, GitHub and Linear cards have a **How to ask** line that shows exactly how to reach that bot.
 
 You can also ask the bot to connect something. It shows you a **Connect** card in its chat, and nothing connects until you finish it.
 
 ## At a glance
 
-| Connector | How people ask the bot                                                        | Who the bot acts as                                                                                                 | Goes through                      |
-| --------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Telegram  | Send the bot a direct message or mention it in a group                        | The bot, as its own Telegram bot                                                                                    | Your computer or paired host      |
-| Slack     | Mention `@bot-name` in a channel, or send it a direct message                 | The bot, as its own Slack app (`@bot-name`)                                                                         | Orca Cloud                        |
-| GitHub    | Mention the bot on an issue or pull request, as its **How to ask** line shows | The Orca app, for its replies where it was asked; you, for other GitHub work, and it pushes with your own git login | Orca Cloud                        |
-| Linear    | Mention `@Orca <handle>` on an issue, or add the label `bot:<handle>`         | The Orca app, for its replies where it was asked; you, for other Linear work                                        | Orca Cloud                        |
-| Google    | Not a place to ask; it can start automations on new mail and upcoming events  | You, in Gmail, Calendar, Drive, Docs and Sheets                                                                     | Your computer, straight to Google |
-| Webhooks  | Any tool or script calls the bot's URL                                        | Starts an automation; no identity of its own                                                                        | Orca Cloud                        |
+| Connector   | How people ask the bot                                                        | Who the bot acts as                                                                                                 | Goes through                      |
+| ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Telegram    | Send the bot a direct message or mention it in a group                        | The bot, as its own Telegram bot                                                                                    | Your computer or paired host      |
+| Feishu/Lark | Send a direct message or mention the bot in a group                           | The bot, through its Feishu or Lark app                                                                             | Your computer or paired host      |
+| iMessage    | Message the bot through Messages on a Mac                                     | Your Messages address or a separate bot address                                                                     | The Mac running the bot           |
+| Slack       | Mention `@bot-name` in a channel, or send it a direct message                 | The bot, as its own Slack app (`@bot-name`)                                                                         | Orca Cloud                        |
+| Discord     | Mention `@Orca` or `@Orca <handle>` in a channel, or send it a direct message | The bot, replying with its own name and picture through the Orca app                                                | Orca Cloud                        |
+| GitHub      | Mention the bot on an issue or pull request, as its **How to ask** line shows | The Orca app, for its replies where it was asked; you, for other GitHub work, and it pushes with your own git login | Orca Cloud                        |
+| Linear      | Mention `@Orca <handle>` on an issue, or add the label `bot:<handle>`         | The Orca app, for its replies where it was asked; you, for other Linear work                                        | Orca Cloud                        |
+| Google      | Not a place to ask; it can start automations on new mail and upcoming events  | You, in Gmail, Calendar, Drive, Docs and Sheets                                                                     | Your computer, straight to Google |
+| Webhooks    | Any tool or script calls the bot's URL                                        | Starts an automation; no identity of its own                                                                        | Orca Cloud                        |
 
 `<handle>` is the bot's short name, shown in its **How to ask** line.
 
 <Callout title="Sign in to Orca first">
-  Slack, GitHub, Linear and webhooks connect through Orca Cloud, so you need to **Sign in to Orca**
-  before you add them. Signed out, a bot keeps its chat and schedules, and its events pause until
-  you sign in again. Google connects from your computer straight to Google, not through Orca Cloud;
-  see [Google](#google).
+  Slack, Discord, GitHub, Linear and webhooks connect through Orca Cloud, so you need to **Sign in
+  to Orca** before you add them. Signed out, a bot keeps its chat and schedules, and its events
+  pause until you sign in again. Google connects from your computer straight to Google, not through
+  Orca Cloud; see [Google](#google).
 </Callout>
 
 ## Who the bot acts as
@@ -49,6 +53,7 @@ You can also ask the bot to connect something. It shows you a **Connect** card i
 A bot always works on its own computer, with your files, commands and accounts there. On top of that:
 
 - **Slack:** the bot posts and reacts as itself, through its own Slack app.
+- **Discord:** the bot replies with its own name and picture through the Orca app.
 - **GitHub and Linear:** the bot's replies and reviews in the issue, pull request or thread where it was asked come from the Orca app. Other work, such as commenting elsewhere, labeling, assigning, reviewing or moving issues, uses your account.
 - **Google:** the bot uses your Gmail, Calendar, Drive, Docs and Sheets as you.
 
@@ -64,7 +69,19 @@ Open **Connectors → Add → Telegram**. Scan the QR code or choose **Open in T
 
 Send the bot a direct message, or add it to a group and mention it. In a group, replies in the same chain continue the conversation. In a forum topic, mention the bot to start a conversation in that topic. By default, only the bot's Telegram owner can ask it questions or approve actions. Use **Who can ask** on the connector to add people who have messaged the bot; approvals remain owner-only.
 
+New Telegram connections enable topics in private chats, so you can keep conversations separate. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
+
 If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or make the bot a group admin. Remove and re-add the bot to groups it joined before privacy was disabled, then select **Check** on the connector card. If another app is polling the same bot, stop it and select **Retry**.
+
+## Feishu and Lark
+
+Open **Connectors → Add → Feishu / Lark**, choose your service and follow the setup. You can scan a QR code when offered or set up an app manually. Your organization may need an administrator to enable the app.
+
+Send the bot a direct message or mention it in a group. Use **Who can ask** on the connector to grant access to people or groups. For an allowed group, mention the bot to ask; depending on your organization's approval, you may need to mention it again for each follow-up.
+
+## iMessage
+
+On a Mac, open **Connectors → Add → iMessage** and follow the steps to allow Messages access. You can message yourself or use a separate bot address on another Mac or Mac user. For a separate address, follow the pairing instructions in the setup dialog.
 
 ## Slack
 
@@ -81,6 +98,21 @@ Orca Cloud keeps the token encrypted, for your Orca account and that workspace, 
 If a turn fails in a linked Slack thread, the thread can offer **Resume** to retry it and continue queued work. You can also use **Open this thread in Orca** for bots on paired servers.
 
 You can forget a workspace's token at any time. Bots already in Slack stay there; new bots need a new token. Removing the Slack connector stops new work from Slack. It does not delete the app in Slack.
+
+## Discord
+
+Each bot answers in Discord channels, threads and direct messages through the Orca app, replying with its own name and picture. When someone mentions `@Orca` in a channel (or `@Orca <handle>` to pick a bot directly), the bot starts working on its computer and answers in a thread; follow-ups inside the thread continue the conversation. Direct messages reply in the DM conversation.
+
+To set up Discord, sign in to Orca, open your bot's **Connectors** tab and pick **Discord**:
+
+1. Select **Link Discord** and sign in with Discord in your browser so Orca knows which Discord account owns the bot. This step is personal and cannot be shared.
+2. Select **Add to Discord** to install the Orca app into a server, or copy the one-time invite link to send to a server admin (it installs the app only and never links anyone's account). If Orca is already installed in a server you belong to, pick it directly.
+
+By default, only you can ask the bot. Add people or Discord roles anytime under **Who can ask** on the connector card; approvals stay owner-only. You can choose your personal default bot per server and for direct messages under **Settings → Bots** (in your account's **Discord** section).
+
+Orca caps how many Discord servers can be connected overall and per Orca account, and automatically leaves servers added outside a one-time invite from Orca. If Orca can't be added to more servers right now, try again later; if your account reaches its server limit, remove a server in Orca before adding another.
+
+Removing the Discord connector stops new work from that server and clears its Discord people and roles. If no other bot on your account uses that server, Orca disconnects it (and stays in Discord if another Orca account still uses it).
 
 ## GitHub
 

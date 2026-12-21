@@ -166,6 +166,31 @@ export abstract class AgentHookServerAuthorityFences extends AgentHookServerAuth
     return restored
   }
 
+  /** A retired pane whose tab is open still hears the program running in it: its live report,
+   *  then any report while that program's row stands. In-band reports arrive in byte order, so
+   *  the fence that keeps the ended run's hooks out stays up. */
+  protected admitProgramToRetiredPane(paneKey: string, liveReport: boolean): boolean {
+    const ownerPaneKey = this.resolvePaneKeyAlias(paneKey)
+    if (
+      !this.closedAgentStatusPaneKeys.has(ownerPaneKey) ||
+      this.isClosedAgentStatusTabForPaneKey(ownerPaneKey) ||
+      this.retiredPaneFencesByKey.get(ownerPaneKey)?.closed
+    ) {
+      return false
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
+    const row = this.state.lastStatusByPaneKey.get(ownerPaneKey) as
+      | EnrichedAgentHookEventPayload
+      | undefined
+    if (row && !row.providerSessionOnly && row.observation?.origin === 'osc') {
+      return true
+    }
+    if (liveReport) {
+      this.observations.rebind(ownerPaneKey)
+    }
+    return liveReport
+  }
+
   protected restoreRetiredStatusRestart(paneKey: string): {
     paneKey: string
     authorityRestartId?: string

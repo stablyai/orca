@@ -3,7 +3,6 @@
 import { Suspense, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ArrowUpRight, ChevronRight, Pencil } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,7 +16,7 @@ import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
+import { BotOfferWarning, NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -38,6 +37,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   botCreateOfferAgent,
   botCreateOfferOrigin,
@@ -65,11 +65,11 @@ const BOT_CREATE_CARD_DISCLOSURE = 'bot-create-card:'
 
 /** How many of the asked-for workspaces are under the new bot now. */
 function useTakenOver(bot: Bot | undefined, worktrees: BotProposal['worktrees']): number {
-  return useAppStore((state) =>
+  return useAppStoreKey('workspaceLineageByChildKey', (workspaceLineageByChildKey) =>
     botCreateOfferTakenOver(
       bot,
       worktrees,
-      (child) => state.workspaceLineageByChildKey[child]?.parentWorkspaceKey
+      (child) => workspaceLineageByChildKey[child]?.parentWorkspaceKey
     )
   )
 }
@@ -105,7 +105,6 @@ function OfferCard({
 }: OfferCardProps): React.JSX.Element {
   const t = useTranslate()
   const say = botCreateOfferSay(t)
-  useTranslation()
   const { offer, proposer } = props
   const { proposal } = offer
   const answering = useNativeChatOffer(proposer.id, messageId)
@@ -247,7 +246,10 @@ function OfferCard({
               <NativeChatOfferActions offer={answering} />
             )
           ) : view.line.kind === 'deleted' && !card.checkCreation ? undefined : (
-            <NativeChatCardActions stretchOnNarrow={false}>
+            <NativeChatCardActions
+              stretchOnNarrow={false}
+              start={card.blockedHint && <BotOfferWarning message={card.blockedHint} />}
+            >
               {card.checkCreation ? (
                 <Button
                   type="button"

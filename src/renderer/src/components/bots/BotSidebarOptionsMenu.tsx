@@ -1,7 +1,7 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -19,7 +19,7 @@ import {
   type HostedEntry
 } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isSharedBotHost,
   useSharedBotHosts,
@@ -53,7 +53,7 @@ function BotHostsOptionItem({
   botHostOptions: readonly SidebarHostOption[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
   const setVisibleHostIds = appStoreActions.setBotsVisibleHostIds
   return (
     <SidebarHostScopeMenuSection
@@ -86,12 +86,15 @@ export function BotSidebarOptionsMenu({
     entries,
     (hostId) => anyShared && isSharedBotHost(hostId)
   )
-  const showHosts = useAppStore((s) =>
-    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
+  const showHosts = useAppStoreKey('botsVisibleHostIds', (botsVisibleHostIds) =>
+    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, botsVisibleHostIds)
   )
-  const view = useAppStore((s) => s.botSidebarView)
+  const view = useAppStoreKey('botSidebarView')
   const setView = appStoreActions.setBotSidebarView
-  const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
+  const hostFiltered = useAppStoreKey(
+    'botsVisibleHostIds',
+    (botsVisibleHostIds) => botsVisibleHostIds !== null
+  )
   const showHidePoppedOut = canHidePoppedOut()
   const activeFilterCount =
     countActiveBotSidebarFilters({
@@ -176,6 +179,28 @@ export function BotSidebarOptionsMenu({
           checked={view.hideSharedBots}
           onChange={(hideSharedBots) => setView({ hideSharedBots })}
         />
+      ) : null}
+      {activeFilterCount > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              setView({
+                hidePausedBots: false,
+                hideSleepingBots: false,
+                hideSleepingWorkers: false,
+                ...(showHidePoppedOut ? { hidePoppedOutBots: false } : {}),
+                ...(showHideShared ? { hideSharedBots: false } : {})
+              })
+              if (hostFiltered) {
+                appStoreActions.setBotsVisibleHostIds(null)
+              }
+            }}
+          >
+            <FunnelX className="size-3.5" />
+            {t('bots.items.filter.clearAll', 'Clear filters')}
+          </DropdownMenuItem>
+        </>
       ) : null}
     </SidebarOptionsPopover>
   )

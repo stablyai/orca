@@ -177,7 +177,7 @@ export function MobileTasksItemDetailContent({
     mutatingStatus,
     renderCommentComposer,
     renderDetailCommentGroup,
-    setDetailRefreshSeq,
+    requestDetailRefresh,
     setItemCommentDraft,
     setLinearCommentDraft
   } = model
@@ -193,7 +193,8 @@ export function MobileTasksItemDetailContent({
     return (
       <MobileLoadErrorState
         error={detailError}
-        onRetry={() => setDetailRefreshSeq((current) => current + 1)}
+        // Retry is the user's act, read like Refresh (it may start a stopped WSL distro).
+        onRetry={requestDetailRefresh}
       />
     )
   }

@@ -12,6 +12,7 @@ import {
 import { codexSubagentIdentityReadDue } from './codex-subagent-roster'
 import { readsIdentity } from './codex-subagent-identity'
 import { normalizedTranscriptPath } from './codex-rollout-paths'
+import { SKIPPED_REVIEWER_RECOVERY } from './codex-subagent-reviewer'
 import { prefetchCodexSubagentTranscript } from './codex-subagent-transcript-reads'
 
 // Mirrors parseHookEnvelope's reading so the prefetch keys match what normalization reads; the parse is handed to it.
@@ -44,7 +45,11 @@ async function prefetchParent(
     return
   }
   // A new or replaced parent rollout is read from the top.
-  await prefetchJsonlCursor(reads, { filePath: path, offset: 0, carry: '' })
+  await prefetchJsonlCursor(
+    reads,
+    { filePath: path, offset: 0, carry: '' },
+    SKIPPED_REVIEWER_RECOVERY
+  )
 }
 
 /** Reads off the main thread the rollouts this Codex hook's normalization would read, so it never opens a live rollout synchronously (#43539). */
@@ -99,7 +104,7 @@ export async function prefetchCodexHookRolloutReads(
         ? (transcript?.reviewerCursorsByPath.get(path) ?? { filePath: path, offset: 0, carry: '' })
         : undefined
       if (cursor) {
-        await prefetchJsonlCursor(reads, cursor)
+        await prefetchJsonlCursor(reads, cursor, SKIPPED_REVIEWER_RECOVERY)
       }
     }
   }
