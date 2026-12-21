@@ -111,7 +111,14 @@ export async function stalledStructuredAgentReplay(
   try {
     const ready = await lock.wait(watch.ready)
     return await lock.commit(async () => {
+      const entry =
+        ready && !stopped && current()
+          ? await session.journal.reads.submission(submissionId)
+          : undefined
       if (ready && !stopped && current()) {
+        if (!entry || !isQueuedAgentJournalSubmission(entry)) {
+          stop()
+        }
         return true
       }
       stop()

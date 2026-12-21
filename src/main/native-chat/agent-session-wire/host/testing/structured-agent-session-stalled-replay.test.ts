@@ -30,13 +30,20 @@ afterEach(async () => {
   installProviderRelayRoute(null)
 })
 
-it.each(['none', 'before-publish', 'parked-recovery', 'lease-release'] as const)(
+it.each([
+  'none',
+  'before-publish',
+  'parked-recovery',
+  'lease-release',
+  'withdraw-before-watch'
+] as const)(
   'retains one send across replay and advancement (transient acquisition failure: %s)',
   async (transient) => {
     let retained = false
     let acquisitions = 0
     let cursorAvailable = true
     let recoveringFromPark = false
+    let withdraw: (() => Promise<void>) | undefined
     const tail = {
       ...relay('exited-tail', { code: 143, signal: null }),
       chatKey: SESSION,
@@ -81,6 +88,11 @@ it.each(['none', 'before-publish', 'parked-recovery', 'lease-release'] as const)
       timeoutMs?: number,
       signal?: AbortSignal
     ): Promise<T> => {
+      if (type === 'relayList' && withdraw) {
+        const run = withdraw
+        withdraw = undefined
+        await run()
+      }
       if (type === 'relayWatch') {
         watchRelayProgress(
           relays,
@@ -158,7 +170,19 @@ it.each(['none', 'before-publish', 'parked-recovery', 'lease-release'] as const)
       }
       return update(id, transition)
     })
+    if (transient === 'withdraw-before-watch') {
+      withdraw = () => rig!.settleRejected(queued.id, 'synthetic queued withdrawal')
+    }
     await exit(true)
+    if (transient === 'withdraw-before-watch') {
+      expect((await rig.submission(queued.id))?.dispatchState).toBe('rejected')
+      expect(acquisitions).toBe(2)
+      expect(watched.progressChanged).toBeUndefined()
+      expect(disconnects.size).toBe(0)
+      controlSocket.destroy()
+      streamSocket.destroy()
+      return
+    }
     if (blockRelease) {
       expect(rig.store.getRecord(SESSION)?.lease.claimStatus).toBe('live')
       blockRelease = false

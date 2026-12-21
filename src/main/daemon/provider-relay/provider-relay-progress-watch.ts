@@ -12,6 +12,7 @@ type ClientWatches = {
 }
 const clients = new WeakMap<Socket, ClientWatches>()
 const observers = new WeakMap<ProviderRelay, Set<() => void>>()
+let watchCount = 0
 
 /** One notice per watched relay; no timer and no output work when nobody watches. */
 export function watchRelayProgress(
@@ -22,6 +23,7 @@ export function watchRelayProgress(
   const { relayId, watchId, cursor } = payload
   if (
     typeof relayId !== 'string' ||
+    relayId.length > 128 ||
     typeof watchId !== 'string' ||
     watchId.length === 0 ||
     watchId.length > 128 ||
@@ -47,6 +49,9 @@ export function watchRelayProgress(
   }
   group?.watches.get(watchId)?.stop()
   group = clients.get(control)
+  if (watchCount >= 1024) {
+    throw new Error('Relay progress watch limit reached')
+  }
   if (!group) {
     const watches = new Map<string, { relayId: string; stop: () => void }>()
     const pending = new Set<() => void>()
@@ -78,13 +83,22 @@ export function watchRelayProgress(
   const relay = relays.get(relayId)
   const stops = relay ? (observers.get(relay) ?? new Set<() => void>()) : undefined
   let notified = false
-  const stop = (): void => {
-    owned.pending.delete(send)
+  let stopped = false
+  const unobserve = (): void => {
     stops?.delete(changed)
-    if (relay && stops?.size === 0) {
+    if (relay && stops?.size === 0 && observers.get(relay) === stops) {
       observers.delete(relay)
       relay.progressChanged = undefined
     }
+  }
+  const stop = (): void => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    watchCount--
+    owned.pending.delete(send)
+    unobserve()
     owned.watches.delete(watchId)
     if (owned.watches.size === 0) {
       owned.detach()
@@ -117,6 +131,7 @@ export function watchRelayProgress(
       return
     }
     notified = true
+    unobserve()
     if (stream.writableLength > 1024 * 1024) {
       owned.pending.add(send)
     } else {
@@ -124,6 +139,7 @@ export function watchRelayProgress(
     }
   }
   owned.watches.set(watchId, { relayId, stop })
+  watchCount++
   if (relay && stops) {
     stops.add(changed)
     observers.set(relay, stops)

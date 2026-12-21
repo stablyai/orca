@@ -54,6 +54,14 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
   }
   try {
     exit({ code: 143, signal: null, processless: false })
+    for (let i = 0; i < 1024; i++) {
+      watch(`budget-${i}`)
+    }
+    expect(() => watch('overflow')).toThrow('Relay progress watch limit reached')
+    expect(controlSocket.listenerCount('close')).toBe(1)
+    controlSocket.emit('close')
+    expect(relay.progressChanged).toBeUndefined()
+    expect(controlSocket.listenerCount('close')).toBe(0)
     watch('chat-a')
     watch('chat-b')
     relay.ack(0)
@@ -95,6 +103,9 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
     relays.delete('tail')
     relay.progressChanged?.()
     expect(notices).toEqual([])
+    expect(relay.progressChanged).toBeUndefined()
+    relays.set('tail', relay)
+    watch('successor')
     expect(streamSocket.listenerCount('drain')).toBe(1)
     watchRelayProgress(relays, client, { relayId: 'tail', watchId: 'cancel', cursor: null })
     unread = 0
@@ -102,6 +113,8 @@ it('observes real output and ack progress once, preserves pooled waiters and rel
     expect(notices).toEqual([
       { type: 'event', event: 'relayProgress', sessionId: 'tail', payload: { watchId: 'remove' } }
     ])
+    expect(relay.progressChanged).toBeTypeOf('function')
+    watchRelayProgress(relays, client, { relayId: 'tail', watchId: 'successor', cursor: null })
     expect(relay.progressChanged).toBeUndefined()
     expect(streamSocket.listenerCount('drain')).toBe(0)
     relays.set('tail', relay)
