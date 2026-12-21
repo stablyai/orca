@@ -1,5 +1,6 @@
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
+  AGENT_HOOK_CONSENT_ACTIVE,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -210,7 +211,7 @@ export function startAgentHookBirthProof(
     return advanceAgentHookAdmission(store)
   }
   if (
-    options.active === false ||
+    !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
     !store.profileBornThisLoad ||
     (options.rootTrace ?? orcaRootTraceAtEntry()) !== 'absent'
