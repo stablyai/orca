@@ -17,6 +17,7 @@ import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
 import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
 import {
   hermesArgumentsProfile,
+  hermesEnvProfile,
   liveHermesProfileHome,
   warnHermesProfileOnce
 } from './hermes-arguments-profile'
@@ -138,12 +139,13 @@ const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
 const hermesHome = (homePath: string, env: NodeJS.ProcessEnv) =>
   resolveDefaultHermesHome({ homeDir: homePath, env })
 
-/** The profile home the Arguments' -p selects if it is live; otherwise the home bare `hermes` runs. */
+/** The profile home the Arguments' -p or HERMES_PROFILE selects if it is live; otherwise the home bare `hermes` runs. */
 async function resolveHermesChatProfileHome(
   home: string,
-  args: () => readonly string[]
+  args: () => readonly string[],
+  launchEnv: NodeJS.ProcessEnv = {}
 ): Promise<string> {
-  const profile = hermesArgumentsProfile(args)
+  const profile = hermesArgumentsProfile(args) ?? hermesEnvProfile(launchEnv)
   const root = hermesProfileRoot(home)
   if (profile === 'default') {
     // A root HERMES_HOME follows a sticky named profile again; only argv could pick the root.
@@ -173,7 +175,11 @@ function hermesAccountBinding(): AcpAccountBinding {
       }
       return {
         ...home,
-        path: await resolveHermesChatProfileHome(home.path, input.launchArgs ?? (() => []))
+        path: await resolveHermesChatProfileHome(
+          home.path,
+          input.launchArgs ?? (() => []),
+          input.launchEnv
+        )
       }
     }
   }

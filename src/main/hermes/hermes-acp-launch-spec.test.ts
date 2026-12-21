@@ -135,4 +135,24 @@ describe('Hermes chat account home', () => {
     expect(processEnv.envToDelete).toContain('ORCA_CHAT_SCRATCH_DIR')
     expect(processEnv.envToDelete).toContain('ORCA_CHAT_VISUALS_DIR')
   })
+
+  it('resolves HERMES_PROFILE from launchEnv or process.env with -p precedence and sticky fallback', async () => {
+    const work = join(root, 'profiles', 'work')
+    const sticky = join(root, 'profiles', 'sticky')
+    expect(await resolvePath('', root, { HERMES_HOME: root, HERMES_PROFILE: ' Work ' })).toBe(work)
+    // -p in Arguments takes precedence over HERMES_PROFILE, including -p default.
+    expect(
+      await resolvePath('-p default', root, { HERMES_HOME: root, HERMES_PROFILE: 'work' })
+    ).toBe(sticky)
+    // Missing, deleted, and ghost HERMES_PROFILE fall back to sticky active_profile.
+    for (const profile of ['missing', 'deleted', 'ghost', 'bad name']) {
+      expect(await resolvePath('', root, { HERMES_HOME: root, HERMES_PROFILE: profile })).toBe(
+        sticky
+      )
+    }
+    vi.stubEnv('HERMES_PROFILE', 'work')
+    expect(await resolvePath('', root, { HERMES_HOME: root })).toBe(work)
+    // Explicit empty HERMES_PROFILE clears inherited process.env.HERMES_PROFILE.
+    expect(await resolvePath('', root, { HERMES_HOME: root, HERMES_PROFILE: '' })).toBe(sticky)
+  })
 })

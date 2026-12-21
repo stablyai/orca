@@ -2,6 +2,7 @@
 import type { SFTPWrapper } from 'ssh2'
 
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
+import { hermesSettingsNamedProfile } from '../../hermes/hermes-arguments-profile'
 import {
   buildManagedHookDetectionCommands,
   readManagedHookDetectionResult,
@@ -64,9 +65,12 @@ export async function installWslGuestHooks(options: {
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
+  // Pass {} for processEnv so Windows host HERMES_PROFILE does not leak into a WSL Linux guest.
+  const hermesProfile = settings ? hermesSettingsNamedProfile(settings, {}, 'linux') : null
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
     ...(claudeVersion ? { claudeVersion } : {}),
+    ...(hermesProfile ? { hermesProfile } : {}),
     spoolClaudeToolEvents: true
   })
   const failed = results.filter((r) => r.state === 'error').length

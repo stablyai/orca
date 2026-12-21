@@ -36,7 +36,10 @@ import {
   getPluginInitSource,
   getPluginManifest
 } from './hermes-managed-plugin-source'
-import { installHermesHooksRemote } from './hermes-remote-hook-install'
+import {
+  installHermesHooksRemote,
+  type RemoteHermesHookInstallOptions
+} from './hermes-remote-hook-install'
 import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
@@ -217,8 +220,12 @@ export class HermesHookService {
     return this.getStatus()
   }
 
-  installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    return installHermesHooksRemote(sftp, remoteHome)
+  installRemote(
+    sftp: SFTPWrapper,
+    remoteHome: string,
+    options?: RemoteHermesHookInstallOptions
+  ): Promise<AgentHookInstallStatus> {
+    return installHermesHooksRemote(sftp, remoteHome, options)
   }
 
   remove(options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>): AgentHookInstallStatus {

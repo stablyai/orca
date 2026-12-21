@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
 import { HermesHookService } from './hook-service'
+import { hermesLaunchNeedsPlugin } from './hermes-arguments-profile'
 import { HERMES_PLUGIN_MARKER, HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
@@ -442,5 +443,95 @@ describe('HermesHookService', () => {
     expect(status.detail).toContain('kept changing')
     expect(status.managedHooksPresent).toBe(true)
     expect(files.get(configPath)).toBe(`plugins:\nmodel: "v${version}"\n`)
+  })
+
+  it('honors HERMES_PROFILE in agent launch env for install, remove, and reconciliation, with -p default and empty override taking precedence', async () => {
+    const root = makeTempHome()
+    const work = join(root, 'profiles', 'work')
+    const sticky = join(root, 'profiles', 'sticky')
+    const inherited = join(root, 'profiles', 'inherited')
+    for (const dir of [work, sticky, inherited]) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'config.yaml'), 'model: x\n')
+    }
+    writeFileSync(join(root, 'active_profile'), 'sticky\n')
+    const prevProfile = process.env.HERMES_PROFILE
+    try {
+      process.env.HERMES_PROFILE = 'inherited'
+      const envSettings = { agentDefaultEnv: { hermes: { HERMES_PROFILE: 'Work' } } }
+      expect(hermesLaunchNeedsPlugin({}, envSettings)).toBe(true)
+      expect(hermesLaunchNeedsPlugin(envSettings, envSettings)).toBe(false)
+
+      await new HermesHookService().install({ launchSettings: envSettings })
+      expect(
+        readFileSync(join(work, 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), 'utf-8')
+      ).toContain(HERMES_PLUGIN_MARKER)
+      expect(existsSync(join(inherited, 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
+      expect(
+        readFileSync(join(sticky, 'plugins', HERMES_PLUGIN_NAME, '__init__.py'), 'utf-8')
+      ).toContain(HERMES_PLUGIN_MARKER)
+
+      new HermesHookService().remove({ launchSettings: envSettings })
+      expect(existsSync(join(work, 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
+
+      // Explicit `-p default` overrides HERMES_PROFILE.
+      const defaultArgSettings = {
+        agentDefaultArgs: { hermes: '-p default' },
+        agentDefaultEnv: { hermes: { HERMES_PROFILE: 'work' } }
+      }
+      await new HermesHookService().install({ launchSettings: defaultArgSettings })
+      expect(existsSync(join(work, 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
+
+      // Explicit empty HERMES_PROFILE clears inherited process.env.HERMES_PROFILE.
+      await new HermesHookService().install({
+        launchSettings: { agentDefaultEnv: { hermes: { HERMES_PROFILE: '' } } }
+      })
+      expect(existsSync(join(inherited, 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
+    } finally {
+      if (prevProfile === undefined) {
+        delete process.env.HERMES_PROFILE
+      } else {
+        process.env.HERMES_PROFILE = prevProfile
+      }
+    }
+  })
+
+  it('installs into a requested live remote profile alongside active_profile, skipping deleted and ghost profiles', async () => {
+    const profiles = '/home/user/.hermes/profiles'
+    const files = new Map<string, string>([
+      ['/home/user/.hermes/active_profile', 'sticky\n'],
+      [`${profiles}/sticky/config.yaml`, 'model: a\n'],
+      [`${profiles}/work/config.yaml`, 'model: b\n'],
+      [`${profiles}/deleted/config.yaml`, 'model: c\n'],
+      [`${profiles}/.deleted/deleted`, 'deleted\n'],
+      [`${profiles}/ghost/notes.txt`, 'not a profile\n'],
+      [`${profiles}/other/config.yaml`, 'model: d\n']
+    ])
+    const service = new HermesHookService()
+
+    const status = await service.installRemote(createMemorySftp(files), '/home/user', {
+      profile: ' Work '
+    })
+    expect(status.state).toBe('installed')
+    expect(files.get(`${profiles}/work/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toContain(
+      HERMES_PLUGIN_MARKER
+    )
+    expect(parse(files.get(`${profiles}/work/config.yaml`) ?? '')).toMatchObject({
+      plugins: { enabled: [HERMES_PLUGIN_NAME] }
+    })
+    expect(files.get(`${profiles}/sticky/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toContain(
+      HERMES_PLUGIN_MARKER
+    )
+    expect(files.has(`${profiles}/other/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toBe(false)
+    const firstPass = new Map(files)
+    await expect(
+      service.installRemote(createMemorySftp(files), '/home/user', { profile: 'work' })
+    ).resolves.toMatchObject({ state: 'installed' })
+    expect(files).toEqual(firstPass)
+
+    await service.installRemote(createMemorySftp(files), '/home/user', { profile: 'deleted' })
+    expect(files.has(`${profiles}/deleted/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toBe(false)
+    await service.installRemote(createMemorySftp(files), '/home/user', { profile: 'ghost' })
+    expect(files.has(`${profiles}/ghost/plugins/${HERMES_PLUGIN_NAME}/__init__.py`)).toBe(false)
   })
 })

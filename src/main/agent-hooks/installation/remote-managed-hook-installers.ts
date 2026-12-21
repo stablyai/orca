@@ -32,6 +32,7 @@ export type RemoteManagedHookInstallOptions = {
   /** Skip the trust write when a redirected runtime config is seeded by the launch path. */
   deferTrustUntilConfigToml?: boolean
   grokHomeDir?: string
+  hermesProfile?: string | null
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
   claudeVersion?: string
@@ -86,7 +87,15 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
       grokHookService.installRemote(sftp, remoteHome, options?.grokHomeDir)
   ],
   ['droid', (sftp, remoteHome) => droidHookService.installRemote(sftp, remoteHome)],
-  ['hermes', (sftp, remoteHome) => hermesHookService.installRemote(sftp, remoteHome)],
+  [
+    'hermes',
+    (sftp, remoteHome, options) =>
+      hermesHookService.installRemote(
+        sftp,
+        remoteHome,
+        options?.hermesProfile ? { profile: options.hermesProfile } : undefined
+      )
+  ],
   ['devin', (sftp, remoteHome) => devinHookService.installRemote(sftp, remoteHome)],
   ['kimi', (sftp, remoteHome) => kimiHookService.installRemote(sftp, remoteHome)],
   ['muse', (sftp, remoteHome) => museHookService.installRemote(sftp, remoteHome)],
