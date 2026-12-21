@@ -42,11 +42,10 @@ function createAccountRemovalLock() {
     async remove(
       dataRoot: string,
       accountId: string,
-      setups: ReadonlyMap<string, Promise<unknown>>,
+      pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
       const previous = removals.get(accountId)
-      const pendingSetup = setups.get(accountId)
       const run = (async () => {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
@@ -73,6 +72,7 @@ export type ClaudeSetupRunner = typeof runClaudeProfileSetupInWorker
 export class ClaudeProfileSetup {
   private readonly deferredHooks = new Set<string>()
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
+  private readonly releases = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private readonly removalLock = createAccountRemovalLock()
 
   constructor(
@@ -88,7 +88,8 @@ export class ClaudeProfileSetup {
 
   removeAccount(accountId: string): Promise<void> {
     this.deferredHooks.delete(accountId)
-    return this.removalLock.remove(this.args.dataRoot, accountId, this.setups, this.homesCache)
+    const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
+    return this.removalLock.remove(this.args.dataRoot, accountId, pending, this.homesCache)
   }
 
   setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -123,17 +124,18 @@ export class ClaudeProfileSetup {
     profile: ClaudeProfileDescriptor,
     resumeHooksOnly = false
   ): Promise<ClaudeProfileSetupReport> {
-    const running = this.setups.get(profile.accountId)
+    const jobs = resumeHooksOnly ? this.releases : this.setups
+    const running = jobs.get(profile.accountId)
     if (running) {
       return running
     }
     const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
-      this.setups.delete(profile.accountId)
+      jobs.delete(profile.accountId)
       if (this.deferredHooks.has(profile.accountId)) {
         this.resumeDeferredHooks()
       }
     })
-    this.setups.set(profile.accountId, run)
+    jobs.set(profile.accountId, run)
     return run
   }
 
@@ -142,6 +144,10 @@ export class ClaudeProfileSetup {
     resumeHooksOnly: boolean
   ): Promise<ClaudeProfileSetupReport> {
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
+    const release = this.releases.get(profile.accountId)
+    if (!resumeHooksOnly && release) {
+      await release.catch(() => {})
+    }
     await this.envReady
     const settings = this.args.getSettings()
     const proof = pendingAgentHookBirthProof()

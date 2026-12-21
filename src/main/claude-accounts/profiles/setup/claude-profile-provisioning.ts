@@ -221,33 +221,21 @@ export async function provisionClaudeProfile(args: {
       warnClaudeProfile(report, 'profile', error)
     }
   }
-  if (args.skipManagedHooks) {
-    const ordinary: string[] = []
-    for (const name of names) {
-      if (!/^(keybindings|orca-agent-view)\.json$/i.test(name)) {
-        ordinary.push(name)
-        continue
-      }
-      if (name.toLowerCase() === markerName) {
-        continue
-      }
-      const source = join(defaultHome, name)
-      await runClaudeProfileSurface(report, name, () =>
-        statSync(source, { throwIfNoEntry: false })?.isFile()
-          ? copyClaudeProfileFile(source, join(args.profileHome, name), (raw) =>
-              personalKeybindings(raw, defaultHome)
-            )
-          : 'absent'
-      )
-    }
-    names = ordinary
-  }
   for (const name of names) {
+    const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
+    if (heldName === markerName) {
+      continue
+    }
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
     await runClaudeProfileSurface(report, name, () => {
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
+      if (heldName === 'keybindings.json') {
+        return entry?.isFile()
+          ? copyClaudeProfileFile(source, target, (raw) => personalKeybindings(raw, defaultHome))
+          : 'absent'
+      }
       if (entry?.isDirectory()) {
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
@@ -256,7 +244,7 @@ export async function provisionClaudeProfile(args: {
           : outcome
       }
       // Directories, even linked ones, stay shared whatever their name.
-      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
+      if (!entry?.isFile() || isUnsharedFile(heldName ?? name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported

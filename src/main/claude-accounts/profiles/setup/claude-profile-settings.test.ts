@@ -378,6 +378,20 @@ it('resumes only deferred hook work for the selected account', async () => {
   expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
 })
 
+it('refreshes ordinary files when setup arrives during deferred hook installation', async () => {
+  const { router, settings, userHome, profile } = selectedAccountFixture()
+  const source = join(userHome, '.claude', 'Current.txt')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  writeFileSync(source, 'before')
+  await router.prepareAccount('account')
+
+  writeFileSync(source, 'after')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  router.resumeDeferredHooks()
+  await router.prepareAccount('account')
+  expect(readFileSync(join(profile.home, 'Current.txt'), 'utf8')).toBe('after')
+})
+
 it('preserves an account status line through personal removal and replacement while deferred', async () => {
   const { source, target, setup } = accountFixture()
   writeFileSync(source, JSON.stringify({ statusLine }))
