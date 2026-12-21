@@ -34,6 +34,11 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('Done:\n\n##', true).types).not.toContain('heading')
   })
 
+  it('keeps code lines and finished breaks', () => {
+    expect(drawn('- item\n\n  ```\n  ##', true).text).toContain('##')
+    expect(drawn('Done.\n\n***', true).types).toContain('thematicBreak')
+  })
+
   it('never drops text from a settled reply', () => {
     expect(drawn('Intro\n\n| File | Change |', false).text).toContain('| File | Change |')
     expect(

@@ -7,9 +7,15 @@ const BARE_MARKER = /^\s*(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]+\[[ xX]?\]?)?[ \t*
 
 /** The last block's lines without what would draw raw before it forms: a paragraph's trailing
  *  pipe rows, until their delimiter row turns them into a table, and a last line holding only a
- *  marker, until its first word arrives. Growing text only; code keeps every line. */
-export function withoutFormingTail(lines: string[], last: Token | undefined): string[] {
-  if (last === undefined || last.type === 'fence' || last.type === 'code_block') {
+ *  marker, until its first word arrives. Growing text only. Code keeps every line, at any depth,
+ *  and a finished thematic break (`***`) stays. `tokens` are the block's, its opener first. */
+export function withoutFormingTail(lines: string[], tokens: readonly Token[]): string[] {
+  const last = tokens[0]
+  if (
+    last === undefined ||
+    last.type === 'hr' ||
+    tokens.some((token) => token.type === 'fence' || token.type === 'code_block')
+  ) {
     return lines
   }
   let end = lines.length
