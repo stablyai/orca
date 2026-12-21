@@ -27,6 +27,15 @@ describe('pastedTableMarkdown', () => {
     )
   })
 
+  it('handles a long backslash run without a pipe in linear time', () => {
+    const run = '\\'.repeat(100_000)
+    const start = performance.now()
+    expect(pastedTableMarkdown(`a\tb\n${run}\tz`, TABLE_HTML, 1_000_000)).toBe(
+      `| a | b |\n| --- | --- |\n| ${run} | z |`
+    )
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
   it.each(['plain text', 'one\trow', 'a\tb\nc', 'a\nb\tc'])('leaves %j alone', (text) => {
     expect(pastedTableMarkdown(text, TABLE_HTML, 1000)).toBeNull()
   })
