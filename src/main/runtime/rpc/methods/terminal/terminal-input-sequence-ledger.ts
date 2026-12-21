@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import {
+  drainTerminalInputSequence,
+  finishTerminalInputSequenceLeave,
+  resumeTerminalInputSequence,
+  type TerminalInputSequenceLeave
+} from './terminal-input-sequence-leave'
 import {
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
   TERMINAL_ORDERED_INPUT_MAX_WAITERS,
@@ -29,6 +34,7 @@ type Session = {
   // Retain unknown results after ack because the connection may lose it; duplicates must not become applied.
   unknownSeqs: Set<number>
   unknownForgottenThrough: number
+  closing?: TerminalInputSequenceLeave
   strict?: {
     token: string
     binding: TerminalInputSessionBinding
@@ -67,16 +73,38 @@ export class TerminalInputSequenceLedger {
     return (this.sessions.get(this.strictKey(ptyId, owner))?.strict?.pending ?? 0) > 0
   }
 
+  isClosing(ptyId: string, owner: string): boolean {
+    return Boolean(this.sessions.get(this.strictKey(ptyId, owner))?.closing)
+  }
+
+  resume(ptyId: string, owner: string): void {
+    resumeTerminalInputSequence(this.sessions.get(this.strictKey(ptyId, owner)))
+  }
+
+  finishLeave(ptyId: string, owner: string): void {
+    finishTerminalInputSequenceLeave(this.sessions.get(this.strictKey(ptyId, owner)))
+  }
+
+  drain(ptyId: string, owner: string, signal: AbortSignal): Promise<void> | undefined {
+    return drainTerminalInputSequence(this.sessions.get(this.strictKey(ptyId, owner)), signal)
+  }
+
   openStrictSession(owner: string, binding: TerminalInputSessionBinding): string | null {
     const key = this.strictKey(binding.ptyId, owner)
-    if (this.legacyPending.has(key) || this.sessions.get(key)?.strict?.pending) {
+    if (
+      this.legacyPending.has(key) ||
+      this.sessions.get(key)?.strict?.pending ||
+      this.isClosing(binding.ptyId, owner)
+    ) {
       return null
     }
     if (
       !this.sessions.has(key) &&
       this.sessions.size >= TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS
     ) {
-      const idle = [...this.sessions].find(([, session]) => !session.strict?.pending)
+      const idle = [...this.sessions].find(
+        ([, session]) => !session.strict?.pending && !session.closing
+      )
       if (!idle) {
         return null
       }
@@ -119,10 +147,17 @@ export class TerminalInputSequenceLedger {
     if (!session || !strict || strict.token !== token) {
       return refuse()
     }
-    if (strict.blocked) {
-      return strict.fingerprints.get(seq) === fingerprint && session.unknownSeqs.has(seq)
-        ? Promise.resolve({ kind: 'delivery-unknown', appliedSeq: seq })
+    const stopped = () =>
+      strict.fingerprints.get(seq) === fingerprint &&
+      (session.unknownSeqs.has(seq) ||
+        (session.closing && strict.pending > 0 && seq > session.appliedSeq))
+        ? Promise.resolve<TerminalInputAdmission>({ kind: 'delivery-unknown', appliedSeq: seq })
         : refuse()
+    if (session.closing) {
+      return stopped()
+    }
+    if (strict.blocked) {
+      return stopped()
     }
     try {
       assertBinding(strict.binding)
@@ -246,7 +281,9 @@ export class TerminalInputSequenceLedger {
 
   private evictOverflow(): void {
     while (this.sessions.size > TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS) {
-      const oldest = [...this.sessions].find(([, session]) => !session.strict?.pending)
+      const oldest = [...this.sessions].find(
+        ([, session]) => !session.strict?.pending && !session.closing
+      )
       if (!oldest) {
         return
       }
@@ -266,11 +303,9 @@ function rememberUnknown(session: Session, seq: number): void {
   }
 }
 
-const ledgers = new WeakMap<OrcaRuntimeService, TerminalInputSequenceLedger>()
+const ledgers = new WeakMap<object, TerminalInputSequenceLedger>()
 
-export function getTerminalInputSequenceLedger(
-  runtime: OrcaRuntimeService
-): TerminalInputSequenceLedger {
+export function getTerminalInputSequenceLedger(runtime: object): TerminalInputSequenceLedger {
   let ledger = ledgers.get(runtime)
   if (!ledger) {
     ledger = new TerminalInputSequenceLedger()

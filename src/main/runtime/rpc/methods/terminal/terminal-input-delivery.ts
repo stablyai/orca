@@ -15,6 +15,7 @@ import {
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
 import type { TerminalViewportClient } from './terminal-stream-types'
+import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 export function terminalInputSourceForClient(
   client: TerminalViewportClient | undefined,
@@ -137,6 +138,10 @@ export async function sendTerminalStreamInput(
   const floorClaim: MobileInputFloorClaimHolder = { current: null }
   const settlement = args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}
   try {
+    const ptyId = clientId ? runtime.resolveLiveLeafForHandle(args.terminal)?.ptyId : undefined
+    if (ptyId && clientId && getTerminalInputSequenceLedger(runtime).isClosing(ptyId, clientId)) {
+      return 'rejected'
+    }
     const result = await runtime.sendTerminal(args.terminal, action, {
       inputKind: 'driving',
       inputSource,

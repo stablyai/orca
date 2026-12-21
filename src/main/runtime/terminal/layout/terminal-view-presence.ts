@@ -64,8 +64,14 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
       }
       const soft = this.pendingSoftLeavers.get(ptyId)
       const driver = this.getDriver(ptyId)
+      const draining =
+        driver.kind === 'mobile'
+          ? this.mobileSubscribers.get(ptyId)?.get(driver.clientId)
+          : undefined
       // Subscription grace still authorizes queued mobile input; blur when that grace ends.
-      if (soft && driver.kind === 'mobile' && driver.clientId === soft.clientId) {
+      if (draining?.inputClosing) {
+        draining.reportFocusLost = reportFocusLost
+      } else if (soft && driver.kind === 'mobile' && driver.clientId === soft.clientId) {
         soft.reportFocusLost = reportFocusLost
       } else {
         reportFocusLost()

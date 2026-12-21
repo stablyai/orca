@@ -63,8 +63,17 @@ export function withTerminalInputSequence(
       if (params.inputKind === 'query-reply') {
         return send(params, context)
       }
-      const ptyId = owner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
-      if (ptyId && owner && ledger.hasPendingStrict(ptyId, owner)) {
+      const closingOwner =
+        context.caller?.kind === 'paired-device' && params.client?.type !== 'desktop'
+          ? context.caller.deviceId
+          : null
+      const ptyId =
+        owner || closingOwner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
+      if (
+        ptyId &&
+        ((closingOwner && ledger.isClosing(ptyId, closingOwner)) ||
+          (owner && ledger.hasPendingStrict(ptyId, owner)))
+      ) {
         return Promise.resolve(refused(params.terminal))
       }
       return ptyId && owner

@@ -1,6 +1,14 @@
 import { OrcaRuntimeWithHandleMobileSubscribeInternal } from './mobile-terminal-subscribe-internal'
+import { MOBILE_SOFT_LEAVE_GRACE_MS } from './mobile-terminal-presence-timing'
 
 export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntimeWithHandleMobileSubscribeInternal {
+  markMobileInputClosing(ptyId: string, clientId: string): void {
+    const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+    if (subscriber) {
+      subscriber.inputClosing = true
+    }
+  }
+
   // Only the last subscriber schedules restore; surviving peers retain the floor and elect their most recent actor. Debounce avoids tab-switch resize thrashing.
   handleMobileUnsubscribe(ptyId: string, clientId: string): void {
     const inner = this.mobileSubscribers.get(ptyId)
@@ -59,7 +67,6 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     const mode = this.getMobileDisplayMode(ptyId)
 
     // Hold mobile ownership ~250ms to avoid banner flashes on older-client resubscribe (docs/mobile-presence-lock.md).
-    const SOFT_LEAVE_GRACE_MS = 250
     const existingSoft = this.pendingSoftLeavers.get(ptyId)
     if (existingSoft) {
       clearTimeout(existingSoft.timer)
@@ -83,7 +90,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       } else {
         soft?.reportFocusLost?.()
       }
-    }, SOFT_LEAVE_GRACE_MS)
+    }, MOBILE_SOFT_LEAVE_GRACE_MS)
     if (typeof softTimer.unref === 'function') {
       softTimer.unref()
     }

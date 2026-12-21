@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 type RegistrationRuntime = Pick<
   OrcaRuntimeService,
@@ -7,6 +8,9 @@ type RegistrationRuntime = Pick<
   | 'handleMobileSubscribe'
   | 'handleMobileUnsubscribe'
   | 'holdHeadlessTerminalThroughExit'
+  | 'getDriver'
+  | 'subscribeToDriverChanges'
+  | 'markMobileInputClosing'
 >
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
@@ -61,6 +65,7 @@ export function registerTerminalSubscription({
   let publishingFirstScreen = false
   let stopWatchingExit = (): void => {}
   let presence: { ptyId: string; clientId: string } | null = null
+  let leaving = false
 
   const end = (): void => {
     if (ended) {
@@ -83,12 +88,41 @@ export function registerTerminalSubscription({
       } finally {
         // The latch prevents retries, so teardown failure must still release presence.
         if (presence) {
-          runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+          try {
+            runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+          } finally {
+            getTerminalInputSequenceLedger(runtime).finishLeave(presence.ptyId, presence.clientId)
+          }
         }
       }
     } finally {
       controller.abort()
     }
+  }
+  const drainInput = (): Promise<void> | undefined => {
+    leaving = true
+    if (!presence) {
+      return
+    }
+    const { ptyId, clientId } = presence
+    const ledger = getTerminalInputSequenceLedger(runtime)
+    if (!ledger.hasPendingStrict(ptyId, clientId)) {
+      return
+    }
+    runtime.markMobileInputClosing(ptyId, clientId)
+    const ownership = new AbortController()
+    const floor = runtime.getDriver(ptyId)
+    const stop = runtime.subscribeToDriverChanges(ptyId, (next) => {
+      if (next !== floor) {
+        ownership.abort()
+      }
+    })
+    if (floor.kind !== 'mobile' || floor.clientId !== clientId) {
+      ownership.abort()
+    }
+    return ledger
+      .drain(ptyId, clientId, AbortSignal.any([controller.signal, ownership.signal]))!
+      .finally(stop)
   }
   // Dead sockets provide pre-aborted signals; do not evict a live slot for one.
   const registryEntry = requestSignal?.aborted
@@ -103,7 +137,8 @@ export function registerTerminalSubscription({
           }
         },
         connectionId,
-        requestId
+        requestId,
+        drainInput
       )
   // Registry release removes the entry and contains teardown errors.
   const release = (): void => registryEntry?.releaseIfCurrent()
@@ -167,6 +202,9 @@ export function registerTerminalSubscription({
         viewport,
         intent ? { intent } : undefined
       )
+      if (!released && !leaving) {
+        getTerminalInputSequenceLedger(runtime).resume(ptyId, clientId)
+      }
     },
     release,
     releaseSilently() {
