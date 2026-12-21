@@ -168,7 +168,7 @@ async function resolveCodexAccountHomePath(
     resolveLaunchHome:
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
-  if (purpose === 'launch' && workspacePath) {
+  if (purpose === 'launch' && workspacePath && !request.accountFence) {
     await applyStructuredChatWorkspaceTrust('codex', {
       workspacePath: await workspacePath(),
       launchEnv,

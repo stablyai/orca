@@ -1,3 +1,4 @@
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -54,6 +55,15 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
+      if (
+        options?.assertHome &&
+        !this.accountHistoryPasses.isPreparedForLaunch(
+          selfContainedAccount.managedHomePath,
+          isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+        )
+      ) {
+        throw launchAccountFencedError()
+      }
       const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
         selfContainedAccount,
         options?.unavailableManagedHomePath,
@@ -85,6 +95,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     // Keep large history scans off the launch path.
     if (
+      !options?.assertHome &&
       isCodexHistorySharedAcrossAccounts(this.store.getSettings()) &&
       !this.isHostHistorySourceInWsl()
     ) {
@@ -125,6 +136,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
     if (options?.assertHome) {
+      if (target?.runtime === 'wsl') {
+        throw launchAccountFencedError()
+      }
       return this.prepareForCodexLaunch(target, launchEnv, options)
     }
     if (target?.runtime !== 'wsl') {
