@@ -6,6 +6,11 @@ const MOBILE_AUTO_RESTORE_FIT_MIN_MS = 5_000
 const MOBILE_AUTO_RESTORE_FIT_MAX_MS = 60 * 60 * 1000
 
 export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRuntimeWithMobileTookFloor {
+  private readonly desktopRestores = new Map<
+    string,
+    { isCurrent: () => boolean; promise: Promise<boolean> }
+  >()
+
   abstract isMobileSubscriberActive(ptyId: string): boolean
   protected abstract holdMobileDisplayModeForDesktopRestore(ptyId: string): void
   protected abstract notifyMobileModeChange(
@@ -25,14 +30,27 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
 
   // Success reflects live layout, not durability. An abrupt stop before the pane save can lose the release.
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
-  async reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
-    const reclaim = this.terminalDrivers.beginDesktopReclaim(ptyId)
-    try {
-      const restored = await this.reclaimDesktopWhileCurrent(ptyId, reclaim.isCurrent)
-      return restored && reclaim.isCurrent() && this.getMobileDisplayMode(ptyId) === 'desktop'
-    } finally {
-      reclaim.finish()
+  reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
+    const pending = this.desktopRestores.get(ptyId)
+    if (pending?.isCurrent()) {
+      return pending.promise
     }
+    const reclaim = this.terminalDrivers.beginDesktopReclaim(ptyId)
+    const isCurrent = () => reclaim.isCurrent() && this.getMobileDisplayMode(ptyId) === 'desktop'
+    const restore = this.reclaimDesktopWhileCurrent(ptyId, isCurrent)
+    const entry = {
+      isCurrent,
+      promise: restore
+        .then((restored) => restored && isCurrent())
+        .finally(() => {
+          reclaim.finish()
+          if (this.desktopRestores.get(ptyId) === entry) {
+            this.desktopRestores.delete(ptyId)
+          }
+        })
+    }
+    this.desktopRestores.set(ptyId, entry)
+    return entry.promise
   }
 
   private async reclaimDesktopWhileCurrent(
@@ -41,56 +59,46 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
   ): Promise<boolean> {
     this.cancelPendingDriverMutations(ptyId)
     const savedBaseline = this.savedPhoneFitBaseline(ptyId)
-    if (!savedBaseline && this.isMobileSubscriberActive(ptyId)) {
+    const heldOverride = this.terminalFitOverrides.get(ptyId)
+    if (savedBaseline || heldOverride || this.isMobileSubscriberActive(ptyId)) {
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
-      const restored = await this.applyMobileDisplayMode(ptyId)
-      if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
+      const previousLayout = this.layouts.get(ptyId)
+      const fitted = [...(this.mobileSubscribers.get(ptyId)?.values() ?? [])].filter(
+        (sub) => sub.wasResizedToPhone
+      )
+      for (const sub of fitted) {
+        sub.wasResizedToPhone = false
+      }
+      let restored: boolean
+      if (savedBaseline || this.remoteDesktopFloor.hasLayoutState(ptyId)) {
+        this.setDriver(ptyId, { kind: 'idle' })
+        restored = await this.applyRemoteDesktopLayout(ptyId)
+      } else {
+        const target = this.resolveDesktopRestoreTarget(ptyId)
+        const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+        try {
+          restored = (await this.enqueueLayout(ptyId, { kind: 'desktop', ...target })).ok
+        } finally {
+          releaseFreshLayout()
+        }
+      }
+      const layout = this.layouts.get(ptyId)
+      if (!restored && layout?.kind === 'phone' && layout === previousLayout) {
+        for (const sub of fitted) {
+          sub.wasResizedToPhone = true
+        }
+      }
+      if (!isCurrent()) {
+        return false
+      }
+      if (layout?.kind === 'phone' && layout !== previousLayout) {
         return false
       }
       if (!restored) {
         this.setDriver(ptyId, { kind: 'desktop' })
-        return false
-      }
-      this.releaseDesktopTakeBack(ptyId)
-      if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
-        await this.applyRemoteDesktopLayout(ptyId)
-      }
-      return isCurrent()
-    }
-    const heldOverride = this.terminalFitOverrides.get(ptyId)
-    // The floor can apply the first layout after restart, using the saved baseline if no preview owns it.
-    if (savedBaseline || (heldOverride && this.remoteDesktopFloor.hasLayoutState(ptyId))) {
-      this.setDriver(ptyId, { kind: 'idle' })
-      this.holdMobileDisplayModeForDesktopRestore(ptyId)
-      const converged = await this.applyRemoteDesktopLayout(ptyId)
-      if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
-        return false
-      }
-      if (!converged) {
-        this.setDriver(ptyId, { kind: 'desktop' })
-        // Mobile toggles from the observed grid. Keep Desktop size available for retry on either entry point.
         if (savedBaseline && this.savedPhoneFitBaseline(ptyId)) {
           this.notifyMobileModeChange(ptyId, 'phone')
         }
-        return false
-      }
-      this.setDriver(ptyId, { kind: 'desktop' })
-      return true
-    }
-    if (heldOverride) {
-      // Without subscribers, current PTY size may be phone-fit; prefer renderer measurement, then the held pre-fit baseline.
-      const fallback = this.resolveDesktopRestoreTarget(ptyId)
-      const renderer = this.lastRendererSizes.get(ptyId)
-      const cols = renderer?.cols ?? heldOverride.previousCols ?? fallback.cols
-      const rows = renderer?.rows ?? heldOverride.previousRows ?? fallback.rows
-      // Why: set before the await so a resubscribe landing mid-resize reads 'desktop' and stays passive.
-      this.holdMobileDisplayModeForDesktopRestore(ptyId)
-      const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
-      if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
-        return false
-      }
-      if (!result.ok) {
-        this.setDriver(ptyId, { kind: 'desktop' })
         return false
       }
       this.releaseDesktopTakeBack(ptyId)

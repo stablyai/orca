@@ -94,6 +94,13 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
         }
       }
 
+      this.terminalDrivers.cancelDesktopReclaim(ptyId)
+      const pendingRestore = this.pendingRestoreTimers.get(ptyId)
+      if (pendingRestore) {
+        clearTimeout(pendingRestore.timer)
+        this.pendingRestoreTimers.delete(ptyId)
+      }
+
       if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
         this.commitMobileDisplayMode(ptyId, 'auto')
       }

@@ -71,6 +71,10 @@ export class RuntimeTerminalDriverController {
     return true
   }
 
+  cancelDesktopReclaim(ptyId: string): void {
+    this.desktopReclaims.delete(ptyId)
+  }
+
   beginDesktopReclaim(ptyId: string): { isCurrent: () => boolean; finish: () => void } {
     const token = Symbol('desktop-reclaim')
     this.desktopReclaims.set(ptyId, token)

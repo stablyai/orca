@@ -68,7 +68,9 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
         if (this.remoteDesktopFloor.hasViewers(ptyId)) {
           // A held phone fit waits for its restore timer, or for Restore when held indefinitely.
           const takeBack =
-            this.getAutoRestoreFitMs() != null && !this.pendingRestoreTimers.has(ptyId)
+            this.getAutoRestoreFitMs() != null &&
+            !this.pendingRestoreTimers.has(ptyId) &&
+            !this.terminalFitOverrides.has(ptyId)
           void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
@@ -90,9 +92,15 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       }
     })
 
-    const pendingDesktopRestore =
-      this.mobileDisplayModes.get(ptyId) === 'desktop' && this.terminalFitOverrides.has(ptyId)
-    if ((mode === 'auto' && wasResizedToPhone) || pendingDesktopRestore) {
+    const pendingDesktopRestore = mode === 'desktop' && this.terminalFitOverrides.has(ptyId)
+    const pendingPhoneFit = this.layoutQueues
+      .get(ptyId)
+      ?.pending.some(({ target }) => target.kind === 'phone')
+    if (
+      (mode === 'auto' &&
+        (wasResizedToPhone || this.terminalFitOverrides.has(ptyId) || pendingPhoneFit)) ||
+      pendingDesktopRestore
+    ) {
       const existingTimer = this.pendingRestoreTimers.get(ptyId)
       if (existingTimer) {
         clearTimeout(existingTimer.timer)

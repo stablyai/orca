@@ -1,5 +1,4 @@
 import { OrcaRuntimeWithMarkPtyLivenessUnverifiable } from './terminal-input-floor'
-import type { ApplyLayoutResult } from './terminal-layout-state'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
@@ -105,24 +104,49 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       driveViewport.rows
     )
 
-    sub.wasResizedToPhone = true
-    // Refresh the current driver's lastActedAt ordering for later actor selection.
-    this.setDriver(ptyId, { kind: 'mobile', clientId })
-
-    const releaseFreshLayout = !this.layouts.has(ptyId)
-      ? this.freshSubscribeGuard.acquire(ptyId)
-      : undefined
-    let result: ApplyLayoutResult
-    try {
-      result = await this.enqueueLayout(ptyId, {
-        kind: 'phone',
+    return {
+      updated: true,
+      applied: await this.fitSubscribedPhone(ptyId, winner.clientId, {
         cols: clampedCols,
-        rows: clampedRows,
-        ownerClientId: winner.clientId
+        rows: clampedRows
       })
-    } finally {
-      releaseFreshLayout?.()
     }
-    return { updated: true, applied: result.ok }
+  }
+
+  protected async fitSubscribedPhone(
+    ptyId: string,
+    clientId: string,
+    viewport: { cols: number; rows: number }
+  ): Promise<boolean> {
+    const sub = this.mobileSubscribers.get(ptyId)?.get(clientId)
+    const choice = this.mobileDisplayModeChoices.get(ptyId) ?? Symbol()
+    this.mobileDisplayModeChoices.set(ptyId, choice)
+    const floor = this.beginMobileInputFloor(ptyId, clientId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+    try {
+      const result = await this.enqueueLayout(
+        ptyId,
+        { kind: 'phone', ...viewport, ownerClientId: clientId },
+        choice
+      )
+      if (
+        result.ok &&
+        sub &&
+        this.layouts.get(ptyId) === result.state &&
+        this.mobileDisplayModeChoices.get(ptyId) === choice &&
+        this.mobileSubscribers.get(ptyId)?.get(clientId) === sub
+      ) {
+        sub.wasResizedToPhone = true
+        await floor?.commit()
+      } else {
+        floor?.rollback()
+      }
+      return result.ok
+    } catch (error) {
+      floor?.rollback()
+      throw error
+    } finally {
+      releaseFreshLayout()
+    }
   }
 }
