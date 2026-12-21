@@ -1,4 +1,4 @@
-import { atom, Badge, Box, Button, Heading, Link, plugin, read, Row, set, Stack, Text } from 'orca'
+import { atom, Badge, Box, Button, Heading, Input, Link, plugin, read, Row, set, Stack, Text } from 'orca'
 import { watchOrganisation } from './org-switch'
 import { COLUMNS, type ColumnId } from './columns'
 import type { Board, TicketCard } from './protocol'
@@ -6,17 +6,37 @@ import { startLiveReload } from './live-reload'
 import { SampleNotice } from './sample-notice'
 import { openTicket } from './ticket-detail'
 import { OutageBanner, watchOutage } from './outage-banner'
+import {
+  filterPipeline,
+  isDone,
+  NO_PIPELINE_FILTER,
+  PIPELINE_STATUSES,
+  type PipelineFilter,
+  type PipelineStatus
+} from './pipeline-filter'
 
 const POLL_MS = 10_000
 const ID_WIDTH = 120
 const PHASES_WIDTH = 150
 const CELL_WIDTH = 96
 
+const STATUS_LABELS: Record<PipelineStatus, string> = {
+  all: 'All',
+  running: 'Running',
+  waiting: 'Waiting',
+  done: 'Done'
+}
+
 type Tone = 'success' | 'danger' | 'warning'
 type Cell = { label: string; tone?: Tone }
 type Entry = { card: TicketCard; phase: number }
 
 const board = atom<Board | null>(null)
+const pipelineFilter = atom<PipelineFilter>(NO_PIPELINE_FILTER)
+
+function narrow(change: Partial<PipelineFilter>): void {
+  set(pipelineFilter, { ...read(pipelineFilter), ...change })
+}
 
 async function load(): Promise<void> {
   try {
@@ -102,7 +122,7 @@ function Head() {
 
 function Line({ card, phase }: Entry) {
   const { pr } = card
-  const merged = card.merged || phase === COLUMNS.length - 1
+  const merged = isDone({ card, phase })
   return (
     <Row gap="sm" align="center">
       <Box width={ID_WIDTH}>
@@ -140,15 +160,44 @@ function Line({ card, phase }: Entry) {
   )
 }
 
+function FilterBar() {
+  const current = read(pipelineFilter)
+  return (
+    <Row wrap gap="xs" align="center">
+      {PIPELINE_STATUSES.map((status) => (
+        <Button
+          key={status}
+          size="sm"
+          variant={current.status === status ? 'solid' : 'ghost'}
+          onPress={() => narrow({ status })}
+        >
+          {STATUS_LABELS[status]}
+        </Button>
+      ))}
+      <Input
+        label="Search pipeline"
+        labelHidden
+        type="search"
+        placeholder="Search tickets"
+        value={current.search}
+        onChange={(search) => narrow({ search })}
+      />
+    </Row>
+  )
+}
+
 export default function Panel() {
   const current = read(board)
-  const rows = current?.columns ? rowsOf(current.columns) : []
+  const entries = current?.columns ? rowsOf(current.columns) : []
+  const filter = read(pipelineFilter)
+  const rows = filterPipeline(entries, filter)
+  const filtered = filter.status !== 'all' || filter.search.trim() !== ''
   return (
     <Stack gap="md">
       <Row justify="between">
         <Heading>Pipeline</Heading>
         <Row gap="xs">
-          {rows.length ? <Badge>{rows.length}</Badge> : null}
+          {entries.length ? <Badge>{filtered ? `${rows.length} of ${entries.length}` : entries.length}</Badge> : null}
           <Button onPress={() => void load()}>Refresh</Button>
         </Row>
       </Row>
@@ -156,7 +205,16 @@ export default function Panel() {
       {current === null ? <Text muted>Loading tickets</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
-      {current?.columns && rows.length === 0 ? <Text muted>No tickets</Text> : null}
+      {entries.length ? <FilterBar /> : null}
+      {current?.columns && entries.length === 0 ? <Text muted>No tickets</Text> : null}
+      {entries.length > 0 && rows.length === 0 ? (
+        <Row gap="sm" align="center">
+          <Text muted>No tickets match these filters</Text>
+          <Button variant="ghost" onPress={() => set(pipelineFilter, NO_PIPELINE_FILTER)}>
+            Clear filters
+          </Button>
+        </Row>
+      ) : null}
       {rows.length ? (
         <Box scroll="x">
           <Stack gap="sm">
