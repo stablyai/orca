@@ -66,16 +66,14 @@ export function QuiboShell({
     }
   })
   const toggleSidebar = useCallback(() => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev
-      try {
-        window.localStorage?.setItem('quibo.sidebarCollapsed', next ? '1' : '0')
-      } catch {
-        /* ignore */
-      }
-      return next
-    })
-  }, [])
+    const next = !sidebarCollapsed
+    setSidebarCollapsed(next)
+    try {
+      window.localStorage?.setItem('quibo.sidebarCollapsed', next ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+  }, [sidebarCollapsed])
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
