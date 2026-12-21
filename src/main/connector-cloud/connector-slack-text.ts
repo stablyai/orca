@@ -1,4 +1,4 @@
-// What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
+// What a bot's host sends toward Slack: local paths reduced to file names and Markdown tables formatted as lists.
 // Files, ids and every other field stay as they are; other sources get the text untouched.
 import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
 import { botItemCommentImages } from '../../shared/bots/bot-items'
@@ -17,10 +17,16 @@ import {
 import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
+import { convertMarkdownTablesForSlack } from '../../shared/connectors/slack-markdown-tables'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'
+
+/** Scrubs private local paths and converts GFM pipe tables into readable Slack list blocks. */
+export function formatSlackText(text: string): string {
+  return convertMarkdownTablesForSlack(redactLocalPaths(text))
+}
 
 /** A review's notes as Slack shows them; their paths are repo paths, which stay. */
 export function slackReview(review: ConnectorReview): ConnectorReview {
@@ -29,7 +35,7 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
     comments: review.comments.map((note) => ({
       ...note,
       path: redactLocalPaths(note.path),
-      body: redactLocalPaths(note.body)
+      body: formatSlackText(note.body)
     }))
   }
 }
@@ -135,10 +141,17 @@ function slackCard(card: SlackCard): SlackCard {
 }
 
 /** A Slack action's words: its text, title, list items, choices and card display strings. */
-export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs {
+export function slackActionArgs(
+  args: ConnectorActionArgs,
+  options?: { preserveTables?: boolean }
+): ConnectorActionArgs {
   return {
     ...args,
-    ...(args.text === undefined ? {} : { text: redactLocalPaths(args.text) }),
+    ...(args.text === undefined
+      ? {}
+      : {
+          text: options?.preserveTables ? redactLocalPaths(args.text) : formatSlackText(args.text)
+        }),
     ...(args.title === undefined ? {} : { title: redactLocalPaths(args.title) }),
     ...(args.items === undefined
       ? {}
@@ -159,7 +172,7 @@ export function slackReplyBody<
   }
   return {
     ...body,
-    text: redactLocalPaths(body.text),
+    text: formatSlackText(body.text),
     ...(body.review ? { review: slackReview(body.review) } : {})
   }
 }
@@ -170,7 +183,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
 ): T {
   const slack =
     body.channelId !== undefined || (body.ref !== undefined && isRefOf('slack', body.ref))
-  return slack ? { ...body, text: redactLocalPaths(body.text) } : body
+  return slack ? { ...body, text: formatSlackText(body.text) } : body
 }
 
 // Verbs only Slack has; any other verb is Slack's only when its place is a Slack place by its form.

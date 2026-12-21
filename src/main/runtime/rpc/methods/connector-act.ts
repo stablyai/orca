@@ -282,7 +282,7 @@ export async function actAsBot(
       botId: bot.id,
       verb,
       ...(place ? { ref: place } : {}),
-      args: toSlack ? slackActionArgs(args) : args,
+      args: toSlack ? slackActionArgs(args, { preserveTables: verb === 'canvas' }) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
       ...(turnFor ? { turnFor } : {})
