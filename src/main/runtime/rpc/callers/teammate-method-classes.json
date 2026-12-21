@@ -1741,7 +1741,6 @@
       "git.discoverCommitMessageModels",
       "git.fastForward",
       "git.fetch",
-      "gitcode.testConnection",
       "git.forkSync",
       "git.generateCommitMessage",
       "git.generatePullRequestFields",
