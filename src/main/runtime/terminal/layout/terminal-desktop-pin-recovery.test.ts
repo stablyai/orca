@@ -1,5 +1,12 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import {
+  LEAF_A,
+  PTY_A,
+  TAB_ID,
+  setupMainOwnedWorkspace
+} from './main-owned-workspace-runtime-fixture'
 
 it('keeps a successful Desktop restore authoritative over an earlier failed restore', async () => {
   const runtime = new OrcaRuntimeService()
@@ -37,6 +44,107 @@ it('keeps a successful Desktop restore authoritative over an earlier failed rest
     expect([runtime.getMobileDisplayMode('pty-1'), size]).toEqual(['auto', { cols: 48, rows: 24 }])
   } finally {
     await runtime.onPtyExit('pty-1', 0)
+  }
+})
+
+it('restores a pending Desktop pin after the last passive viewer leaves and still permits Auto', async () => {
+  vi.useFakeTimers()
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({ getSettings: () => ({ mobileAutoRestoreFitMs: 5000 }) })
+  )
+  let size = { cols: 120, rows: 40 }
+  let refused = 0
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => size,
+    resize: (_, cols, rows) => {
+      if (refused > 0) {
+        refused -= 1
+        return false
+      }
+      size = { cols, rows }
+      return true
+    }
+  })
+  runtime.registerPty('pty-1', 'wt-1')
+  try {
+    await runtime.handleMobileSubscribe('pty-1', 'phone', { cols: 48, rows: 24 })
+    refused = 2
+    runtime.setMobileDisplayMode('pty-1', 'desktop')
+    await runtime.applyMobileDisplayMode('pty-1')
+    await runtime.mobileTookFloor('pty-1', 'phone')
+    runtime.handleMobileUnsubscribe('pty-1', 'phone')
+    await vi.advanceTimersByTimeAsync(100)
+    await runtime.handleMobileSubscribe('pty-1', 'phone', { cols: 48, rows: 24 })
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(size).toEqual({ cols: 48, rows: 24 })
+    runtime.handleMobileUnsubscribe('pty-1', 'phone')
+    await vi.advanceTimersByTimeAsync(6000)
+    expect([runtime.getMobileDisplayMode('pty-1'), size]).toEqual([
+      'desktop',
+      { cols: 120, rows: 40 }
+    ])
+    await runtime.handleMobileSubscribe('pty-1', 'phone', { cols: 48, rows: 24 })
+    runtime.setMobileDisplayMode('pty-1', 'auto')
+    await runtime.applyMobileDisplayMode('pty-1')
+    expect([runtime.getMobileDisplayMode('pty-1'), size]).toEqual(['auto', { cols: 48, rows: 24 }])
+  } finally {
+    await runtime.onPtyExit('pty-1', 0)
+    vi.useRealTimers()
+  }
+})
+
+it('retries a refused saved-grid Desktop restore through overlapping input without losing its floor', async () => {
+  const { runtime, session, setSession } = await setupMainOwnedWorkspace()
+  const saved = session()
+  setSession({
+    ...saved,
+    terminalLayoutsByTabId: {
+      ...saved.terminalLayoutsByTabId,
+      [TAB_ID]: {
+        ...saved.terminalLayoutsByTabId[TAB_ID],
+        lastGridsByLeafId: {
+          [LEAF_A]: { cols: 48, rows: 24, desktopBeforePhone: { cols: 120, rows: 40 } }
+        }
+      }
+    }
+  })
+  let size = { cols: 48, rows: 24 }
+  let refused = 2
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => size,
+    resize: (_, cols, rows) => {
+      if (refused > 0) {
+        refused -= 1
+        return false
+      }
+      size = { cols, rows }
+      return true
+    }
+  })
+  try {
+    await runtime.updateRemoteDesktopViewer(PTY_A, 'board', 'dashboard-preview:board', 118, 35)
+    await runtime.handleMobileSubscribe(PTY_A, 'phone', { cols: 48, rows: 24 })
+    runtime.setMobileDisplayMode(PTY_A, 'desktop')
+    expect(await runtime.applyMobileDisplayMode(PTY_A)).toBe(false)
+    await Promise.all([
+      runtime.mobileTookFloor(PTY_A, 'phone'),
+      runtime.mobileTookFloor(PTY_A, 'phone'),
+      runtime.mobileTookFloor(PTY_A, 'phone')
+    ])
+    expect([runtime.getDriver(PTY_A), runtime.getMobileDisplayMode(PTY_A), size]).toEqual([
+      { kind: 'mobile', clientId: 'phone' },
+      'desktop',
+      { cols: 118, rows: 35 }
+    ])
+  } finally {
+    runtime.intentionalPtyStops.mark(PTY_A, 'reversible', null)
+    await runtime.onPtyExit(PTY_A, 0)
   }
 })
 

@@ -34,7 +34,14 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
     const pinnedDesktop = this.mobileDisplayModes.get(ptyId) === 'desktop'
     // Mobile input clears temporary desktop holds and passive defaults while preserving explicit width choices.
     if (pinnedDesktop) {
-      if (this.layouts.get(ptyId)?.kind === 'phone') {
+      if (this.savedPhoneFitBaseline(ptyId)) {
+        this.freshSubscribeGuard.add(ptyId)
+        try {
+          await this.enqueueLayout(ptyId, this.remoteDesktopFloor.getDesktopWidthTarget(ptyId))
+        } finally {
+          this.freshSubscribeGuard.delete(ptyId)
+        }
+      } else if (this.layouts.get(ptyId)?.kind === 'phone') {
         await this.applyMobileDisplayMode(ptyId)
       }
     } else if (prev.kind === 'desktop' || currentMode === 'desktop') {

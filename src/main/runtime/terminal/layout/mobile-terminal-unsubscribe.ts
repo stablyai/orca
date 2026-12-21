@@ -90,7 +90,9 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       }
     })
 
-    if (mode === 'auto' && wasResizedToPhone) {
+    const pendingDesktopRestore =
+      this.mobileDisplayModes.get(ptyId) === 'desktop' && this.terminalFitOverrides.has(ptyId)
+    if ((mode === 'auto' && wasResizedToPhone) || pendingDesktopRestore) {
       const existingTimer = this.pendingRestoreTimers.get(ptyId)
       if (existingTimer) {
         clearTimeout(existingTimer.timer)
@@ -102,7 +104,9 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
         // Indefinite hold retains the fit override while soft-leave grace releases input ownership.
       } else {
         // Snapshot the baseline before subscriber deletion; timer-time fallback could read current phone dimensions.
-        const fallback = this.lastRendererSizes.get(ptyId)
+        const fallback = pendingDesktopRestore
+          ? this.resolveDesktopRestoreTarget(ptyId)
+          : this.lastRendererSizes.get(ptyId)
         const restoreCols =
           subscriber.previousCols ?? fallback?.cols ?? this.getTerminalSize(ptyId)?.cols ?? 80
         const restoreRows =
