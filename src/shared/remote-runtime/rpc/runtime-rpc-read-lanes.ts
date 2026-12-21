@@ -66,3 +66,18 @@ export function isBulkReadRuntimeMethod(method: string): boolean {
     method === 'agentSession.readVisualImage'
   )
 }
+
+export function isBackgroundRuntimeMethod(method: string): boolean {
+  return (
+    method === 'hostedReview.forBranch' ||
+    method === 'github.prForBranch' ||
+    method === 'github.listWorkItems' ||
+    method === 'github.countWorkItems' ||
+    method === 'git.status' ||
+    method === 'git.history' ||
+    method === 'git.conflictOperation' ||
+    method === 'git.branchCompare' ||
+    method === 'git.upstreamStatus' ||
+    method === 'worktree.prefetchCreateBase'
+  )
+}

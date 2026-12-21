@@ -1,6 +1,7 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
+  isBackgroundRuntimeMethod,
   limitedRead,
   type LimitedRead,
   RuntimeReadBudget,
@@ -48,20 +49,7 @@ type RuntimeCallQueue = {
   backgroundHead: number
 }
 
-export function isBackgroundRuntimeMethod(method: string): boolean {
-  return (
-    method === 'hostedReview.forBranch' ||
-    method === 'github.prForBranch' ||
-    method === 'github.listWorkItems' ||
-    method === 'github.countWorkItems' ||
-    method === 'git.status' ||
-    method === 'git.history' ||
-    method === 'git.conflictOperation' ||
-    method === 'git.branchCompare' ||
-    method === 'git.upstreamStatus' ||
-    method === 'worktree.prefetchCreateBase'
-  )
-}
+export { isBackgroundRuntimeMethod }
 
 export function isTimedPRRead(method: string, params: unknown): boolean {
   return (
@@ -120,7 +108,18 @@ export class RuntimeRpcCallQueuePool {
             : timedPR
               ? timedKey
               : selector
-    if (this.queuedCallCount >= this.maxQueuedTotal) {
+    const read = limitedRead(method)
+    const background = !timedPR && isBackgroundRuntimeMethod(method)
+    const current = this.queues.get(queueKey)
+    // Capped reads can fill the backlog while leaving slots free. A call that starts immediately
+    // needs no waiting slot, but still counts toward the retained byte limit.
+    const immediate =
+      queueKey === selector &&
+      !background &&
+      current !== undefined &&
+      current.active < current.concurrency &&
+      current.reads.allows(read)
+    if (!immediate && this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
     const pending = (key: string): number => {
@@ -129,7 +128,7 @@ export class RuntimeRpcCallQueuePool {
     }
     const queued =
       queueKey === selector || timedPR ? pending(selector) + pending(timedKey) : pending(queueKey)
-    if (queued >= this.maxQueuedPerSelector) {
+    if (!immediate && queued >= this.maxQueuedPerSelector) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('selector'))
     }
     if (
@@ -152,8 +151,8 @@ export class RuntimeRpcCallQueuePool {
     )
     return new Promise<T>((resolve, reject) => {
       const call: QueuedRuntimeCall<T> = {
-        read: limitedRead(method),
-        background: !timedPR && isBackgroundRuntimeMethod(method),
+        read,
+        background,
         retainedBytes,
         run,
         resolve,
