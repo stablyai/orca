@@ -164,10 +164,22 @@ export class LarkRestClient {
 
   async getMessage(
     messageId: string,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: {
+      maxRateLimitRetries?: number
+      timeoutMs?: number
+      cardMsgContentType?: 'user_card_content'
+    }
   ): Promise<LarkListedMessage[]> {
-    const path = `/open-apis/im/v1/messages/${enc(messageId)}?user_id_type=open_id`
-    const res = await this.transport.authedJson('GET', path, undefined, options)
+    const q = new URLSearchParams({
+      user_id_type: 'open_id',
+      ...(options?.cardMsgContentType ? { card_msg_content_type: options.cardMsgContentType } : {})
+    }).toString()
+    const res = await this.transport.authedJson(
+      'GET',
+      `/open-apis/im/v1/messages/${enc(messageId)}?${q}`,
+      undefined,
+      options
+    )
     return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage).items
   }
 
@@ -178,12 +190,14 @@ export class LarkRestClient {
     pageSize?: number
     pageToken?: string
     maxRateLimitRetries?: number
+    cardMsgContentType?: 'user_card_content'
   }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(
       {
         container_id_type: input.containerIdType ?? 'chat',
         container_id: input.containerId,
         ...(input.sortType ? { sort_type: input.sortType } : {}),
+        ...(input.cardMsgContentType ? { card_msg_content_type: input.cardMsgContentType } : {}),
         page_size: String(input.pageSize ?? 20)
       },
       input.pageToken

@@ -386,7 +386,11 @@ describe('Feishu / Lark local actions', () => {
       context
     )
     expect(client.listMessages).toHaveBeenCalledWith(
-      expect.objectContaining({ containerId: 'omt_42', containerIdType: 'thread' })
+      expect.objectContaining({
+        containerId: 'omt_42',
+        containerIdType: 'thread',
+        cardMsgContentType: 'user_card_content'
+      })
     )
     expect(res).toMatchObject({
       ok: true,
@@ -395,6 +399,55 @@ describe('Feishu / Lark local actions', () => {
           expect.objectContaining({
             ref: `lark:${APP_ID}:oc_ops:omt_42:om_root`,
             text: 'Updated card text'
+          })
+        ]
+      }
+    })
+  })
+
+  it('requests user_card_content and renders raw Card 2.0 markdown with @-mentions resolved', async () => {
+    const { client, context, stateStore } = makeFakeRig()
+    stateStore.recordSeenPerson(APP_ID, 'ou_owner', 'Alice')
+    client.listMessages.mockResolvedValueOnce({
+      items: [
+        {
+          messageId: 'om_card2_cold',
+          chatId: CHAT_ID,
+          msgType: 'interactive',
+          senderId: APP_ID,
+          senderType: 'app',
+          createTime: '1700000002000',
+          bodyContent: JSON.stringify({
+            schema: '2.0',
+            config: { summary: { content: 'Probe card' } },
+            body: {
+              elements: [
+                {
+                  tag: 'markdown',
+                  element_id: '_2',
+                  content: 'Hello **Card 2.0** <at id=ou_owner></at>'
+                }
+              ]
+            }
+          })
+        }
+      ],
+      hasMore: false
+    })
+    const res = await larkChatActions.act(
+      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 5 } },
+      context
+    )
+    expect(client.listMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ cardMsgContentType: 'user_card_content' })
+    )
+    expect(res).toMatchObject({
+      ok: true,
+      result: {
+        messages: [
+          expect.objectContaining({
+            ref: `lark:${APP_ID}:${CHAT_ID}::om_card2_cold`,
+            text: 'Hello **Card 2.0** @Alice'
           })
         ]
       }

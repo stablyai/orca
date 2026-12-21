@@ -53,6 +53,7 @@ export async function handleLarkRead(
       containerIdType,
       sortType: 'ByCreateTimeDesc',
       pageSize,
+      cardMsgContentType: 'user_card_content',
       ...(args.before ? { pageToken: args.before } : {})
     })
     const seen = new Map(host.stateStore.listSeenPeople(dest.appId).map((p) => [p.openId, p.name]))
