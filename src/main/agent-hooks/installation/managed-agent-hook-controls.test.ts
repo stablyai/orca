@@ -20,6 +20,7 @@ import {
   ACP_STRUCTURED_CHAT_AGENT_IDS,
   LOCAL_STRUCTURED_CHAT_AGENT_IDS
 } from '../../../shared/agent-session/capabilities/local-structured-agent-ids'
+import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
@@ -31,8 +32,26 @@ vi.mock('node:os', async (importOriginal) => {
   }
 })
 
+vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
+  runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
+    const result = await runCodexHookPassRequest(request)
+    return {
+      effects: result.effects,
+      observation: result.observation,
+      ...(result.effectsError ? { effectsError: new Error(result.effectsError.message) } : {}),
+      ...(result.config
+        ? {
+            config:
+              'error' in result.config
+                ? { error: new Error(result.config.error.message) }
+                : result.config
+          }
+        : {})
+    }
+  }
+}))
+
 import {
-  applyAgentStatusHooksEnabled,
   installManagedAgentHooks,
   refreshManagedAgentHookScripts
 } from './managed-agent-hook-controls'
@@ -40,7 +59,6 @@ import {
   clearManagedAgentHookOutcomes,
   mergeManagedAgentHookReport
 } from './managed-agent-hook-status-report'
-import { ClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { ACP_LAUNCH_SPECS } from '../../acp/launch/acp-launch-registry'
 import { STRUCTURED_AGENT_RUNTIME_CATALOG } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import {
@@ -48,8 +66,42 @@ import {
   updateAgentHookSettingsFromProfileState
 } from '../../persistence/profile-state/offline-access/profile-state-offline-settings'
 import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
+import { CodexHookLaunchPreparation } from '../../codex/hooks/installation/codex-hook-launch-preparation'
+import { _internals as codexHashLookupInternals } from '../../codex/trust/hooks/codex-hook-hash-lookup'
 
 const TEST_AGENTS: readonly AgentHookTarget[] = ['cursor', 'kimi', 'openclaude']
+
+const EXPECTED_ACP_CHAT_IDS = [
+  'grok',
+  'opencode',
+  'opencode2',
+  'omp',
+  'antigravity',
+  'copilot',
+  'kimi',
+  'cursor',
+  'hermes',
+  'kiro',
+  'goose',
+  'aug',
+  'kilo',
+  'mimo-code',
+  'gemini',
+  'droid',
+  'qwen-code',
+  'cline',
+  'devin',
+  'codebuddy',
+  'dsh',
+  'qoder-cn'
+] as const
+
+const EXPECTED_LOCAL_STRUCTURED_CHAT_IDS = [
+  'pi',
+  'codex',
+  'claude',
+  ...EXPECTED_ACP_CHAT_IDS
+] as const
 
 function createFakeBin(dir: string, name: string): string {
   const fileName = process.platform === 'win32' ? `${name}.cmd` : name
@@ -61,17 +113,24 @@ function createFakeBin(dir: string, name: string): string {
   return binPath
 }
 
-describe('v3 managed hook write predicate, removals, Agent View, and offline projections', () => {
-  let prevKimiCodeHome: string | undefined
+function managedScriptFileName(agent: string): string {
+  return process.platform === 'win32' ? `${agent}-hook.cmd` : `${agent}-hook.sh`
+}
+
+describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and offline projections', () => {
   let overrides: Record<string, string>
   let testHome = ''
 
   beforeEach(() => {
     clearManagedAgentHookOutcomes()
+    codexHashLookupInternals.resetForTesting()
     testHome = mkdtempSync(join(tmpdir(), 'orca-hook-controls-v3-'))
     mockedHome.current = testHome
-    prevKimiCodeHome = process.env.KIMI_CODE_HOME
-    delete process.env.KIMI_CODE_HOME
+    vi.stubEnv('KIMI_CODE_HOME', '')
+    vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
+    vi.stubEnv('XDG_CONFIG_HOME', join(testHome, '.config'))
+    vi.stubEnv('APPDATA', join(testHome, 'AppData', 'Roaming'))
+    vi.stubEnv('ORCA_USER_DATA_DIR', join(testHome, 'orca-user-data'))
     const binDir = join(testHome, 'bin')
     mkdirSync(binDir, { recursive: true })
     overrides = {
@@ -82,11 +141,8 @@ describe('v3 managed hook write predicate, removals, Agent View, and offline pro
   })
 
   afterEach(() => {
-    if (prevKimiCodeHome === undefined) {
-      delete process.env.KIMI_CODE_HOME
-    } else {
-      process.env.KIMI_CODE_HOME = prevKimiCodeHome
-    }
+    codexHashLookupInternals.resetForTesting()
+    vi.unstubAllEnvs()
     const resolvedTmp = resolve(tmpdir())
     const resolvedHome = resolve(testHome)
     if (testHome && resolvedHome.startsWith(`${resolvedTmp}${sep}`)) {
@@ -96,11 +152,13 @@ describe('v3 managed hook write predicate, removals, Agent View, and offline pro
     mockedHome.current = ''
   })
 
-  it('keeps lightweight local Chat IDs aligned with the ACP and runtime registries', () => {
-    expect(ACP_LAUNCH_SPECS.map((spec) => spec.agent)).toEqual([...ACP_STRUCTURED_CHAT_AGENT_IDS])
+  it('keeps lightweight local Chat IDs aligned with the independent roster and registries', () => {
+    expect([...ACP_STRUCTURED_CHAT_AGENT_IDS]).toEqual([...EXPECTED_ACP_CHAT_IDS])
+    expect(ACP_LAUNCH_SPECS.map((spec) => spec.agent)).toEqual([...EXPECTED_ACP_CHAT_IDS])
+    expect([...LOCAL_STRUCTURED_CHAT_AGENT_IDS]).toEqual([...EXPECTED_LOCAL_STRUCTURED_CHAT_IDS])
     expect(
       STRUCTURED_AGENT_RUNTIME_CATALOG.map((entry) => entry.metadata.definition.agent)
-    ).toEqual([...LOCAL_STRUCTURED_CHAT_AGENT_IDS])
+    ).toEqual([...EXPECTED_LOCAL_STRUCTURED_CHAT_IDS])
   })
 
   it('skips writes on v3 waiting, installs only CLI-eligible targets, keeps reports factual, and skips v3 master-off refresh', async () => {
@@ -154,91 +212,101 @@ describe('v3 managed hook write predicate, removals, Agent View, and offline pro
     expect(readFileSync(cursorConfigPath, 'utf8')).toBe(sentinel)
     expect(existsSync(join(testHome, '.kimi-code', 'config.toml'))).toBe(true)
 
-    // Master-off script refresh: skips on v3, runs on old profiles.
-    const scriptPath = join(testHome, '.orca', 'agent-hooks', 'kimi-hook.sh')
-    if (existsSync(scriptPath)) {
-      writeFileSync(scriptPath, '#!/bin/sh\n# stale\n', 'utf8')
-      await refreshManagedAgentHookScripts(
-        { ...resolved, agentStatusHooksEnabled: false },
-        { agents: ['kimi'] }
-      )
-      expect(readFileSync(scriptPath, 'utf8')).toBe('#!/bin/sh\n# stale\n')
-      await refreshManagedAgentHookScripts({ agentStatusHooksEnabled: false }, { agents: ['kimi'] })
-      expect(readFileSync(scriptPath, 'utf8')).not.toBe('#!/bin/sh\n# stale\n')
-    }
+    // Master-off script refresh: skips on v3, runs on old profiles (platform-correct filename).
+    const scriptPath = join(testHome, '.orca', 'agent-hooks', managedScriptFileName('kimi'))
+    expect(existsSync(scriptPath)).toBe(true)
+    const stale =
+      process.platform === 'win32' ? '@echo off\r\nREM stale\r\n' : '#!/bin/sh\n# stale\n'
+    writeFileSync(scriptPath, stale, 'utf8')
+    await refreshManagedAgentHookScripts(
+      { ...resolved, agentStatusHooksEnabled: false },
+      { agents: ['kimi'] }
+    )
+    expect(readFileSync(scriptPath, 'utf8')).toBe(stale)
+    await refreshManagedAgentHookScripts({ agentStatusHooksEnabled: false }, { agents: ['kimi'] })
+    expect(readFileSync(scriptPath, 'utf8')).not.toBe(stale)
   })
 
-  it('keeps main removal behavior unchanged after switching CLI to Chat', async () => {
-    const cliSettings = {
+  it('re-reads live permission across async script refresh and install suspension (finding 2)', async () => {
+    const scriptsDir = join(testHome, '.orca', 'agent-hooks')
+    mkdirSync(scriptsDir, { recursive: true })
+    const claudeScript = join(scriptsDir, managedScriptFileName('claude'))
+    const cursorScript = join(scriptsDir, managedScriptFileName('cursor'))
+    const stale =
+      process.platform === 'win32' ? '@echo off\r\nREM stale\r\n' : '#!/bin/sh\n# stale\n'
+    writeFileSync(claudeScript, stale, 'utf8')
+    writeFileSync(cursorScript, stale, 'utf8')
+
+    // Switch cursor to Chat after claude's script refresh begins; cursor's stale script must stay untouched.
+    const base = {
       agentHookAdmission: { version: 3, phase: 'settled' } as const,
       agentDefaultSurface: 'terminal' as const,
       agentCmdOverrides: overrides
     }
-    await installManagedAgentHooks(cliSettings, { agents: ['cursor', 'kimi'] })
-    const cursorConfigPath = join(testHome, '.cursor', 'hooks.json')
-    const kimiConfigPath = join(testHome, '.kimi-code', 'config.toml')
-    expect(readFileSync(cursorConfigPath, 'utf8')).toContain('cursor-hook')
-    expect(readFileSync(kimiConfigPath, 'utf8')).toContain('kimi-hook')
+    let refreshReads = 0
+    await refreshManagedAgentHookScripts(base, {
+      agents: ['claude', 'cursor'],
+      getSettings: () =>
+        ++refreshReads <= 1 ? base : { ...base, nativeChatProviders: { cursor: true } }
+    })
+    expect(readFileSync(claudeScript, 'utf8')).not.toBe(stale)
+    expect(readFileSync(cursorScript, 'utf8')).toBe(stale)
 
-    // Switch cursor and kimi to Chat, then disable cursor -> main still removes disabled cursor.
-    const chatSettings = { ...cliSettings, agentDefaultSurface: 'chat' as const }
-    await applyAgentStatusHooksEnabled(
-      true,
-      { ...chatSettings, disabledTuiAgents: ['cursor'] },
-      { agents: ['cursor', 'kimi'] }
-    )
-    expect(readFileSync(cursorConfigPath, 'utf8')).not.toContain('cursor-hook')
-    expect(readFileSync(kimiConfigPath, 'utf8')).toContain('kimi-hook')
-
-    // Master off still removes kimi even while kimi is in Chat mode.
-    await applyAgentStatusHooksEnabled(false, chatSettings, { agents: ['cursor', 'kimi'] })
-    expect(readFileSync(kimiConfigPath, 'utf8')).not.toContain('kimi-hook')
+    // Switch kimi to Chat after detection suspends; kimi config must not be written.
+    let installReads = 0
+    const results = await installManagedAgentHooks(base, {
+      agents: ['kimi'],
+      getSettings: () =>
+        ++installReads <= 3 ? base : { ...base, nativeChatProviders: { kimi: true } }
+    })
+    expect(results).toEqual([])
+    expect(existsSync(join(testHome, '.kimi-code', 'config.toml'))).toBe(false)
   })
 
-  it('gates only positive Agent View writes and preserves disable cleanup', async () => {
-    const calls: boolean[] = []
-    let releaseLoginEnv: (() => void) | undefined
-    let firstCall = true
-    const service = new ClaudeAgentViewService(testHome, {
-      loginEnv: (options) => {
-        if (!options?.cachedOnly && firstCall) {
-          firstCall = false
-          return new Promise((resolve) => {
-            releaseLoginEnv = () => resolve({})
-          })
-        }
-        return Promise.resolve({})
-      },
-      claudeOnPath: async () => true,
-      listProfiles: async () => [],
-      reconcileConfig: async (_path, enabled) => {
-        calls.push(enabled)
-      },
-      ensurePlugin: async () => 'plugin'
+  it('skips Codex refresh and strip on a mid-launch Chat switch while keeping disable strip (finding 1)', async () => {
+    const systemHome = join(testHome, '.codex')
+    const runtimeHome = join(testHome, 'managed-codex-home')
+    mkdirSync(systemHome, { recursive: true })
+    mkdirSync(runtimeHome, { recursive: true })
+    writeFileSync(join(systemHome, 'hooks.json'), JSON.stringify({ hooks: {} }), 'utf8')
+    const sentinel = JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo sentinel' }] }] }
     })
+    const runtimeHooksPath = join(runtimeHome, 'hooks.json')
+    writeFileSync(runtimeHooksPath, sentinel, 'utf8')
 
-    const v3 = { agentHookAdmission: { version: 3, phase: 'settled' } as const }
-    // Supersede an in-flight CLI enable with a Chat switch -> no write, no cached completion.
-    service.reconcile({ ...v3, agentDefaultSurface: 'terminal' })
-    await Promise.resolve()
-    const chatReconcile = service.reconcile({ ...v3, agentDefaultSurface: 'chat' })
-    releaseLoginEnv?.()
-    await chatReconcile
-    expect(calls).toEqual([])
-    expect(service.read()).toBeUndefined()
+    const prep = new CodexHookLaunchPreparation()
+    // Mode switches to Chat before the pass runs while hooks stay enabled -> skip (no refresh overwrite).
+    await prep.installForLaunchPrep(
+      runtimeHome,
+      false,
+      () => true,
+      undefined,
+      () => false
+    )
+    expect(readFileSync(runtimeHooksPath, 'utf8')).toBe(sentinel)
 
-    // Later switch to CLI runs because the skipped enable was not cached.
-    await service.reconcile({ ...v3, agentDefaultSurface: 'terminal' })
-    expect(calls).toEqual([true])
-    expect(service.read()?.pluginDir).toBe('plugin')
+    // Mode switches to Chat during the install worker while hooks stay enabled -> keep installed hooks (no strip).
+    let writeChecks = 0
+    await prep.installForLaunchPrep(
+      runtimeHome,
+      false,
+      () => true,
+      undefined,
+      () => ++writeChecks === 1
+    )
+    expect(readFileSync(runtimeHooksPath, 'utf8')).toContain('codex-hook')
 
-    // Actual disable (navigation off) still cleans up even on a v3 Chat profile.
-    await service.reconcile({
-      ...v3,
-      agentDefaultSurface: 'chat',
-      claudeSubagentNavigationEnabled: false
-    })
-    expect(calls).toEqual([true, false])
+    // Master/agent disable during install worker still strips Orca hooks before launch.
+    let enabledChecks = 0
+    await prep.installForLaunchPrep(
+      runtimeHome,
+      false,
+      () => ++enabledChecks === 1,
+      undefined,
+      () => true
+    )
+    expect(readFileSync(runtimeHooksPath, 'utf8')).not.toContain('codex-hook')
   })
 
   it('round-trips v3 admission, mode, overrides, enabled state, disabled agents, and cmd overrides across offline JSON and SQLite', () => {
@@ -285,7 +353,10 @@ describe('v3 managed hook write predicate, removals, Agent View, and offline pro
     const domains = readProfileStateDomains(location.databaseFile, location.profileId, ['settings'])
     expect(domains.kind).toBe('values')
     if (domains.kind === 'values') {
-      expect((domains.values.get('settings') as Record<string, unknown>).theme).toBe('dark')
+      const saved = domains.values.get('settings')
+      expect(saved && typeof saved === 'object' ? Reflect.get(saved, 'theme') : undefined).toBe(
+        'dark'
+      )
     }
   })
 })

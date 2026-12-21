@@ -168,36 +168,39 @@ export class CodexHookService {
   }
 
   async prepareRuntimeHomeForLaunch(
-    runtimeHomePath: string | null | undefined,
+    home: string | null | undefined,
     target: CodexWslRuntimeHookTarget | undefined,
     isHooksEnabled: () => boolean,
     launchesCodex: boolean,
-    configPreparation?: CodexLaunchConfigPreparation
+    config?: CodexLaunchConfigPreparation,
+    isWriteAllowed: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
+    if (!isWriteAllowed()) {
+      return config
+        ? await this.mirrorConfigForLaunchPrep(home ?? undefined, config)
+        : this.getStatus(home ?? undefined)
+    }
     if (isHooksEnabled()) {
       ensureCodexHookHashLookupReady()
       // Install hooks into the managed account's launch home, where its Codex reads trust.
-      const wslStatus = await this.installForRuntimeHomeSerialized(runtimeHomePath, target)
+      const wslStatus = await this.installForRuntimeHomeSerialized(home, target)
       // A WSL home skipped for a stopped distro must not fall to the host writer, over UNC.
-      if (!wslStatus && runtimeHomePath && isCodexWslRuntimeHome(runtimeHomePath, target)) {
-        return skippedWslHookInstallStatus(runtimeHomePath)
+      if (!wslStatus && home && isCodexWslRuntimeHome(home, target)) {
+        return skippedWslHookInstallStatus(home)
       }
-      return (
-        wslStatus ??
-        (await this.installForLaunchPrep(
-          runtimeHomePath ?? undefined,
+      const next = () =>
+        this.installForLaunchPrep(
+          home ?? undefined,
           launchesCodex,
           isHooksEnabled,
-          configPreparation
-        ))
-      )
+          config,
+          isWriteAllowed
+        )
+      return wslStatus ?? (await next())
     }
     return (
-      this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target) ??
-      (await this.refreshRuntimeUserHooksForLaunchPrep(
-        runtimeHomePath ?? undefined,
-        configPreparation
-      ))
+      this.refreshRuntimeUserHooksForRuntimeHome(home, target) ??
+      (await this.refreshRuntimeUserHooksForLaunchPrep(home ?? undefined, config))
     )
   }
 
@@ -210,15 +213,17 @@ export class CodexHookService {
     return wslPlan ? refreshWslRuntimeUserHooks(wslPlan) : null
   }
 
-  getStatus(runtimeHomePath?: string): AgentHookInstallStatus {
-    return readCurrentCodexHookStatus(runtimeHomePath)
-  }
+  getStatus = (runtimeHomePath?: string): AgentHookInstallStatus =>
+    readCurrentCodexHookStatus(runtimeHomePath)
 
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(options?: {
     shouldContinue?: () => boolean
   }): Promise<AgentHookInstallStatus> {
-    await waitForCodexHookStartupProof()
+    const proof = waitForCodexHookStartupProof()
+    if (proof) {
+      await proof
+    }
     const allowed = (): boolean =>
       isCodexHookReconcileEnabled() && (!options?.shouldContinue || options.shouldContinue())
     if (!allowed()) {
@@ -233,48 +238,59 @@ export class CodexHookService {
     }
     await reconcileCodexHooks({ convertOlderForms: true })
     if (allowed()) {
-      await cleanupLegacyManagedHookRepresentations()
+      await cleanupLegacyManagedHookRepresentations(allowed)
     }
     return this.getStatus()
   }
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.
-  async install(
-    runtimeHomePath: string = getOrcaManagedCodexHomePath(),
+  install(
+    home = getOrcaManagedCodexHomePath(),
     launchesCodex = true,
-    isHooksEnabled: () => boolean = () => true
+    enabled: () => boolean = () => true,
+    allowed: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
     ensureCodexHookHashLookupReady()
     this.localLaunchPreparation.clear()
-    return this.localLaunchPreparation.install(runtimeHomePath, launchesCodex, isHooksEnabled)
+    return this.localLaunchPreparation.install(home, launchesCodex, enabled, allowed)
   }
 
   // Reuse only a complete pass whose actual observations and fresh inputs still agree.
   installForLaunchPrep(
-    runtimeHomePath: string | undefined,
+    home: string | undefined,
     launchesCodex: boolean,
-    isHooksEnabled: () => boolean,
-    configPreparation?: CodexLaunchConfigPreparation
+    enabled: () => boolean,
+    config?: CodexLaunchConfigPreparation,
+    allowed: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
     ensureCodexHookHashLookupReady()
+    const path = home ?? getOrcaManagedCodexHomePath()
     return this.localLaunchPreparation.installForLaunchPrep(
-      runtimeHomePath ?? getOrcaManagedCodexHomePath(),
+      path,
       launchesCodex,
-      isHooksEnabled,
-      configPreparation
+      enabled,
+      config,
+      allowed
     )
   }
-  isConfigPreparationCurrent(runtimeHomePath: string): Promise<boolean> {
-    return this.localLaunchPreparation.isConfigPreparationCurrent(runtimeHomePath)
-  }
-  refreshRuntimeUserHooksForLaunchPrep(
-    runtimeHomePath?: string,
-    configPreparation?: CodexLaunchConfigPreparation
+  mirrorConfigForLaunchPrep(
+    home: string | undefined,
+    config: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
+    const path = home ?? getOrcaManagedCodexHomePath()
+    return this.localLaunchPreparation.mirrorConfigForLaunchPrep(path, this.getStatus, config)
+  }
+  isConfigPreparationCurrent = (home: string): Promise<boolean> =>
+    this.localLaunchPreparation.isConfigPreparationCurrent(home)
+  refreshRuntimeUserHooksForLaunchPrep(
+    home?: string,
+    config?: CodexLaunchConfigPreparation
+  ): Promise<AgentHookInstallStatus> {
+    const path = home ?? getOrcaManagedCodexHomePath()
     return this.localLaunchPreparation.refreshRuntimeUserHooksForLaunchPrep(
-      runtimeHomePath ?? getOrcaManagedCodexHomePath(),
-      (home) => this.getStatus(home),
-      configPreparation
+      path,
+      this.getStatus,
+      config
     )
   }
 
@@ -286,32 +302,18 @@ export class CodexHookService {
     return installCodexHooksRemote(sftp, remoteHome, options)
   }
 
-  refreshRuntimeUserHooks(
-    runtimeHomePath: string = getOrcaManagedCodexHomePath()
-  ): Promise<AgentHookInstallStatus> {
+  refreshRuntimeUserHooks(home = getOrcaManagedCodexHomePath()): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    return runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, () =>
-      this.refreshRuntimeUserHooksExclusively(runtimeHomePath)
-    )
-  }
-
-  private refreshRuntimeUserHooksExclusively(
-    runtimeHomePath: string
-  ): Promise<AgentHookInstallStatus> {
-    return refreshCodexRuntimeUserHooksExclusively(runtimeHomePath, (homePath) =>
-      this.getStatus(homePath)
+    return runExclusivelyForRuntimeAndSystemTrustConfig(home, () =>
+      refreshCodexRuntimeUserHooksExclusively(home, this.getStatus)
     )
   }
 
   remove(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
     return runExclusivelyForRuntimeAndSystemTrustConfig(getOrcaManagedCodexHomePath(), () =>
-      this.removeExclusively()
+      // Include older Codex versions' hashes still held by the mirror.
+      removeCodexHooksExclusively(readEveryKnownCodexHookHashes(), () => this.getStatus())
     )
-  }
-
-  private removeExclusively(): Promise<AgentHookInstallStatus> {
-    // Include older Codex versions' hashes still held by the mirror.
-    return removeCodexHooksExclusively(readEveryKnownCodexHookHashes(), () => this.getStatus())
   }
 }

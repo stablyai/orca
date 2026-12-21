@@ -27,6 +27,7 @@ let config: ReconcileConfig | null = null
 // Releases a startup run still held for `startAfter`, so a launch never waits on it.
 let releaseStartup: (() => void) | null = null
 let deferredHashLookup: readonly [Promise<unknown>, Promise<unknown>] | null = null
+let answerWarmStarted = false
 let startupProof: Promise<unknown> | null = null
 let running: Promise<void> | null = null
 let rerun = false
@@ -53,6 +54,15 @@ export function ensureCodexHookHashLookupReady(): void {
   startCodexHookHashLookup(pathReady, ready)
 }
 
+function warmCodexHookAnswerOnce(): void {
+  if (answerWarmStarted || !config?.isEnabled()) {
+    return
+  }
+  ensureCodexHookHashLookupReady()
+  answerWarmStarted = true
+  void resolveCodexHookAnswer()
+}
+
 /** Start app-main hash lookup and reconciliation after shell PATH hydration and `startAfter`. */
 export function startCodexHooks({
   pathReady: hydrating,
@@ -73,18 +83,19 @@ export function startCodexHooks({
     pathReady,
     Promise.race([startAfter.catch(() => {}), released.promise])
   ])
-  deferredHashLookup = [pathReady, ready]
+  answerWarmStarted = false
   startupProof = birthProof ? birthProof.catch(() => {}) : null
-  if (!birthProof) {
-    ensureCodexHookHashLookupReady()
+  if (birthProof) {
+    deferredHashLookup = [pathReady, ready]
+  } else {
+    deferredHashLookup = null
+    startCodexHookHashLookup(pathReady, ready)
   }
-  // Warm the hash cache before the first managed launch once enabled.
+  // Warm the hash cache once before the first managed launch once enabled.
   void ready.then(() => {
-    if (config === appConfig && appConfig.isEnabled()) {
-      ensureCodexHookHashLookupReady()
-      return resolveCodexHookAnswer()
+    if (config === appConfig) {
+      warmCodexHookAnswerOnce()
     }
-    return undefined
   })
   // Early launches must join this run and wait for PATH hydration.
   void reconcileAfter(ready, { convertOlderForms: true })
@@ -172,7 +183,7 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   }
   ensureCodexHookHashLookupReady()
   if (!(realHomeLaunch || resolveHome(current).kind === 'real')) {
-    void resolveCodexHookAnswer()
+    warmCodexHookAnswerOnce()
     return
   }
   findingCodexAnswer = true
@@ -224,6 +235,7 @@ export const _internals = {
     config = null
     releaseStartup = null
     deferredHashLookup = null
+    answerWarmStarted = false
     startupProof = null
     running = null
     rerun = false

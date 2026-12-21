@@ -148,6 +148,7 @@ export async function applySettingsUpdateSideEffects(args: {
         userInitiated: true,
         shouldHydrateShellPath: app.isPackaged,
         onInstallError: recordManagedHookInstallFailure,
+        getSettings: () => store.getSettings(),
         shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
       })
     } catch (error) {

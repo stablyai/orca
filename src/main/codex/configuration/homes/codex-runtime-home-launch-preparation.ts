@@ -69,7 +69,10 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const launchesCodex = launchContext?.launchesCodex === true
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         if (launchesCodex) {
-          await pendingAgentHookBirthProof()
+          const birthProof = pendingAgentHookBirthProof()
+          if (birthProof) {
+            await birthProof
+          }
           if (isAgentHookWriteAllowed(deps.getSettings(), 'codex')) {
             await reconcileCodexHooksForLaunch()
           }
@@ -84,30 +87,20 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
             }
           : target
       if (hookTarget?.runtime !== 'wsl') {
-        await pendingAgentHookBirthProof()
+        const birthProof = pendingAgentHookBirthProof()
+        if (birthProof) {
+          await birthProof
+        }
       }
       // A WSL guest keeps its own default; only this computer's homes follow the new-profile record.
       const resolveHookSettings = () =>
         hookTarget?.runtime === 'wsl'
           ? agentHookSettingsForOtherHost(deps.getSettings())
           : deps.getSettings()
-      const initialHookSettings = resolveHookSettings()
-      if (!isAgentHookWriteAllowed(initialHookSettings, 'codex')) {
-        if (!configComplete) {
-          configPreparation.run()
-        }
-        if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
-          await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
-            pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
-          })
-        }
-        return runtimeHomePath
-      }
-      const isHooksEnabled = (): boolean => {
-        const s = resolveHookSettings()
-        return isAgentStatusHooksEnabledForAgent(s, 'codex') && isAgentHookWriteAllowed(s, 'codex')
-      }
-      const hooksEnabled = isAgentStatusHooksEnabledForAgent(initialHookSettings, 'codex')
+      const isHooksEnabled = (): boolean =>
+        isAgentStatusHooksEnabledForAgent(resolveHookSettings(), 'codex')
+      const isWriteAllowed = (): boolean => isAgentHookWriteAllowed(resolveHookSettings(), 'codex')
+      const hooksEnabled = isHooksEnabled()
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.
@@ -116,7 +109,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           hookTarget,
           isHooksEnabled,
           launchesCodex,
-          mirrorHomes ? configPreparation : undefined
+          mirrorHomes ? configPreparation : undefined,
+          isWriteAllowed
         )
         if (status.state === 'error') {
           console.warn(

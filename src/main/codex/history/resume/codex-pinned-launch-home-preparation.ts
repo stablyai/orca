@@ -23,14 +23,19 @@ export function prepareCodexPinnedLaunchHome(
   return runSyncOrAfterAgentHookBirthProof(async () => {
     const isSystemHome =
       normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
-    const canInstall = (s = deps.getSettings()) =>
-      isAgentStatusHooksEnabledForAgent(s, 'codex') && isAgentHookWriteAllowed(s, 'codex')
-    const settings = deps.getSettings()
-    if (isAgentHookWriteAllowed(settings, 'codex')) {
+    const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
+    const isWriteAllowed = () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
+    if (isWriteAllowed()) {
       const work = isSystemHome
         ? reconcileCodexHooksForLaunch()
-        : canInstall(settings)
-          ? codexHookService.installForLaunchPrep(home, true, canInstall)
+        : isHooksEnabled()
+          ? codexHookService.installForLaunchPrep(
+              home,
+              true,
+              isHooksEnabled,
+              undefined,
+              isWriteAllowed
+            )
           : codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
       await work.catch((error: unknown) =>
         console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
