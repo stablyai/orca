@@ -286,10 +286,11 @@ export class TelegramHostService {
     ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
     this.recentContext.clearBot(telegramBotId)
     this.router.clearTeammateContext(telegramBotId)
-    await this.replies.discard(telegramBotId)
-    await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
-    await this.credentialStore.deleteBot(telegramBotId)
-    await this.stateStore.purgeBot(telegramBotId).catch(() => {})
+    await this.replies.runWithDiscard(telegramBotId, async () => {
+      await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
+      await this.credentialStore.deleteBot(telegramBotId)
+      await this.stateStore.purgeBot(telegramBotId).catch(() => {})
+    })
     this.deps.onStateChanged?.()
   }
 

@@ -164,6 +164,36 @@ function makeSeam(db: Database) {
   return { seam, started, cancels }
 }
 
+const pushLarkText = (server: FakeLarkServer, messageId: string, text: string) =>
+  server.pushEvent(LARK_APP_ID, 'im.message.receive_v1', {
+    sender: { sender_id: { open_id: LARK_OWNER_ID }, sender_type: 'user' },
+    message: {
+      message_id: messageId,
+      chat_id: LARK_DM_CHAT_ID,
+      chat_type: 'p2p',
+      message_type: 'text',
+      content: JSON.stringify({ text })
+    }
+  })
+
+const pushTgText = (fake: FakeTelegramServer, updateId: number, msgId: number, text: string) =>
+  fake.pushUpdate(TG_TOKEN, {
+    update_id: updateId,
+    message: {
+      message_id: msgId,
+      date: FIXED_NOW_SEC,
+      chat: { id: TG_OWNER_ID, type: 'private' },
+      from: { id: TG_OWNER_ID, is_bot: false, first_name: 'Owner' },
+      text
+    }
+  })
+
+const hasLarkOp = (server: FakeLarkServer, text: string) =>
+  server.ops.some((op) => JSON.stringify(op).includes(text))
+
+const hasTgSend = (fake: FakeTelegramServer, text: string) =>
+  fake.recordedCalls.some((c) => c.method === 'sendMessage' && String(c.body.text).includes(text))
+
 describe('local connector disconnect reply discard', () => {
   const cleanups: (() => Promise<void> | void)[] = []
 
@@ -262,35 +292,15 @@ describe('local connector disconnect reply discard', () => {
     await server.waitForClient(LARK_APP_ID)
 
     // 1) Normal turn with no disconnect delivers its answer.
-    await server.pushEvent(LARK_APP_ID, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: LARK_OWNER_ID }, sender_type: 'user' },
-      message: {
-        message_id: 'om_normal_1',
-        chat_id: LARK_DM_CHAT_ID,
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'normal turn' })
-      }
-    })
+    await pushLarkText(server, 'om_normal_1', 'normal turn')
     await vi.waitFor(() => expect(started).toHaveLength(1))
     expect(started[0]!.bindingId).toBe(cred1.installationId)
     fillAnswer(db, started[0]!.account, 'om_normal_1', 'NORMAL LARK ANSWER')
     service1.repliesFilled()
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => JSON.stringify(op).includes('NORMAL LARK ANSWER'))).toBe(true)
-    )
+    await vi.waitFor(() => expect(hasLarkOp(server, 'NORMAL LARK ANSWER')).toBe(true))
 
     // 2) Start a turn, explicitly disconnect mid-turn.
-    await server.pushEvent(LARK_APP_ID, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: LARK_OWNER_ID }, sender_type: 'user' },
-      message: {
-        message_id: 'om_midturn_1',
-        chat_id: LARK_DM_CHAT_ID,
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'midturn question' })
-      }
-    })
+    await pushLarkText(server, 'om_midturn_1', 'midturn question')
     await vi.waitFor(() => expect(started).toHaveLength(2))
     const midturn = started[1]!
     const opsBeforeDisconnect = server.ops.length
@@ -370,11 +380,7 @@ describe('local connector disconnect reply discard', () => {
       turnId: FIXED_NOW_MS + 1
     })
     service1.repliesFilled()
-    await vi.waitFor(() =>
-      expect(
-        server.ops.some((op) => JSON.stringify(op).includes('NORMAL LARK MIDTURN BOT REPLY'))
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(hasLarkOp(server, 'NORMAL LARK MIDTURN BOT REPLY')).toBe(true))
 
     // 5) Disconnect and reconnect same app to a DIFFERENT bot -> a late row from cred2 is also dropped.
     await service1.disconnectApp(LARK_APP_ID, { deleteCredentials: true })
@@ -418,32 +424,42 @@ describe('local connector disconnect reply discard', () => {
     const service2 = makeService()
     await service2.start()
     await server.waitForClient(LARK_APP_ID)
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => JSON.stringify(op).includes('CURRENT ACROSS RESTART'))).toBe(
-        true
-      )
-    )
+    await vi.waitFor(() => expect(hasLarkOp(server, 'CURRENT ACROSS RESTART')).toBe(true))
     expect(JSON.stringify(server.ops)).not.toContain('STALE ACROSS RESTART')
 
-    // 7) Overlapping reconnect while disconnectApp is awaiting deleteApp keeps the new connection's reply.
-    const larkDeleteEntered = makeGate()
-    const larkDeleteGate = makeGate()
-    const realLarkDelete = service2.credentialStore.deleteApp.bind(service2.credentialStore)
-    vi.spyOn(service2.credentialStore, 'deleteApp').mockImplementationOnce(async (id) => {
-      const removed = await realLarkDelete(id)
-      larkDeleteEntered.resolve()
-      await larkDeleteGate.promise
-      return removed
+    // 7) Holding journal discard open during disconnectApp while reconnecting keeps new credential & connection and drops old reply.
+    recordDelivery(
+      db,
+      'sess-lark-old-overlap',
+      larkReplyAccount(LARK_APP_ID),
+      'om_old_overlap',
+      { source: 'lark', externalId: dmExternalId },
+      cred3.installationId
+    )
+    fillAnswer(db, larkReplyAccount(LARK_APP_ID), 'om_old_overlap', 'OLD LARK OVERLAP')
+    const larkDiscardEntered = makeGate()
+    const larkDiscardGate = makeGate()
+    const realLarkDiscard = journal.discardAccount!.bind(journal)
+    vi.spyOn(journal, 'discardAccount').mockImplementationOnce(async (acct) => {
+      larkDiscardEntered.resolve()
+      await larkDiscardGate.promise
+      return realLarkDiscard(acct)
     })
     const overlappingLarkDisconnect = service2.disconnectApp(LARK_APP_ID, {
       deleteCredentials: true
     })
-    await larkDeleteEntered.promise
+    await larkDiscardEntered.promise
     const cred4 = await service2.credentialStore.saveApp(larkCred('bot-nova', 'Nova'))
     await service2.connectApp(cred4)
     await server.waitForClient(LARK_APP_ID)
-    larkDeleteGate.resolve()
+    larkDiscardGate.resolve()
     await overlappingLarkDisconnect
+    expect((await service2.credentialStore.getApp(LARK_APP_ID))?.installationId).toBe(
+      cred4.installationId
+    )
+    expect(service2.getRestClient(LARK_APP_ID)).not.toBeNull()
+    expect(readJournalConnectorReplies(db)).toHaveLength(0)
+    expect(JSON.stringify(server.ops)).not.toContain('OLD LARK OVERLAP')
     await queueLocalReply(journal, {
       paneKey: 'chat:sess-overlap-lark',
       replyId: 'lark-overlap-reply',
@@ -453,9 +469,7 @@ describe('local connector disconnect reply discard', () => {
     })
     service2.repliesFilled()
     await vi.waitFor(() =>
-      expect(
-        server.ops.some((op) => JSON.stringify(op).includes('OVERLAP LARK NEW CONNECTION REPLY'))
-      ).toBe(true)
+      expect(hasLarkOp(server, 'OVERLAP LARK NEW CONNECTION REPLY')).toBe(true)
     )
 
     // 8) forgetBot also discards pending replies.
@@ -529,40 +543,15 @@ describe('local connector disconnect reply discard', () => {
     expect(install1).toBeTruthy()
 
     // 1) Normal turn with no disconnect delivers its answer.
-    fake.pushUpdate(TG_TOKEN, {
-      update_id: 1,
-      message: {
-        message_id: 101,
-        date: FIXED_NOW_SEC,
-        chat: { id: TG_OWNER_ID, type: 'private' },
-        from: { id: TG_OWNER_ID, is_bot: false, first_name: 'Owner' },
-        text: 'normal telegram turn'
-      }
-    })
+    pushTgText(fake, 1, 101, 'normal telegram turn')
     await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 3000 })
     expect(started[0]!.bindingId).toBe(install1)
     fillAnswer(db, started[0]!.account, started[0]!.deliveryId, 'NORMAL TELEGRAM ANSWER')
     host1.repliesFilled()
-    await vi.waitFor(() =>
-      expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.method === 'sendMessage' && String(c.body.text).includes('NORMAL TELEGRAM ANSWER')
-        )
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(hasTgSend(fake, 'NORMAL TELEGRAM ANSWER')).toBe(true))
 
     // 2) Start a turn, detach mid-turn.
-    fake.pushUpdate(TG_TOKEN, {
-      update_id: 2,
-      message: {
-        message_id: 102,
-        date: FIXED_NOW_SEC,
-        chat: { id: TG_OWNER_ID, type: 'private' },
-        from: { id: TG_OWNER_ID, is_bot: false, first_name: 'Owner' },
-        text: 'midturn telegram question'
-      }
-    })
+    pushTgText(fake, 2, 102, 'midturn telegram question')
     await vi.waitFor(() => expect(started).toHaveLength(2), { timeout: 3000 })
     const midturn = started[1]!
     const deletesBefore = fake.recordedCalls.filter((c) => c.method === 'deleteMessage').length
@@ -646,15 +635,7 @@ describe('local connector disconnect reply discard', () => {
       turnId: FIXED_NOW_MS + 1
     })
     host1.repliesFilled()
-    await vi.waitFor(() =>
-      expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.method === 'sendMessage' &&
-            String(c.body.text).includes('NORMAL TG MIDTURN BOT REPLY')
-        )
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(hasTgSend(fake, 'NORMAL TG MIDTURN BOT REPLY')).toBe(true))
 
     // 5) Detach and reconnect to a DIFFERENT bot -> late row from install2 is dropped.
     await host1.detachBot(TG_BOT_ID)
@@ -713,30 +694,57 @@ describe('local connector disconnect reply discard', () => {
     host1.stop()
     const host2 = makeHost()
     await host2.start()
-    await vi.waitFor(() =>
-      expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.method === 'sendMessage' && String(c.body.text).includes('CURRENT TG ACROSS RESTART')
-        )
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(hasTgSend(fake, 'CURRENT TG ACROSS RESTART')).toBe(true))
     expect(JSON.stringify(fake.recordedCalls)).not.toContain('STALE TG ACROSS RESTART')
 
-    // 7) Overlapping attachBot while detachBot is still awaiting keeps the new connection's reply.
-    const tgPurgeEntered = makeGate()
-    const tgPurgeGate = makeGate()
+    // 7) Holding journal discard open during detachBot while reconnecting keeps new credential & poller and drops old reply.
+    recordDelivery(
+      db,
+      'sess-tg-old-overlap',
+      telegramReplyAccount(TG_BOT_ID),
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:299`,
+      { source: 'telegram', externalId: dmExternalId },
+      install3
+    )
+    fillAnswer(
+      db,
+      telegramReplyAccount(TG_BOT_ID),
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:299`,
+      'OLD TG OVERLAP'
+    )
+    const tgDiscardEntered = makeGate()
+    const tgDiscardGate = makeGate()
+    const realTgDiscard = journal.discardAccount!.bind(journal)
+    vi.spyOn(journal, 'discardAccount').mockImplementationOnce(async (acct) => {
+      tgDiscardEntered.resolve()
+      await tgDiscardGate.promise
+      return realTgDiscard(acct)
+    })
+    let tgStopCalled = false
+    const tgPurgeDone = makeGate()
+    const realTgStop = host2.poller.stopBot.bind(host2.poller)
+    vi.spyOn(host2.poller, 'stopBot').mockImplementationOnce((id) => {
+      tgStopCalled = true
+      return realTgStop(id)
+    })
     const realTgPurge = host2.stateStore.purgeBot.bind(host2.stateStore)
     vi.spyOn(host2.stateStore, 'purgeBot').mockImplementationOnce(async (id) => {
       await realTgPurge(id)
-      tgPurgeEntered.resolve()
-      await tgPurgeGate.promise
+      tgPurgeDone.resolve()
     })
     const overlappingTgDetach = host2.detachBot(TG_BOT_ID)
-    await tgPurgeEntered.promise
+    await tgDiscardEntered.promise
+    if (tgStopCalled) {
+      await tgPurgeDone.promise
+    }
     await host2.attachBot(baseCred('bot-nova'))
-    tgPurgeGate.resolve()
+    const install4 = host2.getCredential(TG_BOT_ID)?.installationId
+    tgDiscardGate.resolve()
     await overlappingTgDetach
+    expect((await host2.credentialStore.getBot(TG_BOT_ID))?.installationId).toBe(install4)
+    expect(host2.getPollerDiagnostics(TG_BOT_ID).pollState).not.toBe('disconnected')
+    expect(readJournalConnectorReplies(db)).toHaveLength(0)
+    expect(JSON.stringify(fake.recordedCalls)).not.toContain('OLD TG OVERLAP')
     await queueLocalReply(journal, {
       paneKey: 'chat:sess-overlap-tg',
       replyId: 'tg-overlap-reply',
@@ -745,15 +753,7 @@ describe('local connector disconnect reply discard', () => {
       turnId: FIXED_NOW_MS + 2
     })
     host2.repliesFilled()
-    await vi.waitFor(() =>
-      expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.method === 'sendMessage' &&
-            String(c.body.text).includes('OVERLAP TG NEW CONNECTION REPLY')
-        )
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(hasTgSend(fake, 'OVERLAP TG NEW CONNECTION REPLY')).toBe(true))
 
     // 8) forgetBot also discards pending replies (both active and stored-only).
     recordDelivery(
