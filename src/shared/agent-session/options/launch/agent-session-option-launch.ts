@@ -182,7 +182,7 @@ function resolveModelOptionLaunch(
   const modelValues = yieldAgentChoicesToArgs(
     agent,
     {
-      ...launchModelValues(catalog, model, modelOptions, values, includeCatalogDefaults),
+      ...launchModelValues(catalog, model, modelOptions, values, includeCatalogDefaults, modelId),
       ...(requestedModelId ? { model: requestedModelId } : {})
     },
     trailingAgentArgs
@@ -247,7 +247,8 @@ export function launchAcceptsChoice(
   catalog: AgentSessionOptionCatalog,
   model: CatalogModel | null | undefined,
   option: CatalogOption,
-  value: SessionOptionValue
+  value: SessionOptionValue,
+  modelId: string | null
 ): boolean {
   return (
     option.kind.type === 'select' &&
@@ -255,7 +256,9 @@ export function launchAcceptsChoice(
       (!model &&
         option.id === 'effort' &&
         typeof value === 'string' &&
-        catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true))
+        (catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true ||
+          (modelId !== null &&
+            catalog.unknownModelLaunchOnlyEffortsById?.get(modelId)?.includes(value) === true))))
   )
 }
 
@@ -264,7 +267,8 @@ function launchModelValues(
   model: CatalogModel | null,
   options: readonly CatalogOption[],
   values: Readonly<Record<string, unknown>>,
-  includeCatalogDefaults: boolean
+  includeCatalogDefaults: boolean,
+  modelId: string | null
 ): Record<string, SessionOptionValue> {
   return Object.fromEntries(
     options.flatMap((option) => {
@@ -278,7 +282,7 @@ function launchModelValues(
           !model &&
           option.kind.type === 'select' &&
           option.kind.choices.length > 0 &&
-          !launchAcceptsChoice(catalog, model, option, explicitValue)
+          !launchAcceptsChoice(catalog, model, option, explicitValue, modelId)
         ) {
           return []
         }
@@ -307,6 +311,6 @@ export function composeAgentLaunchModel(
   const { model, options } = launchOptionsFor(catalog, modelId, values)
   return catalog.composeModelValue(
     modelId,
-    launchModelValues(catalog, model, options, values, false)
+    launchModelValues(catalog, model, options, values, false, modelId)
   )
 }

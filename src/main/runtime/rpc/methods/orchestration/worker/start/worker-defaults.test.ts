@@ -84,6 +84,57 @@ describe('bot worker launch choices', () => {
   })
 })
 
+describe('Antigravity Helium worker launch choices', () => {
+  const runtime: Parameters<typeof withBotWorkerDefaults>[0] = {
+    bots: {
+      enabled: () => true,
+      list: () => [{ folderWorkspaceId: 'bot-home', agent: 'antigravity' }]
+    },
+    requireStore: () => ({ getSettings: () => ({}) })
+  }
+
+  function inherited(model: string, effort: string) {
+    const params = withBotWorkerDefaults(
+      runtime,
+      { from: caller.address, agent: 'antigravity' },
+      caller,
+      () => ({ provider: 'antigravity', options: { model, effort } })
+    )
+    return resolveWorkerLaunchPreferences({ ...params, agent: 'antigravity' })
+  }
+
+  it.each(['gemini-helium', 'gemini-helium-xhigh'])(
+    'preserves xhigh for %s through explicit and inherited launches',
+    (model) => {
+      const preferences = { model, effort: 'xhigh' }
+      expect(inherited(model, 'xhigh').preferences).toEqual(preferences)
+      expect(
+        resolveWorkerLaunchPreferences({ agent: 'antigravity', ...preferences }).preferences
+      ).toEqual(preferences)
+      expect(resolveAgentSessionOptionLaunch('antigravity', preferences, [], false).args).toEqual([
+        '--model',
+        model,
+        '--effort',
+        'xhigh'
+      ])
+    }
+  )
+
+  it('falls back for unsupported inherited efforts and rejects explicit requests for them', () => {
+    for (const [model, effort] of [
+      ['gemini-helium', 'max'],
+      ['gemini-3.1-pro', 'xhigh']
+    ]) {
+      const launch = inherited(model, effort)
+      expect(launch.preferences).toBeUndefined()
+      expect(launch.warning).toContain(`model ${model} does not support effort ${effort}`)
+      expect(() => resolveWorkerLaunchPreferences({ agent: 'antigravity', model, effort })).toThrow(
+        `model ${model} does not support effort ${effort}`
+      )
+    }
+  })
+})
+
 describe('OpenCode bot worker placement', () => {
   const model = 'anthropic/claude-sonnet-4-5'
   const probeRefusal = new OrchestrationError(

@@ -123,6 +123,10 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     midSession: { kind: 'agent-picker', command: '/model' }
   },
   unknownModelOptions: [ANTIGRAVITY_EFFORT],
+  unknownModelLaunchOnlyEffortsById: new Map([
+    ['gemini-helium', ['xhigh']],
+    ['gemini-helium-xhigh', ['xhigh']]
+  ]),
   composeModelValue: (modelId, values) => composeAntigravityLaunchModel(modelId, values.effort)
 }
 
