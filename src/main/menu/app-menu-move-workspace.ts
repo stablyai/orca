@@ -1,5 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import {
+  isNonFloatingWindowClaim,
   workspaceIdentityOf,
   type WindowClaim,
   type WindowWorkspaceRef
@@ -25,6 +26,28 @@ export function resolveLocalBotForWorkspaceRef(
     (entry) => folderWorkspaceKeyOf(entry.folderWorkspaceId) === ref.workspaceKey
   )
   return bot ? { botId: bot.id } : null
+}
+
+function isSoleNonFloatingClaimForActive(
+  claims: readonly WindowClaim[] | undefined,
+  active: WindowWorkspaceRef
+): boolean {
+  if (!claims) {
+    return false
+  }
+  const nonFloating = claims.filter(isNonFloatingWindowClaim)
+  if (nonFloating.length !== 1) {
+    return false
+  }
+  const sole = nonFloating[0]
+  return (
+    (sole.kind === 'bot' &&
+      sole.hostId === active.hostId &&
+      sole.homeWorkspaceKey === active.workspaceKey) ||
+    (sole.kind === 'workspace' &&
+      sole.hostId === active.hostId &&
+      sole.workspaceKey === active.workspaceKey)
+  )
 }
 
 /** Whether "Move Workspace to New Window" can pop out the focused window's active workspace. */
@@ -54,21 +77,10 @@ export function canMoveWorkspaceToNewWindowFromFocused(params: {
   if (!active) {
     return false
   }
-  const primary = ownership
+  const windowClaims = ownership
     .claimsSnapshot()
-    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims[0]
-  if (
-    primary?.kind === 'bot' &&
-    primary.hostId === active.hostId &&
-    primary.homeWorkspaceKey === active.workspaceKey
-  ) {
-    return false
-  }
-  return !(
-    primary?.kind === 'workspace' &&
-    primary.hostId === active.hostId &&
-    primary.workspaceKey === active.workspaceKey
-  )
+    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
+  return !isSoleNonFloatingClaimForActive(windowClaims, active)
 }
 
 /** Execute "Move Workspace to New Window" and surface refusal feedback instead of silently doing nothing. */
@@ -108,18 +120,11 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     sendMoveFailed({ workspaces: [], targetWindowKey: '', reason: 'no_active_workspace' })
     return false
   }
-  const primaryClaim = ownership
+  const windowClaims = ownership
     .claimsSnapshot?.()
-    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims[0]
-  if (
-    (primaryClaim?.kind === 'bot' &&
-      primaryClaim.hostId === activeWorkspace.hostId &&
-      primaryClaim.homeWorkspaceKey === activeWorkspace.workspaceKey) ||
-    (primaryClaim?.kind === 'workspace' &&
-      primaryClaim.hostId === activeWorkspace.hostId &&
-      primaryClaim.workspaceKey === activeWorkspace.workspaceKey)
-  ) {
-    // Already viewing this window's own primary workspace.
+    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
+  if (isSoleNonFloatingClaimForActive(windowClaims, activeWorkspace)) {
+    // Already viewing this window's sole non-floating claim.
     return false
   }
   // Main does not hold paired-host bot folder IDs; let the focused renderer classify remote folder homes.

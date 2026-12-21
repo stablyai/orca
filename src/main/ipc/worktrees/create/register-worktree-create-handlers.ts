@@ -68,7 +68,8 @@ export function registerWorktreeCreateHandlers(
     const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
     const senderWindow = host.resolveSenderWindow(sender)
     const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
-    if (senderWindow?.kind === 'workspace' && host.ownerOf(createdWorkspace) !== creatorWindowKey) {
+    const isSecondarySidebar = senderWindow?.kind === 'workspace' || senderWindow?.kind === 'bot'
+    if (isSecondarySidebar && host.ownerOf(createdWorkspace) !== creatorWindowKey) {
       try {
         await runtime.windowOwnership.claim(
           {
