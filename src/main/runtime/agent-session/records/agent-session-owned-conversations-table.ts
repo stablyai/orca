@@ -2,28 +2,22 @@
 // Worker-safe: never import runtime agent registries here.
 
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { decodePersistedAgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type Database from '../../../sqlite/sync-database'
-import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
-import { isProviderHandoffBoundaryIntact } from './agent-session-record-provider-switch'
+import {
+  intactHandoffOwnedRows,
+  ownedConversationKey,
+  type StoredOwnedConversationRow
+} from './agent-session-owned-conversation-rows'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
-export type StoredOwnedConversationRow = {
-  provider: string
-  nativeId: string
-  sessionId: string
-  accountHomeJson: string | null
-}
-
 export type OwnedConversationsDelta = {
   upsert: StoredOwnedConversationRow[]
-  upsertIfAbsent: StoredOwnedConversationRow[]
+  /** Handoff identities: replace only an owner with no record and no tombstone. */
+  upsertOverAbsent: StoredOwnedConversationRow[]
   removeBySessionIds: string[]
 }
-
-const pairKey = (provider: string, nativeId: string): string => `${provider}\0${nativeId}`
 
 export function ensureAgentSessionOwnedConversationsTable(db: Database.Database): void {
   db.exec(`CREATE TABLE IF NOT EXISTS agent_session_owned_conversations (
@@ -37,118 +31,72 @@ export function ensureAgentSessionOwnedConversationsTable(db: Database.Database)
     ON agent_session_owned_conversations (session_id)`)
 }
 
-function text(row: SqliteRow, column: string): string | null {
-  const value = row[column]
-  return typeof value === 'string' ? value : null
+export const TABLE_PRESENT =
+  "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?"
+
+/** Read raw rows once on open; a read-only open of an older build's database retains none. */
+export function ownedConversationRows(db: Database.Database): StoredOwnedConversationRow[] {
+  const present = db.prepare(TABLE_PRESENT).get('agent_session_owned_conversations')
+  const select =
+    'SELECT provider, native_id, session_id, account_home_json AS home FROM agent_session_owned_conversations'
+  return (present ? db.prepare(select).all() : []).map((row) => ({
+    provider: String(row.provider),
+    nativeId: String(row.native_id),
+    sessionId: String(row.session_id),
+    accountHomeJson: typeof row.home === 'string' ? row.home : null
+  }))
 }
 
-/** Read raw rows once on open; missing table on read-only open means no retained rows. */
-export function readAgentSessionOwnedConversations(
-  db: Database.Database
-): StoredOwnedConversationRow[] {
-  if (
-    !db
-      .prepare(
-        "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'agent_session_owned_conversations'"
-      )
-      .get()
-  ) {
-    return []
-  }
-  const rows: StoredOwnedConversationRow[] = []
-  for (const row of db
-    .prepare(
-      'SELECT provider, native_id, session_id, account_home_json FROM agent_session_owned_conversations'
-    )
-    .all()) {
-    const provider = text(row, 'provider')
-    const nativeId = text(row, 'native_id')
-    const sessionId = text(row, 'session_id')
-    if (provider !== null && nativeId !== null && sessionId !== null) {
-      rows.push({ provider, nativeId, sessionId, accountHomeJson: text(row, 'account_home_json') })
-    }
-  }
-  return rows
-}
+const UPSERT = `INSERT INTO agent_session_owned_conversations AS o (provider, native_id, session_id, account_home_json)
+  VALUES (?, ?, ?, ?) ON CONFLICT(provider, native_id) DO UPDATE SET
+  session_id = excluded.session_id, account_home_json = excluded.account_home_json`
 
-/** Persist the exact delta inside the record transaction and return the applied delta. */
+// Unreadable records still have a row; unreadable tombstones are skipped as their readers skip them.
+const OVER_ABSENT = `${UPSERT}
+  WHERE NOT EXISTS (SELECT 1 FROM agent_session_records r WHERE r.session_id = o.session_id)
+  AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m,
+    json_each(CASE WHEN json_valid(m.value) THEN m.value ELSE '{}' END, '$.sessionIds') s
+    WHERE m.key >= 'chat.deleted:' AND m.key < 'chat.deleted;' AND s.value = o.session_id)`
+
+/** Persist the delta inside the record transaction and return what actually changed. */
 export function writeAgentSessionOwnedConversations(
   db: Database.Database,
   delta: OwnedConversationsDelta
-): OwnedConversationsDelta | undefined {
-  const appliedUpsert: StoredOwnedConversationRow[] = []
-  const appliedUpsertIfAbsent: StoredOwnedConversationRow[] = []
-  const appliedRemove: string[] = []
-  if (delta.upsert.length > 0) {
-    const stmt = db.prepare(
-      `INSERT INTO agent_session_owned_conversations (provider, native_id, session_id, account_home_json)
-       VALUES (?, ?, ?, ?) ON CONFLICT(provider, native_id) DO UPDATE SET
-       session_id = excluded.session_id, account_home_json = excluded.account_home_json`
+): OwnedConversationsDelta {
+  const run = (sql: string, rows: readonly StoredOwnedConversationRow[]) => {
+    const stmt = rows.length > 0 ? db.prepare(sql) : null
+    return rows.filter(
+      (r) => stmt!.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson).changes > 0
     )
-    for (const r of delta.upsert) {
-      stmt.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson)
-      appliedUpsert.push(r)
-    }
   }
-  if (delta.upsertIfAbsent.length > 0) {
-    const stmt = db.prepare(
-      `INSERT INTO agent_session_owned_conversations (provider, native_id, session_id, account_home_json)
-       VALUES (?, ?, ?, ?) ON CONFLICT(provider, native_id) DO NOTHING`
-    )
-    for (const r of delta.upsertIfAbsent) {
-      if (stmt.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson).changes > 0) {
-        appliedUpsertIfAbsent.push(r)
-      }
-    }
-  }
+  run(UPSERT, delta.upsert)
+  const upsertOverAbsent = run(OVER_ABSENT, delta.upsertOverAbsent)
   if (delta.removeBySessionIds.length > 0) {
     const stmt = db.prepare('DELETE FROM agent_session_owned_conversations WHERE session_id = ?')
-    for (const id of delta.removeBySessionIds) {
-      stmt.run(id)
-      appliedRemove.push(id)
-    }
+    delta.removeBySessionIds.forEach((id) => stmt.run(id))
   }
-  return appliedUpsert.length || appliedUpsertIfAbsent.length || appliedRemove.length
-    ? {
-        upsert: appliedUpsert,
-        upsertIfAbsent: appliedUpsertIfAbsent,
-        removeBySessionIds: appliedRemove
-      }
-    : undefined
+  return { ...delta, upsertOverAbsent }
 }
 
-/** Still-valid previousHandleChain identities from an already loaded reversible handoff. */
-export function intactHandoffOwnedRows(record: AgentSessionRecord): StoredOwnedConversationRow[] {
-  const handoff = record.providerHandoff
-  if (!handoff?.previousHandleChain || !isProviderHandoffBoundaryIntact(record)) {
-    return []
-  }
-  const chain = decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain)
-  if (!chain || chain.length === 0) {
-    return []
-  }
-  const accountHomeJson = handoff.previousAccountHome
-    ? JSON.stringify(handoff.previousAccountHome)
-    : null
-  const seen = new Set<string>()
-  const rows: StoredOwnedConversationRow[] = []
-  for (const { handle } of chain) {
-    const key = pairKey(handle.agent, handle.nativeId)
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    rows.push({
-      provider: handle.agent,
-      nativeId: handle.nativeId,
-      sessionId: record.sessionId,
-      accountHomeJson
-    })
+const unchanged = (before: AgentSessionRecord, after: AgentSessionRecord) =>
+  before.provider === after.provider &&
+  before.providerHandleChain === after.providerHandleChain &&
+  before.providerHandoff === after.providerHandoff &&
+  (!before.providerHandoff || before.providerContextBoundary === after.providerContextBoundary)
+
+type LostRows = Map<string, { row: StoredOwnedConversationRow; overAbsent: boolean }>
+
+// A direct chain loss outranks a handoff identity for the same key.
+function lose(lost: LostRows | null, row: StoredOwnedConversationRow, overAbsent: boolean) {
+  const rows: LostRows = lost ?? new Map()
+  const key = ownedConversationKey(row.provider, row.nativeId)
+  if (!overAbsent || !rows.has(key)) {
+    rows.set(key, { row, overAbsent })
   }
   return rows
 }
 
-/** Derive displaced ownership rows from actual changed record IDs before constructing acknowledgements. */
+/** Identities a committed record change loses, derived from actually changed record IDs. */
 export function deriveOwnedConversationsDelta(
   mutation: AgentSessionStoreMutation,
   beforeState: AgentSessionStoreState,
@@ -156,116 +104,55 @@ export function deriveOwnedConversationsDelta(
   writes: AgentSessionStoreRowWrites,
   value: unknown
 ): OwnedConversationsDelta | null {
-  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat') {
+  const command = mutation.kind === 'command' ? mutation.command : null
+  if (command?.kind === 'forget-chat') {
     return value === true && writes.records.remove.length > 0
-      ? {
-          upsert: [],
-          upsertIfAbsent: [],
-          removeBySessionIds: [...new Set(mutation.command.sessionIds)]
-        }
+      ? { upsert: [], upsertOverAbsent: [], removeBySessionIds: [...new Set(command.sessionIds)] }
       : null
   }
-  const upsert: StoredOwnedConversationRow[] = []
-  const upsertIfAbsent: StoredOwnedConversationRow[] = []
-  const seenUpsert = new Set<string>()
-  const seenIfAbsent = new Set<string>()
-  const addUpsert = (row: StoredOwnedConversationRow) => {
-    const key = pairKey(row.provider, row.nativeId)
-    if (!seenUpsert.has(key)) {
-      seenUpsert.add(key)
-      upsert.push(row)
-    }
-  }
-  const addIfAbsent = (row: StoredOwnedConversationRow) => {
-    const key = pairKey(row.provider, row.nativeId)
-    if (!seenUpsert.has(key) && !seenIfAbsent.has(key)) {
-      seenIfAbsent.add(key)
-      upsertIfAbsent.push(row)
-    }
-  }
-
-  if (
-    mutation.kind === 'command' &&
-    mutation.command.kind === 'forget-idle' &&
-    value === true &&
-    writes.records.remove.length > 0
-  ) {
-    for (const sessionId of writes.records.remove) {
-      const before = beforeState.records.get(sessionId)
-      if (!before) {
-        continue
-      }
-      if (before.providerHandleChain.length > 0) {
-        const accountHomeJson = JSON.stringify(before.accountHome)
-        for (const { handle } of before.providerHandleChain) {
-          addUpsert({
-            provider: before.provider,
-            nativeId: handle.nativeId,
-            sessionId,
-            accountHomeJson
-          })
-        }
-      }
-      for (const row of intactHandoffOwnedRows(before)) {
-        addIfAbsent(row)
-      }
-    }
-  }
-
-  for (const [sessionId] of writes.records.upsert) {
+  let lost: LostRows | null = null
+  const idleRemoved = command?.kind === 'forget-idle' && value === true ? writes.records.remove : []
+  for (const sessionId of [...idleRemoved, ...writes.records.upsert.map(([id]) => id)]) {
     const before = beforeState.records.get(sessionId)
     const after = afterState.records.get(sessionId)
-    if (
-      !before ||
-      !after ||
-      (before.provider === after.provider &&
-        before.providerHandleChain === after.providerHandleChain &&
-        before.providerHandoff === after.providerHandoff &&
-        (!before.providerHandoff ||
-          before.providerContextBoundary === after.providerContextBoundary))
-    ) {
+    if (!before || (after && unchanged(before, after))) {
       continue
     }
-    const afterActive = new Set(
-      after.providerHandleChain.map(({ handle }) => pairKey(after.provider, handle.nativeId))
-    )
-    if (
-      before.providerHandleChain.length > 0 &&
-      (before.provider !== after.provider ||
-        before.providerHandleChain !== after.providerHandleChain)
-    ) {
-      let accountHomeJson: string | undefined
-      for (const { handle } of before.providerHandleChain) {
-        if (!afterActive.has(pairKey(before.provider, handle.nativeId))) {
-          accountHomeJson ??= JSON.stringify(before.accountHome)
-          addUpsert({
-            provider: before.provider,
-            nativeId: handle.nativeId,
-            sessionId,
-            accountHomeJson
-          })
+    const active = new Set<string>()
+    for (const { handle } of after?.providerHandleChain ?? []) {
+      active.add(ownedConversationKey(after!.provider, handle.nativeId))
+    }
+    let accountHomeJson: string | undefined
+    for (const { handle } of before.providerHandleChain) {
+      if (!active.has(ownedConversationKey(before.provider, handle.nativeId))) {
+        accountHomeJson ??= JSON.stringify(before.accountHome)
+        const row = {
+          provider: before.provider,
+          nativeId: handle.nativeId,
+          sessionId,
+          accountHomeJson
         }
+        lost = lose(lost, row, false)
       }
     }
-    const sameIntactHandoff =
-      before.providerHandoff?.previousHandleChain !== undefined &&
-      after.providerHandoff?.previousHandleChain === before.providerHandoff.previousHandleChain &&
-      isProviderHandoffBoundaryIntact(before) &&
-      isProviderHandoffBoundaryIntact(after)
-    if (before.providerHandoff?.previousHandleChain && !sameIntactHandoff) {
-      const afterHandoff = new Set(
-        intactHandoffOwnedRows(after).map((row) => pairKey(row.provider, row.nativeId))
-      )
-      for (const row of intactHandoffOwnedRows(before)) {
-        const key = pairKey(row.provider, row.nativeId)
-        if (!afterActive.has(key) && !afterHandoff.has(key)) {
-          addIfAbsent(row)
-        }
+    const handoff = after ? intactHandoffOwnedRows(after) : []
+    for (const row of intactHandoffOwnedRows(before)) {
+      const key = ownedConversationKey(row.provider, row.nativeId)
+      if (
+        !active.has(key) &&
+        !handoff.some((r) => ownedConversationKey(r.provider, r.nativeId) === key)
+      ) {
+        lost = lose(lost, row, true)
       }
     }
   }
-
-  return upsert.length || upsertIfAbsent.length
-    ? { upsert, upsertIfAbsent, removeBySessionIds: [] }
-    : null
+  if (!lost) {
+    return null
+  }
+  const entries = [...lost.values()]
+  return {
+    upsert: entries.flatMap((e) => (e.overAbsent ? [] : [e.row])),
+    upsertOverAbsent: entries.flatMap((e) => (e.overAbsent ? [e.row] : [])),
+    removeBySessionIds: []
+  }
 }

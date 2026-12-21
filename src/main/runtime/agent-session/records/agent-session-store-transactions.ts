@@ -3,7 +3,6 @@ import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keye
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
-import type { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
 import type {
   AgentSessionStoreCommand,
   AgentSessionStoreCommandResult
@@ -48,6 +47,7 @@ export class AgentSessionStoreTransactions {
   readonly acceptedSendListeners = new Set<(sessionId: string) => void>()
   readonly deathEvidenceListeners = new Set<(sessionId: string) => void>()
   readonly heldChangeListeners = new Set<() => void>()
+  readonly storeResultListeners = new Set<(stores: readonly JournalWriterEffectResult[]) => void>()
   readonly recordsChanged = new AgentSessionRecordsChanged()
   private published: AgentSessionStoreState
   /** Moves only when a commit changes what chat sender identity reads. */
@@ -67,8 +67,7 @@ export class AgentSessionStoreTransactions {
     loaded: AgentSessionStoreState,
     hostId: string,
     readonly legacySessionTabIds: readonly string[],
-    readonly clearIndex: AgentSessionClearIndex,
-    readonly ownedConversations: AgentSessionOwnedConversationsIndex
+    readonly clearIndex: AgentSessionClearIndex
   ) {
     this.published = {
       ...loaded,
@@ -243,23 +242,25 @@ export class AgentSessionStoreTransactions {
   private publishResults(results: readonly JournalWriterEffectResult[]) {
     try {
       const stores = results.map((result) => {
-        if (result && typeof result === 'object' && 'kind' in result && result.kind === 'store') {
-          return result
+        if (
+          !result ||
+          typeof result !== 'object' ||
+          !('kind' in result) ||
+          result.kind !== 'store'
+        ) {
+          throw new Error('the writer returned a different store result')
         }
-        throw new Error('the writer returned a different store result')
+        return result
       })
+      // Before listeners, and even when the cache patch nets out empty.
+      this.storeResultListeners.forEach((listener) => listener(stores))
       const patch = prepareAgentSessionStoreCachePatch(
         this.published,
         stores.map((result) => result.writes)
       )
-      if (!patch.writes) {
-        this.ownedConversations.applyResults(stores)
-      } else {
-        this.publish(patch.next, patch.before, patch.writes, () => {
-          adoptAgentSessionStoreCachePatch(this.published, patch.next, patch.writes!)
-          this.ownedConversations.applyResults(stores)
-        })
-      }
+      this.publish(patch.next, patch.before, patch.writes, () => {
+        adoptAgentSessionStoreCachePatch(this.published, patch.next, patch.writes!)
+      })
       return stores
     } catch (error) {
       this.journalDatabase.fault(error instanceof Error ? error : new Error(String(error)))

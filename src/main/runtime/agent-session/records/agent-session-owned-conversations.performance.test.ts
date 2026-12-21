@@ -1,0 +1,239 @@
+// Perf contract (#76494): a write that leaves a record's provider identity untouched (lease
+// renewal, operation-only receipt) reads none of its links and adds no SQL however many displaced
+// rows exist, and resume lookups never decode an unrelated displaced account home.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { countIo } from '../../../../shared/testing/operation-count.test-support'
+import { findResumeOwnership } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
+import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
+import { emptyJournalWriterStoreRows } from '../../../native-chat/agent-session-journal/journal-writer-store-mutation'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
+import { NodeSqliteStatement } from '../../../sqlite/node-sqlite-statement'
+import SyncDatabase from '../../../sqlite/sync-database'
+import { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
+import { deriveOwnedConversationsDelta } from './agent-session-owned-conversations-table'
+import { HOMES, NOW, releasedChat } from './agent-session-owned-conversations.test-fixture'
+import { storedTestAgentSessionRecord } from './agent-session-record-store-persistence.test-fixture'
+import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
+import type { AgentSessionStoreState } from './agent-session-store-state'
+
+const cleanup: (() => void)[] = []
+afterEach(() => {
+  setStructuredAgentSessionHost(null)
+  cleanup.splice(0).forEach((fn) => fn())
+})
+
+const ids = (size: number) => Array.from({ length: size }, (_, i) => `native-${i}`)
+const state = (record: AgentSessionRecord): AgentSessionStoreState => ({
+  records: new Map([[record.sessionId, record]]),
+  operations: new Map(),
+  unreadableRecords: new Map(),
+  retiredClaimKeys: [],
+  sessionTabs: null
+})
+const renew: AgentSessionStoreMutation = {
+  kind: 'command',
+  command: {
+    kind: 'renew',
+    renewals: [
+      {
+        sessionId: 'chat-live',
+        fence: 2,
+        childProbe: { outcome: 'identity-matched', matchedOn: ['spawn-token'] },
+        now: NOW
+      }
+    ],
+    leaseTtlMs: 30_000
+  }
+}
+const clear = (sessionId: string, operationId: string): AgentSessionStoreMutation => ({
+  kind: 'clear',
+  clear: {
+    sessionId,
+    fence: 2,
+    command: {
+      command: 'clear',
+      phase: 'committed',
+      state: 'completed',
+      callerKey: 'c',
+      operationId
+    },
+    now: NOW
+  },
+  operation: { callerKey: 'c', operationId }
+})
+
+describe('displaced conversation ownership cost', () => {
+  it('reads no links for an unchanged chain at N and 10N, and a clear reads its chain once', () => {
+    for (const size of [300, 3_000]) {
+      let linkReads = 0
+      const record = releasedChat('chat-live', 'claude', ids(size))
+      const chain = new Proxy(record.providerHandleChain, {
+        get: (target, key, receiver) => {
+          linkReads += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0
+          return Reflect.get(target, key, receiver)
+        }
+      })
+      const before = { ...record, providerHandleChain: chain }
+      const derive = (after: AgentSessionRecord) => {
+        linkReads = 0
+        const writes = emptyJournalWriterStoreRows()
+        writes.records.upsert.push([after.sessionId, '{}'])
+        const delta = deriveOwnedConversationsDelta(
+          renew,
+          state(before),
+          state(after),
+          writes,
+          null
+        )
+        return [linkReads, delta?.upsert.length ?? 0]
+      }
+      const renewed = { ...before, lease: { ...before.lease, runtimeFence: 3 } }
+      expect([derive(renewed), derive(renewed), derive(renewed)], `at ${size}`).toEqual([
+        [0, 0],
+        [0, 0],
+        [0, 0]
+      ])
+      expect(derive({ ...before, providerHandleChain: [] }), `at ${size}`).toEqual([size, size])
+    }
+  })
+
+  it('runs the same SQL per write at N and 10N displaced rows', () => {
+    const io = countIo()
+    cleanup.push(io.restore)
+    io.spy('sql', NodeSqliteStatement.prototype, 'run', 'get', 'all', 'iterate')
+    io.spy('sql', SyncDatabase.prototype, 'exec')
+    for (const size of [300, 3_000]) {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-owned-perf-'))
+      cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+      const { db } = openJournalDomainDatabase(join(dir, 'domain.db'))
+      cleanup.push(() => db.close())
+      const location = releasedChat('chat-idle', 'claude', []).location
+      runJournalTransaction(db, () => {
+        const insert = db.prepare(
+          'INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?, ?)'
+        )
+        ids(size).forEach((id, i) =>
+          insert.run('claude', id, `old-chat-${i}`, JSON.stringify(HOMES.claude))
+        )
+        const save = db.prepare(
+          'INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)'
+        )
+        for (const record of [
+          agentSessionRecordFixture(
+            agentSessionLeaseFixture({
+              sessionId: 'chat-live',
+              claimStatus: 'live',
+              provenHandleLinkId: 'link-1',
+              runtimeFence: 2,
+              unreconciled: false
+            })
+          ),
+          releasedChat('chat-cleared', 'claude', ['clear-1']),
+          releasedChat('chat-idle', 'claude', ['idle-1']),
+          releasedChat('chat-deleted', 'claude', ['deleted-1'])
+        ]) {
+          save.run(record.sessionId, JSON.stringify(storedTestAgentSessionRecord(record)))
+        }
+      })
+      const sql = (input: AgentSessionStoreMutation) => {
+        const start = io.read()
+        runJournalTransaction(db, () =>
+          applyJournalWriterStoreEffect(db, { kind: 'store', mutation: { input } })
+        )
+        return io.delta(start).sql
+      }
+      expect(
+        [
+          sql(renew),
+          sql(renew),
+          sql(clear('chat-cleared', 'op-1')),
+          sql(clear('chat-cleared', 'op-2')),
+          sql({
+            kind: 'command',
+            command: {
+              kind: 'forget-idle',
+              sessionId: 'chat-idle',
+              location,
+              idleBefore: NOW,
+              legacyTabIds: [],
+              tabless: true
+            }
+          }),
+          sql({
+            kind: 'command',
+            command: {
+              kind: 'forget-chat',
+              chatId: 'chat-deleted',
+              sessionIds: ['chat-deleted'],
+              conversations: [{ provider: 'claude', providerSessionId: 'deleted-1' }],
+              legacyTabIds: []
+            }
+          })
+        ],
+        `at ${size}`
+      ).toEqual([4, 4, 6, 5, 21, 20])
+    }
+  })
+
+  it.each([300, 3_000, 30_000])(
+    'decodes no unrelated displaced home on resume with %i rows',
+    (size) => {
+      const view = agentSessionConversationView(releasedChat('chat-live', 'codex', ['codex-head']))
+      const index = new AgentSessionOwnedConversationsIndex(
+        ids(size).map((nativeId) => ({
+          provider: 'claude',
+          nativeId,
+          sessionId: 'chat-live',
+          accountHomeJson: JSON.stringify(HOMES.claude)
+        })),
+        { records: new Map(), unreadableRecords: new Map() }
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume lookups read only these store members.
+      const store = {
+        listConversations: () => [view],
+        getConversation: (id: string) => (id === 'chat-live' ? view : null),
+        deletedChats: new DeletedChats(),
+        findOwnedConversations: (provider: string, id: string) => index.findExact(provider, id),
+        listOwnedConversationsForSession: (id: string) => index.forOwner(id)
+      } as never
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these lookups read only the host's store.
+      setStructuredAgentSessionHost({ deps: { store } } as never)
+      const decoded = () =>
+        index.forOwner('chat-live').filter((entry) => entry.parsedAccountHome !== undefined).length
+      expect(
+        findResumeOwnership({
+          agent: 'opencode',
+          sessionId: 'native-7',
+          filePath: '/s/native-7.json'
+        })
+      ).toBeNull()
+      expect(
+        findResumeOwnership({ agent: 'claude', sessionId: 'unrelated', filePath: '' })
+      ).toBeNull()
+      expect(
+        findResumeOwnership({
+          agent: 'claude',
+          sessionId: 'unrelated',
+          filePath: '/p/unrelated.jsonl'
+        })
+      ).toBeNull()
+      expect(decoded()).toBe(0)
+      expect(
+        findResumeOwnership({ agent: 'claude', sessionId: 'native-7', filePath: '' })?.key.home
+      ).toEqual(HOMES.claude)
+      expect(decoded()).toBe(1)
+    }
+  )
+})

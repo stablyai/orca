@@ -11,7 +11,11 @@ import {
   type AgentSessionWorkspaceRekey
 } from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
-import type { IndexedOwnedConversation } from './agent-session-owned-conversations-index'
+import {
+  AgentSessionOwnedConversationsIndex,
+  type IndexedOwnedConversation
+} from './agent-session-owned-conversations-index'
+import type { LoadedAgentSessionStoreState } from './agent-session-store-state'
 import { AgentSessionRecordTabs } from './agent-session-tab-table'
 
 /** Every deleted chat's tombstone, read once as the store opens. */
@@ -28,17 +32,24 @@ export async function readDeletedChats(
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
+  private readonly ownedConversations: AgentSessionOwnedConversationsIndex
   private readonly loadedLocalFolderWorkspaceIds: Set<string>
 
   constructor(
     transactions: AgentSessionStoreTransactions,
     protected readonly journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
+    loaded: Pick<LoadedAgentSessionStoreState, 'localFolderWorkspaceIds' | 'ownedRows'>
   ) {
     super(transactions)
     this.deletedChats = new DeletedChats(deletedChats)
-    this.loadedLocalFolderWorkspaceIds = new Set(loadedLocalFolderWorkspaceIds)
+    this.loadedLocalFolderWorkspaceIds = new Set(loaded.localFolderWorkspaceIds)
+    this.ownedConversations = new AgentSessionOwnedConversationsIndex(
+      loaded.ownedRows ?? [],
+      transactions.state,
+      deletedChats
+    )
+    transactions.storeResultListeners.add(this.ownedConversations.applyResults)
   }
 
   async hideSessionTabs(admit: () => string[]): Promise<void> {
@@ -58,21 +69,19 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   findOwnedConversations = (
     provider: string,
     providerSessionId: string
-  ): IndexedOwnedConversation[] =>
-    this.transactions.ownedConversations.findExact(provider, providerSessionId)
+  ): IndexedOwnedConversation[] => this.ownedConversations.findExact(provider, providerSessionId)
 
   findOwnedConversationsIgnoreCase = (
     provider: string,
     target: string
-  ): readonly IndexedOwnedConversation[] =>
-    this.transactions.ownedConversations.findIgnoreCase(provider, target)
+  ): readonly IndexedOwnedConversation[] => this.ownedConversations.findIgnoreCase(provider, target)
 
   listOwnedConversationsForSession = (sessionId: string): readonly IndexedOwnedConversation[] =>
-    this.transactions.ownedConversations.forOwner(sessionId)
+    this.ownedConversations.forOwner(sessionId)
 
   isDeletedConversation = (provider: string, providerSessionId: string): boolean =>
     this.deletedChats.hasConversation({ provider, providerSessionId }) ||
-    this.transactions.ownedConversations
+    this.ownedConversations
       .findExact(provider, providerSessionId)
       .some((entry) => this.deletedChats.hasSession(entry.sessionId))
 

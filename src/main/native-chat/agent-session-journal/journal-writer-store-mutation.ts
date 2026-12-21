@@ -300,6 +300,6 @@ export function resolveJournalWriterStoreMutation(
     acknowledged,
     ownedConversations,
     value,
-    changed: changed !== null || ownedConversations !== null || touched.operations.remove.length > 0
+    changed: changed !== null || touched.operations.remove.length > 0
   }
 }

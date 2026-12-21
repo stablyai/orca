@@ -52,16 +52,9 @@ export function listStructuredProviderSessionOwnership(
           return key
             ? [
                 {
-                  executionHostId: record.location.executionHostId,
-                  sessionId: record.sessionId,
-                  wslDistro: record.location.wslDistro,
-                  workspaceId: record.location.workspaceId,
-                  ...(record.launchDirectory ? { launchDirectory: record.launchDirectory } : {}),
+                  ...viewOwnership(record),
                   provider: record.provider,
                   providerSessionId: history.rowSessionId(link),
-                  conversationName: record.conversationName,
-                  leaseNeverAcquired: record.leaseNeverAcquired,
-                  ownerObservation: record.ownerObservation,
                   // A repeat resume link of the head's id is the head too.
                   role: keysMayMatch(key, headKey) ? ('head' as const) : ('earlier' as const),
                   key
@@ -73,38 +66,43 @@ export function listStructuredProviderSessionOwnership(
   })
 }
 
-/** Synthesize earlier ownership for a surviving chat even when its active handle chain is empty. */
-export function displacedConversationOwnership(
-  view: AgentSessionConversationView,
-  entry: IndexedOwnedConversation
-): StructuredProviderSessionOwnership | null {
-  const metadata = structuredAgentRuntimeMetadata(entry.provider)
-  if (!metadata) {
-    return null
-  }
+function viewOwnership(view: AgentSessionConversationView) {
   return {
     executionHostId: view.location.executionHostId,
     sessionId: view.sessionId,
     wslDistro: view.location.wslDistro,
     workspaceId: view.location.workspaceId,
     ...(view.launchDirectory ? { launchDirectory: view.launchDirectory } : {}),
-    provider: entry.provider,
-    ownerProvider: view.provider,
-    providerSessionId: entry.providerSessionId,
     conversationName: view.conversationName,
     leaseNeverAcquired: view.leaseNeverAcquired,
-    ownerObservation: view.ownerObservation,
-    role: 'earlier',
-    displaced: true,
-    key: {
-      family: conversationFamily(entry.provider),
-      id: entry.providerSessionId,
-      home: decodeOwnedConversationAccountHome(entry, metadata.definition)
-    }
+    ownerObservation: view.ownerObservation
   }
 }
 
-export type DisplacedOwnershipStore = {
+/** An earlier conversation of a surviving chat, even when its active handle chain is empty. */
+function displacedConversationOwnership(
+  view: AgentSessionConversationView,
+  entry: IndexedOwnedConversation
+): StructuredProviderSessionOwnership | null {
+  const definition = structuredAgentRuntimeMetadata(entry.provider)?.definition
+  return definition
+    ? {
+        ...viewOwnership(view),
+        provider: entry.provider,
+        ownerProvider: view.provider,
+        providerSessionId: entry.providerSessionId,
+        role: 'earlier',
+        displaced: true,
+        key: {
+          family: conversationFamily(entry.provider),
+          id: entry.providerSessionId,
+          home: decodeOwnedConversationAccountHome(entry, definition)
+        }
+      }
+    : null
+}
+
+type DisplacedOwnershipStore = {
   getConversation: (id: string) => AgentSessionConversationView | null
   deletedChats?: { hasSession: (id: string) => boolean }
   listOwnedConversationsForSession?: (sessionId: string) => readonly IndexedOwnedConversation[]
@@ -114,40 +112,40 @@ export function displacedForEntry(
   store: Pick<DisplacedOwnershipStore, 'getConversation' | 'deletedChats'>,
   entry: IndexedOwnedConversation
 ): StructuredProviderSessionOwnership | null {
-  if (store.deletedChats?.hasSession(entry.sessionId)) {
-    return null
-  }
-  const view = store.getConversation(entry.sessionId)
+  const view = store.deletedChats?.hasSession(entry.sessionId)
+    ? null
+    : store.getConversation(entry.sessionId)
   return view ? displacedConversationOwnership(view, entry) : null
 }
 
-/** Live chain ownership plus displaced earlier entries per surviving owner (never walks forgotten rows). */
-export function listOwnershipWithDisplaced(
-  store: Pick<DisplacedOwnershipStore, 'listOwnedConversationsForSession' | 'deletedChats'>,
-  views: readonly AgentSessionConversationView[]
+const ownershipId = (o: { sessionId: string; provider: string; providerSessionId: string }) =>
+  `${o.sessionId}\0${o.provider}\0${o.providerSessionId}`
+
+/** Live ownership plus index-matched entries the live chains do not already name. */
+export function withDisplacedEntries(
+  store: Pick<DisplacedOwnershipStore, 'getConversation' | 'deletedChats'>,
+  live: StructuredProviderSessionOwnership[],
+  entries: readonly IndexedOwnedConversation[]
 ): StructuredProviderSessionOwnership[] {
-  const live = listStructuredProviderSessionOwnership(views)
-  let liveKeys: Set<string> | null = null
-  const displaced: StructuredProviderSessionOwnership[] = []
-  for (const view of views) {
-    const entries = store.deletedChats?.hasSession(view.sessionId)
-      ? undefined
-      : store.listOwnedConversationsForSession?.(view.sessionId)
-    if (!entries?.length) {
-      continue
-    }
-    liveKeys ??= new Set(live.map((o) => `${o.sessionId}\0${o.provider}\0${o.providerSessionId}`))
-    for (const entry of entries) {
-      if (liveKeys.has(`${view.sessionId}\0${entry.provider}\0${entry.providerSessionId}`)) {
-        continue
-      }
-      const ownership = displacedConversationOwnership(view, entry)
-      if (ownership) {
-        displaced.push(ownership)
-      }
-    }
-  }
+  const liveIds = entries.length > 0 ? new Set(live.map(ownershipId)) : null
+  const displaced = entries.flatMap((entry) =>
+    liveIds?.has(ownershipId(entry)) ? [] : (displacedForEntry(store, entry) ?? [])
+  )
   return displaced.length > 0 ? [...live, ...displaced] : live
+}
+
+/** Live chains plus each surviving owner's earlier entries that pass `keep` before any decode. */
+export function listOwnershipWithDisplaced(
+  store: DisplacedOwnershipStore,
+  views: readonly AgentSessionConversationView[],
+  keep: (entry: IndexedOwnedConversation, view: AgentSessionConversationView) => boolean
+): StructuredProviderSessionOwnership[] {
+  const entries = views.flatMap((view) =>
+    (store.listOwnedConversationsForSession?.(view.sessionId) ?? []).filter((entry) =>
+      keep(entry, view)
+    )
+  )
+  return withDisplacedEntries(store, listStructuredProviderSessionOwnership(views), entries)
 }
 
 /** A writer is ruled out only by a never-acquired lease or a proven exit. */

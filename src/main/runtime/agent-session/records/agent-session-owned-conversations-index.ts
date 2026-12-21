@@ -5,31 +5,33 @@ import {
   isAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { decodePersistedAgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionStoredAgent } from '../../../../shared/agent-session/lifecycle/records/agent-session-stored-agent'
-import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 import type {
-  OwnedConversationsDelta,
-  StoredOwnedConversationRow
-} from './agent-session-owned-conversations-table'
-import { isProviderHandoffBoundaryIntact } from './agent-session-record-provider-switch'
+  JournalWriterEffectResult,
+  JournalWriterStoreResult
+} from '../../../native-chat/agent-session-journal/journal-writer-effects'
+import type { DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
+import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
+import {
+  intactHandoffOwnedRows,
+  ownedConversationKey,
+  type StoredOwnedConversationRow
+} from './agent-session-owned-conversation-rows'
+import type { AgentSessionStoreState } from './agent-session-store-state'
 
-export type IndexedOwnedConversation = {
-  readonly provider: string
-  readonly nativeId: string
+export type IndexedOwnedConversation = StoredOwnedConversationRow & {
+  /** Row ID as Session History names it; Pi's differs from the raw native ID. */
   readonly providerSessionId: string
-  readonly sessionId: string
-  readonly accountHomeJson: string | null
-  /** Cached on first use; invalidated whenever the entry is replaced. */
+  /** Cached on first use; a replaced row gets a new entry. */
   parsedAccountHome?: AgentSessionAccountHome | null
 }
 
-const pairKey = (provider: string, id: string): string => `${provider}\0${id}`
-
-function normalizeProviderSessionId(provider: string, nativeId: string): string {
-  const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-  return history ? history.rowSessionId({ handle: { nativeId } }) : nativeId
+function parseJson(json: string | null): unknown {
+  try {
+    return json === null ? null : JSON.parse(json)
+  } catch {
+    return null
+  }
 }
 
 /** Decode and validate the captured account home lazily on first use. */
@@ -37,179 +39,111 @@ export function decodeOwnedConversationAccountHome(
   entry: IndexedOwnedConversation,
   definition: AgentSessionStoredAgent
 ): AgentSessionAccountHome | null {
-  if (entry.parsedAccountHome !== undefined) {
-    return entry.parsedAccountHome
+  if (entry.parsedAccountHome === undefined) {
+    const parsed = parseJson(entry.accountHomeJson)
+    entry.parsedAccountHome =
+      isAgentSessionAccountHome(parsed) && agentPinsAccountHome(definition, parsed) ? parsed : null
   }
-  if (entry.accountHomeJson === null) {
-    return (entry.parsedAccountHome = null)
-  }
-  try {
-    const parsed: unknown = JSON.parse(entry.accountHomeJson)
-    return (entry.parsedAccountHome =
-      isAgentSessionAccountHome(parsed) && agentPinsAccountHome(definition, parsed) ? parsed : null)
-  } catch {
-    return (entry.parsedAccountHome = null)
-  }
+  return entry.parsedAccountHome
 }
+
+const isStoreResult = (result: JournalWriterEffectResult): result is JournalWriterStoreResult =>
+  typeof result === 'object' && result !== null && 'kind' in result && result.kind === 'store'
 
 export class AgentSessionOwnedConversationsIndex {
   private readonly byRawKey = new Map<string, IndexedOwnedConversation>()
-  private readonly byLowerRowKey = new Map<
-    string,
-    IndexedOwnedConversation | IndexedOwnedConversation[]
-  >()
+  // Row-ID buckets are tiny arrays; owner buckets are sets so a large owner removes in O(1).
+  private readonly byLowerRowKey = new Map<string, IndexedOwnedConversation[]>()
   private readonly byOwner = new Map<string, Set<IndexedOwnedConversation>>()
 
   constructor(
     rows: readonly StoredOwnedConversationRow[],
-    records: ReadonlyMap<string, AgentSessionRecord>
+    state: Pick<AgentSessionStoreState, 'records' | 'unreadableRecords'>,
+    deletedChats: readonly DeletedChat[] = []
   ) {
-    for (const row of rows) {
-      this.addRow(row)
-    }
-    // On upgrade, derive still-valid previousHandleChain entries without overwriting stored or active matches.
-    let activeOwners: Map<string, string> | null = null
-    for (const record of records.values()) {
-      const handoff = record.providerHandoff
-      if (!handoff?.previousHandleChain || !isProviderHandoffBoundaryIntact(record)) {
-        continue
-      }
-      const handoffChain = decodePersistedAgentSessionProviderHandleChain(
-        handoff.previousHandleChain
-      )
-      if (!handoffChain?.length) {
-        continue
-      }
-      if (!activeOwners) {
-        activeOwners = new Map()
-        for (const other of records.values()) {
-          for (const { handle } of other.providerHandleChain) {
-            activeOwners.set(pairKey(other.provider, handle.nativeId), other.sessionId)
-          }
-        }
-      }
-      const accountHomeJson = handoff.previousAccountHome
-        ? JSON.stringify(handoff.previousAccountHome)
-        : null
-      for (const { handle } of handoffChain) {
-        const rawKey = pairKey(handle.agent, handle.nativeId)
-        const activeOwner = activeOwners.get(rawKey)
-        if (
-          !this.byRawKey.has(rawKey) &&
-          (activeOwner === undefined || activeOwner === record.sessionId)
-        ) {
-          this.addRow({
-            provider: handle.agent,
-            nativeId: handle.nativeId,
-            sessionId: record.sessionId,
-            accountHomeJson
-          })
+    rows.forEach(this.addRow)
+    // Upgraded handoffs: never overwrite an active match, a readable or unreadable owner, or a tombstone.
+    let active: Set<string> | null = null
+    for (const record of state.records.values()) {
+      for (const row of intactHandoffOwnedRows(record)) {
+        const key = ownedConversationKey(row.provider, row.nativeId)
+        active ??= new Set(
+          [...state.records.values()].flatMap((other) =>
+            other.providerHandleChain.map(({ handle }) =>
+              ownedConversationKey(other.provider, handle.nativeId)
+            )
+          )
+        )
+        const owner = this.byRawKey.get(key)?.sessionId
+        const replaceable =
+          owner === undefined ||
+          (!state.records.has(owner) &&
+            !state.unreadableRecords.has(owner) &&
+            !deletedChats.some((chat) => chat.sessionIds.includes(owner)))
+        if (replaceable && !active.has(key)) {
+          this.addRow(row)
         }
       }
     }
   }
 
-  applyResults(results: readonly { ownedConversations?: OwnedConversationsDelta }[]): void {
+  readonly applyResults = (results: readonly JournalWriterEffectResult[]): void => {
     for (const result of results) {
-      if (result.ownedConversations) {
-        this.applyDelta(result.ownedConversations)
-      }
-    }
-  }
-
-  applyDelta(delta: OwnedConversationsDelta): void {
-    for (const row of delta.upsert) {
-      this.addRow(row)
-    }
-    for (const row of delta.upsertIfAbsent) {
-      if (!this.byRawKey.has(pairKey(row.provider, row.nativeId))) {
-        this.addRow(row)
-      }
-    }
-    for (const sessionId of delta.removeBySessionIds) {
-      const bucket = this.byOwner.get(sessionId)
-      if (!bucket) {
-        continue
-      }
-      for (const entry of bucket) {
-        this.removeEntry(entry)
+      const delta = isStoreResult(result) ? result.ownedConversations : undefined
+      delta?.upsert.forEach(this.addRow)
+      delta?.upsertOverAbsent.forEach(this.addRow)
+      for (const sessionId of delta?.removeBySessionIds ?? []) {
+        this.byOwner.get(sessionId)?.forEach(this.removeEntry)
       }
     }
   }
 
   findExact(provider: string, providerSessionId: string): IndexedOwnedConversation[] {
-    const slot = this.byLowerRowKey.get(pairKey(provider, providerSessionId.toLowerCase()))
-    if (!slot) {
-      return []
-    }
-    return Array.isArray(slot)
-      ? slot.filter((entry) => entry.providerSessionId === providerSessionId)
-      : slot.providerSessionId === providerSessionId
-        ? [slot]
-        : []
+    return this.findIgnoreCase(provider, providerSessionId).filter(
+      (entry) => entry.providerSessionId === providerSessionId
+    )
   }
 
   findIgnoreCase(provider: string, target: string): readonly IndexedOwnedConversation[] {
-    const slot = this.byLowerRowKey.get(pairKey(provider, target.toLowerCase()))
-    return !slot ? [] : Array.isArray(slot) ? slot : [slot]
+    return this.byLowerRowKey.get(ownedConversationKey(provider, target.toLowerCase())) ?? []
   }
 
-  forOwner(sessionId: string): readonly IndexedOwnedConversation[] {
-    const bucket = this.byOwner.get(sessionId)
-    return bucket ? [...bucket] : []
+  forOwner(sessionId: string): IndexedOwnedConversation[] {
+    return [...(this.byOwner.get(sessionId) ?? [])]
   }
 
-  private addRow(row: StoredOwnedConversationRow): void {
-    const rawKey = pairKey(row.provider, row.nativeId)
+  private readonly addRow = (row: StoredOwnedConversationRow): void => {
+    const rawKey = ownedConversationKey(row.provider, row.nativeId)
     const previous = this.byRawKey.get(rawKey)
     if (previous) {
       this.removeEntry(previous)
     }
+    const history = structuredAgentRuntimeMetadata(row.provider)?.sessionHistory
     const entry: IndexedOwnedConversation = {
-      provider: row.provider,
-      nativeId: row.nativeId,
-      providerSessionId: normalizeProviderSessionId(row.provider, row.nativeId),
-      sessionId: row.sessionId,
-      accountHomeJson: row.accountHomeJson
+      ...row,
+      providerSessionId: history
+        ? history.rowSessionId({ handle: { nativeId: row.nativeId } })
+        : row.nativeId
     }
     this.byRawKey.set(rawKey, entry)
-    const lowerKey = pairKey(entry.provider, entry.providerSessionId.toLowerCase())
-    const slot = this.byLowerRowKey.get(lowerKey)
-    this.byLowerRowKey.set(
-      lowerKey,
-      !slot ? entry : Array.isArray(slot) ? (slot.push(entry), slot) : [slot, entry]
-    )
-    let bucket = this.byOwner.get(entry.sessionId)
-    if (!bucket) {
-      bucket = new Set()
-      this.byOwner.set(entry.sessionId, bucket)
-    }
-    bucket.add(entry)
+    const rowKey = ownedConversationKey(row.provider, entry.providerSessionId.toLowerCase())
+    this.byLowerRowKey.set(rowKey, [...(this.byLowerRowKey.get(rowKey) ?? []), entry])
+    const owned = this.byOwner.get(row.sessionId) ?? new Set()
+    this.byOwner.set(row.sessionId, owned.add(entry))
   }
 
-  private removeEntry(entry: IndexedOwnedConversation): void {
-    const rawKey = pairKey(entry.provider, entry.nativeId)
-    if (this.byRawKey.get(rawKey) === entry) {
-      this.byRawKey.delete(rawKey)
+  private readonly removeEntry = (entry: IndexedOwnedConversation): void => {
+    this.byRawKey.delete(ownedConversationKey(entry.provider, entry.nativeId))
+    const rowKey = ownedConversationKey(entry.provider, entry.providerSessionId.toLowerCase())
+    const rows = this.byLowerRowKey.get(rowKey)?.filter((other) => other !== entry) ?? []
+    if (rows.length > 0) {
+      this.byLowerRowKey.set(rowKey, rows)
+    } else {
+      this.byLowerRowKey.delete(rowKey)
     }
-    const lowerKey = pairKey(entry.provider, entry.providerSessionId.toLowerCase())
-    const slot = this.byLowerRowKey.get(lowerKey)
-    if (slot === entry) {
-      this.byLowerRowKey.delete(lowerKey)
-    } else if (Array.isArray(slot)) {
-      const remaining = slot.filter((item) => item !== entry)
-      if (remaining.length === 0) {
-        this.byLowerRowKey.delete(lowerKey)
-      } else {
-        this.byLowerRowKey.set(lowerKey, remaining.length === 1 ? remaining[0]! : remaining)
-      }
-    }
-    const bucket = this.byOwner.get(entry.sessionId)
-    if (bucket) {
-      bucket.delete(entry)
-      if (bucket.size === 0) {
-        this.byOwner.delete(entry.sessionId)
-      }
+    const owned = this.byOwner.get(entry.sessionId)
+    if (owned?.delete(entry) && owned.size === 0) {
+      this.byOwner.delete(entry.sessionId)
     }
   }
 }

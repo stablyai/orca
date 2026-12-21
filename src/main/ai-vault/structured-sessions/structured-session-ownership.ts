@@ -40,9 +40,9 @@ import {
   ownershipMatchesResumePath,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
+import { resumeOwnershipCandidates } from './resume-ownership-candidates'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
-  listOwnershipWithDisplaced,
   terminalResumeBlocked,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -290,18 +290,13 @@ function resumeOwnerships(
   if (owners.size === 0) {
     return []
   }
-  const owned = listOwnership().filter((ownership) => owners.has(ownership.provider))
+  const owned = resumeOwnershipCandidates(owners, args.sessionId, args.filePath).filter(
+    (ownership) => owners.has(ownership.provider)
+  )
   return [
     ...(args.sessionId ? owned.filter((o) => o.providerSessionId === args.sessionId) : []),
     ...owned.filter((o) => ownershipMatchesResumePath(o, args.filePath))
   ]
-}
-
-function listOwnership(): StructuredProviderSessionOwnership[] {
-  const host = getStructuredAgentSessionHost()
-  return host
-    ? listOwnershipWithDisplaced(host.deps.store, host.deps.store.listConversations())
-    : []
 }
 
 function refuseLegacyWriter(ownership: StructuredProviderSessionOwnership): never {

@@ -1,12 +1,12 @@
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
-import { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
 import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
 import {
   agentSessionOperationKey,
+  type AgentSessionOperationDecision,
   type AgentSessionOperationRow
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
@@ -80,9 +80,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
     private readonly teammateHomeBots: TeammateHomeBots,
-    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
+    loaded: Pick<LoadedAgentSessionStoreState, 'localFolderWorkspaceIds' | 'ownedRows'>
   ) {
-    super(transactions, journalDatabase, deletedChats, loadedLocalFolderWorkspaceIds)
+    super(transactions, journalDatabase, deletedChats, loaded)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
@@ -110,15 +110,13 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, localFolderWorkspaceIds, ownedConversations, ...records } =
-      args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ownedRows, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
       args.hostId,
       args.legacySessionTabIds,
-      new AgentSessionClearIndex(clearPredecessors),
-      new AgentSessionOwnedConversationsIndex(ownedConversations ?? [], records.records)
+      new AgentSessionClearIndex(clearPredecessors)
     )
     return new AgentSessionRecordStore(
       transactions,
@@ -126,7 +124,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.journalDatabase,
       args.deletedChats ?? [],
       args.teammateHomeBots,
-      localFolderWorkspaceIds
+      { localFolderWorkspaceIds, ownedRows }
     )
   }
 
@@ -316,11 +314,13 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     return this.commitStoreCommand({ kind: 'restart', probes, now: args.now })
   }
 
-  admitOperation = (args: AgentSessionOperationAdmission) =>
+  admitOperation = (args: AgentSessionOperationAdmission): Promise<AgentSessionOperationDecision> =>
     this.commitStoreCommand({ kind: 'admit', args })
 
   /** Global send ids survive caller reconnect/identity changes. */
-  admitGlobalOperation = (args: AgentSessionOperationAdmission) =>
+  admitGlobalOperation = (
+    args: AgentSessionOperationAdmission
+  ): Promise<AgentSessionOperationDecision> =>
     this.commitStoreCommand({ kind: 'global-admit', args })
 
   admitMutationOperation = (args: AgentSessionMutationOperationAdmission) =>
@@ -337,7 +337,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   admitAndClaimOperation = (args: Parameters<typeof admitAndClaimAgentSessionOperationInto>[1]) =>
     this.commitStoreCommand({ kind: 'admit-launch', args })
 
-  recordOperationOutcome = (args: Parameters<typeof settleAgentSessionOperationInto>[1]) =>
+  recordOperationOutcome = (
+    args: Parameters<typeof settleAgentSessionOperationInto>[1]
+  ): Promise<void> =>
     this.transactions.commitReceipt(
       this.transactions.mutationReceipt({ kind: 'operation', operation: args })
     )
@@ -375,7 +377,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readCommandReceipt = (...args: Parameters<AgentSessionStoreTransactions['readCommandReceipt']>) =>
     this.transactions.readCommandReceipt(...args)
 
-  replaceSessionOptions = (args: AgentSessionOptionsReplacement) =>
+  replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
 
   replaceAtRestOptions = (replacements: readonly AtRestAgentSessionOptionsReplacement[]) =>

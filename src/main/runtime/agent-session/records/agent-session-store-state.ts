@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionTabTable } from './agent-session-tab-table'
-import type { StoredOwnedConversationRow } from './agent-session-owned-conversations-table'
+import type { StoredOwnedConversationRow } from './agent-session-owned-conversation-rows'
 
 export type RetiredAgentSessionClaimKey = { keyId: string; retiredAt: number }
 
@@ -33,7 +33,7 @@ export type AgentSessionStoreState = {
 export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
   clearPredecessors: Map<string, Set<string>>
   localFolderWorkspaceIds?: Set<string>
-  ownedConversations?: StoredOwnedConversationRow[]
+  ownedRows?: StoredOwnedConversationRow[]
 }
 
 // Store commits replace rows, so their views can be shared for the lifetime of each row.

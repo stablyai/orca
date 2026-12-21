@@ -30,6 +30,7 @@ import {
   displacedForEntry,
   listOwnershipWithDisplaced,
   listStructuredProviderSessionOwnership,
+  withDisplacedEntries,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 
@@ -73,9 +74,9 @@ export function historyRowOwnershipLookup():
         .flatMap((view) => ownedBy(view).get(key) ?? [])
       return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
     })
-    const live = found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
-    if (live) {
-      return live
+    const matched = found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
+    if (matched) {
+      return matched
     }
     for (const owner of owners) {
       for (const entry of store.findOwnedConversations?.(owner, row.sessionId) ?? []) {
@@ -249,25 +250,20 @@ export function resumeCommandOwners(invocations: readonly ResumeInvocation[]) {
     const live = listStructuredProviderSessionOwnership(
       store.conversationsKeyedBy(ownershipKeys, key.toLowerCase())
     )
-    const displaced = (store.findOwnedConversationsIgnoreCase?.(one.provider, one.target) ?? [])
-      .filter(
-        (entry) =>
-          !live.some(
-            (o) =>
-              o.sessionId === entry.sessionId &&
-              o.provider === entry.provider &&
-              o.providerSessionId.toLowerCase() === entry.providerSessionId.toLowerCase()
-          )
-      )
-      .flatMap((entry) => displacedForEntry(store, entry) ?? [])
-    return displaced.length > 0 ? [...live, ...displaced] : live
+    return withDisplacedEntries(
+      store,
+      live,
+      store.findOwnedConversationsIgnoreCase?.(one.provider, one.target) ?? []
+    )
   }
-  return listOwnershipWithDisplaced(store, store.listConversations())
+  return listOwnershipWithDisplaced(store, store.listConversations(), (entry) =>
+    invocations.some((invocation) => resumesOwnedSession(invocation, entry))
+  )
 }
 
 export function resumesOwnedSession(
   invocation: ResumeInvocation,
-  ownership: StructuredProviderSessionOwnership
+  ownership: { provider: string; providerSessionId: string }
 ): boolean {
   if (invocation.provider !== ownership.provider) {
     return false
