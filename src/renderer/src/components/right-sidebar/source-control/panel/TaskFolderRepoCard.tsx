@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, GitPullRequest } from 'lucide-react'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
+import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -28,6 +29,8 @@ type TaskFolderRepoCardProps = {
   onTogglePath?: (path: string) => void
   pushDisabled: boolean
   onPushAndPr: () => void
+  /** The user's Retry of a member refused as stopped: a status read that may start its distro. */
+  onRetryStopped?: () => void
 }
 
 function statusDecorationColor(statusChar: string): string {
@@ -60,20 +63,23 @@ export function TaskFolderRepoCard({
   omitted,
   onTogglePath,
   pushDisabled,
-  onPushAndPr
+  onPushAndPr,
+  onRetryStopped
 }: TaskFolderRepoCardProps): React.JSX.Element {
   const t = useTranslate()
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null)
   const [openFilePath, setOpenFilePath] = useState<string | null>(null)
-  // The diff mount a click opened; a status change or Refresh remounts it under another key.
-  const [clickedDiffKey, setClickedDiffKey] = useState<string | null>(null)
+  // The diff mount a click or Refresh opened; a status change remounts it under another key.
+  const [userDiffKey, setUserDiffKey] = useState<string | null>(null)
   const diffMountKey = (path: string) => JSON.stringify([path, repo.statusToken, diffRefresh])
-  // The click ends with its mount: a status hash that later comes back must not count as it.
-  if (
-    clickedDiffKey !== null &&
-    (openFilePath === null || clickedDiffKey !== diffMountKey(openFilePath))
-  ) {
-    setClickedDiffKey(null)
+  const [seenDiffRefresh, setSeenDiffRefresh] = useState(diffRefresh)
+  const openDiffKey = openFilePath === null ? null : diffMountKey(openFilePath)
+  if (diffRefresh !== seenDiffRefresh) {
+    setSeenDiffRefresh(diffRefresh)
+    setUserDiffKey(openDiffKey)
+  } else if (userDiffKey !== null && userDiffKey !== openDiffKey) {
+    // The act ends with its mount: a status hash that later comes back must not count as it.
+    setUserDiffKey(null)
   }
   const isExpanded = expandedOverride ?? defaultExpanded
   const branch =
@@ -158,9 +164,16 @@ export function TaskFolderRepoCard({
       </div>
 
       {isExpanded && repo.error ? (
-        <p className="select-text mx-3 my-2 border-l-2 border-status-warning-border pl-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">
-          {repo.error}
-        </p>
+        <div className="mx-3 my-2 space-y-1">
+          <p className="select-text border-l-2 border-status-warning-border pl-2 text-xs leading-relaxed text-muted-foreground wrap-anywhere">
+            {repo.error}
+          </p>
+          {onRetryStopped && isWslDistroNotRunningRefusal(repo.error) ? (
+            <Button variant="outline" size="xs-tight" onClick={onRetryStopped}>
+              {t('common.retry', 'Retry')}
+            </Button>
+          ) : null}
+        </div>
       ) : isExpanded ? (
         <div className="py-1">
           {repo.changes.length === 0 ? (
@@ -210,7 +223,7 @@ export function TaskFolderRepoCard({
                         aria-expanded={isDiffOpen}
                         onClick={() => {
                           setOpenFilePath(isDiffOpen ? null : change.path)
-                          setClickedDiffKey(isDiffOpen ? null : diffMountKey(change.path))
+                          setUserDiffKey(isDiffOpen ? null : diffMountKey(change.path))
                         }}
                         className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
                       >
@@ -239,7 +252,7 @@ export function TaskFolderRepoCard({
                         root={repo.rootPath}
                         filePath={change.path}
                         untracked={change.untracked}
-                        openedByClick={clickedDiffKey === diffMountKey(change.path)}
+                        openedByUser={userDiffKey === diffMountKey(change.path)}
                       />
                     ) : null}
                   </li>

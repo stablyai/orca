@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -36,5 +36,21 @@ describe('task folder status IPC error detail', () => {
       })
     )
     expect(mocks.getTaskFolderStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it("wakes members' stopped WSL distros only for the user's Refresh, not the poll's read", async () => {
+    mocks.getTaskFolderStatus.mockResolvedValue({
+      workspaceRoot: '/tmp/task-folder',
+      repositories: [],
+      totalChangedFiles: 0,
+      scannedAt: 0
+    })
+    const route = { target: { kind: 'local' }, worktreeId: 'wt', hostId: null } as const
+    const { result } = renderHook(() => useTaskFolderStatus(route, '/tmp/task-folder', MEMBERS))
+    await waitFor(() => expect(result.current.snapshot).not.toBeNull())
+    act(() => result.current.refreshStatus())
+    await waitFor(() =>
+      expect(mocks.getTaskFolderStatus.mock.calls.map((call) => call[2])).toEqual([false, true])
+    )
   })
 })

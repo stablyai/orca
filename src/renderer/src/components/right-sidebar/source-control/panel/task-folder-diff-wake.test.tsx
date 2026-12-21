@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A member's diff read may start its stopped WSL distro only for the user's click or Retry;
+// A member's diff read may start its stopped WSL distro only for the user's click, Refresh or Retry;
 // the remount a status change causes re-reads passively (E9).
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -47,7 +47,7 @@ const repoAt = (statusToken: string): MultiRepoRepositoryStatus => ({
   ]
 })
 
-const card = (statusToken: string) => (
+const card = (statusToken: string, diffRefresh = 0) => (
   <TaskFolderRepoCard
     route={route}
     repo={repoAt(statusToken)}
@@ -55,6 +55,7 @@ const card = (statusToken: string) => (
     included
     onToggleInclude={() => {}}
     defaultExpanded
+    diffRefresh={diffRefresh}
     pushDisabled
     onPushAndPr={() => {}}
   />
@@ -89,4 +90,19 @@ it('keeps a remount passive when the status hash returns to the clicked one', as
 
   view.rerender(card('t1'))
   await waitFor(() => expect(wakes()).toEqual([true, false, false]))
+})
+
+it("wakes the open diff once for the panel's Refresh", async () => {
+  const view = render(card('t1'))
+  fireEvent.click(screen.getByTitle('a.txt'))
+  await waitFor(() => expect(wakes()).toEqual([true]))
+
+  view.rerender(card('t1', 1))
+  await waitFor(() => expect(wakes()).toEqual([true, true]))
+
+  // Once: a later remount, even back at the refreshed hash, reads passively.
+  view.rerender(card('t2', 1))
+  await waitFor(() => expect(wakes()).toEqual([true, true, false]))
+  view.rerender(card('t1', 1))
+  await waitFor(() => expect(wakes()).toEqual([true, true, false, false]))
 })

@@ -8,8 +8,12 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 import {
   assertWslUncPathRunning,
-  wslBlockedDistroError
+  noteWslDistroWokenForPath,
+  runAsWslUserAct,
+  wslBlockedDistroError,
+  wslDistrosForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
@@ -20,12 +24,47 @@ export type MultiRepoStatusRequest = {
   discoverNested?: boolean
   maxDepth?: number
   ignoreRelativePaths?: string[]
+  /** The user's Refresh: it may start the stopped WSL distros the root and members live in (E9). */
+  wakeWslDistro?: boolean
 }
 
 type AuthorizeOptions = { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
 
 /** Status of a Task Folder or plain folder, read only inside this host's authorized roots. */
 export async function collectAuthorizedMultiRepoStatus(
+  store: RuntimeStore,
+  args: MultiRepoStatusRequest
+): Promise<MultiRepoWorkspaceStatusSnapshot> {
+  if (!args.wakeWslDistro) {
+    return collectStatus(store, args)
+  }
+  const meta = args.worktreeId
+    ? readWorktreeMetaForHost(store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
+    : undefined
+  const root = meta ? meta.taskFolderRoot : args.workspaceRoot
+  const members = (meta ? meta.taskFolderMembers : args.explicitMembers) ?? []
+  const paths = [root, ...members.map((member) => member.checkoutPath)].filter(
+    (entry): entry is string => !!entry
+  )
+  await Promise.all(paths.map((entry) => refreshWslMappedDriveForUserAct(entry)))
+  const actStartedAt = performance.now()
+  const snapshot = await runAsWslUserAct(
+    paths.flatMap((entry) => wslDistrosForPath(entry)),
+    () => collectStatus(store, args)
+  )
+  // Only a read that succeeded proves its distro runs; that ends a hold from an earlier stopped read.
+  for (const readPath of [
+    root,
+    ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)
+  ]) {
+    if (readPath) {
+      noteWslDistroWokenForPath(readPath, null, actStartedAt)
+    }
+  }
+  return snapshot
+}
+
+async function collectStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {

@@ -159,6 +159,7 @@ export type ProjectsApi = {
     discoverNested?: boolean
     maxDepth?: number
     ignoreRelativePaths?: string[]
+    wakeWslDistro?: boolean
   }) => Promise<MultiRepoWorkspaceStatusSnapshot>
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
