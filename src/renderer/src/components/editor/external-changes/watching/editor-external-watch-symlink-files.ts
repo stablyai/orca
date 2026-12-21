@@ -112,7 +112,7 @@ export class SymlinkedTabFiles {
         events.push({ ...event, absolutePath: linkPath })
       }
     }
-    // Why after copying: a same-batch recreate of the target still reaches the tab; a dangling link resolves to null and keeps only its own path's events.
+    // Copy a same-batch recreation before checking the link again.
     if (deletedTargetKeys.size > 0) {
       for (const [tabId, { linkPath, rootPath, targetKey }] of this.links) {
         if (targetKey !== undefined && deletedTargetKeys.has(targetKey)) {
@@ -171,7 +171,7 @@ export class SymlinkedTabFiles {
     for (const [rootPath, pending] of this.pendingByRoot) {
       void window.api.fs
         .resolveSymlinkedFiles({ rootPath, filePaths: pending.map(([, entry]) => entry.linkPath) })
-        // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
+        // A failed batch says nothing about the destination. Keep any active outside watch.
         .catch(() => [])
         .then((resolved) => {
           let changed = false
@@ -187,11 +187,16 @@ export class SymlinkedTabFiles {
               entry.coverage = isCoveredByRecursiveWatch(entry.targetKey, rootPath)
                 ? 'covered'
                 : null
-            } else if (target) {
+            } else if (target && 'outsideRoot' in target) {
               // A fresh marker rebinds the watch even if a new destination is also outside.
               entry.coverage = target
-            } else {
+            } else if (target === null || previous === null) {
               this.links.delete(tabId)
+            } else if (previous === 'covered') {
+              entry.coverage = null
+            } else if (target?.unresolved) {
+              // A replacement can point to a missing file. Rebind through the link to see its creation.
+              entry.coverage = { outsideRoot: true }
             }
             if (previous !== this.coverageForTab(tabId)) {
               changed = true

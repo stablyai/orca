@@ -212,7 +212,7 @@ export type FilesystemApi = {
       path: string
       which: 'first' | 'deepest'
     }) => Promise<string | null>
-    /** Local only, per file: in-root target, outside marker, or null for a non-link or unresolved path. */
+    /** Local only, per file: target or marker for a link, null for a non-link. */
     resolveSymlinkedFiles: (args: {
       rootPath: string
       filePaths: string[]

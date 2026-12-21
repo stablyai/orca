@@ -30,7 +30,7 @@ export async function findSymlinkBelowRoot(
   return found
 }
 
-/** An in-root target in the caller's spelling, an outside marker, or null for a non-link or unresolved path. */
+/** In-root targets keep the caller's spelling. A failed lookup cannot prove a link is gone. */
 export async function resolveSymlinkedFilesBelowRoot(
   rootPath: string,
   filePaths: readonly string[]
@@ -58,8 +58,7 @@ export async function resolveSymlinkedFilesBelowRoot(
           ? join(root, relative(resolvedRoot, realFile))
           : { outsideRoot: true }
       } catch {
-        // Why per file: a dangling or unreadable link keeps reloading on its own path without failing the batch.
-        return null
+        return { unresolved: true }
       }
     })
   )

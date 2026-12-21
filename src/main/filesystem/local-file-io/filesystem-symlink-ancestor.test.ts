@@ -28,6 +28,6 @@ describe.skipIf(process.platform === 'win32')('resolveSymlinkedFilesBelowRoot', 
         join(root, 'target.md'),
         join(base, 'outside', 'outside.md')
       ])
-    ).toEqual([join(root, 'target.md'), { outsideRoot: true }, null, null, null])
+    ).toEqual([join(root, 'target.md'), { outsideRoot: true }, { unresolved: true }, null, null])
   })
 })
