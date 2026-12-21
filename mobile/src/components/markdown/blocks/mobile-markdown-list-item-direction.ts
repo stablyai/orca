@@ -90,9 +90,14 @@ export function listNumberColumn(node: List, fontSize: number, rtl: boolean): Te
   if (!node.ordered) {
     return null
   }
-  const lastNumber = (node.start ?? 1) + node.children.length - 1
+  // Chat keeps the numbers as typed, so the widest one may sit anywhere in the list.
+  const start = node.start ?? 1
+  const digits = node.children.reduce(
+    (widest, item, index) => Math.max(widest, String(item.data?.value ?? start + index).length),
+    1
+  )
   return {
-    minWidth: (String(lastNumber).length + 1) * 0.6 * fontSize,
+    minWidth: (digits + 1) * 0.6 * fontSize,
     textAlign: rtl ? 'left' : 'right',
     writingDirection: rtl ? 'rtl' : undefined,
     fontVariant: ['tabular-nums']

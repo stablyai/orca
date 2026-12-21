@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight, FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
 import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
@@ -143,14 +143,17 @@ function DiffCardRows({
   file,
   fontScale,
   disclosureKey,
-  rootIdentity
+  rootIdentity,
+  flush
 }: {
   file: NativeChatEditFile
   fontScale: number
   disclosureKey?: string
   rootIdentity?: string
+  flush: boolean
 }) {
   const styles = useThemedStyles(toolStylesSheet)
+  const frame = useThemedStyles(frameStylesSheet)
   const onLayout = useMobileNativeChatOpenedDetail()
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
@@ -160,7 +163,7 @@ function DiffCardRows({
     <MobileNativeChatOwnedScrollView
       rootIdentity={rootIdentity ?? `diff:${file.path}`}
       positionKey={disclosureKey ?? `diff:${file.path}`}
-      style={[styles.codeBox, styles.diffBody]}
+      style={[styles.codeBox, styles.diffBody, flush && frame.diffBodyFlush]}
       nestedScrollEnabled
       keyboardShouldPersistTaps="handled"
       onLayout={onLayout}
@@ -198,14 +201,12 @@ export function MobileNativeChatDiffCard({
   initialOpen?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
-  const frame = useThemedStyles(frameStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const copy = nativeChatDiffCardCopy(t)
   const verbs = nativeChatToolRowVerbCopy(t)
   const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen)
   const hasBody = file.lines.length > 0
-  const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const chatOpenFile = useMobileNativeChatOpenFile()
@@ -264,25 +265,66 @@ export function MobileNativeChatDiffCard({
         </Pressable>
       </View>
       {hasBody && expanded ? (
-        // Copy sits on the diff it copies, so opening the row never moves its counts or chevron.
-        <View style={frame.diffFrame}>
-          <DiffCardRows
-            file={file}
-            fontScale={fontScale}
-            disclosureKey={disclosureKey}
-            rootIdentity={rootIdentity}
-          />
-          <View style={frame.diffCopy}>
-            <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
-          </View>
-        </View>
+        <MobileNativeChatDiffBody
+          file={file}
+          fontScale={fontScale}
+          disclosureKey={disclosureKey}
+          rootIdentity={rootIdentity}
+        />
       ) : null}
+    </View>
+  )
+}
+
+/** A file's diff lines with their copy button. `flush` sets them edge to edge in a card that already
+ *  names the file; otherwise they sit boxed under the file's line. */
+export function MobileNativeChatDiffBody({
+  file,
+  fontScale,
+  disclosureKey,
+  rootIdentity,
+  flush = false
+}: {
+  file: NativeChatEditFile
+  fontScale: number
+  disclosureKey?: string
+  rootIdentity?: string
+  flush?: boolean
+}): React.JSX.Element {
+  const frame = useThemedStyles(frameStylesSheet)
+  const t = useMobileTranslation()
+  const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
+  // Copy sits on the diff it copies, so opening the row never moves its counts or chevron.
+  return (
+    <View style={frame.diffFrame}>
+      <DiffCardRows
+        file={file}
+        fontScale={fontScale}
+        disclosureKey={disclosureKey}
+        rootIdentity={rootIdentity}
+        flush={flush}
+      />
+      <View style={frame.diffCopy}>
+        <MobileSourceCopyButton
+          text={copyText}
+          accessibilityLabel={nativeChatDiffCardCopy(t).copyDiff}
+        />
+      </View>
     </View>
   )
 }
 
 const frameStylesSheet = themedStyleSheet((colors) => ({
   diffFrame: { position: 'relative' },
+  // Inside a card that names the file: edge to edge, a hairline over it, no box of its own.
+  diffBodyFlush: {
+    marginLeft: 0,
+    marginTop: 0,
+    marginBottom: 0,
+    borderRadius: 0,
+    borderWidth: 0,
+    borderTopWidth: StyleSheet.hairlineWidth
+  },
   // Over the card's top-right corner, on the card's own fill so it never sits on a line's colour.
   diffCopy: {
     position: 'absolute',
