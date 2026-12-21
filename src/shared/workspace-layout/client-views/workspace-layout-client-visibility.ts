@@ -6,6 +6,8 @@ import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 export type LayoutClientVisibility = {
   readonly tab: (tab: Pick<LayoutTab, 'id' | 'kind'>) => boolean
   readonly group?: (groupId: string) => boolean
+  /** Remote views cannot focus a host native window. */
+  readonly focusOtherWindows?: boolean
 }
 
 export const withoutGitGraph: LayoutClientVisibility = { tab: (tab) => tab.kind !== 'git-graph' }

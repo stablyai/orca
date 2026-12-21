@@ -1,5 +1,5 @@
 import {
-  retainRemoteLayoutReader,
+  retainRemoteLayoutReader as retainReader,
   hasRemoteLayoutReader
 } from '../../workspace-client-views/workspace-layout-remote-readers'
 import {
@@ -157,11 +157,11 @@ export const WORKSPACE_LAYOUT_METHODS = [
             ? runtime.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
             : runtime.subscribeWorkspaceLayouts(
                 (event) => (teammate ? teammate.event(event, forward) : forward(event)),
-                connectionId !== undefined ? { remote: true } : undefined
+                connectionId !== undefined ? { remote: true, onInvalidated: release } : undefined
               )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
-        const releaseRemoteReader = retainRemoteLayoutReader(runtime, connectionId, windowKey)
+        const releaseReader = retainReader(runtime, connectionId, windowKey, pairedDeviceId)
         if (windowKey !== undefined) {
           runtime.noteWindowLayoutSubscriptionOpened(windowKey)
         }
@@ -169,7 +169,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
           cleanupKey,
           () => {
             unsubscribe()
-            releaseRemoteReader()
+            releaseReader()
             if (windowKey !== undefined) {
               runtime.noteWindowLayoutSubscriptionClosed(windowKey)
             }
@@ -269,7 +269,7 @@ export const LAYOUT_APPLY_METHODS = [
         windowKey,
         visibility,
         params.durable === true,
-        windowKey === undefined && hasRemoteLayoutReader(runtime, connectionId)
+        windowKey === undefined && hasRemoteLayoutReader(runtime, connectionId, pairedDeviceId)
       )
     }
   }),

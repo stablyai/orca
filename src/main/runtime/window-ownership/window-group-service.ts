@@ -250,7 +250,7 @@ export class WindowGroupOwnership {
     // S10: a file another window shows is focused there, not opened twice. A sender with no window
     // (the CLI, agents, phones) opens into the owner's groups, so the owner's share is its view.
     const elsewhere =
-      command.type === 'openEditorTab'
+      command.type === 'openEditorTab' && visibility?.focusOtherWindows !== false
         ? fileTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
         : undefined
     if (elsewhere) {

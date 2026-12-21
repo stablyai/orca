@@ -88,13 +88,17 @@ export class WorkspaceLayoutStream {
     this.remotePool = pools.remotePool
   }
 
-  subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
+  subscribe(
+    listener: LayoutListener,
+    options?: { remote?: boolean; onInvalidated?: () => void }
+  ): LayoutStreamSubscription {
     this.startAndFlush()
     if (options?.remote && this.remotePool.active) {
       const sub = this.remotePool.subscribe(
         listener,
         () => this.seq,
-        () => this.stopIfEmpty()
+        () => this.stopIfEmpty(),
+        options.onInvalidated
       )
       this.watch()
       return sub

@@ -1,34 +1,46 @@
 const readers = new WeakMap<object, Map<string, number>>()
 
+const readerKey = (connectionId: string, pairedDeviceId?: string): string =>
+  pairedDeviceId === undefined ? `connection:${connectionId}` : `device:${pairedDeviceId}`
+
 export function retainRemoteLayoutReader(
   runtime: object,
   connectionId: string | undefined,
-  windowKey?: string
+  windowKey?: string,
+  pairedDeviceId?: string
 ): () => void {
   if (connectionId === undefined || windowKey !== undefined) {
     return () => {}
   }
+  const key = readerKey(connectionId, pairedDeviceId)
   let connections = readers.get(runtime)
   if (!connections) {
     connections = new Map()
     readers.set(runtime, connections)
   }
-  connections.set(connectionId, (connections.get(connectionId) ?? 0) + 1)
+  connections.set(key, (connections.get(key) ?? 0) + 1)
   let released = false
   return () => {
     if (released) {
       return
     }
     released = true
-    const remaining = (connections.get(connectionId) ?? 1) - 1
+    const remaining = (connections.get(key) ?? 1) - 1
     if (remaining > 0) {
-      connections.set(connectionId, remaining)
+      connections.set(key, remaining)
     } else {
-      connections.delete(connectionId)
+      connections.delete(key)
     }
   }
 }
 
-export function hasRemoteLayoutReader(runtime: object, connectionId?: string): boolean {
-  return connectionId !== undefined && readers.get(runtime)?.has(connectionId) === true
+export function hasRemoteLayoutReader(
+  runtime: object,
+  connectionId?: string,
+  pairedDeviceId?: string
+): boolean {
+  return (
+    connectionId !== undefined &&
+    readers.get(runtime)?.has(readerKey(connectionId, pairedDeviceId)) === true
+  )
 }

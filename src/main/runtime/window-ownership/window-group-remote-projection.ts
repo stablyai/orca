@@ -55,16 +55,15 @@ export function remoteLayoutVisibility(
   if (!('workspace' in command)) {
     return base
   }
-  const ws = deps.resolveWorkspace(command.workspace)
-  const view = deps.ownership.groups.remoteView(ws)
+  const key = command.type === 'moveTabToWorkspace' ? command.toWorkspace : command.workspace
+  const view = deps.ownership.groups.remoteView(deps.resolveWorkspace(key))
   if (!view) {
     return base
   }
   const shown = layoutGroupsVisibility(view.layout, view.groupIds)
-  return base
-    ? {
-        tab: (tab) => shown.tab(tab) && base.tab(tab),
-        group: (id) => shown.group!(id) && (base.group?.(id) ?? true)
-      }
-    : shown
+  return {
+    focusOtherWindows: false,
+    tab: (tab) => shown.tab(tab) && (base?.tab(tab) ?? true),
+    group: (id) => shown.group!(id) && (base?.group?.(id) ?? true)
+  }
 }

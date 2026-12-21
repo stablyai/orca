@@ -50,6 +50,7 @@ export type LayoutStreamSubscription = {
 
 export class RemoteLayoutSubscriptionPool {
   readonly listeners = new Set<LayoutListener>()
+  private readonly invalidations = new Map<LayoutListener, () => void>()
   private readonly shown = new RemoteShownLayouts()
   private dirtyRefs = new Set<string>()
   private recheckAll = false
@@ -82,7 +83,8 @@ export class RemoteLayoutSubscriptionPool {
   subscribe(
     listener: LayoutListener,
     prepare: () => number,
-    onDetached: () => void
+    onDetached: () => void,
+    onInvalidated?: () => void
   ): {
     snapshot: { key: string; layout: PublishedWorkspaceLayout }[]
     seq: number
@@ -91,12 +93,16 @@ export class RemoteLayoutSubscriptionPool {
   } {
     const seq = prepare()
     const { snapshot, detach } = this.attach(listener)
+    if (onInvalidated) {
+      this.invalidations.set(listener, onInvalidated)
+    }
     return {
       snapshot,
       seq,
       epoch: this.deps.epoch,
       unsubscribe: () => {
         if (detach()) {
+          this.invalidations.delete(listener)
           onDetached()
         }
       }
@@ -128,6 +134,13 @@ export class RemoteLayoutSubscriptionPool {
       }
       this.markRecheckAll()
       this.deps.logFailure('remote handles', error)
+      for (const invalidate of this.invalidations.values()) {
+        try {
+          invalidate()
+        } catch (error) {
+          this.deps.logFailure('remote invalidation', error)
+        }
+      }
     }
   }
 
@@ -151,6 +164,7 @@ export class RemoteLayoutSubscriptionPool {
     this.shown.clear()
     this.dirtyRefs.clear()
     this.recheckAll = false
+    this.invalidations.clear()
   }
 
   attach(listener: LayoutListener): {
