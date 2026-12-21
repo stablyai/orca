@@ -18,6 +18,7 @@ import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot
 } from '../sessions/antigravity-session-store'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
 const AGY_CLI_HOME = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
@@ -43,7 +44,7 @@ export type FindAntigravityTranscriptResult =
 export type AntigravityDiscoveryIoErrors = { first: unknown }
 
 function noteUnlessAbsent(error: unknown, ioErrors?: AntigravityDiscoveryIoErrors): null {
-  const code = (error as NodeJS.ErrnoException | null)?.code
+  const code = errnoCodeOrUnknown(error)
   if (ioErrors && ioErrors.first === undefined && code !== 'ENOENT' && code !== 'ENOTDIR') {
     ioErrors.first = error
   }
