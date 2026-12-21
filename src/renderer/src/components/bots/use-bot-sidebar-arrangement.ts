@@ -58,6 +58,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
@@ -69,7 +71,7 @@ export type BotHomeWorkersEntry = {
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[],
+  homes: readonly BotHomeWorkerInput[],
   botCount: number
 ): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
