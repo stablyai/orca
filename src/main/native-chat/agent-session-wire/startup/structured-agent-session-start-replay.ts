@@ -155,6 +155,9 @@ export function structuredAgentSessionStartReplay(
         return refuse(result, replay.key, 'pastCeiling')
       }
       const { launched } = replay
+      if (launched && !replayAccountIdentityCurrent(launched)) {
+        return refuse(result, replay.key, 'accountChanged')
+      }
       const record = context.deps.store.getRecord(sessionId)
       const read = context.deps.launchAccountHome
       if (!launched || !record || !read) {
