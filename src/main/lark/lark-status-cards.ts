@@ -1,10 +1,12 @@
 // Lark adapter over shared LocalTurnUi: Working/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
+import { hasPendingHandoff } from './lark-state-codec'
 import { initialLarkStatus } from './lark-single-card-scope'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
 import {
   deliverLarkMessage,
   shouldUseSingleCard,
+  notifyLarkDispatchFailed,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
@@ -67,14 +69,16 @@ export function createLarkTurnUi(p: {
       const result = await deliverLarkMessage(client, s.meta, 'interactive', card, {
         ...(s.meta.singleCard ? { uuid: s.meta.inboundMessageId } : {}),
         replyInThreadDisabled
-      }).catch((error: unknown) => {
+      }).catch(async (error: unknown) => {
         if (s.meta.singleCard) {
+          await notifyLarkDispatchFailed(client, s.meta.inboundMessageId, s.meta.inboundMessageId)
           throw error
         }
         return null
       })
       const messageId = result?.messageId
       if (s.meta.singleCard && !messageId) {
+        await notifyLarkDispatchFailed(client, s.meta.inboundMessageId, s.meta.inboundMessageId)
         throw new Error('Missing original Lark card ID')
       }
       if (messageId) {
@@ -95,9 +99,13 @@ export function createLarkTurnUi(p: {
         await deletePendingStatusCard(client, stateStore, appId, id)
       }
     },
-    persistStatus: (s, messageId) =>
+    persistStatus: (s, messageId) => {
+      const current = stateStore.getPendingStatusCard(s.accountId, messageId)
       stateStore.upsertPendingStatusCard({
-        ...stateStore.getPendingStatusCard(s.accountId, messageId),
+        ...current,
+        ...(s.meta.singleCard && s.turnId !== undefined && s.turnId !== current?.singleCardTurnId
+          ? { singleCardTurnId: s.turnId, singleCardTurnEnded: false }
+          : {}),
         appId: s.accountId,
         externalId: s.externalId,
         messageId,
@@ -106,13 +114,14 @@ export function createLarkTurnUi(p: {
         singleCard: s.meta.singleCard,
         singleCardAsker:
           s.deliveryIds[0] === s.meta.inboundMessageId ? s.meta.singleCardAsker : undefined
-      }),
+      })
+    },
     listPersistedStatuses: (appId) =>
       stateStore
         .listPendingStatusCards(appId)
         .filter(
           (c) =>
-            !c.singleCardRoot &&
+            !hasPendingHandoff(c) &&
             (c.singleCardTurnId === undefined || c.singleCardTurnEnded) &&
             (!c.singleCard ||
               c.patchConfirmed ||

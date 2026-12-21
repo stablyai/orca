@@ -1,6 +1,8 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
 import {
   capForApp,
+  capThreads,
+  capPendingCards,
   clonePendingStatusCard,
   deleteForApp,
   listForApp,
@@ -17,10 +19,8 @@ export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
-const MAX_THREADS_PER_APP = 1_000
 const MAX_SEEN_PEOPLE_PER_APP = 2_000
 const MAX_SEEN_MESSAGES = 50_000
-const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
@@ -161,7 +161,7 @@ export class LarkStateStore {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
-    capForApp(this.threads, fields.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
+    capThreads(this.threads, fields.appId, this.pendingStatusCards)
     this.schedulePersist()
   }
 
@@ -222,7 +222,7 @@ export class LarkStateStore {
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
     this.pendingStatusCards.set(key, clonePendingStatusCard(card, true))
-    capForApp(this.pendingStatusCards, card.appId, MAX_PENDING_CARDS_PER_APP, (e) => e.createdAt)
+    capPendingCards(this.pendingStatusCards, card.appId)
     this.schedulePersist()
   }
 

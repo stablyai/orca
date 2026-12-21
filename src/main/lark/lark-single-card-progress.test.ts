@@ -60,7 +60,7 @@ it('isolates handoffs by group, thread, root and current item owner', async () =
   }
 })
 
-it('ignores stale item revisions and detaches after completion', async () => {
+it.each(['settled', 'failed'])('detaches when %s', async (reason) => {
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'owner')
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', 'cli_test')
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_group')
@@ -108,10 +108,14 @@ it('ignores stale item revisions and detaches after completion', async () => {
     item = { ...item, ownerBotId: 'next', status: 'waiting', version: 4 }
     emit({ type: 'botsChanged', kinds: ['items'], botIds: ['worker'] })
     await vi.waitFor(() => expect(update).toHaveBeenCalledWith('Item 12 · Waiting', false))
+    if (reason === 'failed') {
+      update.mockRejectedValueOnce(new Error('offline'))
+    }
     item = { ...item, status: 'done', version: 5 }
     emit({ type: 'botsChanged', kinds: ['items'], botIds: ['next'], itemUids: { other: ['2'] } })
     expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual(['Item 12 · Completed'])
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1))
+    expect(controller.signal.reason).toBe(reason)
     expect(update.mock.calls).toEqual([
       ['Item 12 · In progress', false],
       ['Item 12 · Waiting', false],

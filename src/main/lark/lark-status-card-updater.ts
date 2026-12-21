@@ -70,7 +70,7 @@ export async function deliverLarkTurnReply(params: {
   markdown: string
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
-  handedOff?: boolean
+  handoffRoot?: string
   persistPatch?: boolean
 }): Promise<void> {
   const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =

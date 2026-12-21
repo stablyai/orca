@@ -46,11 +46,33 @@ it('reserves each original mention once across restart and ignores invalid sende
         createdAt: 1,
         deliveryIds: [`in_${id}`],
         singleCard: true,
-        singleCardRoot: id,
+        ...(id === 'd'
+          ? { singleCardReplies: [{ id, ids: [id], root: id, text: 'Handed off' }] }
+          : { singleCardRoot: id }),
         singleCardAsker: asker,
         patchConfirmed: true,
         patchedAnswerDeliveryId: id
       })
+    }
+    // 填满卡片和话题缓存，已确认的交接仍须在重启后恢复。
+    for (let i = 0; i < 1000; i++) {
+      first.upsertThread({
+        appId: APP,
+        threadId: `topic${i}`,
+        rootMessageId: `root${i}`,
+        chatId: 'oc_group',
+        botId: 'bot-1',
+        now: i + 2
+      })
+      if (i < 500) {
+        first.upsertPendingStatusCard({
+          appId: APP,
+          externalId: 'other',
+          messageId: `card${i}`,
+          createdAt: i + 2,
+          deliveryIds: ['other']
+        })
+      }
     }
     await first.flush()
     first.close()
@@ -82,6 +104,10 @@ it('reserves each original mention once across restart and ignores invalid sende
       expect(raw.replyMessage).not.toHaveBeenCalled()
       expect(raw.sendMessage).not.toHaveBeenCalled()
       expect(raw.deleteMessage).not.toHaveBeenCalled()
+      expect(store.getPendingStatusCard(APP, 'om_d')?.singleCardReplies?.[0]).toMatchObject({
+        root: 'd',
+        text: 'In progress'
+      })
       await store.flush()
       drainer.stop()
       store.close()

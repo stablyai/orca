@@ -29,12 +29,12 @@ import {
 import {
   clearLarkTopicState,
   deliverLarkTopicTurn,
-  openOrReuseLarkContainer
+  openOrReuseLarkContainer,
+  runSerializedByKey
 } from './lark-topic-turn'
 
 export type { LarkBridgeDeps } from './lark-host-service-types'
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
-const ACK_REACTION_EMOJI = 'OnIt'
 
 export class LarkBridge {
   private readonly deps: LarkBridgeDeps
@@ -44,6 +44,7 @@ export class LarkBridge {
   readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
   private readonly drainer: LarkReplyDrainer
+  private readonly singleCardEnds = new Map<string, Promise<void>>()
   private unwatch: (() => void) | null = null
 
   constructor(deps: LarkBridgeDeps) {
@@ -76,7 +77,13 @@ export class LarkBridge {
     const seam = this.unwatch && !replay ? null : this.deps.seam()
     if (seam) {
       this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
-        void this.handleSeamEvent(event).catch((err: unknown) => {
+        // 共享卡的下一次结束事件须等前一次裁剪交付后，再判断是否为最后一条。
+        const id = event.kind === 'turn-ended' ? event.conversation.externalId : undefined
+        const handling =
+          id && this.turnUi.turns.get(id)?.[0]?.meta.singleCard
+            ? runSerializedByKey(this.singleCardEnds, id, () => this.handleSeamEvent(event))
+            : this.handleSeamEvent(event)
+        void handling.catch((err: unknown) => {
           if (isLarkQuotaExceededError(err) && event.kind !== 'snapshot') {
             void this.drainReplies(
               parseLarkConversationExternalId(event.conversation.externalId)?.appId
@@ -161,7 +168,7 @@ export class LarkBridge {
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
-    const emoji = shouldUseSingleCard(routed) ? 'Typing' : ACK_REACTION_EMOJI
+    const emoji = shouldUseSingleCard(routed) ? 'Typing' : 'OnIt'
     const ack = client.addReaction(messageId, emoji).then((r) => r.reactionId || null)
     this.ackReactions.track(appId, messageId, ack)
 
@@ -251,13 +258,8 @@ export class LarkBridge {
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
       const slot = this.turnUi.turns.get(externalId)?.find((s) => s.turnId === event.at)
-      if (slot?.meta.singleCard && slot.statusRef) {
-        const card = this.deps.stateStore.getPendingStatusCard(parsed.appId, slot.statusRef)
-        if (card) {
-          card.singleCardTurnId = event.at
-          card.singleCardTurnEnded = false
-          this.deps.stateStore.upsertPendingStatusCard(card)
-        }
+      if (slot?.meta.singleCard) {
+        await this.turnUi.persist(slot)
       }
     }
     const client = this.deps.getClient(parsed.appId)

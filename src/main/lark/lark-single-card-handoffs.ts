@@ -11,11 +11,14 @@ import type { LarkPendingStatusCard } from './lark-state-codec'
 
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import type { LarkReplyDrainerDeps, FilledRow } from './lark-reply-drainer'
-import type { ClaimedLarkStatusCard } from './lark-status-cards'
+import { queueCardWrite } from './lark-status-card-patch'
 
 export class SingleCardHandoffs {
   private readonly singleCardWatches = new Map<string, AbortController>()
-  constructor(private readonly deps: LarkReplyDrainerDeps) {}
+  constructor(
+    private readonly deps: LarkReplyDrainerDeps,
+    private readonly retry: (appId: string) => void
+  ) {}
 
   stop(appId?: string) {
     for (const [key, controller] of this.singleCardWatches) {
@@ -30,7 +33,12 @@ export class SingleCardHandoffs {
     if (isSingleCardApp(appId)) {
       for (const card of this.deps.stateStore.listPendingStatusCards(appId)) {
         if (card.singleCardRoot) {
-          this.followSingleCard(card)
+          this.followSingleCard(card, card.singleCardRoot)
+        }
+        for (const reply of card.singleCardReplies ?? []) {
+          if (reply.root) {
+            this.followSingleCard(card, reply.root, reply.id)
+          }
         }
       }
     }
@@ -48,23 +56,15 @@ export class SingleCardHandoffs {
     return states.length ? root : undefined
   }
 
-  async follow(appId: string, root: string, claimed: ClaimedLarkStatusCard) {
-    const { stateStore } = this.deps
-    const card = stateStore.getPendingStatusCard(appId, claimed.messageId)
-    if (card?.patchConfirmed) {
-      card.singleCardRoot = root
-      stateStore.upsertPendingStatusCard(card)
-      await stateStore.flush({ throwOnError: true })
-      this.followSingleCard(card)
-    }
-  }
-
-  private followSingleCard(card: LarkPendingStatusCard): void {
+  private followSingleCard(
+    card: LarkPendingStatusCard,
+    singleCardRoot: string,
+    partialId?: string
+  ): void {
     const { stateStore, getClient, getBotNameForApp, readSingleCardProgress } = this.deps
-    const { appId, externalId, messageId, singleCardRoot } = card
-    const key = `${appId}:${messageId}`
+    const { appId, externalId, messageId } = card
+    const key = `${appId}:${messageId}:${singleCardRoot}`
     if (
-      !singleCardRoot ||
       !readSingleCardProgress ||
       this.singleCardWatches.has(key) ||
       !isSingleCardStatus(stateStore, card) ||
@@ -84,44 +84,72 @@ export class SingleCardHandoffs {
         this.singleCardWatches.delete(key)
         const current = stateStore.getPendingStatusCard(appId, messageId)
         if (controller.signal.reason === 'settled' && current) {
-          delete current.singleCardRoot
+          if (partialId) {
+            current.singleCardReplies = current.singleCardReplies?.map((r) =>
+              r.id === partialId ? { ...r, root: undefined } : r
+            )
+          } else {
+            delete current.singleCardRoot
+          }
           stateStore.upsertPendingStatusCard(current)
+        } else if (controller.signal.reason === 'failed') {
+          this.retry(appId)
         }
       },
       { once: true }
     )
     // 只更新本任务原卡，通知使用同一原话题，身份只取该卡首次授权事件。
-    const update = async (status: string, done: boolean) => {
-      const client = getClient(appId)
-      const current = stateStore.getPendingStatusCard(appId, messageId)
-      if (
-        !client ||
-        this.deps.getSingleCardBotId?.(appId) !== process.env.ORCA_LARK_SINGLE_CARD_BOT_ID ||
-        !current
-      ) {
-        controller.abort()
-        return
-      }
-      if (controller.signal.aborted || !status || status === current.singleCardStatus) {
-        return
-      }
-      const mention = done ? await reserveSingleCardMention(stateStore, current) : []
-      if (controller.signal.aborted) {
-        return
-      }
-      const result = makeCard(mention)
-      appendSingleCardResults(result, current, status)
-      await client.patchCardMessage(messageId, result)
-      const latest = stateStore.getPendingStatusCard(appId, messageId)
-      if (latest && !controller.signal.aborted) {
-        stateStore.upsertPendingStatusCard({ ...latest, singleCardStatus: status })
-      }
-    }
+    const update = (status: string, done: boolean) =>
+      queueCardWrite(stateStore, appId, messageId, async () => {
+        const client = getClient(appId)
+        const current = stateStore.getPendingStatusCard(appId, messageId)
+        if (
+          !client ||
+          this.deps.getSingleCardBotId?.(appId) !== process.env.ORCA_LARK_SINGLE_CARD_BOT_ID ||
+          !current ||
+          !isSingleCardStatus(stateStore, current)
+        ) {
+          controller.abort()
+          return
+        }
+        const partial = current.singleCardReplies?.find((r) => r.id === partialId)
+        if (
+          controller.signal.aborted ||
+          (partialId && !partial) ||
+          !status ||
+          status === (partial ? partial.text : current.singleCardStatus)
+        ) {
+          return
+        }
+        const mention = done && !partial ? await reserveSingleCardMention(stateStore, current) : []
+        if (controller.signal.aborted) {
+          return
+        }
+        const result = makeCard(mention)
+        if (partial) {
+          current.singleCardReplies = current.singleCardReplies?.map((r) =>
+            r.id === partialId ? { ...r, text: status } : r
+          )
+        }
+        appendSingleCardResults(result, current, partial ? current.singleCardStatus : status)
+        await client.patchCardMessage(messageId, result)
+        const latest = stateStore.getPendingStatusCard(appId, messageId)
+        if (latest && !controller.signal.aborted) {
+          if (partial) {
+            latest.singleCardReplies = latest.singleCardReplies?.map((r) =>
+              r.id === partialId ? { ...r, text: status } : r
+            )
+          } else {
+            latest.singleCardStatus = status
+          }
+          stateStore.upsertPendingStatusCard(latest)
+        }
+      })
     void readSingleCardProgress(externalId, singleCardRoot, {
       controller,
       update
     }).catch(() => {
-      controller.abort()
+      controller.abort('failed')
       console.warn('[lark] single-card follow failed')
     })
   }

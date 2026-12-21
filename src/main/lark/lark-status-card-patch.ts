@@ -1,3 +1,4 @@
+import { runSerializedByKey } from './lark-topic-turn'
 import { appendSingleCardResults } from './lark-single-card-results'
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
 import { isSingleCardStatus } from './lark-single-card-scope'
@@ -5,13 +6,13 @@ import { makeCard } from './lark-progress-cards'
 import type { LarkCard2 } from './lark-cards'
 import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
-import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
+import { pairKey, hasPendingHandoff } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
 const updatesInFlight = new WeakMap<LarkStateStore, Map<string, number>>()
-const activityPatchesInFlight = new WeakMap<LarkStateStore, Map<string, Promise<void>>>()
+const cardWrites = new WeakMap<LarkStateStore, Map<string, Promise<void>>>()
 
 function cardSetFor(
   map: WeakMap<LarkStateStore, Set<string>>,
@@ -79,15 +80,8 @@ export async function patchLiveStatusCard(
   messageId: string,
   card: LarkCard2
 ): Promise<LarkLivePatchOutcome> {
-  let active = activityPatchesInFlight.get(stateStore)
-  if (!active) {
-    active = new Map<string, Promise<void>>()
-    activityPatchesInFlight.set(stateStore, active)
-  }
-  const key = pairKey(appId, messageId)
-  const prev = active.get(key)
   let outcome: LarkLivePatchOutcome = 'skipped'
-  const run = (prev ? prev.then(() => undefined) : Promise.resolve()).then(async () => {
+  await queueCardWrite(stateStore, appId, messageId, async () => {
     if (
       !stateStore.hasPendingStatusCard(appId, messageId) ||
       isStatusCardUpdating(stateStore, appId, messageId)
@@ -103,26 +97,26 @@ export async function patchLiveStatusCard(
       () => 'rejected' as const
     )
   })
-  active.set(key, run)
-  try {
-    await run
-    return outcome
-  } finally {
-    if (active.get(key) === run) {
-      active.delete(key)
-    }
-  }
+  return outcome
 }
 
-function findPendingCard(
+// 同一卡的进度、交接与回复均在前一次编辑完成后读取状态。
+export function queueCardWrite(
   stateStore: LarkStateStore,
   appId: string,
-  messageId: string
-): LarkPendingStatusCard | undefined {
-  return stateStore.listPendingStatusCards(appId).find((card) => card.messageId === messageId)
+  messageId: string,
+  write: () => Promise<void>
+) {
+  let active = cardWrites.get(stateStore)
+  if (!active) {
+    active = new Map<string, Promise<void>>()
+    cardWrites.set(stateStore, active)
+  }
+  return runSerializedByKey(active, pairKey(appId, messageId), write)
 }
 
 type CardPatchState = {
+  singleCardRoot?: string
   singleCardStatus?: string
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
@@ -135,7 +129,7 @@ function writeCardPatchStateInMemory(
   messageId: string,
   patch: CardPatchState
 ): boolean {
-  const existing = findPendingCard(stateStore, appId, messageId)
+  const existing = stateStore.getPendingStatusCard(appId, messageId)
   if (!existing) {
     return false
   }
@@ -166,8 +160,9 @@ export async function updateOrRecallStatusCard(
   options: {
     answerDeliveryId?: string
     singleCardStatus?: string
+    singleCardRoot?: string
     folded?: boolean
-    partial?: { id: string; ids: string[]; text: string }
+    partial?: { id: string; ids: string[]; text: string; root?: string }
     releaseClaim?: () => void
   } = {}
 ): Promise<boolean> {
@@ -184,7 +179,9 @@ export async function updateOrRecallStatusCard(
   let patchSucceeded = false
   try {
     if (stateStore) {
-      await activityPatchesInFlight.get(stateStore)?.get(key)
+      if (!stateStore.getPendingStatusCard(appId, messageId)?.singleCard) {
+        await cardWrites.get(stateStore)?.get(key)
+      }
       if (answerDeliveryId && !options.partial) {
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
@@ -207,11 +204,22 @@ export async function updateOrRecallStatusCard(
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
           patchConfirmed: true,
+          ...(options.singleCardRoot ? { singleCardRoot: options.singleCardRoot } : {}),
           ...(options.singleCardStatus ? { singleCardStatus: options.singleCardStatus } : {}),
           ...(folded ? { patchFolded: true } : {})
         })
       } else {
-        stateStore.removePendingStatusCard(appId, messageId)
+        const current = stateStore.getPendingStatusCard(appId, messageId)
+        if (current && hasPendingHandoff(current)) {
+          stateStore.upsertPendingStatusCard({
+            ...current,
+            patchConfirmed: true,
+            singleCardStatus: options.singleCardStatus
+          })
+          await stateStore.flush({ throwOnError: true })
+        } else {
+          stateStore.removePendingStatusCard(appId, messageId)
+        }
       }
     }
     return true
@@ -268,7 +276,7 @@ export async function deletePendingStatusCard(
   }
   const inFlight = cardSetFor(recallsInFlight, stateStore)
   const key = pairKey(appId, messageId)
-  const existing = findPendingCard(stateStore, appId, messageId)
+  const existing = stateStore.getPendingStatusCard(appId, messageId)
   if (
     inFlight.has(key) ||
     isStatusCardUpdating(stateStore, appId, messageId) ||
@@ -282,9 +290,22 @@ export async function deletePendingStatusCard(
     if (!isSingleCardStatus(stateStore, existing)) {
       return
     }
-    const result = makeCard([])
-    appendSingleCardResults(result, existing, 'Turn ended without a public result.')
-    await updateOrRecallStatusCard(client, stateStore, appId, messageId, result)
+    await queueCardWrite(stateStore, appId, messageId, async () => {
+      const current = stateStore.getPendingStatusCard(appId, messageId)
+      if (!current || current.patchedAnswerDeliveryId) {
+        return
+      }
+      const result = makeCard([])
+      const singleCardStatus = 'Turn ended without a public result.'
+      appendSingleCardResults(result, current, singleCardStatus)
+      if (
+        !(await updateOrRecallStatusCard(client, stateStore, appId, messageId, result, {
+          singleCardStatus
+        }))
+      ) {
+        throw new Error('Single-card settlement was not delivered')
+      }
+    })
     return
   }
   inFlight.add(key)

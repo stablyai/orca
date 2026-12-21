@@ -73,7 +73,7 @@ export class LarkReplyDrainer {
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
-    this.handoffs = new SingleCardHandoffs(deps)
+    this.handoffs = new SingleCardHandoffs(deps, (id) => this.scheduleRetry(id))
     this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
   }
 
@@ -235,13 +235,13 @@ export class LarkReplyDrainer {
         appId,
         target,
         fill: row.fill,
-        handedOff: Boolean(root),
+        handoffRoot: root,
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed
       })
-      if (root && claimed) {
-        await this.handoffs.follow(appId, root, claimed)
+      if (root) {
+        this.handoffs.resume(appId)
       }
       return true
     } finally {

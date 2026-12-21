@@ -17,6 +17,7 @@ import {
 } from './lark-http-transport'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import { isSingleCardApp } from './lark-single-card-scope'
 import type { LarkStateStore } from './lark-state-store'
 
 const FILE_TYPES: Readonly<Record<string, 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'>> = {
@@ -72,7 +73,7 @@ export async function uploadLarkFileKey(
 // 结果写入后回合仍可能继续发附件。新回合按自身绑定判断，旧卡不影响普通请求。
 export function blocksLarkFiles(store: LarkStateStore, externalId: string, turnId?: number) {
   const parsed = parseLarkConversationExternalId(externalId)
-  if (!parsed) {
+  if (!parsed || !isSingleCardApp(parsed.appId)) {
     return false
   }
   const cards = store.listPendingStatusCards(parsed.appId, externalId)

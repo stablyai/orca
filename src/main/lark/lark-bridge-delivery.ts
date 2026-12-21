@@ -16,16 +16,8 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 
-import { isSingleCardGroup, initialLarkStatus } from './lark-single-card-scope'
-export function shouldUseSingleCard(routed: LarkRoutedMessage): boolean {
-  return (
-    routed.isGroup &&
-    routed.mentionedBot === true &&
-    routed.bot.id === process.env.ORCA_LARK_SINGLE_CARD_BOT_ID &&
-    isSingleCardGroup(routed.app.appId, routed.event.chatId)
-  )
-}
-
+import { shouldUseSingleCard, initialLarkStatus } from './lark-single-card-scope'
+export { shouldUseSingleCard }
 export type LarkDeliveryTarget = {
   appId: string
   botName: string
@@ -198,7 +190,12 @@ export async function openLarkGroupThread(
     routed.app.appId,
     routed.event.chatId,
     singleCard
-  )
+  ).catch(async (error: unknown) => {
+    if (singleCard) {
+      await notifyLarkDispatchFailed(client, routed.event.messageId, routed.event.messageId)
+    }
+    throw error
+  })
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
@@ -279,22 +276,25 @@ export async function deliverLarkAnswer(
 
 export function notifyLarkDispatchFailed(
   client: LarkRestClient | null | undefined,
-  messageId: string
+  messageId: string,
+  uuid?: string
 ): Promise<void> {
-  return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.")
+  return replyLarkNote(client, messageId, "Couldn't start on this. Send it again.", uuid)
 }
 
 /** Best effort: posts a grey Card 2.0 system note; a notice that cannot be posted is dropped. */
 export async function replyLarkNote(
   client: LarkRestClient | null | undefined,
   messageId: string,
-  text: string
+  text: string,
+  uuid?: string
 ): Promise<void> {
   await client
     ?.replyMessage({
       messageId,
       msgType: 'interactive',
       content: buildNoteCard(text),
+      ...(uuid ? { uuid } : {}),
       replyInThread: false
     })
     .catch(() => undefined)

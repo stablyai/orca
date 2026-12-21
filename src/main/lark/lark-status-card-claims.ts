@@ -2,7 +2,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { isLocalDirectDeliveryId } from '../external-conversations/local-connector-replies'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import { isSingleCardApp } from './lark-single-card-scope'
+import { isSingleCardApp, isSingleCardStatus } from './lark-single-card-scope'
 import type { LarkStateStore } from './lark-state-store'
 import {
   acquireStatusCardUpdate,
@@ -25,6 +25,9 @@ function collectAnswered(
   // Handle live slots first so trimmed deliveryIds update stateStore synchronously before reading it.
   for (const s of Array.from(turnUi.turns.get(externalId) ?? [])) {
     const cardId = s.statusRef
+    if (s.meta.singleCard && !isSingleCardApp(s.accountId)) {
+      continue
+    }
     if (!cardId || !s.deliveryIds.some((id) => answered.has(id))) {
       continue
     }
@@ -48,6 +51,9 @@ function collectAnswered(
   }
   if (parsed && stateStore) {
     for (const card of stateStore.listPendingStatusCards(parsed.appId, externalId)) {
+      if (card.singleCard && !isSingleCardApp(parsed.appId)) {
+        continue
+      }
       // 共享卡保留各次已确认结果，直到最后一条交付完成。
       const previous = card.singleCardReplies ?? []
       const replay = previous.some((reply) => reply.id === answerId)
@@ -123,10 +129,15 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
       // 先核对入站卡，再裁剪已处理的交付。主动报告没有对应的入站消息。
       const parsed = parseLarkConversationExternalId(extId)
       // 主动报告有独立的交付 ID，只能按确切的回合绑定追加到原卡。
-      if (parsed && turnStartedAt !== undefined && isLocalDirectDeliveryId(ids[0])) {
+      if (
+        parsed &&
+        isSingleCardApp(parsed.appId) &&
+        turnStartedAt !== undefined &&
+        isLocalDirectDeliveryId(ids[0])
+      ) {
         const card = stateStore
           .listPendingStatusCards(parsed.appId, extId)
-          .find((c) => c.singleCardTurnId === turnStartedAt)
+          .find((c) => c.singleCardTurnId === turnStartedAt && isSingleCardStatus(stateStore, c))
         if (card) {
           return {
             messageId: card.messageId,

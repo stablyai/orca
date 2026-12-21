@@ -160,7 +160,7 @@ export async function readSingleCardProgress(
       return
     }
     queue = queue.then(refresh).catch(() => {
-      controller.abort()
+      controller.abort('failed')
       console.warn('[lark] single-card progress update failed')
     })
   })

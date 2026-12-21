@@ -1,3 +1,4 @@
+import type { LarkRoutedMessage } from './lark-router-types'
 import { LARK_WORKING_STATUS_TEXT } from './lark-progress-cards'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -96,4 +97,13 @@ export async function initialLarkStatus(
     return { statusText: LARK_WORKING_STATUS_TEXT }
   }
   return { statusText: 'Thinking…', loadingImage: await singleCardLoadingImage(client, chatId) }
+}
+
+export function shouldUseSingleCard(routed: LarkRoutedMessage): boolean {
+  return (
+    routed.isGroup &&
+    routed.mentionedBot === true &&
+    routed.bot.id === process.env.ORCA_LARK_SINGLE_CARD_BOT_ID &&
+    isSingleCardGroup(routed.app.appId, routed.event.chatId)
+  )
 }

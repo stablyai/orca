@@ -217,7 +217,7 @@ it.each(['shared', 'missing', 'legacy', 'other', 'disabled', 'oversize', 'restar
   }
 )
 
-it.each(['retry', 'quiet', 'direct', 'unpersisted', 'files', 'report', 'late end'] as const)(
+it.each(['retry', 'quiet', 'direct', 'both', 'unpersisted', 'files', 'report', 'late end'])(
   'keeps the original live card for %s',
   async (mode) => {
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
@@ -227,7 +227,7 @@ it.each(['retry', 'quiet', 'direct', 'unpersisted', 'files', 'report', 'late end
     const { bridge, routed, store, owed, sent, raw, endTurn, close, startTurn, externalId } = setup(
       { outcome: 'accepted' },
       false,
-      mode === 'direct'
+      mode === 'direct' || mode === 'both'
     )
     try {
       store.upsertThread({
@@ -299,6 +299,24 @@ it.each(['retry', 'quiet', 'direct', 'unpersisted', 'files', 'report', 'late end
           continue
         }
         if (row === b) {
+          if (mode === 'both') {
+            for (const r of [a, b]) {
+              endTurn({
+                stateOnly: false,
+                origin: 'delivery',
+                at: 123,
+                turnId: 101,
+                answerDeliveryId: r.deliveryId,
+                lastAssistantMessage: r.deliveryId
+              })
+            }
+            await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(2))
+            const last = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
+            expect(last).toContain(a.deliveryId)
+            expect(last).toContain(b.deliveryId)
+            expect(store.hasPendingStatusCard(APP, 'om_reply_1')).toBe(false)
+            break
+          }
           if (mode === 'direct' || mode === 'unpersisted') {
             endTurn({
               stateOnly: false,
