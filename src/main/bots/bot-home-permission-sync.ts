@@ -171,7 +171,11 @@ export function newBotGroupSeatPermissions(runtime: Pick<HomePermissionRuntime, 
     save(): void {
       // Never wait here: controller deletion can be waiting for this group's queue.
       if (changes.size > 0) {
-        void saveFollowed(runtime, changes)
+        const saved = saveFollowed(runtime, changes)
+        // Later permission passes must read the baseline even if the controller is busy.
+        for (const botId of changes.keys()) {
+          void runKeyedSerializedOperation(permissionSyncQueues, botId, () => saved)
+        }
       }
     }
   }
