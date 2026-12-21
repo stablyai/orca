@@ -5,7 +5,7 @@ import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../bridge/page-lifecycle/bridge-app-inactive'
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
-import { workspacePeerRouteRequired } from '../bridge/page-lifecycle/workspace-peer-route-support'
+import { acceptsWorkspacePeerRoute } from '../bridge/page-lifecycle/workspace-peer-route-support'
 
 const GROUP_ROUTE_PATHNAME = /^\/h\/[^/]+\/group\/[^/]+\/?$/
 
@@ -59,10 +59,18 @@ export class BridgePageReaders {
     return frame === BRIDGE_APP_INACTIVE_FRAME ? this.appInactiveFrames : this.appResumedFrames
   }
 
+  acceptsPeer(route: BridgeInitRoute): boolean {
+    return acceptsWorkspacePeerRoute(route.params ?? {}, this.workspacePeers === true)
+  }
+
   accepts(route: BridgeInitRoute): boolean {
-    if (workspacePeerRouteRequired(route.params ?? {}) && !this.workspacePeers) {
-      if (this.workspacePeers === false) {
-        this.refuse('workspace-peer-routes-unsupported')
+    if (!this.acceptsPeer(route)) {
+      if (this.workspacePeers !== undefined) {
+        this.refuse(
+          acceptsWorkspacePeerRoute(route.params ?? {}, true)
+            ? 'workspace-peer-routes-unsupported'
+            : 'ambiguous-workspace-peer-route'
+        )
       }
       return false
     }

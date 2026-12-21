@@ -42,8 +42,8 @@ export function useWorkspaceServer(args: {
   const routeHost =
     peer &&
     (!supportsPeerRoutes ||
-      (executionHost?.startsWith('runtime:') &&
-        !desktopCapabilities.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)))
+      !executionHost?.startsWith('runtime:') ||
+      !desktopCapabilities.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY))
       ? null
       : workspaceRouteExecutionHost(client, desktopCapabilities, executionHost)
   const serverClient = useMemo(() => {

@@ -8,7 +8,7 @@ import {
 } from './host-stack-navigation'
 import { WorkspacePeerContext } from './workspace-peer-route'
 import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support'
-import { workspacePeerRouteRequired } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
+import { acceptsWorkspacePeerRoute } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
 import { workspaceExecutionHostsMatch } from './route-param-reader'
 
 // One root navigator needs one pending transition so Resume and Tasks pushes can cancel each other.
@@ -58,7 +58,7 @@ export function useOpenHostStackRoute(
               params: { ...target.params, expectedPeerFingerprint: peer.expectedPeerFingerprint }
             }
           : target
-      if (workspacePeerRouteRequired(destination.params) && !supportsPeerRoutes) {
+      if (!acceptsWorkspacePeerRoute(destination.params, supportsPeerRoutes)) {
         console.warn('[page-bridge] workspace peer routes need a newer mobile app')
         return
       }

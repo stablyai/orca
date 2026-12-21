@@ -17,7 +17,7 @@ import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
   BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
-  workspacePeerHrefRequired
+  acceptsWorkspacePeerHref
 } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
 
 function pathnameOf(href: string): string {
@@ -102,8 +102,10 @@ export function handOffRoute(
   replace = false
 ): RouteHandoffOutcome {
   if (
-    workspacePeerHrefRequired(target) &&
-    !(client.getShellSession()?.grants.native ?? []).includes(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)
+    !acceptsWorkspacePeerHref(
+      target,
+      (client.getShellSession()?.grants.native ?? []).includes(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT)
+    )
   ) {
     report('shell-refused', target)
     return 'refused'

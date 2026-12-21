@@ -40,6 +40,9 @@ it.each([false, true])(
       const href = '/h/seed/session/workspace?executionHost=runtime%3Aseed'
       expect(handOffRoute(client, href, () => {})).toBe('local')
       expect(client.notifyNavigate(href)).toBe(true)
+      const ambiguous = `${href}&expectedPeerFingerprint=&expectedPeerFingerprint=other`
+      expect(handOffRoute(client, ambiguous, () => {})).toBe('refused')
+      expect(client.notifyNavigate(`/h/seed?open=${encodeURIComponent(ambiguous)}`)).toBe(false)
       const pinned = `${href}&expectedPeerFingerprint=original-peer`
       expect(handOffRoute(client, pinned, () => {})).toBe(supported ? 'local' : 'refused')
       expect(client.notifyNavigate(pinned)).toBe(supported)
