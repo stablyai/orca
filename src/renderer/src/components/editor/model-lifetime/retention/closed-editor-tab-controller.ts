@@ -19,10 +19,7 @@ import {
   type ClosedEditorTab
 } from './closed-editor-tab-disposal'
 import { disposeRegisteredGitGraphHistory } from '../../git-graph/git-graph-disposer-registry'
-import {
-  hasDiffViewerModelPaths,
-  type DisposableMonacoModel
-} from '../../diff/monaco-view/diff-monaco-model-disposal'
+import { hasDiffViewerModelPaths } from '../../diff/monaco-view/diff-monaco-model-disposal'
 import { createRetainedEditorModelTracker } from './closed-editor-tab-retained-models'
 import { toEditorModelUriWith as editUri } from '../identity/editor-model-uri-core'
 import {
@@ -72,9 +69,10 @@ export function attachClosedEditorTabCleanup(
   const {
     retainedModels,
     release: releaseRetainedModel,
-    retain: retainModelEntry,
+    retain: retainAttachedModel,
+    retainDiffTab,
     clear: clearRetainedModels
-  } = createRetainedEditorModelTracker(ownerKey, schedule)
+  } = createRetainedEditorModelTracker(ownerKey, schedule, () => registry)
 
   const clearPending = (): void => {
     generation += 1
@@ -82,18 +80,6 @@ export function attachClosedEditorTabCleanup(
     pendingFiles.clear()
     candidateModels.clear()
     clearRetainedModels()
-  }
-
-  const retainAttachedModel = (candidate: DisposableMonacoModel, file: ClosedEditorTab): void => {
-    const currentRegistry = registry
-    if (!currentRegistry) {
-      return
-    }
-    retainModelEntry(
-      (uriString) => currentRegistry.editor.getModel(currentRegistry.Uri.parse(uriString)),
-      candidate,
-      file
-    )
   }
 
   const flush = (): void => {
@@ -189,11 +175,15 @@ export function attachClosedEditorTabCleanup(
         continue
       }
       const closedFiles = [...retained.files.values()].filter((file) => !stillOwned(file))
-      if (closedFiles.length === 0) {
+      if (closedFiles.length === 0 && !retained.canReleaseDiffTab?.(store.getState())) {
         releaseRetainedModel(model)
       } else if (!model.isAttachedToEditor()) {
         releaseRetainedModel(model)
-        disposeCaptured(closedFiles, new Set([model]))
+        if (closedFiles.length) {
+          disposeCaptured(closedFiles, new Set([model]))
+        } else if (!model.canUndo() && !model.canRedo()) {
+          model.dispose()
+        }
       }
     }
   }
@@ -248,7 +238,7 @@ export function attachClosedEditorTabCleanup(
     }
     const currentOwnerOf = ownerKeyOf
     previousState = currentState
-    releaseClosedTabViews(closedState.unifiedTabsByWorktree, currentState)
+    releaseClosedTabViews(closedState.unifiedTabsByWorktree, currentState, retainDiffTab)
     if (openFiles === closedState.openFiles && !keptChanged && sameOwners) {
       return
     }
