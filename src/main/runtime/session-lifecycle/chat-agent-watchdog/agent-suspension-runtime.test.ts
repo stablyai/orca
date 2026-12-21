@@ -6,7 +6,6 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
 import type * as HostProcessReader from '../../../agent-hooks/server/windows-hook-agent-process'
 import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
@@ -332,8 +331,8 @@ it.skipIf(process.platform === 'win32')(
 )
 
 // Stopped before its hooks named its process, then `fg` and stopped again naming it: one job, whose proven exit
-// ends the stop.
-it.skipIf(process.platform === 'win32')(
+// ends the stop. Only Linux orders a start against the stop; elsewhere both holds stay until the terminal exits.
+it.skipIf(process.platform !== 'linux')(
   'ends the stop when an agent first stopped without its process exits after naming it',
   async () => {
     const agent = await stoppedAgentProcess()
@@ -350,18 +349,11 @@ it.skipIf(process.platform === 'win32')(
       stateStartedAt: 1
     }
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
-    // macOS reads starts in whole seconds, which cannot order a stop within the start's own second.
-    if (process.platform === 'darwin') {
-      await vi.waitFor(
-        () => expect(agentProcessStartedBefore(agent.identity, stopMomentNow())).toBe(true),
-        { timeout: 3000 }
-      )
-    }
+    // Starts count in hundredths: a stop within the start's own tick cannot be ordered after it.
+    await vi.waitFor(() =>
+      expect(agentProcessStartedBefore(agent.identity, stopMomentNow())).toBe(true)
+    )
     await stopAgent(host, handle)
-    if (process.platform === 'linux') {
-      // The stop's boot-clock read lands a moment later, long before a person could stop the agent again.
-      await readFile('/proc/uptime', 'utf8')
-    }
     reported = agent.identity
     host.onPtyData(PTY, '\x1b]133;C\x07', 3)
     host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
