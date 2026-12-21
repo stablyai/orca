@@ -4,6 +4,7 @@ import {
 } from './skill-discovery-wsl-observation'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
+  DiscoveredSkill,
   SkillDiscoveryResult,
   SkillDiscoveryTarget
 } from '../../../shared/skills/discovery/skills'
@@ -32,8 +33,21 @@ type TargetScanObservation =
   | { kind: 'wsl'; observation: WslSkillDiscoveryObservation }
 const targetScans = new SkillScanCoalescer<TargetScanObservation>(MAX_CACHED_SKILL_TARGETS)
 
+// Preview must not rescan Windows drives: a mapped WSL share may have stopped since discovery.
+let windowsCatalog: { repos: string; skills: DiscoveredSkill[] } | undefined
+
+export function discoveredWindowsSkill(
+  id: string,
+  repos: readonly Repo[]
+): DiscoveredSkill | undefined {
+  return windowsCatalog && windowsCatalog.repos === repoDigest(repos)
+    ? windowsCatalog.skills.find((skill) => skill.id === id && skill.installed)
+    : undefined
+}
+
 /** Invalidate whole-target and root scans after disk mutations. */
 export function clearSkillDiscoveryCaches(): void {
+  windowsCatalog = undefined
   targetScans.clear()
   clearSkillRootScanCache()
 }
@@ -219,6 +233,18 @@ export async function discoverSkillsOnTarget(
         return { kind: 'native', result }
       }
     )
+    if (
+      process.platform === 'win32' &&
+      target.kind === 'native-host' &&
+      outcome.value.kind === 'native' &&
+      !target.cwd &&
+      !target.linkedSkillsFolder &&
+      !target.names &&
+      !target.sourceKinds &&
+      !readFor
+    ) {
+      windowsCatalog = { repos: repoDigest(repos), skills: outcome.value.result.skills }
+    }
     return outcome.value.kind === 'wsl'
       ? projectWslSkillDiscovery(outcome.value.observation, target.sourceKinds, target.names)
       : outcome.value.result

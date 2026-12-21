@@ -19,22 +19,23 @@ export async function previewSkillFile(
   skill: Pick<DiscoveredSkill, 'id' | 'skillFilePath' | 'directoryPath'>,
   relativePath?: string
 ): Promise<SkillFilePreview> {
-  // Never touch a WSL share, even for canonicalization. Windows has no pinned reader yet.
+  // Windows canonicalization could wake a mapped WSL share. Only the native reader may touch it.
   if (
-    process.platform === 'win32' ||
+    (process.platform === 'win32' && !/^[a-z]:\\/i.test(skill.directoryPath)) ||
     parseWslUncPath(skill.directoryPath) ||
     parseWslUncPath(skill.skillFilePath)
   ) {
     return { content: null }
   }
-  const root = await realpath(skill.directoryPath)
+  const root =
+    process.platform === 'win32' ? skill.directoryPath : await realpath(skill.directoryPath)
   const entry = basename(skill.skillFilePath)
   if (entry.toLowerCase() !== 'skill.md' || stablePathId(join(root, entry)) !== skill.id) {
     throw new Error('Skill location changed')
   }
-  const { awaitRustSidecarProbe } =
+  const { resolveRustSidecarBinary } =
     await import('../../ipc/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery')
-  const binary = await awaitRustSidecarProbe()
+  const binary = await resolveRustSidecarBinary()
   if (!binary || !isAbsolute(binary)) {
     return { content: null }
   }

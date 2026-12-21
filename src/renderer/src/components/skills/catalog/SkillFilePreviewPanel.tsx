@@ -26,8 +26,12 @@ export function SkillFilePreviewPanel({
     )
       .then((result) => {
         if (!controller.signal.aborted) {
-          if (!selected) {
+          if (result.files?.length) {
             setListing(result)
+            if (selected && !result.files.includes(selected)) {
+              setSelected(undefined)
+              return
+            }
           }
           setContent(result.content)
         }

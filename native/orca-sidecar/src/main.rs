@@ -8,7 +8,6 @@ mod macos_path_cache;
 #[cfg(target_os = "macos")]
 mod macos_shallow_kqueue;
 mod protocol;
-#[cfg(unix)]
 mod skill_preview;
 mod watcher;
 #[cfg(target_os = "windows")]
@@ -27,7 +26,6 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        #[cfg(unix)]
         Some("skill-preview") => match skill_preview::run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,

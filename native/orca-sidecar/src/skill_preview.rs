@@ -1,39 +1,34 @@
-use rustix::fs::{open, openat, Dir, FileType, Mode, OFlags};
 use serde::Serialize;
 use std::fs::File;
 use std::io::{self, Read};
-use std::os::unix::fs::MetadataExt;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
+use platform::{child, pin_root};
+#[cfg(unix)]
+use unix as platform;
+#[cfg(windows)]
+use windows as platform;
+
+enum Kind {
+    Directory,
+    File,
+    Skip,
+    Unknown,
+}
 
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 512;
 const MAX_DEPTH: usize = 16;
-const DIRECTORY: OFlags = OFlags::RDONLY
-    .union(OFlags::DIRECTORY)
-    .union(OFlags::NOFOLLOW)
-    .union(OFlags::CLOEXEC);
 
 fn segment(name: &str) -> bool {
     !name.is_empty()
-        && !matches!(name, "." | ".." | ".git")
+        && !matches!(name, "." | "..")
+        && !name.eq_ignore_ascii_case(".git")
         && !name.ends_with(['.', ' '])
         && !name.contains(['/', '\\', ':'])
         && !name.chars().any(char::is_control)
-}
-
-// Only ever resolve one child of an already pinned directory, including the root walk.
-fn child(parent: &File, name: &str) -> io::Result<File> {
-    if !segment(name) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    Ok(openat(parent, name, DIRECTORY, Mode::empty())?.into())
-}
-
-fn pin_root(path: &str) -> io::Result<File> {
-    let absolute = path.strip_prefix('/').ok_or(io::ErrorKind::InvalidInput)?;
-    let root = File::from(open("/", DIRECTORY, Mode::empty())?);
-    absolute
-        .split('/')
-        .try_fold(root, |dir, name| child(&dir, name))
 }
 
 fn read_text(root: &File, relative: &str) -> io::Result<String> {
@@ -45,11 +40,9 @@ fn read_text(root: &File, relative: &str) -> io::Result<String> {
     let dir = parents
         .iter()
         .try_fold(root.try_clone()?, |parent, name| child(&parent, name))?;
-    let flags =
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NOCTTY;
-    let file = File::from(openat(&dir, *leaf, flags, Mode::empty())?);
+    let file = platform::open_file(&dir, leaf)?;
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.nlink() != 1 || meta.len() > MAX_BYTES {
+    if !meta.is_file() || meta.len() > MAX_BYTES {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut text = String::new();
@@ -63,36 +56,34 @@ fn read_text(root: &File, relative: &str) -> io::Result<String> {
 #[derive(Serialize)]
 struct Preview {
     content: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     files: Vec<String>,
     limited: bool,
 }
 
 impl Preview {
     fn list(&mut self, dir: &File, prefix: &str, depth: usize, left: &mut usize) -> io::Result<()> {
-        for entry in Dir::read_from(dir)? {
-            let entry = entry?;
-            let Ok(name) = entry.file_name().to_str() else {
-                continue;
-            };
+        platform::visit(dir, |name, kind| {
             if matches!(name, "." | "..") {
-                continue;
+                return true;
             }
             if *left == 0 {
                 self.limited = true;
-                break;
+                return false;
             }
             *left -= 1;
+            if matches!(kind, Kind::Unknown) {
+                self.limited = true;
+            }
             if !segment(name) {
-                continue;
+                return true;
             }
             let path = format!("{prefix}{name}");
             if path.len() > 4096 {
                 self.limited = true;
-                continue;
+                return true;
             }
-            match entry.file_type() {
-                FileType::Directory if depth < MAX_DEPTH => {
+            match kind {
+                Kind::Directory if depth < MAX_DEPTH => {
                     if child(dir, name)
                         .and_then(|sub| self.list(&sub, &format!("{path}/"), depth + 1, left))
                         .is_err()
@@ -100,12 +91,12 @@ impl Preview {
                         self.limited = true;
                     }
                 }
-                FileType::Directory => self.limited = true,
-                FileType::RegularFile if path != self.files[0] => self.files.push(path),
+                Kind::Directory => self.limited = true,
+                Kind::File if path != self.files[0] => self.files.push(path),
                 _ => {}
             }
-        }
-        Ok(())
+            true
+        })
     }
 }
 
@@ -117,17 +108,18 @@ pub fn run() -> io::Result<()> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let selected = args.next();
+    if selected.is_some() && !platform::open_file(&root, &entry)?.metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     let mut result = Preview {
         content: read_text(&root, selected.as_deref().unwrap_or(&entry)).ok(),
         files: Vec::new(),
         limited: false,
     };
-    if selected.is_none() {
-        result.files.push(entry);
-        let mut left = MAX_ENTRIES;
-        result.list(&root, "", 1, &mut left)?;
-        result.files[1..].sort_unstable();
-    }
+    result.files.push(entry);
+    let mut left = MAX_ENTRIES;
+    result.list(&root, "", 1, &mut left)?;
+    result.files[1..].sort_unstable();
     serde_json::to_writer(io::stdout().lock(), &result)?;
     Ok(())
 }

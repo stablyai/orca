@@ -29,6 +29,7 @@ import {
   SkillUploadCommitRequestSchema
 } from '../../../../../shared/skills/sharing/skill-upload-session-contract'
 import {
+  discoveredWindowsSkill,
   discoverSkillsOnTarget,
   type ResolvedSkillDiscoveryTarget
 } from '../../../../skills/discovery/skill-discovery-target'
@@ -121,9 +122,10 @@ export const SKILL_METHODS = [
     share: 'not-shared',
     params: SkillsPreviewFileParams,
     handler: async ({ skillId, relativePath }, { runtime }) => {
-      // Native discovery on Windows can include WSL shares, even through mapped drives.
+      const { previewSkillFile } = await import('../../../../skills/discovery/skill-file-preview')
       if (process.platform === 'win32') {
-        return { content: null }
+        const skill = discoveredWindowsSkill(skillId, runtime.listRepos())
+        return skill ? previewSkillFile(skill, relativePath) : { content: null }
       }
       const target = await resolveDiscoveryTarget({}, runtime, { refuseStoppedWslDistro: true })
       if (target.kind !== 'native-host') {
@@ -136,7 +138,6 @@ export const SKILL_METHODS = [
       if (!skill) {
         throw new Error('Skill not found')
       }
-      const { previewSkillFile } = await import('../../../../skills/discovery/skill-file-preview')
       return previewSkillFile(skill, relativePath)
     }
   }),

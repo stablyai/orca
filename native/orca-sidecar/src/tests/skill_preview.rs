@@ -1,7 +1,9 @@
 use super::*;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
+#[cfg(unix)]
 #[test]
 fn replaced_parents_cannot_redirect_reads_or_enumeration() -> io::Result<()> {
     let base = std::env::temp_dir()
@@ -50,6 +52,7 @@ fn only_regular_bounded_text_is_read() -> io::Result<()> {
     assert_eq!(read_text(&dir, "SKILL.md")?, "# Demo");
     fs::write(base.join("binary"), [0, 1])?;
     fs::write(base.join("large"), vec![b'a'; MAX_BYTES as usize + 1])?;
+    #[cfg(unix)]
     symlink("SKILL.md", base.join("link"))?;
     fs::write(base.join("source"), "test")?;
     fs::hard_link(base.join("source"), base.join("hard"))?;
