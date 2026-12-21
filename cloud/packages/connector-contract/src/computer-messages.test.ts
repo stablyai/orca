@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   ComputerOpenAnswerSchema,
+  ComputerOpenAskedSchema,
   ComputerOpenAskSchema,
   ComputerOpenStateSchema,
   ComputerRegisterRequestSchema,
   ComputerRegisterSchema,
   ComputersSchema
 } from './computer-messages.js'
+import { CONNECTOR_LIMITS } from './connector-limits.js'
 import { ConnectorDeliverySchema } from './delivery-messages.js'
 import { ConnectorShareAcceptRequestSchema, ConnectorSharesMineSchema } from './share-messages.js'
 
@@ -27,6 +29,8 @@ const registered = {
   removedSessionIds: ['rtf_lost']
 }
 
+const listed = { computerId: 'c1', ...computer, online: false, lastActiveAt: 1 }
+
 describe('computer messages', () => {
   it('drops an account or sign-in a caller puts in a request', () => {
     const forged = { accountId: 'acct-2', sessionId: 'rtf_other', phone: true }
@@ -38,7 +42,7 @@ describe('computer messages', () => {
     expect(ConnectorShareAcceptRequestSchema.parse({ ...accept, ...forged })).toEqual(accept)
   })
 
-  it('never reads an answer without a whole removed list as one, and skips only an unreadable request', () => {
+  it('never reads an answer without a readable removed list as one, and skips only an unreadable request', () => {
     expect(ComputerRegisterSchema.parse(registered)).toEqual(registered)
     const { removedSessionIds: _removed, ...unlisted } = registered
     expect(ComputerRegisterSchema.safeParse(unlisted).success).toBe(false)
@@ -48,20 +52,46 @@ describe('computer messages', () => {
     expect(ComputerRegisterSchema.parse(mixed).openRequests).toEqual([openRequest])
   })
 
+  it('keeps the other computers beside an unreadable one, and never reads only unreadable ones as none', () => {
+    const read = (computers: unknown[]) => ComputersSchema.safeParse({ v: 1, serverNow: 2, computers }).data?.computers
+    const { publicKey: _key, ...keyless } = listed
+    const second = { ...listed, computerId: 'c2' }
+    expect(read([listed, keyless, null, second])).toEqual([listed, second])
+    expect(read([keyless])).toBeUndefined()
+    expect(read([])).toEqual([])
+  })
+
+  it('takes full lists and refuses longer ones', () => {
+    const fits = (openRequests: unknown[], removedSessionIds: string[]) =>
+      ComputerRegisterSchema.safeParse({ ...registered, openRequests, removedSessionIds }).success
+    const { maxComputers, maxComputerOpenRequests: asks, maxRemovedPhoneSessions: ended } = CONNECTOR_LIMITS
+    expect(fits(Array(asks).fill(openRequest), Array(ended).fill('rtf_lost'))).toBe(true)
+    expect(fits(Array(asks + 1).fill(openRequest), [])).toBe(false)
+    expect(fits([], Array(ended + 1).fill('rtf_lost'))).toBe(false)
+    const lists = (count: number) =>
+      ComputersSchema.safeParse({ v: 1, serverNow: 2, computers: Array(count).fill(listed) }).success
+    expect(lists(maxComputers)).toBe(true)
+    expect(lists(maxComputers + 1)).toBe(false)
+  })
+
+  it('reads an asked request with or without its end time', () => {
+    const asked = { requestId: 'open-1', serverNow: 1 }
+    expect(ComputerOpenAskedSchema.parse(asked)).toEqual(asked)
+    expect(ComputerOpenAskedSchema.parse({ ...asked, expiresAt: 2 })).toEqual({ ...asked, expiresAt: 2 })
+  })
+
   it('takes newer fields and codes everywhere', () => {
-    const listed = { computerId: 'c1', ...computer, online: false, lastActiveAt: 1, unavailable: 'a_newer_reason' }
-    expect(ComputersSchema.parse({ v: 1, computers: [{ ...listed, future: 1 }], future: 1 })).toEqual({
-      v: 1,
-      computers: [listed]
-    })
+    const blocked = { ...listed, unavailable: 'a_newer_reason' }
+    const list = { v: 1, serverNow: 2, computers: [blocked] }
+    expect(ComputersSchema.parse({ ...list, computers: [{ ...blocked, future: 1 }], future: 1 })).toEqual(list)
     expect(ComputerRegisterSchema.parse({ ...registered, future: 1, wake: { future: true } })).toEqual(registered)
-    const refused = { state: 'refused', reason: 'a_newer_reason' }
-    const opened = { state: 'opened', sealedCode: 'c2VhbGVk' }
+    const refused = { v: 1, state: 'refused', reason: 'a_newer_reason' }
+    const opened = { v: 1, state: 'opened', sealedCode: 'c2VhbGVk' }
     for (const answer of [refused, opened]) {
       expect(ComputerOpenAnswerSchema.parse({ ...answer, future: 1 })).toEqual(answer)
       expect(ComputerOpenStateSchema.parse({ ...answer, future: 1 })).toEqual(answer)
     }
-    expect(ComputerOpenAnswerSchema.safeParse({ state: 'waiting' }).success).toBe(false)
+    expect(ComputerOpenAnswerSchema.safeParse({ v: 1, state: 'waiting' }).success).toBe(false)
   })
 })
 

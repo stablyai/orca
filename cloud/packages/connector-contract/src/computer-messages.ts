@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CONNECTOR_LIMITS } from './connector-limits.js'
-import { SharePublicKeySchema } from './share-messages.js'
+import { ShareIdSchema, SharePublicKeySchema } from './share-messages.js'
 import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
 
 // A person's own computers, for a phone signed in to the same Orca account. Each signed-in computer
@@ -8,11 +8,6 @@ import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
 // the computer answers with the pairing code its QR shows, sealed to a key only that phone holds.
 // No request names an account or a sign-in: the cloud reads both from the caller's token, and stamps
 // the phone's on what it hands the computer.
-
-/** Minted by the cloud, the same for a computer each time it registers. Never its machine id, which
- *  names a connector host. */
-export const ComputerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
-export const ComputerOpenIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 
 const Name = z.string().min(1).max(CONNECTOR_LIMITS.maxDisplayTextLength)
 const Time = z.number().int().nonnegative()
@@ -45,9 +40,9 @@ const ComputerFields = {
 // every safetyPollMs. DELETE the same path when it signs out.
 export const ComputerRegisterRequestSchema = z.object({ v: z.literal(1), ...ComputerFields })
 
-// One phone asking to open this computer. The computer checks accountId against its own sign-in.
-export const ComputerOpenRequestSchema = z.object({
-  requestId: ComputerOpenIdSchema,
+// One phone waiting for this computer to open. The computer checks accountId against its own sign-in.
+export const PendingComputerOpenSchema = z.object({
+  requestId: ShareIdSchema,
   accountId: z.string().min(1).max(128),
   sessionId: SessionId,
   sealKey: SharePublicKeySchema,
@@ -62,25 +57,35 @@ export const ComputerRegisterSchema = z.object({
   // Unanswered ones, repeated until answered or expired. One this computer can't read is skipped.
   openRequests: z
     .array(z.unknown())
-    .transform((asks) => asks.flatMap((ask) => ComputerOpenRequestSchema.safeParse(ask).data ?? [])),
-  // Every phone sign-in of the account that ended, however it ended. Never cut short, and required: an
-  // answer without it doesn't count as having heard from the cloud.
-  removedSessionIds: z.array(SessionId),
+    .max(CONNECTOR_LIMITS.maxComputerOpenRequests)
+    .transform((asks) => asks.flatMap((ask) => PendingComputerOpenSchema.safeParse(ask).data ?? [])),
+  // The phone sign-ins this computer once answered with a code that have ended, newest first. Required:
+  // an answer without it doesn't count as having heard from the cloud. A full list may leave some out:
+  // if it holds none from an earlier answer, the computer drops every signed-in phone.
+  removedSessionIds: z.array(SessionId).max(CONNECTOR_LIMITS.maxRemovedPhoneSessions),
   // As a hello's, for a computer with no connector.
   wake: ConnectorHelloWakeOfferSchema
 })
 
-// GET `${computers}`, by a phone. A computer stays listed until it signs out.
+// computerId: minted by the cloud and kept across registers; never the machine id, which names a host.
+export const ListedComputerSchema = z.object({
+  computerId: ShareIdSchema,
+  ...ComputerFields,
+  online: z.boolean(),
+  lastActiveAt: Time
+})
+
+// GET `${computers}`, by a phone. A computer stays listed until it signs out. A row this phone can't
+// read is skipped; a list with no readable row is refused, so it never reads as having no computers.
 export const ComputersSchema = z.object({
   v: z.literal(1),
-  computers: z.array(
-    z.object({
-      computerId: ComputerIdSchema,
-      ...ComputerFields,
-      online: z.boolean(),
-      lastActiveAt: Time
-    })
-  )
+  // The clock lastActiveAt is on.
+  serverNow: Time,
+  computers: z
+    .array(z.unknown())
+    .max(CONNECTOR_LIMITS.maxComputers)
+    .refine((rows) => !rows.length || rows.some((row) => ListedComputerSchema.safeParse(row).success))
+    .transform((rows) => rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? []))
 })
 
 // POST `${computers}/<computer id>/open`, by a phone, with a key made for this ask. A repeat with the
@@ -90,19 +95,24 @@ export const ComputerOpenAskSchema = z.object({
   sealKey: SharePublicKeySchema,
   deviceName: Name.optional()
 })
-export const ComputerOpenAskedSchema = z.object({ requestId: ComputerOpenIdSchema })
+export const ComputerOpenAskedSchema = z.object({
+  requestId: ShareIdSchema,
+  serverNow: Time,
+  expiresAt: Time.optional()
+})
 
 // PUT `${computers}/opens/<request id>`, by the computer, once: the sealed code, or why not.
 const Opened = z.object({
+  v: z.literal(1),
   state: z.literal('opened'),
   sealedCode: z.string().min(1).max(CONNECTOR_LIMITS.maxShareOfferChars)
 })
-const Refused = z.object({ state: z.literal('refused'), reason: Refusal })
+const Refused = z.object({ v: z.literal(1), state: z.literal('refused'), reason: Refusal })
 export const ComputerOpenAnswerSchema = z.discriminatedUnion('state', [Opened, Refused])
 
 // GET the same path, by the phone that asked; `?wait=1` holds it until answered, 15 s at most.
 export const ComputerOpenStateSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('waiting') }),
+  z.object({ v: z.literal(1), state: z.literal('waiting') }),
   Opened,
   Refused
 ])
@@ -118,7 +128,7 @@ export const COMPUTER_ERRORS = [
 
 export type ComputerRegisterRequest = z.infer<typeof ComputerRegisterRequestSchema>
 export type ComputerRegister = z.infer<typeof ComputerRegisterSchema>
-export type ComputerOpenRequest = z.infer<typeof ComputerOpenRequestSchema>
+export type PendingComputerOpen = z.infer<typeof PendingComputerOpenSchema>
 export type Computers = z.infer<typeof ComputersSchema>
 export type ComputerOpenAsk = z.infer<typeof ComputerOpenAskSchema>
 export type ComputerOpenAsked = z.infer<typeof ComputerOpenAskedSchema>
