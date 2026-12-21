@@ -21,6 +21,7 @@ import {
   mergePathSegments
 } from '../../startup/shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
 import {
   isUnderWindowsDriveMount,
@@ -200,15 +201,16 @@ async function resolveSearchPath(
     return process.env.PATH ?? ''
   }
   // Why: terminals launch with the registry PATH, so a CLI installed after Orca started runs in a pane but stays invisible to the inherited PATH (#17672).
+  const env = createWindowsAppPathSnapshot(process.env)
   try {
-    await mergePersistedWindowsPathAsync(process.env)
+    await mergePersistedWindowsPathAsync(env)
   } catch (error) {
     console.warn(
       '[agent-hooks] Persisted Windows PATH refresh failed; using inherited PATH:',
       error
     )
   }
-  return process.env[resolvePathEnvKey(process.env, platform)] ?? ''
+  return env[resolvePathEnvKey(env, platform)] ?? ''
 }
 
 export async function detectLocalManagedAgentCliPresence<K extends string = AgentHookTarget>(

@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { mergeWindowsPathSegments } from './windows-path-segment-merge'
-import { applyWindowsAppPath } from './windows-app-path'
+import { applyWindowsAppPath, createWindowsAppPathSnapshot } from './windows-app-path'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
 it('keeps append-only seeds behind the persisted PATH and other injected entries first (#64287)', () => {
@@ -75,6 +75,10 @@ it('shares startup and hydration seed loss with Registry recovery without revivi
     expect(env.PATH).toBe(base)
     const unrelated = { ...env }
     const resized = ['C:/replacement-directory', base]
+    const snapshot = createWindowsAppPathSnapshot(env)
+    mergeWindowsPathSegments(snapshot, resized, 'win32', {})
+    expect(snapshot.PATH).toBe(`C:/replacement-directory;${seed}`)
+    expect(env.PATH).toBe(base)
     mergeWindowsPathSegments(env, resized, 'win32', {})
     expect(env.PATH).toBe(`C:/replacement-directory;${seed}`)
     expect(boundWindowsPathEnv({ ...env }, options)).toBe(false)
