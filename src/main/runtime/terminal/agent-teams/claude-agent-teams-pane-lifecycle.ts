@@ -26,9 +26,13 @@ export async function splitTeammate<T>(
     command?: string
     fakePaneId: string
     extraEnv?: Record<string, string>
+    signal?: AbortSignal
   },
   adopt: (split: RuntimeTerminalSplit) => T
 ): Promise<T> {
+  if (opts.signal?.aborted) {
+    throw new Error('command aborted')
+  }
   const preAllocatedHandle = api.allocateTerminalHandle()
   team.startingHandles.add(preAllocatedHandle)
   try {
@@ -40,6 +44,17 @@ export async function splitTeammate<T>(
       activate: false,
       preAllocatedHandle
     })
+    if (opts.signal?.aborted) {
+      team.startingHandles.add(split.handle)
+      try {
+        await api.closeTerminal(split.handle)
+      } catch (closeError) {
+        console.warn('[agent-teams] failed to close aborted split pane:', closeError)
+      } finally {
+        team.startingHandles.delete(split.handle)
+      }
+      throw new Error('command aborted')
+    }
     return adopt(split)
   } finally {
     team.startingHandles.delete(preAllocatedHandle)
@@ -117,8 +132,16 @@ export async function createSplitPane(
   team: AgentTeam,
   api: AgentTeamsTerminalApi,
   targetPane: TeamPane,
-  opts: { horizontal: boolean; command?: string; extraEnv?: Record<string, string> }
+  opts: {
+    horizontal: boolean
+    command?: string
+    extraEnv?: Record<string, string>
+    signal?: AbortSignal
+  }
 ): Promise<TeamPane> {
+  if (opts.signal?.aborted) {
+    throw new Error('command aborted')
+  }
   const fakePaneId = `%${team.nextPaneNumber}`
   team.nextPaneNumber += 1
   const splitTarget = resolveLiveSplitTarget(
@@ -138,7 +161,8 @@ export async function createSplitPane(
       direction: splitTarget.direction,
       command: opts.command,
       fakePaneId,
-      extraEnv: opts.extraEnv
+      extraEnv: opts.extraEnv,
+      signal: opts.signal
     },
     (split) => {
       const added: TeamPane = {
@@ -161,7 +185,7 @@ export async function respawnTeamPane(
   team: AgentTeam,
   api: AgentTeamsTerminalApi,
   pane: TeamPane,
-  opts: { command: string; extraEnv?: Record<string, string> }
+  opts: { command: string; extraEnv?: Record<string, string>; signal?: AbortSignal }
 ): Promise<void> {
   const { initialTarget, leaderFallbackDirection } = resolveRespawnTarget(team, pane)
   const closed = await closeTeammatePane(api, pane, 'respawn')
@@ -181,7 +205,8 @@ export async function respawnTeamPane(
         direction: splitTarget.direction,
         command: opts.command,
         fakePaneId: pane.fakePaneId,
-        extraEnv: opts.extraEnv
+        extraEnv: opts.extraEnv,
+        signal: opts.signal
       },
       (split) => {
         pane.handle = split.handle
