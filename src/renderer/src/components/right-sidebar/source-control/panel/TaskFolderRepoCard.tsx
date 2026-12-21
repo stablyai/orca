@@ -68,6 +68,13 @@ export function TaskFolderRepoCard({
   // The diff mount a click opened; a status change or Refresh remounts it under another key.
   const [clickedDiffKey, setClickedDiffKey] = useState<string | null>(null)
   const diffMountKey = (path: string) => JSON.stringify([path, repo.statusToken, diffRefresh])
+  // The click ends with its mount: a status hash that later comes back must not count as it.
+  if (
+    clickedDiffKey !== null &&
+    (openFilePath === null || clickedDiffKey !== diffMountKey(openFilePath))
+  ) {
+    setClickedDiffKey(null)
+  }
   const isExpanded = expandedOverride ?? defaultExpanded
   const branch =
     repo.branch ?? (!repo.error ? t('sourceControl.multiRepo.detachedHead', 'Detached HEAD') : null)

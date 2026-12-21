@@ -78,3 +78,15 @@ it('wakes for the opening click and Retry, not for a status-change remount', asy
   fireEvent.click(await screen.findByRole('button', { name: 'Retry diff' }))
   await waitFor(() => expect(wakes()).toEqual([true, false, true]))
 })
+
+it('keeps a remount passive when the status hash returns to the clicked one', async () => {
+  const view = render(card('t1'))
+  fireEvent.click(screen.getByTitle('a.txt'))
+  await waitFor(() => expect(wakes()).toEqual([true]))
+
+  view.rerender(card('t2'))
+  await waitFor(() => expect(wakes()).toEqual([true, false]))
+
+  view.rerender(card('t1'))
+  await waitFor(() => expect(wakes()).toEqual([true, false, false]))
+})
