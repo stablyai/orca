@@ -37,10 +37,15 @@ export async function runPortScanCommandInProcess(
     throw new Error('Port scanning is shutting down.')
   }
   if (linuxSocketInodes) {
-    return runLinuxSocketHolderListing(linuxSocketInodes, (child) => {
-      activeChildren.add(child)
-      return () => activeChildren.delete(child)
-    })
+    return runLinuxSocketHolderListing(
+      linuxSocketInodes,
+      (child) => {
+        activeChildren.add(child)
+        return () => activeChildren.delete(child)
+      },
+      () => stopping,
+      deadline
+    )
   }
   if (performance.now() >= deadline) {
     throw new Error('Port ownership verification timed out.')

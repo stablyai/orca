@@ -201,7 +201,10 @@ export function openDetectedFilePath(
         worktreePath,
         hostWorkspaceFile,
         sourceHostId: sourceFileHostId,
-        openWithSystemDefault: canOpenWithSystemDefault,
+        runtimeEnvironmentId,
+        openWithSystemDefault: openWithSystemDefault || clientLocal,
+        canOpenWithSystemDefault,
+        isCurrentRequest,
         onFailure: (failure) => {
           // Why: the OS open is awaited, so a newer click may own the toast by now.
           if (isCurrentRequest()) {
