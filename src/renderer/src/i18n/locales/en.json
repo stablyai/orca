@@ -350,6 +350,8 @@
       "moveToWindow": "Move to Window",
       "showWindow": "Show Window",
       "mainWindow": "Main Window",
+      "andMore_one": "and {{count}} more",
+      "andMore_other": "and {{count}} more",
       "moveBackToMainWindow": "Move Back to Main Window",
       "moveCountBackToMainWindow": "Move {{count}} Back to Main Window",
       "showHostWindow": "{{host}} (Show Window)",
@@ -34524,7 +34526,8 @@
       "failed": "Could not open bot in a new window.",
       "moveBackFailed": "Could not move bot back to main window.",
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
-      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window",
+      "openItemsInNewWindow": "Open {{count}} in New Window"
     },
     "batchMenu": {
       "pauseDisabled": "Pause Bots",

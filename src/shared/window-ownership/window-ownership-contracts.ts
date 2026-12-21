@@ -178,6 +178,9 @@ export type WindowMoveDestination =
       readonly kind: 'main' | 'project' | 'bot' | 'workspace'
       readonly windowKey: string
       readonly label: string
+      /** Names segment before `overflowLabel` so narrow submenus truncate only names, never the count. */
+      readonly namesLabel?: string
+      readonly overflowLabel?: string
       readonly action: 'release'
       readonly releaseWindowKey: string
       readonly disabled?: boolean
@@ -186,6 +189,8 @@ export type WindowMoveDestination =
       readonly kind: 'project' | 'bot' | 'workspace'
       readonly windowKey: string
       readonly label: string
+      readonly namesLabel?: string
+      readonly overflowLabel?: string
       readonly action: 'claim'
       readonly disabled?: boolean
     }

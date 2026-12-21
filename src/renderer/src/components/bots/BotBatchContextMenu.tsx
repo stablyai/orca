@@ -19,11 +19,20 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuLabel,
-  ContextMenuSeparator
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
+import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import {
+  describeRendererWindowClaim,
+  formatRendererWindowClaimsOverflow
+} from '@/lib/workspace/ownership/describe-window-claim'
+import { formatWindowLabelFromSnapshot } from '@/lib/workspace/ownership/window-label-format'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -39,6 +48,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import type { WindowMoveDestination } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
@@ -94,16 +105,21 @@ export function BotBatchContextMenuContent({
         thisWindowKey,
         notificationsMutedByWorktree,
         isHostOffline,
-        isSharedHost
+        isSharedHost,
+        describeClaim: (claim) => describeRendererWindowClaim(claim),
+        formatOverflow: (count) => formatRendererWindowClaimsOverflow(count, t),
+        fallbackWindowLabel: (windowKey) => formatWindowLabelFromSnapshot(windowKey, snapshot, t)
       }),
-    [entries, snapshot, thisWindowKey, notificationsMutedByWorktree]
+    [entries, snapshot, thisWindowKey, notificationsMutedByWorktree, t]
   )
 
   const {
     eligibleBotClaims,
+    eligibleGroupCount,
     poppedDirectClaims,
     allEligiblePopped,
     soleTargetWindowKey,
+    moveDestinations,
     pausableBots,
     resumableBots,
     unreadTargets,
@@ -113,7 +129,9 @@ export function BotBatchContextMenuContent({
     deletableBots
   } = plan
 
-  const showWindowSection = supportsWindows && (isMainWindow() || poppedDirectClaims.length > 0)
+  const showWindowSection =
+    supportsWindows &&
+    (isMainWindow() || poppedDirectClaims.length > 0 || moveDestinations.length > 0)
 
   const handleOpenInNewWindow = (): void => {
     if (eligibleBotClaims.length === 0) {
@@ -157,6 +175,35 @@ export function BotBatchContextMenuContent({
           : t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
       )
     })
+  }
+
+  const handleMoveToDestination = (destination: WindowMoveDestination): void => {
+    const claimsToMove = eligibleBotClaims.filter(
+      (claim) =>
+        (snapshot.ownerByWorkspace[workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)] ??
+          null) !== destination.windowKey
+    )
+    if (claimsToMove.length === 0) {
+      return
+    }
+    onClearSelection?.()
+    void claimWindowItems(claimsToMove, { windowKey: destination.windowKey })
+      .then((result) => {
+        if (!result.ok && result.code !== 'commit_failed') {
+          toast.error(
+            result.code === 'busy' || result.code === 'item_not_found'
+              ? formatBotClaimRefusal(result.code, t)
+              : t('tabWindow.failed', 'Could not move to that window.')
+          )
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('tabWindow.failed', 'Could not move to that window.')
+        )
+      })
   }
 
   const handleSetPaused = (bots: readonly Bot[], paused: boolean): void => {
@@ -220,10 +267,14 @@ export function BotBatchContextMenuContent({
 
   const openLabel =
     eligibleBotClaims.length > 0
-      ? t('bots.windowMenu.openCountInNewWindow', 'Open {{count}} Bots in New Window', {
-          count: eligibleBotClaims.length,
-          defaultValue_one: 'Open {{count}} Bot in New Window'
-        })
+      ? eligibleGroupCount > 0
+        ? t('bots.windowMenu.openItemsInNewWindow', 'Open {{count}} in New Window', {
+            count: eligibleBotClaims.length
+          })
+        : t('bots.windowMenu.openCountInNewWindow', 'Open {{count}} Bots in New Window', {
+            count: eligibleBotClaims.length,
+            defaultValue_one: 'Open {{count}} Bot in New Window'
+          })
       : t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')
 
   const moveBackLabel = allEligiblePopped
@@ -272,6 +323,25 @@ export function BotBatchContextMenuContent({
               ) : null}
             </>
           )}
+          {moveDestinations.length > 0 ? (
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <AppWindow className="size-3.5" />
+                {t('sidebar.windowMenu.moveToWindow', 'Move to Window')}
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                {moveDestinations.map((destination) => (
+                  <ContextMenuItem
+                    key={`${destination.action}:${destination.windowKey}`}
+                    disabled={destination.disabled}
+                    onSelect={() => handleMoveToDestination(destination)}
+                  >
+                    <WindowDestinationLabel destination={destination} />
+                  </ContextMenuItem>
+                ))}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          ) : null}
           <ContextMenuSeparator />
         </>
       ) : null}

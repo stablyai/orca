@@ -229,15 +229,7 @@ export function BotGroupContextMenuBody({
       isUnread={home.isUnread}
       onRename={onRename}
       menuHeader={
-        windowKey ? (
-          <BotRowWindowMenuItems
-            bot={group}
-            home={home}
-            windowKey={windowKey}
-            offline={false}
-            allowPopOut={false}
-          />
-        ) : null
+        <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={false} />
       }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>

@@ -132,15 +132,12 @@ export function BotGroupRow({
         />
       )}
       menuHeader={
-        windowMarkerKey ? (
-          <BotRowWindowMenuItems
-            bot={group}
-            home={home}
-            windowKey={windowMarkerKey}
-            offline={false}
-            allowPopOut={false}
-          />
-        ) : null
+        <BotRowWindowMenuItems
+          bot={group}
+          home={home}
+          windowKey={windowMarkerKey}
+          offline={false}
+        />
       }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>

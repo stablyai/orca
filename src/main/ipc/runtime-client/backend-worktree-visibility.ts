@@ -76,7 +76,15 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
       ...(reconnected ? { reconnected: true } : {}),
       labels: {
         mainWindow: translateMain('menu.mainWindow', 'Main Window'),
-        floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal')
+        floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
+        andMoreOne: translateMain('sidebar.windowMenu.andMore', 'and {{count}} more', {
+          count: 1,
+          defaultValue_one: 'and {{count}} more'
+        }),
+        andMoreOther: translateMain('sidebar.windowMenu.andMore', 'and {{count}} more', {
+          count: 2,
+          defaultValue_one: 'and {{count}} more'
+        }).replace('2', '{{count}}')
       },
       windows: rows
     }

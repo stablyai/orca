@@ -7,17 +7,13 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  WindowClaim,
-  WorkspaceWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
+import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
@@ -124,41 +120,10 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     const isBotHome =
       parseWorkspaceKey(worktree.id)?.type === 'folder' &&
       readHostBots(hostId).some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === worktree.id)
-    const describeClaim = (claim: WindowClaim): string | null => {
-      if (claim.kind === 'project') {
-        const ownerRepo = state.repos.find(
-          (candidate) =>
-            candidate.id === claim.repoId && getRepoExecutionHostId(candidate) === claim.hostId
-        )
-        return ownerRepo?.displayName?.trim() || null
-      }
-      if (claim.kind === 'workspace') {
-        const ownerWorktree = state.getKnownWorktreeById(claim.workspaceKey, claim.hostId)
-        return (
-          ownerWorktree?.displayName?.trim() ||
-          ownerWorktree?.branch?.replace(/^refs\/heads\//, '') ||
-          null
-        )
-      }
-      if (claim.kind === 'bot') {
-        return (
-          readHostBots(claim.hostId)
-            .find((bot) => bot.id === claim.botId)
-            ?.name?.trim() ||
-          readBotGroupsOnHost(claim.hostId)
-            ?.find((group) => group.id === claim.botId)
-            ?.name?.trim() ||
-          null
-        )
-      }
-      return null
-    }
-
     setOpenedWorkspaceClaim(workspaceClaim)
     setWindowDestinations(
       getWindowMoveDestinations(workspaceClaim, {
-        isBotHome,
-        describeClaim
+        isBotHome
       })
     )
     setMenuOpenState(true)

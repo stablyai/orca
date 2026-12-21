@@ -3,6 +3,7 @@ import { admitsClaim, hasBotClaimOnWorkspace } from './window-claim-mutations'
 import {
   fallbackTitleForWindowClaim,
   formatWindowClaimsTitle,
+  formatWindowClaimsTitleParts,
   selectWindowTitleClaims
 } from './window-claim-title-format'
 import {
@@ -40,10 +41,16 @@ export type WindowMovePlanInput = {
   readonly isWindowLive?: (windowKey: string) => boolean
   readonly mainWindowLabel?: string
   readonly describeClaim?: (claim: WindowClaim) => string | null
+  readonly formatOverflow?: (count: number) => string
   readonly fallbackWindowLabel?: (windowKey: string, entry?: WindowClaims) => string
 }
 
-export { fallbackTitleForWindowClaim, formatWindowClaimsTitle, selectWindowTitleClaims }
+export {
+  fallbackTitleForWindowClaim,
+  formatWindowClaimsTitle,
+  formatWindowClaimsTitleParts,
+  selectWindowTitleClaims
+}
 
 function isUnsupportedMoveItem(
   item: WindowClaim,
@@ -68,19 +75,35 @@ function isUnsupportedMoveItem(
 function resolveWindowLabel(
   entry: WindowClaims,
   describeClaim: WindowMovePlanInput['describeClaim'],
+  formatOverflow: WindowMovePlanInput['formatOverflow'],
   fallbackWindowLabel: WindowMovePlanInput['fallbackWindowLabel']
-): string {
-  const described = describeClaim
-    ? formatWindowClaimsTitle(
-        entry.claims,
-        (claim) => describeClaim(claim),
-        fallbackTitleForWindowClaim
-      )
-    : null
-  if (described) {
-    return described
+): {
+  readonly label: string
+  readonly namesLabel?: string
+  readonly overflowLabel?: string
+} {
+  if (describeClaim) {
+    const titleOptions = {
+      fallbackForClaim: fallbackTitleForWindowClaim,
+      formatOverflow
+    }
+    const parts = formatWindowClaimsTitleParts(
+      entry.claims,
+      (claim) => describeClaim(claim),
+      titleOptions
+    )
+    const label = formatWindowClaimsTitle(
+      entry.claims,
+      (claim) => describeClaim(claim),
+      titleOptions
+    )
+    if (label) {
+      return parts && parts.overflowCount > 0 && parts.overflowLabel
+        ? { label, namesLabel: parts.names, overflowLabel: parts.overflowLabel }
+        : { label }
+    }
   }
-  return fallbackWindowLabel?.(entry.windowKey, entry) ?? entry.windowKey
+  return { label: fallbackWindowLabel?.(entry.windowKey, entry) ?? entry.windowKey }
 }
 
 function resolveReleaseOwnerKey(
@@ -184,7 +207,12 @@ export function planWindowMoveDestinations(
           destinations.push({
             kind: targetPrimary.kind,
             windowKey: releaseOwner,
-            label: resolveWindowLabel(parentEntry, input.describeClaim, input.fallbackWindowLabel),
+            ...resolveWindowLabel(
+              parentEntry,
+              input.describeClaim,
+              input.formatOverflow,
+              input.fallbackWindowLabel
+            ),
             action: 'release',
             releaseWindowKey: directEntry.windowKey
           })
@@ -215,7 +243,12 @@ export function planWindowMoveDestinations(
     destinations.push({
       kind: primary.kind,
       windowKey: entry.windowKey,
-      label: resolveWindowLabel(entry, input.describeClaim, input.fallbackWindowLabel),
+      ...resolveWindowLabel(
+        entry,
+        input.describeClaim,
+        input.formatOverflow,
+        input.fallbackWindowLabel
+      ),
       action: 'claim',
       ...(!available ? { disabled: true } : {})
     })

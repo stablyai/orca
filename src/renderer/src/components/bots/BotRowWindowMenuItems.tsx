@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppWindow, ArrowUpRight, SquareArrowOutUpRight } from 'lucide-react'
+import { AppWindow, LogIn, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   ContextMenuItem,
@@ -8,9 +8,8 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
+import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import {
   claimWindowItem,
   currentWindowKey,
@@ -24,28 +23,12 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   MAIN_WINDOW_KEY,
-  type BotWindowClaim,
-  type WindowClaim
+  type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestination } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
-function describeBotClaim(claim: WindowClaim): string | null {
-  if (claim.kind !== 'bot') {
-    return null
-  }
-  return (
-    readHostBots(claim.hostId)
-      .find((candidate) => candidate.id === claim.botId)
-      ?.name?.trim() ||
-    readBotGroupsOnHost(claim.hostId)
-      ?.find((candidate) => candidate.id === claim.botId)
-      ?.name?.trim() ||
-    null
-  )
-}
-
-/** Window actions for a bot row, driven by the shared destination planner. */
+/** Window actions for a bot or group chat row, driven by the shared destination planner. */
 export function BotRowWindowMenuItems({
   bot,
   home,
@@ -78,8 +61,7 @@ export function BotRowWindowMenuItems({
   const resolved = getWindowMoveDestinations(claim, {
     snapshot,
     available: !offline,
-    allowReleaseWhenUnavailable: true,
-    describeClaim: describeBotClaim
+    allowReleaseWhenUnavailable: true
   })
   if (!resolved) {
     return null
@@ -89,9 +71,20 @@ export function BotRowWindowMenuItems({
   const ownerKey = windowKey ?? resolved.currentOwnerWindowKey
   const showShowWindow = ownerKey !== thisWindowKey
   const canOpenInNewWindow = allowPopOut && resolved.canOpenInNewWindow
-  const destinations = resolved.destinations
+  const mainReleaseDestination =
+    resolved.destinations.find(
+      (destination) => destination.action === 'release' && destination.windowKey === MAIN_WINDOW_KEY
+    ) ?? null
+  const otherDestinations = resolved.destinations.filter(
+    (destination) => destination.windowKey !== MAIN_WINDOW_KEY
+  )
 
-  if (!showShowWindow && !canOpenInNewWindow && destinations.length === 0) {
+  if (
+    !showShowWindow &&
+    !canOpenInNewWindow &&
+    !mainReleaseDestination &&
+    otherDestinations.length === 0
+  ) {
     return null
   }
 
@@ -137,18 +130,11 @@ export function BotRowWindowMenuItems({
       })
   }
 
-  const destinationLabel = (destination: WindowMoveDestination): string => {
-    if (destination.kind === 'main' && destination.windowKey === MAIN_WINDOW_KEY) {
-      return t('sidebar.windowMenu.mainWindow', 'Main Window')
-    }
-    return destination.label
-  }
-
   return (
     <>
       {showShowWindow ? (
         <ContextMenuItem onSelect={handleShowWindow}>
-          <ArrowUpRight className="size-3.5" />
+          <AppWindow className="size-3.5" />
           {t('sidebar.windowMenu.showWindow', 'Show Window')}
         </ContextMenuItem>
       ) : null}
@@ -158,22 +144,28 @@ export function BotRowWindowMenuItems({
           {t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')}
         </ContextMenuItem>
       ) : null}
-      {destinations.length > 0 ? (
+      {mainReleaseDestination ? (
+        <ContextMenuItem onSelect={() => handleMoveToDestination(mainReleaseDestination)}>
+          <LogIn className="size-3.5 rotate-180" />
+          {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+        </ContextMenuItem>
+      ) : null}
+      {otherDestinations.length > 0 ? (
         <ContextMenuSub>
           <ContextMenuSubTrigger
-            disabled={destinations.every((destination) => destination.disabled)}
+            disabled={otherDestinations.every((destination) => destination.disabled)}
           >
             <AppWindow className="size-3.5" />
             {t('sidebar.windowMenu.moveToWindow', 'Move to Window')}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
-            {destinations.map((destination) => (
+            {otherDestinations.map((destination) => (
               <ContextMenuItem
                 key={`${destination.action}:${destination.windowKey}`}
                 disabled={destination.disabled}
                 onSelect={() => handleMoveToDestination(destination)}
               >
-                <span className="max-w-52 truncate">{destinationLabel(destination)}</span>
+                <WindowDestinationLabel destination={destination} />
               </ContextMenuItem>
             ))}
           </ContextMenuSubContent>

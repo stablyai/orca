@@ -115,6 +115,11 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       key === 'mainWindow'
         ? translateMain('menu.mainWindow', 'Main Window')
         : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
+    formatClaimsOverflow: (count) =>
+      translateMain('sidebar.windowMenu.andMore', 'and {{count}} more', {
+        count,
+        defaultValue_one: 'and {{count}} more'
+      }),
     openWindow: (request, titleOverride) => {
       try {
         const claims = request.claims ?? [request.primaryClaim]

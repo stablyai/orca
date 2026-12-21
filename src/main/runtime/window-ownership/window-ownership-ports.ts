@@ -58,6 +58,7 @@ export type WindowOwnershipWindowPort = {
   isFocused?(windowKey: string): boolean
   openMainWindow?(): Promise<boolean> | boolean
   translateLabel?(key: 'mainWindow' | 'floatingTerminal'): string
+  formatClaimsOverflow?(count: number): string
   openWindow(request: OpenOwnedWindowRequest): Promise<boolean> | boolean
   waitUntilReady(windowKey: string, timeoutMs: number): Promise<boolean>
   destroyWindow(windowKey: string): void

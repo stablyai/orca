@@ -24,7 +24,8 @@ export type BackendWindowTitlesDeps = {
 }
 
 export type BackendWindowTitlesPublisher = {
-  translateLabel(key: keyof BackendWindowLabels): string
+  translateLabel(key: 'mainWindow' | 'floatingTerminal'): string
+  formatClaimsOverflow(count: number): string
   onVisibility(nextLabels?: BackendWindowLabels, reconnected?: boolean): void
   publish(force?: boolean): void
   dispose(): void
@@ -119,11 +120,22 @@ export function createBackendWindowTitles(
 
   return {
     translateLabel: (key) => labels[key],
+    formatClaimsOverflow: (count) => {
+      if (count === 1 && labels.andMoreOne) {
+        return labels.andMoreOne
+      }
+      if (labels.andMoreOther) {
+        return labels.andMoreOther.replace('{{count}}', String(count))
+      }
+      return `and ${count} more`
+    },
     onVisibility(nextLabels, reconnected) {
       const changed =
         nextLabels !== undefined &&
         (nextLabels.mainWindow !== labels.mainWindow ||
-          nextLabels.floatingTerminal !== labels.floatingTerminal)
+          nextLabels.floatingTerminal !== labels.floatingTerminal ||
+          nextLabels.andMoreOne !== labels.andMoreOne ||
+          nextLabels.andMoreOther !== labels.andMoreOther)
       if (changed) {
         labels = nextLabels
       }

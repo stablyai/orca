@@ -102,7 +102,13 @@ const restoredRecordZ = () =>
     payload: cz(isPay),
     title: z.string().nullable()
   })
-const labelsZ = () => z.object({ mainWindow: s(), floatingTerminal: s() })
+const labelsZ = () =>
+  z.object({
+    mainWindow: s(),
+    floatingTerminal: s(),
+    andMoreOne: s().optional(),
+    andMoreOther: s().optional()
+  })
 const workspaceRefZ = () =>
   z.object({
     hostId: z.custom<ExecutionHostId>((v): v is ExecutionHostId => parseExactHostId(v) !== null),

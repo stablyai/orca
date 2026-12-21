@@ -16,10 +16,13 @@ import {
   type WorkspaceWindowClaim
 } from './window-claims'
 import {
+  formatQualifiedWindowClaimLabel,
   formatWindowClaimsTitle,
-  planWindowMoveAction,
-  planWindowMoveDestinations
-} from './window-move-planner'
+  formatWindowClaimsTitleParts,
+  formatWorkspaceWindowClaimLabel,
+  selectWindowTitleClaims
+} from './window-claim-title-format'
+import { planWindowMoveAction, planWindowMoveDestinations } from './window-move-planner'
 import { desiredOwners, ownerByWorkspaceRecord } from './window-owner-resolution'
 import { releaseOwnersByWorkspaceOf, resolveClaimReleaseOwner } from './window-release-owners'
 import { botClaim as fixtureBotClaim, folderParentsOf } from './window-bot-claims.test-fixture'
@@ -552,5 +555,110 @@ describe('shared window move planner', () => {
         { sourceWindowKey: 'win-bot-1' }
       )
     ).toEqual({ action: 'refuse', reason: 'incompatible_target' })
+  })
+
+  it('caps window titles at 3 names with localized overflow, shortens long names while keeping the count, and collapses tab groups', () => {
+    const botClaims = Array.from({ length: 10 }, (_, index) =>
+      botClaim(`bot-${index + 1}`, `folder:bot-${index + 1}`)
+    )
+    const names = [
+      'Disk Space',
+      'Release Notes',
+      'Triage Bot',
+      'Docs Bot',
+      'Build Monitor',
+      'Security Audit',
+      'QA Helper',
+      'Support Bot',
+      'Metrics Bot',
+      'Deploy Bot'
+    ]
+    const describe = (claim: WindowClaim): string | null =>
+      claim.kind === 'bot' ? (names[Number(claim.botId.slice(4)) - 1] ?? null) : null
+
+    // 1, 3, 4, and 10 items.
+    expect(formatWindowClaimsTitle(botClaims.slice(0, 1), describe)).toBe('Disk Space')
+    expect(formatWindowClaimsTitle(botClaims.slice(0, 3), describe)).toBe(
+      'Disk Space, Release Notes, Triage Bot'
+    )
+    expect(formatWindowClaimsTitle(botClaims.slice(0, 4), describe)).toBe(
+      'Disk Space, Release Notes, Triage Bot and 1 more'
+    )
+    expect(formatWindowClaimsTitle(botClaims, describe)).toBe(
+      'Disk Space, Release Notes, Triage Bot and 7 more'
+    )
+
+    // Custom localized plural formatter applies to both full string and destination parts.
+    const deOverflow = (count: number): string =>
+      count === 1 ? 'und 1 weiteres' : `und ${count} weitere`
+    expect(
+      formatWindowClaimsTitle(botClaims.slice(0, 4), describe, { formatOverflow: deOverflow })
+    ).toBe('Disk Space, Release Notes, Triage Bot und 1 weiteres')
+    expect(
+      formatWindowClaimsTitleParts(botClaims, describe, { formatOverflow: deOverflow })
+    ).toEqual({
+      names: 'Disk Space, Release Notes, Triage Bot',
+      overflowCount: 7,
+      overflowLabel: 'und 7 weitere'
+    })
+
+    // Very long names shorten with an ellipsis while always keeping "and N more" intact.
+    const longFirst = 'Extremely Long Bot Name That Would Otherwise Crowd Out Everything Else'
+    const longDescribe = (claim: WindowClaim): string | null =>
+      claim.kind === 'bot' && claim.botId === 'bot-1' ? longFirst : describe(claim)
+    const shortened = formatWindowClaimsTitle(botClaims.slice(0, 5), longDescribe)
+    expect(shortened).toContain('…')
+    expect(shortened?.endsWith(' and 2 more')).toBe(true)
+
+    // Planner exposes structured namesLabel + overflowLabel on Move to Window destinations.
+    const overflowPlan = planWindowMoveDestinations({
+      item: botClaim('bot-extra', 'folder:bot-extra'),
+      windows: [{ windowKey: 'win-many', claims: botClaims.slice(0, 5) }],
+      ownerByWorkspace: Object.fromEntries(
+        botClaims.slice(0, 5).map((claim) => [wsId(claim.homeWorkspaceKey), 'win-many'])
+      ),
+      describeClaim: describe
+    })
+    expect(overflowPlan.destinations[0]).toMatchObject({
+      windowKey: 'win-many',
+      label: 'Disk Space, Release Notes, Triage Bot and 2 more',
+      namesLabel: 'Disk Space, Release Notes, Triage Bot',
+      overflowLabel: 'and 2 more'
+    })
+
+    // Tab windows with multiple group claims of one workspace collapse to name the workspace once.
+    const groupA: WindowClaim = {
+      kind: 'group',
+      hostId: HOST,
+      workspaceKey: 'repo-alpha::/repo-alpha/main',
+      groupId: 'grp-1'
+    }
+    const groupB: WindowClaim = {
+      kind: 'group',
+      hostId: HOST,
+      workspaceKey: 'repo-alpha::/repo-alpha/main',
+      groupId: 'grp-2'
+    }
+    expect(selectWindowTitleClaims([groupA, groupB])).toEqual([groupA])
+    expect(formatWindowClaimsTitle([groupA, groupB], () => 'Alpha · main')).toBe('Alpha · main')
+
+    // Shared qualified formatters for workspace and paired-host labels.
+    expect(
+      formatWorkspaceWindowClaimLabel({
+        workspaceLabel: 'main',
+        repoName: 'Alpha',
+        hostLabel: null
+      })
+    ).toBe('Alpha · main')
+    expect(
+      formatWorkspaceWindowClaimLabel({
+        workspaceLabel: 'main',
+        repoName: 'Alpha',
+        hostLabel: 'Mac Studio'
+      })
+    ).toBe('Alpha · main (Mac Studio)')
+    expect(formatQualifiedWindowClaimLabel('Triage Bot', 'Mac Studio')).toBe(
+      'Triage Bot (Mac Studio)'
+    )
   })
 })

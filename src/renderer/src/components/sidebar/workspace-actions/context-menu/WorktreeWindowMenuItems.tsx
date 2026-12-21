@@ -7,11 +7,9 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
+import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   WindowMoveDestination,
@@ -120,13 +118,6 @@ export function WorktreeWindowMenuItems({
       })
   }
 
-  const destinationLabel = (destination: WindowMoveDestination): string => {
-    if (destination.kind === 'main' && destination.windowKey === MAIN_WINDOW_KEY) {
-      return t('sidebar.windowMenu.mainWindow', 'Main Window')
-    }
-    return destination.label
-  }
-
   return (
     <>
       {showShowWindow ? (
@@ -154,7 +145,7 @@ export function WorktreeWindowMenuItems({
                 disabled={disabled || destination.disabled}
                 onSelect={() => handleMoveToDestination(destination)}
               >
-                <span className="max-w-52 truncate">{destinationLabel(destination)}</span>
+                <WindowDestinationLabel destination={destination} />
               </DropdownMenuItem>
             ))}
           </DropdownMenuSubContent>

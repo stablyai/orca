@@ -74,7 +74,8 @@ function describeEntriesTitles(
       formatWindowClaimsTitle(
         entry.claims,
         (claim, claimIndex) =>
-          flatTitles[start + claimIndex]?.trim() || fallbackTitleForClaim(claim)
+          flatTitles[start + claimIndex]?.trim() || fallbackTitleForClaim(claim),
+        { formatOverflow: ports.windows.formatClaimsOverflow }
       ) ?? entry.windowKey
     )
   })
@@ -89,7 +90,9 @@ export function describeOwnedClaimsTitle(
     return null
   }
   const titles = describeClaimsBatch(ports, titleClaims)
-  return formatWindowClaimsTitle(claims, (_claim, index) => titles[index] ?? null)
+  return formatWindowClaimsTitle(claims, (_claim, index) => titles[index] ?? null, {
+    formatOverflow: ports.windows.formatClaimsOverflow
+  })
 }
 
 export function describeOwnedWindowTitle(
@@ -113,7 +116,8 @@ export function describeOwnedWindowTitle(
   return (
     formatWindowClaimsTitle(
       claims,
-      (claim, index) => titles[index]?.trim() || fallbackTitleForClaim(claim)
+      (claim, index) => titles[index]?.trim() || fallbackTitleForClaim(claim),
+      { formatOverflow: ports.windows.formatClaimsOverflow }
     ) ?? windowKey
   )
 }

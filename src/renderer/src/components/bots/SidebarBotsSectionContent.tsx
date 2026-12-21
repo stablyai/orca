@@ -156,7 +156,8 @@ export function SidebarBotsSectionContent({
     entries,
     listRef,
     canReorder,
-    grouped && draggable ? { layout, savedEntries, selectedEntries, clearSelection } : undefined
+    grouped && draggable ? { layout, savedEntries, selectedEntries, clearSelection } : undefined,
+    { selectedEntries, clearSelection }
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
@@ -309,7 +310,8 @@ export function SidebarBotsSectionContent({
                         }
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                         const entryDrag: BotSidebarEntryDrag | undefined =
-                          draggable || (windowDrag && entry.kind === 'bot')
+                          draggable ||
+                          (windowDrag && (entry.kind === 'bot' || entry.kind === 'group'))
                             ? {
                                 index,
                                 dragging: draggingId === entry.id,
@@ -334,15 +336,12 @@ export function SidebarBotsSectionContent({
                               <BotGroupRow
                                 group={entry.group}
                                 home={entry.home}
-                                members={botGroupMemberBots(
-                                  entry.group,
-                                  tabScoped ? allBots : bots
-                                )}
+                                members={botGroupMemberBots(entry.group, allBots)}
                                 isActive={!keyboardPreview && activeGroupId === entry.group.id}
                                 onOpen={onOpenBot}
                                 onManageMembers={() => setEditingGroup(entry.group)}
                                 onDelete={() => void deleteGroup(entry.group)}
-                                dragHandle={draggable}
+                                dragHandle={draggable || windowDrag}
                                 {...rename}
                                 selection={selectionForEntry(entry)}
                               />

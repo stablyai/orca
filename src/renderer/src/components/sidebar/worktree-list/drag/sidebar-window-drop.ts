@@ -37,16 +37,7 @@ function moveClaims(
   for (const claim of claims) {
     const action = planWindowMoveFromSnapshot(claim, target, { sourceWindowKey })
     if (action.action === 'refuse') {
-      if (action.reason === 'not_owned_by_source') {
-        return claim.kind === 'workspace' ? Promise.resolve(false) : undefined
-      }
-      if (
-        target !== null &&
-        (action.reason === 'incompatible_target' || action.reason === 'unavailable')
-      ) {
-        return Promise.resolve(false)
-      }
-      return
+      return undefined
     }
     planned.push(action)
   }

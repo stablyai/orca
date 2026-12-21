@@ -94,6 +94,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     listRegisteredWindowKeys: () => [...table.keys()],
     getBounds: () => null,
     translateLabel: (k) => titles.translateLabel(k),
+    formatClaimsOverflow: (count) => titles.formatClaimsOverflow(count),
     openWindow: async (request) => {
       const title = own.describeClaimsTitle(request.claims ?? [request.primaryClaim])
       const raw = await ask({ type: 'open', request, title }).catch(() => null)
@@ -269,8 +270,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'release') {
       await own.release(req.args.windowKey)
-      await fifo
-      return null
+      return (await fifo, null)
     }
     if (call === 'moveWorkspace') {
       const res = await executeMoveWorkspaceFromBackendMenu({
@@ -282,11 +282,10 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       })
       return (await fifo, res)
     }
-    const { ptyId, rendererId, segments, allowedWorkspaces } = req.args
     own.groups.deliverLateHeldInput(
-      ptyId,
-      rehydrate(rendererId, segments),
-      new Set(allowedWorkspaces)
+      req.args.ptyId,
+      rehydrate(req.args.rendererId, req.args.segments),
+      new Set(req.args.allowedWorkspaces)
     )
     return null
   })

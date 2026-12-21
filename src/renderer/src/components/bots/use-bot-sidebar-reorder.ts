@@ -28,7 +28,11 @@ export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
-  folderDrag?: FolderDrag
+  folderDrag?: FolderDrag,
+  selection?: {
+    readonly selectedEntries: readonly BotSidebarSelectionEntry[]
+    readonly clearSelection: () => void
+  }
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -81,31 +85,23 @@ export function useBotSidebarReorder(
       const planned: WindowMoveAction[] = []
       for (const draggedId of draggedIds) {
         const entry = entries.find((candidate) => candidate.id === draggedId)
-        if (entry?.kind !== 'bot') {
-          return target !== null ? Promise.resolve(false) : undefined
+        if (!entry) {
+          return undefined
         }
-        const { bot, home } = entry
+        const item = entry.kind === 'bot' ? entry.bot : entry.group
         const claim: BotWindowClaim = {
           kind: 'bot',
-          hostId: bot.hostId,
-          homeWorkspaceKey: folderWorkspaceKey(home.id),
-          botId: bot.id
+          hostId: item.hostId,
+          homeWorkspaceKey: folderWorkspaceKey(entry.home.id),
+          botId: item.id
         }
-        const available = readBotHostState(bot.hostId) === 'live'
+        const available = readBotHostState(item.hostId) === 'live'
         const action = planWindowMoveFromSnapshot(claim, target, {
           sourceWindowKey,
           available,
           allowReleaseWhenUnavailable: true
         })
         if (action.action === 'refuse') {
-          if (
-            target !== null &&
-            (action.reason === 'incompatible_target' ||
-              action.reason === 'unavailable' ||
-              action.reason === 'not_owned_by_source')
-          ) {
-            return Promise.resolve(false)
-          }
           return undefined
         }
         claims.push(claim)
@@ -125,7 +121,7 @@ export function useBotSidebarReorder(
                 })
               : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
             : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
-      if (claims.length > 1 && clearSelection) {
+      if (clearSelection) {
         return move.then((result) => {
           if (result.ok) {
             clearSelection()
@@ -178,13 +174,14 @@ export function useBotSidebarReorder(
     canReorder
   )
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
-    const selected = folderDrag?.selectedEntries
+    const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
+    const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
     const keys = selected?.some((entry) => entry.id === id)
       ? selected.map((entry) => entry.id)
       : [id]
     const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
     if (session) {
-      setBatch({ keys, clearSelection: folderDrag?.clearSelection })
+      setBatch({ keys, clearSelection })
     }
   }
   return {
