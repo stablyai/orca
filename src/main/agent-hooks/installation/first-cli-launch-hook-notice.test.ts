@@ -182,6 +182,28 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
 })
 
+it('shows no Chat to CLI notice and stays armed when its settle write fails', async () => {
+  const cli: Settings = { ...awaiting(), agentDefaultSurface: 'terminal' }
+  const store = profile(cli)
+  store.updateSettingsAndFlush = async () => {
+    throw new Error('ENOSPC')
+  }
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const finish = noteAgentHookSettingsEdit(store, { ...cli, agentDefaultSurface: 'chat' }, cli)
+  const installed: AgentHookInstallStatus = {
+    agent: 'claude',
+    state: 'installed',
+    configPath: '/qa/.claude/settings.json',
+    managedHooksPresent: true,
+    detail: null
+  }
+  const sent: AgentHookNotice[] = []
+  expect(await finish([installed], (notice) => sent.push(notice))).toBe(false)
+  expect(sent).toEqual([])
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+  vi.restoreAllMocks()
+})
+
 it('shows a startup install failure once per agent while the first hook is awaited', async () => {
   profile(awaiting())
   const failed: AgentHookInstallStatus = {

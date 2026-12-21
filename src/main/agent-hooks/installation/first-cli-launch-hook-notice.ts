@@ -140,7 +140,11 @@ export function noteAgentHookSettingsEdit(
       statuses.some((status) => status.state !== 'installed') ||
       !stillCli(store.getSettings()) ||
       // This edit kept the first-launch claim, so it shows the notice only if it settles it.
-      (claimsFirstLaunch && !(await settleAwaitingLaunch(store, stillCli)))
+      (claimsFirstLaunch &&
+        !(await settleAwaitingLaunch(store, stillCli).catch((error: unknown) => {
+          console.warn('[agent-hooks] CLI hooks notice failed:', error)
+          return false
+        })))
     ) {
       return false
     }
