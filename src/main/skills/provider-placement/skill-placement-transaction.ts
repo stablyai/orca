@@ -217,7 +217,7 @@ export async function finishSkillPlacementTransaction(
   if (!journal) {
     return
   }
-  await Promise.all(
+  const results = await Promise.allSettled(
     journal.actions.map(async (action) => {
       if (action.desired) {
         await settleDesiredPlacementArtifacts(journal, action, filesystem)
@@ -231,6 +231,12 @@ export async function finishSkillPlacementTransaction(
       }
     })
   )
+  const rejected = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected'
+  )
+  if (rejected) {
+    throw rejected.reason
+  }
   await rm(skillPlacementJournalPath(stateDirectory, canonicalPath), { force: true })
 }
 
