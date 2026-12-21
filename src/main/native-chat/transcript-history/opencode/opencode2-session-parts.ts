@@ -32,7 +32,8 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
   db: SyncDatabase,
   sessionId: string,
   rows: readonly T[],
-  maxDataBytes?: number
+  maxDataBytes?: number,
+  onInvalid?: () => void
 ): T[] {
   const records = new Map<string, Record<string, unknown>>()
   for (const row of rows) {
@@ -70,6 +71,7 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
         (sizes.get(messageId) ?? 0) + (typeof data === 'string' ? Buffer.byteLength(data) : 0)
       sizes.set(messageId, size)
       if (typeof data !== 'string' || (maxDataBytes !== undefined && size > maxDataBytes)) {
+        onInvalid?.()
         parts.set(messageId, null)
         continue
       }
@@ -78,6 +80,8 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
         const list = parts.get(messageId) ?? []
         list.push(part)
         parts.set(messageId, list)
+      } else {
+        onInvalid?.()
       }
     }
   }

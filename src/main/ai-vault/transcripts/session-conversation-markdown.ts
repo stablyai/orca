@@ -1,4 +1,11 @@
 import { createInterface } from 'node:readline'
+import { realpath } from 'node:fs/promises'
+import {
+  codexPhysicalRolloutId,
+  verifiedCodexHistorySources
+} from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import { geminiSessionContext } from '../scanners/gemini/session-scanner-gemini-parsers'
+import { sessionIdFromFileName } from '../parsing/session-scanner-accumulator'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   formatConversationMarkdown,
@@ -34,8 +41,14 @@ import {
 async function* readRecords(path: string) {
   const input = openTranscriptReadStream(path, { encoding: 'utf8' }, 'exact')
   const lines = createInterface({ input, crlfDelay: Infinity })
+  let lineIndex = 0
   try {
     for await (const line of lines) {
+      if (!line) {
+        continue
+      }
+      // Journal import numbers every nonempty line, including whitespace-only separators.
+      const index = lineIndex++
       if (!line.trim()) {
         continue
       }
@@ -43,7 +56,7 @@ async function* readRecords(path: string) {
       if (!record) {
         incompleteConversation()
       }
-      yield record
+      yield { record, index }
     }
   } finally {
     lines.close()
@@ -68,9 +81,8 @@ export async function readMessageGraph(
 ): Promise<ConversationMarkdownTurn[]> {
   const nodes = new Map<string, { parent: string | null; turn: ConversationMarkdownTurn | null }>()
   let leaf: string | null = null
-  let fileIndex = 0
-  for await (const row of readRecords(path)) {
-    const fallback = `#${fileIndex++}`
+  for await (const { record: row, index } of readRecords(path)) {
+    const fallback = `#${index}`
     if (row.type === 'session') {
       if (sessionId && typeof row.id === 'string' && row.id !== sessionId) {
         incompleteConversation()
@@ -114,7 +126,7 @@ export async function readMessageGraph(
 
 async function readClaudeMarkdownTurns(path: string): Promise<ConversationMarkdownTurn[]> {
   const records: Record<string, unknown>[] = []
-  for await (const row of readRecords(path)) {
+  for await (const { record: row } of readRecords(path)) {
     records.push(row)
   }
   const { rows } = mainChain(records, '')
@@ -144,6 +156,40 @@ async function readClaudeMarkdownTurns(path: string): Promise<ConversationMarkdo
 }
 
 type SessionSource = { agent: AiVaultAgent; sessionId?: string; filePath: string }
+
+async function readGeminiJsonlTurns({ filePath, sessionId }: SessionSource) {
+  let id = sessionIdFromFileName(filePath)
+  const turns = new Map<string | number, ConversationMarkdownTurn | null>()
+  for await (const { record, index } of readRecords(filePath)) {
+    if (typeof record.sessionId === 'string') {
+      id = record.sessionId
+      if (sessionId && id !== sessionId) {
+        return incompleteConversation()
+      }
+    }
+    const metadata = asRecord(record.$set)
+    if (
+      '$rewindTo' in record ||
+      '$patch' in record ||
+      'messages' in record ||
+      (metadata && 'messages' in metadata)
+    ) {
+      return incompleteConversation()
+    }
+    if (record.type !== 'user' && record.type !== 'gemini') {
+      continue
+    }
+    const role = record.type === 'user' ? 'user' : 'assistant'
+    const turn = geminiSessionContext(record)
+      ? null
+      : messageTurn({ role, content: record.content })
+    turns.set(typeof record.id === 'string' ? record.id : index, turn)
+  }
+  if (sessionId && id !== sessionId) {
+    incompleteConversation()
+  }
+  return Array.from(turns.values()).filter((turn) => turn !== null)
+}
 
 async function readProviderTurns({
   agent,
@@ -181,7 +227,8 @@ async function readProviderTurns({
 
 export async function readSessionConversationMarkdown(
   args: SessionSource,
-  codexRoots?: readonly string[]
+  codexRoots?: readonly string[],
+  indexedRolloutPath?: string
 ): Promise<string> {
   const { agent, sessionId, filePath } = args
   if (isAiVaultDatabaseAgent(agent) || agent === 'devin') {
@@ -206,7 +253,25 @@ export async function readSessionConversationMarkdown(
     return formatConversationMarkdown(await readClaudeMarkdownTurns(filePath))
   }
   if (agent === 'codex') {
-    return formatConversationMarkdown(await readCodexMarkdownTurns(filePath, codexRoots))
+    const sources = codexRoots && (await verifiedCodexHistorySources(filePath, codexRoots))
+    let path = sources?.path ?? filePath
+    if (indexedRolloutPath) {
+      const id = codexPhysicalRolloutId(indexedRolloutPath)
+      if (!id || !sources) {
+        return incompleteConversation()
+      }
+      path = await sources.resolve(id)
+      const expected = path.endsWith('.zst') ? `${indexedRolloutPath}.zst` : indexedRolloutPath
+      if ((await realpath(expected)) !== path) {
+        return incompleteConversation()
+      }
+    }
+    const turns = await readCodexMarkdownTurns(path, codexRoots, sources && { ...sources, path })
+    await sources?.verify()
+    return formatConversationMarkdown(turns)
+  }
+  if (agent === 'gemini' && filePath.endsWith('.jsonl')) {
+    return formatConversationMarkdown(await readGeminiJsonlTurns(args))
   }
   if (['pi', 'omp', 'openclaw', 'prime-agent'].includes(agent)) {
     return formatConversationMarkdown(await readMessageGraph(filePath, sessionId))

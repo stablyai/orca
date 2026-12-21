@@ -84,6 +84,26 @@ it('verifies retained Pi turns even when a large abandoned branch precedes the f
     { type: 'branch_summary', id: 'tip', parentId: 'a', summary: 'went back' }
   ]
   await writeFile(file, rows.map((row) => JSON.stringify(row)).join('\n'))
+  expect(await recoverPiFile(root, file, 2)).toBe('## User\n\nkept')
+})
+
+it('recovers ID-less Pi v1 journal entries across empty and whitespace-only lines', async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-markdown-pi-'))
+  vi.stubEnv('PI_CODING_AGENT_DIR', root)
+  const file = join(root, `${id}.jsonl`)
+  await writeFile(
+    file,
+    [
+      JSON.stringify({ type: 'session', version: 1, id, cwd: root }),
+      '',
+      '  ',
+      JSON.stringify({ type: 'message', message: { role: 'user', content: 'v1 question' } })
+    ].join('\r\n')
+  )
+  expect(await recoverPiFile(root, file, 1)).toBe('## User\n\nv1 question')
+})
+
+async function recoverPiFile(root: string, file: string, expectedItems: number) {
   const prepared = await prepareLegacyTranscriptImport({
     agent: 'pi',
     sessionId: file,
@@ -99,7 +119,7 @@ it('verifies retained Pi turns even when a large abandoned branch precedes the f
     revision: 1,
     observedAt: 0
   }))
-  expect(items).toHaveLength(2)
+  expect(items).toHaveLength(expectedItems)
   const record = agentSessionRecordFixture({
     sessionId: SESSION,
     provider: 'pi',
@@ -117,8 +137,8 @@ it('verifies retained Pi turns even when a large abandoned branch precedes the f
   })
   const host = hostStub()
   Object.assign(host.deps.store, { getRecord: () => record })
-  expect(await recoverImportedMarkdown(host.deps, SESSION, items)).toBe('## User\n\nkept')
-})
+  return recoverImportedMarkdown(host.deps, SESSION, items)
+}
 
 it('recovers the evicted active OMP prefix and appends live journal messages only after verifying the source', async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-markdown-'))

@@ -8,10 +8,8 @@ import { readSessionConversationMarkdown } from './session-conversation-markdown
 import { wakeNativeChatTranscriptDistro } from '../../native-chat/transcript-discovery/native-chat-open-wake'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
-import {
-  codexHistorySources,
-  codexPhysicalRolloutId
-} from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import { join } from 'node:path'
+import { incompleteConversation } from './conversation-markdown-sink'
 
 export async function exportHistoryConversationMarkdown(
   source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>
@@ -34,27 +32,33 @@ export async function exportHistoryConversationMarkdown(
     if (!roots?.length) {
       throw new Error('The Codex session store is unavailable.')
     }
-    let filePath = row.filePath
-    if (row.codexHome && !wslDistroForPath(filePath)) {
-      const index = await readCodexGoneRunRolloutFromWorker(
-        row.codexHome,
-        process.env.CODEX_SQLITE_HOME ?? null,
-        row.sessionId
-      )
+    const home = row.codexHome
+    if (home && !wslDistroForPath(row.filePath)) {
+      const readIndex = () =>
+        readCodexGoneRunRolloutFromWorker(
+          home,
+          process.env.CODEX_SQLITE_HOME ?? null,
+          row.sessionId
+        )
+      const index = await readIndex()
       if (index.status === 'unavailable') {
         throw new Error('The current Codex rollout is unavailable.')
       }
-      if (index.status === 'found') {
-        const id = codexPhysicalRolloutId(index.suffix)
-        if (!id) {
-          throw new Error('Invalid Codex rollout in the thread index.')
-        }
-        if (id !== codexPhysicalRolloutId(filePath)) {
-          filePath = await (await codexHistorySources(filePath, roots)).resolve(id)
-        }
+      const markdown = await readSessionConversationMarkdown(
+        row,
+        roots,
+        index.status === 'found' ? join(home, 'sessions', index.suffix) : undefined
+      )
+      const after = await readIndex()
+      if (
+        after.status !== index.status ||
+        (after.status === 'found' && index.status === 'found' && after.suffix !== index.suffix)
+      ) {
+        return incompleteConversation()
       }
+      return markdown
     }
-    return readSessionConversationMarkdown({ ...row, filePath }, roots)
+    return readSessionConversationMarkdown(row, roots)
   }
   return readSessionConversationMarkdown(row)
 }

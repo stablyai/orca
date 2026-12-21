@@ -7,6 +7,11 @@ import {
   resetAiVaultSessionListCacheForTests
 } from '../listing/cached-session-list'
 import { exportHistoryConversationMarkdown } from './export-history-conversation-markdown'
+import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+
+vi.mock('../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
+  readCodexGoneRunRolloutFromWorker: vi.fn()
+}))
 
 const home = String.raw`\\wsl.localhost\Ubuntu\home\me`
 let running = true
@@ -15,7 +20,7 @@ vi.mock('../discovery/ai-vault-scan-roots', () => ({
   resetAiVaultSessionSourcesForTests() {},
   localAiVaultScanRoots: async () => ({ wslHomeDirs: [home] }),
   resolveLocalAiVaultScanRoots: async () => ({
-    roots: { wslHomeDirs: running ? [home] : [] },
+    roots: { wslHomeDirs: [...(running ? [home] : []), home.replace('Ubuntu', 'Debian')] },
     wslConfirmed: true
   })
 }))
@@ -23,7 +28,7 @@ vi.mock('../scan-service/session-scanner-background', () => ({
   clearAiVaultBackgroundRestartCircuit() {},
   resetAiVaultScannerBackgroundForTests() {},
   scanAiVaultSessionsInBackground: async () => ({
-    sessions: running ? pages : [],
+    sessions: pages.filter((row) => running || !row.filePath.includes('Ubuntu')),
     scannedAt: '',
     issues: []
   })
@@ -46,6 +51,22 @@ vi.mock('./session-conversation-markdown', () => ({
 afterEach(() => {
   resetAiVaultSessionListCacheForTests()
   vi.useRealTimers()
+})
+
+it('refuses an indexed Codex export when the native thread moves during the read', async () => {
+  const row = {
+    ...aiVaultSessionAt('/repo'),
+    agent: 'codex' as const,
+    codexHome: '/account',
+    filePath: '/account/sessions/thread.jsonl'
+  }
+  pages = [row]
+  vi.mocked(readCodexGoneRunRolloutFromWorker)
+    .mockResolvedValueOnce({ status: 'found', suffix: '2026/12/01/first.jsonl' })
+    .mockResolvedValueOnce({ status: 'found', suffix: '2026/12/02/next.jsonl' })
+  await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow(
+    'The full conversation is unavailable.'
+  )
 })
 
 it('reads the latest page from a fresh scan after waking the exact displayed WSL row', async () => {
@@ -83,4 +104,7 @@ it('reads the latest page from a fresh scan after waking the exact displayed WSL
   pages = [other, root, anchor, revert]
   expect(await exportHistoryConversationMarkdown(anchor)).toBe(revert.filePath)
   expect(await exportHistoryConversationMarkdown(root)).toBe(revert.filePath)
+  running = false
+  expect(await exportHistoryConversationMarkdown(other)).toBe(other.filePath)
+  expect(await exportHistoryConversationMarkdown(anchor)).toBe(revert.filePath)
 })

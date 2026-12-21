@@ -140,7 +140,8 @@ export async function listAiVaultSessions(
       const result = carryOverUnconfirmedWslSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
+        wslConfirmed,
+        roots.wslHomeDirs ?? []
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =

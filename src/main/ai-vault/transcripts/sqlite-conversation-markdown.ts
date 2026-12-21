@@ -99,7 +99,7 @@ function openCode2Turns(db: SyncDatabase, id: string): ConversationMarkdownTurn[
   const revert = readRevert(db, 'session_v2', id)
   const rows = db
     .prepare(
-      'SELECT id, type, data, time_created FROM session_message WHERE session_id = ? ORDER BY time_created, seq'
+      'SELECT id, type, data, time_created FROM session_message WHERE session_id = ? ORDER BY seq'
     )
     .iterate(id)
   const turns: ConversationMarkdownTurn[] = []
@@ -108,7 +108,7 @@ function openCode2Turns(db: SyncDatabase, id: string): ConversationMarkdownTurn[
     if (revert?.messageId === row.id && !revert.partId) {
       return turns
     }
-    const [message] = withOpenCode2SessionParts(db, id, [row])
+    const [message] = withOpenCode2SessionParts(db, id, [row], undefined, incompleteConversation)
     if (revert?.messageId === row.id && revert.partId) {
       const data = parseJsonObject(message.data)
       if (!Array.isArray(data?.content)) {
@@ -122,7 +122,10 @@ function openCode2Turns(db: SyncDatabase, id: string): ConversationMarkdownTurn[
     }
     if (row.type === 'user' || row.type === 'assistant') {
       const turn = markdownTurn(
-        decodeOpenCode2Message(message.data, row.type, null, { includeTools: false })
+        decodeOpenCode2Message(message.data, row.type, null, {
+          includeTools: false,
+          onInvalid: incompleteConversation
+        })
       )
       if (turn) {
         turns.push(turn)

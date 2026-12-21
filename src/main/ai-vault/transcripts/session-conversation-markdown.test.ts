@@ -9,6 +9,7 @@ import { afterEach, it, expect } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { writeOpenCodeSqliteDatabase } from '../scanners/opencode/sqlite/session-scanner-opencode-sqlite-fixture'
 import { readSqliteConversationMarkdown } from './sqlite-conversation-markdown'
+import { writeOpenCode2SqliteFixture } from '../scanner-fixtures/session-scanner-test-fixtures'
 import { readSessionConversationMarkdown } from './session-conversation-markdown'
 import { writeCodexHistoryFixture } from '../../native-chat/agent-session-journal/history-import/codex-history-test-fixture'
 
@@ -81,6 +82,53 @@ it.each(['cursor', 'codebuddy', 'qoder', 'gemini'] as const)(
     expect(session?.previewMessages[0]?.text).toBe('question')
   }
 )
+
+it('uses OpenCode2 sequence order through a revert and refuses corrupt active messages', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-markdown-opencode2-'))
+  directories.push(dir)
+  const dbPath = await writeOpenCode2SqliteFixture(dir)
+  const sessionId = 'opencode2-session'
+  const read = () =>
+    readSqliteConversationMarkdown({
+      agent: 'opencode2',
+      dbPath,
+      sessionId,
+      platform: process.platform
+    })
+  const db = new SyncDatabase(dbPath)
+  try {
+    db.exec(`ALTER TABLE session_v2 ADD COLUMN revert TEXT;
+      INSERT INTO session_message VALUES ('end','opencode2-session','assistant',2,1,1,'{"text":"answer"}');
+      INSERT INTO session_message VALUES ('undo','opencode2-session','user',3,2,2,'{');
+      UPDATE session_v2 SET revert = '{"messageID":"undo"}'`)
+    expect(read()).toBe('## User\n\nOpenCode 2 title\n\n## Assistant\n\nanswer')
+    db.exec('UPDATE session_v2 SET revert = NULL')
+    expect(read).toThrow('The full conversation is unavailable.')
+    db.exec(`DELETE FROM session_message WHERE id = 'undo';
+      UPDATE session_message SET data = '{"content":[]}' WHERE id = 'end';
+      CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, data TEXT, time_updated INTEGER);
+      INSERT INTO session_part VALUES ('end','opencode2-session',1,'{',1)`)
+    expect(read).toThrow('The full conversation is unavailable.')
+  } finally {
+    db.close()
+  }
+})
+
+it('exports the latest Gemini snapshot for an existing assistant ID', async () => {
+  const filePath = await transcript([
+    { type: 'user', content: 'question' },
+    { type: 'gemini', id: 'reply', content: 'First' },
+    { $set: { lastUpdated: '2026-12-01' } },
+    { type: 'gemini', id: 'reply', content: 'First\n\nSecond' }
+  ])
+  expect(await readSessionConversationMarkdown({ agent: 'gemini', filePath })).toBe(
+    '## User\n\nquestion\n\n## Assistant\n\nFirst\n\nSecond'
+  )
+  await appendFile(filePath, JSON.stringify({ $rewindTo: 'reply' }))
+  await expect(readSessionConversationMarkdown({ agent: 'gemini', filePath })).rejects.toThrow(
+    'unavailable'
+  )
+})
 
 it('preserves Codebuddy Markdown whitespace in array blocks', async () => {
   const filePath = await transcript([
@@ -165,10 +213,24 @@ it('rejects a competing archived Codex ancestor and changes to a pinned prefix',
     parent.position
   )
   const sources = await verifiedCodexHistorySources(child.filePath, [sessions])
+  const source = { agent: 'codex' as const, filePath: parent.filePath }
+  await expect(
+    readSessionConversationMarkdown(source, [sessions], child.filePath)
+  ).resolves.toContain('last answer')
+  await expect(
+    readSessionConversationMarkdown(
+      source,
+      [sessions],
+      join(sessions, 'different-date', basename(child.filePath))
+    )
+  ).rejects.toThrow()
   await readCodexMarkdownTurns(child.filePath, [sessions], sources)
   await sources.verify()
   const twin = join(archive, basename(parent.filePath))
   await copyFile(parent.filePath, twin)
+  await expect(
+    readSessionConversationMarkdown({ agent: 'codex', filePath: child.filePath }, [sessions])
+  ).rejects.toThrow('unavailable')
   await expect(sources.verify()).rejects.toThrow('unavailable')
   const contested = await verifiedCodexHistorySources(child.filePath, [sessions])
   await expect(readCodexMarkdownTurns(child.filePath, [sessions], contested)).rejects.toThrow(
