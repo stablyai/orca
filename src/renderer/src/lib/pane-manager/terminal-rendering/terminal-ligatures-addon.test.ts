@@ -738,10 +738,19 @@ it('rejects calt lookups whose flags require mark filtering', async () => {
   expect(loadBuffer(await (await flagged.blob!()).arrayBuffer())).toBeNull()
   expect(loadBuffer(await (await plain.blob!()).arrayBuffer())).not.toBeNull()
 
+  vi.stubGlobal('window', { queryLocalFonts: async () => [flagged] })
+  const flaggedPane = renderPane()
+  await setImmediate()
+  // Fallback joins =>; a rejected face must leave that joiner in place.
+  expect(flaggedPane.join('=>')).toEqual([[0, 2]])
+  flaggedPane.dispose()
+
   vi.stubGlobal('window', { queryLocalFonts: async () => [plain] })
   const pane = renderPane()
   await setImmediate()
   expect(pane.join('->')).toEqual([[0, 2]])
+  // This face does not join =>, so fallback's [[0, 2]] would mean the font joiner never installed.
+  expect(pane.join('=>')).toEqual([])
 })
 
 it('wraps a contextual type-1 delta into an unsigned glyph id', async () => {
