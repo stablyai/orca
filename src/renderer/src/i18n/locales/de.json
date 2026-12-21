@@ -36085,6 +36085,8 @@
     "liveStatusFailedTitle": "Live-Status für {{agent}} konnte nicht aktiviert werden",
     "liveStatusFailedTitleCount": "Live-Status für {{n}} Agenten konnte nicht aktiviert werden",
     "liveStatusFailedBody": "Orca nutzt Hooks, um den Status von {{agent}}-CLI-Agenten live anzuzeigen. Behebe den Syntaxfehler in der <file>{{agent}}-Einstellungsdatei</file> und versuche es erneut.",
-    "liveStatusFailedBodyMany": "Orca nutzt Hooks, um den Status von CLI-Agenten live anzuzeigen. Behebe die Syntaxfehler in ihren <file>Einstellungsdateien</file> und versuche es erneut."
+    "liveStatusFailedBodyMany": "Orca nutzt Hooks, um den Status von CLI-Agenten live anzuzeigen. Behebe die Syntaxfehler in ihren <file>Einstellungsdateien</file> und versuche es erneut.",
+    "liveStatusFailedBodyGeneric": "Orca nutzt Hooks, um den Status von {{agent}}-CLI-Agenten live anzuzeigen. Öffne Details, um zu sehen, was schiefgelaufen ist, und versuche es erneut.",
+    "liveStatusFailedBodyManyGeneric": "Orca nutzt Hooks, um den Status von CLI-Agenten live anzuzeigen. Öffne Details, um zu sehen, was schiefgelaufen ist, und versuche es erneut."
   }
 }

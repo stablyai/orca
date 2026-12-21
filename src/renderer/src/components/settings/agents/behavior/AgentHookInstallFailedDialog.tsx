@@ -47,6 +47,15 @@ export function agentHookFailureLine(status: AgentHookInstallStatus, t: Translat
     : agentHookFailureReason(status, t)
 }
 
+/** The files to fix when every failure is a confirmed syntax error with a known path; otherwise null. */
+export function agentHookSyntaxErrorPaths(
+  statuses: readonly AgentHookInstallStatus[]
+): string[] | null {
+  return statuses.every((status) => status.failureKind === 'parse' && status.configPath)
+    ? statuses.map((status) => status.configPath)
+    : null
+}
+
 // Some failed writes, such as a swallowed Codex write error, report no detail.
 function agentHookFailureReason(status: AgentHookInstallStatus, t: Translate): string {
   return status.detail || t('auto.lib.rateLimits.errors.unknown', 'Unknown error')

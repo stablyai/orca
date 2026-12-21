@@ -36142,6 +36142,8 @@
     "liveStatusFailedTitleCount": "Couldn’t turn on live status for {{n}} agents",
     "liveStatusFailedBody": "Orca uses hooks to show {{agent}} CLI agents’ statuses live. Fix the syntax error in the <file>{{agent}} settings file</file>, then try again.",
     "liveStatusFailedBodyMany": "Orca uses hooks to show CLI agents’ statuses live. Fix the syntax errors in their <file>settings files</file>, then try again.",
+    "liveStatusFailedBodyGeneric": "Orca uses hooks to show {{agent}} CLI agents’ statuses live. Open Details to see what went wrong, then try again.",
+    "liveStatusFailedBodyManyGeneric": "Orca uses hooks to show CLI agents’ statuses live. Open Details to see what went wrong, then try again.",
     "noticeTitle": "Live agent status is on",
     "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
     "noticeSettingsLink": "Settings › Agents",

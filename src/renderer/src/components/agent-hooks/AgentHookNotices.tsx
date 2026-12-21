@@ -16,6 +16,7 @@ import { getAgentStatusHooksTitle } from '../settings/agents/behavior/agent-stat
 import {
   AgentHookInstallFailedDialog,
   agentHookInstallFailedTitle,
+  agentHookSyntaxErrorPaths,
   joinAgentLabels
 } from '../settings/agents/behavior/AgentHookInstallFailedDialog'
 
@@ -153,9 +154,8 @@ function InstallFailedCard({
       : t('agentHooks.liveStatusFailedTitle', 'Couldn’t turn on live status for {{agent}}', {
           agent
         })
-  const file = (
-    <CopySettingsPaths paths={statuses.map((status) => status.configPath).filter(Boolean)} />
-  )
+  const syntaxPaths = agentHookSyntaxErrorPaths(statuses)
+  const file = <CopySettingsPaths paths={syntaxPaths ?? []} />
   return (
     <div data-toast-card className={CARD_CLASS}>
       <div role="alertdialog" aria-label={title}>
@@ -175,7 +175,20 @@ function InstallFailedCard({
         </div>
         {/* pl-6 = icon + gap, so the body starts at the title's edge. */}
         <p className={`pl-6 ${BODY_CLASS}`}>
-          {statuses.length > 1 ? (
+          {!syntaxPaths ? (
+            statuses.length > 1 ? (
+              t(
+                'agentHooks.liveStatusFailedBodyManyGeneric',
+                'Orca uses hooks to show CLI agents’ statuses live. Open Details to see what went wrong, then try again.'
+              )
+            ) : (
+              t(
+                'agentHooks.liveStatusFailedBodyGeneric',
+                'Orca uses hooks to show {{agent}} CLI agents’ statuses live. Open Details to see what went wrong, then try again.',
+                { agent }
+              )
+            )
+          ) : statuses.length > 1 ? (
             <Trans
               i18n={i18n}
               defaults={t(

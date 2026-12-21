@@ -36761,6 +36761,8 @@
     "liveStatusFailedTitle": "Não foi possível ativar o status ao vivo para {{agent}}",
     "liveStatusFailedTitleCount": "Não foi possível ativar o status ao vivo para {{n}} agentes",
     "liveStatusFailedBody": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI do {{agent}}. Corrija o erro de sintaxe no <file>arquivo de configurações do {{agent}}</file> e tente novamente.",
-    "liveStatusFailedBodyMany": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI. Corrija os erros de sintaxe nos <file>arquivos de configurações</file> deles e tente novamente."
+    "liveStatusFailedBodyMany": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI. Corrija os erros de sintaxe nos <file>arquivos de configurações</file> deles e tente novamente.",
+    "liveStatusFailedBodyGeneric": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI do {{agent}}. Abra Detalhes para ver o que deu errado e tente novamente.",
+    "liveStatusFailedBodyManyGeneric": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI. Abra Detalhes para ver o que deu errado e tente novamente."
   }
 }
