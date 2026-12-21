@@ -7,7 +7,6 @@ import {
 } from './agent-status-child-work-liveness'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
 import type { AgentStatusState } from '../contracts/agent-status-types'
-import { groupedBy } from '../../collections/grouped-by'
 
 // Keep renderer-safe display policy separate from projection, whose status-subject owner resolution reaches host-only code.
 
@@ -16,8 +15,8 @@ type AgentChildWorkOwnershipView = Pick<
   'id' | 'kind' | 'state' | 'membership' | 'parentChildWorkId'
 >
 
-/** Liveness of all live work beneath a child using a pre-grouped owner index. */
-export function agentChildWorkOwnedLivenessFromIndex(
+/** Liveness of all live work beneath a child, at any depth, from a pre-grouped owner index. */
+export function agentChildWorkOwnedLiveness(
   ownedByOwner: ReadonlyMap<AgentChildWorkId | undefined, readonly AgentChildWorkOwnershipView[]>,
   ownerId: AgentChildWorkId
 ): AgentChildWorkLiveness {
@@ -40,17 +39,6 @@ export function agentChildWorkOwnedLivenessFromIndex(
     }
   }
   return agentChildWorkLiveness(liveDescendants)
-}
-
-/** Liveness of all live work beneath a child, at any depth — the same input a parent row folds. */
-export function agentChildWorkOwnedLiveness(
-  views: readonly AgentChildWorkOwnershipView[],
-  ownerId: AgentChildWorkId
-): AgentChildWorkLiveness {
-  return agentChildWorkOwnedLivenessFromIndex(
-    groupedBy(views, (view) => view.parentChildWorkId),
-    ownerId
-  )
 }
 
 /** The dot a child row renders; every value is an `AgentStateDot` state. */

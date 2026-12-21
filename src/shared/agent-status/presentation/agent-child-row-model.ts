@@ -4,7 +4,7 @@ import type { AgentSessionBackgroundTask } from '../../agent-session/background-
 import type { AgentChildWorkKind } from '../child-work/agent-status-child-work'
 import { resolveAgentChildWorkFreshness } from '../child-work/agent-status-child-work-freshness'
 import {
-  agentChildWorkOwnedLivenessFromIndex,
+  agentChildWorkOwnedLiveness,
   deriveAgentChildDisplayState,
   type AgentChildDisplayState
 } from '../child-work/agent-status-child-work-display'
@@ -184,7 +184,7 @@ function rowFromView(
   path: ReadonlySet<string>
 ): AgentChildRowModel {
   const displayState = withFreshness(
-    deriveAgentChildDisplayState(view, agentChildWorkOwnedLivenessFromIndex(ownedByOwner, view.id)),
+    deriveAgentChildDisplayState(view, agentChildWorkOwnedLiveness(ownedByOwner, view.id)),
     context
   )
   const settled = view.membership === 'settled'
