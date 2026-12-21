@@ -2002,19 +2002,68 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..a6b277a2816dd9f1f875d8951282e51c
 +  return node.nodeType === Node.TEXT_NODE;
  }
 diff --git a/src/browser/renderer/dom/DomRenderer.ts b/src/browser/renderer/dom/DomRenderer.ts
-index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..9fae0794e7ae37eff577ef947b0d6e2526f3b17e 100644
+index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..f7052558c9007a430f99a7da1af92a06dbebbd8c 100644
 --- a/src/browser/renderer/dom/DomRenderer.ts
 +++ b/src/browser/renderer/dom/DomRenderer.ts
-@@ -90,7 +90,7 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -11,7 +11,7 @@ import { createSelectionRenderModel } from '../shared/SelectionRenderModel';
+ import { TextBlinkStateManager } from '../shared/TextBlinkStateManager';
+ import { IRenderDimensions, IRenderer, IRequestRedrawEvent, ISelectionRenderModel } from '../shared/Types';
+ import { ICharSizeService, ICoreBrowserService, IThemeService } from '../../services/Services';
+-import { ILinkifier2, ILinkifierEvent, ITerminal, ReadonlyColorSet } from '../../Types';
++import { DEFAULT_ANSI_COLORS, ILinkifier2, ILinkifierEvent, ITerminal, ReadonlyColorSet } from '../../Types';
+ import { color } from '../../../common/Color';
+ import { Disposable, toDisposable } from '../../../common/Lifecycle';
+ import { IBufferService, ICoreService, IInstantiationService, IOptionsService } from '../../../common/services/Services';
+@@ -31,6 +31,21 @@ const enum Constants {
+ 
+ let nextTerminalId = 1;
+ 
++const defaultPalettes = new WeakMap<Document, { style: HTMLStyleElement; uses: number }>();
++const DEFAULT_PALETTE_CLASS = 'xterm-dom-standard-palette';
++
++function paletteStyles(ansi: ReadonlyColorSet['ansi'], selector: string, start: number, end: number): string {
++  let styles = '';
++  for (let i = start; i < end; i++) {
++    const c = ansi[i];
++    styles +=
++      `${selector} .${Constants.FG_CLASS_PREFIX}${i} { color: ${c.css}; }` +
++      `${selector} .${Constants.FG_CLASS_PREFIX}${i}.${RowCss.DIM_CLASS} { color: ${color.multiplyOpacity(c, 0.5).css}; }` +
++      `${selector} .${Constants.BG_CLASS_PREFIX}${i} { background-color: ${c.css}; }`;
++  }
++  return styles;
++}
++
+ /**
+  * The standard renderer and fallback for when the webgl addon is slow. This is not meant to be
+  * particularly fast and will even lack some features such as custom glyphs, hoever this is more
+@@ -40,6 +55,7 @@ export class DomRenderer extends Disposable implements IRenderer {
+   private _rowFactory: DomRendererRowFactory;
+   private _terminalClass: number = nextTerminalId++;
+ 
++  private _paletteDocument?: Document;
+   private _themeStyleElement!: HTMLStyleElement;
+   private _dimensionsStyleElement!: HTMLStyleElement;
+   private _rowContainer: HTMLElement;
+@@ -90,8 +106,9 @@ export class DomRenderer extends Disposable implements IRenderer {
  
      this.dimensions = createRenderDimensions();
      this._updateDimensions();
 -    this._register(this._optionsService.onOptionChange(() => this._handleOptionsChanged()));
 +    this._register(this._optionsService.onOptionChange(key => this._handleOptionsChanged(key)));
  
++    this._register(this._coreBrowserService.onWindowChange(() => this._injectCss(this._themeService.colors)));
      this._register(this._themeService.onChangeColors(e => this._injectCss(e)));
      this._injectCss(this._themeService.colors);
-@@ -161,18 +161,15 @@ export class DomRenderer extends Disposable implements IRenderer {
+ 
+@@ -122,6 +139,7 @@ export class DomRenderer extends Disposable implements IRenderer {
+       this._selectionContainer.remove();
+       this._widthCache.dispose();
+       this._themeStyleElement.remove();
++      this._releasePalette();
+       this._dimensionsStyleElement.remove();
+     }));
+ 
+@@ -161,23 +179,60 @@ export class DomRenderer extends Disposable implements IRenderer {
  
      if (!this._dimensionsStyleElement) {
        this._dimensionsStyleElement = this._document.createElement('style');
@@ -2039,7 +2088,52 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..9fae0794e7ae37eff577ef947b0d6e25
      this._selectionContainer.style.height = this._viewportElement.style.height;
      this._screenElement.style.width = `${this.dimensions.css.canvas.width}px`;
      this._screenElement.style.height = `${this.dimensions.css.canvas.height}px`;
-@@ -236,14 +233,10 @@ export class DomRenderer extends Disposable implements IRenderer {
+   }
+ 
++  private _useDefaultPalette(colors: ReadonlyColorSet): boolean {
++    const doc = this._screenElement.ownerDocument;
++    // Detached terminals, shadow trees and custom extended palettes keep their own rules.
++    if (!doc.head || this._screenElement.getRootNode() !== doc ||
++        colors.ansi.some((c, i) => i >= 16 && c !== DEFAULT_ANSI_COLORS[i])) {
++      this._releasePalette();
++      return false;
++    }
++    if (this._paletteDocument === doc) {
++      return true;
++    }
++    this._releasePalette();
++    let palette = defaultPalettes.get(doc);
++    if (!palette) {
++      const style = doc.createElement('style');
++      // Match dimmed foregrounds ahead of the later terminal-local dim rule.
++      const selector = `.${Constants.ROW_CONTAINER_CLASS}.${DEFAULT_PALETTE_CLASS}`;
++      style.textContent = paletteStyles(DEFAULT_ANSI_COLORS, selector, 16, DEFAULT_ANSI_COLORS.length);
++      doc.head.appendChild(style);
++      palette = { style, uses: 0 };
++      defaultPalettes.set(doc, palette);
++    }
++    palette.uses++;
++    this._paletteDocument = doc;
++    this._rowContainer.classList.add(DEFAULT_PALETTE_CLASS);
++    return true;
++  }
++
++  private _releasePalette(): void {
++    if (this._paletteDocument) {
++      const palette = defaultPalettes.get(this._paletteDocument)!;
++      if (--palette.uses === 0) {
++        palette.style.remove();
++        defaultPalettes.delete(this._paletteDocument);
++      }
++      this._rowContainer.classList.remove(DEFAULT_PALETTE_CLASS);
++      this._paletteDocument = undefined;
++    }
++  }
++
+   private _injectCss(colors: ReadonlyColorSet): void {
+     if (!this._themeStyleElement) {
+       this._themeStyleElement = this._document.createElement('style');
+@@ -236,14 +291,10 @@ export class DomRenderer extends Disposable implements IRenderer {
        `}`;
      styles +=
        `@keyframes ${blinkAnimationBlockId} {` +
@@ -2055,7 +2149,7 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..9fae0794e7ae37eff577ef947b0d6e25
        `}`;
      // Cursor
      styles +=
-@@ -253,21 +246,19 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -253,21 +304,19 @@ export class DomRenderer extends Disposable implements IRenderer {
        `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
        ` animation: ${blinkAnimationBarId} 1s step-end infinite;` +
        `}` +
@@ -2084,7 +2178,23 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..9fae0794e7ae37eff577ef947b0d6e25
        ` background-color: ${colors.cursor.css} !important;` +
        ` color: ${colors.cursorAccent.css} !important;` +
        `}` +
-@@ -491,11 +482,13 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -300,13 +349,8 @@ export class DomRenderer extends Disposable implements IRenderer {
+       ` position: absolute;` +
+       ` background-color: ${colors.selectionInactiveBackgroundOpaque.css};` +
+       `}`;
+-    // Colors
+-    for (const [i, c] of colors.ansi.entries()) {
+-      styles +=
+-        `${this._terminalSelector} .${Constants.FG_CLASS_PREFIX}${i} { color: ${c.css}; }` +
+-        `${this._terminalSelector} .${Constants.FG_CLASS_PREFIX}${i}.${RowCss.DIM_CLASS} { color: ${color.multiplyOpacity(c, 0.5).css}; }` +
+-        `${this._terminalSelector} .${Constants.BG_CLASS_PREFIX}${i} { background-color: ${c.css}; }`;
+-    }
++    const shared = this._useDefaultPalette(colors);
++    styles += paletteStyles(colors.ansi, this._terminalSelector, 0, shared ? 16 : colors.ansi.length);
+     styles +=
+       `${this._terminalSelector} .${Constants.FG_CLASS_PREFIX}${INVERTED_DEFAULT_COLOR} { color: ${color.opaque(colors.background).css}; }` +
+       `${this._terminalSelector} .${Constants.FG_CLASS_PREFIX}${INVERTED_DEFAULT_COLOR}.${RowCss.DIM_CLASS} { color: ${color.multiplyOpacity(color.opaque(colors.background), 0.5).css}; }` +
+@@ -491,11 +535,13 @@ export class DomRenderer extends Disposable implements IRenderer {
      this._cursorBlinkStateManager.restartBlinkAnimation();
    }
  
@@ -2101,6 +2211,16 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..9fae0794e7ae37eff577ef947b0d6e25
      // update spacing cache
      this._widthCache.setFont(
        this._optionsService.rawOptions.fontFamily,
+@@ -526,6 +572,9 @@ export class DomRenderer extends Disposable implements IRenderer {
+   }
+ 
+   public renderRows(start: number, end: number): void {
++    if (this._paletteDocument && this._screenElement.getRootNode() !== this._paletteDocument) {
++      this._injectCss(this._themeService.colors);
++    }
+     const buffer = this._bufferService.buffer;
+     const cursorAbsoluteY = buffer.ybase + buffer.y;
+     const cursorX = Math.min(buffer.x, this._bufferService.cols - 1);
 diff --git a/src/browser/renderer/dom/DomRendererRowFactory.ts b/src/browser/renderer/dom/DomRendererRowFactory.ts
 index 6ae089a4387de14488f39f5dab7024cffdcd9d10..9deba6019223f2e26bcf7534fc43eae2522b89ae 100644
 --- a/src/browser/renderer/dom/DomRendererRowFactory.ts
