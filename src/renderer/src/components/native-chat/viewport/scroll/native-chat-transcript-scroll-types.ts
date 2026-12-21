@@ -31,6 +31,8 @@ export type NativeChatTranscriptScroll = {
   scrollToBottom: (reason?: 'send') => void
   /** Following, or close enough to the end that Jump to latest stays hidden. */
   readerAtEnd: () => boolean
+  /** Re-pin to the end if currently following (e.g., after a windowed slot remount transiently clamps). */
+  repinIfFollowing: () => void
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   /** A reader gesture left the end: the only thing besides a row jump that stops following. */
   readerLeavesEnd: () => void
