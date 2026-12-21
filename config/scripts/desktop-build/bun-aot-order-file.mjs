@@ -78,7 +78,11 @@ export function mergePortableAotOrderFiles(inputPaths, outputPath) {
           continue
         }
         const globalId = modToId.get(modPath)
-        const remapped = `F ${globalId}${line.slice(spaceIdx)}`
+        // Use the v1 position fallback because unrelated edits can change minified names and hashes.
+        const location = line
+          .slice(spaceIdx + 1)
+          .replace(/^(\d+ [a-z]\d+) (?:-|\d+) (\d+:\d+)(?: .*)?$/, '$1 - $2')
+        const remapped = `F ${globalId} ${location}`
         if (!seenFuncs.has(remapped)) {
           seenFuncs.add(remapped)
           out.push(remapped)

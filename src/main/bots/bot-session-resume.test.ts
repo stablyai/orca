@@ -6,6 +6,8 @@ import { botContextNoteOf } from '../../shared/bots/bot-context-note'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
+import type { BotTurnLists } from './bot-turn-lists'
+import { createBotTurnNotes } from './bot-turn-notes'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const FOLDER = '/home/me/.orca/bots/scout'
@@ -214,7 +216,7 @@ it('after compaction, whichever turn comes first resends the files, and only onc
 it('preserves the recent-chats digest across resume and clears it on compaction or /clear', async () => {
   const digest = { text: '[Orca: your other chats active in the last 48 h]\nchat-2', key: 'k1' }
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
-    recentChats: async () => digest
+    recentChats: async () => ({ chats: digest })
   })
   await chat.started()
   expect((await chat.send())?.text).toContain(digest.text)
@@ -278,3 +280,69 @@ it.each(['person', 'mail'] as const)(
     expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
   }
 )
+
+it('sends each changed list independently and retries an unconfirmed clear', async () => {
+  const lists: BotTurnLists = {
+    chats: { key: 'a', text: 'Tango' },
+    work: { key: '1', text: 'Build' }
+  }
+  const chat = bot('Scout', '', 'person', { recentChats: async () => lists })
+  await chat.started()
+  expect((await chat.send())?.text).toBe('Tango\n\nBuild')
+  lists.chats = { key: 'b', text: 'Echo' }
+  expect((await chat.send())?.text).toBe('Echo')
+  lists.work = { key: '2', text: 'Deploy' }
+  expect((await chat.send())?.text).toBe('Deploy')
+  lists.chats = null
+  await chat.send(false)
+  expect((await chat.send())?.text).toContain('no other chats')
+  expect(await chat.send()).toBeNull()
+})
+
+it('keeps owner chats private and scopes even identical work to the current audience', async () => {
+  let account = 'kim'
+  const { recentChats } = createBotTurnNotes({
+    audience: () => ({ kind: 'teammates', people: [{ accountId: account, name: account }] }),
+    agent: () => 'claude',
+    recentChats: async () => ({ key: 'a', text: 'Owner chat' }),
+    activeWork: async () => ({ key: '1', text: 'Build' }),
+    bot: () => null,
+    routeIdleItems: () => undefined
+  })
+  const chat = bot('Scout', '', 'person', { recentChats })
+  await chat.started()
+  expect((await chat.send())?.text).toBe('Build')
+  expect(await chat.send()).toBeNull()
+  account = 'lee'
+  expect((await chat.send())?.text).toBe('Build')
+})
+
+it('recovers empty lists independently when compaction overtakes a send', async () => {
+  const lists: BotTurnLists = { chats: null, work: null }
+  const chat = bot('Scout', '', 'person', { recentChats: async () => lists })
+  await chat.started()
+  expect((await chat.send())?.text ?? '').toBe('')
+  lists.chats = { key: 'a', text: 'Tango' }
+  const pending = await chat.send(false)
+  expect(pending?.text).toBe('Tango')
+  chat.compacted()
+  lists.chats = undefined
+  const partial = await chat.send()
+  expect(partial?.text).toContain('no live work')
+  expect(partial?.text).not.toContain('no other chats')
+  lists.chats = null
+  const recovered = await chat.send()
+  expect(recovered?.text).toContain('no other chats')
+  expect(recovered?.text).not.toContain('no live work')
+  pending?.given(TAKEN)
+  expect(await chat.send()).toBeNull()
+})
+
+it('reasserts a clear after rewinding into a mail turn', async () => {
+  const chat = bot('Scout', '', 'person', { recentChats: async () => ({ work: null }) })
+  await chat.started()
+  await chat.send()
+  await chat.send(true, 'mail', null)
+  expect((await chat.send())?.text ?? '').toContain('no live work')
+  expect(await chat.send()).toBeNull()
+})

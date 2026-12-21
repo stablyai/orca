@@ -71,10 +71,11 @@ export async function startCodexSharedServer(
           server.threadClosings.closed(threadId)
         }
       }
-      if (REBUILT_BY_RESUME.has(method) && isCodexRelayReplay(server.physicalConnection?.relay)) {
+      const replaying = isCodexRelayReplay(server.physicalConnection?.relay)
+      if (REBUILT_BY_RESUME.has(method) && replaying) {
         return
       }
-      server.router.onNotification(method, params)
+      server.router.onNotification(method, params, replaying)
     },
     onServerRequest: (request) => {
       if (server.unanswered.hasThreadWatches) {

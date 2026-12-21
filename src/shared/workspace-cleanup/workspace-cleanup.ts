@@ -64,6 +64,8 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
   | 'ignored-files'
@@ -187,7 +189,8 @@ export type WorkspaceCleanupDismissArgs = {
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> =

@@ -9,6 +9,8 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
+  parseWslUncPath,
+  toWindowsWslUncPath,
   wslHostMovableDistroOfPath,
   wslUncPathSubject,
   type WslUncPathSubject
@@ -108,7 +110,10 @@ export function resetWslBridgeOfflineForTests(): void {
 }
 
 function pathKey(path: string): string {
-  return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+  // `\\wsl$` and `\\wsl.localhost`, in any case, name the same share: one key for both.
+  const unc = parseWslUncPath(path)
+  const spelled = unc ? toWindowsWslUncPath(unc.linuxPath, unc.distro) : path
+  return spelled.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 }
 
 /** An offline project's distro; `drive` for a Windows drive seen through it, opened at its drive path. */

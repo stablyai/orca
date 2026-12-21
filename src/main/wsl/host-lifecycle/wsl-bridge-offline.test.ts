@@ -180,6 +180,15 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(probe).not.toHaveBeenCalled()
     })
 
+    it.each([
+      ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app\\lib'],
+      ['\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app\\lib'],
+      ['//WSL$/Ubuntu/mnt/c/src/app', '\\\\Wsl.LocalHost\\Ubuntu\\mnt\\c\\src\\app']
+    ])('covers a project saved as %s when reached as %s', (saved, requested) => {
+      setWslBridgeOfflineProjectRoots(() => [saved])
+      expect(wslBridgeOfflineDistroOfPath(requested)).toBe('Ubuntu')
+    })
+
     it('covers a bridge project saved under a drive letter mapped into the distro', async () => {
       const { lastKnownWslMappedDrives } =
         await import('../filesystem/wsl-mapped-drive-last-known-read')
