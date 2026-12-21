@@ -1,4 +1,4 @@
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from './editor-end-of-line'
 
 export function detectDominantEol(text: string): EditorLineEnding {
   if (!text.includes('\r')) {

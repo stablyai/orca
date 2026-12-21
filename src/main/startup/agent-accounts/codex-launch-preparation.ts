@@ -15,7 +15,7 @@ export const codexStructuredLaunchHomeResolvers = {
     reusePreparedLaunch
   }: {
     launchEnv: NodeJS.ProcessEnv
-    assertHome?: (home: string | null) => void
+    assertHome?: (home: string | null) => void | Promise<void>
     reusePreparedLaunch?: boolean
     pollWindowsSandboxMarker?: boolean
   }) =>
@@ -30,6 +30,6 @@ export const codexStructuredLaunchHomeResolvers = {
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
+    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
   }
 }

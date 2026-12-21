@@ -1,4 +1,4 @@
-import { app, session, type BrowserWindow } from 'electron'
+import { app, ipcMain, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
@@ -11,6 +11,8 @@ import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-de
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
+import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { setDesktopSettingsSnapshotHandler } from '../ipc/runtime-client/backend-desktop-host-actions'
@@ -34,8 +36,15 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { registerBackendNativeIpc } from './backend-native-ipc'
+import {
+  clearDesktopCoreOwnerPendingBootOnCleanQuit,
+  disableDesktopCoreOwnerAfterBackendUnavailable,
+  markDesktopCoreOwnerBackendReady
+} from './desktop-core-owner-store'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
+import { restartApp } from './quit/app-relaunch'
 import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
@@ -167,10 +176,24 @@ export async function initializeBackendOwnedMainProcessReady(
   forwarder.register()
   coreIpcForwarder.register()
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
+  const disposeBackendNativeIpc = registerBackendNativeIpc({
+    nativeSettings,
+    canonicalUserDataPath,
+    onQuit: () => app.quit()
+  })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
   terminalForwarder.register()
+  ipcMain.handle('app:restart', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:restart sender')
+    }
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
+    await restartApp('renderer-request')
+  })
   // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
   const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
     if (!window.isDestroyed()) {
@@ -183,14 +206,23 @@ export async function initializeBackendOwnedMainProcessReady(
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
   }
   const initialConnection = backend.getConnectionState()
+  if (initialConnection.connected) {
+    markDesktopCoreOwnerBackendReady()
+  }
   publishConnection(initialConnection.connected, initialConnection.incarnation)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
     publishConnection(next.connected, next.incarnation)
+    if (next.connected) {
+      markDesktopCoreOwnerBackendReady()
+    }
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()
       clearClosedMainEffectDelegateState()
       state.agentAwakeService?.setStatuses([])
+      if (next.unavailable && !state.isQuitting) {
+        disableDesktopCoreOwnerAfterBackendUnavailable()
+      }
     } else if (next.incarnation) {
       clearClosedMainEffectDelegateState()
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
@@ -200,7 +232,12 @@ export async function initializeBackendOwnedMainProcessReady(
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    clearDesktopCoreOwnerPendingBootOnCleanQuit({
+      backendUnavailable: backend.getConnectionState().unavailable
+    })
+    ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
+    disposeBackendNativeIpc()
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()
     jiraImages.clear()

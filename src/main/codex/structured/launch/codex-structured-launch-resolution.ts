@@ -197,7 +197,7 @@ export function codexStructuredLaunchPart(
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     if (
       basis.accountFence &&
-      (!preparedSelection || !codexReplayAccountMatches(basis.accountFence, { codexHome }))
+      (!preparedSelection || !(await codexReplayAccountMatches(basis.accountFence, { codexHome })))
     ) {
       throw launchAccountFencedError()
     }

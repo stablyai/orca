@@ -46,8 +46,14 @@ export function createScopedWorktreeReads(): ScopedWorktreeReads {
 type ScopedRepoOwners = ReturnType<typeof createRepoRowExecutionHostLookup<Repo>>
 const scopedRepoOwnersByReads = new WeakMap<ScopedWorktreeReads, ScopedRepoOwners>()
 
-function readScopedRepoOwners(
-  store: RepoWorktreeRowDeps['store'],
+export function peekScopedRepoOwners(
+  reads: ScopedWorktreeReads | undefined
+): ScopedRepoOwners | undefined {
+  return reads ? scopedRepoOwnersByReads.get(reads) : undefined
+}
+
+export function readScopedRepoOwners(
+  store: Pick<RepoWorktreeRowDeps['store'], 'getRepos'>,
   reads?: ScopedWorktreeReads
 ): ScopedRepoOwners {
   if (!reads) {
