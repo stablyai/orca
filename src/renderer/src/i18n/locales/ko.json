@@ -2127,7 +2127,9 @@
         "notSetUp": "설정되지 않음",
         "manage": "관리",
         "setUp": "설정",
-        "cloudSandboxesConnect": "클라우드 샌드박스:"
+        "cloudSandboxesConnect": "클라우드 샌드박스:",
+        "saveFailed": "공급자 설정을 저장하지 못했습니다. 다시 시도하세요.",
+        "disconnectFailed": "공급자 연결을 해제하지 못했습니다. 다시 시도하세요."
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -4962,7 +4964,7 @@
         "8acbdd3961": "상태 표시줄로 최소화",
         "17412483da": "설치 준비 완료",
         "47126bcf57": "수동으로 다운로드",
-        "3553a8672f": "마지막 오류",
+        "3553a8672f": "세부 정보",
         "90559b14e3": "다시 시작한 후 프로세스 전체의 Electron 네트워킹 스위치가 켜집니다. HTTP/2 업데이트 다운로드를 거부하는 기업 VPN 또는 프록시에 사용하세요.",
         "558842597d": "업데이트 다운로드 중",
         "f58b5c57a6": "새 소식:",
@@ -7831,7 +7833,7 @@
           "35831a7312": "추가 중..."
         },
         "AddRepoServerStartStep": {
-          "ae990c86a0": "옵션 추가로 돌아가기",
+          "ae990c86a0": "추가 방법 선택으로 돌아가기",
           "e1710bf831": "폴더로 열기",
           "8da4d1a5be": "Git 프로젝트 추가",
           "ac66a3ed2d": "호스트 파일 시스템 찾아보기",
@@ -9933,10 +9935,10 @@
             "copy": "왼쪽 사이드바에 에이전트 대시보드 항목을 추가합니다. 사용자 확인이 필요한 에이전트, 작업 중인 에이전트, 완료된 에이전트를 모니터링하고 필요하면 유휴 에이전트도 표시합니다.",
             "toggleLabel": "에이전트 대시보드 전환",
             "modeLabel": "열기 형식",
-            "modeCopy": "대시보드를 사이드바 옆 윈도우 내 보드 또는 별도의 팝업 윈도우로 표시합니다.",
+            "modeCopy": "대시보드를 현재 창의 사이드바 옆에 표시하거나 별도 창으로 엽니다.",
             "modeAriaLabel": "에이전트 대시보드 열기 모드",
-            "modeInWindow": "윈도우 내",
-            "modePopout": "팝업"
+            "modeInWindow": "현재 창",
+            "modePopout": "별도 창"
           },
           "worktreeCardStyle": {
             "title": "카드 스타일",
@@ -14433,7 +14435,11 @@
           "middleClickAriaLabel": "가운데 클릭",
           "actionsLabelV2": "동작 메뉴 표시",
           "openLinkLabel": "링크 열기",
-          "defaultBehaviorLabel": "기본 동작 사용"
+          "defaultBehaviorLabel": "기본 동작 사용",
+          "requireCmdClickForFilesLabel": "파일을 열려면 ⌘+클릭 필요",
+          "requireCtrlClickForFilesLabel": "파일을 열려면 Ctrl+클릭 필요",
+          "plainClickNoneWebLinkHintMac": "터미널의 웹 링크도 ⌘+클릭으로 열어야 합니다. 채팅의 웹 링크는 일반 클릭으로 열 수 있습니다.",
+          "plainClickNoneWebLinkHintNonMac": "터미널의 웹 링크도 Ctrl+클릭으로 열어야 합니다. 채팅의 웹 링크는 일반 클릭으로 열 수 있습니다."
         },
         "ReleaseChannelSection": {
           "switchFailed": "해당 버전으로 전환할 수 없습니다.",
@@ -16287,7 +16293,7 @@
             "rebaseResolveConflictsFirst": "먼저 충돌을 해결하세요",
             "rebaseContinue": "계속",
             "continueRebasePausedAgain": "다음 충돌에서 리베이스가 일시 중지됨",
-            "continueRebaseFailed": "리베이스 계속 실패",
+            "continueRebaseFailed": "리베이스를 계속 진행하지 못했습니다",
             "rebaseAutostashConflict": "리베이스했습니다. 커밋하지 않은 변경 사항을 깔끔하게 다시 적용하지 못해 스태시에 저장했습니다.",
             "rebaseStoppedByGit": "Git이 리베이스를 일시 중지했습니다",
             "continueRebaseUnconfirmed": "결과를 확인할 수 없습니다. 현재 상태를 표시하도록 소스 제어를 새로고침했습니다.",
@@ -16411,7 +16417,7 @@
                 "74c6885b8a": "추가 댓글 작업",
                 "cbcc4ab3db": "처음 100개 체크 표시",
                 "0dca6bfab5": "체크 세부 정보 열기",
-                "991f50c7e4": "아직 보고된 체크가 없습니다.",
+                "991f50c7e4": "설정된 체크가 없습니다.",
                 "e15a8b77ef": "이 체크에는 인라인 세부 정보가 없습니다.",
                 "679bf2093c": "로그 발췌 복사",
                 "d713f500b2": "로그 발췌",
@@ -18614,8 +18620,8 @@
           "3d909843bb": "브랜치 diff 열기",
           "a4420ca1f7": "줄 바꿈 켜짐",
           "dde325ddfe": "줄 바꿈 꺼짐",
-          "2e91bc89d1": "공백 켜기",
-          "2bf19c54ad": "공백 끄기",
+          "2e91bc89d1": "공백 변경 표시 켜짐",
+          "2bf19c54ad": "공백 변경 표시 꺼짐",
           "untrackedFiles": "추적되지 않는 파일",
           "noExtension": "(확장자 없음)",
           "diffLoadTimedOut": "차이점 로드를 완료하지 못했습니다.",
@@ -20175,7 +20181,7 @@
           "d84d3765fd": "2분",
           "c820119736": "1분",
           "51e28cdad9": "30초",
-          "bb2dfb3629": "시간 초과",
+          "bb2dfb3629": "제한 시간",
           "99a577306c": "gh pr list --json number -q '.[0].number'",
           "c2a762a180": "사전 확인"
         },
@@ -21108,7 +21114,7 @@
       "pr-check-counts": {
         "passingChip": "{{value0}} 통과",
         "failingChip": "{{value0}} 실패",
-        "pendingChip": "{{value0}} 보류 중",
+        "pendingChip": "{{value0}}개 대기 중",
         "needsActionChip": "{{value0}}개 조치 필요",
         "unresolvedChip": "{{value0}}개 미해결",
         "noChecks": "체크를 찾을 수 없음",
@@ -22744,13 +22750,13 @@
         "title": "작업",
         "completed": "완료됨",
         "inProgress": "진행 중",
-        "pending": "보류 중",
+        "pending": "대기 중",
         "empty": "작업 없음",
         "added": "{{task}} 추가됨",
         "removed": "{{task}} 삭제됨",
         "started": "{{task}} 시작됨",
         "finished": "{{task}} 완료됨",
-        "reset": "보류 중으로 표시됨: {{task}}",
+        "reset": "대기 상태로 변경: {{task}}",
         "updated": "{{task}} 업데이트됨",
         "unchanged": "변경되지 않은 작업",
         "showAll": "전체 작업 목록",
@@ -23078,7 +23084,22 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다."
+        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "categories": {
+          "systemPrompt": "시스템 프롬프트",
+          "systemTools": "시스템 도구",
+          "deferredSystemTools": "시스템 도구(필요 시 로드)",
+          "mcpTools": "MCP 도구",
+          "deferredMcpTools": "MCP 도구(필요 시 로드)",
+          "mcpInstructions": "MCP 지침",
+          "customAgents": "사용자 지정 에이전트",
+          "memoryFiles": "메모리 파일",
+          "skills": "스킬",
+          "messages": "메시지",
+          "autocompactBuffer": "자동 압축 버퍼",
+          "compactBuffer": "압축 버퍼",
+          "freeSpace": "남은 공간"
+        }
       },
       "dismissDeliveryNotice": "닫기",
       "editDeliveryNotice": "편집",
@@ -35914,7 +35935,7 @@
     "modelDescription": {
       "claudeFable": "가장 어렵고 오래 걸리는 작업에 가장 뛰어난 모델",
       "claudeHaiku": "빠른 답변에 가장 빠른 모델",
-      "claudeOpus": "일상적인 복잡한 작업에 가장 적합",
+      "claudeOpus": "일상 작업과 복잡한 작업 모두에 가장 적합",
       "claudeSonnet": "일상적인 반복 작업에 효율적",
       "grok45": "xAI의 이전 세대 프런티어 모델",
       "grok46": "xAI의 직전 프런티어 모델",

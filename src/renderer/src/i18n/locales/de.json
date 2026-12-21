@@ -24209,7 +24209,22 @@
         "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
-        "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten."
+        "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
+        "categories": {
+          "systemPrompt": "Systemprompt",
+          "systemTools": "Systemtools",
+          "deferredSystemTools": "Systemtools (bei Bedarf)",
+          "mcpTools": "MCP-Tools",
+          "deferredMcpTools": "MCP-Tools (bei Bedarf)",
+          "mcpInstructions": "MCP-Anweisungen",
+          "customAgents": "Eigene Agenten",
+          "memoryFiles": "Gedächtnisdateien",
+          "skills": "Skills",
+          "messages": "Nachrichten",
+          "autocompactBuffer": "Puffer für Autokomprimierung",
+          "compactBuffer": "Komprimierungspuffer",
+          "freeSpace": "Freier Platz"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Orca-Sitzungs-ID kopieren",

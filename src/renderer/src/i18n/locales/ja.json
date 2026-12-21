@@ -23089,7 +23089,22 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
-        "deferredNote": "必要時に読み込まれます。使用量には含まれません。"
+        "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+        "categories": {
+          "systemPrompt": "システムプロンプト",
+          "systemTools": "システムツール",
+          "deferredSystemTools": "システムツール（必要時）",
+          "mcpTools": "MCP ツール",
+          "deferredMcpTools": "MCP ツール（必要時）",
+          "mcpInstructions": "MCP の指示",
+          "customAgents": "カスタム Agent",
+          "memoryFiles": "メモリファイル",
+          "skills": "スキル",
+          "messages": "メッセージ",
+          "autocompactBuffer": "自動圧縮用バッファ",
+          "compactBuffer": "圧縮用バッファ",
+          "freeSpace": "空き容量"
+        }
       },
       "dismissDeliveryNotice": "閉じる",
       "editDeliveryNotice": "編集",

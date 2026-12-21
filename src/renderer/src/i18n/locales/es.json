@@ -23039,7 +23039,22 @@
         "percentLabel": "Contexto utilizado: {{percent}} %",
         "title": "Contexto",
         "estimated": "Estimado a partir de la última respuesta.",
-        "deferredNote": "Se cargan cuando se necesitan. No cuentan en el total usado."
+        "deferredNote": "Se cargan cuando se necesitan. No cuentan en el total usado.",
+        "categories": {
+          "systemPrompt": "Prompt del sistema",
+          "systemTools": "Herramientas del sistema",
+          "deferredSystemTools": "Herram. del sistema (a demanda)",
+          "mcpTools": "Herramientas MCP",
+          "deferredMcpTools": "Herramientas MCP (a demanda)",
+          "mcpInstructions": "Instrucciones MCP",
+          "customAgents": "Agentes personalizados",
+          "memoryFiles": "Archivos de memoria",
+          "skills": "Habilidades",
+          "messages": "Mensajes",
+          "autocompactBuffer": "Búfer de compactación auto.",
+          "compactBuffer": "Búfer de compactación",
+          "freeSpace": "Espacio libre"
+        }
       },
       "dismissDeliveryNotice": "Descartar",
       "editDeliveryNotice": "Editar",

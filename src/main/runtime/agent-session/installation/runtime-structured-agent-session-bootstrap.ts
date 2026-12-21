@@ -224,7 +224,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ...context.botAttentionDeliveryDeps(),
         // The same contexts the session's chat row carries.
         readOrchestration: (paneKey) => context.readOrchestrationForPaneKey(paneKey),
-        dispatch: (event) => context.dispatchMobileNotification(event),
+        dispatch: context.dispatchMobileNotification.bind(context),
         reconcile: (state) => context.reconcileStructuredPromptAttention(state)
       }),
       createTurnAttention: () =>
