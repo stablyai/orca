@@ -94,7 +94,7 @@ describe('protected bots', () => {
     expect(removeBot).toHaveBeenCalledOnce()
   })
 
-  it('runs pre-delete cleanup in the queue, so a protection saved first stops it', async () => {
+  it('a protection saved first stops the delete before its cleanup', async () => {
     const { bots, removeBot } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
     const cleanup = vi.fn(async () => undefined)
 
@@ -107,7 +107,7 @@ describe('protected bots', () => {
     expect(removeBot).not.toHaveBeenCalled()
   })
 
-  it('holds a protecting update until a started delete has finished', async () => {
+  it('runs cleanup outside the queue and refuses protection until the delete ends', async () => {
     const { bots, records, removeBot } = controllerWith(
       makeTestBot({ id: 'bot-1', name: 'Reviewer' })
     )
@@ -121,14 +121,46 @@ describe('protected bots', () => {
 
     const deletion = bots.delete({ botId: 'bot-1' }, false, cleanup)
     await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce())
-    const protect = bots.update('bot-1', { protected: true })
+    // The queue is free while cleanup waits: an ordinary edit goes through at once.
+    await expect(bots.update('bot-1', { paused: true })).resolves.toMatchObject({ paused: true })
+    await expect(bots.update('bot-1', { protected: true })).rejects.toThrow('is being deleted')
     finishCleanup()
 
     await expect(deletion).resolves.toEqual({ deleted: true })
-    await expect(protect).rejects.toThrow()
     expect(cleanup.mock.invocationCallOrder[0]).toBeLessThan(
       removeBot.mock.invocationCallOrder[0] ?? 0
     )
     expect(records).toHaveLength(0)
+  })
+
+  it('lets the bot be protected again after a delete fails in its cleanup', async () => {
+    const { bots, removeBot } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
+
+    await expect(
+      bots.delete({ botId: 'bot-1' }, false, async () => {
+        throw new Error('unsaved drafts')
+      })
+    ).rejects.toThrow('unsaved drafts')
+
+    await expect(bots.update('bot-1', { protected: true })).resolves.toMatchObject({
+      protected: true
+    })
+    expect(removeBot).not.toHaveBeenCalled()
+  })
+
+  it('refuses a protection change from a teammate or the bot itself', async () => {
+    const { bots, records } = controllerWith(makeTestBot({ id: 'bot-1', name: 'Reviewer' }))
+    const params = BotUpdate.parse({ botId: 'bot-1', updates: { protected: false } })
+    const refusal = 'Only the owner can change deletion protection'
+    const scope = { kind: 'bot-share' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before runtime.bots.
+    const teammate = { runtime: { bots }, callerScope: scope } as unknown as RpcContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only callerScope and caller before runtime.bots.
+    const agent = { runtime: { bots }, caller: { kind: 'local-cli' } } as unknown as RpcContext
+    await bots.update('bot-1', { protected: true })
+
+    await expect(updateBot(params, teammate)).rejects.toThrow(refusal)
+    await expect(updateBot(params, agent)).rejects.toThrow(refusal)
+    expect(records[0]?.protected).toBe(true)
   })
 })

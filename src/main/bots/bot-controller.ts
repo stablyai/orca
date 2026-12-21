@@ -43,7 +43,7 @@ import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
-import { type BotBeforeDelete, deleteStoredBot } from './bot-delete'
+import { type BotBeforeDelete, BotDeletionsInFlight, deleteBot } from './bot-delete'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -77,6 +77,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly deleting = new BotDeletionsInFlight()
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -227,6 +228,9 @@ export class BotController {
       if (updates === null) {
         return home.bot
       }
+      if (updates.protected === true && this.deleting.has(botId)) {
+        throw new Error(`Bot "${home.bot.name}" is being deleted, so it can't be protected now.`)
+      }
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )
@@ -318,23 +322,23 @@ export class BotController {
     })
   }
 
-  /** `beforeDelete` runs in this queue turn, once the saved record has passed every check, so a
-   *  `bots.update` that protects the bot can't land between the check and that cleanup. */
+  /** `beforeDelete` runs once the saved record has passed every check, outside the queue, and
+   *  `update` won't protect the bot meanwhile (bot-delete.ts). */
   delete(
     params: BotDeleteParams,
     includePending = false,
     beforeDelete?: BotBeforeDelete
   ): Promise<{ deleted: boolean }> {
-    return this.serialize(
-      () =>
-        deleteStoredBot(
-          this.deps,
-          params,
-          includePending,
-          (botId) => this.avatarUploads.forget(botId),
-          beforeDelete
-        ),
-      params.botId
+    return deleteBot(
+      {
+        deps: this.deps,
+        deleting: this.deleting,
+        serialize: (work, botId) => this.serialize(work, botId),
+        forgetAvatarUpload: (botId) => this.avatarUploads.forget(botId)
+      },
+      params,
+      includePending,
+      beforeDelete
     )
   }
 

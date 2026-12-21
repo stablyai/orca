@@ -12,25 +12,35 @@ import { assertBotOwnsHome, botHomeFolder } from './bot-home'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { assertBotNotProtected } from './bot-protection'
 
-/** Cleanup a caller needs before the bot goes; it must not call back into the controller's queue. */
+/** Cleanup a caller needs once the delete's checks pass and before the bot goes. It runs outside
+ *  the controller's queue, so it may take its time; the bot can't be protected meanwhile. */
 export type BotBeforeDelete = (bot: Bot) => Promise<void>
+
+/** The saved record, once it passes the delete's checks; run inside the queue. */
+export async function checkBotDelete(
+  deps: BotControllerDependencies,
+  { botId, deleteFolder }: BotDeleteParams,
+  includePending: boolean
+): Promise<Bot> {
+  const bot = requireStoredBot(requireBotStore(deps.getStore()), botId, includePending)
+  assertBotNotProtected(bot)
+  if (deleteFolder) {
+    await assertBotOwnsHome(deps.filesystem, botHomeFolder(bot, deps.botsRoot()), botId)
+  }
+  return bot
+}
 
 /** The delete itself, for the controller to run in its queue. */
 export async function deleteStoredBot(
   deps: BotControllerDependencies,
-  { botId, deleteFolder }: BotDeleteParams,
+  params: BotDeleteParams,
   includePending: boolean,
-  forgetAvatarUpload: (botId: string) => void,
-  beforeDelete?: BotBeforeDelete
+  forgetAvatarUpload: (botId: string) => void
 ): Promise<{ deleted: boolean }> {
+  const { botId, deleteFolder } = params
   const store = requireBotStore(deps.getStore())
-  const bot = requireStoredBot(store, botId, includePending)
-  assertBotNotProtected(bot)
+  const bot = await checkBotDelete(deps, params, includePending)
   const folderPath = botHomeFolder(bot, deps.botsRoot())
-  if (deleteFolder) {
-    await assertBotOwnsHome(deps.filesystem, folderPath, botId)
-  }
-  await beforeDelete?.(bot)
   // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
   await deps.deleteBotAutomations(botId)
   // Before its workspace goes, so its group turns freeze and a room it anchored moves.
@@ -54,4 +64,61 @@ export async function deleteStoredBot(
   await deps.forgetBot?.(bot.id)
   deps.notifyBotsWritten(true)
   return { deleted: true }
+}
+
+/** Bots past a delete's checks whose caller cleanup still runs, with how many such deletes. */
+export class BotDeletionsInFlight {
+  private readonly counts = new Map<string, number>()
+
+  has(botId: string): boolean {
+    return this.counts.has(botId)
+  }
+
+  begin(botId: string): void {
+    this.counts.set(botId, (this.counts.get(botId) ?? 0) + 1)
+  }
+
+  end(botId: string): void {
+    const left = (this.counts.get(botId) ?? 1) - 1
+    if (left > 0) {
+      this.counts.set(botId, left)
+    } else {
+      this.counts.delete(botId)
+    }
+  }
+}
+
+/** What a delete needs from its controller: its queue, the deletes in flight and the avatar gate. */
+export type BotDeleteContext = {
+  deps: BotControllerDependencies
+  deleting: BotDeletionsInFlight
+  serialize: <T>(work: () => Promise<T>, suppressBotId?: string) => Promise<T>
+  forgetAvatarUpload: (botId: string) => void
+}
+
+/** Checks in the queue, then runs the caller's cleanup outside it, so other bots' writes and
+ *  side-chat handovers don't wait on sign-outs. `update` won't protect the bot until it ends. */
+export async function deleteBot(
+  context: BotDeleteContext,
+  params: BotDeleteParams,
+  includePending: boolean,
+  beforeDelete?: BotBeforeDelete
+): Promise<{ deleted: boolean }> {
+  const { deps, deleting, serialize, forgetAvatarUpload } = context
+  const remove = () =>
+    serialize(() => deleteStoredBot(deps, params, includePending, forgetAvatarUpload), params.botId)
+  if (!beforeDelete) {
+    return remove()
+  }
+  const bot = await serialize(async () => {
+    const checked = await checkBotDelete(deps, params, includePending)
+    deleting.begin(checked.id)
+    return checked
+  })
+  try {
+    await beforeDelete(bot)
+    return await remove()
+  } finally {
+    deleting.end(bot.id)
+  }
 }

@@ -141,8 +141,8 @@ export async function deleteBotHandler(
     assertBotNotProtected(bot)
   }
   const sessionIds = bot ? collectBotSessionIds(bot) : []
-  // In the controller's queue, after its protection check, so a refused delete leaves the bot's
-  // tools and sign-ins as they were.
+  // After the controller's protection check, which also keeps the bot from being protected while
+  // this runs, so a refused delete leaves the bot's tools and sign-ins as they were.
   const deleted = await runtime.bots.delete(params, false, async (stored) => {
     refuseUnsavedFolderDrafts(runtime.requireStore(), stored.folderWorkspaceId)
     await composioBotsOf(runtime).willDelete(stored.id)
