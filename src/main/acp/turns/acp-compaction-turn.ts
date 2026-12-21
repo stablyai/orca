@@ -32,6 +32,7 @@ export type AcpCompaction = {
   reply: string
   failure?: AcpTurnFailureEvidence
   startedId?: string
+  completedId?: string
   cancelledId?: string
   /** The agent restated context usage during the compaction. */
   usageReported?: true
@@ -55,6 +56,9 @@ export function readAcpCompactionUpdate(
   if (report) {
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId
+    }
+    if (report.status === 'completed') {
+      compaction.completedId = report.compactionId
     }
     if (report.status === 'cancelled') {
       compaction.cancelledId = report.compactionId
@@ -135,14 +139,17 @@ export function acpCompactionEnd(
     ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
-  // A cancellation report for an earlier compaction, such as a stale recovery, does not end this one.
+  // A cancellation or completion report for an earlier compaction does not settle this one.
   const cancelled =
     compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
+  const completed =
+    compaction.completedId !== undefined && compaction.completedId === compaction.startedId
   const classified =
     stopReason === 'end_turn' ? input.dialect.compactionReply?.(compaction.reply) : undefined
-  // Recorded failure or matching cancellation outranks text classified as skipped.
+  // Recorded failure, matching cancellation, or confirmed completion outranks text classified as skipped.
   const reply =
-    classified?.outcome === 'skipped' && (compaction.failure || input.failureDetail || cancelled)
+    classified?.outcome === 'skipped' &&
+    (compaction.failure || input.failureDetail || cancelled || completed)
       ? undefined
       : classified
   if (reply?.outcome === 'skipped') {

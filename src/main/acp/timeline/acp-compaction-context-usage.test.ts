@@ -208,4 +208,80 @@ describe('ACP compaction context usage', () => {
       { type: 'turn.end', at: 6, state: 'interrupted', outcome: 'cancellation' }
     ])
   })
+
+  it('keeps matching compaction completion ahead of agy skipped prose while ignoring stale reports', () => {
+    const completedLane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    completedLane.openPrompt('compact-1', 4, 'compact:1')
+    const completedEvents = [
+      ...completedLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-2',
+          status: 'in_progress'
+        }),
+        5
+      ),
+      ...completedLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-2',
+          status: 'completed'
+        }),
+        5
+      ),
+      ...completedLane.notification('session/update', reply('Compaction finished.'), 5),
+      ...completedLane.notification('session/update', usage(195000), 5),
+      ...completedLane.promptResult('compact-1', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(completedEvents).toMatchObject([
+      {
+        type: 'item.close',
+        body: {
+          kind: 'status',
+          text: 'Context compacted',
+          presentation: 'compaction'
+        }
+      },
+      { type: 'context.usage', usage: { used: { kind: 'unknown', capturedAt: 6 } } },
+      { type: 'turn.end', outcome: 'success' }
+    ])
+
+    const staleLane = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    staleLane.openPrompt('compact-2', 4, 'compact:2')
+    const staleEvents = [
+      ...staleLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-old',
+          status: 'completed'
+        }),
+        5
+      ),
+      ...staleLane.notification('session/update', reply('Nothing here to summarize yet.'), 5),
+      ...staleLane.notification('session/update', usage(17761), 5),
+      ...staleLane.promptResult('compact-2', { stopReason: 'end_turn' }, 6)
+    ]
+    expect(staleEvents.some((event) => event.type === 'context.usage')).toBe(false)
+    expect(staleEvents).toMatchObject([
+      {
+        type: 'item.close',
+        body: {
+          kind: 'status',
+          tone: 'warning',
+          text: 'Nothing to compact',
+          presentation: 'compaction-skipped'
+        }
+      },
+      { type: 'turn.end', outcome: 'success' }
+    ])
+  })
 })
