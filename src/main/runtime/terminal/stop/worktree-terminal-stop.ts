@@ -14,7 +14,8 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { commitWorkspaceSessionEditOnStore } from './commit-workspace-session-edit'
 import {
   getWorktreeExecutionHostId,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
@@ -24,6 +25,7 @@ import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktr
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 import {
   anySleepKeyNames,
+  hostSleepKey,
   listSleepWorkspaceId,
   resolveSleepScope
 } from './worktree-terminal-sleep-key'
@@ -34,7 +36,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   protected abstract sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
-    soleLivePtyId?: string
+    options?: { soleLivePtyId?: string; workerRelease?: boolean }
   ): Promise<RuntimeWorktreeTerminalSleepResult>
 
   private getWorktreeHostFence(
@@ -237,7 +239,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
    *  `list`: whose terminals (the host list's by default). */
   async sleepTerminalsForWorktree(
     worktreeSelector: string,
-    options: { soleLivePtyId?: string; list?: PtyList } = {}
+    options: { soleLivePtyId?: string; workerRelease?: boolean; list?: PtyList } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     const scope = resolveSleepScope(this.store?.getRepos() ?? [], worktree, options.list)
@@ -245,9 +247,9 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     if (existing) {
       return await existing
     }
-    if (options.soleLivePtyId) {
+    if (options.soleLivePtyId || options.workerRelease) {
       // Why not shared: a full sleep joining this one would get back a sleep that stopped nothing.
-      return await this.sleepResolvedWorktreeTerminals(worktree, scope, options.soleLivePtyId)
+      return await this.sleepResolvedWorktreeTerminals(worktree, scope, options)
     }
 
     const sleeping = this.sleepResolvedWorktreeTerminals(worktree, scope)
@@ -262,8 +264,16 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   }
 
   /** Whether the host itself has put (or is putting) this worktree's terminals to sleep. */
-  protected isWorktreeTerminalSleepHeld(worktreeId: string): boolean {
-    return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
+  protected isWorktreeTerminalSleepHeld(
+    worktreeId: string,
+    hostId?: ExecutionHostId,
+    awake?: boolean
+  ): boolean {
+    if (!hostId) {
+      return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
+    }
+    const state = this.terminalSleepStateByHostWorktree.get(hostSleepKey(hostId, worktreeId))
+    return !!state && !(state.workerRelease && awake)
   }
 
   /** Resolves once a sleep of the worktree in flight has finished stopping its terminals. */

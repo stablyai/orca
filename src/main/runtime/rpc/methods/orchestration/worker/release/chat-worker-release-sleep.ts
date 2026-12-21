@@ -148,7 +148,11 @@ export async function sleepChatWorkerForRelease(args: {
   const self = { kind: 'self' } as const
   const [outcome] = await sleepWorkspaces.call(
     runtime,
-    { targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }], markChatsAsleep: true },
+    {
+      targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
+      markChatsAsleep: true,
+      workerRelease: true
+    },
     admit
   )
   if (refused) {

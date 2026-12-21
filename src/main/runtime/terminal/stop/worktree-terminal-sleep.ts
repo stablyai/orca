@@ -15,7 +15,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
   protected async sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
-    soleLivePtyId?: string
+    { soleLivePtyId, workerRelease }: { soleLivePtyId?: string; workerRelease?: boolean } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const sleepDeadline = Date.now() + WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS
     const releaseMutation = await this.acquireWorktreeTerminalMutation(
@@ -47,6 +47,9 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           throw new Error('terminal_liveness_unavailable')
         }
         if (liveHere(refreshedPtyLiveness).size === 0) {
+          if (!workerRelease) {
+            delete existingSleepState.workerRelease
+          }
           releaseMutation()
           return sleptNothing()
         }
@@ -129,6 +132,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           worktreeId: listWorkspaceId,
           generation,
           phase: 'sleeping',
+          ...(workerRelease && !priorPartialState ? { workerRelease: true } : {}),
           ptyIds: [...committedPtyIds].sort(),
           terminalHandles,
           terminalHandlesByPtyId
