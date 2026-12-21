@@ -52,7 +52,7 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     }
     let providerSession: AgentProviderSessionMetadata | null = null
     if (request.mode === 'resume') {
-      if (this.isPaneAgentSuspended(pty.ptyId)) {
+      if (await this.isPaneAgentSuspended(pty.ptyId)) {
         return { ok: false, reason: 'suspended' }
       }
       providerSession = isResumableTuiAgent(agent)
@@ -76,8 +76,8 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
   }
 
   /** A Ctrl+Z'd agent still holds its session until `fg`: a Resume would run it twice. */
-  protected isPaneAgentSuspended(_ptyId: string): boolean {
-    return false
+  protected isPaneAgentSuspended(_ptyId: string): Promise<boolean> {
+    return Promise.resolve(false)
   }
 
   /** The named conversation, keeping the transcript path the pane's own rows recorded for it. */

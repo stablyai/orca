@@ -141,7 +141,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
   }
 
   protected override onSuspendedAgentExited(ptyId: string): void {
-    this.chatAgentWatchdogInstance?.finishes.endSuspension(ptyId)
+    this.chatAgentWatchdogInstance?.finishes.endSuspension(ptyId, Date.now())
   }
 
   /** The user chose an action on the exit notice: no automatic resume may race it. With `sessionId`, only

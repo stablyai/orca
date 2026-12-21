@@ -53,6 +53,18 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
     return result
   }
 
+  /** The pane's local agent process its hooks reported, else the one a mark left stopped. */
+  readPaneAgentProcess(paneKey: string): AgentProcessIdentity | null {
+    const resolved = this.resolvePaneKeyAlias(paneKey)
+    const row = this.state.lastStatusByPaneKey.get(resolved)
+    const live = row?.connectionId === null && !row.agentPresence?.ended
+    return (
+      (live ? row.agentPresence?.process : undefined) ??
+      this.aliveAfterMark.get(resolved)?.process ??
+      null
+    )
+  }
+
   /** A late proof also takes back the resume the exit's saved row kept. */
   override noteUserEndedAgent(
     paneKey: string,

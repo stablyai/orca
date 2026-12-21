@@ -4,6 +4,10 @@ import { partialRuntimeStore } from '../../construction/test-context/runtime-sto
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
+import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -11,17 +15,22 @@ vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => 
 const PTY = 'pty-terminal-view'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 let runtime: OrcaRuntimeService | null = null
+let agentProcess: ChildProcess | null = null
 
 afterEach(async () => {
   await runtime?.onPtyExit(PTY, 0)
   runtime = null
+  agentProcess?.kill('SIGKILL')
+  agentProcess = null
 })
 
 async function terminalViewPane(
-  rows: AgentStatusIpcPayload[] = []
+  rows: AgentStatusIpcPayload[] = [],
+  hookProcess: AgentProcessIdentity | null = null
 ): Promise<{ host: OrcaRuntimeService; handle: string }> {
   const host = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
-    getAgentProviderSessionRowsForPane: (paneKey) => rows.filter((row) => row.paneKey === paneKey)
+    getAgentProviderSessionRowsForPane: (paneKey) => rows.filter((row) => row.paneKey === paneKey),
+    readHookAgentProcess: () => hookProcess
   })
   runtime = host
   host.attachWindow(1)
@@ -190,3 +199,59 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
     reason: 'suspended'
   })
 })
+
+/** A real process standing in for the agent its hooks reported, stopped as Ctrl+Z stops it. */
+async function stoppedAgentProcess(): Promise<{
+  child: ChildProcess
+  identity: AgentProcessIdentity
+}> {
+  const child = spawn('sleep', ['60'], { stdio: 'ignore' })
+  agentProcess = child
+  const pid = child.pid
+  if (!pid) {
+    throw new Error('the stand-in agent did not start')
+  }
+  child.kill('SIGSTOP')
+  let startTime = ''
+  await vi.waitFor(async () => {
+    const observed = await readAgentProcess(pid)
+    expect(observed.verdict === 'live' && observed.stopped).toBe(true)
+    startTime = observed.verdict === 'live' ? observed.startTime : ''
+  })
+  const platform = process.platform === 'darwin' ? 'darwin' : 'linux'
+  return { child, identity: { pid, platform, startTime } }
+}
+
+// Its own process, not a name in front, tells the stop: vim keeps it, and an agent run by node comes back through fg.
+it.skipIf(process.platform === 'win32')(
+  'keeps the stop while the agent process is stopped and ends it once that process runs again',
+  async () => {
+    const { child, identity } = await stoppedAgentProcess()
+    const { host, handle } = await terminalViewPane([], identity)
+    await stopAgent(host, handle)
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    child.kill('SIGCONT')
+    await vi.waitFor(async () =>
+      expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+    )
+  }
+)
+
+// A probe that finds the stopped process gone ends the stop at once, with no command run since.
+it.skipIf(process.platform === 'win32')(
+  'ends the stop when the stopped agent process is gone before any later command',
+  async () => {
+    const { child, identity } = await stoppedAgentProcess()
+    const { host, handle } = await terminalViewPane([], identity)
+    await stopAgent(host, handle)
+    child.kill('SIGKILL')
+    await once(child, 'exit')
+    host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+    await expect(host.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
+      ok: false,
+      reason: 'suspended'
+    })
+  }
+)

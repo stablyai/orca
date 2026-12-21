@@ -9,13 +9,18 @@ import {
   readExactAgentForeground,
   type LaunchedAgentForeground
 } from '../../terminal/wait/launched-agent-foreground'
+import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
+import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
+import { readHostAgentProcess } from '../../../agent-hooks/server/windows-hook-agent-process'
 type Runtime = OrcaRuntimeWithWindowOwnership
 
 /** `fg`'s start mark comes before the job takes the terminal, so a read that misses it looks once more. */
 const FG_REREAD_MS = 1_000
 
-/** `commandSince`: a command started after the stop, so an exit proven now is no longer the stop's own mark. */
-type StoppedAgent = { agent: TuiAgent; commandSince: boolean }
+/** `process`: the stopped agent's own process (pid and start time) its hooks reported, which alone tells stopped,
+ *  running again and gone apart. Without one (SSH, WSL, a hookless agent) marks and names decide:
+ *  `commandSince` says a command started after the stop, so an exit proven now is no longer the stop's own mark. */
+type StoppedAgent = { agent: TuiAgent; process: AgentProcessIdentity | null; commandSince: boolean }
 
 /** Which local agent terminals hold a stopped (Ctrl+Z) agent, in chat view or terminal view alike: its session is
  *  still taken, so a Resume would run it twice and a client must not offer one. */
@@ -23,7 +28,13 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
   /** Each stopped agent's terminal, with the agent: a Ctrl+Z's finish mark retires the launch that named it. */
   private readonly suspendedAgents = new Map<string, StoppedAgent>()
   /** The agent a finish mark found, read before the mark retires its launch. */
-  private readonly agentAtFinish = new Map<string, TuiAgent | null>()
+  private readonly agentAtFinish = new Map<string, StoppedAgent | null>()
+  private readonly readHookAgentProcess: ((paneKey: string) => AgentProcessIdentity | null) | null
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
+    super(...args)
+    this.readHookAgentProcess = args[2]?.readHookAgentProcess ?? null
+  }
 
   protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     if (confirmedExit) {
@@ -37,14 +48,14 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     this.agentAtFinish.delete(ptyId)
     super.onShellCommandFinished(ptyId, exitCode)
     if (agent && isChatAgentSuspension(exitCode)) {
-      this.suspendedAgents.set(ptyId, { agent, commandSince: false })
+      this.suspendedAgents.set(ptyId, agent)
     }
   }
 
   protected override noteCommandStarted(ptyId: string): void {
     super.noteCommandStarted(ptyId)
     const stopped = this.suspendedAgents.get(ptyId)
-    if (!stopped) {
+    if (!stopped || stopped.process) {
       return
     }
     stopped.commandSince = true
@@ -64,22 +75,56 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     super.observeWorkerAgentExit(paneKey)
     const handle = this.getTerminalHandleForPaneKey(paneKey)
     const ptyId = handle ? this.resolveLeafForHandle(handle)?.ptyId : undefined
-    if (ptyId && this.suspendedAgents.get(ptyId)?.commandSince) {
+    const stopped = ptyId ? this.suspendedAgents.get(ptyId) : undefined
+    if (ptyId && stopped?.process) {
+      void this.judgeStoppedProcess(ptyId)
+    } else if (ptyId && stopped?.commandSince) {
       this.suspendedAgents.delete(ptyId)
       this.onSuspendedAgentExited(ptyId)
     }
   }
 
-  /** While its agent is stopped only the agent itself in front counts: a program run meanwhile is not it. Windows
-   *  and an agent whose process name is its interpreter (node) never name it, so they stay stopped until an exit. */
-  protected readAgentForeground(
+  /** While its agent is stopped only the agent itself in front counts: a program run meanwhile is not it. Its own
+   *  process answers where known; else its name must be in front, which Windows and an interpreter (node) never
+   *  give, so those stay stopped until an exit. */
+  protected async readAgentForeground(
     ptyId: string,
     agent: TuiAgent,
     stopped: boolean
   ): Promise<LaunchedAgentForeground> {
-    return stopped
-      ? readExactAgentForeground(this, this.ptyController, ptyId, agent)
+    if (!stopped) {
+      return this.readLaunchedAgentForeground(ptyId, agent)
+    }
+    if (!this.suspendedAgents.get(ptyId)?.process) {
+      return readExactAgentForeground(this, this.ptyController, ptyId, agent)
+    }
+    // Running again or gone ends the stop; the usual read then judges the terminal.
+    return (await this.judgeStoppedProcess(ptyId))
+      ? 'unknown'
       : this.readLaunchedAgentForeground(ptyId, agent)
+  }
+
+  /** Whether the stopped agent's process is still stopped (or unreadable); running again or gone ends the stop. */
+  private async judgeStoppedProcess(ptyId: string): Promise<boolean> {
+    const stopped = this.suspendedAgents.get(ptyId)
+    if (!stopped?.process) {
+      return Boolean(stopped)
+    }
+    const verdict = await probeAgentProcessPresence(stopped.process, readHostAgentProcess)
+    if (this.suspendedAgents.get(ptyId) !== stopped) {
+      return this.suspendedAgents.has(ptyId)
+    }
+    // A stopped process reads as unverifiable, as does one the host cannot read: both keep the stop.
+    if (verdict === 'unverifiable') {
+      return true
+    }
+    this.suspendedAgents.delete(ptyId)
+    if (verdict === 'live') {
+      this.onSuspendedAgentResumed(ptyId)
+    } else {
+      this.onSuspendedAgentExited(ptyId)
+    }
+    return false
   }
 
   private async clearIfAgentInFront(ptyId: string, stopped: StoppedAgent): Promise<boolean> {
@@ -103,14 +148,16 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
   /** The stopped agent ended without coming back to the front. */
   protected onSuspendedAgentExited(_ptyId: string): void {}
 
-  protected override isPaneAgentSuspended(ptyId: string): boolean {
-    return this.suspendedAgents.has(ptyId)
+  protected override isPaneAgentSuspended(ptyId: string): Promise<boolean> {
+    return this.judgeStoppedProcess(ptyId)
   }
 
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     const status = await super.getTerminalAgentStatus(handle)
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
-    return ptyId && this.suspendedAgents.has(ptyId) ? { ...status, suspended: true } : status
+    return ptyId && (await this.judgeStoppedProcess(ptyId))
+      ? { ...status, suspended: true }
+      : status
   }
 
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {
@@ -120,21 +167,27 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
   }
 
   /** The agent Orca launched in this local terminal, or the one a live status row names: an exited agent's
-   *  resume-only row must not make a later command's Ctrl+Z look like the agent's. */
-  private agentOfPty(ptyId: string): TuiAgent | null {
+   *  resume-only row must not make a later command's Ctrl+Z look like the agent's. With it, the process this
+   *  host's hooks reported for it. */
+  private agentOfPty(ptyId: string): StoppedAgent | null {
     const pty = isRemoteRuntimePtyId(ptyId) ? undefined : this.ptysById.get(ptyId)
     if (!pty) {
       return null
     }
-    if (pty.launchAgent) {
-      return pty.launchAgent
-    }
     const paneKey = this.paneOfPty(pty).paneKey
     const row = paneKey
       ? this.getAgentStatusRowsForPane(paneKey).find(
-          (candidate) => isTuiAgent(candidate.agentType) && isLiveObservation(candidate)
+          (candidate) =>
+            isTuiAgent(candidate.agentType) &&
+            (!pty.launchAgent || candidate.agentType === pty.launchAgent) &&
+            isLiveObservation(candidate)
         )
       : undefined
-    return row && isTuiAgent(row.agentType) ? row.agentType : null
+    const agent = pty.launchAgent ?? (row && isTuiAgent(row.agentType) ? row.agentType : null)
+    if (!agent) {
+      return null
+    }
+    const process = paneKey ? (this.readHookAgentProcess?.(paneKey) ?? null) : null
+    return { agent, process, commandSince: false }
   }
 }
