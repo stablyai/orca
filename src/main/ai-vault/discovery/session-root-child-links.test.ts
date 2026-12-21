@@ -130,7 +130,7 @@ describe('resolveLinkedSessionFolder', () => {
     await vi.advanceTimersByTimeAsync(1_500)
 
     // b answers while a is stuck past its deadline; c, queued 1.5s ago, must not start.
-    deadMount.release[1]()
+    deadMount.release.splice(1, 1)[0]()
     await vi.advanceTimersByTimeAsync(0)
 
     expect(deadMount.inFlight).toBe(1)
@@ -140,6 +140,11 @@ describe('resolveLinkedSessionFolder', () => {
     vi.useFakeTimers()
     void resolveLinkedSessionFolder(`${DEAD_LINK}a`)
     void resolveLinkedSessionFolder(`${DEAD_LINK}b`)
+    // Both slots are taken before c is queued.
+    while (deadMount.inFlight < 2) {
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    vi.mocked(realpath).mockClear()
     const controller = new AbortController()
     const queued = callLinkedTarget(
       `${DEAD_LINK}c`,
@@ -150,9 +155,10 @@ describe('resolveLinkedSessionFolder', () => {
     await expect(queued).rejects.toThrow()
 
     // a answers within its deadline; the abandoned call must not take its slot.
-    deadMount.release[0]()
+    deadMount.release.splice(0, 1)[0]()
     await vi.advanceTimersByTimeAsync(0)
 
+    expect(realpath).not.toHaveBeenCalled()
     expect(deadMount.inFlight).toBe(1)
   })
 })
