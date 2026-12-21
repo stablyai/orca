@@ -130,11 +130,11 @@ async function performRuntimeLocalWorktreeCreate<T>(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
-  if (anchorMemberPlan?.companions.length) {
-    assertTaskFolderGitMembersShareRootFilesystem(anchorMemberPlan, () =>
-      computeWorkspaceRoot(repo.path, pathSettings)
-    )
-  }
+  assertTaskFolderGitMembersShareRootFilesystem(
+    anchorMemberPlan,
+    () => computeWorkspaceRoot(repo.path, pathSettings),
+    gitExecOptions.wslDistro
+  )
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     request.memberBaseBranches

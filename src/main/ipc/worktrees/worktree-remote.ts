@@ -1090,7 +1090,11 @@ async function performLocalWorktreeCreate(
     ? await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
     : undefined
   if (anchorMemberPlan && taskFolderWorkspaceRoot) {
-    assertTaskFolderGitMembersShareRootFilesystem(anchorMemberPlan, () => taskFolderWorkspaceRoot)
+    assertTaskFolderGitMembersShareRootFilesystem(
+      anchorMemberPlan,
+      () => taskFolderWorkspaceRoot,
+      localGitExecOptions.wslDistro
+    )
   }
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,

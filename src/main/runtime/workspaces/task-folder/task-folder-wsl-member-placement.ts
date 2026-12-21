@@ -14,7 +14,8 @@ export class TaskFolderMemberFilesystemMismatchError extends Error {
   }
 }
 
-type Filesystem = { distro: string | null; place: string }
+// `orDrive`: a WSL-runtime drive project's Git, which also serves its drive checkouts.
+type Filesystem = { distro: string | null; place: string; orDrive?: boolean }
 
 /** A Windows drive (distro null) or a WSL distro, with the place its user knows it by; null when neither. */
 function filesystemOf(path: string): Filesystem | null {
@@ -31,16 +32,28 @@ function filesystemOf(path: string): Filesystem | null {
 
 /** Refuses a TaskFolder whose root and a Git member's source sit on different filesystems (WSL vs a drive, or two distros). */
 export function assertTaskFolderGitMembersShareRootFilesystem(
-  plan: Pick<ProjectMultiMemberWorktreePlan, 'anchor' | 'companions'>,
+  plan: Pick<ProjectMultiMemberWorktreePlan, 'anchor' | 'companions'> | null,
   // Lazy so a plan with no Windows or WSL source never resolves the root here.
-  readTaskRoot: () => string
+  readTaskRoot: () => string,
+  /** The distro the anchor's own Git runs in (a WSL-runtime drive project), which its path doesn't show. */
+  anchorWslDistro?: string
 ): void {
-  if (process.platform !== 'win32') {
+  // A plan without companions creates a plain worktree, which this check doesn't cover.
+  if (process.platform !== 'win32' || !plan?.companions.length) {
     return
   }
   let root: Filesystem | null | undefined
   for (const member of [plan.anchor, ...plan.companions]) {
-    const memberFilesystem = member.kind === 'git' ? filesystemOf(member.sourcePath) : null
+    const pathFilesystem = member.kind === 'git' ? filesystemOf(member.sourcePath) : null
+    // Only a drive path can hide its runtime; a WSL path's Git always runs in its own distro.
+    const memberFilesystem =
+      member === plan.anchor && anchorWslDistro && pathFilesystem?.distro === null
+        ? {
+            distro: anchorWslDistro.toLowerCase(),
+            place: `WSL (${anchorWslDistro})`,
+            orDrive: true
+          }
+        : pathFilesystem
     if (!memberFilesystem) {
       continue
     }
@@ -48,7 +61,11 @@ export function assertTaskFolderGitMembersShareRootFilesystem(
       root = filesystemOf(readTaskRoot())
     }
     // Why: the member's add and its later reads run different Gits, and neither follows the other's gitdir.
-    if (root && root.distro !== memberFilesystem.distro) {
+    if (
+      root &&
+      root.distro !== memberFilesystem.distro &&
+      !(memberFilesystem.orDrive && root.distro === null)
+    ) {
       const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       throw new TaskFolderMemberFilesystemMismatchError(
         translate(

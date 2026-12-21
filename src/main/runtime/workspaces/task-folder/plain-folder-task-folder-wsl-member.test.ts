@@ -20,7 +20,10 @@ vi.mock('./task-folder-git', async (importOriginal) => ({
 }))
 
 import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
-import { TaskFolderMemberFilesystemMismatchError } from './task-folder-wsl-member-placement'
+import {
+  assertTaskFolderGitMembersShareRootFilesystem,
+  TaskFolderMemberFilesystemMismatchError
+} from './task-folder-wsl-member-placement'
 
 const originalPlatform = process.platform
 beforeEach(() => {
@@ -94,5 +97,28 @@ it.each([
     expect(mkdir).not.toHaveBeenCalled()
     expect(addTaskFolderGitMember).not.toHaveBeenCalled()
     expect(runTaskFolderGit).not.toHaveBeenCalled()
+  }
+)
+
+it.each([
+  [UBUNTU_WORKSPACES, UBUNTU_API],
+  ['C:\\Users\\me\\orca\\workspaces', 'C:\\src\\api']
+])(
+  "classifies a WSL-runtime drive anchor by its Git's distro, allowing the task root %s",
+  (root, companionPath) => {
+    const member = (name: string, sourcePath: string) => ({
+      memberId: name,
+      displayName: name,
+      kind: 'git' as const,
+      sourcePath,
+      segment: name
+    })
+    const plan = {
+      anchor: member('app', 'C:\\src\\app'),
+      companions: [member('api', companionPath)]
+    }
+    expect(() =>
+      assertTaskFolderGitMembersShareRootFilesystem(plan, () => root, 'Ubuntu')
+    ).not.toThrow()
   }
 )
