@@ -24,7 +24,10 @@ const mediaStatSchema = z.looseObject({
 const mediaChunkSchema = z.looseObject({
   contentBase64: z.string().max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3),
   bytesRead: z.number().int().min(0).max(MOBILE_MEDIA_CHUNK_BYTES),
-  eof: z.boolean()
+  eof: z.boolean(),
+  size: z.number().int().nonnegative().optional(),
+  mtime: z.number().finite().optional(),
+  ctime: z.number().finite().optional()
 })
 
 export const statRead = bindDeferredRpcOperation(

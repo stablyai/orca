@@ -126,6 +126,15 @@ export async function openMobileFileMediaRangeSource(
       : chunkRead.interpret(chunkReply)
     checkActive(chunkSignal)
     const bytes = decodeChunkBase64(chunk.contentBase64)
+    if (
+      (chunk.size !== undefined && chunk.size !== stat.size) ||
+      (chunk.mtime !== undefined && chunk.mtime !== stat.mtime) ||
+      (stat.ctime !== undefined &&
+        chunk.ctime !== undefined &&
+        chunk.ctime !== stat.ctime)
+    ) {
+      throw new Error(FILE_CHANGED_ERROR)
+    }
     const earlyEof = chunk.eof && offset + chunk.bytesRead < stat.size
     if (bytes.byteLength !== chunk.bytesRead || chunk.bytesRead > length || earlyEof) {
       throw new Error(FILE_CHANGED_ERROR)
