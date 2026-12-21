@@ -55,12 +55,8 @@ export class StructuredQuestionRecovery {
   ): void => {
     this.reads.get(sessionId)?.abort.abort()
     this.reads.delete(sessionId)
-    reconcileQuestion(
-      this.store()?.liveDeliveries() ?? [],
-      sessionId,
-      questionId,
-      this.retireIfLive
-    )
+    const deliveries = this.store()?.liveDeliveries() ?? []
+    reconcileQuestion(deliveries, sessionId, questionId, this.retireIfLive)
   }
 
   private retireIfLive = (delivery: DeliveredNotificationRecord): void => {
@@ -74,7 +70,9 @@ export class StructuredQuestionRecovery {
     if (this.closed || this.reader === reader) {
       return () => {}
     }
-    this.stop()
+    if (this.reader) {
+      this.stop()
+    }
     this.abort = new AbortController()
     this.reader = reader
     this.recover()
