@@ -148,7 +148,8 @@ export function applyJournalDomainSubmission(
       : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
     ...(options ? { options } : {}),
-    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+    ...(input.defaultTarget ? { defaultTarget: true } : {})
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded
