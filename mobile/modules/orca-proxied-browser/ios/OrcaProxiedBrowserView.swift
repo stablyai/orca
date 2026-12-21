@@ -199,12 +199,16 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     _ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse,
     newRequest request: URLRequest, decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void
   ) {
-    // On the phone's network the download already travels there, so only a proxied view refuses.
+    // Same rule as a page load: on the phone's network only a loopback redirect is refused, since it means the host.
     guard let url = request.url else {
       decisionHandler(.cancel)
       return
     }
-    decisionHandler(!direct && ProxiedBrowserLocalDestination.bypassesProxy(url) ? .cancel : .allow)
+    let local =
+      direct
+      ? ProxiedBrowserLocalDestination.isLoopback(url)
+      : ProxiedBrowserLocalDestination.bypassesProxy(url)
+    decisionHandler(local ? .cancel : .allow)
   }
 
   func download(
