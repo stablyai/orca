@@ -68,3 +68,96 @@ describe('resolveSourceControlAiForOperation with an account model listing', () 
     ).toBe('gpt-6.2-new')
   })
 })
+
+describe('resolveSourceControlAiForOperation fallbackAgent (#14428)', () => {
+  it('uses an eligible fallbackAgent and its model when no explicit agent is configured', () => {
+    const resolved = resolveSourceControlAiForOperation({
+      settings: {
+        defaultTuiAgent: 'claude',
+        sourceControlAi: {
+          ...getDefaultSourceControlAiSettings(),
+          agentId: null,
+          selectedModelByAgent: {
+            claude: 'claude-sonnet-4-6',
+            codex: 'gpt-6.1-terra'
+          }
+        }
+      },
+      operation: 'branchName',
+      fallbackAgent: 'codex'
+    })
+    expect(resolved.ok).toBe(true)
+    if (resolved.ok) {
+      expect(resolved.value.params.agentId).toBe('codex')
+      expect(resolved.value.params.model).toBe('gpt-6.1-terra')
+    }
+  })
+
+  it('prefers explicit global, per-action, and repo overrides over fallbackAgent', () => {
+    const global = resolveSourceControlAiForOperation({
+      settings: {
+        defaultTuiAgent: 'claude',
+        sourceControlAi: { ...getDefaultSourceControlAiSettings(), agentId: 'opencode' }
+      },
+      operation: 'branchName',
+      fallbackAgent: 'codex'
+    })
+    expect(global.ok && global.value.params.agentId).toBe('opencode')
+
+    const defaults = getDefaultSourceControlAiSettings()
+    const perAction = resolveSourceControlAiForOperation({
+      settings: {
+        defaultTuiAgent: 'claude',
+        sourceControlAi: {
+          ...defaults,
+          agentId: null,
+          actions: {
+            ...defaults.actions,
+            branchName: {
+              ...defaults.actions?.branchName,
+              agentId: 'opencode'
+            }
+          }
+        }
+      },
+      operation: 'branchName',
+      fallbackAgent: 'codex'
+    })
+    expect(perAction.ok && perAction.value.params.agentId).toBe('opencode')
+
+    const repoOverride = resolveSourceControlAiForOperation({
+      settings: {
+        defaultTuiAgent: 'claude',
+        sourceControlAi: { ...getDefaultSourceControlAiSettings(), agentId: null }
+      },
+      repo: {
+        sourceControlAi: {
+          actionOverrides: { branchName: { agentId: 'opencode' } }
+        }
+      },
+      operation: 'branchName',
+      fallbackAgent: 'codex'
+    })
+    expect(repoOverride.ok && repoOverride.value.params.agentId).toBe('opencode')
+  })
+
+  it('falls back to defaultTuiAgent when fallbackAgent is unsupported, naming-only, or disabled', () => {
+    for (const [fallbackAgent, disabledTuiAgents] of [
+      ['aider', []],
+      ['amp', []],
+      ['codex', ['codex']]
+    ] as const) {
+      const resolved = resolveSourceControlAiForOperation({
+        settings: {
+          defaultTuiAgent: 'claude',
+          disabledTuiAgents: [...disabledTuiAgents],
+          sourceControlAi: { ...getDefaultSourceControlAiSettings(), agentId: null }
+        },
+        operation: 'branchName',
+        fallbackAgent
+      })
+      expect(resolved.ok, fallbackAgent).toBe(true)
+      expect(resolved.ok ? resolved.value.params.agentId : undefined, fallbackAgent).toBe('claude')
+    }
+  })
+})

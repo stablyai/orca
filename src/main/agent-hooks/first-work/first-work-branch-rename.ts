@@ -181,7 +181,13 @@ async function runAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, hostKey, 'branchName', repo)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    hostKey,
+    'branchName',
+    repo,
+    deps.getCreatedWithAgent?.(worktreeId)
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)

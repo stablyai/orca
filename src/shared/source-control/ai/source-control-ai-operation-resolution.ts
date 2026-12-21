@@ -1,5 +1,6 @@
 import { isGlobalAiTextAction } from './recipes/source-control-ai-actions'
 import {
+  canGenerateForTextAction,
   CUSTOM_AGENT_ID,
   getCommitMessageAgentSpec,
   getCommitMessageModel,
@@ -80,6 +81,7 @@ type ResolveSourceControlAiInput = {
   operation: AiTextOperation
   discoveryHostKey?: string
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
+  fallbackAgent?: TuiAgent
 }
 
 export type ResolveSourceControlAiPrCreationDefaultsInput = {
@@ -158,8 +160,14 @@ export function resolveSourceControlAiForOperation(
     return resolveFailure(textGenerationFailure(COMMAND_TEMPLATE_EMPTY[input.operation]))
   }
   const preferredAgent = hasActionAgentRecipe(actionRecipe) ? actionRecipe.agentId : source.agentId
+  const fallbackAgent =
+    !preferredAgent &&
+    input.fallbackAgent &&
+    canGenerateForTextAction(input.fallbackAgent, input.operation, input.settings.disabledTuiAgents)
+      ? input.fallbackAgent
+      : undefined
   const agentChoice = resolveCommitMessageAgentChoice(
-    preferredAgent,
+    preferredAgent ?? fallbackAgent,
     input.settings.defaultTuiAgent,
     input.settings.disabledTuiAgents
   )

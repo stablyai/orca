@@ -112,4 +112,36 @@ describe('dismissFirstWorkRename', () => {
       dismissed: false
     })
   })
+
+  it('reads createdWithAgent from local worktree metadata and folder workspaces (#14428)', () => {
+    const localMeta: WorktreeMeta = { ...FAILED_META, createdWithAgent: 'codex' }
+    const remoteMeta: WorktreeMeta = { ...FAILED_META, createdWithAgent: 'gemini' }
+    const store: DismissStore = {
+      ...makeStore({ [WORKTREE_ID]: remoteMeta }),
+      getWorktreeMetaForHost: (id, hostId) =>
+        id === WORKTREE_ID && hostId === 'local' ? localMeta : undefined,
+      getFolderWorkspace: (id) =>
+        id === 'fw-1'
+          ? {
+              id: 'fw-1',
+              projectGroupId: 'pg-1',
+              name: 'workspace',
+              folderPath: '/folder',
+              linkedTask: null,
+              comment: '',
+              isArchived: false,
+              isUnread: false,
+              isPinned: false,
+              sortOrder: 0,
+              createdWithAgent: 'pi',
+              lastActivityAt: 1,
+              createdAt: 1,
+              updatedAt: 1
+            }
+          : undefined
+    }
+    const deps = firstWorkRenameDeps(store, runtime)
+    expect(deps.getCreatedWithAgent?.(WORKTREE_ID)).toBe('codex')
+    expect(deps.getCreatedWithAgent?.('folder:fw-1')).toBe('pi')
+  })
 })

@@ -188,6 +188,18 @@ export function getCommitMessageAgentSpec(agentId: TuiAgent): CommitMessageAgent
   return COMMIT_MESSAGE_AGENT_SPECS[agentId]
 }
 
+export function canGenerateForTextAction(
+  agentId: TuiAgent,
+  actionId: AiTextActionId,
+  disabledTuiAgents?: Iterable<unknown> | null
+): boolean {
+  return (
+    isTuiAgentEnabled(agentId, disabledTuiAgents) &&
+    Boolean(getCommitMessageAgentSpec(agentId)) &&
+    (actionId === 'conversationName' || !isNamingOnlyTextAgent(agentId))
+  )
+}
+
 export function resolveCommitMessageAgentChoice(
   configuredAgentId: CommitMessageAgentChoice | null | undefined,
   defaultTuiAgent: DefaultTuiAgentPreference,

@@ -85,6 +85,12 @@ export function firstWorkRenameDeps(
         ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.name
         : store.getWorktreeMeta(worktreeId)?.displayName
     },
+    getCreatedWithAgent: (worktreeId) => {
+      const scope = parseWorkspaceKey(worktreeId)
+      return scope?.type === 'folder'
+        ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.createdWithAgent
+        : localMeta(worktreeId)?.createdWithAgent
+    },
     getFolderWorkspacePath: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
       return scope?.type === 'folder'
