@@ -1,4 +1,4 @@
-// #70635: focus used to read journal boundaries and list unchanged chunks before checking for advance.
+// #70635: focus used to read journal boundaries and unchanged transcripts before checking for advance.
 import { randomUUID } from 'node:crypto'
 import type * as Fs from 'node:fs'
 import type * as Promises from 'node:fs/promises'
@@ -259,13 +259,15 @@ it('checks chunk membership, earlier file edits and full transcript promotion be
     await write('transcript.jsonl', base)
     expect(await focus()).toContain('open')
     const compact = await focus()
-    expect(compact.every((call) => call === 'stat')).toBe(true)
+    expect(compact.every((call) => call === 'stat' || call === 'readdir')).toBe(true)
     await write(chunk(1), base)
     expect(await focus()).toContain('readdir')
-    expect(await focus()).toEqual(['stat', 'stat', 'stat'])
+    expect(await focus()).toEqual(['stat', 'readdir', 'stat'])
     await write(chunk(2), [outside[0]!, reply(3, 'Partial', 'RUNNING')])
-    expect(await focus()).not.toContain('retire')
-    expect(await focus()).toEqual(['stat', 'stat', 'stat', 'stat'])
+    const partial = await focus()
+    expect(partial).toContain('open')
+    expect(partial).not.toContain('retire')
+    expect(await focus()).toEqual(['stat', 'readdir', 'stat', 'stat'])
     await write(chunk(2), [prompt(2, 'Start'), reply(3, 'Answer')])
     expect(await focus()).not.toContain('retire')
     await write(chunk(1), [base[0]!, reply(1, 'Correction')])

@@ -30,6 +30,7 @@ export type AntigravityTranscriptSource = {
   chunkDir?: string
   isFullTranscript: boolean
   selection: ReadonlyMap<string, string | null>
+  emptyChunkDirs?: readonly string[]
   stamp: string
   cacheKey: string
 }
@@ -74,6 +75,18 @@ async function listChunkNames(
   return names.sort(compareAntigravityChunkFileNames)
 }
 
+async function listChunkNamesOrChanged(
+  chunkDir: string,
+  signal: AbortSignal
+): Promise<string[] | 'too-large' | 'changed' | null> {
+  return listChunkNames(chunkDir, signal).catch((error: unknown) => {
+    if (isMissingTranscriptPathError(error)) {
+      return 'changed' as const
+    }
+    throw error
+  })
+}
+
 export function formatAntigravityFileStamp(
   info: Pick<BigIntStats, 'size' | 'mtimeNs' | 'ctimeNs' | 'ino'>
 ): string {
@@ -106,6 +119,25 @@ export async function revalidateAntigravitySourceStamp(
       return null
     }
   }
+  // NTFS directory stats keep size=0 and coarse mtime ticks, so check chunk membership via readdir.
+  if (source.emptyChunkDirs) {
+    for (const dir of source.emptyChunkDirs) {
+      if ((await listChunkNamesOrChanged(dir, signal)) !== null) {
+        return null
+      }
+    }
+  }
+  if (source.chunkDir) {
+    const names = await listChunkNamesOrChanged(source.chunkDir, signal)
+    if (!Array.isArray(names) || names.length !== source.files.length) {
+      return null
+    }
+    for (let index = 0; index < names.length; index++) {
+      if (join(source.chunkDir, names[index]!) !== source.files[index]) {
+        return null
+      }
+    }
+  }
   return computeFilesStamp(source.files, signal)
 }
 
@@ -114,6 +146,7 @@ async function probeLogsDir(
   providerSessionId: string,
   isFullTranscript: boolean,
   selection: Map<string, string | null>,
+  emptyChunkDirs: string[],
   signal: AbortSignal
 ): Promise<FindAntigravityTranscriptResult | null> {
   const monoName = isFullTranscript ? FULL_TRANSCRIPT : COMPACT_TRANSCRIPT
@@ -127,6 +160,7 @@ async function probeLogsDir(
           files: [filePath],
           isFullTranscript,
           selection,
+          ...(emptyChunkDirs.length > 0 ? { emptyChunkDirs } : {}),
           stamp: formatAntigravityFileStamp(info),
           cacheKey: filePath
         }
@@ -136,29 +170,27 @@ async function probeLogsDir(
   }
   const chunkDir = join(logs, 'chunks', isFullTranscript ? 'transcript_full' : 'transcript')
   const dir = await statWithSignal(chunkDir, signal)
-  selection.set(chunkDir, dir ? formatAntigravityFileStamp(dir) : null)
   if (!dir?.isDirectory()) {
+    selection.set(chunkDir, dir ? formatAntigravityFileStamp(dir) : null)
     return null
   }
-  const names = await listChunkNames(chunkDir, signal).catch((error: unknown) => {
-    if (isMissingTranscriptPathError(error)) {
-      return 'changed' as const
-    }
-    throw error
-  })
+  const names = await listChunkNamesOrChanged(chunkDir, signal)
   if (names === 'changed') {
     return { kind: 'changed' }
   }
   if (names === 'too-large') {
+    selection.set(chunkDir, formatAntigravityFileStamp(dir))
     return { kind: 'too-large', cacheKey: chunkDir }
   }
   if (!names) {
+    emptyChunkDirs.push(chunkDir)
     return null
   }
   const files = names.map((name) => join(chunkDir, name))
   if (
     files.some((file) => antigravityConversationIdFromTranscriptPath(file) !== providerSessionId)
   ) {
+    emptyChunkDirs.push(chunkDir)
     return null
   }
   const stamp = await computeFilesStamp(files, signal)
@@ -172,6 +204,7 @@ async function probeLogsDir(
       chunkDir,
       isFullTranscript,
       selection,
+      ...(emptyChunkDirs.length > 0 ? { emptyChunkDirs } : {}),
       stamp,
       cacheKey: `${chunkDir}#${names.length}`
     }
@@ -220,8 +253,16 @@ export async function findAntigravityTranscriptSource(
   // before falling back, and never let a compact source override an oversized full transcript.
   let oversizedFull: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
   const selection = new Map<string, string | null>()
+  const emptyChunkDirs: string[] = []
   for (const logs of logDirs) {
-    const result = await probeLogsDir(logs, providerSessionId, true, selection, signal)
+    const result = await probeLogsDir(
+      logs,
+      providerSessionId,
+      true,
+      selection,
+      emptyChunkDirs,
+      signal
+    )
     if (result?.kind === 'found' || result?.kind === 'changed') {
       return result
     }
@@ -235,7 +276,14 @@ export async function findAntigravityTranscriptSource(
   let oversizedCompact: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null =
     null
   for (const logs of logDirs) {
-    const result = await probeLogsDir(logs, providerSessionId, false, selection, signal)
+    const result = await probeLogsDir(
+      logs,
+      providerSessionId,
+      false,
+      selection,
+      emptyChunkDirs,
+      signal
+    )
     if (result?.kind === 'found' || result?.kind === 'changed') {
       return result
     }
