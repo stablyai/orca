@@ -9,6 +9,7 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import type { TelegramMessage } from './telegram-api-types'
+import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { TelegramStateStore } from './telegram-state-store'
@@ -30,6 +31,7 @@ describe('telegram albums', () => {
   let delivered: { id: string; externalId: string; prompt: string; context: string[] }[]
   let failStarts: number
   let nextUpdateId: number
+  const getUpdates = vi.spyOn(TelegramBotApiClient.prototype, 'getUpdates')
 
   const seamStub = {
     receipts: { known: () => false },
@@ -95,6 +97,7 @@ describe('telegram albums', () => {
     delivered = []
     failStarts = 0
     nextUpdateId = 10
+    getUpdates.mockClear()
     await fake.start()
     fake.registerBot(TOKEN, {
       id: Number(BOT_ID),
@@ -155,7 +158,19 @@ describe('telegram albums', () => {
     fake.recordedCalls.filter((c) => c.method === method).map((c) => c.body)
   const deliveries = (count: number) =>
     vi.waitFor(() => expect(delivered).toHaveLength(count), { timeout: 5_000 })
-  const settle = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const polled = (messageId: number) =>
+    vi.waitFor(() =>
+      expect(getUpdates.mock.settledResults).toContainEqual({
+        type: 'fulfilled',
+        value: expect.arrayContaining([
+          expect.objectContaining({ message: expect.objectContaining({ message_id: messageId }) })
+        ])
+      })
+    )
+  const allHandled = (host = hosts[0]!) =>
+    vi.waitFor(() => expect(host.stateStore.getOffset(BOT_ID)).toBe(nextUpdateId), {
+      timeout: 5_000
+    })
 
   it.each<[string, Partial<TelegramMessage>, string]>([
     ['a direct message', { chat: DM }, `telegram:${BOT_ID}:5001:dm`],
@@ -165,11 +180,11 @@ describe('telegram albums', () => {
     'asks once with every file when an album in %s arrives over two polls',
     async (_place, place, externalId) => {
       const first = sendItem('a', place)
-      await settle(300)
+      await polled(first)
       const second = sendItem('a', { ...place, caption: '@scout_bot which one is ripe?' })
       const third = sendItem('a', place)
       await deliveries(1)
-      await settle(900)
+      await allHandled()
       expect(delivered).toHaveLength(1)
       expect(delivered[0]).toMatchObject({ externalId, context: [] })
       expect(delivered[0]!.prompt).toContain('which one is ripe?')
@@ -226,7 +241,7 @@ describe('telegram albums', () => {
     await deliveries(4)
     expect(delivered.slice(1).map((d) => filesIn(d.prompt))).toEqual([[a1, a2], [b1, b2], []])
     expect(delivered[3]!.prompt).toContain('third')
-    await vi.waitFor(() => expect(hosts[0]!.stateStore.getOffset(BOT_ID)).toBe(nextUpdateId))
+    await allHandled()
     expect(delivered).toHaveLength(4)
   })
 
@@ -245,7 +260,7 @@ describe('telegram albums', () => {
     await vi.waitFor(() => expect(onCallback).toHaveBeenCalledTimes(1))
     expect(delivered).toEqual([])
     await deliveries(1)
-    await settle(300)
+    await allHandled()
     expect(onCallback).toHaveBeenCalledTimes(1)
   })
 
@@ -261,18 +276,19 @@ describe('telegram albums', () => {
     const rerun = await startHost()
     await deliveries(2)
     expect(filesIn(delivered[1]!.prompt)).toEqual([first, second])
-    await vi.waitFor(() => expect(rerun.stateStore.getOffset(BOT_ID)).toBe(nextUpdateId))
+    await allHandled(rerun)
     await stopHost(rerun)
-    await startHost()
-    await settle(900)
-    expect(delivered).toHaveLength(2)
+    const last = await startHost()
+    send({ chat: DM, text: 'after the restart' })
+    await allHandled(last)
+    expect(delivered).toHaveLength(3)
   })
 
   it('waits for the rest again when an album goes on after it was answered', async () => {
     const first = sendItem('a', { chat: DM })
     await deliveries(1)
     const late = [sendItem('a', { chat: DM })]
-    await settle(300)
+    await polled(late[0]!)
     late.push(sendItem('a', { chat: DM }))
     await deliveries(2)
     expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[first], late])
