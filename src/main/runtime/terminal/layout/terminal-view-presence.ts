@@ -50,8 +50,12 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
    */
   protected reportFocusLostForDepartedDevice(deviceClientId: string): void {
     for (const ptyId of this.terminalViewerDevices.takeDeparted(deviceClientId)) {
+      const generation = this.ptysById.has(ptyId)
+        ? this.getPtyLifecycleGeneration(ptyId)
+        : this.ptyLifecycleGenerationById.get(ptyId)
       const reportFocusLost = () => {
         if (
+          this.ptyLifecycleGenerationById.get(ptyId) === generation &&
           !this.terminalViewSubscribers.mayBeShownRemotely(ptyId) &&
           this.ptyController?.hasRendererSerializer?.(ptyId) !== true
         ) {
