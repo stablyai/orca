@@ -82,17 +82,14 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: 'transparent',
     paddingHorizontal: 0
   },
+  // A GitHub alert as GitHub draws it: a bar in its kind's colour and a coloured title, no box.
   callout: {
-    borderLeftWidth: 2,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderLeftWidth: 3,
+    paddingLeft: 14,
     gap: spacing.sm
   },
-  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  calloutTitleText: { fontSize: 13, fontWeight: '600' },
+  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  calloutTitleText: { fontSize: 13, fontWeight: '500' },
   // A bar and quieter words, as GitHub draws it: no box around a quote.
   quote: {
     borderLeftWidth: 3,
