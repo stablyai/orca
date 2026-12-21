@@ -129,8 +129,8 @@ describe('bot chat turn usage', () => {
         { linkId: `link-${provider}`, handle: { nativeId }, observedAt: start + 10 }
       ]
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
     const storeOf = (record: ReturnType<typeof chatRecord>) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
       ({ getRecord: () => record }) as unknown as ReturnType<typeof readAgentSessionRecordStore>
     vi.mocked(readAgentSessionRecordStore).mockReturnValue(
       storeOf(chatRecord('claude', 'claude-session-3'))
