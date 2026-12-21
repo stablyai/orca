@@ -1,8 +1,12 @@
 // A bot's fallback agents: follow the shared list, keep its own ordered list, or never move.
 import { useContext } from 'react'
+import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
+import {
+  SettingsControlsOffContext,
+  SettingsInsetGroup
+} from '@/components/bots/settings-view/BotSettingsRows'
 import { FallbackAgentListEditor } from '@/components/settings/fallback-agents/FallbackAgentListEditor'
 import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import {
@@ -21,7 +25,6 @@ import {
 } from '../../../../../shared/bots/bot-fallback-agents'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { normalizeFallbackAgentList } from '../../../../../shared/settings/shared-fallback-agents'
-import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { botFallbackModeUpdate, botOwnFallbackUpdate } from './bot-fallback-mode-edit'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -128,7 +131,7 @@ export function BotFallbackSettings({
             {t('settings.bots.lastFallback', 'Last moved from {{from}} to {{to}} on {{when}}.', {
               from: botAgentLabel(last.from),
               to: botAgentLabel(last.to),
-              when: new Date(last.at).toLocaleString()
+              when: new Date(last.at).toLocaleString(getIntlLocale())
             })}
           </p>
         ) : null}
