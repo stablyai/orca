@@ -1,3 +1,7 @@
+import {
+  claudeToolUses,
+  readClaudeMessageEnvelope
+} from '../structured/journal/claude-structured-item-translation'
 import { record, taskAliasId, taskId } from './claude-background-task-frames'
 import {
   isClaudeForkedCommandTask,
@@ -21,10 +25,16 @@ export type ClaudeTaskInvocation = {
 }
 
 type Selection = { invocation: ClaudeTaskInvocation; current: boolean; acceptsStart: boolean }
-type Task = { current: ClaudeTaskInvocation; aliases: Map<string, ClaudeTaskInvocation> }
+type Task = {
+  current: ClaudeTaskInvocation
+  aliases: Map<string, ClaudeTaskInvocation>
+  /** A missed start can only supersede a known resume if the send came later. */
+  resumedAt?: number
+}
 
 /** Acquisition-local provider facts; saved ownership never establishes a live task. */
 export class ClaudeTaskInvocations {
+  private readonly sends = new Map<string, number>()
   private readonly tasks = new Map<string, Task>()
   private readonly observations = new WeakMap<object, Map<string, Selection>>()
 
@@ -42,7 +52,20 @@ export class ClaudeTaskInvocations {
   ) {}
 
   observe(message: Record<string, unknown>): void {
-    if (message.type !== 'system' || this.observations.has(message)) {
+    if (this.observations.has(message)) {
+      return
+    }
+    if (message.type === 'assistant') {
+      this.observations.set(message, new Map())
+      const envelope = readClaudeMessageEnvelope(message)
+      for (const tool of envelope ? claudeToolUses(envelope) : []) {
+        if (tool.name === 'SendMessage' && !this.sends.has(tool.id)) {
+          this.sends.set(tool.id, this.sends.size + 1)
+        }
+      }
+      return
+    }
+    if (message.type !== 'system') {
       return
     }
     const selections = new Map<string, Selection>()
@@ -150,6 +173,7 @@ export class ClaudeTaskInvocations {
   }
 
   clear(): void {
+    this.sends.clear()
     this.tasks.clear()
   }
 
@@ -166,6 +190,7 @@ export class ClaudeTaskInvocations {
       task = { current, aliases: new Map() }
       if (current.toolUseId) {
         task.aliases.set(current.toolUseId, current)
+        task.resumedAt = this.sends.get(current.toolUseId)
       }
       this.tasks.set(id, task)
     }
@@ -173,10 +198,14 @@ export class ClaudeTaskInvocations {
     if (run !== undefined && invocation.toolUseId !== undefined && invocation.toolUseId !== run) {
       const saved = this.saved?.background(id, run)
       invocation = task.aliases.get(run) ?? this.recover(id, run)
+      const sent = this.sends.get(run)
+      const canFollow =
+        start || task.resumedAt === undefined || (sent !== undefined && sent > task.resumedAt)
       if (!invocation.observed && saved?.toolUseId !== run) {
         // SendMessage rotates the tool ID before the prior ending, and a reattach can miss the start.
         const resume =
           mayResume &&
+          canFollow &&
           (task.current.subagent ?? this.savedAsSubagent(id)) &&
           !task.current.excluded &&
           !task.current.ended &&
@@ -188,6 +217,7 @@ export class ClaudeTaskInvocations {
           invocation.subagent = true
         }
         if (resume || (start && (task.current.ended !== undefined || !task.current.observed))) {
+          task.resumedAt = task.current.observed ? Math.max(sent ?? 0, task.resumedAt ?? 0) : sent
           task.current = invocation
         }
       }

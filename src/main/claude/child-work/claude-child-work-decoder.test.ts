@@ -183,6 +183,7 @@ describe('SendMessage resumes under the same task ID', () => {
     observe(decoder, start(OWNER, 'launch'))
     observe(decoder, start(OWNER, 'resume'))
     observe(decoder, notification(OWNER, 'launch', 'completed'))
+    observe(decoder, notification(OWNER, 'missed-earlier-resume', 'completed'))
     expect(decoder.live.get(OWNER)?.toolUseId).toBe('resume')
     observe(decoder, notification(OWNER, 'resume', 'completed'))
     expect(decoder.live.has(OWNER)).toBe(false)
