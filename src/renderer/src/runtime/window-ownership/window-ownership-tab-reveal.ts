@@ -122,7 +122,7 @@ export function finishWorktreeActivationReveal(
   }
   if (request.tabId) {
     selectRevealedTabInWorktree(request.worktreeId, request.tabId)
-  } else if (activated && request.providesInitialSurface) {
+  } else if (request.providesInitialSurface) {
     openMovedInBotGroupOnce(request.worktreeId, request.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
   }
 }
