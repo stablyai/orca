@@ -1,10 +1,5 @@
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 
-import {
-  getEffectiveKeybindingsForDefinition,
-  keybindingIsActiveInContext
-} from '../../../../../shared/keybindings/effective'
-import { keybindingMatchesInput } from '../../../../../shared/keybindings/matching'
 import type {
   KeybindingDefinition,
   KeybindingMatchOptions,
@@ -22,27 +17,26 @@ import {
 } from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { matchFloatingWorkspacePanelChord } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
 import { translate } from '@/i18n/i18n'
-import { pluginCommandKeybindingActionId } from '../../../../../shared/plugins/contributions/plugin-command-actions'
+import {
+  createPluginCommandKeybindingDefinition,
+  pluginCommandMatchesChord
+} from '../../../../../shared/plugins/contributions/plugin-command-chord-match'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from './plugin-command-floating-workspace'
 
 export function pluginCommandKeybindingDefinition(
   command: ActivePluginCommand
 ): KeybindingDefinition {
-  const defaults = command.keybindings.map((keybinding) => keybinding.key)
-  return {
-    id: pluginCommandKeybindingActionId(command.pluginKey, command.id),
+  return createPluginCommandKeybindingDefinition(command, {
     title: `${command.title} — ${command.pluginName}`,
     group: translate('auto.lib.pluginCommandKeybindings.group', 'Plugins'),
-    scope: 'global',
     searchKeywords: [
       'plugin',
       'shortcut',
       command.title.toLowerCase(),
       command.pluginName.toLowerCase()
-    ],
-    defaultBindings: { darwin: defaults, linux: defaults, win32: defaults }
-  }
+    ]
+  })
 }
 
 export function buildPluginCommandKeybindingDefinitions(
@@ -60,26 +54,14 @@ export function findPluginCommandForKeybinding(
   options: KeybindingMatchOptions = {},
   floatingWorkspaceShortcutsActive = false
 ): ActivePluginCommand | null {
-  for (const command of commands) {
-    if (isWorkspaceScopedPluginContext(command.context) && !hasActiveWorktree) {
-      continue
-    }
-    if (isPluginCommandInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive)) {
-      continue
-    }
-    const definition = pluginCommandKeybindingDefinition(command)
-    // Why: plugin chords obey the terminal shortcut policy exactly as Orca's own app shortcuts do (#15642).
-    if (!keybindingIsActiveInContext(definition, options)) {
-      continue
-    }
-    const matches = getEffectiveKeybindingsForDefinition(definition, platform, overrides).some(
-      (binding) => keybindingMatchesInput(binding, input, platform)
-    )
-    if (matches) {
-      return command
-    }
-  }
-  return null
+  return (
+    commands.find(
+      (command) =>
+        (hasActiveWorktree || !isWorkspaceScopedPluginContext(command.context)) &&
+        !isPluginCommandInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive) &&
+        pluginCommandMatchesChord(command, input, platform, overrides, options)
+    ) ?? null
+  )
 }
 
 export function globalShortcutTargetYields(

@@ -1,6 +1,7 @@
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { toast } from 'sonner'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { translate } from '@/i18n/i18n'
 import {
   activateAndRevealWorktreeWithOutcome,
@@ -132,6 +133,14 @@ export function createAutomationRunWorkspaceAction({
         : 'opened' in outcome
     }
     if (runViewState.availability === 'chat' && run.chatSessionId) {
+      const sessionId = run.chatSessionId
+      const send =
+        !isBotGroupMemberSession(sessionId) &&
+        agentActionSender(run.workspaceId, runWorktree.hostId, sessionId)
+      if (send) {
+        void send({ action: 'view-run', sessionId, environmentId: ownerEnvironmentId })
+        return
+      }
       void openRunChat(run.workspaceId, run.chatSessionId, ownerEnvironmentId, reveal)
       return
     }
@@ -187,7 +196,7 @@ export function createAutomationRunWorkspaceAction({
   }
 }
 
-async function openRunChat(
+export async function openRunChat(
   worktreeId: string,
   sessionId: string,
   environmentId: string | null,

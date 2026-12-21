@@ -1,6 +1,4 @@
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -22,9 +20,6 @@ import { projectChatPreferences } from '../../agent-session/launch/runtime-nativ
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
-import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -48,11 +43,11 @@ import {
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
-import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
+import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
-/** Which Orca cloud services this host registered; headless hosts register none. */
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
   artifacts(): boolean
   skills(): boolean
@@ -65,7 +60,7 @@ export class RuntimeClientSettingsController {
   constructor(
     private readonly store: Pick<
       RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
+      'getSettings' | 'updateSettings' | 'runDurableMutation' | 'isWritesFrozen'
     > | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
@@ -116,6 +111,7 @@ export class RuntimeClientSettingsController {
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
       experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+      skillsPageAvailable: settings.skillsPageAvailable === true,
       worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
@@ -174,17 +170,18 @@ export class RuntimeClientSettingsController {
       updates.agentSkillSharingEnabled !== undefined &&
       this.sharingServices?.skills() === false
     ) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
     if (updates.artifactSharingEnabled !== undefined) {
       if (this.sharingServices?.artifacts() === false) {
-        throw new SharingUnavailableOnHostError()
+        throw new SharingUnavailableOnHostError('artifacts')
       }
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
     const beforeSettings = this.store.getSettings()
+    const heldProof = hookReconcile.pendingBirthProof()
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
@@ -192,14 +189,14 @@ export class RuntimeClientSettingsController {
     )
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
-    await getClaudeAgentViewService().reconcile(settings)
+    await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store)
     // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
     if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
     }
-    const reconcile = settingsUpdateHookReconcile(beforeSettings, settings, updates)
+    const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
     if (reconcile) {
-      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes' })
+      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes', heldProof })
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
@@ -224,6 +221,7 @@ export class RuntimeClientSettingsController {
       throw new Error('runtime_unavailable')
     }
     const applySettings = store.updateSettings.bind(store)
+    const heldProof = hookReconcile.pendingBirthProof()
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
       const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
@@ -252,14 +250,15 @@ export class RuntimeClientSettingsController {
       }
     })
     if (committed.reconcileHooks || committed.reconcileHermesHooks) {
-      void this.reconcileManagedAgentHooks({ hermesOnly: !committed.reconcileHooks }).catch(
-        (error) => {
-          console.error(
-            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
-            error
-          )
-        }
-      )
+      void this.reconcileManagedAgentHooks({
+        hermesOnly: !committed.reconcileHooks,
+        heldProof: heldProof ?? hookReconcile.pendingBirthProof()
+      }).catch((error) => {
+        console.error(
+          '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
+          error
+        )
+      })
     }
     return committed.settings
   }
@@ -300,27 +299,22 @@ export class RuntimeClientSettingsController {
   }
 
   /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
-  private reconcileManagedAgentHooks({ hermesOnly = false } = {}): Promise<void> {
+  private reconcileManagedAgentHooks({
+    hermesOnly = false,
+    heldProof = hookReconcile.pendingBirthProof()
+  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}): Promise<void> {
     const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
-    const reconciliation = this.reconciliationTail.then(async () => {
-      const settings = this.store?.getSettings()
-      if (generation !== this.reconciliationGeneration || !settings) {
-        return
-      }
-      const { applyAgentStatusHooksEnabled } =
-        await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-      await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-        agents: hermesOnly ? ['hermes'] : undefined,
-        // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-        keepSharedEntries: isWslHostOrcadProcess(),
-        shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-        onInstallError: recordManagedHookInstallFailure,
-        shouldContinue: (agent) => {
-          const current = this.store?.getSettings()
-          return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
-        }
+    const run = () =>
+      hookReconcile.runManagedHookReconcile({
+        owner: this,
+        store: this.store,
+        hermesOnly,
+        heldProof,
+        isCurrent: () => generation === this.reconciliationGeneration
       })
-    })
+    const reconciliation = this.reconciliationTail.then(() =>
+      heldProof ? heldProof.then(run) : run()
+    )
     this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
   }

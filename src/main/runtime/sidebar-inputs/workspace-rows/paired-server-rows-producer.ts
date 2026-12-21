@@ -90,6 +90,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       changed()
     })
     const stopCatalog = hosts.onCatalogChanged?.(changed)
+    const stopVmState = hosts.onVmStateChanged?.(changed)
     const fallback = setInterval(() => {
       if (this.options.hasDemand()) {
         for (const entry of this.servers.values()) {
@@ -112,6 +113,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       stopStatus()
       stopRetired()
       stopCatalog?.()
+      stopVmState?.()
       for (const entry of this.servers.values()) {
         this.retire(entry)
       }
