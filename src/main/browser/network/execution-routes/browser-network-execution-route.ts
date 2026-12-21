@@ -1,5 +1,4 @@
 import type { LookupAddress, LookupOptions } from 'node:dns'
-import { connect } from 'node:net'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import type { BrowserNetworkTunnelSocket } from '../tunnels/browser-network-tunnel-stream-state'
@@ -13,7 +12,10 @@ import type {
   BrowserNetworkExecutionRoute,
   BrowserNetworkExecutionRouteContext
 } from './browser-network-execution-route-contract'
-import { openConnectedSocket } from '../tunnels/browser-network-connected-socket'
+import {
+  connectBrowserNetworkSocket,
+  openConnectedSocket
+} from '../tunnels/browser-network-connected-socket'
 import {
   auditBrowserTunnelDestinationBlocked,
   browserTunnelRemoteTargetBlockReason,
@@ -43,16 +45,14 @@ export function resolveNativeBrowserNetworkExecutionRoute(
 }
 
 const nativeDialer: BrowserNetworkTunnelDialer = {
-  connect: (target) => connect({ ...target, allowHalfOpen: true }),
+  connect: (target) => connectBrowserNetworkSocket(target),
   openTransport: openConnectedSocket
 }
 
 // Paired clients choose these destinations, so the host refuses metadata and its own Orca listeners.
 const guardedNativeDialer: BrowserNetworkTunnelDialer = {
   connect: (target) =>
-    connect({
-      ...target,
-      allowHalfOpen: true,
+    connectBrowserNetworkSocket(target, {
       lookup: createBrowserTunnelGuardedLookup(target.port, (reason) =>
         auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
       )
@@ -115,7 +115,7 @@ export function connectNativeLoopbackTarget(
     auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
     throw new BrowserTunnelDestinationBlockedError(reason)
   }
-  return connect({ ...target, allowHalfOpen: true, lookup: loopbackOnlyLookup })
+  return connectBrowserNetworkSocket(target, { lookup: loopbackOnlyLookup })
 }
 
 /** SSH/WSL routes egress elsewhere; they still must not hand out that machine's metadata. */

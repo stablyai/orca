@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { createServer, connect, type Server } from 'node:net'
+import { createServer, type Server } from 'node:net'
 import { PassThrough, Writable } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   BrowserNetworkTunnelStreamFrameDecoder,
   BrowserNetworkTunnelStreamFrameWriter
 } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-stream-framing'
+import { connectBrowserNetworkSocket } from '../tunnels/browser-network-connected-socket'
 import { BrowserNetworkTunnelSession } from '../tunnels/browser-network-tunnel-session'
 import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,
@@ -33,7 +34,7 @@ function relayOverPausablePipe() {
   const session = new BrowserNetworkTunnelSession({
     tunnelGeneration: 1,
     flowControl: BROWSER_NETWORK_RELAY_FLOW_CONTROL,
-    connect: (target) => connect({ ...target, allowHalfOpen: true }),
+    connect: (target) => connectBrowserNetworkSocket(target),
     sendBinary: (frame) => relayWriter.send(frame),
     onClose: () => {}
   })

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { connect } from 'node:net'
+import { connectBrowserNetworkSocket } from '../main/browser/network/tunnels/browser-network-connected-socket'
 import { BrowserNetworkTunnelSession } from '../main/browser/network/tunnels/browser-network-tunnel-session'
 import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,
@@ -31,7 +31,7 @@ function main(): void {
   const session = new BrowserNetworkTunnelSession({
     tunnelGeneration: 1,
     flowControl: BROWSER_NETWORK_RELAY_FLOW_CONTROL,
-    connect: (target) => connect({ ...target, allowHalfOpen: true }),
+    connect: (target) => connectBrowserNetworkSocket(target),
     sendBinary: (frame) => writer.send(frame),
     onClose: shutdown
   })
