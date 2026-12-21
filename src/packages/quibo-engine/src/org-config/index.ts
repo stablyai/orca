@@ -13,7 +13,9 @@ const stepSchema = z.strictObject({
 })
 export const workflowSchema = z.strictObject({
   name: nameSchema,
-  steps: z.array(stepSchema).min(1)
+  steps: z.array(stepSchema).min(1),
+  /** The role that triages this workflow's failed runs; false turns triage off. */
+  triage: z.union([nameSchema, z.literal(false)]).optional()
 })
 export const rolePackSchema = z.strictObject({
   role: nameSchema,

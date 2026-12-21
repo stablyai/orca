@@ -92,6 +92,7 @@ const worktreePs = z.object({
     })
   )
 })
+const terminalRead = z.object({ terminal: z.object({ tail: z.array(z.string()) }) })
 const worktree = z.object({ id: z.string(), path: z.string(), branch: z.string() })
 const worktreeList = z.object({ worktrees: z.array(worktree), truncated: z.boolean().optional() })
 const launch = z.object({
@@ -154,6 +155,9 @@ export function createOrcaCli(program: string, exec: Exec, userDataPath: string)
         `--prompt=${prompt}`,
         '--surface=terminal'
       ]),
+    readTerminal: async (handle: string, limit: number) =>
+      (await call(terminalRead, ['terminal', 'read', `--terminal=${handle}`, `--limit=${limit}`]))
+        .terminal,
     closeTerminal: (handle: string) =>
       call(z.unknown(), ['terminal', 'close', `--terminal=${handle}`]),
     removeWorktree: (id: string) => call(z.unknown(), ['worktree', 'rm', `--worktree=id:${id}`])

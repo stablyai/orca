@@ -5,6 +5,7 @@ import {
   type Claim,
   type EngineContext,
   type Project,
+  type RunFailure,
   type RunRequest,
   type RunSession,
   type Ticket,
@@ -14,11 +15,12 @@ import { stripControls } from '../tickets/access'
 import { cloudBudgetRefusal } from '../budget'
 import { countPersonReopens, setTicketStatusWhileClaimed } from './ticket-status'
 import { usageLimitPause } from './usage-limit'
-import { throughOutage, type Outage } from './through-outage'
+import { throughOutage } from './through-outage'
 import { flagDroppedResult } from '../sync/dropped-result'
 import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
+import { awaitApproval } from './await-approval'
 
 export type ClaimedRun = {
   actor: Actor
@@ -36,8 +38,6 @@ export type ClaimedRun = {
   setAwaitingApproval: (waiting: boolean) => void
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** Runs every step under one claim, keeping it alive, and records the result. */
@@ -54,6 +54,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   /** Forgets the on-disk copy of a result, once the database has it. */
   let sent = () => {}
   let dropped = false
+  /** Handed to triage once the claim is let go, so a requeue is not refused by our own lease. */
+  let escalation: RunFailure | null = null
   // A run that outlives a short database outage keeps the work its agent already did.
   const online = throughOutage(run.pollMs, () => claimLost || run.isStopping())
 
@@ -245,8 +247,20 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       }
       await recordCost(context, run, stepRecordId(run, index, 'spend'), outcome.cost)
       if (failed) {
-        await finish(failed.status, failed.reason)
+        const written = await finish(failed.status, failed.reason)
         sent()
+        // Usage limits and budgets are known cases with their own way back; the rest is unexplained.
+        const { kind } = outcome
+        if (written && !budgetStop && kind !== 'done' && kind !== 'usage-limit') {
+          escalation = {
+            ticketId: ticket.id,
+            step: step.name,
+            kind,
+            reason: failed.reason,
+            session,
+            mayRequeue: !keepClaim
+          }
+        }
         return
       }
       if (comment) {
@@ -267,7 +281,18 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     }
   } catch (error) {
     console.error(`[dispatcher] ticket ${ticket.number} failed`, error)
-    await finish('needs-owner', `The run failed: ${messageOf(error)}`)
+    const reason = `The run failed: ${messageOf(error)}`
+    if (await finish('needs-owner', reason)) {
+      // An agent may still be working when the engine itself threw: triage only diagnoses.
+      escalation = {
+        ticketId: ticket.id,
+        step: null,
+        kind: 'error',
+        reason,
+        session,
+        mayRequeue: false
+      }
+    }
     sent()
   } finally {
     clearInterval(heartbeat)
@@ -283,52 +308,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           .catch(ignoreLost)
       )
     }
-  }
-}
-
-async function awaitApproval(
-  context: EngineContext,
-  run: ClaimedRun,
-  step: WorkflowStep,
-  resuming: boolean,
-  claimLost: () => boolean,
-  online: Outage,
-  held: <T>(write: () => Promise<T>) => Promise<T | false>
-): Promise<'approved' | 'rejected' | 'abandoned'> {
-  const { actor, ticket, claim } = run
-  const latest = async () =>
-    (await online(() => context.approvals.list(actor, ticket.id)))
-      .filter((approval) => approval.step === step.name)
-      .sort((a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt))[0]
-
-  // An approval from an earlier run never covers this one.
-  let approval = resuming ? await latest() : undefined
-  approval ??= await online(() => context.approvals.request(actor, ticket.id, step.name))
-  run.setAwaitingApproval(true)
-  // Once this wait has shown on the ticket, finding it open means a person reopened it.
-  let asked = resuming
-  try {
-    while (approval.decision === 'pending') {
-      const ours = await held(() =>
-        setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '', asked)
-      )
-      asked ||= ours
-      run.reportStarted()
-      const { status } = await online(() => context.tickets.get(actor, ticket.id))
-      if (
-        run.isStopping() ||
-        claimLost() ||
-        !ours ||
-        status === 'stopping' ||
-        status === 'cancelled'
-      ) {
-        return 'abandoned'
-      }
-      await sleep(run.pollMs)
-      approval = (await latest()) ?? approval
+    if (escalation && !claimLost) {
+      context.triage?.escalate(escalation, ticket.workflowName)
     }
-    return approval.decision
-  } finally {
-    run.setAwaitingApproval(false)
   }
 }

@@ -11,6 +11,7 @@ import type { Authenticator, MachineService } from './machines'
 import type { Clock, Database, EngineConfig } from './platform'
 import type { RunnerHost } from './runner'
 import type { EventStore, MemberService, TicketService } from './tickets'
+import type { Triage } from './triage'
 import type { WorkflowService } from './workflows'
 
 /**
@@ -41,5 +42,7 @@ export type EngineContext = {
   dispatcher: Dispatcher
   recovery: Recovery
   reconciler: Reconciler
+  /** Absent where a failed run has nobody to escalate to, as in most tests. */
+  triage?: Triage
   api: ApiServer
 }

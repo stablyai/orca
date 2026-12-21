@@ -42,6 +42,8 @@ export type RunnerHost = {
   outcome: (session: RunSession) => Promise<RunOutcome>
   state: (session: RunSession) => Promise<SessionState>
   inspect?: (session: RunSession) => Promise<SessionInspection>
+  /** The last lines the agent's terminal printed, or null when they cannot be read. */
+  tail?: (session: RunSession) => Promise<string | null>
   /** Sessions this host still knows about, for recovery after a restart. */
   sessions: () => Promise<RunSession[]>
   stop: (session: RunSession) => Promise<void>

@@ -57,3 +57,19 @@ export async function inspect(
     lastProgressAt: await progressOf(cli, record)
   }
 }
+
+const TAIL_LINES = 200
+
+/** The terminal's last lines; a closed or restarted terminal has none, and triage goes on. */
+export async function readTail(
+  cli: ReturnType<typeof createOrcaCli>,
+  record: SessionRecord | null | undefined
+): Promise<string | null> {
+  if (!record?.terminalHandle) {
+    return null
+  }
+  return cli
+    .readTerminal(record.terminalHandle, TAIL_LINES)
+    .then((read) => read.tail.join('\n'))
+    .catch(() => null)
+}

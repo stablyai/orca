@@ -13,7 +13,7 @@ import { pushBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
-import { inspect, probeTerminal } from './session-inspection'
+import { inspect, probeTerminal, readTail } from './session-inspection'
 import { promptFor, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 import { usageLimitOutcome } from './usage-limit-message'
 
@@ -292,6 +292,10 @@ export function createOrcaRunnerWith(
     async inspect(session) {
       const record = await setup().records.read(session.id)
       return record ? inspect(setup().cli, record) : { workspace: 'unknown', lastProgressAt: null }
+    },
+
+    async tail(session) {
+      return readTail(setup().cli, await setup().records.read(session.id))
     },
 
     async sessions() {

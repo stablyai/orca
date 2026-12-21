@@ -108,6 +108,18 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
       // Never taken as dead: a person decides, so no second agent starts on the worktree.
       const reason = 'Cannot tell whether the earlier agent is still running'
       await moveExpired(ticket, 'needs-owner', reason, false)
+      const session = sessions.find(({ state }) => state === 'cannot-tell')?.session ?? null
+      context.triage?.escalate(
+        {
+          ticketId: ticket.id,
+          step: null,
+          kind: 'cannot-tell',
+          reason,
+          session,
+          mayRequeue: false
+        },
+        ticket.workflowName
+      )
     } else {
       await moveExpired(ticket, 'open', 'Queued again after its lease expired', true)
     }

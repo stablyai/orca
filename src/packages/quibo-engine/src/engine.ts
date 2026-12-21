@@ -23,6 +23,7 @@ import { createGoalService } from './goals'
 import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
 import { createRecovery } from './recovery'
+import { createTriage, createTriageAgent } from './triage'
 import { createFakeRunner } from './runner/fake'
 import { createHerdrRunner } from './runner/herdr'
 import { createOrcaRunner } from './runner/orca'
@@ -81,6 +82,8 @@ export function createEngine(
   context.goals = createGoalService(context)
   context.doctor = createDoctorSettings(context)
   context.dispatcher = createDispatcher(context)
+  const triage = createTriage(context, createTriageAgent(context))
+  context.triage = triage
   const recovery = createRecovery(context)
   context.recovery = recovery
   const doctor = createDoctor(context, createDoctorAgent(context))
@@ -114,6 +117,7 @@ export function createEngine(
           await reconciler.stop()
           await doctor.stop()
           await context.dispatcher.stop()
+          await triage.stop()
           await stopSync?.()
         } finally {
           await central?.close()
