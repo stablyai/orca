@@ -260,20 +260,7 @@ From the `quibo` folder (the one the service runs from), with a clean `main`:
 scripts/quibo-engine-update.sh
 ```
 
-In order, it:
-
-1. Backs up the database with `pg_dump` into a new folder under `~/quibo-backups`. A central database
-   is included when the engine's login owns it. If a backup fails, it stops and changes nothing.
-2. Pulls `main`, installs packages and builds the engine.
-3. Restarts the service and waits until it is running and answers. Run agents stays as it was.
-
-If it fails, it says which step, where the backup is, and where to look
-(`~/Library/Logs/Quibo Engine/engine.log`). Fix the cause and run it again. `--force` rebuilds and
-restarts even when already up to date; `--dry-run` changes nothing.
-
-The engine changes the database when it starts, and an older engine does not run on a newer database.
-To go back, restore the backup and check out the earlier commit. The backup holds one database, not
-the logins: see [Engine backup and restore](ENGINE-BACKUP-RESTORE.md). Old backups are not deleted
-for you.
+Add `--dry-run` first to see what would change. What it does, and how to go back, is in
+[Update the service](ENGINE-SETUP.md#update-the-service).
 
 Do not use `service/main.js install` to update: it turns **Run agents** off.

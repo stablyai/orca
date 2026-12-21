@@ -64,6 +64,44 @@ node src/packages/quibo-engine/dist/service/main.js uninstall
 
 Verified on macOS 15 with a temporary home folder, label, database and port, and the `fake` runner: `install`, `status`, reinstall, restart after the process is killed (about 30 seconds), `uninstall`, `--env-file` with `--log-file`, and a database that does not exist. **Not tested:** the default label in a real home folder, start after logout or reboot, the `orca` runner under launchd (including finding your agents on `PATH`), log rotation over time, a central database, and upgrading.
 
+### Update the service
+
+macOS only. See what an update would change; this changes nothing:
+
+```sh
+scripts/quibo-engine-update.sh --dry-run
+```
+
+It prints the current commit and build stamp, the target (`origin/main`), the engine commits in between, the pending migrations by name and the steps of the real run. Each `BLOCKED` line is a reason the real run would refuse. "No stamp" means the engine was built before it recorded its commit (Q-384).
+
+If the service's checkout is too old to have `--dry-run` as described here, run the script from a newer checkout and point it at the service's one:
+
+```sh
+scripts/quibo-engine-update.sh --checkout ~/quibo --dry-run
+```
+
+To update, run the same command without `--dry-run`. In order, it:
+
+1. Builds the target in a temporary worktree. If that fails, nothing was changed.
+2. Saves a `pg_dump` and the current build in a new folder under `~/quibo-backups`. A central database is included when the engine's login owns it.
+3. Updates the checkout, installs and builds, then runs the migrations. If any of these fails before a migration is committed, it puts the previous code and build back. The running engine is not restarted.
+4. Restarts the service and waits until a new process reports the new schema on `/connect`, and the new build if it has a stamp.
+5. Prints the rollback command.
+
+Running it again when up to date does nothing; `--force` rebuilds and restarts anyway. Old backups are not deleted for you.
+
+**To go back**, run the printed command (`--rollback <backup folder>`). An older engine does not run on a newer database, so if the update ran migrations the database backup is restored too: tickets and changes saved since the update are lost from the engine, and kept only in a `before-rollback-*.dump` in that folder. If the update migrated a central database there is no automatic rollback, because other computers use it: see [Engine backup and restore](./ENGINE-BACKUP-RESTORE.md).
+
+**More than one service on the same checkout** share one build, but the script handles one at a time; a `WARNING` names the others. The others get the new code at their next restart, and then migrate their own database without a backup. So update each one right after the first, with its label and settings file:
+
+```sh
+QUIBO_ENGINE_LABEL=LABEL QUIBO_ENGINE_ENV_FILE=/path/to/its/engine.env scripts/quibo-engine-update.sh
+```
+
+A rollback puts back the code for all of them. A service whose database was already migrated then does not start, so its database must be restored by hand.
+
+Tested on macOS 15 with PostgreSQL 17, a temporary home folder, label and databases, and the `fake` runner. **Not tested:** the default label, the `orca` and `herdr` runners, and the full `pnpm install` in the service's checkout (the test installed only the engine's packages).
+
 #### Linux container
 
 See [docker/quibo-engine](../../docker/quibo-engine/README.md). **Not tested** for this guide.
