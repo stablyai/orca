@@ -98,6 +98,8 @@ export type ConnectorPollClientOptions = {
   wakeSocketFactory?: ConnectorWakeSocketFactory
   /** The wake socket said the account's shares changed. */
   onSharesChanged?: () => void
+  /** The cloud asked this host to re-send open Slack item-ask cards. */
+  onRefillItemAsks?: () => void
   /** The cloud stopped this client, for good. */
   onHalt?: (reason: string) => void
 }

@@ -371,7 +371,7 @@ describe('runAgentCliUpdate', () => {
 
     const result = await runAgentCliUpdate('antigravity', {})
     expect(result).toMatchObject({ ok: false })
-    expect(result.ok ? '' : result.output).toContain('1.5.32')
+    expect(result.ok ? '' : result.output).toContain('The installed version did not change.')
   })
 
   it('names the CLI Orca reads when the update landed in a copy shadowed by it', async () => {

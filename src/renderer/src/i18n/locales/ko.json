@@ -24428,6 +24428,9 @@
           "hostUnreachable": "Orca가 이 채팅의 호스트에서 이름을 저장할 수 있는지 확인하지 못했습니다. 연결된 후 다시 시도하세요.",
           "windowOnly": "이 창에서만 이름이 변경됨",
           "windowOnlyUnavailable": "이 호스트에서 채팅 이름 저장을 사용할 수 없거나 Orca 버전이 호환되지 않아 다른 창과 기기에서는 이전 이름이 유지됩니다."
+        },
+        "chatTab": {
+          "newChat": "새 채팅"
         }
       }
     },
@@ -24487,7 +24490,8 @@
           "botWorkActiveBlocker": "봇 작업 진행 중",
           "botWorkspaceSharedBlocker": "봇에서 필요함",
           "botStorageUnverifiedBlocker": "봇 상태 확인 안 됨",
-          "openPrBlocker": "열린 PR"
+          "openPrBlocker": "열린 PR",
+          "wslStoppedBlocker": "WSL 배포판을 사용할 수 없음"
         },
         "confirm": {
           "title_one": "워크스페이스 {{count}}개를 삭제할까요?",
@@ -24521,7 +24525,8 @@
           "uncommittedFiles_one": "커밋되지 않은 파일 {{count}}개",
           "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
           "couldntCheck": "변경 사항을 확인하지 못했습니다",
-          "unreachableReconnectOnly": "{{host}}에 연결할 수 없습니다. 삭제하려면 다시 연결하세요."
+          "unreachableReconnectOnly": "{{host}}에 연결할 수 없습니다. 삭제하려면 다시 연결하세요.",
+          "wslStopped": "WSL 배포판을 사용할 수 없어 Git 상태를 확인할 수 없습니다."
         },
         "group": {
           "nothingLocal": "로컬 변경 없음"
@@ -25841,7 +25846,8 @@
         "ghostHostLine": "{{host}}은(는) 더 이상 저장된 호스트가 아닙니다. 파일은 그대로 남습니다.",
         "disconnectedHostLine": "{{host}}이(가) 연결되어 있지 않습니다. 파일은 호스트에 남습니다.",
         "filesStayLine": "파일은 {{host}}에 남습니다.",
-        "removing": "제거 중…"
+        "removing": "제거 중…",
+        "wslOfflineLine": "{{name}}에는 {{distro}} 안에 있는 파일이 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca는 터미널을 중지하고 이 워크스페이스를 잊으며, 모든 파일은 그대로 남습니다."
       }
     },
     "terminal": {
@@ -30344,6 +30350,10 @@
       "remove": "Orca에서 제거…",
       "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
       "driveRefusal": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. Windows 드라이브 경로에서 열거나 Orca에서 제거하세요.",
+      "driveProjectRefusal": "이 워크스페이스는 {{distro}} 안에 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca에서 제거하거나(파일은 {{distro}}에 남습니다) WSL 터미널에서 여세요.",
+      "hostRefusal": "{{distro}}이(가) 호스트 컴퓨터에서 오프라인인 동안 그곳의 Orca는 이 워크스페이스를 열 수 없습니다. 해당 컴퓨터의 Orca에서 제거하세요.",
+      "workspaceTitle": "오프라인: {{distro}} 안",
+      "workspaceWhy": "Orca는 더 이상 Windows에서 WSL 안의 폴더를 열지 않습니다. Orca에서 제거하거나(파일은 WSL에 남습니다) WSL 터미널에서 여세요.",
       "folderRestartWhy": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 폴더 워크스페이스를 Windows에서 다시 열 수 있습니다. Orca에서 제거할 수도 있습니다. 파일은 그대로 남아 있습니다.",
       "restartWhy": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 프로젝트를 Windows에서 다시 열 수 있습니다. Orca에서 제거할 수도 있습니다. 파일은 그대로 남아 있습니다.",
       "folderWsl1": "{{distro}}은(는) WSL 1을 사용하므로 Orca 호스트를 실행할 수 없습니다. {{command}}로 변환한 다음 이 폴더 워크스페이스를 해당 호스트로 옮기거나 Orca에서 제거하세요.",
@@ -32386,7 +32396,6 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "subWhere": "항목 {{number}} · {{chat}}",
         "showEarlier": "이전 활동 보기"
       },
       "activity": {
@@ -32652,7 +32661,12 @@
         "pick": "담당자: {{name}}",
         "paused": "일시 중지됨"
       },
-      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
+      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요.",
+      "search": {
+        "label": "항목 검색",
+        "placeholder": "항목 검색…",
+        "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      }
     },
     "search": {
       "open": "봇 검색",
@@ -32870,7 +32884,7 @@
         "copyLink": "링크 복사",
         "linkUntil": "({{time}}까지 한 번만 사용 가능).",
         "linkOnce": "(한 번만 사용 가능).",
-        "tryIt": "아무 채널이나 DM에서 사용해 보세요",
+        "tryIt": "아무 채널이나 DM에서 @{{name}}을(를) 멘션하세요",
         "preview": {
           "label": "Slack에서 @{{name}}을(를) 멘션해 요청하세요.",
           "now": "방금",
@@ -35709,7 +35723,8 @@
       "selected": "{{total}}개 중 {{count}}개",
       "selected_one": "{{total}}개 중 {{count}}개",
       "selected_other": "{{total}}개 중 {{count}}개"
-    }
+    },
+    "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
   },
   "orchestration": {
     "progressNote": {
@@ -36028,5 +36043,9 @@
     "agentIcon": "에이전트 아이콘",
     "timestamp": "마지막 활동 시간",
     "status": "상태 표시기"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
+    "startAndRetry": "시작 후 다시 시도"
   }
 }
