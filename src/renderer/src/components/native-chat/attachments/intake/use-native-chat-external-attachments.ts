@@ -1,5 +1,5 @@
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
-import { structuredAgentSessionIdOfDraftScope } from '../../drafts/native-chat-draft-scope'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -179,7 +179,7 @@ export function useNativeChatExternalAttachments({
       const stagedRemote =
         owner.kind === 'runtime-session' &&
         draftScopeKey !== undefined &&
-        structuredAgentSessionIdOfDraftScope(draftScopeKey) !== null
+        nativeChatDraftScopeSupportsStagedRemoteUploads(draftScopeKey)
       const run = (picked: NativeChatReservedAttachment[]): Promise<void> =>
         attachConvertingImages(picked, {
           destination:
@@ -240,6 +240,8 @@ export function useNativeChatExternalAttachments({
       options?: NativeChatAttachmentFocusOptions
     ) => {
       const intake = captureIntake(destinationIsCurrent, options)
+      const { chips, serverOwned } = intake
+      const insertion = chips.captureInsertion?.()
       const attach = async (paths: string[]): Promise<void> => {
         if (paths.length === 0 || intake.abandoned()) {
           return
@@ -254,13 +256,20 @@ export function useNativeChatExternalAttachments({
           setNotice(notice)
           return
         }
-        await intake.run(reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwned))
+        const reserved = reserveNativeChatAttachmentChips(chips, paths, serverOwned, insertion)
+        if (reserved.length && options?.focus !== false) {
+          insertion?.focusIfUnchanged()
+        }
+        insertion?.dispose()
+        await intake.run(reserved)
       }
       // Deferred operations own their files until they apply or cancel.
       const deliver: CapturedNativeChatDrop = (paths) =>
         attach(paths).finally(() => {
+          insertion?.dispose()
           releaseBrowserAttachmentFiles(paths.filter((path) => !intake.claimedPaths.has(path)))
         })
+      deliver.insertion = insertion
       deliver.preparationConsumer = intake.preparationConsumer
       return deliver
     },

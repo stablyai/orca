@@ -106,13 +106,89 @@ describe('the tool calls a read point remembers', () => {
     expect(point.observe(text('Reading it.'))).toBe(true)
   })
 
+  it('a usage report with no output since the last closes no step', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    // A session's first prompt reports usage before it runs: the step in progress still predates.
+    point.observe(usage)
+    point.steerSent(true)
+    point.observe(thought('Working.'))
+    expect(point.reached).toBe(false)
+    point.observe(usage)
+    // After the wait, another report with nothing new neither releases the steer nor moves it.
+    expect(point.observe(usage)).toBe(false)
+    expect(point.reached).toBe(false)
+    expect(point.observe(thought('Reading it.'))).toBe(true)
+  })
+
   it('a steer sent right after the text is read at once', () => {
     const point = new AcpSteerReadPoint()
     point.promptStarted()
     point.observe(thought('First.'))
     point.observe(text('Answer.'))
     point.observe(usage)
+    expect(point.atQueueBoundary).toBe(true)
     point.steerSent(true)
     expect(point.reached).toBe(true)
+    // Consumed by the steer so a second follow-up cannot flush back-to-back before the next step.
+    expect(point.atQueueBoundary).toBe(false)
+    // Restored if the steer is refused before starting a new model step.
+    point.restoreBoundaryAfterRefusal()
+    expect(point.atQueueBoundary).toBe(true)
+  })
+
+  it('tracks prior-step running calls, thought-only steps, and clears the queue boundary on tool calls or wakeups', () => {
+    const point = new AcpSteerReadPoint()
+    point.promptStarted()
+    expect(point.atQueueBoundary).toBe(false)
+    expect(point.hasPriorStepRunningCall).toBe(false)
+    point.observe(thought('Silent wakeup step.'))
+    expect(point.atQueueBoundary).toBe(false)
+    point.observe(usage)
+    expect(point.atQueueBoundary).toBe(true)
+
+    // Pre-tool narration followed by a tool call is not idle at a queue boundary.
+    point.observe(call('c1'))
+    expect(point.atQueueBoundary).toBe(false)
+    expect(point.hasPriorStepRunningCall).toBe(false)
+    // A second step ending while c1 stays open proves background work from an earlier step.
+    point.observe(text('Background running.'))
+    point.observe(usage)
+    expect(point.atQueueBoundary).toBe(true)
+    expect(point.hasPriorStepRunningCall).toBe(true)
+
+    // Background-task wakeup inside the open prompt clears the boundary before the model streams.
+    point.observe({
+      sessionUpdate: 'user_message_chunk',
+      content: { type: 'text', text: '<SYSTEM_MESSAGE>Task finished</SYSTEM_MESSAGE>' }
+    })
+    expect(point.atQueueBoundary).toBe(false)
+    // A steer held mid-step moves to anchored on usage_update without opening a queue boundary.
+    point.observe(text('Still answering.'))
+    point.steerSent(true)
+    point.observe(usage)
+    expect(point.atQueueBoundary).toBe(false)
+    point.observe(done('c1'))
+    expect(point.hasPriorStepRunningCall).toBe(false)
+
+    // Interactive permission requests with toolCallId never count as prior-step background calls
+    // and still let a following tool_call restore `generating` when it finishes.
+    point.observe({ kind: 'permission', toolCallId: 'perm-denied' })
+    expect(point.hasPriorStepRunningCall).toBe(false)
+    point.observe(text('Denied.'))
+    point.observe(usage)
+    expect(point.hasPriorStepRunningCall).toBe(false)
+
+    point.observe(text('Running permitted tool.'))
+    point.observe({ kind: 'permission', toolCallId: 'perm-ok' })
+    expect(point.hasPriorStepRunningCall).toBe(false)
+    point.observe(call('perm-ok'))
+    expect(point.hasPriorStepRunningCall).toBe(false)
+    point.observe(done('perm-ok'))
+    // generating restored: a steer sent before the next step ends is held, not anchored.
+    point.steerSent(true)
+    expect(point.observe(text('Still old step.'))).toBe(false)
+    point.observe(usage)
+    expect(point.observe(text('Next step reads steer.'))).toBe(true)
   })
 })

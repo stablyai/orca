@@ -1,4 +1,5 @@
 import {
+  WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
   WorkspaceCleanupPreviewParams,
@@ -73,6 +74,14 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     params: WorkspaceCleanupRunNowParams,
     handler: async (params, { runtime }) =>
       (await ensureWorkspaceCleanupRunner(runtime)).runNow(params.trigger ?? 'run-now')
+  }),
+  defineMethod({
+    name: 'workspaceCleanup.applyRules',
+    permission: 'settings-write',
+    share: 'not-shared',
+    params: WorkspaceCleanupApplyRulesParams,
+    handler: async (params, { runtime }) =>
+      (await ensureWorkspaceCleanupRunner(runtime)).applyRules(params)
   }),
   defineMethod({
     name: 'workspaceCleanup.report',

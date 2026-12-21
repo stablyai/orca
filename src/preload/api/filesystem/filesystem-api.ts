@@ -18,6 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -30,7 +31,8 @@ import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remo
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
   FileWriteDiskPrecondition,
-  FileWriteResult
+  FileWriteResult,
+  LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import type {
   CreateVenvResult,
@@ -55,7 +57,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -110,10 +112,6 @@ export type FilesystemApi = {
     onLocalLogTailChanged: (callback: (payload: LocalLogTailChangedPayload) => void) => () => void
     downloadFile: (args: {
       filePath: string
-      connectionId: string
-    }) => Promise<{ canceled: true } | { canceled: false; destinationPath: string }>
-    downloadFolder: (args: {
-      dirPath: string
       connectionId: string
     }) => Promise<{ canceled: true } | { canceled: false; destinationPath: string }>
     saveDownloadedFile: (args: {
@@ -177,7 +175,7 @@ export type FilesystemApi = {
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ) => Promise<void>
+    ) => Promise<LocalFileRenameResult>
     copy: (
       args: {
         sourcePath: string
@@ -198,7 +196,8 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<PathStat>
+      includeFileIdentity?: boolean
+    }) => Promise<PathStat & { fileIdentity?: string }>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string
@@ -213,6 +212,11 @@ export type FilesystemApi = {
       path: string
       which: 'first' | 'deepest'
     }) => Promise<string | null>
+    /** Local only, per file: where a symlinked file below `rootPath` points when its target is inside the root, in the root's spelling; else null. */
+    resolveSymlinkedFiles: (args: {
+      rootPath: string
+      filePaths: string[]
+    }) => Promise<(string | null)[]>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string

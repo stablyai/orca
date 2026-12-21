@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
-import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-actions'
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
 import { refreshWorkspacePortScanForTarget } from '@/lib/workspace-ports/workspace-port-scan-refresh'
 import { probeWorkspacePortPageForTarget } from '@/lib/workspace-ports/workspace-port-scan-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -9,6 +10,7 @@ import type {
   WorkspacePort,
   WorkspacePortPageProbeResult
 } from '../../../../../shared/workspace/ports/workspace-ports'
+import { appStoreActions } from '@/store/actions'
 
 export type BrowserNewTabServer = {
   port: WorkspacePort
@@ -74,14 +76,14 @@ export function useBrowserNewTabServers(
   worktreeId: string,
   runtimeTarget: RuntimeClientTarget | null
 ): BrowserNewTabServers {
-  const hostScan = useAppStore((s) =>
-    runtimeTarget ? s.workspacePortScansByKey[workspacePortScanKeyForTarget(runtimeTarget)] : null
+  const hostScan = useAppStoreKey('workspacePortScansByKey', (workspacePortScansByKey) =>
+    runtimeTarget ? workspacePortScansByKey[workspacePortScanKeyForTarget(runtimeTarget)] : null
   )
   const ports = useMemo(
     () => [...getWorkspacePortsByWorktreeId(hostScan).values()].flat(),
     [hostScan]
   )
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const [probes, setProbes] = useState<ReadonlyMap<string, WorkspacePortPageProbeResult | null>>(
     () => new Map()
   )
@@ -91,11 +93,14 @@ export function useBrowserNewTabServers(
       return
     }
     // Why: the background poll runs every 30s; a server started moments ago should be here now.
+    const controller = new AbortController()
     void refreshWorkspacePortScanForTarget({
       runtimeTarget,
+      signal: controller.signal,
       replaceWorkspacePortScans,
       getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
     })
+    return () => controller.abort()
   }, [runtimeTarget, replaceWorkspacePortScans])
 
   useEffect(() => {

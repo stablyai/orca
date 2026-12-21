@@ -125,9 +125,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -136,11 +136,7 @@
     },
     {
       "files": ["**/*.{js,cjs,mjs,jsx,ts,tsx,mts,cts}"],
-      "excludeFiles": [
-        "**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}",
-        "**/__tests__/**",
-        "src/renderer/src/runtime/browser/creation/testing/web-runtime-browser-creation-placement-test-rig.ts"
-      ],
+      "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -224,6 +220,7 @@
       "excludeFiles": [
         "**/*.{test,spec}.{ts,tsx}",
         "**/__tests__/**",
+        "src/shared/agent-launch/catalog/quick-workspace-agent-selection.ts",
         "src/shared/agent-launch/picker/agent-launch-picker-listing.ts",
         "src/shared/agent-launch/picker/agent-launch-picker-rows.ts",
         "src/shared/agent-launch/picker/agent-launch-picker.ts",
@@ -231,17 +228,19 @@
         "src/shared/bots/bot-agent-choices.ts",
         "src/shared/source-control/ai/source-control-launch-agent-selection.ts",
         "src/main/runtime/rpc/methods/bots-agent-choices.ts",
+        "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts",
+        "src/renderer/src/lib/agent-catalog/agent-catalog-entries.ts",
+        "src/renderer/src/lib/skills/orchestration-skill-coverage.ts",
         "src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts",
         "src/renderer/src/components/agent/launch-menu/new-tab-agent-menu-model.ts",
         "src/renderer/src/components/agent/launch-menu/AgentMenuItems.tsx",
         "src/renderer/src/components/agent/AgentLaunchPickerDropdown.tsx",
         "src/renderer/src/store/slices/agent-inventory/local-agent-inventory-refresh.ts",
         "src/renderer/src/components/automations/use-automations-page-store-state.ts",
-        "src/renderer/src/components/automations/authoring/AutomationEditorDialog.tsx",
         "src/renderer/src/hooks/composer-state/workspace-target/host-runtime-effects.ts",
         "src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts",
-        "mobile/src/agents/mobile-tui-agents.ts",
-        "src/agents/mobile-tui-agents.ts"
+        "mobile/src/agents/mobile-agent-catalog.ts",
+        "src/agents/mobile-agent-catalog.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -280,9 +279,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -334,9 +333,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -388,9 +387,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -442,9 +441,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -452,7 +451,10 @@
       }
     },
     {
-      "files": ["src/main/runtime/rpc/methods/bots-agent-choices.ts"],
+      "files": [
+        "src/main/runtime/rpc/methods/bots-agent-choices.ts",
+        "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-start-validation.ts"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -603,9 +605,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }
@@ -660,9 +662,9 @@
               },
               {
                 "regex": "(?:^|[/\\\\])tui-agent-selection(?:\\.ts)?$",
-                "importNames": ["filterEnabledTuiAgents"],
+                "importNames": ["filterEnabledTuiAgents", "TUI_AGENT_AUTO_PICK_ORDER"],
                 "allowTypeImports": true,
-                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering enabled agents."
+                "message": "Read agent lists through listedAgentIds in src/shared/agent-launch/picker/agent-launch-picker-listing.ts instead of hand-filtering or falling back to TUI_AGENT_AUTO_PICK_ORDER."
               }
             ]
           }

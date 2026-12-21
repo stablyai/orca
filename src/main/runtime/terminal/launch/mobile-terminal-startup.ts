@@ -2,6 +2,7 @@ import { OrcaRuntimeWithRunCreateMobileSessionTerminal } from './mobile-terminal
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
@@ -24,6 +25,7 @@ import {
   localAgentHostPlatform,
   type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export type MobileTerminalCommandOptions = {
   command?: string
@@ -43,6 +45,8 @@ export type ResumableAgentSessionSource = {
   /** The capture's connection; undefined when the caller compared hosts itself. */
   connectionId?: string | null
   launchConfig?: SleepingAgentLaunchConfig
+  /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
+  launchPreferences?: AgentLaunchPreferences
 }
 
 export type MobileTerminalCommand = {
@@ -52,6 +56,8 @@ export type MobileTerminalCommand = {
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   launchConfig?: SleepingAgentLaunchConfig
   launchAgent?: TuiAgent
+  /** Options `command` applies, shown on paired phones until the agent is typed into. */
+  sessionOptions?: Record<string, SessionOptionValue>
   /** What the command was quoted for; the create spawns with it. */
   launchRuntime?: AgentLaunchRuntime
 }
@@ -87,6 +93,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     if (!isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)) {
       return null
     }
+    const sessionOptions = this.toAgentSessionOptions(record.launchPreferences)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
     // Throws WslHostWindowsOnlyAgentError; callers choose refusal or a plain-shell restore.
@@ -95,6 +102,13 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       providerSession,
       cmdOverrides: settings.agentCmdOverrides ?? {},
       ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession),
+      ...(sessionOptions
+        ? {
+            sessionOptions,
+            sessionOptionsOverrideAgentArgs: true,
+            sessionOptionsOverrideRecordedCommand: true
+          }
+        : {}),
       platform: launchRuntime.platform,
       agentHostPlatform: workspace.connectionId
         ? undefined
@@ -175,6 +189,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       envToDelete: opts.envToDelete,
       launchConfig: startupPlan.launchConfig,
       launchAgent: opts.agent,
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       startupCommandDelivery: startupPlan.startupCommandDelivery,
       launchRuntime
     }

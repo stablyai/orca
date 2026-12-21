@@ -7,8 +7,7 @@ import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilit
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { toast } from 'sonner'
-import { shallow } from 'zustand/shallow'
-import { useShallow } from 'zustand/react/shallow'
+import { shallow, useShallow } from '@/store/shallow'
 import {
   selectLiveAgentStatusEntriesForWorktree,
   selectTerminalLayoutsForWorktree
@@ -69,6 +68,7 @@ export function ReviewNotesSendMenuContent({
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
+  onUnconfirmed,
   mode = 'send'
 }: {
   worktreeId: string
@@ -82,6 +82,7 @@ export function ReviewNotesSendMenuContent({
   onPromptDelivered?: () => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
+  onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hasPrompt = prompt.trim().length > 0
@@ -159,10 +160,7 @@ export function ReviewNotesSendMenuContent({
     ) => {
       // Settle the loading toast in place: immediate sends can resolve before Sonner mounts, racing a separate dismissal.
       const pending = toast.loading(
-        translate(
-          'auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea',
-          'Sending notes...'
-        )
+        t('auto.components.editor.ReviewNotesSendMenuContent.50f7e753ea', 'Sending notes...')
       )
 
       const sending = Promise.resolve()
@@ -171,17 +169,15 @@ export function ReviewNotesSendMenuContent({
           if (result.status === 'sent') {
             onSent()
             toast.success(
-              translate(
-                'auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9',
-                'Notes sent.'
-              ),
+              t('auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9', 'Notes sent.'),
               { id: pending }
             )
             return
           }
 
           if (options.structured && result.status === 'unconfirmed') {
-            toast.dismiss(pending)
+            const notify = onUnconfirmed ?? toast.dismiss
+            notify(pending)
             return
           }
 
@@ -206,7 +202,7 @@ export function ReviewNotesSendMenuContent({
         })
       onPromptHandedOff?.(sending)
     },
-    [onPromptHandedOff]
+    [onPromptHandedOff, onUnconfirmed, t]
   )
 
   const sendToAgentTarget = (target: NotesSendAgentTarget): void => {
@@ -240,7 +236,6 @@ export function ReviewNotesSendMenuContent({
       () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
       () => {
         onPromptDelivered?.()
-        // Match sidebar telemetry for follow-up notes sent through the dropdown.
         track('agent_prompt_sent', {
           agent_kind: agentKindForAgentType(target.agentType),
           launch_source: launchSource,
@@ -284,6 +279,7 @@ export function ReviewNotesSendMenuContent({
         launchSource={launchSource}
         canSendPrompt={canSendPrompt}
         onPromptDelivered={onPromptDelivered}
+        onPromptDeliveryUnconfirmed={onUnconfirmed}
         onPromptHandedOff={onPromptHandedOff}
         disabled={!hasPrompt}
       />
@@ -350,7 +346,6 @@ function AgentTargetMenuItem({
   const t = useTranslate()
   const tabTitle = target.tabTitle.trim()
   const typeLabel = formatAgentTypeLabel(target.agentType ?? agent?.agentType)
-  // Use the sidebar’s display state so failed/stopped agents agree across surfaces.
   const state = agent ? agentRowDisplayDotState(agent) : 'idle'
   const timeAgo = agent ? formatAgentRelativeTime(agent, now, t) : null
   const disabledReason =

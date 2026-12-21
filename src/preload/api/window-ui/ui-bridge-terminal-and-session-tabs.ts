@@ -4,6 +4,7 @@ import type {
   RuntimeFileOpenPosition
 } from '../../../shared/file-access/runtime-editor-file-open'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { TerminalPaneSplitSource } from '../../../shared/feature-education/feature-education-telemetry'
 import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
@@ -91,8 +92,7 @@ export const uiTerminalAndSessionTabsApi = {
         splitTelemetrySource?: TerminalPaneSplitSource
       }
     ) => callback(data)
-    ipcRenderer.on('ui:createTerminal', listener)
-    return () => ipcRenderer.removeListener('ui:createTerminal', listener)
+    return subscribeToIpc('ui:createTerminal', listener)
   },
   onRequestTerminalCreate: (
     callback: (data: RuntimeTerminalCreateRequestPayload) => void
@@ -101,8 +101,7 @@ export const uiTerminalAndSessionTabsApi = {
       _event: Electron.IpcRendererEvent,
       data: RuntimeTerminalCreateRequestPayload
     ) => callback(data)
-    ipcRenderer.on('terminal:requestTabCreate', listener)
-    return () => ipcRenderer.removeListener('terminal:requestTabCreate', listener)
+    return subscribeToIpc('terminal:requestTabCreate', listener)
   },
   onRequestTerminalTabMount: (
     callback: (data: { worktreeId: string; tabId?: string; ptyId?: string }) => void
@@ -111,8 +110,7 @@ export const uiTerminalAndSessionTabsApi = {
       _event: Electron.IpcRendererEvent,
       data: { worktreeId: string; tabId?: string; ptyId?: string }
     ) => callback(data)
-    ipcRenderer.on('terminal:requestTabMount', listener)
-    return () => ipcRenderer.removeListener('terminal:requestTabMount', listener)
+    return subscribeToIpc('terminal:requestTabMount', listener)
   },
   replyTerminalCreate: (reply: TerminalTabCreateReply): void => {
     ipcRenderer.send('terminal:tabCreateReply', reply)
@@ -122,8 +120,7 @@ export const uiTerminalAndSessionTabsApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentLaunchTabPublishRequest) =>
       callback(data)
-    ipcRenderer.on('ui:publishAgentLaunchTab', listener)
-    return () => ipcRenderer.removeListener('ui:publishAgentLaunchTab', listener)
+    return subscribeToIpc('ui:publishAgentLaunchTab', listener)
   },
   replyAgentLaunchTabPublish: (reply: AgentLaunchTabPublishReply): void => {
     ipcRenderer.send('agentLaunch:tabPublishReply', reply)
@@ -131,8 +128,7 @@ export const uiTerminalAndSessionTabsApi = {
   onRevealTerminalPane: (callback: (data: TerminalPaneRevealRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: TerminalPaneRevealRequest) =>
       callback(data)
-    ipcRenderer.on('ui:revealTerminalPane', listener)
-    return () => ipcRenderer.removeListener('ui:revealTerminalPane', listener)
+    return subscribeToIpc('ui:revealTerminalPane', listener)
   },
   replyTerminalPaneReveal: (reply: TerminalPaneRevealReply): void => {
     ipcRenderer.send('ui:terminalPaneRevealReply', reply)
@@ -142,25 +138,21 @@ export const uiTerminalAndSessionTabsApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentLaunchPaneVerdictEvent) =>
       callback(data)
-    ipcRenderer.on('ui:agentLaunchPaneVerdict', listener)
-    return () => ipcRenderer.removeListener('ui:agentLaunchPaneVerdict', listener)
+    return subscribeToIpc('ui:agentLaunchPaneVerdict', listener)
   },
   onStartupDraftNotPasted: (callback: (data: StartupDraftNotPastedEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
       callback(data)
-    ipcRenderer.on('ui:startupDraftNotPasted', listener)
-    return () => ipcRenderer.removeListener('ui:startupDraftNotPasted', listener)
+    return subscribeToIpc('ui:startupDraftNotPasted', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)
-    ipcRenderer.on('ui:launchRecipe', listener)
-    return () => ipcRenderer.removeListener('ui:launchRecipe', listener)
+    return subscribeToIpc('ui:launchRecipe', listener)
   },
   onSplitTerminal: (callback: (data: RendererTerminalSplitRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: RendererTerminalSplitRequest) =>
       callback(data)
-    ipcRenderer.on('ui:splitTerminal', listener)
-    return () => ipcRenderer.removeListener('ui:splitTerminal', listener)
+    return subscribeToIpc('ui:splitTerminal', listener)
   },
   onRenameTerminal: (
     callback: (data: { tabId: string; title: string | null; recordInteraction?: false }) => void
@@ -169,8 +161,7 @@ export const uiTerminalAndSessionTabsApi = {
       _event: Electron.IpcRendererEvent,
       data: { tabId: string; title: string | null; recordInteraction?: false }
     ) => callback(data)
-    ipcRenderer.on('ui:renameTerminal', listener)
-    return () => ipcRenderer.removeListener('ui:renameTerminal', listener)
+    return subscribeToIpc('ui:renameTerminal', listener)
   },
   onSetPaneTitle: (
     callback: (data: { tabId: string; leafId: string; title: string | null }) => void
@@ -179,8 +170,7 @@ export const uiTerminalAndSessionTabsApi = {
       _event: Electron.IpcRendererEvent,
       data: { tabId: string; leafId: string; title: string | null }
     ) => callback(data)
-    ipcRenderer.on('ui:setPaneTitle', listener)
-    return () => ipcRenderer.removeListener('ui:setPaneTitle', listener)
+    return subscribeToIpc('ui:setPaneTitle', listener)
   },
   onFocusTerminal: (
     callback: (data: {
@@ -203,8 +193,7 @@ export const uiTerminalAndSessionTabsApi = {
         scrollToBottomIfOutputSinceLastView?: boolean
       }
     ) => callback(data)
-    ipcRenderer.on('ui:focusTerminal', listener)
-    return () => ipcRenderer.removeListener('ui:focusTerminal', listener)
+    return subscribeToIpc('ui:focusTerminal', listener)
   },
   onFocusEditorTab: (
     callback: (data: {
@@ -225,8 +214,7 @@ export const uiTerminalAndSessionTabsApi = {
         inPlace?: boolean
       }
     ) => callback(data)
-    ipcRenderer.on('ui:focusEditorTab', listener)
-    return () => ipcRenderer.removeListener('ui:focusEditorTab', listener)
+    return subscribeToIpc('ui:focusEditorTab', listener)
   },
   onCloseSessionTab: (
     callback: (data: { tabId: string; worktreeId: string }) => void
@@ -235,14 +223,12 @@ export const uiTerminalAndSessionTabsApi = {
       _event: Electron.IpcRendererEvent,
       data: { tabId: string; worktreeId: string }
     ) => callback(data)
-    ipcRenderer.on('ui:closeSessionTab', listener)
-    return () => ipcRenderer.removeListener('ui:closeSessionTab', listener)
+    return subscribeToIpc('ui:closeSessionTab', listener)
   },
   onSessionTabCloseRequest: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) =>
       callback(request)
-    ipcRenderer.on('ui:sessionTabCloseRequest', listener)
-    return () => ipcRenderer.removeListener('ui:sessionTabCloseRequest', listener)
+    return subscribeToIpc('ui:sessionTabCloseRequest', listener)
   },
   respondSessionTabClose: (response) => {
     ipcRenderer.send('ui:sessionTabCloseResponse', response)
@@ -254,8 +240,7 @@ export const uiTerminalAndSessionTabsApi = {
       _event: Electron.IpcRendererEvent,
       data: { worktreeId: string } & RuntimeMobileSessionTabMove
     ) => callback(data)
-    ipcRenderer.on('ui:moveSessionTab', listener)
-    return () => ipcRenderer.removeListener('ui:moveSessionTab', listener)
+    return subscribeToIpc('ui:moveSessionTab', listener)
   },
   onOpenFileFromMobile: (
     callback: (data: {
@@ -278,15 +263,13 @@ export const uiTerminalAndSessionTabsApi = {
         position?: RuntimeFileOpenPosition
       }
     ) => callback(data)
-    ipcRenderer.on('ui:openFileFromMobile', listener)
-    return () => ipcRenderer.removeListener('ui:openFileFromMobile', listener)
+    return subscribeToIpc('ui:openFileFromMobile', listener)
   },
   onRevealEditorTabFromRuntime: (
     callback: (data: RuntimeEditorTabReveal) => void
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: RuntimeEditorTabReveal) =>
       callback(data)
-    ipcRenderer.on('ui:revealEditorTabFromRuntime', listener)
-    return () => ipcRenderer.removeListener('ui:revealEditorTabFromRuntime', listener)
+    return subscribeToIpc('ui:revealEditorTabFromRuntime', listener)
   }
 } satisfies Partial<PreloadApi['ui']>
