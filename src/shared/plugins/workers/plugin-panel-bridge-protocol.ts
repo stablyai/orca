@@ -68,7 +68,9 @@ export const pluginPanelPushSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('message'), event: pluginBridgeNameSchema, payload: z.unknown() }),
     z.object({ kind: z.literal('event'), event: z.enum(PLUGIN_EVENT_NAMES), payload: z.unknown() }),
-    z.object({ kind: z.literal('changed'), area: z.enum(PLUGIN_DATA_AREAS), key: z.string() })
+    z.object({ kind: z.literal('changed'), area: z.enum(PLUGIN_DATA_AREAS), key: z.string() }),
+    // A chat link opened this panel at something: `orca.chatLinks.onReveal`.
+    z.object({ kind: z.literal('reveal'), payload: z.unknown() })
   ])
 )
 export type PluginPanelPush = z.infer<typeof pluginPanelPushSchema>

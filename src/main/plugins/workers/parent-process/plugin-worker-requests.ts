@@ -4,7 +4,8 @@ import {
   type PluginEnvelope,
   type PluginErrorCode
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import type { PluginWorkerRequestError } from './plugin-host-process-types'
+import type { PluginWorkerHandle, PluginWorkerRequestError } from './plugin-host-process-types'
+import { WORKER_METHODS } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
 export type PendingCall = {
   resolve: (value: unknown) => void
@@ -66,4 +67,51 @@ export function sendPluginWorkerRequest(
     pending.set(callId, { resolve: settle(resolve), reject: settle(reject), timer })
     send(pluginRequest(callId, method, params))
   })
+}
+
+/** The worker handle's request methods, each one `sendPluginWorkerRequest` to its worker method. */
+export function createPluginWorkerRequestMethods(
+  requests: PluginWorkerRequestChannel,
+  invokeTimeoutMs: number
+): Pick<PluginWorkerHandle, 'invokeCommand' | 'requestFromPanel' | 'requestChatLink' | 'runHook'> {
+  return {
+    invokeCommand(commandId, args) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.invokeCommand,
+        { commandId, args },
+        invokeTimeoutMs,
+        commandId
+      )
+    },
+    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.panelRequest,
+        { name, input, panel },
+        timeoutMs,
+        name,
+        signal
+      )
+    },
+    requestChatLink(params, timeoutMs, signal) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.chatLinkRequest,
+        params,
+        timeoutMs,
+        'chat link',
+        signal
+      )
+    },
+    runHook(event, payload, timeoutMs) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.runHook,
+        { event, payload },
+        timeoutMs,
+        `hook ${event}`
+      )
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { PluginChatLinkRequest } from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
 import { subscribePluginPanelPush } from './plugin-panel-push-bridge'
 import type {
   PluginFrameEntry,
@@ -59,6 +60,8 @@ export const pluginsApi = {
     args?: unknown
     timeoutMs?: number
   }) => ipcRenderer.invoke('plugins:invokeCommand', args),
+  chatLink: (args: { pluginKey: string; request: PluginChatLinkRequest }) =>
+    ipcRenderer.invoke('plugins:chatLink', args),
   panelAction: (args: {
     sessionToken: string
     action: string

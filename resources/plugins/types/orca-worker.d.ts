@@ -67,6 +67,49 @@ declare module 'orca/worker' {
       options?: { panel?: string }
     ): void
   }
+  /** `workspaceId`: the chat's workspace, as `workspace.list` names it, or null. */
+  export type ChatLinkContext = { workspaceId: string | null; signal: AbortSignal }
+  /** A hover card Orca draws for a chat link: plain text only. */
+  export type ChatLinkCard = {
+    title: string
+    subtitle?: string
+    text?: string
+    /** At most 8 lines listed under the text. */
+    items?: string[]
+    tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger'
+    /** At most 6; a press reaches `press` with the button's id. */
+    buttons?: { id: string; label: string; primary?: boolean }[]
+    note?: string
+  }
+  /** What a click on a chat link does. `panel` opens one of this plugin's panels and hands it
+   *  `reveal` through `orca.chatLinks.onReveal`. */
+  export type ChatLinkAction =
+    | { kind: 'none' }
+    | { kind: 'panel'; panel: string; reveal?: JsonValue }
+    | { kind: 'url'; url: string }
+    | { kind: 'file'; path: string; line?: number }
+  export type ChatLinkHandlers = {
+    /** Which of the matched texts name something real; only those become links. Without it,
+     *  every match is a link. */
+    resolve?(texts: string[], context: ChatLinkContext): string[] | Promise<string[]>
+    card?(
+      text: string,
+      context: ChatLinkContext
+    ): ChatLinkCard | null | Promise<ChatLinkCard | null>
+    open?(
+      text: string,
+      context: ChatLinkContext
+    ): ChatLinkAction | null | Promise<ChatLinkAction | null>
+    /** A card button; answer a new card to redraw it, and a `message` to show briefly. */
+    press?(
+      text: string,
+      button: string,
+      context: ChatLinkContext
+    ):
+      | { card?: ChatLinkCard | null; message?: string }
+      | null
+      | Promise<{ card?: ChatLinkCard | null; message?: string } | null>
+  }
   const hookContinue: unique symbol
   /** What `next(event)` returns; return it to let the chain go on. */
   export type HookContinue = { readonly [hookContinue]: true }
@@ -102,6 +145,10 @@ declare module 'orca/worker' {
       on<H extends PluginHookName>(hook: H, handler: HookHandler<H>): Disposable
     }
     readonly host: HostApi<'worker'>
+    /** Answers for `contributes.chatLinks`, by link id (Orca 1.4.317). */
+    readonly chatLinks: {
+      handle(linkId: string, handlers: ChatLinkHandlers): Disposable
+    }
     /** This plugin's panels and custom editors. */
     readonly panels: PanelsApi
     /** Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too. */

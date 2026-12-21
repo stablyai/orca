@@ -53,6 +53,9 @@ const invokeCommandArgsSchema = lazyZodSchema(() =>
   })
 )
 
+const chatLinkArgsSchema = lazyZodSchema(() =>
+  z.object({ pluginKey: z.string().min(1), request: z.unknown() })
+)
 const logsArgsSchema = lazyZodSchema(() => z.object({ pluginKey: z.string().min(1) }))
 
 // Preserve import compatibility; runtime RPC uses the Electron-free client-list module.
@@ -231,6 +234,24 @@ export function registerPluginHandlers(
     const parsed = invokeCommandArgsSchema.parse(args)
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
+  })
+
+  ipc.handle('plugins:chatLink', async (_event, args: unknown) => {
+    await pluginService.whenReady()
+    const parsed = chatLinkArgsSchema.parse(args)
+    const { requestPluginChatLink } =
+      await import('../../plugins/chat-links/plugin-chat-link-request')
+    return requestPluginChatLink(
+      {
+        findApprovedPlugin: (key) => pluginService.findApprovedPlugin(key),
+        ensureWorker: (plugin) => pluginService.eventDelivery.ensureWorker(plugin),
+        reveal: (key, panelId, payload) =>
+          void pluginService.panelBridge.reveal(key, panelId, payload),
+        log: (key) => (line) => pluginService.captureLog(key)('warn', line)
+      },
+      parsed.pluginKey,
+      parsed.request
+    )
   })
 
   ipc.handle('plugins:getLogs', async (_event, args: unknown) => {

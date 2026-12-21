@@ -1,0 +1,239 @@
+import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import type {
+  PluginChatLinkAction,
+  PluginChatLinkCard
+} from '../../../../../../shared/plugins/contributions/plugin-chat-link-contribution'
+import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatLinkClick } from '../actions/native-chat-link-click-context'
+import { CARD_OFFSET, WINDOW_MARGIN } from '../previews/link-peek-side'
+import { requestPluginChatLink, usePluginChatLinkKnown } from './plugin-chat-link-store'
+
+type CardState =
+  | { status: 'idle' | 'loading' | 'failed' }
+  | { status: 'ready'; card: PluginChatLinkCard | null }
+
+function fileHref(path: string, line: number | undefined): string {
+  const posix = path.replace(/\\/g, '/')
+  const url = `file://${encodeURI(posix.startsWith('/') ? posix : `/${posix}`)}`
+  return line ? `${url}#L${line}` : url
+}
+
+/** The chat's workspace: its owner's, else the focused one. */
+function useChatWorkspaceId(): string | null {
+  const owner = useNativeChatVisualOwner()
+  const active = useAppStoreKey('activeWorktreeId', (id) => (owner ? null : id))
+  return owner?.worktreeId ?? active ?? null
+}
+
+function PluginLinkCardBody({
+  state,
+  busy,
+  onPress
+}: {
+  state: CardState
+  busy: string | null
+  onPress: (button: string) => void
+}): ReactNode {
+  const t = useTranslate()
+  if (state.status === 'loading' || state.status === 'idle') {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {t('components.native-chat.pluginLink.loading', 'Loading…')}
+      </p>
+    )
+  }
+  if (state.status === 'failed') {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {t('components.native-chat.pluginLink.failed', 'Preview unavailable.')}
+      </p>
+    )
+  }
+  const card = state.status === 'ready' ? state.card : null
+  if (!card) {
+    return null
+  }
+  return (
+    <div className="flex flex-col gap-2 text-sm" data-tone={card.tone}>
+      <div className="flex flex-col gap-0.5">
+        <p className="font-semibold leading-snug">{card.title}</p>
+        {card.subtitle ? <p className="text-xs text-muted-foreground">{card.subtitle}</p> : null}
+      </div>
+      {card.text ? <p className="whitespace-pre-wrap leading-relaxed">{card.text}</p> : null}
+      {card.items?.length ? (
+        <ul className="ms-4 list-disc space-y-0.5 text-sm">
+          {card.items.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      ) : null}
+      {card.buttons?.length ? (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {card.buttons.map((button) => (
+            <Button
+              key={button.id}
+              type="button"
+              size="xs"
+              variant={button.primary ? 'default' : 'outline'}
+              disabled={busy !== null}
+              onClick={() => onPress(button.id)}
+            >
+              {button.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {card.note ? <p className="text-xs text-muted-foreground">{card.note}</p> : null}
+    </div>
+  )
+}
+
+/** Text a plugin's `contributes.chatLinks` pattern matched: a link once the plugin knows it. */
+export function NativeChatPluginLink({
+  pluginKey,
+  linkId,
+  text,
+  children
+}: {
+  pluginKey: string
+  linkId: string
+  text: string
+  children: ReactNode
+}): ReactNode {
+  const t = useTranslate()
+  const workspaceId = useChatWorkspaceId()
+  const known = usePluginChatLinkKnown(pluginKey, linkId, workspaceId, text)
+  const onLinkClick = useNativeChatLinkClick()
+  const [cardState, setCardState] = useState<CardState>({ status: 'idle' })
+  const [busy, setBusy] = useState<string | null>(null)
+  if (known !== 'yes') {
+    return <>{children}</>
+  }
+
+  const loadCard = (): void => {
+    setCardState({ status: 'loading' })
+    requestPluginChatLink(pluginKey, { link: linkId, kind: 'card', text, workspaceId })
+      .then((answer) =>
+        setCardState({ status: 'ready', card: answer.kind === 'card' ? answer.card : null })
+      )
+      .catch(() => setCardState({ status: 'failed' }))
+  }
+
+  const press = (button: string): void => {
+    setBusy(button)
+    requestPluginChatLink(pluginKey, { link: linkId, kind: 'press', text, button, workspaceId })
+      .then((answer) => {
+        if (answer.kind !== 'press') {
+          return
+        }
+        if (answer.result.card !== undefined) {
+          setCardState({ status: 'ready', card: answer.result.card })
+        }
+        if (answer.result.message) {
+          toast.success(answer.result.message)
+        }
+      })
+      .catch((error: unknown) =>
+        toast.error(
+          t('components.native-chat.pluginLink.pressFailed', 'The plugin could not do that.'),
+          { description: error instanceof Error ? error.message : undefined }
+        )
+      )
+      .finally(() => setBusy(null))
+  }
+
+  const run = (action: PluginChatLinkAction, event: React.MouseEvent<HTMLElement>): void => {
+    if (action.kind === 'panel') {
+      const plugin = usePluginPanelsStore
+        .getState()
+        .plugins.find((entry) => entry.pluginKey === pluginKey)
+      const panel = plugin?.panels.find((entry) => entry.id === action.panel)
+      if (panel) {
+        appStoreActions.setRightSidebarTab(panel.tabKey)
+        appStoreActions.setRightSidebarOpen(true)
+      }
+      return
+    }
+    if (action.kind === 'url') {
+      onLinkClick?.(event, action.url)
+      return
+    }
+    if (action.kind === 'file') {
+      onLinkClick?.(event, fileHref(action.path, action.line))
+    }
+  }
+
+  const open = (event: React.MouseEvent<HTMLElement>): void => {
+    event.preventDefault()
+    // Why: the answer arrives after dispatch, when React has cleared `currentTarget`.
+    const pending: React.MouseEvent<HTMLElement> = Object.create(event, {
+      currentTarget: { value: event.currentTarget }
+    })
+    requestPluginChatLink(pluginKey, { link: linkId, kind: 'open', text, workspaceId })
+      .then((answer) => {
+        if (answer.kind === 'open') {
+          run(answer.action, pending)
+        }
+      })
+      .catch((error: unknown) =>
+        toast.error(
+          t('components.native-chat.pluginLink.openFailed', 'Could not open {{text}}.', { text }),
+          {
+            description: error instanceof Error ? error.message : undefined
+          }
+        )
+      )
+  }
+
+  return (
+    <HoverCard
+      openDelay={350}
+      closeDelay={150}
+      onOpenChange={(next) => {
+        if (next && cardState.status !== 'ready' && cardState.status !== 'loading') {
+          loadCard()
+        }
+      }}
+    >
+      <HoverCardTrigger asChild>
+        <a
+          role="link"
+          tabIndex={0}
+          data-plugin-chat-link={`${pluginKey} ${linkId}`}
+          className="cursor-pointer text-primary underline decoration-dotted underline-offset-2 hover:text-primary/80"
+          onClick={open}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              open(event as unknown as React.MouseEvent<HTMLElement>)
+            }
+          }}
+        >
+          {children}
+        </a>
+      </HoverCardTrigger>
+      {cardState.status === 'ready' && cardState.card === null ? null : (
+        <HoverCardContent
+          side="top"
+          align="start"
+          sideOffset={CARD_OFFSET}
+          collisionPadding={WINDOW_MARGIN}
+          className={cn(
+            'flex max-h-(--radix-hover-card-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col'
+          )}
+        >
+          <div className="scrollbar-sleek min-h-0 overflow-y-auto">
+            <PluginLinkCardBody state={cardState} busy={busy} onPress={press} />
+          </div>
+        </HoverCardContent>
+      )}
+    </HoverCard>
+  )
+}

@@ -7,6 +7,7 @@ import {
 } from '../contributions/plugin-event-contribution'
 import type { PluginFileMatch } from '../contributions/plugin-file-match'
 import { validatePluginStatusBarItems } from '../contributions/plugin-status-bar-item-contribution'
+import { validatePluginChatLinks } from '../contributions/plugin-chat-link-contribution'
 
 type IdentifiedContribution = { id: string }
 type PathContribution = { path: string }
@@ -35,6 +36,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
+    chatLinks: { id: string }[]
   }
   capabilities: { kind: string }[]
 }
@@ -173,6 +175,14 @@ export function validatePluginManifestContributions(
   }
 
   validatePluginStatusBarItems(manifest.contributes, ctx)
+  validatePluginChatLinks(manifest.contributes, ctx)
+  if (!manifest.main && manifest.contributes.chatLinks.length > 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['main'],
+      message: 'required when contributes.chatLinks is non-empty'
+    })
+  }
   const commands = new Map(manifest.contributes.commands.map((command) => [command.id, command]))
   for (const [index, command] of manifest.contributes.commands.entries()) {
     if (command.action !== undefined && !isPluginCommandAliasActionId(command.action)) {

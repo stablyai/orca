@@ -14,6 +14,17 @@ import {
 
 export type PluginDisposable = { dispose(): void }
 
+type ChatLinkContext = { workspaceId: string | null; signal: AbortSignal }
+
+/** What a worker answers for one `contributes.chatLinks` entry; each part is optional. */
+export type PluginChatLinkHandlers = {
+  /** Which of these matched texts name something real; only those become links. */
+  resolve?(texts: string[], context: ChatLinkContext): unknown
+  card?(text: string, context: ChatLinkContext): unknown
+  open?(text: string, context: ChatLinkContext): unknown
+  press?(text: string, button: string, context: ChatLinkContext): unknown
+}
+
 export type PluginPanelRequestHandler = (
   input: unknown,
   context: { panel: PluginPanelCaller; signal: AbortSignal }
@@ -48,6 +59,10 @@ export type PluginWorkerOrcaApi = {
     call: HostCall
     /** Whether this host implements `method` for workers. */
     has(method: string): boolean
+  }
+  /** Answers for the plugin's `contributes.chatLinks`, by link id. */
+  chatLinks: {
+    handle(linkId: string, handlers: PluginChatLinkHandlers): PluginDisposable
   }
   /** The plugin's own panels and custom editors. */
   panels: {
@@ -105,6 +120,7 @@ export type PluginWorkerApiTables = {
   events: Map<string, Set<(payload: unknown) => void | Promise<void>>>
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
   panelRequests: Map<string, PluginPanelRequestHandler>
+  chatLinks: Map<string, PluginChatLinkHandlers>
   dataListeners: Record<PluginDataChanged['area'], Set<DataListener>>
 }
 
@@ -114,6 +130,7 @@ export function createPluginWorkerApiTables(): PluginWorkerApiTables {
     events: new Map(),
     hooks: new Map(),
     panelRequests: new Map(),
+    chatLinks: new Map(),
     dataListeners: { storage: new Set(), settings: new Set() }
   }
 }
@@ -194,6 +211,22 @@ export function createPluginWorkerOrcaApi(input: {
       call: (method: string, params?: unknown, options?: { signal?: AbortSignal }) =>
         hostCall(method, params, options),
       has: (method: string) => methodNames.has(method)
+    }),
+    chatLinks: Object.freeze({
+      handle(linkId: string, handlers: PluginChatLinkHandlers) {
+        if (typeof linkId !== 'string' || typeof handlers !== 'object' || handlers === null) {
+          throw new TypeError('orca.chatLinks.handle needs a link id and handlers')
+        }
+        const own = { ...handlers }
+        tables.chatLinks.set(linkId, own)
+        return {
+          dispose: () => {
+            if (tables.chatLinks.get(linkId) === own) {
+              tables.chatLinks.delete(linkId)
+            }
+          }
+        }
+      }
     }),
     panels: Object.freeze({
       handle(name: string, handler: PluginPanelRequestHandler) {

@@ -47,6 +47,9 @@ import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
+import { withNativeChatPluginLinks } from './native-chat-markdown-plugin-links'
+import { usePluginChatLinkMatchers } from '../links/plugin-links/plugin-chat-link-store'
+import type { PluginChatLinkMatcher } from '../../../../../shared/plugins/contributions/plugin-chat-link-matcher'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -260,15 +263,13 @@ function createNativeChatImageExtension(
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
   renderImages: boolean,
-  documentVariant: boolean
+  documentVariant: boolean,
+  pluginLinkMatchers: readonly PluginChatLinkMatcher[]
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const chat = withFileDestinations(
-    visualExtension,
-    mentionNames,
-    everyone,
-    slackMentions,
-    slackPeople
+  const chat = withNativeChatPluginLinks(
+    withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople),
+    pluginLinkMatchers
   )
   const base = documentVariant ? withInsightCallouts(chat) : chat
   return {
@@ -359,6 +360,7 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
+  const pluginLinkMatchers = usePluginChatLinkMatchers(variant === 'document')
   const extension = useMemo(
     () =>
       createNativeChatImageExtension(
@@ -369,12 +371,14 @@ export function NativeChatMarkdown({
         slackMentions,
         slackPeople,
         renderImages,
-        variant === 'document'
+        variant === 'document',
+        pluginLinkMatchers
       ),
     [
       everyone,
       mentionNames,
       onLinkClick,
+      pluginLinkMatchers,
       renderImages,
       slackMentions,
       slackPeople,
