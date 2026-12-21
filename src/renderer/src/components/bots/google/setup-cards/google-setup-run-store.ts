@@ -77,7 +77,13 @@ type SetupCall =
   | { method: 'bots.googleSetup.read'; params: { botId: string } }
   | {
       method: 'bots.googleSetup.answer'
-      params: { botId: string; card: GoogleSetupCard; values: string[] }
+      params: {
+        botId: string
+        card: GoogleSetupCard
+        values: string[]
+        runId?: string
+        copy?: number
+      }
     }
   | {
       method: 'bots.googleSetup.write'
@@ -182,11 +188,18 @@ export function useGoogleSetupBlocker(bot: BotRef): GoogleSetupBlocker | null {
 export async function answerGoogleSetup(
   bot: BotRef,
   card: GoogleSetupCard,
-  values: string[]
+  values: string[],
+  run = entries.get(botRefKey(bot))?.run
 ): Promise<void> {
   await call(bot, {
     method: 'bots.googleSetup.answer',
-    params: { botId: bot.id, card, values }
+    params: {
+      botId: bot.id,
+      card,
+      values,
+      runId: run?.id,
+      copy: run && card !== 'step' ? (run.cardCopies?.[card] ?? 0) : undefined
+    }
   })
 }
 
@@ -248,6 +261,6 @@ export async function startImportedGoogleSetupInChat(
   const run = await startGoogleSetupInChat(bot, 'add-connector')
   // A run past the key needs no import: an older host would re-run it and wake the bot.
   if (googleSetupAwaitsKey(run)) {
-    await answerGoogleSetup(bot, 'path', ['import'])
+    await answerGoogleSetup(bot, 'path', ['import'], run)
   }
 }

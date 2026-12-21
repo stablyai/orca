@@ -20,8 +20,14 @@ import {
 } from '../../../google/google-setup-runs'
 import { rewriteGoogleSetupWaitingCard } from '../../../google/google-setup-chat-cards'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { InvalidArgumentError } from '../core'
-import { setupChatOf } from './bots-setup-home'
+import { InvalidArgumentError, type RpcContext } from '../core'
+import {
+  callerSetupHome,
+  joinRunningGoogleSetup,
+  OUTSIDE_AGENT_CHAT,
+  requireSetupCaller,
+  setupChatOf
+} from './bots-setup-home'
 
 /** A change refused because only the owner's press on a card makes it, for the RPC caller. */
 export class OwnerCardRefusedError extends InvalidArgumentError {}
@@ -145,4 +151,24 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
   if (refusal) {
     throw new InvalidArgumentError(`${refusal} Run done again once it's sorted.`)
   }
+}
+
+/** A start, stamped with the caller's Home (an agent's, the chat it ran from: from outside its chats
+ *  it's refused, as its cards would have no Home). A person's other change only on a run in theirs. */
+export async function startedIn(
+  context: RpcContext,
+  botId: string,
+  params: { change: GoogleSetupChange; callerSessionId?: string }
+): Promise<GoogleSetupChange> {
+  const { change } = params
+  if (change.action !== 'start') {
+    await requireSetupCaller(context, 'google', botId)
+    return change
+  }
+  const home = callerSetupHome(context, botId, params.callerSessionId)
+  if (!home) {
+    throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
+  }
+  joinRunningGoogleSetup(botId, home)
+  return { ...change, home }
 }

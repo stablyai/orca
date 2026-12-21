@@ -232,13 +232,21 @@ export async function answerMobileGoogleSetup(
   hostKey: string,
   botId: string,
   card: GoogleSetupCard,
-  values: string[]
+  values: string[],
+  source?: GoogleSetupRun
 ): Promise<void> {
   const key = keyOf(hostKey, botId)
   const entry = entries.get(key)
   const ticket = entry ? ++entry.asked : 0
+  const run = source ?? entry?.setup?.run
   const reading = googleSetupAnswer.interpret(
-    await googleSetupAnswer.request(client, { botId, card, values })
+    await googleSetupAnswer.request(client, {
+      botId,
+      card,
+      values,
+      runId: run?.id,
+      copy: run && card !== 'step' ? (run.cardCopies?.[card] ?? 0) : undefined
+    })
   )
   if (entry) {
     apply(key, entry, ticket, reading)

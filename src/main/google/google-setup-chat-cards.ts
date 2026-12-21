@@ -99,6 +99,16 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   const handed = GOOGLE_SETUP_STEPS.find(
     (step) => googleSetupStepIsPersonsTurn(run, step) && step !== 'connect'
   )
+  if (
+    (!handed || handed === 'account') &&
+    !clientDone &&
+    !googleSetupAwaitsPath(run) &&
+    !run.account &&
+    !answered(run, 'account') &&
+    (run.accounts?.length ?? 0) > 1
+  ) {
+    return { ...ref, card: 'account' }
+  }
   if (handed) {
     return { ...ref, card: 'step', step: handed }
   }
@@ -107,9 +117,6 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   }
   if (googleSetupAwaitsPath(run)) {
     return { ...ref, card: 'path' }
-  }
-  if (!answered(run, 'account') && (run.accounts?.length ?? 0) > 1) {
-    return { ...ref, card: 'account' }
   }
   return !answered(run, 'services') && run.cardCopies?.services !== undefined
     ? { ...ref, card: 'services' }

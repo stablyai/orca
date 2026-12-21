@@ -120,14 +120,19 @@ export class GoogleSetupRuns {
       return copy > 0 ? { ...ref, copy } : ref
     })
     // Not a step forward, so `updatedAt` (which Paused reads) stays.
-    this.save({ ...current, cardCopies: copies, revision: current.revision + 1 })
+    this.save({
+      ...current,
+      cardCopies: copies,
+      cardChatSessionId: undefined,
+      revision: current.revision + 1
+    })
     return stamped
   }
 
   rememberCardChat(botId: string, runId: string, chat: string): void {
     const current = this.get(botId)
     if (current?.id === runId && current.cardChatSessionId !== chat) {
-      this.save({ ...current, cardChatSessionId: chat })
+      this.persist({ ...current, cardChatSessionId: chat })
     }
   }
 
@@ -222,11 +227,15 @@ export class GoogleSetupRuns {
     return this.runs
   }
 
-  private save(run: GoogleSetupRun): GoogleSetupRun {
+  private persist(run: GoogleSetupRun): void {
     const runs = { ...this.all(), [run.botId]: run }
     mkdirSync(dirname(this.path()), { recursive: true })
     writeFileAtomically(this.path(), `${JSON.stringify({ runs })}\n`)
     this.runs = runs
+  }
+
+  private save(run: GoogleSetupRun): GoogleSetupRun {
+    this.persist(run)
     for (const listener of this.listeners) {
       listener(run)
     }
