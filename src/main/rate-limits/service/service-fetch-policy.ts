@@ -37,10 +37,6 @@ import { keepLiveClaudeOnMissingOAuthScope, mergeFetchAlongsideLive } from './se
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUsage {
-  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
-    this.resolveLiveUsageAccount = resolver
-  }
-
   private bindUsage<T>(
     provider: LiveUsageProvider,
     home: string,
@@ -196,6 +192,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (!this.isClaudeOAuthUsageEnabled()) {
       return this.claudeUsageWithoutOAuth()
     }
+    this.observeClaudeFableUsage(fresh)
     this.lastClaudeCheckCompletedAt = fresh.updatedAt
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
     const current = this.state.claude

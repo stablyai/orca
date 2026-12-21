@@ -1,3 +1,5 @@
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { LiveUsageAccountResolver } from '../../providers/accounts/provider-live-usage-accounts'
 import type {
   AntigravityChatBilledMethod,
   ProviderRateLimits,
@@ -75,6 +77,53 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     return published
   }
 
+  protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
+  // A refusal is display evidence only. Never refresh the reading used for account selection.
+  protected fableLimit?: {
+    home: string
+    accountId: string
+    revision: string | number
+    reset: number
+    observedAt: number
+  }
+
+  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
+    this.resolveLiveUsageAccount = resolver
+  }
+
+  protected observeClaudeFableUsage(fresh: ProviderRateLimits): void {
+    const fact = this.fableLimit
+    if (
+      fact &&
+      fresh.status === 'ok' &&
+      fresh.fableWeekly &&
+      (fresh.fableUsageRequestedAt ?? 0) > fact.observedAt &&
+      fresh.usageMetadata?.readingAccount?.runtime === 'host' &&
+      fresh.usageMetadata.readingAccount.accountId === fact.accountId &&
+      (fresh.fableWeekly.resetsAt ?? fact.reset) >= fact.reset
+    ) {
+      this.fableLimit = undefined
+    }
+  }
+
+  protected publishedClaude(): ProviderRateLimits | null {
+    const source = this.state.claude
+    const fact = this.fableLimit
+    if (!fact || !source || fact.reset <= Date.now() || this.claudeFetchTarget.runtime !== 'host') {
+      return source
+    }
+    const slot = this.resolveLiveUsageAccount('claude', fact.home)
+    if (
+      !slot?.selectedOnHost ||
+      slot.account.accountId !== fact.accountId ||
+      slot.credentialRevision !== fact.revision ||
+      !isSameUsageSlot(source.usageMetadata?.readingAccount, slot.account)
+    ) {
+      return source
+    }
+    return { ...source, fableLimitResetAt: fact.reset }
+  }
+
   private publicationPending = false
   private publicationInFlight: Promise<void> | null = null
   protected publicationStopped = false
@@ -146,6 +195,15 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     if (update.provider === 'claude' || update.provider === 'codex') {
       this.bumpUsageRevision()
     }
+    this.queueAccountUsage(
+      update.provider === 'claude' && update.accountId === null && this.fableLimit
+        ? { ...update, rateLimits: this.publishedClaude() ?? update.rateLimits }
+        : update,
+      includeLegacyStream
+    )
+  }
+
+  protected queueAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
     if (!this.accountUsageDeltasEnabled()) {
       if (includeLegacyStream) {
         this.pushToRenderer()

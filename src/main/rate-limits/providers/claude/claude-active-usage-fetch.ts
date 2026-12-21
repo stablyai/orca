@@ -154,6 +154,7 @@ async function readActiveClaudeRateLimits(
             networkProxySettings: options?.networkProxySettings
           }
         : undefined
+    const requestedAt = Date.now()
     const usage = await fetchClaudeOAuthUsage(credentials.token, options?.signal, proxyAccount)
     if (usage.status !== 'ok') {
       return usage
@@ -167,6 +168,7 @@ async function readActiveClaudeRateLimits(
     }
     return {
       ...usage,
+      ...(usage.fableWeekly ? { fableUsageRequestedAt: requestedAt } : {}),
       ...(credentials.planType ? { planType: credentials.planType } : {}),
       ...(claudeResetGrants
         ? {
