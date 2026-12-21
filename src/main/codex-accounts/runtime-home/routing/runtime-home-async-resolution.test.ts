@@ -71,6 +71,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     writeFileSync(join(b, 'config.toml'), 'model = "synthetic-b"\n')
     const store = createStore(
       createSettings({
+        codexShareHistoryAcrossAccounts: false,
         codexManagedAccounts: [
           createCodexAccountRecord('A', 'a@synthetic.test', 'A', a),
           createCodexAccountRecord('B', 'b@synthetic.test', 'B', b)
@@ -86,6 +87,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     mkdirSync(join(a, 'rules'), { recursive: true })
     writeFileSync(join(a, 'rules', 'default.rules'), 'synthetic-local')
     writeFileSync(join(systemRules, 'global.rules'), 'synthetic-restriction')
+    await service.prepareAccountHistory(a, { forLaunch: true })
     const original = codexReplayAccount({ codexHome: a })
     const assertHome = (home: string | null) => {
       if (!codexReplayAccountMatches(original, { codexHome: home })) {

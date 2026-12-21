@@ -22,6 +22,7 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
 import {
   bindReplayAccountIdentity,
+  hasReplayAccountIdentity,
   replayAccountIdentityCurrent
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
@@ -179,7 +180,8 @@ export function fencedCodexLaunchPreparer(
   return async (input) => {
     const home = await prepare({
       ...input,
-      assertHome
+      assertHome,
+      reusePreparedLaunch: hasReplayAccountIdentity(fence)
     })
     assertHome(home)
     return home

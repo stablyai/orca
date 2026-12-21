@@ -4,6 +4,7 @@ import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limit
 
 export type CodexHomeLaunchOptions = {
   assertHome?: (home: string | null) => void
+  reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
