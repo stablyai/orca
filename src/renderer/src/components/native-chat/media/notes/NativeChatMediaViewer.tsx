@@ -125,6 +125,7 @@ function ViewerBody({
   const startWithNotes = Boolean(notes?.length) || (startAnnotating && annotatable)
   const [wantsAnnotating, setAnnotating] = useState(startWithNotes)
   const [panelHidden, setPanelHidden] = useState(false)
+  const [dockWidth, setDockWidth] = useState(0)
   const isVideo = kind === 'video'
   const videoContext = isVideo ? (videoTab ? 'tab' : 'chat') : undefined
   const pinned = useNotedImage(currentSrc, refreshingSrc, editor.imageSrc)
@@ -401,6 +402,7 @@ function ViewerBody({
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? video.notice(annotating, scale) : notice}
+          onControlsWidthChange={panelShown === 'wide' ? setDockWidth : undefined}
         />
       </div>
       {panelShown ? (
@@ -408,7 +410,7 @@ function ViewerBody({
           editor={editor}
           videoContext={videoContext}
           layout={panelShown}
-          stage={{ panZoom, contentSize: loaded?.size ?? null }}
+          stage={{ panZoom, contentSize: loaded?.size ?? null, dockWidth, hasTransport: isVideo }}
           keepRemovalNotice={!hasUsableOriginal}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
