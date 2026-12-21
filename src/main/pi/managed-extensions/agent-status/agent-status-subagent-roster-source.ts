@@ -1,8 +1,8 @@
 // Hold Pi completion until its observed subagents finish.
 
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import { runTimers, runnerExitHandlers } from './agent-status-subagent-timers-source'
 import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   AGENT_TYPE_MAX_LENGTH
@@ -18,9 +18,9 @@ const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
   PI_CHILD_WORK_ROSTER_MAX_ENTRIES * (AGENT_SUBAGENT_ID_MAX_LENGTH * 3 + 16) + 16
 
 // Build retried/coalesced posts from the roster live at delivery.
-export function getPiSubagentSnapshotSourceLines(): string[] {
+export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): string[] {
   return [
-    'type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object }',
+    `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number' : ''} }`,
     'type SubagentRoster = { active: Set<string>; exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }',
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
@@ -148,6 +148,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     '    lifecycleState.active.clear()',
     '    lifecycleState.exited?.clear()',
     '    subagentDetails.clear()',
+    ...(kind === 'pi' ? ['    inheritedChildren.clear()'] : []),
     '    lifecycleState.waiting = false',
     '    nativeChatRosterChanged()',
     '  }',
@@ -173,45 +174,6 @@ export function rosterSubscriptionLines(): string[] {
 
 export const drainExitedSubagentsLine =
   '    for (const id of lifecycleState.exited ?? []) forgetSubagent(id)'
-
-function runTimers(kind: PiAgentKind, statusOnly: (...lines: string[]) => string[]): string[] {
-  return [
-    // Runner exit can precede self-reported completion by ~150ms; allow that path and its wake turn first.
-    '  const RUNNER_EXIT_GRACE_MS = 2000',
-    ...statusOnly(
-      // Re-post well inside the host freshness window, so live children never look silent.
-      `  const HELD_TURN_REPOST_INTERVAL_MS = ${AGENT_STATUS_STALE_AFTER_MS / 3}`,
-      // Stop restating a hold whose children report nothing for a day (pi-subagents' stale-run bound); host freshness then decays it.
-      '  const HELD_TURN_MAX_QUIET_MS = 24 * 60 * 60 * 1000'
-    ),
-    '  function clearRunnerExitCheck(): void {',
-    '    if (lifecycleState.runnerExitCheck != null) clearTimeout(lifecycleState.runnerExitCheck)',
-    '    lifecycleState.runnerExitCheck = null',
-    '  }',
-    ...statusOnly(
-      '  function clearHeldTurnRepostCheck(): void {',
-      '    if (lifecycleState.heldTurnRepostCheck != null) clearTimeout(lifecycleState.heldTurnRepostCheck)',
-      '    lifecycleState.heldTurnRepostCheck = null',
-      '  }',
-      // A child-held turn posts nothing of its own, so keep restating it with the live roster.
-      '  function syncHeldTurnRepostCheck(): void {',
-      ...(kind === 'pi' ? ['    if (rosterOnly) return'] : []),
-      '    if (!isHeldByChildren()) {',
-      '      clearHeldTurnRepostCheck()',
-      '      return',
-      '    }',
-      '    if (lifecycleState.heldTurnRepostCheck != null) return',
-      '    lifecycleState.heldTurnRepostCheck = setTimeout(() => {',
-      '      lifecycleState.heldTurnRepostCheck = null',
-      '      if (Date.now() - (lifecycleState.lastChildEventAt ??= Date.now()) >= HELD_TURN_MAX_QUIET_MS) return',
-      '      if (lifecycleState.waiting) postSubagentsUpdate()',
-      '      syncHeldTurnRepostCheck()',
-      '    }, HELD_TURN_REPOST_INTERVAL_MS)',
-      "    if (typeof lifecycleState.heldTurnRepostCheck.unref === 'function') lifecycleState.heldTurnRepostCheck.unref()",
-      '  }'
-    )
-  ]
-}
 
 function managedStatusUpdates(): string[] {
   return [
@@ -254,11 +216,32 @@ function managedStatusUpdates(): string[] {
 
 export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed = true): string[] {
   const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
+  const piOnly = (...lines: string[]): string[] => (kind === 'pi' ? lines : [])
   return [
     ...runTimers(kind, statusOnly),
+    ...piOnly(
+      '  const inheritedChildren = new Map<string, Set<string>>()',
+      '  function indexInheritedChildren(): void {',
+      '    for (const [id, detail] of subagentDetails) {',
+      '      if (!detail.parent || detail.registration === registration) continue',
+      '      const children = inheritedChildren.get(detail.parent)',
+      '      if (children) children.add(id)',
+      '      else inheritedChildren.set(detail.parent, new Set([id]))',
+      '    }',
+      '  }',
+      '  indexInheritedChildren()'
+    ),
     '  function forgetSubagent(id: string): void {',
     '    lifecycleState.active.delete(id)',
     '    lifecycleState.exited?.delete(id)',
+    ...piOnly(
+      '    if (!lifecycleState.exited?.size && lifecycleState.runnerExitCheck != null) clearRunnerExitCheck()',
+      '    const parent = subagentDetails.get(id)?.parent',
+      '    if (parent) {',
+      '      const children = inheritedChildren.get(parent)',
+      '      if (children?.delete(id) && !children.size) inheritedChildren.delete(parent)',
+      '    }'
+    ),
     '    subagentDetails.delete(id)',
     '    nativeChatRosterChanged()',
     ...statusOnly('    syncHeldTurnRepostCheck()'),
@@ -296,8 +279,12 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     "    if (nativeChatUi) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')",
     '    forgetSubagent(id)',
     // Reload loses old runner-exit delivery; finishing their parent must retire those children.
-    '    for (const [childId, detail] of subagentDetails) {',
-    '      if (detail.parent !== id || detail.registration === registration) continue',
+    ...(kind === 'pi'
+      ? ['    for (const childId of inheritedChildren.get(id) ?? []) {']
+      : [
+          '    for (const [childId, detail] of subagentDetails) {',
+          '      if (detail.parent !== id || detail.registration === registration) continue'
+        ]),
     ...statusOnly('      wasVisible ||= isVisibleSubagent(lifecycleState, childId)'),
     '      forgetSubagent(childId)',
     '    }',
@@ -306,32 +293,8 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
           '    if (lifecycleState.waiting && postAgentEndOnce()) return',
           '    if (wasVisible) postSubagentsUpdate()'
         ]
-      : ['    lifecycleState.onRunnerExitSettled?.()']),
-    '  }',
-    // Awaited workflow children publish only runner exit, never async-complete.
-    '  lifecycleState.onRunnerExitSettled = (): void => {',
-    ...(managed
-      ? ['    if (lifecycleState.waiting) postAgentEndOnce()']
       : ['    clearRunnerExitCheck()', drainExitedSubagentsLine]),
     '  }',
-    '  lifecycleState.onRunnerExit = (event: unknown): void => {',
-    "    const runId = event && typeof event === 'object' ? (event as { runId?: unknown }).runId : undefined",
-    "    if (typeof runId !== 'string' || !lifecycleState.active.has(runId)) return",
-    ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),
-    '    if (!lifecycleState.exited) lifecycleState.exited = new Set<string>()',
-    ...statusOnly('    const wasVisible = isVisibleSubagent(lifecycleState, runId)'),
-    '    lifecycleState.exited.add(runId)',
-    '    nativeChatRosterChanged()',
-    ...statusOnly(
-      '    if (wasVisible) postSubagentsUpdate()',
-      '    if (!lifecycleState.waiting) return'
-    ),
-    '    clearRunnerExitCheck()',
-    '    lifecycleState.runnerExitCheck = setTimeout(() => {',
-    '      lifecycleState.runnerExitCheck = null',
-    '      lifecycleState.onRunnerExitSettled?.()',
-    '    }, RUNNER_EXIT_GRACE_MS)',
-    "    if (typeof lifecycleState.runnerExitCheck.unref === 'function') lifecycleState.runnerExitCheck.unref()",
-    '  }'
+    ...runnerExitHandlers(kind, statusOnly)
   ]
 }

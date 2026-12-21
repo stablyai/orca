@@ -122,7 +122,7 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     ...(kind === 'pi' ? ['let piUiPromptDepth = 0', 'let piTurnInFlight = false'] : []),
     ...modelMetadataSourceLines,
     '',
-    ...getPiSubagentSnapshotSourceLines(),
+    ...getPiSubagentSnapshotSourceLines(kind),
     ...sessionMetadataSourceLines,
     '',
     '// Stat/mtime caching avoids reparsing endpoint files during streaming events.',

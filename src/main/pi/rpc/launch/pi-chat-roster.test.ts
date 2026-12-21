@@ -2,7 +2,7 @@ import { mkdtempDisposableSync } from 'node:fs'
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { assert, expect, it, vi } from 'vitest'
 import type { AgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
@@ -17,7 +17,9 @@ import { createAgentStatusExtensionHarness } from '../../managed-extensions/agen
 import {
   complete,
   exitRunner,
-  startChild
+  startChild,
+  startWorkflow,
+  WORKFLOW
 } from '../../managed-extensions/agent-status/agent-status-subagent-event-fixtures'
 import { PI_RPC_AGENT } from '../../rpc-agent-definition'
 import { piLaunchKey } from '../relay/pi-relay-launch'
@@ -208,23 +210,27 @@ it('keeps managed completions live until Pi removes subscriptions on reload', as
   expect(pi.rosterSizes()).toEqual([0, 0, 0])
 })
 
-it('retires exited workflow children and accepts late outcomes and reused IDs', async ({
-  onTestFinished
-}) => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const { rosterExtension } = await launch(dir.path, false, admission)
+async function timedRoster(root: string, onTestFinished: (cleanup: () => void) => void) {
+  const { rosterExtension } = await launch(root, false, admission)
   if (!rosterExtension) {
     throw new Error('Missing roster extension')
   }
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   onTestFinished(() => {
     vi.useRealTimers()
   })
-  const pi = createAgentStatusExtensionHarness({
+  return createAgentStatusExtensionHarness({
     kind: 'pi',
     extensionSources: [await readFile(rosterExtension, 'utf8')],
     env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
   })
+}
+
+it('retires exited workflow children and accepts late outcomes and reused IDs', async ({
+  onTestFinished
+}) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const pi = await timedRoster(dir.path, onTestFinished)
   const evidence: AgentChildWorkEvidence[] = []
   const chat = new PiRpcChildWorkRoster((rows) => evidence.push(...rows), PI_RPC_SUBAGENTS_CHANNEL)
   await pi.callHook(
@@ -264,6 +270,68 @@ it('retires exited workflow children and accepts late outcomes and reused IDs', 
   startChild(pi, 'c1')
   await Promise.resolve()
   expect(chat.liveIds()).toEqual(['c1'])
+})
+
+it('retires each runner after its grace during a continuous 1 Hz exit stream', async ({
+  onTestFinished
+}) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const pi = await timedRoster(dir.path, onTestFinished)
+  await pi.callHook('session_start', {})
+  startWorkflow(pi)
+  const details = pi.rosterDetails()
+  assert.isDefined(details)
+  for (let i = 0; i < 10; i++) {
+    startChild(pi, String(i))
+    exitRunner(pi, String(i))
+    if (i === 4) {
+      await pi.reloadPi()
+      await pi.callHook('session_start', { reason: 'reload' })
+    }
+    await vi.advanceTimersByTimeAsync(1000)
+    expect([...details.keys()]).toEqual([WORKFLOW, String(i)])
+    expect(pi.rosterSizes()).toEqual([2, 2, 1])
+    expect(vi.getTimerCount()).toBe(1)
+  }
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(pi.rosterSizes()).toEqual([1, 1, 0])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('bounds visits for 1,000 completions and clears inherited children by parent', async () => {
+  const pi = createAgentStatusExtensionHarness({
+    kind: 'pi',
+    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
+  })
+  await pi.callHook('session_start', {})
+  for (let i = 0; i < 1000; i++) {
+    startChild(pi, String(i))
+  }
+  await Promise.resolve()
+  const details = pi.rosterDetails()
+  assert.isDefined(details)
+  let visits = 0
+  details[Symbol.iterator] = function* () {
+    for (const entry of details.entries()) {
+      visits++
+      yield entry
+    }
+    return undefined
+  }
+  for (let i = 0; i < 1000; i++) {
+    complete(pi, String(i))
+  }
+  expect(visits).toBeLessThanOrEqual(1000)
+  expect(pi.rosterSizes()).toEqual([0, 0, 0])
+
+  startWorkflow(pi)
+  startChild(pi, 'inherited')
+  startChild(pi, 'other', 'another-parent')
+  await pi.reloadPi()
+  await pi.callHook('session_start', { reason: 'reload' })
+  startChild(pi, 'current')
+  complete(pi, WORKFLOW)
+  expect([...details.keys()]).toEqual(['other', 'current'])
 })
 
 it('keeps direct and relay launches usable when the optional roster cannot be cached', async () => {

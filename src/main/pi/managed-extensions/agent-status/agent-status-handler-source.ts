@@ -260,7 +260,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    return true',
     '  }',
     '',
-    ...getAgentStatusRunCloseOutSourceLines(),
+    ...getAgentStatusRunCloseOutSourceLines(kind),
     '  function checkPendingAgentEnd(): void {',
     '    pendingAgentEndCheck = null',
     '    const ctx = pendingAgentEndContext',

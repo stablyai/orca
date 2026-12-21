@@ -67,7 +67,7 @@ export function getAgentStatusSessionBoundaryHandlerSourceLines(kind: PiAgentKin
   ]
 }
 
-export function getAgentStatusRunCloseOutSourceLines(): string[] {
+export function getAgentStatusRunCloseOutSourceLines(kind: PiAgentKind): string[] {
   return [
     // pi-subagents reattaches parked runs and repeats their completion after resume.
     '  function restoreParkedSubagents(): void {',
@@ -80,6 +80,7 @@ export function getAgentStatusRunCloseOutSourceLines(): string[] {
     '      lifecycleState.active.add(id)',
     '      subagentDetails.set(id, detail)',
     '    }',
+    ...(kind === 'pi' ? ['    indexInheritedChildren()'] : []),
     '    nativeChatRosterChanged()',
     '    if (!isHeldByChildren()) return',
     '    lifecycleState.lastChildEventAt = Date.now()',

@@ -65,6 +65,7 @@ export type AgentStatusExtensionHarness = {
   // /reload also reevaluates the module, preserving globalThis.
   reloadPi: (sources?: string[]) => Promise<void>
   rosterSizes: () => number[]
+  rosterDetails: () => Map<string, unknown> | undefined
   // OMP task children share the module factory but use independent event buses.
   registerTaskChild: () => (name: string, event: unknown) => void
 }
@@ -297,9 +298,7 @@ export function createAgentStatusExtensionHarness(args: {
     callHook,
     emitPiEvent: (name, event) => piEvents.emit(name, event),
     piEventListenerCount: (name) => piEvents.listenerCount(name),
-    reload: () => {
-      registerInto(handlers)
-    },
+    reload: () => registerInto(handlers),
     replacePiSession: async (reason, targetSessionFile) => {
       await callHook('session_shutdown', { reason, targetSessionFile })
       piEvents = new EventEmitter()
@@ -312,6 +311,7 @@ export function createAgentStatusExtensionHarness(args: {
       handlerLists = leadHandlerLists
       return (name, event) => childBus.emit(name, event)
     },
+    rosterDetails: () => context.__orcaPiSubagents?.details,
     rosterSizes: () => {
       const roster = context.__orcaPiSubagents
       if (!roster) {
