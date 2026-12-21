@@ -27,6 +27,7 @@ import {
 import { useRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import { useRichMarkdownPendingFocus } from './useRichMarkdownPendingFocus'
 import { useRichMarkdownPendingAnchor } from './useRichMarkdownPendingAnchor'
+import { useRichMarkdownLineReveal } from './useRichMarkdownLineReveal'
 import { useRichMarkdownSuperscriptLinkSetup } from '../citations/useRichMarkdownSuperscriptLinkSetup'
 import {
   formatSelectedHtmlSuperscriptLinkStatus,
@@ -38,6 +39,7 @@ import { appStoreActions } from '@/store/actions'
 
 export default function RichMarkdownEditor({
   fileId,
+  lineReveal,
   viewStateId,
   content,
   filePath,
@@ -80,11 +82,9 @@ export default function RichMarkdownEditor({
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
   const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
-  const { codec, htmlSuperscriptLinkContext, worktreeRoot } = useRichMarkdownSuperscriptLinkSetup({
-    filePath,
-    runtimeEnvironmentId,
-    worktreeId
-  })
+  const fileLocation = { filePath, worktreeId, runtimeEnvironmentId }
+  const { codec, htmlSuperscriptLinkContext, worktreeRoot } =
+    useRichMarkdownSuperscriptLinkSetup(fileLocation)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const menu = useRichMarkdownMenuController({ markdownDocuments })
   const isMac = navigator.userAgent.includes('Mac')
@@ -135,11 +135,9 @@ export default function RichMarkdownEditor({
   )
 
   const reconcileRoundTripRef = useRichMarkdownReconcileRoundTrip({
+    ...fileLocation,
     htmlSuperscriptLinkContext,
-    filePath,
     externalSshTargetId,
-    runtimeEnvironmentId,
-    worktreeId,
     worktreeRoot
   })
 
@@ -159,14 +157,12 @@ export default function RichMarkdownEditor({
   })
 
   const editor = useRichMarkdownEditorInstance({
+    ...fileLocation,
     codec,
     htmlSuperscriptLinkContext,
     content,
-    filePath,
-    worktreeId,
     worktreeRoot,
     externalSshTargetId,
-    runtimeEnvironmentId,
     isMac,
     richMarkdownSpellcheckEnabled,
     runtimeTarget,
@@ -247,7 +243,7 @@ export default function RichMarkdownEditor({
   })
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
-  useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  const cancelScrollRestore = useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
 
   useModifierHeldClass(rootRef, isMac)
 
@@ -282,6 +278,15 @@ export default function RichMarkdownEditor({
     slashMenuSetter: menu.setSlashMenu,
     worktreeId,
     worktreeRoot
+  })
+
+  useRichMarkdownLineReveal({
+    ...autoFocusTarget,
+    request: lineReveal,
+    cancelScrollRestore,
+    content,
+    lineOffset: markdownSourceLineOffset,
+    revealSourceRange: review.revealSourceRange
   })
 
   const handleLocalImagePick = useLocalImagePick(editor, filePath, worktreeId, runtimeEnvironmentId)
