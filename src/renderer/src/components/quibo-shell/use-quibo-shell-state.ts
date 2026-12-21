@@ -120,12 +120,15 @@ export function useQuiboShellState() {
     [computers, selectedHostId]
   )
   // Why: status polls rebuild `computers`; keying on id keeps refreshAll (and the snapshot) stable across them.
-  const activeComputerId = activeComputer.id
-  const activeIsLocal = activeComputer.isLocal
+  const targetKind = activeComputer.target.kind
+  const targetEnvId =
+    activeComputer.target.kind === 'environment' ? activeComputer.target.environmentId : null
   const target = useMemo<RuntimeClientTarget>(
     () =>
-      activeIsLocal ? { kind: 'local' } : { kind: 'environment', environmentId: activeComputerId },
-    [activeComputerId, activeIsLocal]
+      targetKind === 'environment' && targetEnvId
+        ? { kind: 'environment', environmentId: targetEnvId }
+        : { kind: 'local' },
+    [targetKind, targetEnvId]
   )
   const computersRef = useRef(computers)
   useEffect(() => {

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import type { QuiboMachineOverview } from './quibo-shell-types'
+import { ALL_MACHINES_ID, type QuiboMachineOverview } from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
 
 export type FleetSessionEntry = {
@@ -111,7 +111,9 @@ export function QuiboFleetTree({
 
               {isOpen ? (
                 <div className="mt-0.5 ml-3 border-l border-[#232327] pl-2">
-                  {isSelectedMachine && sessionTabs.length > 0 ? (
+                  {(isSelectedMachine ||
+                    (activeHostId === ALL_MACHINES_ID && entry.computer.isLocal)) &&
+                  sessionTabs.length > 0 ? (
                     <div className="mb-1">
                       {sessionTabs.map((tab) => (
                         <button
@@ -206,7 +208,12 @@ export function QuiboFleetTree({
                     )
                   })}
 
-                  {entry.orgs.length === 0 && (!isSelectedMachine || sessionTabs.length === 0) ? (
+                  {entry.orgs.length === 0 &&
+                  (!(
+                    isSelectedMachine ||
+                    (activeHostId === ALL_MACHINES_ID && entry.computer.isLocal)
+                  ) ||
+                    sessionTabs.length === 0) ? (
                     <div className="px-1.5 py-0.5 text-[11px] text-[#52525b]">· no orgs</div>
                   ) : null}
                 </div>
