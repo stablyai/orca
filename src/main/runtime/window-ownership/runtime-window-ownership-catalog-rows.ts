@@ -33,6 +33,8 @@ export class WindowMembershipScan {
   private source?: readonly Worktree[]
   private remaining?: Map<WorkspaceIdentity, Worktree>
 
+  constructor(readonly isAssigned: (workspace: WorkspaceIdentity) => boolean) {}
+
   read(scan: readonly Worktree[] | undefined): Iterable<Worktree> {
     if (scan && scan !== this.source) {
       this.source = scan
@@ -76,11 +78,14 @@ export function collectUnfilteredCatalogRows(
   const localWorktrees = produced ?? membershipScan?.read(current) ?? current ?? []
   const pendingCreated = deps.getPendingCreatedWorktrees?.()
   for (const wt of localWorktrees) {
-    if (!current && parseWorkspaceKey(wt.id)?.type === 'folder') {
-      continue
-    }
     const hostId = rowHostOf(wt.hostId)
     const identity = workspaceIdentityOf(hostId, wt.id)
+    if (
+      !current &&
+      (!membershipScan?.isAssigned(identity) || parseWorkspaceKey(wt.id)?.type === 'folder')
+    ) {
+      continue
+    }
     const pending = pendingCreated?.get(identity)
     // Scan rows stay authoritative once they carry the fresh instanceId; only supersede when a stale scan predates a re-create (Decision 5).
     const row =
