@@ -50,7 +50,9 @@ export async function readPiSessionStartedAt(sessionFile: string): Promise<numbe
 export function seedPiSessionMetrics(session: PiRpcSession, sessionFile: string): void {
   void readPiSessionStartedAt(sessionFile)
     .then((startedAt) => {
-      session.turns.context.setSessionStartedAt(startedAt ?? Date.now())
+      if (startedAt !== undefined) {
+        session.turns.context.setSessionStartedAt(startedAt)
+      }
       return session.connection.request('get_session_stats')
     })
     .then((stats) => {
