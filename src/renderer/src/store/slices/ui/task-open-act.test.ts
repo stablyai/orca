@@ -6,6 +6,7 @@ import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-n
 
 beforeEach(() => {
   useAppStore.setState({
+    activeView: 'terminal',
     taskOpenAct: { nonce: 0, source: 'github' },
     consumedTaskOpenActNonce: 0,
     taskPageData: {},
@@ -19,6 +20,27 @@ it('records the source an opened Tasks shows, once', () => {
   useAppStore.getState().openTaskPage({ taskSource: 'jira' }, { recordTasksInteraction: false })
   expect([consume(), consume()]).toEqual(['jira', null])
 })
+
+it.each([
+  [
+    'a tap on the Tasks button',
+    () => useAppStore.getState().openTaskPage({}, { recordTasksInteraction: false })
+  ],
+  [
+    'a tap into the source it shows',
+    () =>
+      useAppStore.getState().openTaskPage({ taskSource: 'jira' }, { recordTasksInteraction: false })
+  ],
+  ['Back to its list', () => applyWorktreeNavViewEntry('tasks')]
+])(
+  'spends a re-entry into the mounted Tasks page, which runs no list pass: %s',
+  (_label, reenter) => {
+    useAppStore.getState().openTaskPage({ taskSource: 'jira' }, { recordTasksInteraction: false })
+    consume()
+    reenter()
+    expect(consume()).toBeNull()
+  }
+)
 
 it('records no entry for a row opened inside Tasks', () => {
   useAppStore
