@@ -37,7 +37,7 @@ import {
   canLoadAcpVisuals
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-import { withOpenCodeLookAroundEnvironment } from '../../opencode/opencode-look-around-policy'
+import { withOpenCodeLookAroundEnv } from '../../opencode/opencode-look-around-policy'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
   acpProcessEnvironment,
@@ -191,7 +191,7 @@ export function acpStructuredLaunchPart(
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
-    const readOnly = withOpenCodeLookAroundEnvironment(afterSkill, basis.readOnly, versioned)
+    const readOnly = withOpenCodeLookAroundEnv(afterSkill, basis.readOnly, versioned, inherited)
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
       env,

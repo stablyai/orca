@@ -5,6 +5,7 @@ import {
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 
 const OPENCODE_LOOK_AROUND_AGENT = 'orca-look-around'
 
@@ -73,10 +74,11 @@ function withOpenCodeLookAroundPolicy(
   })
 }
 
-export function withOpenCodeLookAroundEnvironment(
+export function withOpenCodeLookAroundEnv(
   launch: { env: Record<string, string>; envToDelete: string[] },
   readOnly: ReadOnlySessionMode | null,
   versioned: { spec: { agent: string }; launchedVersion: string | null },
+  inherited: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): { env: Record<string, string>; envToDelete: string[] } {
   const { spec, launchedVersion } = versioned
@@ -85,7 +87,7 @@ export function withOpenCodeLookAroundEnvironment(
   }
   const key = 'OPENCODE_CONFIG_CONTENT'
   const policy = withOpenCodeLookAroundPolicy(
-    readEnvironmentVariable(launch.env, key, platform),
+    readEnvironmentVariable(resolveProviderChildEnv(launch, inherited), key, platform),
     launchedVersion
   )
   if (policy === null) {
