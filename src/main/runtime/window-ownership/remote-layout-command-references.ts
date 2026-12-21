@@ -33,10 +33,10 @@ export function hiddenRemoteLayoutReference(
     return hidden.has(id)
   }
   const visit = (node: object, key: string): LayoutRefusalCode | undefined => {
-    const record = node as Record<string, unknown>
-    key = typeof record.workspace === 'string' ? record.workspace : key
-    for (const [field, item] of Object.entries(record)) {
-      const groupKey = typeof record.toWorkspace === 'string' ? record.toWorkspace : key
+    key = 'workspace' in node && typeof node.workspace === 'string' ? node.workspace : key
+    const groupKey =
+      'toWorkspace' in node && typeof node.toWorkspace === 'string' ? node.toWorkspace : key
+    for (const [field, item] of Object.entries(node)) {
       if (
         ['groupId', 'toGroupId', 'besideGroupId', 'besideLastGroupId'].includes(field) &&
         typeof item === 'string' &&
