@@ -215,12 +215,13 @@ export async function launchAgentSessionContinuation({
   const handoffReceipt = validateDestination
     ? { createUnconfirmed: false, contextNotSent: false, draftPending: false }
     : undefined
-  const canOpen = validateDestination
-    ? () => {
-        cancelled ||= signal?.aborted || !validateDestination(executionHostId)
-        return !cancelled
-      }
-    : undefined
+  const localPaste = { pasted: false, submitted: false }
+  // After local tab creation the dialog closes, but the destination must still be eligible.
+  const beforePaste = (): boolean => {
+    cancelled ||= validateDestination?.(executionHostId) === false
+    return !cancelled
+  }
+  const canOpen = validateDestination ? () => !signal?.aborted && beforePaste() : undefined
   const result = launchAgentInNewTabWithOutcome({
     ...delivery,
     agentSessionLaunchPlan: plan,
@@ -233,6 +234,7 @@ export async function launchAgentSessionContinuation({
           }) !== false
       : undefined,
     canOpenAfterAdmission: canOpen,
+    localHandoff: validateDestination ? { pasteReceipt: localPaste, beforePaste } : undefined,
     handoffReceipt
   })
   if (!result || 'refused' in result) {
@@ -295,7 +297,13 @@ export async function launchAgentSessionContinuation({
     void result.promptDeliveryResult
       .then((delivery) => {
         if (!delivery.delivered && !delivery.failureNotified && !delivery.unconfirmed) {
-          notifyDeliveryFailed(label, prompt)
+          if (localPaste.pasted) {
+            notifyDraftPending(label, workspaceName)
+          } else if (handoffReceipt && cancelled) {
+            notifyContextNotSent(label, workspaceName, prompt)
+          } else {
+            notifyDeliveryFailed(label, prompt)
+          }
         }
       })
       .catch((error) => {

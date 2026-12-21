@@ -53,7 +53,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   latchedHostCheck?: RemoteRuntimeClientHandshake,
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
@@ -198,6 +199,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               requestSelection?.onDispatch?.()
               keyedRequestUnsent = false
               ws?.send(frame)
+              onDispatched?.()
             }
           })
         } catch (error) {

@@ -75,6 +75,14 @@ export function AgentSessionContinuationDialog({
   const initialCwd = destination?.path ?? request?.initialCwd
   const workspace = worktreeId ? worktreeLaunchWorkspace(worktreeId) : null
   const abortRef = useRef<AbortController | null>(null)
+  const activeStart = useRef<{ request: AgentSessionContinuationRequest } | null>(null)
+  // Losing the destination stops delivery, but the same dialog still owns the result.
+  useLayoutEffect(
+    () => () => {
+      activeStart.current = null
+    },
+    [open, request]
+  )
   const agentFieldRef = useRef<HTMLDivElement>(null)
   const contextLabelId = useId()
   const settings = useAppStoreKey('settings')
@@ -98,19 +106,11 @@ export function AgentSessionContinuationDialog({
     mode: AgentSessionContinuationContextMode
   } | null>(null)
   // One start's own token: a closed or reopened dialog no longer waits on a start it left behind.
-  const [startingFor, setStartingFor] = useState<{
-    request: AgentSessionContinuationRequest
-  } | null>(null)
-  if (!open) {
-    if (pick) {
-      setPick(null)
-    }
-    if (contextPick) {
-      setContextPick(null)
-    }
-    if (startingFor) {
-      setStartingFor(null)
-    }
+  const [startingFor, setStartingFor] = useState<typeof activeStart.current>(null)
+  if (!open && (pick || contextPick || startingFor)) {
+    setPick(null)
+    setContextPick(null)
+    setStartingFor(null)
   }
   const contextMode = contextPick?.request === request ? contextPick.mode : 'focused'
   const starting = open && startingFor?.request === request
@@ -224,7 +224,7 @@ export function AgentSessionContinuationDialog({
       return
     }
     const start = { request }
-    // Aborts when the dialog closes or moves to another request; a sent launch still settles.
+    activeStart.current = start
     const signal = abortRef.current?.signal
     setStartingFor(start)
     const launched = await launchAgentSessionContinuation({
@@ -251,7 +251,7 @@ export function AgentSessionContinuationDialog({
     })
     setStartingFor((current) => (current === start ? null : current))
     // A late finish is reported by the launch's own owners, never by a dialog it no longer holds.
-    if (launched && !signal?.aborted) {
+    if (launched && activeStart.current === start) {
       onOpenChange(false)
       if (launched === true) {
         onStarted?.()

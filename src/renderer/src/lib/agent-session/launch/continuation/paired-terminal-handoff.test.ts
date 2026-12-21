@@ -55,6 +55,9 @@ it.each([
   ['available with a masked create', 'unconfirmed', 1],
   ['available but disconnected before dispatch', false, 0],
   ['available but disconnected before retry', 'unconfirmed', 1],
+  ['available but unauthorized before retry', 'unconfirmed', 1],
+  ['available but timed out before dispatch', false, 0],
+  ['available but timed out before retry', 'unconfirmed', 1],
   ['available but rejected on retry', false, 0],
   ['available but refused', false, 0],
   ['still available', true, 1]
@@ -116,7 +119,7 @@ it.each([
         return { ok: true, result: entry.status }
       }
       if (method === 'terminal.createAgentSession') {
-        if (destination === 'available but disconnected before retry' && !terminals.size) {
+        if (destination.endsWith('before retry') && !terminals.size) {
           terminals.add(params.clientOperationId)
           throw new Error('Lost create response')
         }
@@ -127,11 +130,19 @@ it.each([
           dropped = true
           throw new Error('Lost create request')
         }
-        if (destination.includes('disconnected before')) {
+        if (destination.includes('unauthorized before')) {
+          return { ok: false, error: { code: 'unauthorized', message: 'Denied' } }
+        }
+        if (
+          destination.includes('disconnected before') ||
+          destination.includes('timed out before')
+        ) {
           return {
             ok: false,
             error: {
-              code: 'runtime_manually_disconnected',
+              code: destination.includes('timed out')
+                ? 'runtime_timeout'
+                : 'runtime_manually_disconnected',
               message: 'Disconnected',
               data: { notDispatched: true }
             }

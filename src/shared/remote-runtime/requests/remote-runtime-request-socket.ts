@@ -35,7 +35,8 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
   latchedHostCheck?: RemoteRuntimeClientHandshake,
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const oneLink = latchedHostCheck ? null : remoteRuntimeOneLinkFor(connection)
   if (oneLink) {
@@ -50,7 +51,8 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
       requestSelection,
       prepareRequest,
       prepareGuard,
-      responseTimeoutMs
+      responseTimeoutMs,
+      onDispatched
     })
   }
   refuseRelayOnlyHostWithoutLink(connection)
@@ -67,6 +69,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
     prepareRequest,
     latchedHostCheck,
     prepareGuard,
-    responseTimeoutMs
+    responseTimeoutMs,
+    onDispatched
   )
 }

@@ -63,6 +63,10 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   ) => boolean | void
   /** Recheck a delayed launch without repeating the workspace reveal. */
   canOpenAfterAdmission?: () => boolean
+  localHandoff?: {
+    beforePaste: () => boolean
+    pasteReceipt: { pasted: boolean; submitted: boolean }
+  }
   handoffReceipt?: HandoffReceipt
   /** Opens instead of this agent's terminal when the host declines its structured chat. */
   onStructuredHostDeclined?: () => StructuredLaunchTerminal

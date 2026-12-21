@@ -1754,7 +1754,10 @@
     "unknown": "不明",
     "waitingForHost": "ホストの接続待ち…",
     "connectingToHost": "ホストに接続中…",
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}と{{last}}",
+    "listOr": "{{head}}または{{last}}"
   },
   "components": {
     "accountsSnapshot": {

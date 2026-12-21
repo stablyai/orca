@@ -130,6 +130,7 @@ export async function callFromWindow(
       _meta: { runtimeId: environment.runtimeId }
     }
   }
+  let dispatched = false
   let response: RuntimeRpcResponse<unknown>
   try {
     response = await callPairedRuntimeEnvironment(
@@ -141,6 +142,11 @@ export async function callFromWindow(
       expectedPairingRevision,
       rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
       {
+        onDispatched: isTerminalCreate
+          ? () => {
+              dispatched = true
+            }
+          : undefined,
         prepareGuard: slackSetup
           ? guardPairedSlackSetupDispatch(
               slackSetup.data.expectedAccountId,
@@ -156,6 +162,9 @@ export async function callFromWindow(
   } catch (error) {
     const failure = runtimeEnvironmentCallFailure(environment, args.method, error)
     if (failure) {
+      if (isTerminalCreate && !dispatched) {
+        failure.error.data = { notDispatched: true }
+      }
       return failure
     }
     throw error

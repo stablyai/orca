@@ -23,11 +23,17 @@ export function isUnconfirmedAgentCreateFailure(
   },
   previouslyUnconfirmed = false
 ): boolean {
-  if (code === 'runtime_manually_disconnected' && typeof data === 'object' && data !== null) {
-    return (
-      ('createUnconfirmed' in data && data.createUnconfirmed === true) ||
-      (previouslyUnconfirmed && 'notDispatched' in data && data.notDispatched === true)
-    )
+  // Admission and connection failures say nothing about an earlier unanswered attempt.
+  if (code === 'unauthorized' || code === 'forbidden') {
+    return previouslyUnconfirmed
+  }
+  if (typeof data === 'object' && data !== null) {
+    if ('notDispatched' in data && data.notDispatched === true) {
+      return previouslyUnconfirmed
+    }
+    if (code === 'runtime_manually_disconnected') {
+      return 'createUnconfirmed' in data && data.createUnconfirmed === true
+    }
   }
   return (
     code === 'runtime_timeout' ||

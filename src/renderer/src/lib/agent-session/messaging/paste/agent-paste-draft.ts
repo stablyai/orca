@@ -228,7 +228,8 @@ async function sendBracketedPasteToAgent(args: {
       )
       const confirmSubmit = evaluated.confirmSubmit ?? args.beforePaste
       if (confirmSubmit && !(await confirmSubmit())) {
-        return pasted
+        // A hook-added Enter is optional for a draft, but a requested submission is incomplete.
+        return !args.submit && pasted
       }
       const submitted = await write('\r')
       if (args.pasteReceipt) {

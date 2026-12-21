@@ -24047,7 +24047,22 @@
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
-        "deferredNote": "Chargé à la demande. Non compté dans le total utilisé."
+        "deferredNote": "Chargé à la demande. Non compté dans le total utilisé.",
+        "categories": {
+          "systemPrompt": "Prompt système",
+          "systemTools": "Outils système",
+          "deferredSystemTools": "Outils système à la demande",
+          "mcpTools": "Outils MCP",
+          "deferredMcpTools": "Outils MCP à la demande",
+          "mcpInstructions": "Instructions MCP",
+          "customAgents": "Agents personnalisés",
+          "memoryFiles": "Fichiers de mémoire",
+          "skills": "Skills",
+          "messages": "Messages",
+          "autocompactBuffer": "Tampon de compaction auto.",
+          "compactBuffer": "Tampon de compaction",
+          "freeSpace": "Espace libre"
+        }
       },
       "dismissDeliveryNotice": "Ignorer",
       "editDeliveryNotice": "Modifier",
@@ -31757,14 +31772,6 @@
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
     "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Passer {{name}} à {{agent}} ?",
-      "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",
-      "kept": "Conservés : âme, mémoire, automatisations, connecteurs",
-      "notKept": "Non conservée : la conversation actuelle",
-      "threads": "Les fils Slack liés à un chat Orca existant gardent l’agent de ce chat",
-      "action": "Passer à {{agent}}"
-    },
     "upcoming": {
       "empty": "Demandez à {{name}} dans le chat d’exécuter quelque chose selon un horaire ou lorsqu’un événement se produit.",
       "lookFirst": "Après votre premier chat · puis {{every}}",
@@ -35676,7 +35683,7 @@
     "homeAgentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "action": "Passer à {{agent}}",
-      "body": "Ce chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
+      "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",

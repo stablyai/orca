@@ -126,7 +126,8 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
   responseTimeoutMs?: number,
-  idlePassive?: boolean
+  idlePassive?: boolean,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const connection = getSharedControlConnection(environmentId, pairedConnection)
   const observeStatus = method === 'status.get' && envelope?.executionHost === undefined
@@ -138,7 +139,8 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
     prepareRequest,
     prepareGuard,
     responseTimeoutMs,
-    idlePassive
+    idlePassive,
+    onDispatched
   })
   return observeStatus
     ? observeSharedControlStatusResponse(connection, () => statusSocket, pending)

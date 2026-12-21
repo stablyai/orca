@@ -277,7 +277,8 @@ async function callPairedRuntimeEnvironmentInner(
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             options?.prepareRequest,
             options?.prepareGuard,
-            options?.responseTimeoutMs
+            options?.responseTimeoutMs,
+            options?.onDispatched
           )
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response

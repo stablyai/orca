@@ -287,6 +287,7 @@ function openAgentInNewTab(
   }
   if (pasteDraftAfterLaunch !== null) {
     const deliveryPromise = pasteAgentLaunchPromptOnceReady({
+      ...args.localHandoff,
       worktreeId,
       tabId: tab.id,
       agent,

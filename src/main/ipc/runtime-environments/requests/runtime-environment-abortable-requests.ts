@@ -23,10 +23,12 @@ export function sendRemoteRuntimeRequestAbortable(
   clientCapabilities: readonly RuntimeCapability[] = [],
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (
     signal ||
+    onDispatched ||
     clientCapabilities.length > 0 ||
     prepareRequest ||
     prepareGuard ||
@@ -45,7 +47,8 @@ export function sendRemoteRuntimeRequestAbortable(
       prepareRequest,
       undefined,
       prepareGuard,
-      responseTimeoutMs
+      responseTimeoutMs,
+      onDispatched
     )
   }
   return envelope
@@ -111,9 +114,17 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
   responseTimeoutMs?: number,
-  idlePassive?: boolean
+  idlePassive?: boolean,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal || prepareRequest || prepareGuard || responseTimeoutMs !== undefined || idlePassive) {
+  if (
+    signal ||
+    prepareRequest ||
+    prepareGuard ||
+    responseTimeoutMs !== undefined ||
+    idlePassive ||
+    onDispatched
+  ) {
     return sendRemoteRuntimeSharedControlRequest(
       environmentId,
       connection,
@@ -125,7 +136,8 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
       prepareRequest,
       prepareGuard,
       responseTimeoutMs,
-      idlePassive
+      idlePassive,
+      onDispatched
     )
   }
   return envelope
