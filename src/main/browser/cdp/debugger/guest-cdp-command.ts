@@ -67,10 +67,12 @@ export function sendGuestCdpCommand(
     ): Promise<unknown> => {
       const ready = prepareGuestCdpInput(guest, rawMethod, rawParams, sessionId)
       const scaled = scaleGuestCdpInput(guest, rawMethod, ready, rawSessionId)
-      const result =
-        rawSessionId === undefined
-          ? guest.debugger.sendCommand(rawMethod, scaled)
-          : guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+      const result = trackRemoteCliInput(
+        guest.id,
+        rawMethod,
+        rawMethod === method && rawParams?.type === params?.type ? params : rawParams,
+        () => guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+      )
       if (
         rawMethod === 'Input.dispatchMouseEvent' &&
         params?.button !== 'none' &&
@@ -88,18 +90,16 @@ export function sendGuestCdpCommand(
       return result
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
-    return trackRemoteCliInput(guest.id, method, params, () => {
-      if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
-        // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
-        if (guest.isOffscreen() || inputParams.type === 'mouseWheel') {
-          return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
-            readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
-          })
-        }
-        invalidateWheelRouteCache(guest)
+    if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
+      // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
+      if (guest.isOffscreen() || inputParams.type === 'mouseWheel') {
+        return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
+          readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
+        })
       }
-      return sendRaw(method, inputParams, sessionId)
-    })
+      invalidateWheelRouteCache(guest)
+    }
+    return sendRaw(method, inputParams, sessionId)
   }
   // Input already sent remains valid after revocation; its response carries no page data.
   if (method.startsWith('Input.')) {
@@ -164,7 +164,7 @@ const VISIBLE_SIZE_BEST_EFFORT_TIMEOUT_MS = 5_000
 // Reserve headroom for offscreen-page-viewport-capture-gate's 500ms post-resize two-frame wait.
 const VISIBLE_SIZE_FRAME_HEADROOM_MS = 600
 
-/** Pipelines device metrics and visible size inside the existing offscreen viewport gate. */
+/** Pipelines `Emulation.setDeviceMetricsOverride` and best-effort `Emulation.setVisibleSize` inside one offscreen viewport gate. */
 export function sendGuestViewportMetricsCommands(
   guest: WebContents,
   metricsParams: Record<string, unknown>,

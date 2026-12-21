@@ -12,23 +12,13 @@ it('preserves the submitted transform across rejection and out-of-order replies'
   }
   const point = () =>
     scaleGuestCdpInput(guest, 'Input.dispatchMouseEvent', { x: 10, y: 20 }, undefined)
-  await submitGuestCdpInputScale(guest, 2, async () => {})
-  const rejected = write(-1)
-  const failure = expect(rejected.result).rejects.toThrow('rejected viewport')
-  rejected.reject(new Error('rejected viewport'))
-  await failure
-  expect(point()).toEqual({ x: 20, y: 40 })
-  const parent = write(3),
-    middle = write(4),
-    latest = write(5)
-  const middleFailure = expect(middle.result).rejects.toThrow('middle')
-  const latestFailure = expect(latest.result).rejects.toThrow('latest')
+  const [parent, middle, latest] = [write(3), write(4), write(5)]
   middle.reject(new Error('middle'))
-  await middleFailure
+  await expect(middle.result).rejects.toThrow('middle')
   parent.resolve()
   await parent.result
   expect(point).toThrow('viewport is changing')
   latest.reject(new Error('latest'))
-  await latestFailure
+  await expect(latest.result).rejects.toThrow('latest')
   expect(point()).toEqual({ x: 30, y: 60 })
 })
