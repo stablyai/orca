@@ -163,7 +163,8 @@ export function recordClaudeHttpDenialSync(k: string, d: string, ep: Ep, st: num
   const s: 400 | 401 | 403 = st === 400 ? 400 : st === 401 ? 401 : 403
   void (h && s !== 400 && (h.blk.delete(`base\0${d}`), h.blk.delete(`grant\0${d}`)))
   const [e, bk]: [Blk, string] = [{ s, r: cls(s, o?.msg), at: t }, s === 400 ? `${ep}\0${d}` : d]
-  void (h && (h.blk.has(bk) || h.blk.size < MAX_BLK) && h.blk.set(bk, e))
+  const m = h && (s !== 400 || !h.blk.has(d)) && (h.blk.has(bk) || h.blk.size < MAX_BLK) ? h : null
+  void m?.blk.set(bk, e)
   return { enrich: (m: string) => void (s !== 400 && (e.r = cls(s, m))) }
 }
 export const recordClaudeResponseDenial = (k: string, d: string, ep: Ep, res: Response) => {

@@ -35,10 +35,8 @@ const tick = (ms = 15_000) => vi.setSystemTime(Date.now() + ms)
 const pwr = <T = Response>() => Promise.withResolvers<T>()
 const flush = () => new Promise<void>((r) => setImmediate(r))
 const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
-const reset = () => (
-  A.clearClaudeUsageAdmissionForTests(),
-  H.setClaudeUsageAdmissionRandomForTests(() => 0)
-)
+const setRand = H.setClaudeUsageAdmissionRandomForTests
+const reset = () => void (A.clearClaudeUsageAdmissionForTests(), setRand(() => 0))
 const auth = (d = dir, rt: 'host' | 'wsl' = 'host', wd: string | null = null) => ({
   configDir: d,
   runtime: rt,
@@ -69,10 +67,23 @@ const claim = (requestId: string, extra: ClOpt = {}) => {
 }
 const seed = (n: number, f: (i: number) => [string, string]) =>
   Array.from({ length: n }, (_, i) => H.recordClaudeHttpDenialSync(...f(i), 'base', 401))
-const d400 = (k: string, t: string) => H.recordClaudeHttpDenialSync(k, dg(t), 'base', 400)
-const boom = (): never => {
-  throw new Error('setup-boom')
-}
+const d400 = (k: string, t: string, ep: 'base' | 'grant' = 'base') =>
+  H.recordClaudeHttpDenialSync(k, dg(t), ep, 400)
+const holdSt = (t: string, ep: 'base' | 'grant' = 'base', k = hk()) =>
+  H.checkClaudeEndpointHold(k, dg(t), ep, true)?.error.status
+const r429 = (k = hk()) => H.recordClaudeHttpDenialSync(k, 'x', 'base', 429)
+const [session, weekly, updatedAt, error] = [null, null, 0, null]
+const okB = { provider: 'claude', session, weekly, updatedAt, error, status: 'ok' } as const
+const okR =
+  <V>(v: V, g: () => Promise<Response>) =>
+  async (_s: AbortSignal, h: A.ClaudeDispatchHooks) => {
+    const r = await g()
+    return (r.ok || h.onHttpErrorResponse(r), { kind: 'ok' as const, value: v, cacheable: r.ok })
+  }
+const runAdm = (ep: 'base' | 'grant', t: string, g: () => Promise<Response>) =>
+  ep === 'grant'
+    ? A.admitClaudeRead({ ep, k: hk(), d: dg(t), exp: true, run: okR(null, g) })
+    : A.admitClaudeRead({ ep, k: hk(), d: dg(t), exp: true, run: okR(okB, g) })
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: START })
   PROXY_ENVIRONMENT_KEYS.forEach((k) => vi.stubEnv(k, ''))
@@ -86,34 +97,26 @@ afterEach(() => {
 
 describe('claude usage host admission', () => {
   it('coalesces, reenters, fences A->B->A, bounds creds & unsettled HTTP flights', async () => {
-    const [bStart, bGate, gGate] = [pwr<void>(), pwr(), pwr()]
-    let [bCalls, gCalls, ab] = [0, 0, false]
+    const [bS, bG, gG] = [pwr<void>(), pwr(), pwr()]
+    let [bC, gC, ab] = [0, 0, false]
     const onAb = (s?: AbortSignal | null) => s?.addEventListener('abort', () => void (ab = true))
-    http((u, i) =>
-      isG(u)
-        ? ((gCalls += 1), gGate.promise)
-        : ((bCalls += 1), onAb(i?.signal), bStart.resolve(), bGate.promise)
-    )
+    const onB = (s?: AbortSignal | null) => ((bC += 1), onAb(s), bS.resolve(), bG.promise)
+    http((u, i) => (isG(u) ? ((gC += 1), gG.promise) : onB(i?.signal)))
     const acL = new AbortController()
     const [l, ch, act] = [rB({ explicit: true, signal: acL.signal }), at(`${dir}/`), rA()]
-    await Promise.all([bStart.promise, flush()])
-    acL.abort()
-    eq([(await l).error, ab], ['Rate-limit fetch aborted', false])
-    bGate.resolve(ok5(92))
-    eq([(await ch).status, bCalls], ['ok', 1])
-    await vi.waitFor(() => eq(gCalls, 1))
-    eq((await (gGate.resolve(gRes()), act)).claudeResetGrants?.grants[0]?.id, 'g1')
-    const [hStart, hung, ac1] = [pwr<void>(), pwr(), new AbortController()]
+    await Promise.all([bS.promise, flush()])
+    eq([(acL.abort(), (await l).error), ab], ['Rate-limit fetch aborted', false])
+    eq([(bG.resolve(ok5(92)), (await ch).status), bC], ['ok', 1])
+    await vi.waitFor(() => eq(gC, 1))
+    eq((await (gG.resolve(gRes()), act)).claudeResetGrants?.grants[0]?.id, 'g1')
+    const [hS, hung, ac1] = [pwr<void>(), pwr(), new AbortController()]
     let gets = 0
-    http((_u, i) =>
-      (gets += 1) !== 1
-        ? Promise.resolve(ok5(22))
-        : (onAb(i?.signal), hStart.resolve(), hung.promise)
+    http(async (_u, i) =>
+      (gets += 1) !== 1 ? ok5(22) : (onAb(i?.signal), hS.resolve(), hung.promise)
     )
     const only = (tick(), rB({ signal: ac1.signal }))
-    await hStart.promise
-    ac1.abort()
-    const [o1, o2] = [await only, await rB()]
+    await hS.promise
+    const [o1, o2] = [(ac1.abort(), await only), await rB()]
     eq([o1.error, ab, o2.session?.usedPercent, gets], ['Rate-limit fetch aborted', true, 22, 2])
     await (hung.resolve(ok5(99)), flush())
     eq((await rB()).session?.usedPercent, 22)
@@ -131,8 +134,7 @@ describe('claude usage host admission', () => {
     const [gates, pending]: [PromiseWithResolvers<Response>[], Promise<unknown>[]] = [[], []]
     let postCalls = 0
     const nextG = () => (gates.push(pwr()), gates.at(-1)!.promise)
-    const okP = () => ((postCalls += 1), Promise.resolve(ok5(1)))
-    http((_u, i) => (i?.method === 'POST' ? okP() : nextG()))
+    http((_u, i) => (i?.method === 'POST' ? ((postCalls += 1), Promise.resolve(ok5(1))) : nextG()))
     for (let i = 0; i < 130; i += 1) {
       await (pending.push(at(`/tmp/rf-${i % 3}`)), flush())
       A.invalidateClaudeUsageCacheForReset(hk(`/tmp/rf-${i % 3}`))
@@ -144,19 +146,13 @@ describe('claude usage host admission', () => {
   it('enforces 429 floors, sanitizes 429/403, skips proxy backoff on holds', async () => {
     let [fetches, nextR] = [0, () => mkR(429, '{"error":{"message":"Bearer SECRET_429"}}')]
     http(async () => ((fetches += 1), nextR()))
-    H.setClaudeUsageAdmissionRandomForTests(() => 1)
-    const s1 = await rB()
+    const s1 = (setRand(() => 1), await rB())
     eq([s1.usageMetadata?.retryAtMs, s1.error], [START + 360_000, H.CLAUDE_USAGE_MSG.r])
     const [c0] = [cred.reads, (cred.token = 'tok-rotated')]
     eq([fetches, cred.reads, (await rB({ explicit: true })).error], [1, c0, H.CLAUDE_USAGE_MSG.r])
-    H.setClaudeUsageAdmissionRandomForTests(() => 0)
-    let t = START + 360_001
-    const seq = [
-      ['0', 900_000],
-      ['bad', 1_800_000],
-      ['200000', 86_400_000]
-    ] as const
-    for (const [hdr, d] of seq) {
+    let t = (setRand(() => 0), START + 360_001)
+    for (const s of ['0:900000', 'bad:1800000', '200000:86400000']) {
+      const [hdr, d] = [s.split(':')[0], Number(s.split(':')[1])]
       void (vi.setSystemTime(t), (nextR = () => mkR(429, 'limit', hdr)))
       eq((await rB()).usageMetadata?.retryAtMs, t + d)
       t += d + 1
@@ -175,18 +171,16 @@ describe('claude usage host admission', () => {
     reset()
     const [dA, dB] = [join(dir, 'pa'), join(dir, 'pb')]
     const cfg = JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7899' } })
-    const mkP = (d: string) => (
-      mkdirSync(d, { recursive: true }),
-      writeFileSync(join(d, 'settings.json'), cfg)
-    )
-    void (mkP(dA), mkP(dB))
+    for (const d of [dA, dB]) {
+      void (mkdirSync(d, { recursive: true }), writeFileSync(join(d, 'settings.json'), cfg))
+    }
     let pCalls = 0
-    const pFetch: MainHttpClient['fetchThroughProxy'] = async (_p, _u, i) => (
-      (pCalls += 1) === 1 && H.recordClaudeHttpDenialSync(hk(dA), 'x', 'base', 429),
+    const pF: MainHttpClient['fetchThroughProxy'] = async (_p, _u, i) => (
+      (pCalls += 1) === 1 && r429(hk(dA)),
       i?.beforeSend?.(),
       ok5(15)
     )
-    http(async () => ok5(10), pFetch)
+    http(async () => ok5(10), pF)
     const [pA, pB] = [await at(dA), await at(dB)]
     eq([pA.usageMetadata?.failureKind, pB.status, pCalls], ['rate-limited', 'ok', 2])
   })
@@ -197,14 +191,13 @@ describe('claude usage host admission', () => {
     const r = await rB()
     eq([r.usageMetadata?.failureKind, !r.error?.includes('ZZZ')], ['missing-credentials', true])
     const okB = (await ((cred.token = 'tok-b'), rB())).status
-    cred.token = 'tok-a'
-    eq([okB, (await rB()).status, n], ['ok', 'error', 2])
+    eq([okB, ((cred.token = 'tok-a'), (await rB()).status), n], ['ok', 'error', 2])
     const [h0, hR] = [hk('/tmp/h-0'), hk('/tmp/h-r')]
     void (reset(), seed(63, (i) => [h0, `d-${i}`]), d400(h0, 'tok-p'), tick(11_000))
     let promo = 0
     void ((cred.token = 'tok-p'), http(async () => ((promo += 1), mkR(401))))
-    const p1 = (await at('/tmp/h-0', { explicit: true })).status
-    eq([p1, (await at('/tmp/h-0', { explicit: true })).status, promo], ['error', 'error', 1])
+    const at0 = () => at('/tmp/h-0', { explicit: true })
+    eq([(await at0()).status, (await at0()).status, promo], ['error', 'error', 1])
     const race = async (a: () => Promise<unknown>, b: () => ReturnType<typeof rB>, st: number) => {
       const [s, g] = [pwr<void>(), pwr()]
       let c = 0
@@ -218,7 +211,7 @@ describe('claude usage host admission', () => {
     const a1 = () => ((cred.token = 't1'), at('/tmp/h-r'))
     const a2 = () => ((cred.token = 't2'), at('/tmp/h-r'))
     await race(a1, a2, 401)
-    eq(Boolean(H.checkClaudeEndpointHold(hR, dg('t1'), 'base', true)), true)
+    eq(holdSt('t1', 'base', hR), 401)
     let calls = 0
     void (reset(), http(async () => ((calls += 1), ok5(42))))
     eq((await at('/tmp/ok')).session?.usedPercent, 42)
@@ -228,21 +221,45 @@ describe('claude usage host admission', () => {
     const hit = (await at('/tmp/ok')).session?.usedPercent
     eq([Boolean(H.checkClaudeRateLimitHold(hk('/tmp/c-a'))), hit, calls], [true, 42, 1])
     void (reset(), seed(62, (i) => [hk(), `b4-${i}`]), d400(hk(), 'tok-a'), d400(hk(), 'tok-b'))
-    const [pStart, pGate] = (tick(20_000), [pwr<void>(), pwr()])
-    const b4Resp = () => Promise.resolve(cred.token === 'tok-c' ? mkR(401) : ok5(12))
-    http((_u, i) => (i?.method === 'POST' ? (pStart.resolve(), pGate.promise) : b4Resp()))
+    const [bS, bG, pS, pG] = (tick(20_000), [pwr<void>(), pwr(), pwr<void>(), pwr()])
+    let bN = 0
+    const b4B = () => ((bN += 1) === 1 ? (bS.resolve(), bG.promise) : mkR(401))
+    const b4R = () => (cred.token === 'tok-b' ? b4B() : cred.token === 'tok-c' ? mkR(401) : ok5(12))
+    http(async (_u, i) => (i?.method === 'POST' ? (pS.resolve(), pG.promise) : b4R()))
+    const oldB = ((cred.token = 'tok-b'), rB({ explicit: true }))
+    await bS.promise
     const postP = ((cred.token = 'tok-a'), claim('req-b400'))
-    await pStart.promise
-    eq((await rB({ explicit: true })).status, 'ok')
+    await pS.promise
+    const rEx = () => rB({ explicit: true })
+    eq((await rEx()).status, 'ok')
     eq((await ((cred.token = 'tok-c'), rB())).usageMetadata?.failureKind, 'usage-unavailable')
-    void (pGate.resolve(mkR(401)), (cred.token = 'tok-a'))
-    eq([await postP, (await rB({ explicit: true })).status], ['authError', 'error'])
-    void (reset(), seed(63, (i) => [hk(), `s-${i}`]))
-    let abCalls = 0
-    const throwOn2 = () => ((abCalls += 1) === 2 ? boom() : false)
-    void (cliSpy.mockRejectedValueOnce(new Error('ua-boom')), http(async () => ok5(11)))
-    const u1 = await claim('req-ua')
-    const u2 = await claim('req-th', { shouldAbortBeforeSend: throwOn2 })
+    eq((await ((cred.token = 'tok-b'), rEx())).status, 'error')
+    await (bG.resolve(mkR(400)), oldB)
+    void (pG.resolve(mkR(401)), (cred.token = 'tok-a'))
+    eq([await postP, holdSt('tok-a'), (await rEx()).status], ['authError', 401, 'error'])
+    const ok1 = async () => ok5(1)
+    for (const ep of ['base', 'grant'] as const) {
+      void (reset(), seed(61, (i) => [hk(), `l-${i}`]))
+      const [gP, gX, gC] = (['x', 'y', 'z'].map((t) => d400(hk(), t, ep)), [pwr(), pwr(), pwr()])
+      const [sP, sX, sC] = (tick(20_000), [pwr<void>(), pwr<void>(), pwr<void>()])
+      http(() => (sP.resolve(), gP.promise))
+      const pX = claim('req-l400', { token: 'x' })
+      await sP.promise
+      const xOld = runAdm(ep, 'x', () => (sX.resolve(), gX.promise))
+      await sX.promise
+      await (gP.resolve(mkR(401)), pX)
+      await runAdm(ep, 'y', ok1)
+      const cP = runAdm(ep, 'c', () => (sC.resolve(), gC.promise))
+      await sC.promise
+      await (gX.resolve(mkR(400)), xOld)
+      await (gC.resolve(mkR(401)), cP)
+      eq([holdSt('c', ep), (await runAdm(ep, 'z', ok1), holdSt('c', ep))], [401, 401])
+    }
+    let ab = 0
+    const th = () => ((ab += 1) === 2 ? Boolean(JSON.parse('{')) : false)
+    void (reset(), seed(63, (i) => [hk(), `s-${i}`]), cliSpy.mockRejectedValueOnce(new Error('ua')))
+    http(async () => ok5(11))
+    const [u1, u2] = [await claim('req-ua'), await claim('req-th', { shouldAbortBeforeSend: th })]
     eq([u1, u2, (await rB()).status], ['failed', 'failed', 'ok'])
     const wslA = hk('\\\\wsl.localhost\\Ubuntu\\home\\Me\\.claude')
     eq([hk('/x') === hk('/x/./'), hk('/x') === hk('/x ')], [true, false])
@@ -253,18 +270,10 @@ describe('claude usage host admission', () => {
   it('unlinks pending GETs on reset, restores POSTs, scopes explicit intent', async () => {
     let [bC, gC, pC] = [0, 0, 0]
     const [b2S, slowB, slowG] = [pwr<void>(), pwr(), pwr()]
-    const resetOk = () => Promise.resolve(Response.json({ result: 'reset', resets_left: 1 }))
-    http((u, i) =>
-      i?.method === 'POST'
-        ? ((pC += 1), resetOk())
-        : isG(u)
-          ? (gC += 1) === 1
-            ? slowG.promise
-            : Promise.resolve(gRes('g2'))
-          : (bC += 1) === 2
-            ? (b2S.resolve(), slowB.promise)
-            : Promise.resolve(ok5(bC === 1 ? 95 : 0))
-    )
+    const resetOk = () => Response.json({ result: 'reset', resets_left: 1 })
+    const gR = () => ((gC += 1) === 1 ? slowG.promise : gRes('g2'))
+    const bR = () => ((bC += 1) === 2 ? (b2S.resolve(), slowB.promise) : ok5(bC === 1 ? 95 : 0))
+    http(async (u, i) => (i?.method === 'POST' ? ((pC += 1), resetOk()) : isG(u) ? gR() : bR()))
     await rB()
     const preB = (tick(), rB())
     await b2S.promise
@@ -276,22 +285,15 @@ describe('claude usage host admission', () => {
     eq([c2, rG.claudeResetGrants?.grants[0]?.id], ['reset', 'g2'])
     await (slowG.resolve(gRes('g1')), preG)
     let netSent = 0
-    const postFetch: MainHttpClient['fetch'] = async (_u, i) => (
-      H.recordClaudeHttpDenialSync(hk(), 'x', 'base', 429),
-      i?.beforeSend?.(),
-      (netSent += 1),
-      Response.json({ result: 'reset' })
-    )
-    setMainHttpClient({ fetch: postFetch, proxySession: () => null })
+    setMainHttpClient({
+      fetch: async (_u, i) => (r429(), i?.beforeSend?.(), (netSent += 1), resetOk()),
+      proxySession: () => null
+    })
     eq([await claim('req-race'), netSent], ['rateLimited', 0])
     void (reset(), cliSpy.mockClear())
     const urls: string[] = []
     let fail400 = false
-    http(async (u) => {
-      const s = String(u)
-      urls.push(s)
-      return isG(s) ? gRes('g1') : fail400 ? mkR(400) : ok5(12)
-    })
+    http(async (u) => (urls.push(String(u)), isG(u) ? gRes('g1') : fail400 ? mkR(400) : ok5(12)))
     const svc = new RateLimitService()
     const pol = (en: string[]) =>
       svc.setProviderUsagePolicyResolver((p) => (en.includes(p) ? 'enabled' : 'disabled'))
@@ -301,12 +303,11 @@ describe('claude usage host admission', () => {
     const host = { runtime: 'host' as const, wslDistro: null }
     const wsl = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
     const nG = () => urls.filter(isG).length
+    const refT = svc.refreshClaudeForTarget.bind(svc)
     await svc.refresh()
-    eq([nG(), cliSpy.mock.calls.length], [0, 0])
-    await (tick(), svc.refresh([]))
-    eq(nG(), 1)
+    eq([nG(), cliSpy.mock.calls.length, (await (tick(), svc.refresh([])), nG())], [0, 0, 1])
     void (reset(), (urls.length = 0), (fail400 = true))
-    await svc.refreshClaudeForTarget(host, false)
+    await refT(host, false)
     await (tick(11_000), (fail400 = false), svc.refresh())
     eq(urls.length, 1)
     const blk = pwr<void>()
@@ -314,11 +315,8 @@ describe('claude usage host admission', () => {
     svc.setCodexHomePathResolver(async () => (await blk.promise, { kind: 'skip' }))
     const pC1 = svc.refreshCodexForTarget(host, false)
     await flush()
-    const wP = svc.refreshClaudeForTarget(wsl, true)
-    const [fP, hP] = [svc.refresh(['claude']), svc.refreshClaudeForTarget(host, false)]
+    const [wP, fP, hP] = [refT(wsl, true), svc.refresh(['claude']), refT(host, false)]
     await (blk.resolve(), Promise.all([pC1, wP, fP, hP]))
-    eq([urls.length, nG()], [1, 0])
-    await svc.refresh([])
-    eq([urls.length - nG(), nG()], [2, 1])
+    eq([urls.length, nG(), (await svc.refresh([]), urls.length - nG()), nG()], [1, 0, 2, 1])
   })
 })
