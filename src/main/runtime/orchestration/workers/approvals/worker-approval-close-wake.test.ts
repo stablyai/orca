@@ -17,6 +17,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
+import { STRUCTURED_MAIL_COALESCE_MS } from '../../mailbox/structured-mail/structured-mail-coalesce'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import type { StructuredMailboxPointerHost } from '../../mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
@@ -235,10 +236,10 @@ describe('worker approval close coordinator wake suppression', () => {
     })
     expect(receipt).toMatchObject({ approvalId: approval.approvalId, decision: 'allow' })
 
-    // Neither time passing nor an idle-edge redrive wakes the coordinator.
-    await drain(60_000)
+    // Neither the 2 s FYI burst window nor an idle-edge redrive wakes the coordinator.
+    await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
     delivery.deliverForHandle(runMailbox)
-    await drain(60_000)
+    await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
     expect(chat.deliveredIds()).toEqual([[promptId]])
 
     const closedId = approvalReportIdKind(dispatchId, approval.approvalId, 'closed')
@@ -272,14 +273,13 @@ describe('worker approval close coordinator wake suppression', () => {
     expect(chat.deliveredIds()).toEqual([[promptId], [done.id]])
   })
 
-  it('leaves the close note unread for the next turn when a different chat or unowned CLI caller answers', async () => {
+  it('still wakes the Run coordinator when a different chat or unowned CLI caller answers', async () => {
     const approval1 = openApprovalPayload('apr_other_chat_1')
     const prompt1 = reportPrompt(approval1)
     await drain()
     expect(chat.deliveredIds()).toEqual([[prompt1]])
 
-    // Another chat answers (even with --from spoofing the coordinator): close note stays unread
-    // (not self-suppressed) and rides along with the coordinator's next waking mail.
+    // Another chat answers (even with --from spoofing the coordinator): real coordinator must wake.
     await answerApproval(approval1, {
       from: COORDINATOR_ADDRESS,
       orchestrationCaller: sessionCaller(OTHER_CHAT_SESSION),
@@ -287,42 +287,25 @@ describe('worker approval close coordinator wake suppression', () => {
     })
     const closed1 = approvalReportIdKind(dispatchId, approval1.approvalId, 'closed')
     expect(db.getMessageById(closed1)).toMatchObject({ read: 0, delivered_at: null })
-    await drain(60_000)
-    expect(chat.deliveredIds()).toEqual([[prompt1]])
+    await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
+    expect(chat.deliveredIds()).toEqual([[prompt1], [closed1]])
+    expect(db.getMessageById(closed1)?.read).toBe(1)
 
-    // The next waking mail folds the unread close note into the same turn.
+    // Another chat or CLI caller without a session context also wakes the coordinator.
     const approval2 = openApprovalPayload('apr_other_cli_2')
     const prompt2 = reportPrompt(approval2)
     await drain()
-    expect(chat.deliveredIds()).toEqual([[prompt1], [closed1, prompt2]])
-    expect(db.getMessageById(closed1)?.read).toBe(1)
-
-    // Another chat or CLI caller without a session context also leaves the close note unread.
     await answerApproval(approval2, {
       from: OTHER_CHAT_ADDRESS,
       reason: 'Approved via CLI from another chat'
     })
     const closed2 = approvalReportIdKind(dispatchId, approval2.approvalId, 'closed')
     expect(db.getMessageById(closed2)).toMatchObject({ read: 0, delivered_at: null })
-    await drain(60_000)
-    expect(chat.deliveredIds()).toEqual([[prompt1], [closed1, prompt2]])
-
-    const done = db.insertMessage({
-      from: WORKER_HANDLE,
-      to: runMailbox,
-      subject: 'Tests passed',
-      body: 'All green.',
-      type: 'worker_done',
-      runId,
-      senderDispatchId: dispatchId
-    })
-    delivery.deliverForHandle(runMailbox)
-    await drain()
-    expect(chat.deliveredIds()).toEqual([[prompt1], [closed1, prompt2], [closed2, done.id]])
-    expect(db.getMessageById(closed2)?.read).toBe(1)
+    await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
+    expect(chat.deliveredIds()).toEqual([[prompt1], [closed1], [prompt2], [closed2]])
   })
 
-  it('leaves the close note unread for the next turn when a person answers the approval in the UI', async () => {
+  it('still wakes the coordinator when a person answers the approval in the UI', async () => {
     const approval = openApprovalPayload('apr_person_1')
     const promptId = reportPrompt(approval)
     await drain()
@@ -347,21 +330,8 @@ describe('worker approval close coordinator wake suppression', () => {
       }
     ])
 
-    await drain(60_000)
-    expect(chat.deliveredIds()).toEqual([[promptId]])
-
-    const done = db.insertMessage({
-      from: WORKER_HANDLE,
-      to: runMailbox,
-      subject: 'Tests passed',
-      body: 'All green.',
-      type: 'worker_done',
-      runId,
-      senderDispatchId: dispatchId
-    })
-    delivery.deliverForHandle(runMailbox)
-    await drain()
-    expect(chat.deliveredIds()).toEqual([[promptId], [closedId, done.id]])
+    await drain(STRUCTURED_MAIL_COALESCE_MS + 1_000)
+    expect(chat.deliveredIds()).toEqual([[promptId], [closedId]])
     expect(db.getMessageById(closedId)?.read).toBe(1)
   })
 })

@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react'
+import { CornerDownLeft } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
@@ -110,12 +111,14 @@ function Marked({
 /** A search result: the bot's or group's picture and name, and the purpose words that matched. */
 export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
+  enterTarget,
   purposeLine,
   bots,
   onSelect,
   menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
+  enterTarget: boolean
   purposeLine: string | null
   bots: readonly Bot[]
   onSelect: (entry: BotSearchEntry) => void
@@ -138,12 +141,14 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
     <button
       type="button"
       data-bot-search-result={entry.id}
+      aria-keyshortcuts={enterTarget ? 'Enter' : undefined}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
         BOT_SIDEBAR_ROW_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
         'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
+        enterTarget && 'group-has-[input:focus]/bot-search:bg-worktree-sidebar-accent',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -222,6 +227,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           </span>
         ) : null}
       </span>
+      {enterTarget ? (
+        <CornerDownLeft
+          className="invisible ml-1 size-3.5 shrink-0 text-muted-foreground group-has-[input:focus]/bot-search:visible"
+          aria-hidden
+        />
+      ) : null}
     </button>
   )
   return (

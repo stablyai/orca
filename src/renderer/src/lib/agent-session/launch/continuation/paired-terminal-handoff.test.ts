@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { runtimeOwnedRepoState } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   connectedRuntimeStatus,
   publicRuntimeEnvironment
@@ -34,6 +35,9 @@ it.each([
   ['lost during negotiation', false, 0],
   ['cancelled before dispatch', false, 0],
   ['cancelled after dispatch', true, 1],
+  ['lost after a dropped request', false, 0],
+  ['lost after a dropped request on an older host', false, 0],
+  ['available after a dropped request', true, 1],
   ['still available', true, 1]
 ] as const)(
   'settles a paired handoff only after terminal creation when the destination is %s',
@@ -66,7 +70,11 @@ it.each([
       }
       return [true, true]
     })
-    supports.mockImplementation(async () => {
+    const olderHost = destination.endsWith('older host')
+    supports.mockImplementation(async (_environmentId, capability) => {
+      if (capability === AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY) {
+        return !olderHost
+      }
       if (destination === 'lost during negotiation') {
         available = false
       }
@@ -77,19 +85,31 @@ it.each([
     })
     const terminals = new Set<string>()
     let recovered = false
+    let dropped = false
     const call = async ({
       method,
       params
     }: {
       method: string
-      params: { clientOperationId: string }
+      params: { clientOperationId: string; clientOperationReplayOnly?: true }
     }) => {
       if (method === 'status.get') {
         return { ok: true, result: entry.status }
       }
       if (method === 'terminal.createAgentSession') {
+        if (!dropped && destination.includes('dropped request')) {
+          dropped = true
+          available = !destination.startsWith('lost')
+          throw new Error('Lost create request')
+        }
         const id = params.clientOperationId
         recovered = Boolean(id) && terminals.has(id)
+        if (!olderHost && params.clientOperationReplayOnly && !recovered) {
+          return {
+            ok: false,
+            error: { code: 'agent_session_operation_unknown', message: 'Unknown' }
+          }
+        }
         terminals.add(id)
         if (destination === 'cancelled after dispatch' && !controller.signal.aborted) {
           controller.abort()

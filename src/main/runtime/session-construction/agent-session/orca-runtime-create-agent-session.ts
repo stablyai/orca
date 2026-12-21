@@ -103,6 +103,9 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
       }
       return { ...replayed, disposition: 'replayed' }
     }
+    if (request.clientOperationReplayOnly) {
+      throw new Error('agent_session_operation_unknown')
+    }
     if (now - operationTimestamp > AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS) {
       // Expired tombstones must never turn unseen retries into fresh-spawn permission.
       throw new Error('agent_session_operation_expired')

@@ -201,8 +201,13 @@ export async function launchAgentSessionContinuation({
   const workspace = state.getKnownWorktreeById(worktreeId, executionHostId)
   const workspaceName =
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
+  // Once a destination is lost, neither a retry nor a later prompt may revive this launch.
+  let cancelled = false
   const canOpen = validateDestination
-    ? () => !signal?.aborted && validateDestination(executionHostId)
+    ? () => {
+        cancelled ||= signal?.aborted || !validateDestination(executionHostId)
+        return !cancelled
+      }
     : undefined
   const result = launchAgentInNewTabWithOutcome({
     ...delivery,

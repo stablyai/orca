@@ -1,11 +1,13 @@
 import { AGENT_LAUNCH_CHOICES_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
+  AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type {
   AgentLaunchPreferences,
-  AgentPromptDelivery
+  AgentPromptDelivery,
+  RuntimeCreateAgentSessionRequest
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -14,6 +16,39 @@ import {
   runtimeEnvironmentSupportsCapabilities
 } from '../../../rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '../../../rpc/targets/runtime-worktree-selector'
+import type { captureRuntimeEnvironmentCall } from '../../../web-session-tabs-sync/identity/web-runtime-session-environment'
+
+type AgentCreateCall =
+  | { method: 'terminal.createAgentSession'; params: RuntimeCreateAgentSessionRequest }
+  | { method: 'session.tabs.createTerminal'; params: object }
+
+export function guardAgentCreate(
+  call: ReturnType<typeof captureRuntimeEnvironmentCall>,
+  environmentId: string,
+  isCancelled?: () => boolean
+) {
+  let dispatchedId: string | undefined
+  return async (request: AgentCreateCall & { timeoutMs: number }) => {
+    if (!isCancelled?.()) {
+      if (request.method === 'terminal.createAgentSession') {
+        dispatchedId = request.params.clientOperationId
+      }
+      return call(request)
+    }
+    // A lost request and a lost reply look alike. Only the host knows whether it accepted the ID.
+    if (
+      request.method === 'terminal.createAgentSession' &&
+      request.params.clientOperationId === dispatchedId &&
+      (await runtimeEnvironmentSupportsCapability(
+        environmentId,
+        AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
+      ))
+    ) {
+      return call({ ...request, params: { ...request.params, clientOperationReplayOnly: true } })
+    }
+    throw new DOMException('Agent launch cancelled', 'AbortError')
+  }
+}
 
 export async function agentSessionCreateCapabilities(environmentId: string) {
   const [complete, choices] = await runtimeEnvironmentSupportsCapabilities(environmentId, [

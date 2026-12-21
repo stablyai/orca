@@ -140,6 +140,8 @@ export type RuntimeEnsureAgentSessionResult = {
 
 export type RuntimeCreateAgentSessionRequest = {
   clientOperationId: string
+  /** Recover an accepted operation without authorizing a new terminal. */
+  clientOperationReplayOnly?: true
   terminalKittyKeyboardProtocol?: boolean
   worktree: string
   agent: TuiAgent

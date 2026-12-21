@@ -182,7 +182,6 @@
 1 src/renderer/src/components/native-chat/links/actions/use-native-chat-file-link-existence.tsx:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-link-preview.ts:wildcard
 1 src/renderer/src/components/native-chat/links/previews/native-chat-github-repo.ts:wildcard
-1 src/renderer/src/components/native-chat/links/previews/native-chat-link-peek-context.tsx:wildcard
 1 src/renderer/src/components/native-chat/media/images/native-chat-image-runtime-context.ts:wildcard
 1 src/renderer/src/components/native-chat/messages/actions/NativeChatRowActionsProvider.tsx:wildcard
 1 src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-placement.ts:wildcard
