@@ -1,16 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile
-} from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -141,90 +131,106 @@ describe('ensureWslNativeFileLock', () => {
   it.skipIf(process.platform === 'win32')(
     'executes real STAGE_SCRIPT under /bin/sh and fails closed on missing/failing verifier, non-regular dest, or symlink cache',
     async () => {
-      const [tpl, guestHome, emptyBin, badBin] = await Promise.all([
-        makeTempDir(),
-        makeTempDir(),
-        makeTempDir(),
-        makeTempDir()
-      ])
+      const [tpl, guestHome, emptyBin, badBin] = await Promise.all(
+        Array.from({ length: 4 }, makeTempDir)
+      )
       const entry = (await writeTemplate(tpl, 'standalone-bun', ['linux-arm64-glibc'])).get(
         'linux-arm64-glibc'
       )!
-      const cacheDir = join(
-        guestHome,
-        '.cache/orca/native-tools',
-        `journal-file-lock-${entry.digest.slice(0, 16)}`
-      )
+      const cacheFor = (d: string) =>
+        join(guestHome, `.cache/orca/native-tools/journal-file-lock-${d.slice(0, 16)}`)
+      const cacheDir = cacheFor(entry.digest)
       const dest = join(cacheDir, 'journal-file-lock')
       const opts = { templateCandidates: [tpl], prebuildsCandidates: [], envOverride: '' }
+      const sysPath = process.env.PATH ?? ''
+      let lastStage = { code: 0, stdout: '' }
       const makeRunner =
-        (pathEnv: string): WslRuntimeCommand =>
+        (pathEnv: string, srcPath = entry.path): WslRuntimeCommand =>
         async (spec) => {
-          if (spec.program === 'uname') {
-            return 'aarch64'
+          if (spec.program) {
+            return spec.program === 'uname' ? 'aarch64' : spec.program === 'wslpath' ? srcPath : ''
           }
-          if (spec.script?.includes('ldd')) {
-            return 'ldd (GNU libc) 2.39'
+          if (!spec.script?.includes('umask 077')) {
+            return spec.script?.includes('ldd')
+              ? 'ldd (GNU libc) 2.39'
+              : spec.script === 'printf %s "$HOME"'
+                ? guestHome
+                : ''
           }
-          if (spec.script === 'printf %s "$HOME"') {
-            return guestHome
-          }
-          if (spec.program === 'wslpath') {
-            return entry.path
-          }
-          return spec.script?.includes('umask 077')
-            ? execFileAsync('/bin/sh', ['-c', spec.script, '_', ...(spec.args ?? [])], {
-                env: { PATH: pathEnv }
-              }).then(
-                (r) => r.stdout,
-                () => ''
-              )
-            : ''
+          const res = await execFileAsync(
+            '/bin/sh',
+            ['-c', spec.script, '_', ...(spec.args ?? [])],
+            { env: { PATH: pathEnv, REAL_PATH: sysPath } }
+          ).then(
+            (r) => ({ code: 0, stdout: r.stdout }),
+            (e: { code?: number; stdout?: string }) => ({
+              code: typeof e.code === 'number' ? e.code : 1,
+              stdout: e.stdout ?? ''
+            })
+          )
+          lastStage = res
+          return res.code === 0 ? res.stdout : ''
         }
 
-      // 1. Empty PATH + failing sha256sum printing expected digest and exiting 1 -> fail closed!
+      // 1. Empty PATH + failing sha256sum (always or call-1-only) -> fail closed, unchanged cache!
       await mkdir(cacheDir, { recursive: true })
-      await writeFile(dest, 'bad')
-      await chmod(dest, 0o700)
+      await writeFile(dest, 'bad', { mode: 0o700 })
       expect(await ensureWslNativeFileLock(makeRunner(emptyBin), opts)).toBeNull()
       await writeFile(
         join(badBin, 'sha256sum'),
         `#!/bin/sh\nprintf '%s  %s\\n' '${entry.digest}' "$2"\nexit 1\n`,
         { mode: 0o700 }
       )
-      const badPath = `${badBin}:${process.env.PATH ?? ''}`
+      const badPath = `${badBin}:${sysPath}`
       expect(await ensureWslNativeFileLock(makeRunner(badPath), opts)).toBeNull()
       expect(await readFile(dest, 'utf8')).toBe('bad')
       await rm(dest, { force: true })
       expect(await ensureWslNativeFileLock(makeRunner(badPath), opts)).toBeNull()
       expect(await readdir(cacheDir)).toEqual([])
+      const [goodSrc, marker] = [join(guestHome, 'good-src'), join(badBin, 'called')]
+      const goodDigest = sha256('good')
+      const goodDest = join(cacheFor(goodDigest), 'journal-file-lock')
+      await Promise.all([
+        writeFile(goodSrc, 'good'),
+        mkdir(cacheFor(goodDigest), { recursive: true })
+      ])
+      await writeFile(goodDest, 'bad', { mode: 0o700 })
+      await writeFile(
+        join(badBin, 'sha256sum'),
+        `#!/bin/sh\nif [ ! -e '${marker}' ]; then : > '${marker}'; printf '%s  %s\\n' '${goodDigest}' "$2"; exit 1; fi\nPATH="$REAL_PATH"; command -v sha256sum >/dev/null 2>&1 && exec sha256sum "$@"; exec shasum -a 256 "$@"\n`,
+        { mode: 0o700 }
+      )
+      const goodOpts = { ...opts, envOverride: goodSrc }
+      expect(await ensureWslNativeFileLock(makeRunner(badPath, goodSrc), goodOpts)).toBeNull()
+      expect(lastStage).toEqual({ code: 1, stdout: '' })
+      expect(await readFile(goodDest, 'utf8')).toBe('bad')
+      expect(await ensureWslNativeFileLock(makeRunner(badPath, goodSrc), goodOpts)).toBe(goodDest)
+      expect(lastStage).toEqual({ code: 0, stdout: 'ok' })
+      expect(await readFile(goodDest, 'utf8')).toBe('good')
 
       // 2. Existing directory or FIFO at dest -> MUST fail closed and stay untouched!
       await mkdir(dest)
-      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
+      expect(await ensureWslNativeFileLock(makeRunner(sysPath), opts)).toBeNull()
       expect(await readdir(dest)).toEqual([])
       await rm(dest, { recursive: true, force: true })
       await execFileAsync('mkfifo', [dest])
-      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
+      expect(await ensureWslNativeFileLock(makeRunner(sysPath), opts)).toBeNull()
       expect((await lstat(dest)).isFIFO()).toBe(true)
 
       // 3. Symlinked cache dir -> MUST fail closed and leave target untouched!
       await rm(cacheDir, { recursive: true, force: true })
       const decoy = await makeTempDir()
       await symlink(decoy, cacheDir)
-      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
+      expect(await ensureWslNativeFileLock(makeRunner(sysPath), opts)).toBeNull()
       expect(await readdir(decoy)).toEqual([])
 
       // 4. Valid bytes with working sha256sum -> promotes & verifies cleanly, and cache hit reuses!
       await rm(cacheDir, { force: true })
-      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBe(dest)
+      expect(await ensureWslNativeFileLock(makeRunner(sysPath), opts)).toBe(dest)
       expect(await readFile(dest, 'utf8')).toBe('elf-standalone-bun-linux-arm64-glibc')
-      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBe(dest)
+      expect(await ensureWslNativeFileLock(makeRunner(sysPath), opts)).toBe(dest)
       expect(
-        await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), {
-          ...opts,
-          templateCandidates: []
-        })
+        await ensureWslNativeFileLock(makeRunner(sysPath), { ...opts, templateCandidates: [] })
       ).toBeNull()
     }
   )
