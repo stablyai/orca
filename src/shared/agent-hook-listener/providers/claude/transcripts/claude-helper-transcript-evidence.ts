@@ -14,11 +14,43 @@ export type ClaudeHelperTranscriptEvidence = {
   launches: Map<string, number>
   /** When the lead was notified that each task stopped, by task id (an agent's id). */
   stoppedAt: Map<string, number>
+  /** When a finished background agent handed back its result to the lead, by senderTaskId. */
+  handedBackAt: Map<string, number>
 }
 
 export type ClaudeChildTranscript = { cursor: ClaudeTranscriptCursor; promptedAt?: number }
 
 const CLAUDE_TASK_STOP_STATUSES = new Set(['completed', 'failed', 'killed'])
+const CLAUDE_HANDBACK_EVIDENCE_LIMIT = 256
+
+function readClaudePeerHandback(
+  record: Record<string, unknown>
+): { senderTaskId: string } | undefined {
+  if (record.type !== 'user' || !isRecord(record.origin) || record.origin.kind !== 'peer') {
+    return undefined
+  }
+  if (record.origin.handback !== true && record.handback !== true) {
+    return undefined
+  }
+  const originId =
+    typeof record.origin.senderTaskId === 'string' ? record.origin.senderTaskId.trim() : ''
+  const topId = typeof record.senderTaskId === 'string' ? record.senderTaskId.trim() : ''
+  const senderTaskId = originId || topId
+  return senderTaskId.length > 0 ? { senderTaskId } : undefined
+}
+
+function recordBoundedHandback(handedBackAt: Map<string, number>, id: string, at: number): void {
+  const previous = handedBackAt.get(id)
+  const nextAt = previous === undefined ? at : Math.max(previous, at)
+  handedBackAt.delete(id)
+  if (handedBackAt.size >= CLAUDE_HANDBACK_EVIDENCE_LIMIT) {
+    const oldest = handedBackAt.keys().next().value
+    if (oldest !== undefined) {
+      handedBackAt.delete(oldest)
+    }
+  }
+  handedBackAt.set(id, nextAt)
+}
 
 /** Claude Code (2.1.332-2.1.337 checked) fires no SubagentStop when a subagent stops at its
  *  `maxTurns` limit or is killed by the lead's TaskStop; the lead transcript still enqueues
@@ -51,10 +83,14 @@ function helperOperation(
         ? Math.max(evidence.killedAt ?? 0, at)
         : evidence.killedAt
     const stoppedId = Number.isFinite(at) ? readClaudeTaskStop(record) : undefined
+    const handback = Number.isFinite(at) ? readClaudePeerHandback(record) : undefined
     return () => {
       evidence.killedAt = killedAt
       if (stoppedId !== undefined) {
         evidence.stoppedAt.set(stoppedId, Math.max(evidence.stoppedAt.get(stoppedId) ?? 0, at))
+      }
+      if (handback !== undefined) {
+        recordBoundedHandback(evidence.handedBackAt, handback.senderTaskId, at)
       }
     }
   }

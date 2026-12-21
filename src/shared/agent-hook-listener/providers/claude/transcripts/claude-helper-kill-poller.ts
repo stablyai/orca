@@ -5,7 +5,14 @@ import {
   claudeRosterHasRuntimeWorkingSubagent,
   stopClaudeSubagent
 } from '../lifecycle/claude-subagent-roster'
-import { stopOwingClaudeAgentTaskNotification } from '../background-tasks/claude-owed-task-notifications'
+import {
+  claudeHasOwedAgentTaskNotification,
+  stopOwingClaudeAgentTaskNotification
+} from '../background-tasks/claude-owed-task-notifications'
+import {
+  buildClaudeHandbackRestatement,
+  settleClaudePeerHandbacks
+} from './claude-peer-handback-settlement'
 import type { HookListenerState } from '../../../listener-state'
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '../../../listener-event'
@@ -85,6 +92,7 @@ export class ClaudeHelperKillPoller {
         resumedAt: new Map(),
         launches: new Map(),
         stoppedAt: new Map(),
+        handedBackAt: new Map(),
         parent: createClaudeTranscriptCursor(path),
         children: new Map()
       }
@@ -103,10 +111,7 @@ export class ClaudeHelperKillPoller {
     this.scheduler.clear(paneKey)
     const entry = this.observations.get(paneKey)
     if (entry) {
-      clearClaudeTranscriptCursor(entry.parent)
-      for (const child of entry.children.values()) {
-        clearClaudeTranscriptCursor(child.cursor)
-      }
+      clearCursors(entry, true)
     }
     this.observations.delete(paneKey)
   }
@@ -114,10 +119,7 @@ export class ClaudeHelperKillPoller {
   clearAll(): void {
     this.scheduler.clearAll()
     for (const entry of this.observations.values()) {
-      clearClaudeTranscriptCursor(entry.parent)
-      for (const child of entry.children.values()) {
-        clearClaudeTranscriptCursor(child.cursor)
-      }
+      clearCursors(entry, true)
     }
     this.observations.clear()
   }
@@ -160,10 +162,11 @@ export class ClaudeHelperKillPoller {
   }
 
   private arm(paneKey: string, entry: Observation): void {
-    if (
-      this.current(paneKey, entry) &&
-      claudeRosterHasRuntimeWorkingSubagent(this.state.claudeSubagentRosterByPaneKey.get(paneKey))
-    ) {
+    const { state } = this
+    const liveWork =
+      claudeRosterHasRuntimeWorkingSubagent(state.claudeSubagentRosterByPaneKey.get(paneKey)) ||
+      claudeHasOwedAgentTaskNotification(state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey))
+    if (this.current(paneKey, entry) && liveWork) {
       this.scheduler.schedule(paneKey, entry, entry.parent.path)
     } else {
       this.scheduler.clear(paneKey)
@@ -175,6 +178,7 @@ export class ClaudeHelperKillPoller {
     if (!original) {
       return
     }
+    const { state } = this
     const current = () => this.current(paneKey, entry) !== undefined
     const parent = await this.readChunk(entry.parent, undefined, {
       current,
@@ -183,25 +187,19 @@ export class ClaudeHelperKillPoller {
         entry.resumedAt.clear()
         entry.launches.clear()
         entry.stoppedAt.clear()
-        for (const child of entry.children.values()) {
-          clearClaudeTranscriptCursor(child.cursor)
-        }
-        entry.children.clear()
+        entry.handedBackAt.clear()
+        clearCursors(entry, false)
       },
       consume: (record, progress) => applyClaudeHelperEvidence(entry, record, current, progress)
     })
     if (!parent?.caughtUp || !this.current(paneKey, entry)) {
       return
     }
-    const roster = this.state.claudeSubagentRosterByPaneKey.get(paneKey)
-    if (!roster) {
-      entry.stoppedAt.clear()
-      return
-    }
+    const roster = state.claudeSubagentRosterByPaneKey.get(paneKey)
     const killedAt = entry.killedAt
     const ended: string[] = []
     // Most polls see no agents_killed record, so the roster walk is skipped.
-    if (killedAt !== undefined) {
+    if (roster && killedAt !== undefined) {
       for (const [id, tracked] of roster) {
         if (tracked.state !== 'working' || tracked.restoredFromSnapshot) {
           continue
@@ -239,8 +237,8 @@ export class ClaudeHelperKillPoller {
       return
     }
     const stopped: string[] = []
-    for (const [id, at] of entry.stoppedAt) {
-      const tracked = roster.get(id)
+    for (const [id, at] of roster ? entry.stoppedAt : []) {
+      const tracked = roster?.get(id)
       // Only a run this runtime saw start (a restart replays old stops); transcript and hook
       // times share this host's clock, and a later SubagentStart is a resumed run.
       if (
@@ -254,41 +252,35 @@ export class ClaudeHelperKillPoller {
     }
     // Every notice is applied or dropped now; keeping one would retire a revived row again.
     entry.stoppedAt.clear()
+    const handback = settleClaudePeerHandbacks(state, paneKey, entry.observedAt, entry.handedBackAt)
     if (!stopped.length && !ended.length) {
+      const restated = buildClaudeHandbackRestatement(state, paneKey, anchor, handback)
+      if (restated) {
+        this.host.publish(restated)
+      }
       return
     }
     // A newer hook can replace the row while I/O waits; retire only its still-present generation.
-    const waitOwner = this.state.claudeLeadStateByPaneKey.get(paneKey)?.waitingAgentId
+    const waitOwner = state.claudeLeadStateByPaneKey.get(paneKey)?.waitingAgentId
     let payload: ParsedAgentStatusPayload | null = null
     for (const id of stopped) {
       // Stand in for the SubagentStop Claude skipped, so the stop owes its notification as usual.
-      payload = normalizeClaudeSubagentLifecycleEvent(this.state, 'SubagentStop', paneKey, {
+      payload = normalizeClaudeSubagentLifecycleEvent(state, 'SubagentStop', paneKey, {
         agent_id: id,
         session_id: entry.sessionId
       })
     }
-    if (ended.length) {
+    if (ended.length && roster) {
+      const launched = state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
       for (const id of ended) {
         stopClaudeSubagent(roster, id)
-        stopOwingClaudeAgentTaskNotification(
-          this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey),
-          id
-        )
+        stopOwingClaudeAgentTaskNotification(launched, id)
       }
-      clearClaudePendingWaitForAgent(this.state, paneKey, (id) => ended.includes(id))
+      clearClaudePendingWaitForAgent(state, paneKey, (id) => ended.includes(id))
       if (!roster.size) {
-        this.state.claudeSubagentRosterByPaneKey.delete(paneKey)
+        state.claudeSubagentRosterByPaneKey.delete(paneKey)
       }
-      payload = buildClaudeCachedLeadStatusPayload(
-        this.state,
-        'SubagentStop',
-        paneKey,
-        {},
-        {
-          endedChildWork: true,
-          endedRuntimeChildWork: true
-        }
-      )
+      payload = buildClaudeCachedLeadStatusPayload(state, 'SubagentStop', paneKey, {}, ENDED_CHILD)
     }
     if (!payload) {
       return
@@ -300,9 +292,21 @@ export class ClaudeHelperKillPoller {
       hasExplicitPrompt: undefined,
       hookEventName: 'SubagentStop',
       toolAgentId: waitOwner && retired.includes(waitOwner) ? waitOwner : retired[0],
-      claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(this.state, paneKey)
+      claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(state, paneKey)
     })
   }
+}
+
+const ENDED_CHILD = { endedChildWork: true, endedRuntimeChildWork: true }
+
+function clearCursors(entry: Observation, includeParent: boolean): void {
+  if (includeParent) {
+    clearClaudeTranscriptCursor(entry.parent)
+  }
+  for (const child of entry.children.values()) {
+    clearClaudeTranscriptCursor(child.cursor)
+  }
+  entry.children.clear()
 }
 
 function localTranscriptPath(path: string): boolean {
