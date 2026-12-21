@@ -155,6 +155,27 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Debian\\notes\\a.md')).toBe('Debian')
     })
 
+    it('covers a Task Folder root and its members only while their owner is offline', () => {
+      const TASKS = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\orca\\workspaces'
+      setWslBridgeOfflineProjectRoots(() =>
+        wslBridgeOfflineProjectRoots({
+          getRepos: () => [
+            { id: 'r1', path: REPO },
+            { id: 'notes', path: 'C:\\notes' }
+          ],
+          getFolderWorkspaces: () => [],
+          getAllWorktreeMeta: () => ({
+            [`r1::${TASKS}\\multi\\app`]: { taskFolderRoot: `${TASKS}\\multi` },
+            ['notes::C:\\notes::workspace:1']: { taskFolderRoot: `${TASKS}\\notes-task` }
+          })
+        })
+      )
+      expect(wslBridgeOfflineDistroOfPath(`${TASKS}\\multi`)).toBe('Ubuntu')
+      expect(wslBridgeOfflineDistroOfPath(`${TASKS}\\multi\\api\\src`)).toBe('Ubuntu')
+      // A drive project's Task Folder rooted in the distro stays online with its project.
+      expect(wslBridgeOfflineDistroOfPath(`${TASKS}\\notes-task`)).toBeNull()
+    })
+
     it('covers a project saved as a Windows drive seen through the distro, offering its drive path', async () => {
       const DRIVE_ROW = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
       setWslBridgeOfflineProjectRoots(() => [DRIVE_ROW])
