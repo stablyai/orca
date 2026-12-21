@@ -35,10 +35,10 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
   }
 
   /** Stable pane adoption never executes the command. Only a fresh native spawn checks ownership. */
-  protected async checkFreshTerminalStart(
+  async checkFreshTerminalStart(
     workspace: TerminalWorkspaceLaunchScope,
     cwd: string,
-    tabId: string,
+    tabId: string | undefined,
     launch: TerminalCreateOptions,
     requested?: TerminalCreateOptions
   ): Promise<void> {

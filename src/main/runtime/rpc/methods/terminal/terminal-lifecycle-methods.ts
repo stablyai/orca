@@ -1,4 +1,3 @@
-import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
 import { TERMINAL_AGENT_TEAMS_METHODS } from './terminal-agent-teams-methods'
 import { splitFocuses } from '../../../../bots/team-share/teammate-rules'
 import {
@@ -97,9 +96,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         params.clientMutationId,
         params.reconcileExisting === true,
         async (canonicalWorktreeSelector, preAllocatedHandle) => {
-          if (params.command && !canonicalWorktreeSelector) {
-            await assertTerminalStartAllowed(runtime, params.command)
-          }
           return runtime.createTerminal(canonicalWorktreeSelector, {
             checkResume:
               clientKind === 'runtime' && params.resumeOrigin === 'saved' ? 'saved' : 'command',

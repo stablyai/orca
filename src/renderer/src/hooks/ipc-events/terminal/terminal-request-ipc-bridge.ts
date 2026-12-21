@@ -40,6 +40,10 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
           })
           return
         }
+        if (!data.source && data.resolveWorktreeOnly) {
+          window.api.ui.replyTerminalCreate({ requestId: data.requestId, worktreeId })
+          return
+        }
         const terminalPresentation = resolveTerminalPresentation(data)
         const shouldActivate = terminalPresentation === 'focused'
         const shouldSurfaceOwner =

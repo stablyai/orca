@@ -288,7 +288,7 @@ type RuntimeTerminalCreateBaseRequestPayload = {
 }
 
 export type RuntimeTerminalCreateRequestPayload =
-  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined })
+  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined; resolveWorktreeOnly?: true })
   | (RuntimeTerminalCreateBaseRequestPayload & {
       worktreeId: string
       source: 'runtime-session'
