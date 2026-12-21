@@ -12,6 +12,7 @@ import {
   PLUGIN_WORKSPACE_TERMINAL_LIMIT
 } from '../../../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   findAmbiguousWorktreeIds,
@@ -120,7 +121,7 @@ export function listTerminalJumpTargets(): TerminalJumpList {
   const previous = new Map(Array.from(targets, ([id, t]) => [t.identity, id]))
   const next = new Map<string, Target>()
   const list: TerminalJumpList = { targets: [], truncated: false }
-  outer: for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  outer: for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     for (const { id: tabId, contentType } of tabs) {
       if (contentType !== 'terminal') {
         continue
