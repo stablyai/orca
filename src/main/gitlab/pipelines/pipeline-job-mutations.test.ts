@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ resolveCommand: vi.fn() }))
 
 vi.mock('../../git/command-runner/host-routing/wsl-command-resolution', () => ({
   resolveCommand: mocks.resolveCommand,
+  resolveCommandAsync: async (...args: unknown[]) => mocks.resolveCommand(...args),
   withWslPreparation: vi.fn((cmd) => cmd)
 }))
 

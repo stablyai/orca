@@ -113,6 +113,7 @@
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 { "el": "NotificationsMuted", "when": "!vars.hasWindowMarker" },
+                { "el": "WslBridgeOffline", "when": "!vars.hasWindowMarker" },
                 { "el": "WorkerHost", "when": "!place.compactLine" },
                 {
                   "el": "HostBadge",

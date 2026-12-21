@@ -2,10 +2,8 @@ import { applyRemoteViewerLaunchEnv } from '../../terminal/launch/remote-viewer-
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  type buildWorktreeStartupForDraft,
-  resolveWorktreeCreateAgentStartup
-} from './runtime-worktree-agent-startup'
+import type { buildWorktreeStartupForDraft } from './runtime-worktree-agent-startup'
+import { resolveWorktreeCreateAgentStartup } from './runtime-worktree-create-agent-startup'
 
 type StartupBuilders = {
   agent: Parameters<typeof resolveWorktreeCreateAgentStartup>[1]

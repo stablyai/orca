@@ -1,4 +1,5 @@
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -27,7 +28,6 @@ import {
 } from '../../terminal/launch/agent-launch-typed-line-shell'
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import { declineUndecidedProjectMcpServers } from '../../../claude/configuration/claude-project-mcp-decline'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
@@ -128,7 +128,7 @@ export async function buildWorktreeStartupForDraft(
       : {})
   })
   const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
+    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })
@@ -156,7 +156,8 @@ export async function buildWorktreeStartupForDraft(
   const startupPlan = buildAgentStartupPlan({
     ...launchArgs,
     prompt: '',
-    allowEmptyPromptLaunch: true
+    allowEmptyPromptLaunch: true,
+    pastesPromptAfterStart: true
   })
   if (!startupPlan) {
     return null
@@ -224,7 +225,7 @@ export async function buildWorktreeStartupForAgent(
     env: environment.launchEnv
   })
   const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
+    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })
@@ -277,48 +278,4 @@ export async function buildWorktreeStartupForAgent(
         }
       : {})
   }
-}
-
-type BuiltWorktreeStartup = {
-  agent: TuiAgent
-  startup: WorktreeStartupLaunch
-  followup?: WorktreeStartupFollowup
-  launchRuntime: AgentLaunchRuntime | Error
-}
-
-export async function resolveWorktreeCreateAgentStartup(
-  args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
-  build: (
-    agent: TuiAgent,
-    prompt: string | undefined,
-    preferences: AgentLaunchPreferences | undefined,
-    inputs: {
-      agentArgs?: string | null
-      sessionOptions?: Readonly<Record<string, SessionOptionValue>>
-      extraAgentArgs?: string
-      suppressStartupUpdatePrompt?: boolean
-      launchSource?: string
-      onPromptCarry?: (carried: boolean) => void
-      forceLine?: true
-    }
-  ) => Promise<BuiltWorktreeStartup> | BuiltWorktreeStartup
-) {
-  if (args.startup || !args.startupAgent) {
-    return null
-  }
-  const built = await build(args.startupAgent, args.startupPrompt, args.startupLaunchPreferences, {
-    ...(args.startupAgentArgs !== undefined ? { agentArgs: args.startupAgentArgs } : {}),
-    ...(args.startupSessionOptions ? { sessionOptions: args.startupSessionOptions } : {}),
-    ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
-    ...(args.startupSuppressUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
-    ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
-    ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
-    ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})
-  })
-  return args.startupAccountEnv
-    ? {
-        ...built,
-        startup: { ...built.startup, env: { ...built.startup.env, ...args.startupAccountEnv } }
-      }
-    : built
 }

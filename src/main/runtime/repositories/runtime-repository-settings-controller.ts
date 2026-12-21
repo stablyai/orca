@@ -72,6 +72,8 @@ type RepositoryUpdates = Partial<
   agentWorkspaceTrust?: Repo['agentWorkspaceTrust'] | null
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
+  importedExternalWorktreePathsBase?: string[]
+  forgottenWorktreePathsRestore?: string[]
 }
 
 // Main computes each row's `visible` from these over cached raw Git scans, so re-list without rescanning.

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
@@ -44,7 +44,8 @@ export function NativeChatMediaViewerDock({
   onOpenInEditor,
   zoomLockedReason = null,
   transport = null,
-  notice
+  notice,
+  onControlsWidthChange
 }: {
   downloadName: string
   src: string | null
@@ -75,9 +76,17 @@ export function NativeChatMediaViewerDock({
   /** A line said above the controls, seen without hovering: why notes can't be made here, or how
    *  the frames will be sent. Null: a video's line, empty now. Undefined: no line (an image). */
   notice?: string | null
+  /** Reports the dock button bar's width so the wide notes panel stays clear of it. */
+  onControlsWidthChange?: (width: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const dockWrapperRef = useRef<HTMLDivElement>(null)
+  const dockGroupRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (onControlsWidthChange && panZoom.isFitted) {
+      onControlsWidthChange(dockGroupRef.current?.offsetWidth ?? 0)
+    }
+  })
   const zoomPercent = Math.round(panZoom.scale * 100)
   const canToggleZoom = panZoom.scale > 0 && (!panZoom.isFitted || panZoom.canZoomIn)
   const toggleZoom = (): void => {
@@ -155,6 +164,7 @@ export function NativeChatMediaViewerDock({
       ) : null}
       {transport}
       <div
+        ref={dockGroupRef}
         role="group"
         aria-label={
           transport
@@ -294,12 +304,23 @@ export function NativeChatMediaNotesHolder({
 > & {
   /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
   layout: NativeChatMediaViewerLayout
-  stage?: { panZoom: PanZoomViewport; contentSize: { width: number; height: number } | null }
+  stage?: {
+    panZoom: PanZoomViewport
+    contentSize: { width: number; height: number } | null
+    dockWidth?: number
+    hasTransport?: boolean
+  }
 }): React.JSX.Element {
   const narrow = layout === 'sheet'
   const compact = layout === 'compact'
   const beside = stage
-    ? nativeChatMediaViewerNotesPosition(layout === 'wide', stage.panZoom, stage.contentSize)
+    ? nativeChatMediaViewerNotesPosition(
+        layout === 'wide',
+        stage.panZoom,
+        stage.contentSize,
+        stage.dockWidth,
+        stage.hasTransport
+      )
     : null
   const style: React.CSSProperties | undefined = beside
     ? {

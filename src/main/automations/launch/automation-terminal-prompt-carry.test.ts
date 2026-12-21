@@ -13,10 +13,8 @@ import type { TerminalCreateOptions } from '../../runtime/terminal/launch/termin
 import type { RuntimeManagedWorktreeCreateArgs } from '../../runtime/workspaces/creation/runtime-managed-worktree-create-types'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from '../../runtime/terminal/launch/terminal-create-deduplication'
 import { resolveAgentTerminalCreateOptions } from '../../runtime/terminal/launch/runtime-agent-terminal-startup'
-import {
-  buildWorktreeStartupForAgent,
-  resolveWorktreeCreateAgentStartup
-} from '../../runtime/workspaces/startup/runtime-worktree-agent-startup'
+import { buildWorktreeStartupForAgent } from '../../runtime/workspaces/startup/runtime-worktree-agent-startup'
+import { resolveWorktreeCreateAgentStartup } from '../../runtime/workspaces/startup/runtime-worktree-create-agent-startup'
 import { launchAutomationTerminalAgent } from './automation-terminal-launch'
 import { createAutomationLaunchGate } from './automation-launch-gate'
 
