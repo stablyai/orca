@@ -13,7 +13,8 @@ import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 import type {
   ClaudeSessionAccount,
-  ClaudeSessionMoveRefusal
+  ClaudeSessionMoveRefusal,
+  ClaudeSessionTerminal
 } from '../../../../shared/agent-accounts/claude/claude-session-move'
 import {
   ClaudeAccountMoveSubmenuView,
@@ -85,10 +86,11 @@ export function ClaudeAccountMoveSubmenu({
           : t('components.agentSessionAccountMove.ownFolder', 'Own Claude folder')
       : null
   const sessionId = typeof loaded === 'object' ? loaded.session.sessionId : null
+  const terminal = typeof loaded === 'object' ? loaded.session.terminal : null
   const choices: ClaudeAccountMoveChoice[] | 'loading' | 'failed' | 'no-session' =
     typeof loaded !== 'object'
       ? loaded
-      : sessionId === null
+      : sessionId === null || terminal === null
         ? 'no-session'
         : [
             null,
@@ -113,10 +115,11 @@ export function ClaudeAccountMoveSubmenu({
       currentLabel={currentLabel}
       choices={choices}
       onPick={(choice) => {
-        if (sessionId !== null) {
+        if (sessionId !== null && terminal !== null) {
           void runClaudeAccountMove(t, {
             paneKey: pane.paneKey,
             sessionId,
+            terminal,
             accountId: choice.id,
             label: choice.label
           })
@@ -134,6 +137,8 @@ type ClaudeAccountMoveRequest = {
   paneKey: string
   /** The conversation the menu opened on; Stop and move leaves a newer one in the pane alone. */
   sessionId: string
+  /** The terminal the menu opened on; Stop and move leaves one that replaced it alone. */
+  terminal: ClaudeSessionTerminal
   accountId: string | null
   label: string
 }
@@ -158,7 +163,7 @@ async function runClaudeAccountMove(
       toast(t('components.agentSessionAccountMove.working', 'Claude is working in this terminal'), {
         description: t(
           'components.agentSessionAccountMove.workingDescription',
-          'Moving it now stops the current turn.'
+          "Moving it now stops Claude's work in this terminal."
         ),
         action: {
           label: t('components.agentSessionAccountMove.stopAndMove', 'Stop and move'),
@@ -194,7 +199,7 @@ function claudeAccountMoveRefusalText(t: Translate, reason: ClaudeSessionMoveRef
     case 'session_changed':
       return t(
         'components.agentSessionAccountMove.sessionChanged',
-        'This terminal now runs another conversation. Open the menu again to move it.'
+        'This terminal restarted or now runs another conversation. Open the menu again to move it.'
       )
     case 'history_elsewhere':
       return t(
