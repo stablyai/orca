@@ -29,6 +29,7 @@ type Selection = {
   current: boolean
   acceptsStart: boolean
   earlierEnding?: true
+  resumed: boolean
 }
 type Task = {
   current: ClaudeTaskInvocation
@@ -207,6 +208,7 @@ export class ClaudeTaskInvocations {
       }
       this.tasks.set(id, task)
     }
+    let resumed = false
     let invocation = task.current
     if (run !== undefined && invocation.toolUseId !== undefined && invocation.toolUseId !== run) {
       const saved = this.saved?.background(id, run)
@@ -216,7 +218,7 @@ export class ClaudeTaskInvocations {
         start || task.resumedAt === undefined || (sent !== undefined && sent > task.resumedAt)
       if (!invocation.observed && saved?.toolUseId !== run) {
         // SendMessage rotates the tool ID before the prior ending, and a reattach can miss the start.
-        const resume =
+        resumed =
           mayResume &&
           canFollow &&
           (task.current.subagent ?? this.savedAsSubagent(id)) &&
@@ -225,11 +227,11 @@ export class ClaudeTaskInvocations {
           !invocation.ended &&
           !invocation.excluded &&
           !this.saved?.canonical?.(run)
-        if (resume) {
+        if (resumed) {
           invocation.parentTaskId ??= task.current.parentTaskId
           invocation.subagent = true
         }
-        if (resume || (start && (task.current.ended !== undefined || !task.current.observed))) {
+        if (resumed || (start && (task.current.ended !== undefined || !task.current.observed))) {
           task.resumedAt = task.current.observed ? Math.max(sent ?? 0, task.resumedAt ?? 0) : sent
           task.current = invocation
         }
@@ -240,6 +242,7 @@ export class ClaudeTaskInvocations {
     return {
       invocation,
       current,
+      resumed,
       acceptsStart:
         current &&
         (invocation.ended === undefined ||
