@@ -1,12 +1,11 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   ensureAgentHookBirthProof,
-  isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
@@ -55,30 +54,7 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  let deferredAgentViewProof: Promise<void> | null = null
-  const reconcileAgentView = (
-    proof: Promise<void> | null,
-    settings = store.getSettings()
-  ): void => {
-    if (!proof) {
-      void agentView.reconcile(settings)
-    } else if (deferredAgentViewProof !== proof) {
-      deferredAgentViewProof = proof
-      void proof.then(() => {
-        if (deferredAgentViewProof === proof) {
-          deferredAgentViewProof = null
-        }
-        const latest = store.getSettings()
-        if (
-          !isHookStartupQuitting(store) ||
-          latest.claudeSubagentNavigationEnabled === false ||
-          !isAgentStatusHooksEnabledForAgent(latest, 'claude')
-        ) {
-          void agentView.reconcile(latest)
-        }
-      })
-    }
-  }
+  const reconcileAgentView = createAgentViewReconciler(store, agentView)
   reconcileAgentView(ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
