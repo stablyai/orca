@@ -40,7 +40,7 @@ export function NativeChatWebhookSetupCard({
   botName,
   name
 }: {
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget | null
   hookId: string
   botName: string
   /** The automation's name. */
@@ -55,7 +55,7 @@ export function NativeChatWebhookSetupCard({
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
   const [open, setOpen] = useState(false)
   const panelId = useId()
-  const pending = read.status === 'loading' || summary?.state === 'pending'
+  const pending = target !== null && (read.status === 'loading' || summary?.state === 'pending')
   const state = summary && summary.state !== 'live' ? webhookStateStatus(summary) : null
   return (
     <div>
@@ -117,7 +117,7 @@ export function NativeChatWebhookSetupCard({
             </Button>
           )}
         </div>
-        {open && summary ? (
+        {open && summary && target ? (
           <div id={panelId} className="mt-2 border-t border-border pt-1">
             <WebhookSetupKeyFields
               target={target}

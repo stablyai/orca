@@ -26,7 +26,7 @@ export async function copyPhoneWebhookUrl(
     return { kind: 'dropped' }
   }
   if (!reply.ok) {
-    return { kind: 'refused', code: webhookReplyErrorCode(reply.error.code) }
+    return { kind: 'refused', code: webhookReplyErrorCode(reply.error.code, reply.error.message) }
   }
   const key = webhookKeyReveal.interpret(reply)
   const text = what === 'url' ? key.url : key.key

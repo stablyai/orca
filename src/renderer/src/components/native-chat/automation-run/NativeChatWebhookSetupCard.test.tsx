@@ -6,9 +6,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
 import { webhookRuleId } from '../../../../../shared/connector-webhook-contract'
 import { automationWebhookUrlCopy } from '../../bots/webhooks/automation-webhook-url'
-import { setWebhookHostTransportForTests } from '../../bots/webhooks/webhook-host-client'
+import {
+  setWebhookHostTransportForTests,
+  webhookErrorCode
+} from '../../bots/webhooks/webhook-host-client'
 import { webhookSummaryFixture } from '../../bots/webhooks/webhook-summary.test-fixture'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { resolveAutomationSavedHostTarget } from './automation-saved-target'
 import { NativeChatAutomationSavedRow } from './NativeChatAutomationSavedRow'
 
 const HOOK = 'wh_SetupCardTest001'
@@ -141,4 +146,91 @@ it('offers no key panel when the hook cannot be read', async () => {
   await settle()
   expect(copyButton()).toBeDefined()
   expect(container.textContent).not.toContain('Key and signing secret')
+})
+
+it('routes Copy URL on a cross-host webhook automation card to the target paired environment', async () => {
+  const REMOTE_HOOK = 'wh_SetupCardTest002'
+  act(() =>
+    root.render(
+      <NativeChatVisualOwnerContext.Provider value={OWNER}>
+        <NativeChatAutomationSavedRow
+          saved={{
+            change: 'created',
+            resultsTo: 'chat',
+            host: {
+              environmentId: 'env-orca-ha',
+              installationId: 'inst-orca-ha',
+              label: 'orca-ha',
+              botName: 'Alert Triage'
+            },
+            automation: {
+              ...automation,
+              on: [{ id: webhookRuleId(REMOTE_HOOK), source: 'webhook', event: 'call' }]
+            }
+          }}
+          timestamp={0}
+        />
+      </NativeChatVisualOwnerContext.Provider>
+    )
+  )
+  await settle()
+  const button = copyButton()
+  expect(button?.disabled).toBe(false)
+
+  act(() => button!.click())
+  await settle()
+  await settle()
+  expect(reveals).toEqual([{ kind: 'environment', environmentId: 'env-orca-ha' }])
+  expect(writes).toEqual([URL])
+})
+
+it('resolves cross-host targets by installationId and returns null when the paired server is missing', () => {
+  const statuses = new Map([
+    [
+      'env-relayed-ha',
+      {
+        snapshot: {
+          status: { hostDescriptor: { installationId: 'inst-orca-ha' } }
+        }
+      }
+    ]
+  ])
+  expect(
+    resolveAutomationSavedHostTarget({
+      ownerTarget: { kind: 'local' },
+      host: {
+        environmentId: 'env-other-id',
+        installationId: 'inst-orca-ha',
+        label: 'orca-ha'
+      },
+      environments: [{ id: 'env-relayed-ha', name: 'orca-ha' }],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime status map for unit test.
+      statuses: statuses as never,
+      ownInstallationId: 'inst-mac-studio'
+    })
+  ).toEqual({ kind: 'environment', environmentId: 'env-relayed-ha' })
+
+  expect(
+    resolveAutomationSavedHostTarget({
+      ownerTarget: { kind: 'local' },
+      host: {
+        environmentId: 'env-missing',
+        installationId: 'inst-missing',
+        label: 'orca-ha'
+      },
+      environments: [{ id: 'env-other', name: 'other-server' }],
+      statuses: new Map(),
+      ownInstallationId: 'inst-mac-studio'
+    })
+  ).toBeNull()
+})
+
+it('maps unreachable paired-host and legacy runtime_error webhook failures cleanly', () => {
+  const rpcError = (code: string, message: string) =>
+    new RuntimeRpcCallError({ id: 'rpc-1', ok: false, error: { code, message } })
+  expect(webhookErrorCode(rpcError('remote_runtime_unavailable', 'offline'))).toBe('host_offline')
+  expect(webhookErrorCode(rpcError('runtime_error', 'webhook_not_found'))).toBe('webhook_not_found')
+  expect(webhookErrorCode(rpcError('runtime_error', 'webhooks_unavailable'))).toBe(
+    'webhooks_unavailable'
+  )
 })

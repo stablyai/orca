@@ -10,6 +10,7 @@ import type { SshTargetSummary } from '../../shared/remote-runtime/ssh/ssh-types
 import type { Repo } from '../../shared/repository/repo-types'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../shared/execution-host/managed-orcad-execution-host'
+import type { AutomationShowPayload } from './automation-format'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { RuntimeClient } from '../runtime/client'
 import { fetchSshTargetSummaries } from '../hosts/host-selector-alternatives'
@@ -123,4 +124,13 @@ export async function routeAutomationCreate<
       ...(worktreeId ? { workspace: `id:${worktreeId}` } : {})
     }
   }
+}
+
+// Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
+export async function resolveAutomationMutationState(
+  client: Pick<RuntimeClient, 'call'>,
+  id: string
+): Promise<AutomationShowPayload> {
+  const result = await client.call<AutomationShowPayload>('automation.show', { id })
+  return result.result
 }

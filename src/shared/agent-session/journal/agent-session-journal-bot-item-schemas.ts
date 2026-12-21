@@ -15,7 +15,15 @@ export const BOT_JOURNAL_ITEM_BODIES = [
       kind: z.literal('automation-saved'),
       // Open like `sentAs`: a change a newer host writes still draws as a saved automation.
       change: z.string().min(1),
-      automation: AutomationRef
+      automation: AutomationRef,
+      host: z
+        .object({
+          environmentId: z.string().min(1).optional(),
+          installationId: z.string().min(1).optional(),
+          label: z.string().min(1).optional(),
+          botName: z.string().min(1).optional()
+        })
+        .optional()
     })
   ),
   lazyZodSchema(() =>
