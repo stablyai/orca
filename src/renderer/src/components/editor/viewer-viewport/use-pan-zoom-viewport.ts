@@ -311,6 +311,7 @@ export function usePanZoomViewport({
 
   return {
     canvas,
+    viewport,
     setCanvas,
     canvasHandlers,
     cursor,

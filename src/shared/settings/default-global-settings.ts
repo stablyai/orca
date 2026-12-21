@@ -174,7 +174,7 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
-    showPluginsButton: false,
+    showPluginsButton: true,
     // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
     showMobileButton: false,
     showPinnedWorktreesInGroups: false,
@@ -234,7 +234,6 @@ export function buildDefaultSettings(args: {
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
-    skipForcePushConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,
@@ -270,6 +269,7 @@ export function buildDefaultSettings(args: {
     confirmClosePinnedTab: true,
     editorPreviewTabsEnabled: true,
     keepComputerAwakeWhileAgentsRun: false,
+    keepScreenOn: false,
     // Why: 'auto' probes keyboard layout so non-US users can type Option chars like @/€/[ out of the box (issue #903). See src/renderer/src/lib/keyboard-layout/*.
     terminalMacOptionAsAlt: 'auto',
     terminalMacOptionAsAltMigrated: false,

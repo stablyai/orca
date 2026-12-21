@@ -319,6 +319,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
                 ref={rowRefreshRef}
                 variant="ghost"
                 size="icon-sm"
+                className="size-7"
                 type="button"
                 aria-label={t(
                   'auto.components.settings.ReleaseChannelSection.refresh',
@@ -340,6 +341,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
             <Button
               variant="outline"
               size="sm"
+              className="h-7"
               type="button"
               disabled={
                 runningChannel === null || !selectedBuild || busy || isRunningBuild || refreshing

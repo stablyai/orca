@@ -40,6 +40,7 @@ import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
 } from '../../../bots/bot-background-sessions'
+import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */
 function StructuredAgentSessionAttention({
@@ -313,6 +314,7 @@ export function StructuredAgentSessionAttentionBridge(): React.JSX.Element | nul
       return true
     })
   }, [tabs, background])
+  useSharedBotTablessAttention()
   return sessions.length ? <SessionAttentionTargets sessions={sessions} /> : null
 }
 

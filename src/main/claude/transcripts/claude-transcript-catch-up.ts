@@ -91,6 +91,7 @@ export async function catchUpClaudeTranscript(input: {
   validateTail?: (tail: ClaudeTranscriptTail) => boolean
   /** Called only when catch-up declines deterministically (not on transient/stale/abort skips). */
   onDeterministicDecline?: () => void
+  rethrowError?: (error: unknown) => boolean
 }): Promise<boolean> {
   if (input.leafUuid === '' && input.fromFirstPrompt && (await firstTurnSettled(input.sessionId))) {
     return false
@@ -101,6 +102,7 @@ export async function catchUpClaudeTranscript(input: {
   const outcome = await runHistoryCatchUp({
     agentName: 'Claude',
     scope: 'claude-transcript-catch-up',
+    rethrowError: input.rethrowError,
     sessionId: input.sessionId,
     sink: input.sink,
     ...(input.signal ? { signal: input.signal } : {}),
