@@ -1,6 +1,14 @@
-import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { dispatchWindowDropClaims, dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
+import { readBots, readHostBots } from '@/lib/bot-catalog-snapshot'
+import {
+  dispatchWindowDropClaims,
+  dropOutsideWindow,
+  type WindowDropHighlightSource
+} from '@/lib/workspace/ownership/window-drop'
 import { useAppStore } from '@/store'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -13,6 +21,16 @@ import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-co
 
 export function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
   return [{ claim: { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id } }]
+}
+
+export function workspaceDropHighlightSource(
+  copies: DraggedWorktreeCopies
+): WindowDropHighlightSource {
+  const state = useAppStore.getState()
+  return {
+    deps: [copies, selectWorktreesByRepo(state), selectFolderWorkspaces(state), readBots()],
+    build: () => buildWorkspaceDropItems(copies)
+  }
 }
 
 export function buildWorkspaceDropItems(

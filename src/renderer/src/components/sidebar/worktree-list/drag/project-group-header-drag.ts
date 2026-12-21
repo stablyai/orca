@@ -24,7 +24,7 @@ import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
-import { createWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
+import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
@@ -37,7 +37,7 @@ export function useProjectGroupHeaderDrag({
   onCommitRootProjectOrder,
   getScrollContainer,
   onWindowDrop,
-  getWindowDropItems,
+  getWindowDropSource,
   floatingPreview = false
 }: UseProjectGroupHeaderDragArgs): ProjectGroupHeaderDragController {
   const [state, setState] = useState<ProjectGroupDragState>(INITIAL_PROJECT_GROUP_DRAG_STATE)
@@ -60,13 +60,13 @@ export function useProjectGroupHeaderDrag({
   const autoscrollFrameIdRef = useRef<number | null>(null)
 
   const windowDropRef = useRef(onWindowDrop)
-  const getWindowDropItemsRef = useRef(getWindowDropItems)
+  const getWindowDropSourceRef = useRef(getWindowDropSource)
   useLayoutEffect(() => {
     windowDropRef.current = onWindowDrop
-    getWindowDropItemsRef.current = getWindowDropItems
-  }, [getWindowDropItems, onWindowDrop])
+    getWindowDropSourceRef.current = getWindowDropSource
+  }, [getWindowDropSource, onWindowDrop])
   const dragSessionRef = useRef<ProjectGroupHeaderDragSession | null>(null)
-  const dropHighlightRef = useRef(createWindowDropHighlightTracker())
+  const dropHighlight = useWindowDropHighlightTracker()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refreshHeaderRects = useCallback(() => {
@@ -137,7 +137,7 @@ export function useProjectGroupHeaderDrag({
 
   const endDrag = useCallback(
     (commit: boolean) => {
-      dropHighlightRef.current.clear()
+      dropHighlight.clear()
       cancelAutoscroll()
       const session = dragSessionRef.current
       if (!session) {
@@ -172,7 +172,7 @@ export function useProjectGroupHeaderDrag({
         onCommitProjectGroupTabOrder: onCommitProjectGroupTabOrderRef.current
       })
     },
-    [cancelAutoscroll]
+    [cancelAutoscroll, dropHighlight]
   )
 
   const runAutoscrollFrame = useCallback(
@@ -222,7 +222,6 @@ export function useProjectGroupHeaderDrag({
     if (!sessionArmed) {
       return
     }
-    const dropHighlight = dropHighlightRef.current
     const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, event) => {
@@ -250,16 +249,15 @@ export function useProjectGroupHeaderDrag({
           refreshHeaderRects()
           setState({ draggingGroupId: session.groupId, dropIndex: null, dropIndicatorY: null })
         }
-        if (getWindowDropItemsRef.current) {
-          const resolveItems = getWindowDropItemsRef.current
-          dropHighlight.update(event, () => resolveItems(session.groupId))
+        const source = getWindowDropSourceRef.current?.(session.groupId)
+        if (source) {
+          dropHighlight.update(event, source)
         }
         refreshHeaderRects()
         applyDrop(session.groupId, computeDrop(event.clientY))
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {
-        dropHighlight.clear()
         const session = dragSessionRef.current
         const moved = commit && session?.promoted && windowDropRef.current?.(event, session.groupId)
         endDrag(commit && !moved)
@@ -267,7 +265,6 @@ export function useProjectGroupHeaderDrag({
       onCancel: () => endDrag(false)
     })
     return () => {
-      dropHighlight.clear()
       detachListeners()
       cancelAutoscroll()
       if (clickSwallowTimeoutRef.current !== null) {
@@ -279,6 +276,7 @@ export function useProjectGroupHeaderDrag({
     applyDrop,
     cancelAutoscroll,
     computeDrop,
+    dropHighlight,
     endDrag,
     ensureAutoscroll,
     refreshHeaderRects,

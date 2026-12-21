@@ -8,12 +8,7 @@ export function WindowDropHighlightOverlay(): React.JSX.Element | null {
   const t = useTranslate()
   const [state, setState] = useState<WindowDropHighlightState | null>(null)
 
-  useEffect(() => {
-    const subscribe = window.api?.ownership?.onDropHighlightChanged
-    return subscribe
-      ? subscribe((next) => setState((prev) => (prev === next ? prev : next)))
-      : undefined
-  }, [])
+  useEffect(() => window.api?.ownership?.onDropHighlightChanged?.(setState), [])
 
   if (!state) {
     return null

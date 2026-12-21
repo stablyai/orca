@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type {
@@ -52,23 +53,34 @@ type HighlightPointerEvent = Pick<
   'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'
 >
 
+export type WindowDropHighlightSource = {
+  readonly deps: readonly unknown[]
+  readonly build: () => readonly WindowDropHighlightItem[] | null
+}
+
 export type WindowDropHighlightTracker = {
-  update: (
-    event: HighlightPointerEvent,
-    getItems: () => readonly WindowDropHighlightItem[] | null
-  ) => void
+  update: (event: HighlightPointerEvent, source: WindowDropHighlightSource) => void
   clear: () => void
 }
 
-/** Frame-throttled hover tracker that asks main to highlight the target window during outside drags. */
+function sameDeps(a: readonly unknown[] | null, b: readonly unknown[]): boolean {
+  return (
+    a !== null && a.length === b.length && a.every((value, index) => Object.is(value, b[index]))
+  )
+}
+
+/** Frame-throttled hover tracker that caches dragged items across frames and sends coordinate-only moves. */
 export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
   let frameId: number | null = null
   let pending: {
     readonly x: number
     readonly y: number
-    readonly getItems: () => readonly WindowDropHighlightItem[] | null
+    readonly source: WindowDropHighlightSource
   } | null = null
   let lastSent: { readonly x: number; readonly y: number } | null = null
+  let cachedDeps: readonly unknown[] | null = null
+  let cachedItems: readonly WindowDropHighlightItem[] | null = null
+  let sentItems: readonly WindowDropHighlightItem[] | null = null
 
   const clear = (): void => {
     if (frameId !== null) {
@@ -76,6 +88,9 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       frameId = null
     }
     pending = null
+    cachedDeps = null
+    cachedItems = null
+    sentItems = null
     if (lastSent) {
       lastSent = null
       window.api?.ownership?.updateDropHighlight?.(null)
@@ -91,20 +106,29 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       lastSent = null
       return
     }
-    if (lastSent?.x === current.x && lastSent.y === current.y) {
-      return
+    if (!sameDeps(cachedDeps, current.source.deps)) {
+      cachedDeps = current.source.deps
+      cachedItems = current.source.build()
     }
-    const items = current.getItems()
-    if (!items) {
+    if (!cachedItems) {
       clear()
       return
     }
+    const itemsChanged = sentItems !== cachedItems
+    if (!itemsChanged && lastSent?.x === current.x && lastSent.y === current.y) {
+      return
+    }
     lastSent = { x: current.x, y: current.y }
-    updateDropHighlight({ x: current.x, y: current.y, items })
+    if (itemsChanged) {
+      sentItems = cachedItems
+      updateDropHighlight({ x: current.x, y: current.y, items: cachedItems })
+    } else {
+      updateDropHighlight({ x: current.x, y: current.y })
+    }
   }
 
   return {
-    update: (event, getItems) => {
+    update: (event, source) => {
       if (!window.api?.ownership?.updateDropHighlight || event.pointerType === 'touch') {
         return
       }
@@ -122,13 +146,33 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         clear()
         return
       }
-      pending = { x: event.screenX, y: event.screenY, getItems }
+      pending = { x: event.screenX, y: event.screenY, source }
       if (frameId === null) {
         frameId = window.requestAnimationFrame(flush)
       }
     },
     clear
   }
+}
+
+/** Lazy per-hook tracker that allocates only on first drag and clears on real unmount. */
+export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
+  const trackerRef = useRef<WindowDropHighlightTracker | null>(null)
+  useEffect(() => () => trackerRef.current?.clear(), [])
+  return useMemo(
+    () => ({
+      update: (event, source) => {
+        if (!trackerRef.current) {
+          trackerRef.current = createWindowDropHighlightTracker()
+        }
+        trackerRef.current.update(event, source)
+      },
+      clear: () => {
+        trackerRef.current?.clear()
+      }
+    }),
+    []
+  )
 }
 
 /** Plan and execute a window drop for one or more items; returns undefined if any item is refused. */

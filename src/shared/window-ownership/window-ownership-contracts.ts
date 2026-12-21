@@ -72,21 +72,23 @@ export const OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL = 'ownership:dropHighlight
 
 export type WindowDropHighlightState = 'allowed' | 'refused'
 
-export type WindowDropHighlightAvailability = {
+export type WindowMovePlanAvailability = {
   readonly available: boolean
+  /** When true (e.g. an offline bot), releasing back to Main stays enabled while claims disable/refuse. */
   readonly allowReleaseWhenUnavailable?: boolean
   readonly isBotHome?: boolean
 }
 
 export type WindowDropHighlightItem = {
   readonly claim: Exclude<WindowClaim, { kind: 'group' }>
-  readonly availability?: WindowDropHighlightAvailability
+  readonly availability?: WindowMovePlanAvailability
 }
 
 export type WindowDropHighlightRequest = {
   readonly x: number
   readonly y: number
-  readonly items: readonly WindowDropHighlightItem[]
+  /** Sent on the first outside frame or when dragged items change; omitted on coordinate-only moves. */
+  readonly items?: readonly WindowDropHighlightItem[]
 }
 
 export type ClaimOptions = {

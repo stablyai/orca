@@ -1,5 +1,9 @@
 import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
-import { dispatchWindowDropClaims, dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
+import {
+  dispatchWindowDropClaims,
+  dropOutsideWindow,
+  type WindowDropHighlightSource
+} from '@/lib/workspace/ownership/window-drop'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -14,7 +18,7 @@ import {
   type ProjectGroupHeaderDragItem
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { updateBot } from '@/lib/bot-catalog'
-import { readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import {
   isSharedBotHost,
@@ -124,15 +128,11 @@ export function useBotSidebarReorder(
     },
     [entries]
   )
-  const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
+  const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
 
   const buildBotDropItems = useCallback(
-    (id: string): readonly WindowDropHighlightItem[] | null => {
-      if (id.startsWith('folder:')) {
-        return null
-      }
-      const draggedIds = batchRef.current.keys.includes(id) ? batchRef.current.keys : [id]
+    (draggedIds: readonly string[]): readonly WindowDropHighlightItem[] | null => {
       const items: WindowDropHighlightItem[] = []
       for (const draggedId of draggedIds) {
         if (draggedId.startsWith('folder:')) {
@@ -162,10 +162,26 @@ export function useBotSidebarReorder(
     [entries]
   )
 
+  const getBotDropSource = useCallback(
+    (id: string): WindowDropHighlightSource | null => {
+      if (id.startsWith('folder:')) {
+        return null
+      }
+      const draggedIds = batchRef.current.keys.includes(id) ? batchRef.current.keys : [id]
+      return {
+        deps: [draggedIds, entries, readLiveBotHostIds()],
+        build: () => buildBotDropItems(draggedIds)
+      }
+    },
+    [buildBotDropItems, entries]
+  )
+
   function outside(event: PointerEvent, id: string) {
+    // Snapshot the batch synchronously before awaiting dropTarget so a later drag cannot mutate it.
+    const draggedIds = batchRef.current.keys.includes(id) ? [...batchRef.current.keys] : [id]
     const clearSelection = batchRef.current.clearSelection
     return dropOutsideWindow(event, (target, dropPoint) => {
-      const items = buildBotDropItems(id)
+      const items = buildBotDropItems(draggedIds)
       return items
         ? dispatchWindowDropClaims(items, target, dropPoint, { onSuccess: clearSelection })
         : undefined
@@ -176,7 +192,7 @@ export function useBotSidebarReorder(
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
-    getWindowDropItems: buildBotDropItems,
+    getWindowDropSource: getBotDropSource,
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
@@ -254,12 +270,12 @@ export function useBotSidebarReorder(
     if (session) {
       batchRef.current = { keys, clearSelection }
       draggedIdRef.current = id
-      setBatch({ keys, clearSelection })
+      setDraggedKeys(keys)
     }
   }
   return {
     state: drag.state,
-    draggedKeys: batch.keys,
+    draggedKeys,
     onHandlePointerDown,
     offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined,
     dropIndicatorY: canReorder ? drag.state.dropIndicatorY : null

@@ -326,19 +326,24 @@ describe('createWindowDropHighlightTracker', () => {
     }
 
     const tracker = createWindowDropHighlightTracker()
-    const getItems = () => items
+    const deps = ['sel-1']
+    let buildCalls = 0
+    const source = {
+      deps,
+      build: () => {
+        buildCalls += 1
+        return items
+      }
+    }
 
     // Inside viewport and touch send nothing.
-    tracker.update(makePointerEvent({ clientX: 500, clientY: 300 }), getItems)
-    tracker.update(
-      makePointerEvent({ clientX: -120, clientY: 300, pointerType: 'touch' }),
-      getItems
-    )
+    tracker.update(makePointerEvent({ clientX: 500, clientY: 300 }), source)
+    tracker.update(makePointerEvent({ clientX: -120, clientY: 300, pointerType: 'touch' }), source)
     expect(frames.size).toBe(0)
     expect(sent).toEqual([])
 
     // Multiple outside moves in one frame coalesce to one IPC; stationary move skips resend.
-    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), getItems)
+    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), source)
     tracker.update(
       makePointerEvent({
         clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX + 20,
@@ -346,7 +351,7 @@ describe('createWindowDropHighlightTracker', () => {
         screenX: 1400,
         screenY: 320
       }),
-      getItems
+      source
     )
     expect(frames.size).toBe(1)
     flush()
@@ -357,23 +362,42 @@ describe('createWindowDropHighlightTracker', () => {
         screenX: 1400,
         screenY: 320
       }),
-      getItems
+      source
     )
     flush()
     expect(sent).toEqual([{ x: 1400, y: 320, items }])
 
+    // 60-frame outside move with unchanged deps reuses the single built payload and sends coordinates only.
+    for (let i = 1; i < 60; i += 1) {
+      tracker.update(
+        makePointerEvent({
+          clientX: 1050 + i,
+          clientY: 320,
+          screenX: 1400 + i,
+          screenY: 320
+        }),
+        source
+      )
+      flush()
+    }
+    expect(buildCalls).toBe(1)
+    expect(sent).toHaveLength(60)
+    expect(sent[1]).toEqual({ x: 1401, y: 320 })
+    expect(sent[59]).toEqual({ x: 1459, y: 320 })
+
     // Re-entering source viewport clears immediately without redundant clears.
-    tracker.update(makePointerEvent({ clientX: 999, clientY: 320 }), getItems)
-    tracker.update(makePointerEvent({ clientX: 900, clientY: 320 }), getItems)
-    expect(sent).toEqual([{ x: 1400, y: 320, items }, null])
+    sent.length = 0
+    tracker.update(makePointerEvent({ clientX: 999, clientY: 320 }), source)
+    tracker.update(makePointerEvent({ clientX: 900, clientY: 320 }), source)
+    expect(sent).toEqual([null])
 
     // Inside the 36 px edge margin still queries main for adjacent windows; clear cancels pending frame.
-    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), getItems)
+    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), source)
     flush()
-    tracker.update(makePointerEvent({ clientX: 1100, clientY: 300 }), getItems)
+    tracker.update(makePointerEvent({ clientX: 1100, clientY: 300 }), source)
     tracker.clear()
     flush()
     tracker.clear()
-    expect(sent).toEqual([{ x: 1400, y: 320, items }, null, { x: 1012, y: 300, items }, null])
+    expect(sent).toEqual([null, { x: 1012, y: 300, items }, null])
   })
 })

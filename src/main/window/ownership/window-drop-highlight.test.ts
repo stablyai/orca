@@ -308,19 +308,20 @@ describe('window-drop-highlight', () => {
     })
 
     try {
+      // Initial items over empty space are cached for subsequent coordinate-only updates.
       coordinator.update(main, { x: 5000, y: 200, items: [{ claim: WS_A }] })
       expect(wsSent).toEqual([])
       expect(botSent).toEqual([])
 
-      coordinator.update(main, { x: 900, y: 200, items: [{ claim: WS_A }] })
-      coordinator.update(main, { x: 950, y: 250, items: [{ claim: WS_A }] })
+      coordinator.update(main, { x: 900, y: 200 })
+      coordinator.update(main, { x: 950, y: 250 })
       expect(wsSent).toEqual(['allowed'])
 
-      coordinator.update(main, { x: 1700, y: 200, items: [{ claim: WS_A }] })
+      coordinator.update(main, { x: 1700, y: 200 })
       expect(wsSent).toEqual(['allowed', null])
       expect(botSent).toEqual(['refused'])
 
-      coordinator.update(main, { x: 5000, y: 200, items: [{ claim: WS_A }] })
+      coordinator.update(main, { x: 5000, y: 200 })
       expect(botSent).toEqual(['refused', null])
 
       coordinator.update(main, { x: 900, y: 200, items: [{ claim: WS_A }] })

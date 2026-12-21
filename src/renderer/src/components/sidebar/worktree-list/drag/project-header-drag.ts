@@ -24,7 +24,7 @@ import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
-import { createWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
+import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
 import { buildProjectDropItems, dropProjectOutsideWindow } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
@@ -70,7 +70,7 @@ export function useRepoHeaderDrag({
   const autoscrollFrameIdRef = useRef<number | null>(null)
 
   const dragSessionRef = useRef<ProjectHeaderDragSession | null>(null)
-  const dropHighlightRef = useRef(createWindowDropHighlightTracker())
+  const dropHighlight = useWindowDropHighlightTracker()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refreshHeaderRects = useCallback(() => {
@@ -136,7 +136,7 @@ export function useRepoHeaderDrag({
 
   const endDrag = useCallback(
     (commit: boolean) => {
-      dropHighlightRef.current.clear()
+      dropHighlight.clear()
       cancelAutoscroll()
       const session = dragSessionRef.current
       if (!session) {
@@ -175,7 +175,7 @@ export function useRepoHeaderDrag({
         onCommitProjectGroupOrder: onCommitProjectGroupOrderRef.current
       })
     },
-    [cancelAutoscroll]
+    [cancelAutoscroll, dropHighlight]
   )
 
   const runAutoscrollFrame = useCallback(
@@ -224,7 +224,6 @@ export function useRepoHeaderDrag({
     if (!sessionArmed) {
       return
     }
-    const dropHighlight = dropHighlightRef.current
     const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
@@ -252,13 +251,15 @@ export function useRepoHeaderDrag({
           refreshHeaderRects()
           setState({ draggingRepoId: session.repo.id, dropIndex: null, dropIndicatorY: null })
         }
-        dropHighlight.update(e, () => buildProjectDropItems(session.repo))
+        dropHighlight.update(e, {
+          deps: [session.repo],
+          build: () => buildProjectDropItems(session.repo)
+        })
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {
-        dropHighlight.clear()
         const session = dragSessionRef.current
         const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
         endDrag(commit && !moved)
@@ -266,7 +267,6 @@ export function useRepoHeaderDrag({
       onCancel: () => endDrag(false)
     })
     return () => {
-      dropHighlight.clear()
       detachListeners()
       cancelAutoscroll()
       if (clickSwallowTimeoutRef.current !== null) {
@@ -278,6 +278,7 @@ export function useRepoHeaderDrag({
     applyDrop,
     cancelAutoscroll,
     computeDrop,
+    dropHighlight,
     endDrag,
     ensureAutoscroll,
     refreshHeaderRects,
