@@ -36089,7 +36089,7 @@
     "liveStatusFailedTitleCount": "{{n}} ajan için canlı durum açılamadı",
     "liveStatusFailedBody": "Orca, {{agent}} CLI ajanlarının durumunu canlı göstermek için kancalar kullanır. <file>{{agent}} ayar dosyasındaki</file> söz dizimi hatasını düzeltip tekrar deneyin.",
     "liveStatusFailedBodyMany": "Orca, CLI ajanlarının durumunu canlı göstermek için kancalar kullanır. <file>Ayar dosyalarındaki</file> söz dizimi hatalarını düzeltip tekrar deneyin.",
-    "liveStatusFailedBodyGeneric": "Orca, {{agent}} CLI ajanlarının durumunu canlı göstermek için kancalar kullanır. Neyin yanlış gittiğini görmek için Ayrıntılar’ı açın, ardından tekrar deneyin.",
-    "liveStatusFailedBodyManyGeneric": "Orca, CLI ajanlarının durumunu canlı göstermek için kancalar kullanır. Neyin yanlış gittiğini görmek için Ayrıntılar’ı açın, ardından tekrar deneyin."
+    "liveStatusFailedBodyGeneric": "Orca, {{agent}} CLI ajanlarının durumunu canlı göstermek için kancalar kullanır.",
+    "liveStatusFailedBodyManyGeneric": "Orca, CLI ajanlarının durumunu canlı göstermek için kancalar kullanır."
   }
 }

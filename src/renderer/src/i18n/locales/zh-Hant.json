@@ -36075,7 +36075,7 @@
     "liveStatusFailedTitleCount": "無法為 {{n}} 個代理程式開啟即時狀態",
     "liveStatusFailedBody": "Orca 使用掛鉤即時顯示 {{agent}} CLI 代理程式的狀態。請修正 <file>{{agent}} 設定檔</file>中的語法錯誤，然後再試一次。",
     "liveStatusFailedBodyMany": "Orca 使用掛鉤即時顯示 CLI 代理程式的狀態。請修正其<file>設定檔</file>中的語法錯誤，然後再試一次。",
-    "liveStatusFailedBodyGeneric": "Orca 使用掛鉤即時顯示 {{agent}} CLI 代理程式的狀態。請開啟「詳細資料」查看問題所在，然後再試一次。",
-    "liveStatusFailedBodyManyGeneric": "Orca 使用掛鉤即時顯示 CLI 代理程式的狀態。請開啟「詳細資料」查看問題所在，然後再試一次。"
+    "liveStatusFailedBodyGeneric": "Orca 使用掛鉤即時顯示 {{agent}} CLI 代理程式的狀態。",
+    "liveStatusFailedBodyManyGeneric": "Orca 使用掛鉤即時顯示 CLI 代理程式的狀態。"
   }
 }

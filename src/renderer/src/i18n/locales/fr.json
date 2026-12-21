@@ -36752,7 +36752,7 @@
     "liveStatusFailedTitleCount": "Impossible d’activer le statut en direct pour {{n}} agents",
     "liveStatusFailedBody": "Orca utilise des hooks pour afficher en direct le statut des agents CLI {{agent}}. Corrigez l’erreur de syntaxe dans le <file>fichier de paramètres {{agent}}</file>, puis réessayez.",
     "liveStatusFailedBodyMany": "Orca utilise des hooks pour afficher en direct le statut des agents CLI. Corrigez les erreurs de syntaxe dans leurs <file>fichiers de paramètres</file>, puis réessayez.",
-    "liveStatusFailedBodyGeneric": "Orca utilise des hooks pour afficher en direct le statut des agents CLI {{agent}}. Ouvrez Détails pour voir ce qui s’est mal passé, puis réessayez.",
-    "liveStatusFailedBodyManyGeneric": "Orca utilise des hooks pour afficher en direct le statut des agents CLI. Ouvrez Détails pour voir ce qui s’est mal passé, puis réessayez."
+    "liveStatusFailedBodyGeneric": "Orca utilise des hooks pour afficher en direct le statut des agents CLI {{agent}}.",
+    "liveStatusFailedBodyManyGeneric": "Orca utilise des hooks pour afficher en direct le statut des agents CLI."
   }
 }

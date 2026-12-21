@@ -36752,7 +36752,7 @@
     "liveStatusFailedTitleCount": "No se pudo activar el estado en vivo para {{n}} agentes",
     "liveStatusFailedBody": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI de {{agent}}. Corrige el error de sintaxis en el <file>archivo de configuración de {{agent}}</file> y vuelve a intentarlo.",
     "liveStatusFailedBodyMany": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI. Corrige los errores de sintaxis en sus <file>archivos de configuración</file> y vuelve a intentarlo.",
-    "liveStatusFailedBodyGeneric": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI de {{agent}}. Abre Detalles para ver qué salió mal y vuelve a intentarlo.",
-    "liveStatusFailedBodyManyGeneric": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI. Abre Detalles para ver qué salió mal y vuelve a intentarlo."
+    "liveStatusFailedBodyGeneric": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI de {{agent}}.",
+    "liveStatusFailedBodyManyGeneric": "Orca usa hooks para mostrar en vivo el estado de los agentes de CLI."
   }
 }
