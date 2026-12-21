@@ -113,6 +113,8 @@ function MobileNativeChatAntigravityUpdateCard({
   const state = useHostAgentCliUpdates(cliUpdate.hostId)
   const updated = state.updated?.antigravity === true
   const run = state.runs.antigravity
+  // Shown with the action: this card can't recheck, so a repaired install must stay updatable.
+  const explained = state.updates.find((update) => update.agent === 'antigravity')?.message
   const busy = run?.phase === 'running' || run?.phase === 'queued'
   const failed = run?.phase === 'failed'
   const failureOutput = failed && run.output.trim() ? run.output : null
@@ -135,7 +137,7 @@ function MobileNativeChatAntigravityUpdateCard({
       fontScale={fontScale}
       muted={updated}
       text={text}
-      statusLine={failed ? t('host.updates.updateFailed', 'Update failed') : null}
+      statusLine={explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)}
       action={
         updated
           ? null

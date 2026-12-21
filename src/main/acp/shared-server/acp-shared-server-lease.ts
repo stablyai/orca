@@ -59,6 +59,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   get sharedServerLoginInvalidated() {
     return this.host.loginInvalidated
   }
+  get sharedServerAuthRetired() {
+    return this.host.authRetired
+  }
   get spawned() {
     return this.host.spawned
   }
@@ -115,7 +118,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
         ? Promise.resolve(this.started)
         : Promise.reject(new AcpConnectionClosedError())
     }
-    this.starting ??= leaseOpen
+    return (this.starting ??= leaseOpen
       .openSharedServerLeaseSession({
         host: this.host,
         options,
@@ -137,8 +140,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       .catch((error) => {
         this.starting = undefined
         throw error
-      })
-    return this.starting
+      }))
   }
 
   prompt: Conn['prompt'] = (p, m, r, rej) =>
@@ -200,11 +202,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
         this.host.releaseLease(this)
       }
     })
-    this.closingPromise = run.then(
+    return (this.closingPromise = run.then(
       (ok) => (ok ? true : (onFailed(), false)),
       (err: unknown) => (onFailed(), Promise.reject(err))
-    )
-    return this.closingPromise
+    ))
   }
 
   handleServerLost = (error: Error): void => {
@@ -241,15 +242,14 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private finishExit(error: Error, expected: boolean, exit: NonNullable<Conn['exitStatus']>): void {
     this.sessionClosedProven = true
     this.drainedWithSiblingsOnClose = false
-    const { closeRequested, lostBeforeExit, options, diagnose } = this
     this.exitState.finish(
       error,
       expected,
       exit,
-      closeRequested,
-      lostBeforeExit,
-      options.onExit,
-      diagnose
+      this.closeRequested,
+      this.lostBeforeExit,
+      this.options.onExit,
+      this.diagnose
     )
   }
 

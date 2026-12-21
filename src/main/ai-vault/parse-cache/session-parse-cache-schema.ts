@@ -65,6 +65,10 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     'codex_request_context_rows_version',
     `instr(rows.session, '"agent":"codex"') > 0 AND (instr(rows.session, '"title":"#') > 0 OR instr(rows.session, '"title":"<') > 0 OR instr(rows.session, '"lastUserPrompt":"#') > 0 OR instr(rows.session, '"lastUserPrompt":"<') > 0 OR instr(rows.session, '"role":"user","text":"#') > 0 OR instr(rows.session, '"role":"user","text":"<') > 0)`
   ],
+  [
+    'codex_environment_context_rows_version',
+    `instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '<environment_context> <cwd>') > 0`
+  ],
   // Orca context turns also counted toward messageCount, which no cached field reveals.
   ['antigravity_orca_context_rows_version', `instr(rows.session, '"agent":"antigravity"') > 0`],
   // Copilot rows that counted subagent turns; their resume points drop as orphans on open.
@@ -77,7 +81,13 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"kiro"') > 0 AND instr(rows.session, '"title":"Kiro ') > 0`
   ],
   // Jcode rows that counted injected <system-reminder> messages and their tokens.
-  ['jcode_system_reminder_rows_version', `instr(rows.session, '"agent":"jcode"') > 0`]
+  ['jcode_system_reminder_rows_version', `instr(rows.session, '"agent":"jcode"') > 0`],
+  // Antigravity rows that previewed or counted a user turn the model invented after its reply; a
+  // preview cut at 220 characters need not hold the whole marker.
+  [
+    'antigravity_invented_user_turn_rows_version',
+    `instr(rows.session, '"agent":"antigravity"') > 0`
+  ]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

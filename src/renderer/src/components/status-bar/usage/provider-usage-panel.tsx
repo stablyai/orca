@@ -3,27 +3,15 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  createPoolGroupLabelIndex,
-  isGroupedUsagePool,
-  type PoolGroupLabelIndex
-} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import {
   formatResetCreditsAvailableLabel,
   type ResetCreditUnsupportedRuntime
 } from '../accounts/CodexResetCredits'
-import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
-  getUsageWindowSections,
-  hasUsageData,
-  type UsageWindowSection
+  hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
@@ -38,127 +26,16 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
-import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatPoolCardLabel } from './usage-pool-label'
+import {
+  formatResetCreditExpiry,
+  formatTimeAgo,
+  getWindowSections,
+  ProviderIcon
+} from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
-
-export { formatCursorUsageBucketLabel }
-
-export function formatTimeAgo(ts: number, t: Translate = translate): string {
-  const diff = Date.now() - ts
-  if (diff < 60_000) {
-    return t('auto.components.status.bar.tooltip.justNow', 'just now')
-  }
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 60) {
-    return t('auto.components.status.bar.tooltip.minutesAgo', '{{minutes}}m ago', {
-      minutes: mins
-    })
-  }
-  const hours = Math.floor(mins / 60)
-  return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
-}
-
-export function formatResetCreditExpiry(
-  expiresAt: number | null | undefined,
-  count: number,
-  t: Translate = translate
-): string | null {
-  // Why truthy: a zero expiry has always meant none reported.
-  if (!expiresAt || validResetAt(expiresAt) === null) {
-    return null
-  }
-  const duration = formatCompactResetDuration(expiresAt - Date.now(), t)
-  if (duration === 'now') {
-    return count > 1
-      ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')
-      : t('auto.components.status.bar.tooltip.d1e442a9e5', 'Expires now')
-  }
-  return count > 1
-    ? t('auto.components.status.bar.tooltip.6cf9eaed10', 'Next expires in {{value0}}', {
-        value0: duration
-      })
-    : t('auto.components.status.bar.tooltip.20ad66aed1', 'Expires in {{value0}}', {
-        value0: duration
-      })
-}
-
-const AGENT_ICON_PROVIDERS = [
-  'gemini',
-  'kimi',
-  'antigravity',
-  'grok',
-  'zcode',
-  'muse',
-  'cursor',
-  'copilot'
-] as const
-
-export function ProviderIcon({
-  provider,
-  size = 13
-}: {
-  provider: string
-  size?: number
-}): React.JSX.Element {
-  if (provider === 'codex') {
-    return <OpenAIIcon size={size} />
-  }
-  if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={size} />
-  }
-  if (provider === 'minimax') {
-    return <MiniMaxIcon size={size} />
-  }
-  if (provider === 'deepseek') {
-    return <AgentIcon agent="dsh" size={size} />
-  }
-  const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
-  if (agent) {
-    return <AgentIcon agent={agent} size={size} />
-  }
-  return <ClaudeIcon size={size} />
-}
-
-export function getWindowSections(
-  p: ProviderRateLimits,
-  t?: Translate
-): { label: string; window: RateLimitWindow | null }[] {
-  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
-  return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, poolLabels, t),
-    window: section.window
-  }))
-}
-
-function getWindowSectionLabel(
-  section: UsageWindowSection,
-  poolLabels: PoolGroupLabelIndex,
-  t: Translate = translate
-): string {
-  switch (section.kind) {
-    case 'bucket':
-      return isGroupedUsagePool(section.window)
-        ? formatPoolCardLabel(section.window, poolLabels, t)
-        : section.name
-    case 'session':
-      // Why: name the window by its length ("5h") when known, matching the roster and status bar.
-      return section.window && section.window.windowMinutes > 0
-        ? formatWindowLabel(section.window.windowMinutes)
-        : t('auto.components.status.bar.tooltip.94038ad2fa', 'Session')
-    case 'weekly':
-      return t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
-    case 'fableWeekly':
-      return t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')
-    case 'monthly':
-      return t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
-    case 'plan':
-      return t('auto.components.status.bar.tooltip.cursor.plan', 'Plan')
-    case 'mcp':
-      return t('auto.components.status.bar.tooltip.zcode.mcp', 'MCP')
-  }
-}
+import { formatBlockedUsageReason } from './usage-blocked-reason'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
@@ -169,7 +46,8 @@ function ProviderRateLimitWindowSection({
   mutedClass,
   emptyBarClass,
   usagePercentageDisplay,
-  now
+  now,
+  blockedReason
 }: {
   window: RateLimitWindow | null
   label: string
@@ -178,6 +56,8 @@ function ProviderRateLimitWindowSection({
   emptyBarClass: string
   usagePercentageDisplay: UsagePercentageDisplay
   now: number
+  /** Set while a spent window blocks this one; null once that window's known reset has passed. */
+  blockedReason?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -187,7 +67,11 @@ function ProviderRateLimitWindowSection({
   const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
 
   return (
-    <div className="space-y-1.5" data-usage-window={label}>
+    <div
+      className={`space-y-1.5 ${blockedReason !== undefined ? 'opacity-50' : ''}`}
+      data-usage-window={label}
+      title={blockedReason ?? undefined}
+    >
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
           <span className={`font-semibold ${textClass}`}>
@@ -205,7 +89,7 @@ function ProviderRateLimitWindowSection({
       <UsageBar
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
-        tone="health"
+        tone={blockedReason !== undefined ? 'plain' : 'health'}
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
@@ -239,6 +123,7 @@ export function ProviderPanel({
   const t = useTranslate()
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
+  const blocked = p ? getBlockedUsageWindows(p) : null
   const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
@@ -365,6 +250,11 @@ export function ProviderPanel({
           emptyBarClass={emptyBarClass}
           usagePercentageDisplay={usagePercentageDisplay}
           now={now}
+          blockedReason={
+            s.window && blocked?.has(s.window)
+              ? formatBlockedUsageReason(p, blocked.get(s.window), now, t)
+              : undefined
+          }
         />
       ))}
 

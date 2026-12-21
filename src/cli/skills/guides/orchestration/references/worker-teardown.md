@@ -53,6 +53,10 @@ can still have live or unverifiable resources.
   `closed_agent_terminal`). A later observed exit or restart recovery can
   reconcile a pending stop; read the receipt and `worker-show` before acting
   again.
+- A worker attached with `worker-start --terminal` to a terminal that start did
+  not create (for example one from `terminal create`) is fenced with
+  `processAction: none` and its terminal stays open. To stop it, run
+  `terminal close --terminal <handle>` with the handle from `worker-show`.
 - `worker-release` performs post-completion cleanup for a settled worker and
   can also reclaim an eligible live terminal left by a failed start (which
   `worker-stop` / `worker-abandon` do not close), respecting custody and

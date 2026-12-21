@@ -20,9 +20,8 @@ vi.mock('@/lib/bot-hosts', () => ({
   botHostTarget: (hostId: ExecutionHostId) => hostId
 }))
 
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: { runtimeEnvironments: [] }) => unknown) =>
-    selector({ runtimeEnvironments: [] })
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({ runtimeEnvironments: [] }))
 }))
 
 import { useBotOfferAgentCheck } from './use-bot-offer-agent-check'

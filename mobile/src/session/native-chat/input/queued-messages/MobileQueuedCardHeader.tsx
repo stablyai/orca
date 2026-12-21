@@ -2,7 +2,7 @@ import { useContext, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
@@ -59,7 +59,6 @@ export function MobileQueuedCardHeader({
     actions
   )
   const stateStyle = [styles.headerLabel, paused && styles.headerLabelPaused, { flexShrink: 1 }]
-  const reasonStyle = [styles.headerLabel, { paddingHorizontal: spacing.md }]
   const reason = shownSendAll?.accessibilityHint
   const state = paused
     ? t('chat.queuedMessages.pausedState', 'Paused')
@@ -125,7 +124,7 @@ export function MobileQueuedCardHeader({
         <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
       ) : null}
       {reason && (
-        <Text style={reasonStyle} accessibilityLiveRegion="polite">
+        <Text style={styles.headerNotice} accessibilityLiveRegion="polite">
           {reason}
         </Text>
       )}

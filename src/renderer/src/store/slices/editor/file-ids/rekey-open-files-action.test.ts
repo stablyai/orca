@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { workspaceEditorFiles } from '../tabs/workspace-editor-files'
+import { rekeyOpenFilesPatch } from './rekey-open-files-action'
 import {
   NOTES_RENAME,
   PLACEMENT_WORKSPACE,
@@ -10,9 +11,12 @@ it('keeps a renamed editor attached to its placement when the file belongs to an
   const store = storeWithPlacedNotesFile()
   const [tab] = store.getState().unifiedTabsByWorktree[PLACEMENT_WORKSPACE]
 
-  expect(store.getState().rekeyOpenFilesForPathChange({ rekeys: [NOTES_RENAME] })).toEqual({
-    ok: true
-  })
+  const result = rekeyOpenFilesPatch(store.getState(), [NOTES_RENAME], undefined)
+  expect(result.ok).toBe(true)
+  if (!result.ok) {
+    return
+  }
+  store.setState(result.patch)
 
   const { openFiles, unifiedTabsByWorktree, tabBarOrderByWorktree } = store.getState()
   const placedTabs = unifiedTabsByWorktree[PLACEMENT_WORKSPACE]
