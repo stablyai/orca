@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { GitHubAssignableUser } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../src/shared/github/repositories/repository-identity'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import { useHostQuery } from '../../../../query/host-query'
 import { isHostNotConnectedError } from '../../../../query/host-query-errors'
+import { noteUserOpen, takeUserOpen } from '../../../../query/user-open-intent'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   gitlabAssignableUsersQuery,
   prAssignableUsersQuery,
   prRepoParams
 } from '../mobile-pr-queries'
+import { gitlabReviewerSearchOpenKey } from '../mobile-gitlab-mr-queries'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 
 export type ReviewerPeople = {
@@ -50,6 +52,14 @@ export function useReviewerPeople(target: Target): ReviewerPeople & { demanded: 
     prRepoParams(target.prRepo),
     { enabled: demanded && !isGitLab }
   )
+  const gitlabSearchKey = gitlabReviewerSearchOpenKey(target.worktreeId)
+  const gitlabSearchedRequest = demanded && isGitLab ? target.request : null
+  // Around the query's effects: a search's tap is noted for the read it starts, and ends with that commit.
+  useEffect(() => {
+    if (gitlabSearchedRequest !== null) {
+      noteUserOpen(gitlabSearchKey)
+    }
+  }, [gitlabSearchKey, gitlabSearchedRequest])
   const gitlabQuery = useHostQuery(
     gitlabAssignableUsersQuery,
     { hostId: target.hostId, client: target.client },
@@ -57,6 +67,11 @@ export function useReviewerPeople(target: Target): ReviewerPeople & { demanded: 
     NO_GITLAB_USERS_INPUT,
     { enabled: demanded && isGitLab }
   )
+  useEffect(() => {
+    if (gitlabSearchedRequest !== null) {
+      takeUserOpen(gitlabSearchKey)
+    }
+  }, [gitlabSearchKey, gitlabSearchedRequest])
   const gitlabUsers = useMemo(
     () =>
       gitlabQuery.data?.map((user): GitHubAssignableUser => ({

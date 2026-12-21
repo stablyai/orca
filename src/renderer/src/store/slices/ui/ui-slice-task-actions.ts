@@ -1,3 +1,4 @@
+import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
@@ -42,12 +43,27 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     taskResumeState: undefined,
     taskListPosition: null,
     githubTaskDrawerWorkItem: null,
+    consumedGitHubOpenAct: 0,
+    consumeGitHubOpenAct: (act) => {
+      if (act <= get().consumedGitHubOpenAct) {
+        return false
+      }
+      set({ consumedGitHubOpenAct: act })
+      return true
+    },
     newWorkspaceDraft: null,
-    openTaskPage: (data = {}, options = {}) => {
+    openTaskPage: (requested = {}, options = {}) => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'tasks' })
         return
       }
+      // Every open of a GitHub item is the user's act, even of the item already shown.
+      const data = requested.openGitHubWorkItem
+        ? {
+            ...requested,
+            openGitHubOpenAct: nextGitHubItemOpenAct(requested.openGitHubWorkItem)
+          }
+        : requested
       if (options.recordTasksInteraction !== false) {
         const wasTasksPreviouslyInteracted = hasFeatureInteraction(
           get().featureInteractions,

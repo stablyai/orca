@@ -11,8 +11,8 @@ const { resolveLocalGitUsernameDetailed } = vi.hoisted(() => ({
 
 vi.mock('../../git/repositories/git-username', () => ({ resolveLocalGitUsernameDetailed }))
 vi.mock('../execution-host/project-runtime-git-options', () => ({
-  getProjectRuntimeReadGitOptions: (_store: unknown, repo: Repo) =>
-    repo.id === 'wsl-runtime' ? { wslDistro: 'Ubuntu' } : {}
+  indexProjectRuntimeReadGitOptions: (_store: unknown, repos: readonly Repo[]) =>
+    new Map(repos.filter((r) => r.id === 'wsl-runtime').map((r) => [r, { wslDistro: 'Ubuntu' }]))
 }))
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', () => ({
   wslDistroForPath: (_path: string, wslDistro?: string | null) => wslDistro ?? null,
