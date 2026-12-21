@@ -1,8 +1,11 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatHarnessSwitch } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
-import { useStructuredAgentSessionHostExecution } from '../native-chat/session/status/structured-agent-session-status-hooks'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
+import {
+  structuredAgentSessionHostExecutionArgs,
+  useStructuredAgentSessionHostExecution
+} from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import {
   createBotGroupJournalIndexer,
   type BotGroupLiveReader,
@@ -14,7 +17,6 @@ import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   sessionId: string
-  /** The agent the session runs now, which a switch leaves apart from the bot's default. */
   agent: string
   harnessSwitch: ReturnType<typeof useNativeChatHarnessSwitch>
   groupTurnItems: BotGroupLiveReader
@@ -93,18 +95,15 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
   const hostExecution = useStructuredAgentSessionHostExecution(turn.sessionId, target)
-  const agent = hostExecution.agent ?? turn.agent
+  const activeAgent = hostExecution.agent ?? turn.agent
   const controller = useStructuredAgentSession({
     sessionId: turn.sessionId,
-    agent,
-    hostStopping: hostExecution.stopping,
-    hostOptionStamp: hostExecution.optionStamp,
-    providerStarting: hostExecution.phase === 'starting',
-    providerRunning: hostExecution.phase === 'ready',
+    agent: activeAgent,
     target,
     isVisible: visible,
     readRailOutline: false,
-    queueFollowUps: true
+    queueFollowUps: true,
+    ...structuredAgentSessionHostExecutionArgs(hostExecution)
   })
   const structure = rowsBesideStreamedText(controller.journalItems)
   const turnAnchors = useMemo(
@@ -154,7 +153,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   const harnessSwitch = useNativeChatHarnessSwitch({
     sessionId: turn.sessionId,
     target,
-    activeAgent: agent,
+    activeAgent,
     fence: controller.fence,
     stagedTargetSelection: hostExecution.stagedTargetSelection,
     transportEnabled: true,
@@ -165,11 +164,11 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     () => ({
       ...controller,
       sessionId: turn.sessionId,
-      agent,
+      agent: activeAgent,
       harnessSwitch,
       groupTurnItems: journal
     }),
-    [controller, turn.sessionId, agent, harnessSwitch, journal]
+    [controller, turn.sessionId, activeAgent, harnessSwitch, journal]
   )
   useEffect(() => {
     report(turn.sessionId, session)

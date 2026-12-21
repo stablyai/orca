@@ -24487,7 +24487,8 @@
           "botWorkActiveBlocker": "봇 작업 진행 중",
           "botWorkspaceSharedBlocker": "봇에서 필요함",
           "botStorageUnverifiedBlocker": "봇 상태 확인 안 됨",
-          "openPrBlocker": "열린 PR"
+          "openPrBlocker": "열린 PR",
+          "wslStoppedBlocker": "WSL 배포판을 사용할 수 없음"
         },
         "confirm": {
           "title_one": "워크스페이스 {{count}}개를 삭제할까요?",
@@ -24521,7 +24522,8 @@
           "uncommittedFiles_one": "커밋되지 않은 파일 {{count}}개",
           "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
           "couldntCheck": "변경 사항을 확인하지 못했습니다",
-          "unreachableReconnectOnly": "{{host}}에 연결할 수 없습니다. 삭제하려면 다시 연결하세요."
+          "unreachableReconnectOnly": "{{host}}에 연결할 수 없습니다. 삭제하려면 다시 연결하세요.",
+          "wslStopped": "WSL 배포판을 사용할 수 없어 Git 상태를 확인할 수 없습니다."
         },
         "group": {
           "nothingLocal": "로컬 변경 없음"
@@ -32386,7 +32388,6 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "subWhere": "항목 {{number}} · {{chat}}",
         "showEarlier": "이전 활동 보기"
       },
       "activity": {
@@ -36028,5 +36029,9 @@
     "agentIcon": "에이전트 아이콘",
     "timestamp": "마지막 활동 시간",
     "status": "상태 표시기"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
+    "startAndRetry": "시작 후 다시 시도"
   }
 }

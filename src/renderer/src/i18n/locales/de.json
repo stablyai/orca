@@ -25588,7 +25588,8 @@
           "botWorkActiveBlocker": "Bot-Arbeit aktiv",
           "botWorkspaceSharedBlocker": "Von einem Bot benötigt",
           "botStorageUnverifiedBlocker": "Bot-Status nicht überprüft",
-          "openPrBlocker": "Offener Pull Request"
+          "openPrBlocker": "Offener Pull Request",
+          "wslStoppedBlocker": "WSL-Distribution nicht verfügbar"
         },
         "confirm": {
           "title_one": "{{count}} Arbeitsbereich löschen?",
@@ -25622,7 +25623,8 @@
           "uncommittedFiles_one": "{{count}} nicht committete Datei",
           "uncommittedFiles_other": "{{count}} nicht committete Dateien",
           "couldntCheck": "Änderungen konnten nicht geprüft werden",
-          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden."
+          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden.",
+          "wslStopped": "Der Git-Status kann nicht geprüft werden, solange die WSL-Distribution nicht verfügbar ist."
         },
         "group": {
           "nothingLocal": "Nichts lokal"
@@ -32153,7 +32155,6 @@
         "previous": "Vorheriges Element",
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
-        "subWhere": "Element {{number}} · {{chat}}",
         "showEarlier": "Frühere anzeigen"
       },
       "activity": {
@@ -36050,5 +36051,9 @@
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
     "status": "Statusanzeige"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
+    "startAndRetry": "Starten und erneut versuchen"
   }
 }

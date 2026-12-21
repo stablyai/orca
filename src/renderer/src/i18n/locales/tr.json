@@ -25591,7 +25591,8 @@
           "botWorkActiveBlocker": "Botun işi sürüyor",
           "botWorkspaceSharedBlocker": "Bir bot için gerekli",
           "botStorageUnverifiedBlocker": "Bot durumu doğrulanmadı",
-          "openPrBlocker": "Açık pull request"
+          "openPrBlocker": "Açık pull request",
+          "wslStoppedBlocker": "WSL dağıtımı kullanılamıyor"
         },
         "confirm": {
           "title_one": "{{count}} çalışma alanı silinsin mi?",
@@ -25625,7 +25626,8 @@
           "uncommittedFiles_one": "{{count}} commit edilmemiş dosya",
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
-          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın."
+          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
           "nothingLocal": "Yerel bir şey yok"
@@ -31681,7 +31683,6 @@
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
         "loading": "Öğe yükleniyor…",
-        "subWhere": "Öğe {{number}} · {{chat}}",
         "moreLinks": "{{count}} bağlantı daha"
       },
       "activity": {
@@ -36053,5 +36054,9 @@
     "agentIcon": "Ajan simgesi",
     "timestamp": "Son etkinlik zamanı",
     "status": "Durum göstergesi"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
+    "startAndRetry": "Başlat ve yeniden dene"
   }
 }

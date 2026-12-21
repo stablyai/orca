@@ -26547,7 +26547,8 @@
           "botStorageUnverifiedBlocker": "Состояние Bot не проверено",
           "botWorkActiveBlocker": "Bot сейчас работает",
           "botWorkspaceSharedBlocker": "Нужно для работы Bot",
-          "openPrBlocker": "Открытый пул-реквест"
+          "openPrBlocker": "Открытый пул-реквест",
+          "wslStoppedBlocker": "Дистрибутив WSL недоступен"
         },
         "confirm": {
           "title_one": "Удалить {{count}} рабочее пространство?",
@@ -26587,7 +26588,8 @@
           "uncommittedFiles_few": "{{count}} незакоммиченных файла",
           "uncommittedFiles_many": "{{count}} незакоммиченных файлов",
           "couldntCheck": "Не удалось проверить изменения",
-          "unreachableReconnectOnly": "Сервер {{host}} недоступен. Чтобы удалить, подключитесь снова."
+          "unreachableReconnectOnly": "Сервер {{host}} недоступен. Чтобы удалить, подключитесь снова.",
+          "wslStopped": "Невозможно проверить состояние Git, пока дистрибутив WSL недоступен."
         },
         "group": {
           "nothingLocal": "Ничего локального"
@@ -32964,7 +32966,6 @@
         "lastItem": "Последний элемент",
         "previous": "Предыдущий элемент",
         "next": "Следующий элемент",
-        "subWhere": "Элемент {{number}} · {{chat}}",
         "showEarlier": "Показать более ранние",
         "place": "{{index}} / {{total}}",
         "deleted": "Этот элемент был удалён.",
@@ -37379,5 +37380,9 @@
     "agentIcon": "Значок агента",
     "timestamp": "Время последней активности",
     "status": "Индикатор состояния"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",
+    "startAndRetry": "Запустить и повторить"
   }
 }
