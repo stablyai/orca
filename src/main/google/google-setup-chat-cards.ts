@@ -1,6 +1,10 @@
 // The setup cards Orca writes into a bot's chat as its Google setup run moves. Each is written once,
 // on the change that calls for it; the card then draws from the run, so it locks and updates itself.
-import { googleSetupCardBody, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import {
+  googleSetupCardBody,
+  googleSetupCardKey,
+  type GoogleSetupCardRef
+} from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
   googleSetupAwaitsPath,
@@ -124,6 +128,7 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
 }
 
 // A replacement Home needs its own copy even when the setup has not advanced.
+const pending = new Map<string, string>()
 const latest = new Map<string, { chat: string; runId: string; rewrittenAt?: number }>()
 
 function postCards(
@@ -143,39 +148,52 @@ function postCards(
     rewrittenAt: rewrite ? googleSetupRuns().get(run.botId)?.revision : undefined
   }
   latest.set(run.botId, delivery)
-  const writes = copies.map((card) =>
-    writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:')
-  )
-  void Promise.all(writes).then((results) => {
-    if (latest.get(run.botId) !== delivery) {
-      return
-    }
-    if (results.includes(false)) {
-      latest.delete(run.botId)
-      return
-    }
-    try {
-      googleSetupRuns().rememberCardChat(run.botId, run.id, chat)
-    } catch (error) {
-      console.warn('[bots] could not remember the Google setup chat', error)
-    }
-  })
+  for (const card of copies) {
+    const key = `${run.id}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
+    pending.set(key, chat)
+    void writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:').then(
+      (written) => {
+        pending.delete(key)
+        if (!written) {
+          if (latest.get(run.botId) === delivery) {
+            latest.delete(run.botId)
+          }
+          return
+        }
+        try {
+          googleSetupRuns().rememberCardChat(card, chat)
+        } catch (error) {
+          console.warn('[bots] could not remember the Google setup chat', error)
+        }
+      }
+    )
+  }
 }
 
 export function restoreGoogleSetupCard(chat: string | undefined, run: GoogleSetupRun): void {
-  const last = latest.get(run.botId)
-  const postedIn = last?.runId === run.id ? last.chat : run.cardChatSessionId
-  if (!chat || postedIn === chat || run.state !== 'running') {
+  if (!chat || run.state !== 'running') {
     return
   }
+  const ref = { botId: run.botId, runId: run.id }
   const needsServices =
     run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
-  const card: GoogleSetupCardRef = googleSetupWaitingCard(run) ?? {
-    botId: run.botId,
-    runId: run.id,
+  const waiting: GoogleSetupCardRef = googleSetupWaitingCard(run) ?? {
+    ...ref,
     card: needsServices ? 'services' : 'progress'
   }
-  postCards(chat, run, [card], true)
+  const cards = [waiting]
+  // Stop lives on the progress card even when a separate step needs an answer.
+  if (waiting.card !== 'progress' && run.cardCopies?.progress !== undefined) {
+    cards.unshift({ ...ref, card: 'progress' })
+  }
+  const missing = cards.filter((card) => {
+    const key = googleSetupCardKey(card)
+    const writing = pending.get(`${run.id}:${key}:${run.cardCopies?.[key] ?? 0}`)
+    return (writing ?? run.cardChats?.[key]) !== chat
+  })
+  if (missing.length) {
+    postCards(chat, run, missing, true)
+  }
 }
 
 /** Bring an owner action back to the bottom of the chat once per revision. */

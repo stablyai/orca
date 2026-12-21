@@ -117,17 +117,18 @@ describe('writing the waiting card again', () => {
   it('keeps the teammate Home on Start over without inheriting a delivery from the old run', () => {
     const home = { accountId: 'teammate' }
     const old = runs.apply('bot', 'owner', { action: 'start', mode: 'unchosen', home })
-    runs.rememberCardChat('bot', old.id, 'old-chat')
+    const ref = { botId: 'bot', runId: old.id, card: 'path' as const }
+    runs.rememberCardChat(ref, 'old-chat')
     const restarted = runs.apply('bot', 'owner', {
       action: 'answer',
       card: 'step',
       values: ['start-over']
     })
-    runs.rememberCardChat('bot', old.id, 'late-chat')
+    runs.rememberCardChat(ref, 'late-chat')
     const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json')).get('bot')
     expect(reloaded?.id).toBe(restarted.id)
     expect(reloaded?.home).toEqual({ accountId: 'teammate' })
-    expect(reloaded?.cardChatSessionId).toBeUndefined()
+    expect(reloaded?.cardChats).toBeUndefined()
   })
 
   it('stamps no copy when there is no chat to write it in', () => {

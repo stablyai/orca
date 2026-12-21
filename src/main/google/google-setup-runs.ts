@@ -15,7 +15,11 @@ import {
   type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
-import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import {
+  googleSetupCardKey,
+  isNewestGoogleSetupCard,
+  type GoogleSetupCardRef
+} from '../../shared/google/google-setup-card'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
@@ -90,9 +94,7 @@ export class GoogleSetupRuns {
       return
     }
     const { [botId]: _gone, ...rest } = runs
-    mkdirSync(dirname(this.path()), { recursive: true })
-    writeFileAtomically(this.path(), `${JSON.stringify({ runs: rest })}\n`)
-    this.runs = rest
+    this.storeRuns(rest)
   }
 
   get(botId: string): GoogleSetupRun | null {
@@ -110,6 +112,7 @@ export class GoogleSetupRuns {
       return refs
     }
     const copies = { ...current.cardCopies }
+    const cardChats = { ...current.cardChats }
     const stamped = refs.map((ref) => {
       if (ref.runId !== current.id) {
         return ref
@@ -117,22 +120,24 @@ export class GoogleSetupRuns {
       const key = googleSetupCardKey(ref)
       const copy = key in copies ? copies[key] + 1 : 0
       copies[key] = copy
+      delete cardChats[key]
       return copy > 0 ? { ...ref, copy } : ref
     })
     // Not a step forward, so `updatedAt` (which Paused reads) stays.
     this.save({
       ...current,
       cardCopies: copies,
-      cardChatSessionId: undefined,
+      cardChats,
       revision: current.revision + 1
     })
     return stamped
   }
 
-  rememberCardChat(botId: string, runId: string, chat: string): void {
-    const current = this.get(botId)
-    if (current?.id === runId && current.cardChatSessionId !== chat) {
-      this.persist({ ...current, cardChatSessionId: chat })
+  rememberCardChat(ref: GoogleSetupCardRef, chat: string): void {
+    const run = this.get(ref.botId)
+    if (run?.id === ref.runId && isNewestGoogleSetupCard(run, ref)) {
+      const cardChats = { ...run.cardChats, [googleSetupCardKey(ref)]: chat }
+      this.storeRuns({ ...this.all(), [run.botId]: { ...run, cardChats } })
     }
   }
 
@@ -227,15 +232,14 @@ export class GoogleSetupRuns {
     return this.runs
   }
 
-  private persist(run: GoogleSetupRun): void {
-    const runs = { ...this.all(), [run.botId]: run }
+  private storeRuns(runs: Record<string, GoogleSetupRun>): void {
     mkdirSync(dirname(this.path()), { recursive: true })
     writeFileAtomically(this.path(), `${JSON.stringify({ runs })}\n`)
     this.runs = runs
   }
 
   private save(run: GoogleSetupRun): GoogleSetupRun {
-    this.persist(run)
+    this.storeRuns({ ...this.all(), [run.botId]: run })
     for (const listener of this.listeners) {
       listener(run)
     }

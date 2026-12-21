@@ -8,6 +8,7 @@ import {
   GoogleSetupWrite
 } from '../../../../shared/rpc-contract/google-setup-params'
 import {
+  googleSetupAnswerCopy,
   googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
@@ -115,7 +116,10 @@ export async function answerGoogleSetupCard(
   const importing = actor === 'owner' && card === 'path' && values[0] === 'import'
   if (
     (runId && runId !== existing?.id) ||
-    (!importing && copy !== undefined && copy !== (existing?.cardCopies?.[card] ?? 0))
+    (!importing &&
+      copy !== undefined &&
+      existing &&
+      copy !== googleSetupAnswerCopy(existing, card, values))
   ) {
     throw new InvalidArgumentError('This Google setup card changed. Use the latest card in Home.')
   }
@@ -138,7 +142,12 @@ export async function answerGoogleSetupCard(
 export async function withBlocker(context: RpcContext, botId: string, read: GoogleSetupRun | null) {
   const google = await hostGoogle()
   const chat = chatOf(context.runtime, botId)
-  const run = reconcileGoogleSetupFinishedOutside(read, google, chat)
+  const current = googleSetupRuns().get(botId)
+  const run = reconcileGoogleSetupFinishedOutside(
+    current?.id === read?.id ? current : read,
+    google,
+    chat
+  )
   const blocker = googleSetupBlocker({
     run,
     google,
@@ -315,15 +324,10 @@ export const GOOGLE_SETUP_METHODS = [
         newApp,
         home
       })
-      const { sessionId } = await tellSetupHome(
-        context.runtime,
-        'google',
-        botId,
-        googleSetupStartLine(from, newApp)
-      )
+      await tellSetupHome(context.runtime, 'google', botId, googleSetupStartLine(from, newApp))
       const latest = googleSetupRuns().get(botId)
       if (latest?.id === run.id) {
-        restoreGoogleSetupCard(sessionId, latest)
+        restoreGoogleSetupCard(chatOf(context.runtime, botId), latest)
       }
       return { run: googleSetupRuns().get(botId) ?? run }
     }

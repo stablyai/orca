@@ -76,7 +76,7 @@ async function answerStepCard(bot: BotRef, run: GoogleSetupRun, values: string[]
       return saveGoogleSetupKey(bot, found.text)
     }
   }
-  await answerGoogleSetup(bot, 'step', values)
+  await answerGoogleSetup(bot, 'step', values, run)
 }
 
 /** Saves the app key the moment it lands in Downloads, from the person's own browser. */

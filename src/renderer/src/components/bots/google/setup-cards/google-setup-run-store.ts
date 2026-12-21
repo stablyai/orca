@@ -15,6 +15,7 @@ import type {
   GoogleSetupKeyCandidate
 } from '../../../../../../shared/rpc-contract/google-setup-params'
 import {
+  googleSetupAnswerCopy,
   googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRun
@@ -198,7 +199,7 @@ export async function answerGoogleSetup(
       card,
       values,
       runId: run?.id,
-      copy: run && card !== 'step' ? (run.cardCopies?.[card] ?? 0) : undefined
+      copy: run ? googleSetupAnswerCopy(run, card, values) : undefined
     }
   })
 }

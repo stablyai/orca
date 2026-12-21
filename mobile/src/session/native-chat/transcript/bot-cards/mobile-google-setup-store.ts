@@ -6,9 +6,10 @@ import type {
   GoogleSetupAction,
   GoogleSetupBlocker
 } from '../../../../../../src/shared/google/google-setup-blocker'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
+import {
+  googleSetupAnswerCopy,
+  type GoogleSetupCard,
+  type GoogleSetupRun
 } from '../../../../../../src/shared/google/google-setup-run'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -245,7 +246,7 @@ export async function answerMobileGoogleSetup(
       card,
       values,
       runId: run?.id,
-      copy: run && card !== 'step' ? (run.cardCopies?.[card] ?? 0) : undefined
+      copy: run ? googleSetupAnswerCopy(run, card, values) : undefined
     })
   )
   if (entry) {
