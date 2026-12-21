@@ -201,6 +201,15 @@ describe('ACP compaction context usage', () => {
         }),
         5
       ),
+      ...cancelledLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-old',
+          status: 'cancelled'
+        }),
+        5
+      ),
       ...cancelledLane.notification('session/update', reply('Compaction interrupted.'), 5),
       ...cancelledLane.promptResult('compact-2', { stopReason: 'end_turn' }, 6)
     ]
@@ -230,6 +239,15 @@ describe('ACP compaction context usage', () => {
         update({
           sessionUpdate: 'compaction_update',
           compactionId: 'cmp-2',
+          status: 'completed'
+        }),
+        5
+      ),
+      ...completedLane.notification(
+        'session/update',
+        update({
+          sessionUpdate: 'compaction_update',
+          compactionId: 'cmp-old',
           status: 'completed'
         }),
         5
