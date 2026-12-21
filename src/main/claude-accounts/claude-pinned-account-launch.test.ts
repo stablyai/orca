@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareClaudePinnedAccountLaunch } from './claude-pinned-account-launch'
 import { claudeProfileMarkerPath, describeClaudeProfile } from './profiles/claude-profile-paths'
-import type { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 
 let dataRoot = ''
 
@@ -22,11 +21,16 @@ it('refreshes an already prepared pinned profile so current settings filtering a
   writeFileSync(claudeProfileMarkerPath(profile), '{}')
   const prepareAccount = vi.fn(async () => profile.home)
   const router = {
-    accountLogin: () => 'login',
+    accountLogin: () => ({
+      email: 'b@example.com',
+      organizationUuid: null,
+      organizationName: null
+    }),
     envReady: Promise.resolve(),
     coveredBySystemDefault: () => false,
-    prepareAccount
-  } as unknown as ClaudeProfileRouter
+    prepareAccount,
+    systemDefaultHome: () => dataRoot
+  }
 
   const launch = await prepareClaudePinnedAccountLaunch(router, dataRoot, 'acct-b')
 

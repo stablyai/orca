@@ -7,13 +7,18 @@ import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-t
 
 const PINNED_REFRESH_WAIT_MS = 5_000
 
+type PinnedLaunchRouter = Pick<
+  ClaudeProfileRouter,
+  'accountLogin' | 'coveredBySystemDefault' | 'envReady' | 'prepareAccount' | 'systemDefaultHome'
+>
+
 /**
  * A `--account` launch on an account that is not the selected one: Claude runs from that account's
  * folder with no pointer, so a later switch never moves it. While the account has no login of its
  * own, System default runs it, as it would the selected account.
  */
 export async function prepareClaudePinnedAccountLaunch(
-  router: ClaudeProfileRouter,
+  router: PinnedLaunchRouter,
   dataRoot: string,
   accountId: string
 ): Promise<ClaudeRuntimeAuthPreparation> {
