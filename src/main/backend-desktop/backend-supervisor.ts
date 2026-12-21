@@ -7,7 +7,7 @@ import {
   type BackendConnectionState,
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -66,7 +66,7 @@ export class BackendSupervisor {
     if (!capturedBootstrap) {
       throw new Error('Backend paths were not captured during preflight.')
     }
-    this.role = options?.role ?? (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage')
+    this.role = options?.role ?? (isDesktopCoreOwnerBackend() ? 'runtime' : 'usage')
     this.documents = new BackendDocumentPortBroker({
       tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,

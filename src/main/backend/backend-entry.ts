@@ -7,6 +7,7 @@ import {
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
 import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
@@ -141,6 +142,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     throw new Error('Backend contract is unsupported.')
   }
   const isRuntime = config.services.includes('runtime')
+  if (isRuntime) {
+    setDesktopCoreOwnerForProcess('backend')
+  }
   const progress = (stage: string): void => {
     if (isRuntime && !stopping) {
       parent!.postMessage({ type: 'startup-progress', incarnation, stage })
