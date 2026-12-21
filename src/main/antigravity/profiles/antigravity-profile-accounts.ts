@@ -18,6 +18,8 @@ import { orderedAntigravityVault } from '../native-account-order'
 import { createEncryptedAntigravityAccountStore } from '../native-account-store'
 import { parseAntigravityWindowsSnapshot } from '../native-windows-token-decode'
 import { readGoogleIdentityClaims } from '../native-credential-codec'
+import { probeAgyIsolationCapability as probeAgy } from './agy-isolation-capability'
+import * as iso from './agy-isolation-errors'
 import * as auth from './antigravity-profile-login'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
@@ -249,14 +251,17 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return updates ? metadata.parse({ ...state, ...updates, revision: randomUUID() }) : state
     }, true)
   }
-  async function select(id: string | null, beforeCommit?: Change<void>) {
+  async function select(id: string | null, beforeCommit?: Change<void>, agy?: iso.AgyProbeTarget) {
     let changed = false
+    const checkCap = id !== null && (await iso.verifyAgyManagedSelection(probeAgy, agy))
+    const check = async (s: ProfileAccounts) =>
+      checkCap && checkCap((await readManagedLogin(s, id!, homedir(), data)).login.unified)
     const run = async () => {
       // A read-only repeat avoids invalidating the root listing with a transient lock file.
       const key = id ?? ''
       const cur = !beforeCommit && sel.current() === key && sel.target() === key && (await load())
       if (cur && cur.selectedAccountId === id) {
-        await (id === null ? 0 : readManagedLogin(cur, id, homedir(), data))
+        await check(cur)
         const p = await paths.readAntigravityHostPointer(data)
         const ok = p.kind === 'managed' ? p.accountId === id : !id && p.kind === 'system-default'
         const live = ok && (id !== null || !!(await privateEntry(ptr))) && (await load()) === cur
@@ -265,7 +270,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
         }
       }
       return tx(async (state, ledger) => {
-        await (id === null ? 0 : readManagedLogin(state, id, homedir(), data))
+        await check(state)
         await beforeCommit?.(state, ledger)
         changed = id !== state.selectedAccountId
         return changed ? { ...state, selectedAccountId: id, revision: randomUUID() } : state
@@ -285,6 +290,7 @@ export function profileAccountState(state: ProfileAccounts): AntigravityAccountS
     accounts: state.accounts.map(({ grant: _g, retiring: _r, ...row }) => row),
     selectedAccountId: state.selectedAccountId,
     activeAccountId: a?.id ?? null,
+    profileAccounts: true,
     currentAccount: a && {
       email: a.email,
       subject: a.subject,

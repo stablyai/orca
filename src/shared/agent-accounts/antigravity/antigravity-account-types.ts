@@ -64,6 +64,10 @@ export type AntigravityAccountState = {
   /** Host only: agy launches with AGY_ADC_AUTH, so it signs in with gcloud and leaves its Google
    *  login unrefreshed. Absent when unset and from older hosts. */
   agyAdcAuth?: true
+  /** Host only: isolated per-account profiles are active (System default selectable, targeted reauth). */
+  profileAccounts?: true
+  /** WSL only: isolated mode exposes the guest login as read-only System default. */
+  readOnlySystemDefault?: true
   /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
   resolvedWslDistro?: string
 }

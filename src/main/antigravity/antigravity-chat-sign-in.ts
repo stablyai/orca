@@ -21,6 +21,7 @@ export {
 } from './antigravity-chat-account'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import * as signInFailure from './antigravity-sign-in-failure'
+import { isAgyUnsupportedVersionError } from './profiles/agy-isolation-errors'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
@@ -149,8 +150,9 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
     }
   } catch (error) {
     if (!current.ended.signal.aborted) {
+      const safeError = !host.profile || isAgyUnsupportedVersionError(error)
       const message =
-        (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
+        (safeError && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
       console.warn('[antigravity] agy sign-in failed:', message)
       publish(current, { phase: 'failed', error: message })
     }

@@ -143,7 +143,11 @@ unix('upgrades ordered metadata without substituting System Default', async () =
     ['b', 'B', true],
     ['a', 'A', true]
   ])
-  expect([state.selectedAccountId, state.activeAccountId]).toEqual(['a', null])
+  expect([state.selectedAccountId, state.activeAccountId, state.profileAccounts]).toEqual([
+    'a',
+    null,
+    true
+  ])
   expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ kind: 'invalid' })
   expect(await text(metadata())).not.toMatch(/token|synthetic|credentials|refresh-1/)
   expect(rpcParams.AntigravityChatSignInStartParams.parse({ accountId: 'b' }).accountId).toBe('b')
@@ -509,4 +513,42 @@ it('sweeps aged abandoned temps across lock names while preserving live, mismatc
     await mkDir(`e${i}`).then(() => withCredentialLock(join(data, `e${i}`), async () => {}))
   }
   expect(opens - closes).toBe(0)
+})
+
+it('refuses managed select on downgraded agy without mutating selection while keeping System default allowed', async () => {
+  await signIn('a')
+  const bDir = await signIn('b')
+  const store = profileAccounts()
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(chatBackend, 'withAntigravityChatBackend').mockImplementation(async (_, __, s) => s)
+  vi.mocked(capabilities.probeAgyIsolationCapability).mockResolvedValue({
+    status: 'unsupported-version',
+    version: '1.5.14'
+  })
+
+  await expect(store.select('a')).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect((await store.read()).selectedAccountId).toBe('b')
+  expect(await text(pointer())).toBe(bDir)
+
+  const selectMethod = ANTIGRAVITY_ACCOUNT_METHODS.find(
+    (m) => m.name === 'accounts.antigravitySelect'
+  )!
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat backend is mocked and requireStore is optional.
+  const ctx: RpcContext = { clientId: 'desktop-renderer', runtime: {} as RpcContext['runtime'] }
+  await expect(selectMethod.handler({ target, accountId: 'a' }, ctx)).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect((await store.read()).selectedAccountId).toBe('b')
+
+  const systemDefault = await selectMethod.handler({ target, accountId: null }, ctx)
+  expect(systemDefault).toMatchObject({ selectedAccountId: null, profileAccounts: true })
+  expect((await store.read()).selectedAccountId).toBeNull()
+  expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
+
+  await expect(store.select('a')).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect((await store.read()).selectedAccountId).toBeNull()
 })

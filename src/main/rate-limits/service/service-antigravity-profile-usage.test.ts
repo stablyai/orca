@@ -11,6 +11,9 @@ import {
   output,
   host
 } from '../providers/antigravity/antigravity-profile-usage.test-fixture'
+import { sameAntigravityAccountList } from './antigravity-reading-fetch'
+import { createAgySignInHost } from '../../runtime/rpc/methods/accounts/agy-sign-in-host'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RateLimitService } from './rate-limit-service'
 
 class Service extends RateLimitService {
@@ -91,4 +94,74 @@ it('suppresses mixed billed usage and blocks future polls', async () => {
   expect((await recorder.readSnapshot(host)).accounts[0]?.rateLimits).toBeNull()
   await service.refreshAntigravity()
   expect(run).toHaveBeenCalledTimes(1)
+})
+
+it('emits needsReauth in profile snapshots and publishes inactive reauth updates without polling active quota', async () => {
+  const { runner, select, accounts, data } = await profiles(2)
+  accounts[1]!.needsReauth = true
+  await select('a0', 'reauth-needed')
+  vi.spyOn(program, 'prepareHostAntigravityRunner').mockResolvedValue(runner)
+  const run = vi.spyOn(runner, 'run')
+  const service = new Service()
+  const recorder = createAntigravityAccountUsageRecorder()
+  service.setAntigravityAccountUsageRecorder(recorder)
+
+  const beforeSnap = await recorder.readSnapshot(host)
+  expect(beforeSnap.accounts).toEqual([
+    expect.objectContaining({ accountId: 'a0', active: true, selected: true }),
+    expect.objectContaining({ accountId: 'a1', active: false, selected: false, needsReauth: true })
+  ])
+  expect(beforeSnap.accounts[0]?.needsReauth).toBeUndefined()
+
+  await service.syncAntigravityAccountsSnapshot(host)
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBe(true)
+
+  const cleared = beforeSnap.accounts.map((row) =>
+    row.accountId === 'a1' ? { ...row, needsReauth: undefined } : row
+  )
+  const explicitFalse = beforeSnap.accounts.map((row) =>
+    row.accountId === 'a1' ? { ...row, needsReauth: false } : row
+  )
+  expect(sameAntigravityAccountList(beforeSnap.accounts, cleared)).toBe(false)
+  expect(sameAntigravityAccountList(beforeSnap.accounts, explicitFalse)).toBe(false)
+  expect(sameAntigravityAccountList(cleared, explicitFalse)).toBe(true)
+
+  const refreshSpy = vi.spyOn(service, 'refreshForAntigravityAccountChange')
+  const pushed: (boolean | undefined)[] = []
+  const pushedDone = Promise.withResolvers<void>()
+  const unsubscribe = service.onStateChange(({ rateLimits }) => {
+    const a1 = rateLimits.antigravityAccounts?.find((row) => row.accountId === 'a1')
+    pushed.push(a1?.needsReauth)
+    if (a1 && !a1.needsReauth) {
+      pushedDone.resolve()
+    }
+  })
+
+  try {
+    accounts[1]!.needsReauth = false
+    await select('a0', 'reauth-fixed')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getUsageRateLimits is invoked on inactive signedIn.
+    const runtime = { getUsageRateLimits: () => service } as unknown as OrcaRuntimeService
+    const signInHost = createAgySignInHost(
+      runtime,
+      { readReplacing: () => null, clear: () => {}, saveCurrent: async () => {} },
+      'signIn',
+      {
+        userDataDir: data,
+        inactive: true,
+        read: async () => undefined,
+        verifyIdentity: async () => null,
+        save: async () => {}
+      }
+    )
+    await signInHost.signedIn('signIn')
+    await pushedDone.promise
+  } finally {
+    unsubscribe()
+  }
+
+  expect(pushed.at(-1)).toBeUndefined()
+  expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBeUndefined()
+  expect(refreshSpy).not.toHaveBeenCalled()
+  expect(run).not.toHaveBeenCalled()
 })

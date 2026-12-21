@@ -41,6 +41,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
       displayName: a.displayName,
       active: a.id === state.selectedAccountId && !a.needsReauth,
       selected: a.id === state.selectedAccountId,
+      ...(a.needsReauth ? { needsReauth: true } : {}),
       rateLimits: cache.get(version(a)) ?? null
     }))
   }

@@ -94,7 +94,12 @@ export function createAgySignInHost(
     },
     signedIn: async (completedIntent) => {
       if (profile) {
-        if (!profile.inactive) {
+        if (profile.inactive) {
+          void runtime
+            .getUsageRateLimits?.()
+            ?.syncAntigravityAccountsSnapshot({ runtime: 'host', wslDistro: null })
+            .catch(() => {})
+        } else {
           void loginChange.refreshAntigravityUsageAfterSignIn(runtime, null)
         }
         return

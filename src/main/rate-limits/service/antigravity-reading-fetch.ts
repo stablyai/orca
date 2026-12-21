@@ -172,6 +172,7 @@ export function sameAntigravityAccountList(
       entry.displayName === other.displayName &&
       entry.active === other.active &&
       entry.selected === other.selected &&
+      Boolean(entry.needsReauth) === Boolean(other.needsReauth) &&
       entry.rateLimits?.updatedAt === other.rateLimits?.updatedAt &&
       entry.rateLimits?.status === other.rateLimits?.status
     )

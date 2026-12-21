@@ -8,6 +8,7 @@ import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as roots from '../../orca-profiles/profile-storage-paths'
 import * as recorder from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
 import * as fixture from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
+import * as capabilities from './agy-isolation-capability'
 import { pinAgyCommand } from './agy-terminal-routing'
 import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
 import * as serviceApi from './agy-profile-service'
@@ -62,6 +63,12 @@ beforeEach(async () => {
   vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath: await fs.realpath(process.execPath),
+    version: '1.5.30',
+    supportsUnified: true
+  })
   await fs.mkdir(join(external, 'config'), { recursive: true })
   await fs.writeFile(join(external, 'config', 'hooks.json'), '{"user":true}')
 })
