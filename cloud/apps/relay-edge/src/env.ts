@@ -74,11 +74,17 @@ export type Env = {
   INGRESS_ORIGINS?: string
   INGRESS_SOURCE_CIDRS?: string
   // Edge-native director endpoints (director-config.ts), dark: answered only for requests to
-  // DIRECTOR_HOSTNAME. Unset (every environment): the Worker routes exactly as without them.
+  // DIRECTOR_HOSTNAME (or one of DIRECTOR_HOSTNAME_ALIASES, comma-separated). Unset (every
+  // environment): the Worker routes exactly as without them.
   DIRECTOR_HOSTNAME?: string
+  DIRECTOR_HOSTNAME_ALIASES?: string
   DIRECTOR_EDGE_URL?: string
   DIRECTOR_FRONT_DOOR_URL?: string
   DIRECTOR_FRONT_DOOR_COUNTRIES?: string
+  DIRECTOR_FRONT_DOOR_AUTH?: string
+  DIRECTOR_TAKE_BACK?: string
+  // Director calls through a trusted front door (front-door-director.ts), dark. Unset: off.
+  FRONT_DOOR_DIRECTOR?: string
 }
 
 export type EdgeClaims = {

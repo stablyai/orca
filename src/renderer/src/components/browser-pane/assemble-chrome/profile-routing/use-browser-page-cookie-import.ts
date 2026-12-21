@@ -1,28 +1,43 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
-import { selectWorktreeHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  selectExecutionHostDisplayLabel,
+  selectWorktreeHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
-  BrowserSlice,
-  BrowserSshPageCookieImportRoute
+  BrowserPageCookieImportRoute,
+  BrowserSlice
 } from '@/store/slices/browser/browser-slice-contract'
 
 type BrowserPageCookieImport = Pick<
   BrowserSlice,
   'detectedBrowsers' | 'detectedBrowsersLoaded' | 'fetchDetectedBrowsers'
 > & {
-  /** Set when the page browses through an SSH host, whose jar the import fills. */
-  sshRoute: BrowserSshPageCookieImportRoute | null
+  /** The page's own jar, whatever host Settings › Browser shows. */
+  pageRoute: BrowserPageCookieImportRoute
 }
+
+const EMPTY_DETECTED_BROWSERS: BrowserSlice['detectedBrowsers'] = []
+
+/** A server's page this desktop hosts; its import fills that page's jar. */
+export type BrowserClientHostedCookieImportPage = { environmentId: string; browserPageId: string }
 
 /**
  * Where a page's cookie import lands and which browsers it offers. Pages mount only once
- * SshRoutedBrowserPageGate has verified the route, so an eligible host is the page's jar; an SSH
- * page reads this desktop's browsers even when Settings › Browser shows a paired server.
+ * SshRoutedBrowserPageGate has verified the route, so an eligible host is the page's jar. Every
+ * page imports this desktop's browsers, even when Settings › Browser shows a paired server.
  */
-export function useBrowserPageCookieImport(worktreeId: string): BrowserPageCookieImport {
+export function useBrowserPageCookieImport(
+  worktreeId: string,
+  clientHostedPage: BrowserClientHostedCookieImportPage | null = null
+): BrowserPageCookieImport {
   const sshTargetId = useAppStore((s) => {
+    if (clientHostedPage) {
+      return null
+    }
     const eligibility = resolveSshWorkspaceBrowserRouteEligibility(
       getExecutionHostIdForWorktree(s, worktreeId),
       s.settings,
@@ -30,35 +45,55 @@ export function useBrowserPageCookieImport(worktreeId: string): BrowserPageCooki
     )
     return eligibility?.eligible ? eligibility.targetId : null
   })
-  const hostLabel = useAppStore((s) =>
-    sshTargetId ? (selectWorktreeHostDisplayLabel(s, worktreeId) ?? sshTargetId) : null
-  )
-  const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
-  const detectedBrowsersLoaded = useAppStore((s) => s.detectedBrowsersLoaded)
-  const fetchDetectedBrowsers = useAppStore((s) => s.fetchDetectedBrowsers)
+  const environmentId = clientHostedPage?.environmentId ?? null
+  const browserPageId = clientHostedPage?.browserPageId ?? null
+  const hostLabel = useAppStore((s) => {
+    if (environmentId) {
+      return selectExecutionHostDisplayLabel(s, toRuntimeExecutionHostId(environmentId))
+    }
+    return sshTargetId ? (selectWorktreeHostDisplayLabel(s, worktreeId) ?? sshTargetId) : null
+  })
   const [desktopBrowsers, setDesktopBrowsers] = useState<BrowserSlice['detectedBrowsers'] | null>(
     null
   )
+  const loadedRef = useRef(false)
+  const inFlightRef = useRef<Promise<void> | null>(null)
   // Not the store's list: that follows the Settings host, which may be a paired server.
   const fetchDesktopBrowsers = useCallback(async (): Promise<void> => {
-    if (desktopBrowsers !== null) {
+    if (loadedRef.current) {
       return
     }
-    await window.api.browser
-      .sessionDetectBrowsers()
-      .then(setDesktopBrowsers)
-      .catch(() => setDesktopBrowsers([]))
-  }, [desktopBrowsers])
-  const sshRoute = useMemo(
-    () => (sshTargetId && hostLabel ? { sshTargetId, hostLabel } : null),
-    [sshTargetId, hostLabel]
-  )
-  if (!sshRoute) {
-    return { sshRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers }
-  }
+    if (inFlightRef.current === null) {
+      inFlightRef.current = window.api.browser
+        .sessionDetectBrowsers()
+        .then((browsers) => {
+          loadedRef.current = true
+          setDesktopBrowsers(browsers)
+        })
+        .catch(() => {
+          loadedRef.current = true
+          setDesktopBrowsers(EMPTY_DETECTED_BROWSERS)
+        })
+        .finally(() => {
+          inFlightRef.current = null
+        })
+    }
+    await inFlightRef.current
+  }, [])
+  const pageRoute = useMemo((): BrowserPageCookieImportRoute => {
+    if (environmentId && browserPageId) {
+      return {
+        kind: 'client-host',
+        environmentId,
+        browserPageId,
+        hostLabel: hostLabel ?? environmentId
+      }
+    }
+    return sshTargetId && hostLabel ? { kind: 'ssh', sshTargetId, hostLabel } : { kind: 'local' }
+  }, [environmentId, browserPageId, sshTargetId, hostLabel])
   return {
-    sshRoute,
-    detectedBrowsers: desktopBrowsers ?? [],
+    pageRoute,
+    detectedBrowsers: desktopBrowsers ?? EMPTY_DETECTED_BROWSERS,
     detectedBrowsersLoaded: desktopBrowsers !== null,
     fetchDetectedBrowsers: fetchDesktopBrowsers
   }

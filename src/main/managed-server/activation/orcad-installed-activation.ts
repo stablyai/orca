@@ -1,9 +1,9 @@
 /** Journal durably before mutation so interrupted deploys can finish or recover. Release the fence only once the host is provably settled on one slot. */
+import { describeOrcadLaunchCheck, OrcadLaunchBlockedError } from './orcad-launch-blocked'
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import { randomUUID } from 'node:crypto'
 import type { OrcadDeployOptions, OrcadDeployResult } from '../install/orcad-remote-deploy'
-import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { withActivatedVersion, type OrcadStateSnapshot } from './orcad-activation-record'
+import { withActivatedVersion } from './orcad-activation-record'
 import {
   readOrcadActivationRecord,
   writeOrcadActivationRecord
@@ -12,6 +12,7 @@ import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
 import { recountLostInProcessCount } from './orcad-update-plan'
 import {
   asksCandidateForLiveDaemons,
+  awaitsCandidateDaemonProbe,
   censusForLockedRecord,
   countedLockedRecord,
   orcadUpdatePlanner,
@@ -19,17 +20,12 @@ import {
 } from './orcad-activation-census'
 import { runFencedStop } from './orcad-fenced-stop'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
-import { orcadSnapshotFailureReason } from '../host-state/orcad-state-snapshot-space'
 import {
   ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
-  orcadSnapshotRoomRefusal,
-  orcadSnapshotsRoot
+  orcadSnapshotRoomRefusal
 } from '../host-state/orcad-snapshot-room'
-import {
-  captureOrcadStateSnapshotCommand,
-  orcadSnapshotDirName,
-  parseOrcadSnapshotCapture
-} from '../host-state/orcad-state-snapshot'
+import { orcadSnapshotDirName } from '../host-state/orcad-state-snapshot'
+import { captureOrcadActivationSnapshot } from './orcad-activation-snapshot-capture'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { computeLocalOrcadBuildHash } from '../install/orcad-local-build-hash'
 import { preflightOrcadCandidate } from './orcad-candidate-preflight'
@@ -43,18 +39,13 @@ import {
 } from './orcad-activation-transaction-transitions'
 import { writeOrcadActivationTransaction } from './orcad-activation-transaction-store'
 import { execOrcadRemoteOr, withoutAbortSignal } from '../install/orcad-remote-runtime-control'
-import { execOrcadStateMutationOr } from '../host-state/orcad-state-mutation-exec'
 import {
   initialOrcadActivationAdmissionCommand,
   parseInitialOrcadActivationAdmission
 } from './orcad-initial-activation-admission'
+import { orcadSlotDir, type OrcadSlotIdentity } from './orcad-recovery-slot'
 import {
-  orcadSlotDir,
-  resolveOrcadSlotIdentity,
-  type OrcadSlotIdentity
-} from './orcad-recovery-slot'
-import { orcadSnapshotPath } from './orcad-incumbent-recovery'
-import {
+  resolveTransactionIncumbent,
   restartAfterSnapshotFailure,
   restoreAfterRejectedCandidate,
   stopTransactionIncumbent
@@ -77,10 +68,13 @@ export async function activateInstalledOrcad(
   const notActivated = (
     code: string,
     reason: string,
-    extra: { startCheckFailed?: true; forceable?: true } = {}
+    extra: { startCheckFailed?: true; forceable?: true; liveTerminals?: number } = {}
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
-    notActivated(defer.code, defer.reason, defer.forceable ? { forceable: true } : {})
+    notActivated(defer.code, defer.reason, {
+      ...(defer.forceable ? { forceable: true as const } : {}),
+      ...(defer.liveTerminals !== undefined ? { liveTerminals: defer.liveTerminals } : {})
+    })
   const record = await readOrcadActivationRecord(options)
   const planFor = orcadUpdatePlanner(record, fullVersion, options.force)
   const census = censusForLockedRecord(options, record)
@@ -92,11 +86,21 @@ export async function activateInstalledOrcad(
   if (refusal) {
     return notActivated(ORCAD_ACTIVATION_POLICY_REFUSED_CODE, refusal)
   }
+  // Read the candidate's identity before any stop: a bundle without the Node launcher
+  // (e.g. a standalone Bun build) must refuse here, while the incumbent still serves.
+  let candidateBuildHash: string
+  try {
+    candidateBuildHash = computeLocalOrcadBuildHash(options.localOrcadDir)
+  } catch (error) {
+    return notActivated(
+      'orcad_candidate_identity_unreadable',
+      `The ${fullVersion} bundle at ${options.localOrcadDir} has no readable launcher to prove ` +
+        `which build a launch serves: ${errorMessage(error)} Nothing was stopped.`,
+      { startCheckFailed: true }
+    )
+  }
   const asksCandidate = asksCandidateForLiveDaemons(census, options.force)
-  if (
-    plan.action === 'defer' &&
-    !(asksCandidate && plan.code === 'orcad_update_daemon_protocol_unverifiable')
-  ) {
+  if (plan.action === 'defer' && !awaitsCandidateDaemonProbe(census, plan, asksCandidate)) {
     return deferred(plan)
   }
   const preflight = await preflightOrcadCandidate(
@@ -112,20 +116,19 @@ export async function activateInstalledOrcad(
     return deferred(plan)
   }
 
+  // Proven not running and unstartable (#52171): it is never relaunched here, so its hash is not needed.
+  let leaveStopped = census.incumbentStopped === true
   let incumbent: OrcadSlotIdentity | null = null
   if (record.active) {
-    try {
-      incumbent = await resolveOrcadSlotIdentity(options, record.active)
-    } catch (error) {
-      if (isUnconfirmedSshCommandTermination(error)) {
-        throw error
-      }
+    const resolved = await resolveTransactionIncumbent(options, record.active, leaveStopped)
+    if ('unverified' in resolved) {
       return notActivated(
         'orcad_incumbent_identity_unverifiable',
         `The active orcad ${record.active} build identity could not be verified before ` +
-          `stopping it: ${errorMessage(error)} Nothing was stopped.`
+          `stopping it: ${resolved.unverified} Nothing was stopped.`
       )
     }
+    incumbent = resolved
   } else {
     const admission = parseInitialOrcadActivationAdmission(
       await execOrcadRemoteOr(
@@ -186,7 +189,16 @@ export async function activateInstalledOrcad(
         ),
       stop: () => {
         beginMutating()
-        return stopTransactionIncumbent(options, incumbent, lock)
+        // A stop that signalled a live process proves the incumbent was serving after all.
+        return stopTransactionIncumbent(
+          options,
+          incumbent,
+          lock,
+          () => {
+            leaveStopped = false
+          },
+          remoteDir
+        )
       },
       stopMayHaveBeenSent: (unstopped) => unstopped === null || unstopped.stopMayBeUnderway
     })
@@ -208,27 +220,11 @@ export async function activateInstalledOrcad(
   transaction = withOrcadActivationIncumbentStopped(transaction, now())
   await writeOrcadActivationTransaction(options, transaction)
 
-  // Wait for confirmed exit before snapshotting; a live SQLite WAL is not a backup boundary.
-  const snapshotDir = orcadSnapshotPath(options, transaction.snapshot.dirName)
-  const captureOutput = await execOrcadStateMutationOr(
-    options,
-    captureOrcadStateSnapshotCommand(
-      options.host,
-      options.userDataDir,
-      snapshotDir,
-      orcadRemoteBaseDir(options.host, options.remoteHome),
-      {
-        snapshotsRoot: orcadSnapshotsRoot(options),
-        keep: [transaction.snapshot.dirName, ...(record.snapshot ? [record.snapshot.dirName] : [])]
-      }
-    ),
-    'FAILED'
-  )
-  const capture = parseOrcadSnapshotCapture(captureOutput)
-  if (capture === 'failed') {
-    const reason = orcadSnapshotFailureReason(captureOutput)
+  const captured = await captureOrcadActivationSnapshot(options, transaction, record)
+  if (captured.state === 'failed') {
+    const { reason } = captured
     const restarted = incumbent
-      ? ` The incumbent was stopped before snapshotting; ${await restartAfterSnapshotFailure(options, incumbent, lock)}`
+      ? ` The incumbent was stopped before snapshotting; ${await restartAfterSnapshotFailure(options, incumbent, lock, leaveStopped)}`
       : ''
     throw new Error(
       `Could not snapshot ${options.userDataDir} before activating ${fullVersion}` +
@@ -238,37 +234,38 @@ export async function activateInstalledOrcad(
         `then reconnect.${restarted}`
     )
   }
-  const snapshot: OrcadStateSnapshot | null =
-    capture === 'captured'
-      ? {
-          dirName: transaction.snapshot.dirName,
-          takenBeforeVersion: fullVersion,
-          readableByVersion: record.active,
-          takenAt: startedAt.toISOString()
-        }
-      : null
-  transaction = withOrcadActivationSnapshot(transaction, capture, now())
+  const { snapshot } = captured
+  transaction = withOrcadActivationSnapshot(transaction, captured.state, now())
   await writeOrcadActivationTransaction(options, transaction)
 
-  const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
-    remoteInstallDir: remoteDir,
-    fullVersion,
-    buildHash: computeLocalOrcadBuildHash(options.localOrcadDir)
-  })
+  const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeOrcadSlot(
+    options,
+    {
+      remoteInstallDir: remoteDir,
+      fullVersion,
+      buildHash: candidateBuildHash
+    }
+  )
   if (verdict.decision === 'reject') {
     const [code, reason] =
       launchError === undefined
         ? [verdict.code, verdict.reason]
         : [
             orcadCandidateLaunchFailureCode(launchError),
-            `The candidate failed while starting: ${errorMessage(launchError)}`
+            // A guard refusal says which check refused; its connect-again advice is for launches.
+            launchError instanceof OrcadLaunchBlockedError
+              ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).`
+              : `The candidate failed while starting: ${errorMessage(launchError)}`
           ]
     const restored = await restoreAfterRejectedCandidate(options, lock, {
       launchedDir: orcadSlotDir(options, transaction.candidateVersion),
       launchedVersion: transaction.candidateVersion,
       transactionStartedAt: transaction.startedAt,
       incumbent,
-      restoreState: transaction.snapshot
+      restoreState: transaction.snapshot,
+      leaveIncumbentStopped: leaveStopped,
+      launchOwnership,
+      launchSpawnedPid
     })
     const located =
       `${reason} Candidate stderr is at ` +

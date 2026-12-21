@@ -187,7 +187,8 @@ function isDashboardSubagents(value: unknown): boolean {
         isBoundedString(subagent.id, MAX_ID_LENGTH) &&
         isBoundedString(subagent.name, MAX_LABEL_LENGTH, true) &&
         typeof subagent.dotState === 'string' &&
-        DASHBOARD_DOT_STATES.has(subagent.dotState)
+        DASHBOARD_DOT_STATES.has(subagent.dotState) &&
+        (subagent.failed === undefined || subagent.failed === true)
       )
     })
   )
@@ -271,6 +272,7 @@ function isDashboardCard(value: unknown): boolean {
     (card.finishedAt === null || isFiniteNumber(card.finishedAt)) &&
     isFiniteNumber(card.stateChangedAt) &&
     (card.statusUpdatedAt === undefined || isFiniteNumber(card.statusUpdatedAt)) &&
+    (card.statusDecaysAt === undefined || isFiniteNumber(card.statusDecaysAt)) &&
     typeof card.unseen === 'boolean' &&
     isOptionalBoundedString(card.askSummary, AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH) &&
     isOptionalBoundedString(card.conversationName, MAX_LABEL_LENGTH) &&

@@ -41,7 +41,8 @@ export function AgentLaunchChoiceEditor({
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
     agent,
-    catalogTarget
+    catalogTarget,
+    choices?.model
   )
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
@@ -148,7 +149,7 @@ export function AgentLaunchChoiceEditor({
             permission?.argsSetPermission
               ? t(
                   'settings.agents.permissionArgsTerminalOnly',
-                  'These arguments may control {{agent}}’s terminal permissions, so Orca adds no flag. Chats use the Permissions choice above.',
+                  'These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.',
                   { agent: label }
                 )
               : undefined

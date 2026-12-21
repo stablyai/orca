@@ -1,35 +1,52 @@
-import { View } from 'react-native'
+import { useContext } from 'react'
+import { Pressable, View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
-import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
-import { MobileNativeChatRewindButton } from '../message-actions/MobileNativeChatRewindButton'
+import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatResponseActions } from '../message-actions/MobileNativeChatResponseActions'
-import { mobileNativeChatRowHoldsForkSlot } from '../../history/use-mobile-native-chat-fork'
-import { styles } from './mobile-native-chat-message-styles'
+import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { stylesSheet } from './mobile-native-chat-message-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** A chat turn's time, then its actions together: copy, fork and scroll-to-top, and rewind on a user row the chat can rewind to. */
+/** A settled reply's copy and ⋯ (its time, fork and the rest); your own message and interim or live
+ *  replies show nothing (long-press opens their menu), and screen readers get a "More actions" button. */
 export function MobileNativeChatMessageMeta({
   message,
-  rowKey,
-  fontScale,
-  rewindable
+  rewindable,
+  screenReaderOnly = false
 }: {
   message: NativeChatMessage
-  rowKey: string
-  fontScale: number
   rewindable?: true
-}): React.JSX.Element {
-  const copyText = nativeChatMessageCopyText(message)
+  screenReaderOnly?: boolean
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  const content = deriveNativeChatRowContent(message.blocks)
+  if (message.role !== 'user' && !content.hasText && !content.hasImages) {
+    // A row of tool work alone says nothing to act on; an image or visual reply still has ⋯.
+    return null
+  }
+  if (message.role === 'user' || screenReaderOnly) {
+    // Nothing shows under your own message; long-press opens its actions sheet. Screen readers get this
+    // invisible "More actions" button after the bubble instead, since grouping the bubble into one element
+    // would hide its own controls (an attached image's button) from them.
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('chat.message.moreActions', 'More actions')}
+        onPress={() => openActions(message, 'press', rewindable ? { rewindable } : undefined)}
+        style={styles.screenReaderOnly}
+      />
+    )
+  }
   return (
-    <View style={styles.meta}>
-      <MobileNativeChatMessageTime timestamp={message.timestamp} fontScale={fontScale} />
-      {/* An empty wrapper would still pull the time over by the icons' edge margin. */}
-      {copyText.length > 0 || rewindable || mobileNativeChatRowHoldsForkSlot(message) ? (
-        <View style={styles.metaActions}>
-          <MobileNativeChatResponseActions message={message} rowKey={rowKey} copyText={copyText} />
-          {rewindable ? <MobileNativeChatRewindButton itemId={message.id} /> : null}
-        </View>
-      ) : null}
+    <View style={styles.metaActions}>
+      <MobileNativeChatResponseActions
+        message={message}
+        copyText={nativeChatMessageCopyText(message)}
+      />
     </View>
   )
 }

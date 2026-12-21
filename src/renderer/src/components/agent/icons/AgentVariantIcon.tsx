@@ -9,18 +9,20 @@ const VARIANT_BADGES: Partial<Record<TuiAgent, typeof Users>> = {
 
 export function AgentVariantIcon({
   agent,
-  size = 16
+  size = 16,
+  className
 }: {
   agent: TuiAgent
   size?: number
+  className?: string
 }): React.JSX.Element {
   const Badge = VARIANT_BADGES[agent]
   if (!Badge) {
-    return <AgentIcon agent={agent} size={size} />
+    return <AgentIcon agent={agent} size={size} className={className} />
   }
   return (
     <span className="relative inline-grid shrink-0" style={{ width: size, height: size }}>
-      <AgentIcon agent={agent} size={size} />
+      <AgentIcon agent={agent} size={size} className={className} />
       <span
         aria-hidden
         className="absolute -right-[5px] -bottom-1 grid size-[11px] place-items-center rounded-full bg-popover text-foreground ring-1 ring-popover"

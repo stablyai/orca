@@ -9,10 +9,8 @@ import {
   isWatcherProcessFailure,
   type WatcherProcessFailure
 } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import {
-  WATCHER_IGNORE_DIRS,
-  buildParcelWatcherIgnoreOptions
-} from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
 import {
@@ -105,7 +103,7 @@ function shouldRetryInitialWatch(error: unknown): boolean {
   )
 }
 
-function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
+function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean): Promise<void> {
   const generation = ++root.generation
   const emitOverflow = (): void => {
     if (root.generation === generation) {
@@ -147,16 +145,17 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
       return
     }
     root.subscription = subscription
+    // A re-list triggered at interruption can finish before the replacement starts watching.
+    if (recovering) {
+      emitOverflow()
+    }
   })
 }
 
 async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
   for (let attempt = 0; attempt < RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS; attempt++) {
     try {
-      await subscribeRuntimeRootWatch(root)
-      if (attempt > 0) {
-        emitToSubscribers(root, overflowEvent(root.rootPath))
-      }
+      await subscribeRuntimeRootWatch(root, attempt > 0)
       return
     } catch (error) {
       if (
@@ -181,7 +180,7 @@ function recoverRuntimeRootWatch(
   }
   root.subscription = null
   emitToSubscribers(root, overflowEvent(root.rootPath))
-  const recovery = subscribeRuntimeRootWatch(root).catch((recoveryError: unknown) => {
+  const recovery = subscribeRuntimeRootWatch(root, true).catch((recoveryError: unknown) => {
     if (!root.closed) {
       terminateRootWatch(root, recoveryError instanceof Error ? recoveryError : terminalError)
       return

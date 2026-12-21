@@ -1,4 +1,4 @@
-// A bot's Home holds the left of its page on every client this host serves; its side chats never pin.
+// A bot's Home holds the left of its page on every client this host serves; side chats pin only through its layout.
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   collectTabGroupLayoutGroupIds,
@@ -6,25 +6,55 @@ import {
 } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import type { Bot } from '../../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
+import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import { areHostBotsEnabled } from '../../../bots/bot-team-policy'
+import { readerOfTabList } from '../person/person-workspace-target'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type BotHomeStore = {
   getSettings?: () => Partial<Pick<GlobalSettings, 'botsEnabled'>>
-  getBots?: () => readonly Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>[]
+  getBots?: () => readonly Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>[]
 }
 
 /** The session the bot whose home `workspaceId` is names Home now; null off a bot's page or with bots off. */
 export function botHomeSessionId(
   store: BotHomeStore | null | undefined,
-  workspaceId: string
+  workspaceId: string,
+  // Whose list it is: each person's own Home pins in theirs.
+  of: BotHomeOf = 'owner'
 ): string | null {
-  return isBotsEnabled(store?.getSettings?.())
-    ? (botOfHomeWorkspace(store?.getBots?.() ?? [], workspaceId)?.chatSessionId ?? null)
-    : null
+  const bot = areHostBotsEnabled(store?.getSettings?.())
+    ? botOfHomeWorkspace(store?.getBots?.() ?? [], workspaceId)
+    : undefined
+  return bot ? botHome(bot, of) : null
 }
 
-/** Why a pin edit on a bot's page is refused; null when allowed. Home stays pinned, side chats never pin. */
+/** The Home pinned in a tab list: a teammate's own list pins their Home, not the owner's. */
+export function tabListHomeSessionId(
+  store: BotHomeStore | null | undefined,
+  list: string
+): string | null {
+  const { home, reader } = readerOfTabList(list)
+  return botHomeSessionId(store, home, reader)
+}
+
+/** Why a pin edit on an agent-session chat on a bot's page is refused; null when allowed. */
+export function botHomeChatPinRefusal(
+  homeSessionId: string | null,
+  sessionId: string,
+  isPinned: boolean | undefined
+): string | null {
+  if (isPinned === undefined || !homeSessionId) {
+    return null
+  }
+  const home = sessionId === homeSessionId
+  if (home === isPinned) {
+    return null
+  }
+  return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
+}
+
+/** Why a tab-list pin edit on a bot's page is refused; null when allowed. Home stays pinned; side chats pin by `layout.apply`. */
 export function botHomePinRefusal(
   snapshot: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'> | undefined,
   homeSessionId: string | null,
@@ -32,34 +62,29 @@ export function botHomePinRefusal(
   isPinned: boolean | undefined
 ): string | null {
   const row = snapshot?.tabs.find((tab) => tab.id === tabId)
-  if (isPinned === undefined || !homeSessionId || row?.type !== 'agent-session') {
+  if (row?.type !== 'agent-session') {
     return null
   }
-  const home = row.sessionId === homeSessionId
-  if (home === isPinned) {
-    return null
-  }
-  return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
+  return botHomeChatPinRefusal(homeSessionId, row.sessionId, isPinned)
 }
 
 type PinnableRow = { type: string; id: string; isPinned?: boolean; sessionId?: string }
 
-/** Every agent row says whether it is pinned, false too: a client keeps its own pin when the field is absent. */
+/** Every agent row says whether it is pinned, false too: a client keeps its own pin when the field is absent.
+ *  Home is always pinned; a side chat keeps the pin this host's layout holds. */
 export function withBotHomePins<T extends { tabs: readonly PinnableRow[] }>(
   result: T,
   homeSessionId: string
 ): T {
-  if (
-    result.tabs.every(
-      (tab) => tab.type !== 'agent-session' || tab.isPinned === (tab.sessionId === homeSessionId)
-    )
-  ) {
+  const pinned = (tab: PinnableRow): boolean =>
+    tab.sessionId === homeSessionId || tab.isPinned === true
+  if (result.tabs.every((tab) => tab.type !== 'agent-session' || tab.isPinned === pinned(tab))) {
     return result
   }
   return {
     ...result,
     tabs: result.tabs.map((tab) =>
-      tab.type === 'agent-session' ? { ...tab, isPinned: tab.sessionId === homeSessionId } : tab
+      tab.type === 'agent-session' ? { ...tab, isPinned: pinned(tab) } : tab
     )
   }
 }

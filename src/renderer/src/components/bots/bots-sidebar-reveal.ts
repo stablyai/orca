@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { handPendingRevealToBots } from '@/components/sidebar/worktree-list/navigation/pending-reveal-inputs'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
@@ -11,25 +13,26 @@ import {
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import {
-  BOTS_GROUP_KEY,
-  getLineageGroupKey,
-  getWorktreeLineageGroupKey
-} from '../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
 } from '../../../../shared/sidebar-list/sidebar-reveal-target'
-import { findBotsRevealElement, wantedDepth } from './bots-sidebar-reveal-dom'
+import {
+  findBotsRevealElement,
+  planBotsRevealTarget,
+  wantedDepth,
+  type BotsRevealEntry
+} from './bots-sidebar-reveal-dom'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
 export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 
 type LiveRequest = {
   request: BotsRevealRequest
+  sourceKey: string
   /** Deepest depth revealed so far, 0 for none. */
   revealedDepth: 0 | 1 | 2 | 3
   revealedElement: HTMLElement | null
@@ -47,7 +50,8 @@ type LiveRequest = {
 export function useBotsSidebarReveal(
   listRef: React.RefObject<HTMLDivElement | null>,
   listShown: boolean,
-  entries: readonly { id: string; home: { id: string } }[],
+  entries: readonly BotsRevealEntry[],
+  homeWorkers: readonly BotHomeWorkersEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
   beforeReveal: () => void
 ): BotsRevealContextValue {
@@ -197,6 +201,7 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- stop(live.current) clears entry.timers on unmount and before each new request.
   useEffect(() => {
     const onRequest = (event: Event): void => {
       const detail =
@@ -207,24 +212,15 @@ export function useBotsSidebarReveal(
         return
       }
       const target = readSidebarRevealTarget()
-      if (target.section !== 'bots') {
+      const keyboardBot = detail?.target?.keyboardBotEntryKey
+      if (target.section !== 'bots' || (keyboardBot && keyboardBot !== target.entryKey)) {
         return
       }
       beforeRevealRef.current()
       const store = useAppStore.getState()
-      const toUnfold = new Set<string>([BOTS_GROUP_KEY])
-      const wanted = wantedDepth(target)
-      const homeId =
-        entriesRef.current.find((candidate) => candidate.id === target.entryKey)?.home.id ?? null
-      if (wanted > 1 && homeId) {
-        toUnfold.add(getLineageGroupKey(folderWorkspaceKey(homeId)))
-      }
-      if (wanted === 3) {
-        for (const ancestor of target.worker?.ancestors ?? []) {
-          toUnfold.add(getWorktreeLineageGroupKey(ancestor))
-        }
-      }
-      for (const key of toUnfold) {
+      const preserveFolds = keyboardBot ? store.collapsedGroups : undefined
+      const plan = planBotsRevealTarget(target, entriesRef.current, preserveFolds)
+      for (const key of plan.toUnfold) {
         if (store.collapsedGroups.has(key)) {
           store.toggleCollapsedGroup(key)
         }
@@ -232,19 +228,22 @@ export function useBotsSidebarReveal(
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {
-        target,
+        target: plan.target,
         nonce: nonceRef.current,
         beginRename:
+          plan.homeOwned &&
           (detail as { beginRename?: boolean } | undefined)?.beginRename === true &&
           target.worker !== undefined
       }
       const entry: LiveRequest = {
         request: next,
+        // A keyboard reveal that kept the bot folded still tracks the chat or line in front.
+        sourceKey: sidebarRevealTargetKey(keyboardBot ? target : plan.target),
         revealedDepth: 0,
         revealedElement: null,
         glow: detail?.highlight !== false,
         // Nothing lists under a down host's row, and a bot-only target needs nothing below it.
-        settled: wanted === 1,
+        settled: plan.wanted === 1,
         sought: false,
         frames: [],
         timers: []
@@ -263,6 +262,17 @@ export function useBotsSidebarReveal(
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
   }, [attempt, finish, stop])
+
+  const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
+    state.activeView === 'terminal' ? state.pendingRevealWorktree : null
+  )
+  useEffect(() => {
+    if (!pending || pending.rowKey) {
+      return
+    }
+    const frame = window.requestAnimationFrame(() => handPendingRevealToBots(pending))
+    return () => window.cancelAnimationFrame(frame)
+  }, [pending, entries, homeWorkers])
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {
@@ -296,12 +306,11 @@ export function useBotsSidebarReveal(
     if (!request) {
       return
     }
-    const key = sidebarRevealTargetKey(request.target)
     return useAppStore.subscribe(() => {
       const entry = live.current
       if (
         entry?.request.nonce === request.nonce &&
-        sidebarRevealTargetKey(readSidebarRevealTarget()) !== key
+        sidebarRevealTargetKey(readSidebarRevealTarget()) !== entry.sourceKey
       ) {
         stop(entry)
         setRequest((current) => (current?.nonce === request.nonce ? null : current))

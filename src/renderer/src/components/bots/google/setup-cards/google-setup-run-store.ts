@@ -14,9 +14,10 @@ import type {
   GOOGLE_SETUP_STARTED_FROM,
   GoogleSetupKeyCandidate
 } from '../../../../../../shared/rpc-contract/google-setup-params'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
+import {
+  googleSetupAwaitsKey,
+  type GoogleSetupCard,
+  type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
 import type { GoogleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
 
@@ -77,6 +78,10 @@ type SetupCall =
   | {
       method: 'bots.googleSetup.answer'
       params: { botId: string; card: GoogleSetupCard; values: string[] }
+    }
+  | {
+      method: 'bots.googleSetup.write'
+      params: { botId: string; change: { action: 'cancel'; runId: string } }
     }
   | {
       method: 'bots.googleSetup.importHostKey'
@@ -150,7 +155,7 @@ function subscribe(listener: () => void): () => void {
 
 /** The bot's setup run; null until read, or when it has none. A card from a run this window hasn't
  *  seen (a setup started since) reads again, once. */
-export function useGoogleSetupRun(bot: BotRef | null, runId: string): GoogleSetupRun | null {
+export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSetupRun | null {
   const hostId = bot?.hostId ?? null
   const botId = bot?.id ?? null
   const key = bot ? botRefKey(bot) : null
@@ -158,7 +163,7 @@ export function useGoogleSetupRun(bot: BotRef | null, runId: string): GoogleSetu
   const run = useSyncExternalStore(subscribe, () => (key ? entries.get(key)?.run : null) ?? null)
   useEffect(() => {
     const entry = key ? entries.get(key) : undefined
-    if (!entry || !run || entry.known.has(runId)) {
+    if (!entry || !run || !runId || entry.known.has(runId)) {
       return
     }
     entry.known.add(runId)
@@ -182,6 +187,14 @@ export async function answerGoogleSetup(
   await call(bot, {
     method: 'bots.googleSetup.answer',
     params: { botId: bot.id, card, values }
+  })
+}
+
+/** The owner's Stop setup: the run ends; what's done in Google Cloud and any account signed in stay. */
+export async function stopGoogleSetup(bot: BotRef, runId: string): Promise<void> {
+  await call(bot, {
+    method: 'bots.googleSetup.write',
+    params: { botId: bot.id, change: { action: 'cancel', runId } }
   })
 }
 
@@ -216,8 +229,25 @@ export async function importGoogleSetupKeyOnHost(
 /** Opens the bot's chat and starts its Google setup there, with no message in the person's name. */
 export async function startGoogleSetupInChat(
   bot: Pick<Bot, 'id'> & Parameters<typeof openBotHomeTab>[0],
-  from: (typeof GOOGLE_SETUP_STARTED_FROM)[number]
-): Promise<void> {
-  await callBotRpc(bot, 'bots.googleSetup.start', { botId: bot.id, from })
+  from: (typeof GOOGLE_SETUP_STARTED_FROM)[number],
+  options?: { newApp?: true }
+): Promise<GoogleSetupRun> {
+  const { run } = await callBotRpc<{ run: GoogleSetupRun }>(bot, 'bots.googleSetup.start', {
+    botId: bot.id,
+    from,
+    ...options
+  })
   await openBotHomeTab(bot)
+  return run
+}
+
+/** Starts the setup on an app already on the host: the run carries on from the team's app. */
+export async function startImportedGoogleSetupInChat(
+  bot: Parameters<typeof startGoogleSetupInChat>[0]
+): Promise<void> {
+  const run = await startGoogleSetupInChat(bot, 'add-connector')
+  // A run past the key needs no import: an older host would re-run it and wake the bot.
+  if (googleSetupAwaitsKey(run)) {
+    await answerGoogleSetup(bot, 'path', ['import'])
+  }
 }

@@ -74,7 +74,7 @@ export type RuntimeWorktreeAgentRow = {
   hasLivePty?: true
   /** The program's own OSC 7501 report; never decides `state`. Optional: old hosts never send it. */
   programStatus?: ProgramStatusFacet
-  /** How the desktop Agents list shows this agent. Omitted with no desktop window, by old hosts, and for a turn newer than the window's last verdicts. */
+  /** How the Agents list shows this agent (from the desktop window, or the owner's host marks when headless). Omitted by old hosts and for a turn newer than a window's last verdicts. */
   activity?: AgentListVerdict
 }
 
@@ -114,6 +114,7 @@ export type RuntimeWorktreePsSummary = {
   sortedByStamps?: true
   createdAt?: number
   creatorProvenance?: Worktree['creatorProvenance']
+  botOwner?: Worktree['botOwner']
   linkedIssue: number | null
   /** The cached PR the desktop's PR lanes read, else a linked number with state UNCACHED_LINKED_PR_STATE. Old hosts omit title/url/checks. */
   linkedPR: {
@@ -236,6 +237,8 @@ export type RuntimeWorktreeCreateResult = {
 export type RuntimeWorktreeRemoveResult = RemoveWorktreeResult & {
   removed: boolean
   warning?: string
+  /** Replied on acceptance because the caller runs inside the target; Orca stops it next, then deletes. */
+  stopsCaller?: true
 }
 
 export type RuntimeWorktreePsResult = {

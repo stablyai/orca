@@ -21,7 +21,8 @@ function runtimeImportSpecifiers(source, file) {
   )
   const specifiers = []
 
-  function visit(node) {
+  // Minified bundles can contain expressions deeper than the JavaScript call stack.
+  ts.forEachChildRecursively(sourceFile, (node) => {
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const [argument] = node.arguments
       const expression = node.expression
@@ -37,10 +38,7 @@ function runtimeImportSpecifiers(source, file) {
         specifiers.push(argument.text)
       }
     }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
+  })
   return specifiers
 }
 
@@ -268,4 +266,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { collectRuntimeClosure, runCli, verifySkillsCliRuntime }
+module.exports = { collectRuntimeClosure, runCli, runtimeImportSpecifiers, verifySkillsCliRuntime }

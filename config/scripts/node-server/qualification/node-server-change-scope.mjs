@@ -17,6 +17,7 @@ const BUILD_SCRIPTS = [
   'config/scripts/native-build/windows/build-windows-process-tree-addon.mjs',
   'config/scripts/native-build/windows/build-windows-cli-launcher.mjs',
   'config/scripts/native-build/windows/build-windows-security-addon.mjs',
+  'config/scripts/native-build/windows/build-windows-registry-addon.mjs',
   'config/scripts/ci/unit-selection/run-node-server-tests.mjs',
   'config/vitest.config.ts',
   'config/scripts/test-runtime/dom/vitest-dom-setup.ts',
@@ -92,12 +93,7 @@ export function discoverNodeServerTests(root = ROOT) {
 export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {}) {
   const [
     { build },
-    {
-      externalNativeAddons,
-      ORCAD_CHILD_ENTRY_POINTS,
-      ORCAD_ENTRY_POINT,
-      ORCAD_LAUNCHER_ENTRY_POINT
-    },
+    { externalNativeAddons, ORCAD_CHILD_ENTRY_POINTS, ORCAD_LAUNCHER_ENTRY_POINT },
     { createWorkspaceSourceResolver }
   ] = await Promise.all([
     import('esbuild'),
@@ -119,8 +115,9 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
       })
     }
   }
+  // General src/main/ bundle/boot regressions are covered by pr.yml's orcad terminal smoke;
+  // trace the launcher, child workers, build scripts, and node-server test suites here.
   const entries = entryPoints ?? [
-    ORCAD_ENTRY_POINT,
     ORCAD_LAUNCHER_ENTRY_POINT,
     ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
     ...BUILD_SCRIPTS,

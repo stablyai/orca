@@ -7,6 +7,22 @@ import process from 'node:process'
 import ts from 'typescript-api'
 import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/test-only-source-path.mjs'
 import { isVisibleObjectKey } from './localization-visible-object-keys.mjs'
+import {
+  COPY_PRESERVING_BINARY_OPERATORS,
+  expressionNameText,
+  findAncestor,
+  hasAncestorObjectPropertyName,
+  isDeferredScopeBoundary,
+  isInsideConditionalConditionOrElementKey,
+  nearestAncestorObjectPropertyName,
+  nearestObjectPropertyName,
+  propertyNameText
+} from './localization-ast-queries.mjs'
+import {
+  catalogDataKind,
+  isErrorMessage,
+  readCatalogEnglish
+} from './localization-coded-copy-rules.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
@@ -40,6 +56,7 @@ const USER_VISIBLE_FUNCTION_NAMES = new Set([
   'alert',
   'confirm',
   'prompt',
+  'searchKeywords',
   'showError',
   'showToast',
   'toast'
@@ -54,13 +71,13 @@ const USER_VISIBLE_OBJECT_METHODS = new Set([
   'warning'
 ])
 const USER_VISIBLE_OBJECT_NAMES = new Set(['toast'])
-// Only comparison operands are non-copy; rejecting all non-+ operators hides guarded JSX and ?? fallback strings.
-const COPY_PRESERVING_BINARY_OPERATORS = new Set([
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.AmpersandAmpersandToken
-])
+// Shared copy the desktop draws besides the renderer; its agent- and CLI-facing files are
+// allowlisted by path.
+const DEFAULT_SOURCE_ROOTS = [
+  path.join('src', 'renderer', 'src'),
+  path.join('src', 'shared', 'bots'),
+  path.join('src', 'shared', 'composio')
+]
 
 function normalizePath(root, filePath) {
   return path.relative(root, filePath).split(path.sep).join('/')
@@ -122,26 +139,6 @@ function lineAndColumn(sourceFile, node) {
   return { line: position.line + 1, column: position.character + 1 }
 }
 
-function propertyNameText(name) {
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) {
-    return name.text
-  }
-  if (ts.isComputedPropertyName(name) && ts.isStringLiteralLike(name.expression)) {
-    return name.expression.text
-  }
-  return undefined
-}
-
-function expressionNameText(node) {
-  if (ts.isIdentifier(node)) {
-    return node.text
-  }
-  if (ts.isPropertyAccessExpression(node)) {
-    return `${expressionNameText(node.expression) ?? ''}.${node.name.text}`.replace(/^\./, '')
-  }
-  return undefined
-}
-
 function stringParts(node) {
   if (ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     return [{ text: node.text, dynamic: false }]
@@ -184,6 +181,7 @@ function isJsxAttributeValue(node) {
 }
 
 function ancestorJsxAttributeName(node) {
+  let child = node
   let current = node.parent
   while (current) {
     if (ts.isJsxAttribute(current)) {
@@ -193,8 +191,13 @@ function ancestorJsxAttributeName(node) {
       ts.isJsxExpression(current) ||
       ts.isConditionalExpression(current) ||
       ts.isParenthesizedExpression(current) ||
-      ts.isBinaryExpression(current)
+      ts.isBinaryExpression(current) ||
+      ts.isArrayLiteralExpression(current) ||
+      ts.isSpreadElement(current) ||
+      ((ts.isAsExpression(current) || ts.isSatisfiesExpression(current)) &&
+        current.expression === child)
     ) {
+      child = current
       current = current.parent
       continue
     }
@@ -237,62 +240,7 @@ function isRenderedJsxExpression(node) {
   return false
 }
 
-function nearestObjectPropertyName(node) {
-  let current = node.parent
-  while (current) {
-    if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
-      return propertyNameText(current.name)
-    }
-    if (ts.isObjectLiteralExpression(current) || ts.isArrayLiteralExpression(current)) {
-      current = current.parent
-      continue
-    }
-    return undefined
-  }
-  return undefined
-}
-
-function hasAncestorObjectPropertyName(node, names) {
-  let current = node.parent
-  while (current) {
-    if (
-      (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) &&
-      names.has(propertyNameText(current.name) ?? '')
-    ) {
-      return true
-    }
-    current = current.parent
-  }
-  return false
-}
-
-function nearestAncestorObjectPropertyName(node) {
-  let current = node.parent
-  while (current) {
-    if (ts.isPropertyAssignment(current) || ts.isShorthandPropertyAssignment(current)) {
-      return propertyNameText(current.name)
-    }
-    current = current.parent
-  }
-  return undefined
-}
-
-function findAncestor(node, predicate) {
-  let current = node.parent
-  while (current) {
-    if (predicate(current)) {
-      return current
-    }
-    current = current.parent
-  }
-  return undefined
-}
-
-function isUserVisibleCallArgument(node) {
-  const call = findAncestor(node, ts.isCallExpression)
-  if (!call) {
-    return false
-  }
+function isVisibleCallExpression(call) {
   const expressionName = expressionNameText(call.expression)
   if (!expressionName) {
     return false
@@ -309,6 +257,15 @@ function isUserVisibleCallArgument(node) {
   )
 }
 
+function isUserVisibleCallArgument(node, includeNativeDialogFields = false) {
+  const call = findAncestor(node, ts.isCallExpression)
+  if (!call || !isVisibleCallExpression(call)) {
+    return false
+  }
+  const callPropertyName = nearestAncestorObjectPropertyName(node, call)
+  return !callPropertyName || isVisibleObjectKey(callPropertyName, includeNativeDialogFields)
+}
+
 function isInsideNonCopyJsxElement(node) {
   const element = findAncestor(node, (ancestor) => ts.isJsxElement(ancestor))
   return Boolean(element && NON_COPY_JSX_ELEMENTS.has(element.openingElement.tagName.getText()))
@@ -317,7 +274,8 @@ function isInsideNonCopyJsxElement(node) {
 function classifyStringNode(node, includeNativeDialogFields = false) {
   if (
     hasAncestorObjectPropertyName(node, CLASS_PROPERTY_NAMES) ||
-    isInsideNonCopyJsxElement(node)
+    isInsideNonCopyJsxElement(node) ||
+    isInsideConditionalConditionOrElementKey(node, isVisibleCallExpression)
   ) {
     return undefined
   }
@@ -327,7 +285,8 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
       node,
       (ancestor) =>
         ts.isBinaryExpression(ancestor) &&
-        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind)
+        !COPY_PRESERVING_BINARY_OPERATORS.has(ancestor.operatorToken.kind),
+      isDeferredScopeBoundary
     )
   ) {
     return undefined
@@ -356,6 +315,10 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
     return undefined
   }
 
+  if (isUserVisibleCallArgument(node, includeNativeDialogFields)) {
+    return 'user-visible-call'
+  }
+
   const ancestorObjectPropertyName = nearestAncestorObjectPropertyName(node)
   if (
     ancestorObjectPropertyName &&
@@ -366,10 +329,6 @@ function classifyStringNode(node, includeNativeDialogFields = false) {
 
   if (isRenderedJsxExpression(node)) {
     return 'jsx-expression'
-  }
-
-  if (isUserVisibleCallArgument(node)) {
-    return 'user-visible-call'
   }
 
   if (objectPropertyName) {
@@ -416,6 +375,9 @@ export function collectLocalizationCandidates(
     if (!hasHumanLanguageText(value) || isInsideLocalizationCall(node)) {
       return
     }
+    if (kind.startsWith('catalog-data:') && options.catalogEnglish?.has(value)) {
+      return
+    }
     const position = lineAndColumn(sourceFile, node)
     reports.push({
       area: areaForFile(relativePath),
@@ -431,8 +393,22 @@ export function collectLocalizationCandidates(
   }
 
   function visit(node) {
+    if (ts.isExpressionWithTypeArguments(node)) {
+      visit(node.expression)
+      return
+    }
+
+    if (ts.isTypeNode(node)) {
+      return
+    }
+
     if (ts.isJsxText(node)) {
       pushReport(node, 'jsx-text', node.text)
+      return
+    }
+
+    // A quoted key ('line': …) names the property; only its value can be copy.
+    if (node.parent && ts.isPropertyAssignment(node.parent) && node.parent.name === node) {
       return
     }
 
@@ -441,7 +417,13 @@ export function collectLocalizationCandidates(
       ts.isNoSubstitutionTemplateLiteral(node) ||
       ts.isTemplateExpression(node)
     ) {
-      const kind = classifyStringNode(node, options.includeNativeDialogFields)
+      const kind =
+        catalogDataKind(relativePath, node) ??
+        classifyStringNode(node, options.includeNativeDialogFields) ??
+        (isErrorMessage(relativePath, node) &&
+        stringParts(node).some(({ text }) => / \S/.test(text))
+          ? 'error-message'
+          : undefined)
       if (kind) {
         for (const part of stringParts(node)) {
           pushReport(node, kind, part.text, part.dynamic)
@@ -542,7 +524,7 @@ function parseArgs(argv) {
     }
   }
   if (options.sourceRoots.length === 0) {
-    options.sourceRoots.push(path.join('src', 'renderer', 'src'))
+    options.sourceRoots.push(...DEFAULT_SOURCE_ROOTS)
   }
 
   return options
@@ -557,13 +539,11 @@ function candidateSignature(candidate) {
   })
 }
 
-function countBySignature(reports) {
-  const counts = new Map()
-  for (const report of reports) {
-    const signature = candidateSignature(report)
-    counts.set(signature, (counts.get(signature) ?? 0) + 1)
-  }
-  return counts
+function kindSignature(candidate) {
+  return JSON.stringify({
+    filePath: candidate.filePath,
+    kind: candidate.kind
+  })
 }
 
 async function readAllowlist(root, allowlistPath) {
@@ -572,29 +552,53 @@ async function readAllowlist(root, allowlistPath) {
   return JSON.parse(raw)
 }
 
-function findNewCandidates(reports, allowlist) {
-  const allowedCounts = new Map(
-    allowlist.map((entry) => [
-      JSON.stringify({
-        filePath: entry.filePath,
-        kind: entry.kind,
-        text: entry.text,
-        dynamic: entry.dynamic
-      }),
-      entry.count
-    ])
-  )
-  const seenCounts = countBySignature(reports)
-  const newCandidates = []
+/**
+ * Supports whole-file entries (no `kind`), exact-text entries (`kind` + `text`), and
+ * file+kind count-capped entries (`kind` without `text`) for staged legacy ratchets.
+ */
+export function findNewCandidates(reports, allowlist) {
+  const allowedFiles = new Set()
+  const remainingExactCounts = new Map()
+  const remainingKindCounts = new Map()
 
-  for (const report of reports) {
-    const signature = candidateSignature(report)
-    const seenCount = seenCounts.get(signature) ?? 0
-    const allowedCount = allowedCounts.get(signature) ?? 0
-    if (seenCount > allowedCount) {
-      newCandidates.push(report)
-      seenCounts.set(signature, seenCount - 1)
+  for (const entry of allowlist) {
+    if (entry.kind === undefined) {
+      allowedFiles.add(entry.filePath)
+      continue
     }
+    if (entry.text === undefined) {
+      const signature = kindSignature(entry)
+      remainingKindCounts.set(
+        signature,
+        (remainingKindCounts.get(signature) ?? 0) + (entry.count ?? 0)
+      )
+      continue
+    }
+    const signature = candidateSignature(entry)
+    remainingExactCounts.set(
+      signature,
+      (remainingExactCounts.get(signature) ?? 0) + (entry.count ?? 0)
+    )
+  }
+
+  const newCandidates = []
+  for (const report of reports) {
+    if (allowedFiles.has(report.filePath)) {
+      continue
+    }
+    const exactSignature = candidateSignature(report)
+    const exactRemaining = remainingExactCounts.get(exactSignature) ?? 0
+    if (exactRemaining > 0) {
+      remainingExactCounts.set(exactSignature, exactRemaining - 1)
+      continue
+    }
+    const reportKindSignature = kindSignature(report)
+    const kindRemaining = remainingKindCounts.get(reportKindSignature) ?? 0
+    if (kindRemaining > 0) {
+      remainingKindCounts.set(reportKindSignature, kindRemaining - 1)
+      continue
+    }
+    newCandidates.push(report)
   }
 
   return newCandidates
@@ -607,10 +611,13 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
     files.push(...(await collectSourceFiles(root, path.resolve(root, sourceRoot))))
   }
   const reports = []
+  const catalogEnglish = await readCatalogEnglish(root)
 
   for (const filePath of files) {
     const sourceText = await fs.readFile(filePath, 'utf8')
-    reports.push(...collectLocalizationCandidates(filePath, sourceText, root, options))
+    reports.push(
+      ...collectLocalizationCandidates(filePath, sourceText, root, { ...options, catalogEnglish })
+    )
   }
 
   if (options.check) {

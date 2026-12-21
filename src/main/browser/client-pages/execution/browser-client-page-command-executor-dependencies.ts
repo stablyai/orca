@@ -37,7 +37,9 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
     executionHostKey: string,
     signal: AbortSignal
   ): Promise<BrowserClientPageNetworkRoute>
-  selectRenderer(): BrowserClientPageRenderer
+  selectRenderer(rendererWebContentsId?: number): BrowserClientPageRenderer
+  /** Reads the live URL of a hosted guest WebContents before relocating it to another window. */
+  readGuestUrl?(webContentsId: number): string | undefined
   routeSessions: Pick<BrowserRouteSessionRegistry, 'preparePage'>
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
@@ -63,5 +65,7 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
   // Remote uploads require both a negotiated file channel and upload staging.
   fileChannel?: BrowserClientFileChannelTransport
   uploadStaging?: BrowserClientUploadStaging
+  /** Marks the page's next download as the agent's, for its host to save; see `claimNextDownload`. */
+  claimRelayedDownload?(guestWebContentsId: number): { started: Promise<boolean>; release(): void }
   maxPages?: number
 }

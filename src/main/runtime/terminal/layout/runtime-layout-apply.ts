@@ -1,7 +1,5 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutApplyReply,
@@ -10,6 +8,7 @@ import type {
   UntitledTab
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -27,6 +26,9 @@ export type WindowLayoutCommand =
         | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
+        | { type: 'clearEditorFileUntitled' }
+        | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
+        | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }
       ))
 
@@ -34,14 +36,26 @@ export type LayoutCommandRunOptions = NonNullable<
   Parameters<NonNullable<RuntimeStore['applyLayoutCommand']>>[2]
 >
 
+export type RuntimeLayoutApplyRun = Pick<
+  LayoutCommandRunOptions,
+  'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
+>
+
+/** Main's records that follow a committed command. */
+export type WindowLayoutCommandFollowUps = {
+  /** Agent status and orchestration records follow a pane moved into a new tab. */
+  onPaneMoved?: (move: TerminalLeafMoveRequest) => void
+  /** Every pane close main applies is the user's; effects name the terminal it ended. */
+  onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
+}
+
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
 export async function applyWindowLayoutCommand(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
-  /** Agent status and orchestration records follow a pane moved into a new tab. */
-  onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
+  followUps: WindowLayoutCommandFollowUps = {},
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
@@ -66,7 +80,9 @@ export async function applyWindowLayoutCommand(
       ? (command.tabId ?? null)
       : command.type === 'closeTabs'
         ? command.tabIds[0]
-        : null
+        : command.type === 'moveTabs'
+          ? command.moves[0]!.tabId
+          : null
   const hostIds = hostIdsFor(command.workspace, routedTabId)
   // Paired servers keep mirrored layout until they advertise ownership.
   if (!hostIds[0] || parseExecutionHostId(hostIds[0])?.kind === 'runtime') {
@@ -78,11 +94,17 @@ export async function applyWindowLayoutCommand(
   // Legacy relay reattach can leave one tab in two partitions; update every holder.
   const holders = hostIds.filter((hostId) => parseExecutionHostId(hostId)?.kind !== 'runtime')
   if (command.type === 'closeTabs') {
-    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab refusals from CLI/new phones.
+    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab and unsaved-draft refusals.
     // Read intent before close removes the record.
     const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabIds[0])
     const reply = await store.applyLayoutCommand(
-      { ...command, force: command.refusePinned ? command.force === true : true },
+      {
+        ...command,
+        force:
+          command.refusePinned || Boolean(command.dirtyTabIds?.length)
+            ? command.force === true
+            : true
+      },
       holders,
       run
     )
@@ -125,7 +147,7 @@ export async function applyWindowLayoutCommand(
       }
       // Move already committed; throwing would make the window repeat it through the legacy path.
       try {
-        onPaneMoved(move)
+        followUps.onPaneMoved?.(move)
       } catch (error) {
         console.warn('[layout] moved pane kept some of its old keys:', error)
       }
@@ -142,20 +164,37 @@ export async function applyWindowLayoutCommand(
   const { workspace, tabId, leafId } = command
   // Cancel pending launches in user-closed panes, as legacy close did.
   markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
-  return store.applyLayoutCommand(
-    { type: 'closePane', workspace, tabId, leafId, userPaneClose: true },
-    holders
-  )
+  const closeCommand = {
+    type: 'closePane' as const,
+    workspace,
+    tabId,
+    leafId,
+    userPaneClose: true as const
+  }
+  const { onUserPaneClose } = followUps
+  const closeRun = onUserPaneClose
+    ? {
+        ...run,
+        // Retire before the run's own effects start stopping the closed terminal.
+        onEffects: (effects: LayoutEffects) => {
+          onUserPaneClose(closeCommand, effects)
+          run?.onEffects?.(effects)
+        }
+      }
+    : run
+  return closeRun
+    ? store.applyLayoutCommand(closeCommand, holders, closeRun)
+    : store.applyLayoutCommand(closeCommand, holders)
 }
 
 /** Rename in each tab's routed partition in one durable write; untitled reports the same refusal codes as renameTab. */
 async function renameTabs(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: RenameTabsCommand
 ): Promise<LayoutApplyReply> {
   const untitled: UntitledTab[] = []
-  const byHost = new Map<ExecutionHostId, CommandOf<'renameTab'>[]>()
+  const byHost = new Map<WorkspaceSessionPartitionId, CommandOf<'renameTab'>[]>()
   for (const rename of renameTabCommandsOf(command)) {
     const { workspace, tabId } = rename
     const [hostId] = hostIdsFor(workspace, tabId)
@@ -190,7 +229,7 @@ async function renameTabs(
 /** Move groups within/across holding partitions atomically; window save no longer carries the move. */
 async function moveTabToWorkspace(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: CommandOf<'moveTabToWorkspace'>,
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
@@ -222,7 +261,7 @@ async function moveTabToWorkspace(
 /** Rename disk-move paths across partitions in one durable write; paired-server ownership refuses the whole operation. */
 async function renameEditorFilesInWorkspaces(
   store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: CommandOf<'renameEditorFiles'>
 ): Promise<LayoutApplyReply> {
   const parts = [
@@ -232,7 +271,10 @@ async function renameEditorFilesInWorkspaces(
   if (parts.some((part) => isWslMoveWorkspaceSessionFrozen(part.workspace))) {
     return { ok: false, code: 'wsl_move_in_progress' }
   }
-  const batches: { hostId: ExecutionHostId; command: CommandOf<'renameEditorFiles'> }[] = []
+  const batches: {
+    hostId: WorkspaceSessionPartitionId
+    command: CommandOf<'renameEditorFiles'>
+  }[] = []
   for (const part of parts) {
     const [hostId] = hostIdsFor(part.workspace, null)
     if (!hostId || parseExecutionHostId(hostId)?.kind === 'runtime') {
@@ -261,7 +303,7 @@ async function renameEditorFilesInWorkspaces(
 /** A tab-bar id's terminal id, which a legacy entry's can differ from. */
 function terminalIdOf(
   store: RuntimeStore,
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   workspace: string,
   tabId: string
 ): string {

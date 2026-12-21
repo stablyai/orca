@@ -14,12 +14,13 @@ import {
 } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
+import type { RepoMarkRepo } from '@/components/repo/RepoMark'
 import { QUICK_COMMAND_TOGGLE_ITEM_CLASS } from './terminal-quick-command-toggle-style'
 import { useTranslate } from '@/i18n/use-translate'
 
 type TerminalQuickCommandScopeFieldProps = {
   disabled: boolean
-  repos: readonly Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'>[]
+  repos: readonly (RepoMarkRepo & Pick<Repo, 'path'>)[]
   selectedScope: TerminalQuickCommandScope
   selectedRepoId: string
   selectedRepoMissing: boolean
@@ -50,6 +51,10 @@ export function TerminalQuickCommandScopeField({
   setDraft
 }: TerminalQuickCommandScopeFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const chooseProjectLabel = t(
+    'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
+    'Choose project'
+  )
   return (
     <div className="space-y-2">
       <Label>
@@ -110,7 +115,7 @@ export function TerminalQuickCommandScopeField({
                 setDraft((current) => ({ ...current, scope: { type: 'repo', repoId } }))
               }}
             >
-              <SelectTrigger size="sm" className="min-w-48">
+              <SelectTrigger size="sm" className="min-w-48" aria-label={chooseProjectLabel}>
                 <SelectValue
                   placeholder={
                     selectedRepoMissing
@@ -118,10 +123,7 @@ export function TerminalQuickCommandScopeField({
                           'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2264edd5d3',
                           'Project not in list'
                         )
-                      : t(
-                          'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
-                          'Choose project'
-                        )
+                      : chooseProjectLabel
                   }
                 />
               </SelectTrigger>
@@ -131,6 +133,7 @@ export function TerminalQuickCommandScopeField({
                     <RepoBadgeLabel
                       name={getRepoLabel(repo)}
                       color={repo.badgeColor}
+                      repo={repo}
                       className="max-w-full"
                     />
                   </SelectItem>

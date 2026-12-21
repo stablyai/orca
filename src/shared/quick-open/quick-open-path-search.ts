@@ -1,13 +1,19 @@
 import {
   filenameContainsSeparatorVariant,
-  matchQuickOpenSeparatorAlternatives
+  matchQuickOpenSeparatorAlternatives,
+  separatorEquivalentPrefixEnd
 } from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
-import { compareFileNames } from '../file-listing/file-name-sort'
 import {
   asciiIdentifierBoundaries,
   unicodeIdentifierBoundaries
 } from './quick-open-identifier-boundaries'
+import {
+  finalizeResults,
+  retainTopResult,
+  type QuickOpenRankedResult,
+  type QuickOpenSearchResult
+} from './quick-open-result-heap'
 
 export const QUICK_OPEN_RESULT_LIMIT = 50
 export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
@@ -21,13 +27,8 @@ export type QuickOpenIndexedFile = {
   inputIndex: number
 }
 
-export type QuickOpenSearchResult = {
-  path: string
-  score: number
-}
-
 export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexedFile[] {
-  return files.map((path, inputIndex) => prepareQuickOpenFile(path, inputIndex))
+  return files.map((path, inputIndex) => prepareFile(path, inputIndex))
 }
 
 const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
@@ -69,8 +70,16 @@ export function rankQuickOpenFiles(
   files: readonly QuickOpenIndexedFile[],
   limit = QUICK_OPEN_RESULT_LIMIT
 ): QuickOpenSearchResult[] {
+  return rankQuickOpenFilesWithTotalCount(query, files, limit).results
+}
+
+export function rankQuickOpenFilesWithTotalCount(
+  query: string,
+  files: readonly QuickOpenIndexedFile[],
+  limit = QUICK_OPEN_RESULT_LIMIT
+): { results: QuickOpenSearchResult[]; totalCount: number } {
   if (limit <= 0 || isQuickOpenQueryTooLarge(query)) {
-    return []
+    return { results: [], totalCount: 0 }
   }
 
   const normalizedQuery = normalizeQuickOpenQuery(query)
@@ -90,7 +99,7 @@ export function rankQuickOpenFiles(
     }
   }
   lastMatches.set(files, { terms: normalizedQuery, matches })
-  return finalizeResults(results)
+  return { results: finalizeResults(results), totalCount: matches.length }
 }
 
 /** True when every earlier term is a prefix of some new term, so new matches are a subset. */
@@ -102,7 +111,8 @@ function narrowsQuickOpenQuery(
 }
 
 export class QuickOpenPathRanker {
-  private readonly normalizedQuery: readonly QuickOpenQueryTerm[] | null
+  private readonly terms: readonly QuickOpenQueryTerm[] | null
+  private readonly scanCamelCase: boolean
   private readonly retained: QuickOpenRankedResult[] = []
   private inputIndex = 0
   private matchCount = 0
@@ -111,25 +121,26 @@ export class QuickOpenPathRanker {
     query: string,
     private readonly limit: number
   ) {
-    this.normalizedQuery =
+    this.terms =
       limit <= 0 || isQuickOpenQueryTooLarge(query) ? null : normalizeQuickOpenQuery(query)
+    this.scanCamelCase = this.terms?.some((term) => term.withoutSeparators !== undefined) ?? false
   }
 
   consider(path: string): void {
-    const file = prepareQuickOpenFile(path, this.inputIndex++)
-    if (this.normalizedQuery === null) {
+    const terms = this.terms
+    if (!terms) {
       return
     }
-    const score = scoreQuickOpenTerms(this.normalizedQuery, file)
+    const inputIndex = this.inputIndex++
+    const score =
+      terms.length === 0
+        ? 0
+        : scoreQuickOpenTerms(terms, prepareFile(path, inputIndex, this.scanCamelCase))
     if (score === null) {
       return
     }
     this.matchCount++
-    retainTopResult(
-      this.retained,
-      { path: file.path, score, inputIndex: file.inputIndex },
-      this.limit
-    )
+    retainTopResult(this.retained, { path, score, inputIndex }, this.limit)
   }
 
   result(): { paths: string[]; totalCount: number } {
@@ -142,7 +153,7 @@ export class QuickOpenPathRanker {
 
 type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
 
-const NON_ASCII = /[\u0080-\u{10ffff}]/u
+export const NON_ASCII = /[\u0080-\u{10ffff}]/u
 
 // Why: macOS often stores names decomposed (NFD) while keyboards type composed (NFC); recompose after
 // lowercasing too, since case mapping can leave a sequence decomposed (J\u030c → j\u030c, not ǰ).
@@ -150,9 +161,53 @@ export function composeQuickOpenText(text: string): string {
   return NON_ASCII.test(text) ? text.normalize('NFC') : text
 }
 
+// Why: toLowerCase picks ς or σ by position in the word; fold both to σ so the two sides agree.
+export function lowerQuickOpenText(text: string): string {
+  return composeQuickOpenText(text.toLowerCase()).replaceAll('\u03c2', '\u03c3')
+}
+
+export type ComposedSearchQuery = { lower: string; composed: string | null }
+
+// Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
+// queries skip the composed fallback, which only helps non-ASCII queries.
+export function toComposedSearchQuery(query: string): ComposedSearchQuery {
+  const lower = query.toLowerCase()
+  return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
+}
+
+// Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed
+// fallback lets typed text find names macOS stored decomposed (NFD).
+export function matchComposedSearchText<T>(
+  lowerText: string,
+  query: ComposedSearchQuery,
+  match: (text: string, query: string) => T | null
+): T | null {
+  const plain = match(lowerText, query.lower)
+  if (plain !== null || query.composed === null) {
+    return plain
+  }
+  const composedText = composeQuickOpenText(lowerText)
+  // Already composed on both sides: the retry would repeat the plain miss.
+  return composedText === lowerText && query.composed === query.lower
+    ? null
+    : match(composedText, query.composed)
+}
+
+const includesOrNull = (text: string, query: string): true | null =>
+  text.includes(query) ? true : null
+
+export function includesComposedSearchText(lowerText: string, query: ComposedSearchQuery): boolean {
+  return matchComposedSearchText(lowerText, query, includesOrNull) !== null
+}
+
 function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
-  const lowerQuery = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
-  const terms = [...new Set(lowerQuery.split(/\s+/))].filter(Boolean).sort()
+  const lowerQuery = lowerQuickOpenText(query.trim().replace(/\\/g, '/'))
+  // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.
+  const terms = [
+    ...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))
+  ]
+    .filter(Boolean)
+    .sort()
   return terms.map((text) => ({
     text,
     withoutSeparators:
@@ -191,14 +246,12 @@ function scoreQuickOpenTerms(
   return score
 }
 
-function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexedFile {
+function prepareFile(path: string, inputIndex: number, scanCamelCase = true): QuickOpenIndexedFile {
   // Listings run this per path on every open; ASCII paths (nearly all) skip Unicode work.
   const ascii = !NON_ASCII.test(path)
   const slashed = path.includes('\\') ? path.replace(/\\/g, '/') : path
   const searchPath = ascii ? slashed : composeQuickOpenText(slashed)
-  const lowerPath = ascii
-    ? searchPath.toLowerCase()
-    : composeQuickOpenText(searchPath.toLowerCase())
+  const lowerPath = ascii ? searchPath.toLowerCase() : lowerQuickOpenText(searchPath)
   // A folder ends in `/`; its name is the segment before it.
   const nameEnd = lowerPath.endsWith('/') ? lowerPath.length - 1 : lowerPath.length
   const file = {
@@ -207,10 +260,10 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
     lowerFilename: lowerPath.slice(lowerPath.lastIndexOf('/', nameEnd - 1) + 1, nameEnd),
     inputIndex
   }
-  if (/[A-Z]/.test(searchPath)) {
+  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
     const boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
-      : unicodeIdentifierBoundaries(searchPath)
+      : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)
     if (boundaries) {
       identifierBoundaries.set(file, boundaries)
     }
@@ -272,69 +325,30 @@ function fuzzyMatchIndexedFile(
       : file.lowerFilename.includes(query)
   ) {
     score -= 100
+    score -= filenamePrefixBonus(file.lowerFilename, query, queryWithoutSeparators)
   }
   return score
 }
 
-type QuickOpenRankedResult = QuickOpenSearchResult & {
-  inputIndex: number
-}
-
-function retainTopResult(
-  heap: QuickOpenRankedResult[],
-  candidate: QuickOpenRankedResult,
-  limit: number
-): void {
-  if (heap.length === limit && compareRankedResult(candidate, heap[0]) >= 0) {
-    return
+/**
+ * An exact filename or `query.ext` scores 100, any other filename prefix 50. The name starts after
+ * one leading `.` unless the query starts with one, so `env` is exact for `.env`.
+ */
+function filenamePrefixBonus(
+  filename: string,
+  query: string,
+  queryWithoutSeparators: string | undefined
+): number {
+  const nameStart = filename.charCodeAt(0) === 46 && query.charCodeAt(0) !== 46 ? 1 : 0
+  let prefixEnd = -1
+  if (queryWithoutSeparators === undefined) {
+    prefixEnd = filename.startsWith(query, nameStart) ? nameStart + query.length : -1
+  } else if (queryWithoutSeparators !== '') {
+    // A separator-only query gets no bonus, so literal separators rank above their substitutes.
+    prefixEnd = separatorEquivalentPrefixEnd(filename, queryWithoutSeparators, nameStart)
   }
-  if (heap.length < limit) {
-    heap.push(candidate)
-    siftResultUp(heap, heap.length - 1)
-    return
+  if (prefixEnd === -1) {
+    return 0
   }
-  heap[0] = candidate
-  siftResultDown(heap)
-}
-
-function siftResultUp(heap: QuickOpenRankedResult[], startIndex: number): void {
-  let index = startIndex
-  while (index > 0) {
-    const parentIndex = Math.floor((index - 1) / 2)
-    if (compareRankedResult(heap[index], heap[parentIndex]) <= 0) {
-      return
-    }
-    ;[heap[index], heap[parentIndex]] = [heap[parentIndex], heap[index]]
-    index = parentIndex
-  }
-}
-
-function siftResultDown(heap: QuickOpenRankedResult[]): void {
-  let index = 0
-  while (true) {
-    const leftIndex = index * 2 + 1
-    if (leftIndex >= heap.length) {
-      return
-    }
-    const rightIndex = leftIndex + 1
-    const worseChildIndex =
-      rightIndex < heap.length && compareRankedResult(heap[rightIndex], heap[leftIndex]) > 0
-        ? rightIndex
-        : leftIndex
-    if (compareRankedResult(heap[worseChildIndex], heap[index]) <= 0) {
-      return
-    }
-    ;[heap[index], heap[worseChildIndex]] = [heap[worseChildIndex], heap[index]]
-    index = worseChildIndex
-  }
-}
-
-function finalizeResults(results: QuickOpenRankedResult[]): QuickOpenSearchResult[] {
-  return results
-    .sort(compareRankedResult)
-    .map(({ path, score }): QuickOpenSearchResult => ({ path, score }))
-}
-
-function compareRankedResult(a: QuickOpenRankedResult, b: QuickOpenRankedResult): number {
-  return a.score - b.score || compareFileNames(a.path, b.path) || a.inputIndex - b.inputIndex
+  return prefixEnd === filename.length || filename.lastIndexOf('.') === prefixEnd ? 100 : 50
 }

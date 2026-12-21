@@ -28,7 +28,7 @@ function dispatcher(): InstanceType<typeof RpcDispatcher> {
 }
 
 function writeSession(name: string): string {
-  const dir = join(home.dir, '.gemini', 'tmp', 'project-a')
+  const dir = join(home.dir, '.gemini', 'tmp', 'project-a', 'chats')
   mkdirSync(dir, { recursive: true })
   const filePath = join(dir, name)
   writeFileSync(filePath, '{}')
@@ -71,5 +71,26 @@ describe('aiVault.deleteSession', () => {
       result: { outcome: 'rejected', reason: 'path-outside-known-roots' }
     })
     expect(existsSync(outside)).toBe(true)
+  })
+
+  it('deletes an Antigravity conversation and its companions over runtime RPC', async () => {
+    const agyHome = join(home.dir, '.gemini', 'antigravity-cli')
+    const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const logsDir = join(agyHome, 'brain', id, '.system_generated', 'logs')
+    mkdirSync(logsDir, { recursive: true })
+    mkdirSync(join(agyHome, 'conversations'), { recursive: true })
+    const filePath = join(logsDir, 'transcript.jsonl')
+    const dbPath = join(agyHome, 'conversations', `${id}.db`)
+    writeFileSync(filePath, '{}\n')
+    writeFileSync(dbPath, 'db')
+    const response = await dispatcher().dispatch({
+      id: 'req-3',
+      authToken: 'tok',
+      method: 'aiVault.deleteSession',
+      params: { agent: 'antigravity', sessionId: id, filePath }
+    })
+    expect(response).toMatchObject({ ok: true, result: { outcome: 'deleted' } })
+    expect(existsSync(join(agyHome, 'brain', id))).toBe(false)
+    expect(existsSync(dbPath)).toBe(false)
   })
 })

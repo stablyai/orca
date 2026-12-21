@@ -1,5 +1,6 @@
 // Share status-to-resume rules with main so accepted hook statuses can checkpoint panes no window opened.
 
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../agent-status/contracts/agent-status-freshness'
 import { agentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import {
   isResumableTuiAgent,
@@ -10,6 +11,7 @@ import {
 import { agentProviderSessionsEqual } from './agent-provider-session-equality'
 import { getAgentResumeArgv } from '../../../agent-launch/startup/agent-resume-argv'
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
+import { sameOpenCodeStatusAgent } from '../../../agent-status/identity/agent-status-identity'
 import {
   recoveryRecordMatches,
   recoveryRecordTargetsSameSession,
@@ -33,6 +35,8 @@ export type ResumeRecordStatus = Pick<
   | 'interrupted'
   | 'mainAgent'
   | 'worktreeId'
+  | 'sessionBoundary'
+  | 'resumeRetired'
 >
 
 export type ResumeRecordTab = { id: string; title?: string }
@@ -42,7 +46,8 @@ export function copyLaunchConfig(config: SleepingAgentLaunchConfig): SleepingAge
     ...(config.agentCommand ? { agentCommand: config.agentCommand } : {}),
     agentArgs: config.agentArgs,
     agentEnv: { ...config.agentEnv },
-    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {})
+    ...(config.ompResumeFilePath ? { ompResumeFilePath: config.ompResumeFilePath } : {}),
+    ...(config.forkParentSessionId ? { forkParentSessionId: config.forkParentSessionId } : {})
   }
 }
 
@@ -58,6 +63,7 @@ export function resumeRecordFromStatus(args: {
   const agent = args.entry.agentType
   if (
     args.entry.terminalResumeEligible === false ||
+    args.entry.resumeRetired === true ||
     args.entry.executionHost === 'shared' ||
     !isResumableTuiAgent(agent) ||
     !args.entry.providerSession
@@ -157,12 +163,43 @@ export function liveResumeRecord(args: {
 
 export function liveResumeRecordChange(
   existing: SleepingAgentSessionRecord | undefined,
-  live: SleepingAgentSessionRecord | null
+  live: SleepingAgentSessionRecord | null,
+  status: Pick<AgentStatusEntry, 'agentType' | 'state' | 'providerSession' | 'sessionBoundary'>,
+  /** The window's conversation model saw a new conversation; main has no such model and passes nothing. */
+  conversationReset = false
 ): { set: SleepingAgentSessionRecord } | 'clear' | null {
   if (live) {
-    return recoveryRecordMatches(existing, live) ? null : { set: live }
+    // A finished turn's checkpoint must not demote the sleep record of the same conversation (wakes
+    // key on its origin), but the record takes the turn's resume settings.
+    const next =
+      existing?.origin === 'worktree-sleep' &&
+      live.state === 'done' &&
+      recoveryRecordTargetsSameSession(existing, live)
+        ? {
+            ...existing,
+            providerSession: {
+              ...existing.providerSession,
+              effort: live.providerSession.effort,
+              permissionMode: live.providerSession.permissionMode
+            },
+            launchConfig: live.launchConfig ?? existing.launchConfig
+          }
+        : live
+    return recoveryRecordMatches(existing, next) ? null : { set: next }
   }
-  return existing ? 'clear' : null
+  if (!existing) {
+    return null
+  }
+  // Why: a done that names no session is no evidence the conversation ended; a boundary or reset is.
+  const keeps =
+    status.state === 'done' &&
+    !status.providerSession &&
+    status.sessionBoundary !== true &&
+    status.agentType !== undefined &&
+    (existing.agent === status.agentType ||
+      sameOpenCodeStatusAgent(existing.agent, status.agentType)) &&
+    !conversationReset
+  return keeps ? null : 'clear'
 }
 
 /** Quit captures keep running agents resumable; periodic capture must not replace a quit record. Null leaves the existing record. */
@@ -174,18 +211,33 @@ export function capturedResumeRecord(args: {
   worktreeIdOf: () => string | null
   tabOf: (worktreeId: string) => ResumeRecordTab | undefined
   launchConfigOf: () => SleepingAgentLaunchConfig | undefined
+  /** The pane's statuses skip the live path (a mirrored pane), so a finished turn keeps its session here. */
+  keepsFinishedSession?: boolean
 }): SleepingAgentSessionRecord | null {
   const { entry, existing, mode, capturedAt } = args
   const origin = mode === 'quit' ? ('quit' as const) : ('live' as const)
   if (entry.state === 'done') {
+    if (isCompletedPiCompatibleAgentWithLiveRecoveryRecord(entry, existing) && mode === 'quit') {
+      const record = { ...existing, capturedAt, origin }
+      return sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? null : record
+    }
+    // Why: a turn no capture caught mid-turn would leave a mirrored pane no record. Keep the session
+    // by the live path's rule, without turn text.
     if (
-      !isCompletedPiCompatibleAgentWithLiveRecoveryRecord(entry, existing) ||
-      mode === 'periodic'
+      !args.keepsFinishedSession ||
+      !statusRetainsResumableIdentity(entry, entry.providerSession)
     ) {
       return null
     }
-    const record = { ...existing, capturedAt, origin }
-    return sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? null : record
+    const record = liveResumeRecord({
+      entry,
+      retainsResumableIdentity: true,
+      worktreeIdOf: args.worktreeIdOf,
+      tabOf: args.tabOf,
+      capturedAt,
+      launchConfig: args.launchConfigOf()
+    })
+    return record && !recoveryRecordTargetsSameSession(existing, record) ? record : null
   }
   const worktreeId = args.worktreeIdOf()
   if (!worktreeId) {
@@ -206,6 +258,18 @@ export function capturedResumeRecord(args: {
     recoveryRecordTargetsSameSession(existing, record)
   ) {
     return null
+  }
+  if (mode === 'periodic' && record && existing) {
+    const repairsStaleCapture =
+      existing.capturedAt - existing.updatedAt > AGENT_STATUS_STALE_AFTER_MS &&
+      record.capturedAt - record.updatedAt <= AGENT_STATUS_STALE_AFTER_MS
+    return !repairsStaleCapture &&
+      existing.paneKey === record.paneKey &&
+      existing.connectionId === record.connectionId &&
+      existing.terminalHandle === record.terminalHandle &&
+      recoveryRecordMatches(existing, record)
+      ? null
+      : record
   }
   return record && !sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? record : null
 }

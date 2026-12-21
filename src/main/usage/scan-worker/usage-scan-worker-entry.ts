@@ -8,7 +8,8 @@ import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/p
 import {
   readClaudeUsageSourceCache,
   splitClaudeUsageCacheFile,
-  persistClaudeUsageSourceCache
+  persistClaudeUsageSourceCache,
+  writeClaudeUsageSourceCache
 } from '../../claude-usage/persisted-source-cache'
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
@@ -21,6 +22,8 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
+  canKeepCodexUsageCache,
+  loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
@@ -84,7 +87,9 @@ async function runScan(
         previous.sources,
         onFilesScanned,
         request.profileDirs,
-        previous.verifiedSources
+        previous.verifiedSources,
+        (files) =>
+          checkpointSourceCache(() => writeClaudeUsageSourceCache(request.sourceCache, files))
       )
       try {
         await persistClaudeUsageSourceCache(request.sourceCache, result.processedFiles, previous)
@@ -99,12 +104,18 @@ async function runScan(
       }
     }
     case 'codex': {
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache)
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache),
-        onFilesScanned
+        previous.sources,
+        onFilesScanned,
+        (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepCodexUsageCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'codex',
@@ -118,7 +129,8 @@ async function runScan(
         normalizeOpenCodeUsagePersistedDatabases(
           await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(request.sourceCache)
         ),
-        onFilesScanned
+        onFilesScanned,
+        request.accountDataDirs
       )
       await persistSourceCache(request.sourceCache, result.processedDatabases)
       return {
@@ -144,6 +156,15 @@ async function runScan(
         dailyAggregates: result.dailyAggregates
       }
     }
+  }
+}
+
+// A failed checkpoint only costs resume progress; the scan keeps going.
+async function checkpointSourceCache(write: () => Promise<void>): Promise<void> {
+  try {
+    await write()
+  } catch (error) {
+    console.warn('[usage-scan] Could not checkpoint the per-source usage cache:', error)
   }
 }
 

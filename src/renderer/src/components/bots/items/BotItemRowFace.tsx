@@ -3,7 +3,8 @@ import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
-import { botMascotSrc } from '../bot-mascot-color'
+import { DressedBotMascotTile } from '../BotMascotBitmapTile'
+import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
 import {
   BotGroupFacePicturesContext,
   BotItemFaceFolded,
@@ -38,10 +39,20 @@ function BotPanelFace({
   pictures: BotGroupFacePictures
 }): React.JSX.Element {
   const parsed = parseBotAvatar(bot.avatar)
+  const mascotId = parsed?.kind === 'mascot' ? parsed.id : null
   const folded = useContext(BotItemFaceFolded)
   const handle = parsed?.kind === 'upload' ? pictures.faceOf(bot, parsed.version) : NO_UPLOAD
   const picture = folded ? (handle.folded ?? handle) : handle
   const upload = useSyncExternalStore(picture.subscribe, picture.read, picture.read)
-  const src = botMascotSrc(parsed?.kind === 'mascot' ? parsed.id : null, bot.avatarColor) ?? upload
-  return <BotAvatarTile src={src} fallback={botFallback(bot)} className={FACE_CLASS} />
+  if (mascotId) {
+    return (
+      <DressedBotMascotTile
+        id={mascotId}
+        color={bot.avatarColor}
+        outfit={wornBotOutfit(bot.avatarOutfit)}
+        className={FACE_CLASS}
+      />
+    )
+  }
+  return <BotAvatarTile src={upload} fallback={botFallback(bot)} className={FACE_CLASS} />
 }

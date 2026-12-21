@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
 const LOCAL_APP_DATA_MAX_LENGTH = 32_768
 
@@ -37,10 +37,13 @@ function isExistingDirectory(candidate: string): boolean {
  */
 export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): string {
   const dotfolderHome = join(input.homeDir ?? homedir(), '.hermes')
-  if ((input.platform ?? process.platform) !== 'win32') {
+  const platform = input.platform ?? process.platform
+  if (platform !== 'win32') {
     return dotfolderHome
   }
-  const localAppData = usableLocalAppData((input.env ?? process.env).LOCALAPPDATA)
+  const localAppData = usableLocalAppData(
+    readEnvironmentVariable(input.env ?? process.env, 'LOCALAPPDATA', platform)
+  )
   if (!localAppData) {
     return dotfolderHome
   }
@@ -52,29 +55,8 @@ export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): st
 }
 
 export function getHermesHome(env: NodeJS.ProcessEnv = process.env, homeDir?: string): string {
-  const explicit = env.HERMES_HOME?.trim()
+  const explicit = readEnvironmentVariable(env, 'HERMES_HOME')?.trim()
   return explicit ? explicit : resolveDefaultHermesHome({ env, homeDir })
 }
 
-/**
- * The profile folder Hermes runs from `home`. Hermes trusts a `HERMES_HOME` inside `profiles/`;
- * for its root it follows the sticky `active_profile`, which `hermes profile use` changes.
- */
-export async function resolveHermesActiveProfileHome(home: string): Promise<string> {
-  if (basename(dirname(home)) === 'profiles') {
-    return home
-  }
-  const name = await readFile(join(home, 'active_profile'), 'utf-8').then(
-    (text) => text.replace(/^\uFEFF/u, '').trim(),
-    () => ''
-  )
-  if (!name || name === 'default' || !/^[\w.-]+$/u.test(name)) {
-    return home
-  }
-  const profile = join(home, 'profiles', name)
-  const exists = await stat(profile).then(
-    (entry) => entry.isDirectory(),
-    () => false
-  )
-  return exists ? profile : home
-}
+export { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'

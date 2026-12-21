@@ -5,7 +5,8 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalConnectorDelivery } from '../../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { connectorReplyTurnStamps } from '../../../shared/agent-session/journal/journal-connector-reply-turn'
+import { connectorReplyStampsOf } from '../../../shared/agent-session/journal/journal-connector-reply-turn'
+import { journalTurnAnsweredMessages } from '../../../shared/agent-session/journal/journal-turn-answered-messages'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
@@ -13,12 +14,14 @@ import { journalCanonicalItemId, journalVisibleItem } from './journal-sql-item-r
 import type { JournalSqlScope } from './journal-sql-scope'
 
 /** Whom a turn acts for rests on its opener and the deliveries it answered (connectorReplyTurnStamps).
- *  stamps null: no turn row, so nothing is proven. */
+ *  messages: those it answered (journalTurnAnsweredMessages). stamps and messages null: no turn
+ *  row, so nothing is proven. */
 export type JournalTurnAttribution = {
   cursor: AgentJournalCursor
   turnItemId: string | null
   opener: AgentJournalRenderItem | null
   stamps: AgentJournalConnectorDelivery[] | null
+  messages: AgentJournalRenderItem[] | null
 }
 
 /** A turn's row, opener and steered sends, each found by index: work is the turn's own rows (every
@@ -35,22 +38,9 @@ export function readJournalDomainTurnAttribution(
     item && item.sequence <= through ? item : null
   const row = ended(turnRow(scope, turnId, through))
   if (!row) {
-    return { cursor, turnItemId: null, opener: null, stamps: null }
+    return { cursor, turnItemId: null, opener: null, stamps: null, messages: null }
   }
-  const turn = readAgentJournalTurn(row.body)
-  const opener = !turn
-    ? row.body.kind === 'message' && row.body.role === 'user'
-      ? row
-      : null
-    : turn.userItemId
-      ? ended(
-          journalVisibleItem(
-            scope.db,
-            scope.prefix,
-            journalCanonicalItemId(scope.db, scope.prefix)(turn.userItemId)
-          )
-        )
-      : null
+  const opener = turnOpener(scope, row, through)
   const sends = scope.db
     .prepare(`SELECT payload_json FROM journal_submission_attempts INDEXED BY journal_submission_steer
     WHERE session_id=? AND epoch=? AND current=1 AND steer_turn_item_id=?
@@ -64,12 +54,92 @@ export function readJournalDomainTurnAttribution(
     const item = ended(journalVisibleItem(scope.db, scope.prefix, key))
     return item ? [item] : []
   })
+  const messages = journalTurnAnsweredMessages({ items, submissions }, opener, row.itemId)
   return {
     cursor,
     turnItemId: row.itemId,
     opener,
-    stamps: connectorReplyTurnStamps({ items, submissions }, opener, row.itemId)
+    stamps: connectorReplyStampsOf(opener, messages),
+    messages
   }
+}
+
+/** Whether a turn's opener or any send steered into it carries a delivery or continuation claim for
+ *  `conversation`; stops at the first match and returns only the boolean across the reader boundary. */
+export function readJournalDomainTurnAnswersConversation(
+  scope: JournalSqlScope,
+  turnId: string,
+  conversation: { source: string; externalId: string }
+): boolean {
+  const row = turnRow(scope, turnId, Number.MAX_SAFE_INTEGER)
+  if (!row) {
+    return false
+  }
+  if (itemAnswersConversation(turnOpener(scope, row, Number.MAX_SAFE_INTEGER), conversation)) {
+    return true
+  }
+  const sends = scope.db.prepare(
+    `SELECT payload_json FROM journal_submission_attempts INDEXED BY journal_submission_steer
+    WHERE session_id=? AND epoch=? AND current=1 AND steer_turn_item_id=?
+    ORDER BY accepted_sequence,ordinal`
+  )
+  for (const send of sends.iterate(...scope.prefix, row.itemId)) {
+    const submission = scope.decode<AgentJournalSubmission>(scope.examined(send).payload_json)
+    if (
+      submission.answeredInTurn?.via !== 'steer' ||
+      submission.answeredInTurn.turnItemId !== row.itemId
+    ) {
+      continue
+    }
+    const item = journalVisibleItem(
+      scope.db,
+      scope.prefix,
+      agentJournalSubmissionKey(submission.clientMessageId)
+    )
+    if (itemAnswersConversation(item, conversation)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** A message stamped with this conversation's delivery, or a continuation claiming its requests; a
+ *  message typed in Orca carries neither. */
+export function itemAnswersConversation(
+  item: AgentJournalRenderItem | null,
+  conversation: { source: string; externalId: string }
+): boolean {
+  const body = item?.body.kind === 'message' ? item.body : null
+  if (!body) {
+    return false
+  }
+  const matches = (stamp: { conversation: { source: string; externalId: string } }) =>
+    stamp.conversation.source === conversation.source &&
+    stamp.conversation.externalId === conversation.externalId
+  return (
+    (body.connectorDelivery !== undefined && matches(body.connectorDelivery)) ||
+    (body.connectorClaim?.origin?.some(matches) ?? false)
+  )
+}
+
+function turnOpener(
+  scope: JournalSqlScope,
+  row: AgentJournalRenderItem,
+  through: number
+): AgentJournalRenderItem | null {
+  const turn = readAgentJournalTurn(row.body)
+  if (!turn) {
+    return row.body.kind === 'message' && row.body.role === 'user' ? row : null
+  }
+  if (!turn.userItemId) {
+    return null
+  }
+  const item = journalVisibleItem(
+    scope.db,
+    scope.prefix,
+    journalCanonicalItemId(scope.db, scope.prefix)(turn.userItemId)
+  )
+  return item && item.sequence <= through ? item : null
 }
 
 /** The turn's own root row: its lifecycle record by turn id, else the item the id names. */

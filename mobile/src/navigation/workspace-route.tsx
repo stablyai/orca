@@ -13,8 +13,6 @@ import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-se
 import { useWorkspaceServer } from '../worktree/execution-hosts/workspace-server'
 
 const NO_CAPABILITIES: readonly string[] = []
-const UNREACHABLE_SERVER_MESSAGE =
-  "Your phone can't reach this workspace's server through this desktop."
 
 // Route calls, pushes and feature gates through executionHost; absent means the paired desktop. Unreachable servers get an explicit refusal after desktop status settles.
 export function WorkspaceRoute({ children }: { children: ReactNode }) {
@@ -54,9 +52,15 @@ export function WorkspaceExecutionScope({
     desktopGates,
     executionHost
   })
-  // Settled desktop status cannot become reachable by keeping this spinner open.
-  if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {
-    return <PageRouteUnavailableScreen hostId={hostId} message={UNREACHABLE_SERVER_MESSAGE} />
+  // A known connection can precede this scope's client acquisition by one render.
+  if (
+    client &&
+    state === 'connected' &&
+    desktopGates &&
+    !desktopGates.statusPending &&
+    routeHost === null
+  ) {
+    return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
   const screens = (
     <WorkspaceExecutionHostContext.Provider value={executionHost}>

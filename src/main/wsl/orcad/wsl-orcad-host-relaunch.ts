@@ -1,10 +1,11 @@
 /**
  * #43632: before WSL hosts, users reached a distro through an SSH host, which starts orcad without
  * the WSL host marker. A same-version connect reuses that server, which then refuses project
- * moves. Restart it as a WSL host only when a fenced recount proves no terminal runs on it; an
- * SSH client still attached reconnects to the new server. Otherwise nothing stops, and the host
- * row offers "Restart as WSL host".
+ * moves. Restart it as a WSL host only when a fenced recount proves no terminal and no native chat
+ * runs on it; an SSH client still attached reconnects to the new server. Otherwise nothing stops,
+ * and the host row offers "Restart as WSL host".
  */
+import { orcadRecoveryRefusalError } from '../../managed-server/activation/orcad-launch-blocked'
 import {
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostDeferredUpdate
@@ -18,6 +19,10 @@ import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
 import type { WslOrcadLaunchMode } from './wsl-orcad-active-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
+import {
+  describeOrcadLiveWork,
+  type OrcadTerminalCensus
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 /** What the connect serves after checking a server started without the WSL host marker. */
 export type WslOrcadHostRelaunch =
@@ -82,14 +87,19 @@ export async function relaunchAsWslHost(args: {
   const { census } = incumbent
   // An unanswered count is unknown, never zero; in-process terminals end with orcad itself.
   if (census.liveSessions !== 0 || (census.inProcessSessions ?? 0) !== 0) {
-    return deferred(terminalsRunning(census.liveSessions))
+    return deferred(terminalsRunning(census.liveSessions, census.liveRelays))
+  }
+  const chats = chatsRunning(census)
+  if (chats !== null) {
+    return deferred(chats)
   }
   const stopped = await stopIdleOrcadForRestart(args.slot, {
     recountCensus: incumbent.recount,
-    releaseIncumbentAdmission: incumbent.releaseAdmission
+    releaseIncumbentAdmission: incumbent.releaseAdmission,
+    refuseOtherWork: chatsRunning
   })
   if (stopped.state === 'terminals-running') {
-    return deferred(terminalsRunning(stopped.liveSessions))
+    return deferred(terminalsRunning(stopped.liveSessions, stopped.liveRelays))
   }
   if (stopped.state === 'kept') {
     // A stop that may be underway is never reported ready. Any other kept stop (a lock another
@@ -106,11 +116,12 @@ export async function relaunchAsWslHost(args: {
   const wake = await wakeStoppedManagedOrcad(args.slot)
   // Fenced: another client (an SSH host) is starting it now; the probe that follows decides.
   if (wake.outcome !== 'started' && wake.outcome !== 'serving' && wake.outcome !== 'fenced') {
-    throw new Error(
-      wake.outcome === 'recovery-refused'
-        ? wake.reason
-        : `This host’s Orca server stopped to restart as a WSL host but did not start again (${wake.outcome}); connect to start it.`
-    )
+    // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
+    throw wake.outcome === 'recovery-refused'
+      ? orcadRecoveryRefusalError(wake)
+      : new Error(
+          `This host’s Orca server stopped to restart as a WSL host but did not start again (${wake.outcome}); connect to start it.`
+        )
   }
   const { readiness, launch } = await args.reprobe()
   // An SSH client woke it first: offer the restart rather than bouncing it again.
@@ -123,13 +134,31 @@ export async function relaunchAsWslHost(args: {
       }
 }
 
-function terminalsRunning(liveSessions: number | null): string {
+function terminalsRunning(liveSessions: number | null, liveRelays?: number | null): string {
   const what =
     liveSessions === null
       ? 'Orca could not count its terminals'
-      : `${liveSessions} terminal${liveSessions === 1 ? ' runs' : 's run'} on it`
+      : liveRelays
+        ? `it still has ${describeOrcadLiveWork(liveSessions, liveRelays)}`
+        : `${liveSessions} terminal${liveSessions === 1 ? ' runs' : 's run'} on it`
   return (
     `This host’s Orca server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
-    'It restarts as a WSL host when Orca next connects with no terminals running, or restart it now.'
+    'It restarts as a WSL host when Orca next connects with no terminals or chats running, or restart it now.'
+  )
+}
+
+/** A chat's provider runs inside orcad, so the stop would end its turn; an unreported count is unknown. */
+function chatsRunning(census: OrcadTerminalCensus): string | null {
+  const chats = census.chatSessions
+  if (chats === 0) {
+    return null
+  }
+  const what =
+    typeof chats !== 'number'
+      ? 'Orca could not tell whether a chat runs on it'
+      : `${chats} chat${chats === 1 ? ' runs' : 's run'} on it`
+  return (
+    `This host’s Orca server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
+    'It restarts as a WSL host when Orca next connects with no terminals or chats running, or restart it now.'
   )
 }

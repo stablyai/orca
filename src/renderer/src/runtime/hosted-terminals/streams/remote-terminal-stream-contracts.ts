@@ -62,7 +62,7 @@ export type RemoteTerminalTransportCloseEvent = {
 export type RemoteRuntimeMultiplexedTerminal = {
   streamId: number
   /** `inputSeq` is honored only once the host negotiated `inputAck`; see `acknowledgesInput`. */
-  sendInput: (text: string, inputSeq?: number) => boolean
+  sendInput: (text: string, inputSeq?: number, queryReply?: boolean) => boolean
   // Why: until the host echoes `inputAck`, delivery of a sent byte is unknown and must never be replayed.
   acknowledgesInput: () => boolean
   /** The host ledger that dedupes this stream's input; a different one has no record of earlier sends. */

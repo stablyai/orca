@@ -107,7 +107,10 @@ export function serializeWithAbsoluteCursor(
   opts?: SnapshotSerializeOptions,
   savedCursor?: SavedCursorRegister | null,
   // Off for replays into a pane of unknown width, where repainted cells would land on reflowed rows.
-  { repaintPendingWrap = true }: { repaintPendingWrap?: boolean } = {}
+  {
+    repaintPendingWrap = true,
+    flattenOutput = false
+  }: { repaintPendingWrap?: boolean; flattenOutput?: boolean } = {}
 ): string {
   const serialized = serializer.serialize(opts)
   // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
@@ -123,11 +126,15 @@ export function serializeWithAbsoluteCursor(
     savedCursor,
     repaintPendingWrap && isFullSnapshot(opts, terminal)
       ? {
-          pendingWrapRestore: (cupCursorY) =>
-            buildPendingWrapRestore(serializer, terminal, cupCursorY)
+          pendingWrapRestore: (cupCursorY, pinOriginRow) =>
+            buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
         }
       : {}
   )
+  // Parked layouts otherwise keep the serializer's chain of per-cell strings alive.
+  if (flattenOutput) {
+    return [serialized, mouseEncodingRestore, cursorRestore].join('')
+  }
   return `${serialized}${mouseEncodingRestore}${cursorRestore}`
 }
 
@@ -146,12 +153,11 @@ function isFullSnapshot(
 /** Live pen SGR and OSC 8 link, without cells. */
 export function serializeCurrentPenState(
   serializer: SnapshotSerializer,
-  terminal: { buffer: { normal: { length: number } } }
+  _terminal?: { buffer: { normal: { length: number } } }
 ): string {
-  // Our vendored addon’s undocumented out-of-range row behavior emits only the live pen state.
-  const emptyRow = terminal.buffer.normal.length
+  // Fractional row 0.5 never hits an integer CircularList slot even after wrap; emits only live pen state.
   return serializer.serialize({
-    range: { start: emptyRow, end: emptyRow },
+    range: { start: 0.5, end: 0.5 },
     excludeAltBuffer: true,
     excludeModes: true
   })
@@ -161,7 +167,8 @@ export function serializeCurrentPenState(
 function buildPendingWrapRestore(
   serializer: SnapshotSerializer,
   terminal: SnapshotTerminal,
-  cupCursorY: number
+  cupCursorY: number,
+  pinOriginRow: boolean
 ): string | null {
   const buffer = terminal.buffer.active
   const row = buffer.baseY + buffer.cursorY
@@ -183,8 +190,13 @@ function buildPendingWrapRestore(
       { start: row, end: row },
       true
     )
+    // Under origin mode with scrollTop > 0, xterm's CUF reapplies scrollTop to y; VPA pins y back to cupCursorY.
+    const safeRowAnsi = pinOriginRow
+      ? // oxlint-disable-next-line no-control-regex -- matches CSI CUF sequences emitted by SerializeAddon.
+        rowAnsi.replace(/\x1b\[\d*C/g, `$&\x1b[${cupCursorY + 1}d`)
+      : rowAnsi
     // The row serializer already restores the pen against the edge cell. Trailing escapes would stop a later combining mark from joining the edge, so emit them only for a styled pen or an open link.
-    repaint = `\x1b[${cupCursorY + 1};1H\x1b[0m${rowAnsi}${penState === '' ? '' : `\x1b[0m${penState}`}`
+    repaint = `\x1b[${cupCursorY + 1};1H\x1b[0m${safeRowAnsi}${penState === '' ? '' : `\x1b[0m${penState}`}`
   } else {
     return null
   }
@@ -262,7 +274,7 @@ export function buildAbsoluteCursorRestoreSequence(
   savedCursor?: SavedCursorRegister | null,
   options: {
     restoreModesWithoutCursor?: boolean
-    pendingWrapRestore?: (cupCursorY: number) => string | null
+    pendingWrapRestore?: (cupCursorY: number, pinOriginRow: boolean) => string | null
   } = {}
 ): string {
   const { cursorX, cursorY } = terminal.buffer.active
@@ -280,7 +292,7 @@ export function buildAbsoluteCursorRestoreSequence(
   // Trailing DECSTBM/DECOM home the cursor, so a wrap-pending cursor (cursorX == cols) needs its edge repainted.
   const pendingWrapRestore =
     cursorX === terminal.cols && cursorRowAddressable
-      ? (options.pendingWrapRestore?.(cupCursorY) ?? null)
+      ? (options.pendingWrapRestore?.(cupCursorY, originMode && scrollTop > 0) ?? null)
       : null
   // Never emit a CUP that clamps; a clamped wrap-pending cursor would overwrite the edge cell.
   const canRestoreCurrentCursor =
