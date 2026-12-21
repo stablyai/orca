@@ -1758,7 +1758,10 @@
     "unknown": "Unbekannt",
     "waitingForHost": "Warten auf Host…",
     "connectingToHost": "Verbindung zum Host wird hergestellt…",
-    "loading": "Wird geladen…"
+    "loading": "Wird geladen…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} und {{last}}",
+    "listOr": "{{head}} oder {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -7311,7 +7314,7 @@
       "offlineSeenJustNow": "Offline · gerade eben gesehen",
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
-      "clear": "Leeren",
+      "clearAll": "Alle leeren",
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} benötigt dich",
@@ -10318,7 +10321,14 @@
     "filteredTitle": "Keine Arbeitsbereiche für diese Filter",
     "clearFilters": "Filter zurücksetzen",
     "emptyBody": "Erstellen Sie einen Arbeitsbereich, dann erscheint er hier.",
-    "search": "Arbeitsbereiche suchen"
+    "search": "Arbeitsbereiche suchen",
+    "simple": {
+      "children_one": "{{count}} untergeordneter Workspace",
+      "children_other": "{{count}} untergeordnete Workspaces",
+      "more": "{{count}} weitere",
+      "pullRequest": "Pull Request {{state}}",
+      "showFewer": "Weniger anzeigen"
+    }
   },
   "crashReport": {
     "sent": "Absturzbericht gesendet.",

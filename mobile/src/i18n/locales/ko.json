@@ -1754,7 +1754,10 @@
     "unknown": "알 수 없음",
     "waitingForHost": "호스트 대기 중…",
     "connectingToHost": "호스트에 연결 중…",
-    "loading": "불러오는 중…"
+    "loading": "불러오는 중…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} 및 {{last}}",
+    "listOr": "{{head}} 또는 {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -7313,7 +7316,7 @@
       "offlineSeenJustNow": "오프라인 · 방금 확인",
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
-      "clear": "지우기",
+      "clearAll": "모두 지우기",
       "idle": "유휴",
       "results": "결과",
       "needYouCount_one": "{{count}}개 확인 필요",
@@ -10314,7 +10317,14 @@
     "filteredTitle": "이 필터와 일치하는 워크스페이스가 없습니다",
     "clearFilters": "필터 지우기",
     "emptyBody": "워크스페이스를 만들면 여기에 표시됩니다.",
-    "search": "워크스페이스 검색"
+    "search": "워크스페이스 검색",
+    "simple": {
+      "children_one": "하위 워크스페이스 {{count}}개",
+      "children_other": "하위 워크스페이스 {{count}}개",
+      "more": "{{count}}개 더",
+      "pullRequest": "풀 리퀘스트 {{state}}",
+      "showFewer": "간단히 보기"
+    }
   },
   "crashReport": {
     "sent": "크래시 보고서가 전송되었습니다.",

@@ -24199,7 +24199,22 @@
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
-        "deferredNote": "按需載入，不計入已用總量。"
+        "deferredNote": "按需載入，不計入已用總量。",
+        "categories": {
+          "systemPrompt": "系統提示詞",
+          "systemTools": "系統工具",
+          "deferredSystemTools": "系統工具（按需載入）",
+          "mcpTools": "MCP 工具",
+          "deferredMcpTools": "MCP 工具（按需載入）",
+          "mcpInstructions": "MCP 指令",
+          "customAgents": "自訂代理程式",
+          "memoryFiles": "記憶檔案",
+          "skills": "技能",
+          "messages": "訊息",
+          "autocompactBuffer": "自動壓縮緩衝區",
+          "compactBuffer": "壓縮緩衝區",
+          "freeSpace": "剩餘空間"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "複製 Orca 工作階段 ID",
@@ -31060,14 +31075,6 @@
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
-    "agentSwitch": {
-      "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
-      "kept": "保留：靈魂、記憶、自動化、連接器",
-      "notKept": "不保留：目前的對話",
-      "threads": "已有 Orca 聊天的 Slack 討論串會繼續使用該聊天的代理程式",
-      "action": "切換到 {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "該圖片超過 10 MB。",
@@ -34899,7 +34906,7 @@
     "homeAgentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "action": "切換到 {{agent}}",
-      "body": "此聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
+      "body": "Home Chat、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
     },
     "followUpsChangeNotice": {
       "title": "新變化：機器人會更早讀取訊息",

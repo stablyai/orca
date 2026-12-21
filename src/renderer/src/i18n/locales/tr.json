@@ -24209,7 +24209,22 @@
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
-        "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir."
+        "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",
+        "categories": {
+          "systemPrompt": "Sistem istemi",
+          "systemTools": "Sistem araçları",
+          "deferredSystemTools": "Sistem araçları (gerektikçe)",
+          "mcpTools": "MCP araçları",
+          "deferredMcpTools": "MCP araçları (gerektikçe)",
+          "mcpInstructions": "MCP talimatları",
+          "customAgents": "Özel ajanlar",
+          "memoryFiles": "Bellek dosyaları",
+          "skills": "Beceriler",
+          "messages": "Mesajlar",
+          "autocompactBuffer": "Otomatik sıkıştırma arabelleği",
+          "compactBuffer": "Sıkıştırma arabelleği",
+          "freeSpace": "Boş alan"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Orca Oturum Kimliğini Kopyala",
@@ -33650,14 +33665,6 @@
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
     "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",
-      "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
-      "threads": "Orca’da zaten bir sohbeti olan Slack yazışmaları aynı ajanı kullanmaya devam eder",
-      "action": "{{agent}} ajanına geç"
-    },
     "avatar": {
       "intake": {
         "tooBig": "Bu görsel 10 MB'den büyük.",
@@ -34813,7 +34820,7 @@
     "homeAgentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
-      "body": "Bu sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
+      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",

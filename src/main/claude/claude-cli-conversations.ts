@@ -1,3 +1,4 @@
+import { agentRequiredValueOptions } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -40,7 +41,16 @@ export function parseClaudeResumeArgs(
   args: readonly string[]
 ): StructuredAgentResumeInvocation | null {
   // Flags and session IDs compare without case, including -C.
-  const folded = args.map((token) => token.toLowerCase())
+  const required = agentRequiredValueOptions('claude')
+  const folded: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i]!
+    // A dash-leading operand is data, even when it spells --continue or --fork-session.
+    folded.push(token.toLowerCase())
+    if (token !== '--session-id' && required.includes(token)) {
+      i++
+    }
+  }
   if (folded.includes('--fork-session')) {
     // Forks avoid a second writer unless --session-id explicitly chooses the output conversation.
     return resumeInvocationFromOptions(folded, {

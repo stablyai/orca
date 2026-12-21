@@ -25527,7 +25527,22 @@
         "percentLabel": "Contexto: {{percent}}% usado",
         "title": "Contexto",
         "estimated": "Estimado a partir da última resposta.",
-        "deferredNote": "Carregado sob demanda. Não conta no total usado."
+        "deferredNote": "Carregado sob demanda. Não conta no total usado.",
+        "categories": {
+          "systemPrompt": "Prompt do sistema",
+          "systemTools": "Ferramentas do sistema",
+          "deferredSystemTools": "Ferram. do sistema sob demanda",
+          "mcpTools": "Ferramentas MCP",
+          "deferredMcpTools": "Ferramentas MCP sob demanda",
+          "mcpInstructions": "Instruções MCP",
+          "customAgents": "Agentes personalizados",
+          "memoryFiles": "Arquivos de memória",
+          "skills": "Skills",
+          "messages": "Mensagens",
+          "autocompactBuffer": "Buffer de compactação auto.",
+          "compactBuffer": "Buffer de compactação",
+          "freeSpace": "Espaço livre"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copiar ID de sessão do Orca",
@@ -34877,14 +34892,6 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Novo chat com {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Trocar {{name}} para {{agent}}?",
-      "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",
-      "kept": "Mantido: alma, memória, automações, conectores",
-      "notKept": "Não mantido: a conversa atual",
-      "threads": "Threads do Slack que já têm um chat do Orca mantêm o agente desse chat",
-      "action": "Trocar para {{agent}}"
-    },
     "accessRequest": {
       "toast": "{{person}} pediu acesso a {{name}}",
       "toastMany": "{{count}} pessoas pediram acesso aos seus bots",
@@ -35592,7 +35599,7 @@
     "homeAgentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
       "action": "Trocar para {{agent}}",
-      "body": "Este chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",
