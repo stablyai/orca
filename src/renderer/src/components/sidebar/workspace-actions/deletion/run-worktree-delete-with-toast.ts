@@ -159,7 +159,7 @@ export function runWorktreeDeleteWithToast(
             'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
             'Failed to delete workspace'
           ),
-          { description: error, ...(fallbackAction ? { action: fallbackAction } : {}) }
+          { description: shownError, ...(fallbackAction ? { action: fallbackAction } : {}) }
         )
       }
     )
