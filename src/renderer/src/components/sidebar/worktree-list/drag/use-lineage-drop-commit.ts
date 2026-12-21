@@ -32,7 +32,6 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
 import { getDragGroupSectionKey } from './groups'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -96,9 +95,6 @@ export function useWorktreeLineageDropCommit(args: {
       sourceGroupKey: string
     ) => {
       const sectionKey = getDragGroupSectionKey(sourceGroupKey)
-      if (sectionKey === PINNED_GROUP_KEY) {
-        return captureGeometry(point, new Set())
-      }
       const parents = new Set<string>()
       let members: readonly string[] | undefined
       const folderLane = isFolderLaneSectionKey(sectionKey)
@@ -239,9 +235,6 @@ export function useWorktreeLineageDropCommit(args: {
       dropPoint?: WorktreeReorderDropPoint
     }) => {
       const sectionKey = getDragGroupSectionKey(unnestArgs.sourceGroupKey)
-      if (sectionKey === PINNED_GROUP_KEY) {
-        return
-      }
       const sourceGroup = getWorktreeDragGroups().find(
         (group) => group.key === unnestArgs.sourceGroupKey
       )
