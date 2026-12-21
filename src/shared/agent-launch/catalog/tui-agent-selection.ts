@@ -95,7 +95,8 @@ export function pickTuiAgent(
     return preferred
   }
   for (const agent of TUI_AGENT_AUTO_PICK_ORDER) {
-    if (detectedSet.has(agent) && !disabledSet.has(agent)) {
+    // Unharnessed can execute commands without approval. Detection alone must never opt in.
+    if (agent !== 'unharnessed' && detectedSet.has(agent) && !disabledSet.has(agent)) {
       return agent
     }
   }
