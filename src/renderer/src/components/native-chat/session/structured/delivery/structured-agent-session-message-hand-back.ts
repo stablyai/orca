@@ -16,7 +16,10 @@ import type {
   NativeChatComposerDraftOwner
 } from '../../../drafts/native-chat-composer-draft-storage'
 import { appendToNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
-import { isNativeChatStagedUploadPath } from '../../../drafts/native-chat-draft-attachment-staging'
+import {
+  isNativeChatStagedUploadPath,
+  stageNativeChatDraftFile
+} from '../../../drafts/native-chat-draft-attachment-staging'
 import {
   structuredAgentSessionDraftScopeKey,
   structuredAgentSessionIdOfDraftScope
@@ -194,6 +197,11 @@ export function returnMessageToComposer(
           promptMarkersToImageReferences(sentText.slice(0, start), imageIds).length,
           span.path
         )
+      }
+    }
+    for (const span of fileSpans) {
+      if (picked.get(span.start) === span.path) {
+        stageNativeChatDraftFile(composerScopeKey, span.path)
       }
     }
     document = seedPromptFileReferences(document, fileSpans, audio, picked)

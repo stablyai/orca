@@ -35,6 +35,7 @@ function sendStagedPrompt(
         if (prompt.discarded) {
           return { delivered: false, inComposer: false }
         }
+        prompt.prepare = undefined
         prompt.text = input.text
         prompt.attachments = input.attachments
         prompt.skills = input.skills

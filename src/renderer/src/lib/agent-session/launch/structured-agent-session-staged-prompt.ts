@@ -34,7 +34,10 @@ export type StructuredLaunchPromptOptions = {
   onPromptDelivered?: () => void
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
-  preparePrompt?: (sessionId: string, target: RuntimeClientTarget) => Promise<LaunchMessage>
+  preparePrompt?: {
+    pickedAudio?: StructuredAgentSessionSendInput['pickedAudio']
+    (sessionId: string, target: RuntimeClientTarget): Promise<LaunchMessage>
+  }
 }
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */
@@ -88,7 +91,12 @@ export function stageStructuredLaunchPrompt(
   const prompt: StagedStructuredLaunchPrompt = {
     sessionId,
     text,
-    slot: reserveStructuredAgentSessionSend({ sessionId, text, ...options }),
+    slot: reserveStructuredAgentSessionSend({
+      sessionId,
+      text,
+      ...options,
+      pickedAudio: options.prepare?.pickedAudio
+    }),
     ...promptOptions,
     whenDiscarded,
     discard,
@@ -228,7 +236,11 @@ export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt)
         prompt.attachments ?? [],
         prompt.skills,
         prompt.audioRefs
-      )
+      ),
+      undefined,
+      undefined,
+      undefined,
+      prompt.prepare?.pickedAudio
     )
   } catch (error) {
     console.error(

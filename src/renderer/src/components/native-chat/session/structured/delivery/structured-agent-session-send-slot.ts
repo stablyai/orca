@@ -49,6 +49,7 @@ export type StructuredAgentSessionAttachmentPreparation = {
 export type StructuredAgentSessionSendInput = {
   sessionId: string
   audioRefs?: readonly ChatAttachmentSpan[]
+  pickedAudio?: readonly ChatAttachmentSpan[]
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
@@ -139,7 +140,7 @@ export function takeStructuredAgentSessionSendSlot(
       input.skills,
       input.audioRefs ?? input.prepareAttachments?.restoredAudio
     ),
-    pickedAudio: input.prepareAttachments?.pickedAudio,
+    pickedAudio: input.pickedAudio ?? input.prepareAttachments?.pickedAudio,
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),

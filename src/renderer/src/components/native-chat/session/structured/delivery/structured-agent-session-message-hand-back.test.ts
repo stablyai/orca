@@ -1,3 +1,9 @@
+// @vitest-environment happy-dom
+import {
+  stageStructuredLaunchPrompt,
+  takeBackLegacyStructuredLaunchPrompts
+} from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
+import { settleStructuredAgentLaunchPrompt } from '@/lib/agent-session/launch/structured-agent-session-launch-prompt'
 import { hydrateNativeChatComposerDrafts } from '../../../drafts/native-chat-composer-draft-load'
 import { nativeChatComposerDraftWritesSettled } from '../../../drafts/native-chat-composer-draft-persistence'
 import {
@@ -11,7 +17,6 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '../../../drafts/native-chat-composer-draft-storage'
 import { nativeChatAttachmentSpans } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-// @vitest-environment happy-dom
 import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { stagedInputPaths } from '../../../drafts/native-chat-staged-upload-queue'
 import { rewriteUploadedStagedInput } from '../../../drafts/native-chat-staged-upload-failure'
@@ -222,5 +227,43 @@ it('restores only staged audio in the saved conversation after a cold reload', a
   } finally {
     detachNativeChatStagedFiles(scope)
     clearNativeChatComposerDraftsForTests()
+  }
+})
+
+it('keeps both original selections when the first launch upload stops before handoff', async () => {
+  for (const stop of [true, false]) {
+    const sessionId = stop ? 'stop-launch' : 'failed-launch'
+    const scope = `agent-session:${sessionId}`
+    const text = '@/client/a.wav then @/client/a.wav and @"/client/语 音.mp3"'
+    const pickedAudio = nativeChatAttachmentSpans(text).slice(1)
+    const prepare = Object.assign(
+      async () => {
+        throw new Error('Second upload failed')
+      },
+      { pickedAudio }
+    )
+    const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, { prepare })
+    try {
+      if (stop) {
+        takeBackLegacyStructuredLaunchPrompts(sessionId)
+      } else {
+        const result = await settleStructuredAgentLaunchPrompt({
+          launchResult: Promise.resolve({ sessionId, fence: 1 }),
+          target: { kind: 'environment', environmentId: 'fixture' },
+          options: { prompt: text },
+          stagedPrompt
+        })
+        expect(result?.inComposer).toBe(true)
+      }
+      const draft = readNativeChatComposerDraft(scope)
+      expect(draft.text).toBe(text)
+      expect(pickedAudioFiles(draft.document, draft.text).picked).toEqual(pickedAudio)
+      for (const { path } of pickedAudio) {
+        expect(isNativeChatStagedFileInScope(scope, path)).toBe(true)
+      }
+    } finally {
+      detachNativeChatStagedFiles(scope)
+      clearNativeChatComposerDraftsForTests()
+    }
   }
 })
