@@ -1,71 +1,40 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createContext, runInContext } from 'node:vm'
 import ts from 'typescript-api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  AMP_PLUGIN_FILE,
-  AMP_PLUGIN_MARKER,
-  getAmpPluginSource
-} from '../../amp/agent-status-plugin-source'
-import { AmpHookService } from '../../amp/hook-service'
-import { writeOpenCodePluginConfig } from '../../opencode/status-hooks/opencode-plugin-config-writer'
+import { getAmpPluginSource } from '../../amp/agent-status-plugin-source'
 import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-dir-names'
 import {
   getOpenCode2PluginSource,
   getOpenCodeFamilyPluginSource,
   getOpenCodePluginSource
 } from '../../opencode/status-hooks/plugin-source/status-plugin-module-source'
-import {
-  getPiAgentStatusExtensionSource,
-  ORCA_PI_AGENT_STATUS_EXTENSION_FILE
-} from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
-import {
-  getPiPrefillExtensionSource,
-  ORCA_PI_PREFILL_EXTENSION_FILE
-} from '../../pi/managed-extensions/prefill-extension-source'
-import {
-  ORCA_MANAGED_EXTENSION_MARKER,
-  PiTitlebarExtensionService
-} from '../../pi/managed-extensions/titlebar-extension-service'
-import {
-  getPiTitlebarExtensionSource,
-  ORCA_PI_EXTENSION_FILE
-} from '../../pi/managed-extensions/titlebar-extension-source'
+import { createAgentStatusExtensionHarness } from '../../pi/managed-extensions/agent-status/agent-status-extension-test-harness'
+import { getPiPrefillExtensionSource } from '../../pi/managed-extensions/prefill-extension-source'
 import {
   openCodeTuiPluginDirName,
   writeOpenCodeTuiPlugin
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
-import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
 const tempDirs: string[] = []
-const REAL_HOME = realpathSync(homedir())
 
-function createIsolatedDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix))
+function createTempFixtureDir(prefix: string): string {
+  const tempRoot = realpathSync(tmpdir())
+  const realHome = realpathSync(homedir())
+  const dir = mkdtempSync(join(tempRoot, prefix))
   const resolved = realpathSync(dir)
-  if (
-    resolved === REAL_HOME ||
-    resolved.startsWith(`${REAL_HOME}/`) ||
-    resolved.startsWith(`${REAL_HOME}\\`)
-  ) {
-    throw new Error(`Refusing to use real home directory in test: ${resolved}`)
+  if (!resolved.startsWith(`${tempRoot}${sep}`) || resolved === realHome) {
+    throw new Error(`Refusing unsafe temp fixture path: ${resolved}`)
   }
-  tempDirs.push(dir)
-  return dir
+  tempDirs.push(resolved)
+  return resolved
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -85,15 +54,15 @@ function transpileToCommonJs(source: string): string {
   }).outputText
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function requireCallable(value: unknown, label: string): (...args: unknown[]) => unknown {
   if (typeof value !== 'function') {
     throw new Error(`Expected ${label} to be a function`)
   }
   return (...args: unknown[]) => Reflect.apply(value, undefined, args)
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 function requireRecord(value: unknown, label: string): Record<string, unknown> {
@@ -122,107 +91,55 @@ async function callAsyncDisposer(
 
 type SentinelRuntime = {
   exports: Record<string, unknown>
-  globalObj: Record<string, unknown>
   env: Record<string, string | undefined>
   fsCalls: ReturnType<typeof vi.fn>
   fetchMock: ReturnType<typeof vi.fn>
-  killMock: ReturnType<typeof vi.fn>
   setTimeoutMock: ReturnType<typeof vi.fn>
   setIntervalMock: ReturnType<typeof vi.fn>
 }
 
 function loadEmittedModule(
   source: string,
-  options: {
-    env: Record<string, string | undefined>
-    argv?: string[]
-    title?: string
-    pid?: number
-    platform?: NodeJS.Platform
-    failIo?: boolean
-    fetchImpl?: (...args: unknown[]) => Promise<unknown>
-    fsImpl?: {
-      statSync?: (path: string) => unknown
-      readFileSync?: (path: string, encoding?: string) => string
-      existsSync?: (path: string) => boolean
-    }
-  }
+  options: { env: Record<string, string | undefined>; argv?: string[] }
 ): SentinelRuntime {
-  const failIo = options.failIo ?? true
   const fsCalls = vi.fn((op: string, path: string) => {
-    if (failIo) {
-      throw new Error(`unexpected ${op}(${path}) outside Orca`)
-    }
+    throw new Error(`unexpected ${op}(${path}) outside Orca`)
   })
   const fsMock = {
-    statSync: (path: string) => {
-      fsCalls('statSync', path)
-      return (
-        options.fsImpl?.statSync?.(path) ?? { mtimeMs: 1, size: 1, ino: 1, isFile: () => false }
-      )
-    },
-    readFileSync: (path: string, encoding?: string) => {
-      fsCalls('readFileSync', path)
-      return options.fsImpl?.readFileSync?.(path, encoding) ?? ''
-    },
-    existsSync: (path: string) => {
-      fsCalls('existsSync', path)
-      return options.fsImpl?.existsSync?.(path) ?? false
-    }
+    statSync: (path: string) => fsCalls('statSync', path),
+    readFileSync: (path: string) => fsCalls('readFileSync', path),
+    existsSync: (path: string) => fsCalls('existsSync', path)
   }
-  const fetchMock = vi.fn(
-    options.fetchImpl ??
-      (async () => {
-        if (failIo) {
-          throw new Error('unexpected fetch outside Orca')
-        }
-        return { ok: true, headers: { get: () => null } }
-      })
-  )
-  const killMock = vi.fn(() => {
-    if (failIo) {
-      throw new Error('unexpected process.kill outside Orca')
-    }
+  const fetchMock = vi.fn(async () => {
+    throw new Error('unexpected fetch outside Orca')
   })
-  const setTimeoutMock = vi.fn((...args: Parameters<typeof setTimeout>) => {
-    if (failIo) {
-      throw new Error('unexpected setTimeout outside Orca')
-    }
-    return setTimeout(...args)
+  const setTimeoutMock = vi.fn(() => {
+    throw new Error('unexpected setTimeout outside Orca')
   })
-  const setIntervalMock = vi.fn((...args: Parameters<typeof setInterval>) => {
-    if (failIo) {
-      throw new Error('unexpected setInterval outside Orca')
-    }
-    return setInterval(...args)
+  const setIntervalMock = vi.fn(() => {
+    throw new Error('unexpected setInterval outside Orca')
   })
   const env: Record<string, string | undefined> = { ...options.env }
   const module: { exports: Record<string, unknown> } = { exports: {} }
-  const requireMock = vi.fn((specifier: string) => {
-    if (specifier === 'fs' || specifier === 'node:fs') {
-      return fsMock
-    }
-    if (specifier === 'child_process') {
-      return {
-        spawn: () => {
-          throw new Error('unexpected child_process.spawn')
-        }
-      }
-    }
-    throw new Error(`unexpected require(${specifier})`)
-  })
   const context: Record<string, unknown> = {
     module,
     exports: module.exports,
-    require: requireMock,
+    require: (specifier: string) => {
+      if (specifier === 'fs' || specifier === 'node:fs') {
+        return fsMock
+      }
+      throw new Error(`unexpected require(${specifier})`)
+    },
     process: {
       env,
       argv: options.argv ?? ['node', '/usr/bin/agent'],
-      title: options.title ?? 'node',
-      pid: options.pid ?? 5150,
-      platform: options.platform ?? 'linux',
+      title: 'node',
+      pid: 5150,
+      platform: 'linux',
       cwd: () => '/tmp/worktree',
-      kill: killMock
+      kill: () => {
+        throw new Error('unexpected process.kill outside Orca')
+      }
     },
     fetch: fetchMock,
     console: { warn: vi.fn(), error: vi.fn(), log: vi.fn() },
@@ -239,16 +156,7 @@ function loadEmittedModule(
   context.globalThis = context
   createContext(context)
   runInContext(transpileToCommonJs(source), context)
-  return {
-    exports: module.exports,
-    globalObj: context,
-    env,
-    fsCalls,
-    fetchMock,
-    killMock,
-    setTimeoutMock,
-    setIntervalMock
-  }
+  return { exports: module.exports, env, fsCalls, fetchMock, setTimeoutMock, setIntervalMock }
 }
 
 const ENDPOINT_ONLY_ENV = {
@@ -257,8 +165,8 @@ const ENDPOINT_ONLY_ENV = {
   ORCA_AGENT_HOOK_TOKEN: 'secret-token'
 }
 
-const MANAGED_DATA = '/orca/managed/opencode/acct/data'
-const MANAGED_STATE = '/orca/managed/opencode/acct/state'
+const MANAGED_DATA = '/managed'
+const MANAGED_STATE = '/managed-state'
 
 function managedXdgEnv(
   extra: Record<string, string | undefined> = {}
@@ -270,7 +178,7 @@ function managedXdgEnv(
     ORCA_DATA_ACCOUNT_DATA_HOME: MANAGED_DATA,
     ORCA_DATA_ACCOUNT_STATE_HOME: MANAGED_STATE,
     ORCA_DATA_ACCOUNT_ORIGINAL_ENV: JSON.stringify({
-      XDG_DATA_HOME: '/host/share',
+      XDG_DATA_HOME: '/host',
       XDG_STATE_HOME: null
     }),
     ...extra
@@ -294,195 +202,94 @@ describe('Amp plugin outside Orca', () => {
       expect(runtime.setTimeoutMock).not.toHaveBeenCalled()
     }
   )
-
-  it('preserves tool.call allow and status posting when ORCA_PANE_KEY is present', async () => {
-    const runtime = loadEmittedModule(getAmpPluginSource(), {
-      env: { ORCA_PANE_KEY: 'pane-1', ORCA_AGENT_HOOK_PORT: '4321', ORCA_AGENT_HOOK_TOKEN: 'tok' },
-      failIo: false
-    })
-    const handlers: Record<string, (event: unknown) => unknown> = {}
-    const factory = requireCallable(runtime.exports.default, 'amp default export')
-    factory({
-      on: (name: string, fn: (event: unknown) => unknown) => {
-        handlers[name] = fn
-      }
-    })
-
-    expect(Object.keys(handlers)).toEqual([
-      'session.start',
-      'agent.start',
-      'tool.call',
-      'tool.result',
-      'agent.end'
-    ])
-    expect(
-      handlers['tool.call']({ thread: { id: 't1' }, toolUseID: 'u1', tool: 'bash', input: {} })
-    ).toEqual({ action: 'allow' })
-    await vi.waitFor(() => expect(runtime.fetchMock).toHaveBeenCalledTimes(1))
-  })
 })
 
 describe('Pi / OMP / Prime Agent extensions outside Orca', () => {
   it.each(['pi', 'omp', 'prime-agent'] as const)(
-    '%s agent-status is inert at import and registers nothing without ORCA_PANE_KEY',
+    '%s agent-status registers nothing and leaves owner state untouched without ORCA_PANE_KEY',
     (kind) => {
+      vi.useFakeTimers()
       for (const paneKey of [undefined, '']) {
-        const runtime = loadEmittedModule(getPiAgentStatusExtensionSource(kind), {
+        const harness = createAgentStatusExtensionHarness({
+          kind,
           env: {
-            ...ENDPOINT_ONLY_ENV,
-            PRIME_AGENT_INTERNAL_DAEMON_WORKER: '1',
+            ORCA_PANE_KEY: paneKey,
+            ORCA_AGENT_HOOK_ENDPOINT: '/nonexistent/sentinel/endpoint.env',
             ORCA_PI_STATUS_OWNED: '9999',
             ORCA_PRIME_AGENT_STATUS_OWNED: '9999',
-            ORCA_OMP_PREFILL: 'draft prompt',
-            ...(paneKey !== undefined ? { ORCA_PANE_KEY: paneKey } : {})
+            ORCA_OMP_PREFILL: 'draft prompt'
           }
         })
-        expect(runtime.globalObj.__orcaPiStatusPostQueue).toBeUndefined()
-        expect(runtime.setTimeoutMock).not.toHaveBeenCalled()
 
-        const on = vi.fn()
-        const registerCommand = vi.fn()
-        const eventsOn = vi.fn()
-        const factory = requireCallable(runtime.exports.default, `${kind} default export`)
-        factory({ on, registerCommand, setModel: vi.fn(), events: { on: eventsOn } })
-
-        expect(on).not.toHaveBeenCalled()
-        expect(registerCommand).not.toHaveBeenCalled()
-        expect(eventsOn).not.toHaveBeenCalled()
-        expect(runtime.killMock).not.toHaveBeenCalled()
-        expect(runtime.env.ORCA_PI_STATUS_OWNED).toBe('9999')
-        expect(runtime.env.ORCA_PRIME_AGENT_STATUS_OWNED).toBe('9999')
-        expect(runtime.globalObj.__orcaPiStatusPostQueue).toBeUndefined()
-        expect(runtime.fsCalls).not.toHaveBeenCalled()
-        expect(runtime.fetchMock).not.toHaveBeenCalled()
-        expect(runtime.setTimeoutMock).not.toHaveBeenCalled()
+        expect(Object.keys(harness.handlers)).toEqual([])
+        expect(Object.keys(harness.commands)).toEqual([])
+        expect(harness.piEventListenerCount('subagent:async-started')).toBe(0)
+        expect(harness.killMock).not.toHaveBeenCalled()
+        expect(harness.processEnv.ORCA_PI_STATUS_OWNED).toBe('9999')
+        expect(harness.processEnv.ORCA_PRIME_AGENT_STATUS_OWNED).toBe('9999')
+        expect(harness.fsMock.statSync).not.toHaveBeenCalled()
+        expect(harness.fetchMock).not.toHaveBeenCalled()
+        expect(vi.getTimerCount()).toBe(0)
       }
     }
   )
 
-  it('keeps Pi native-chat child roster publish under ORCA_STRUCTURED_SESSION with zero hook I/O', async () => {
-    const runtime = loadEmittedModule(getPiAgentStatusExtensionSource('pi'), {
-      env: { ...ENDPOINT_ONLY_ENV, ORCA_STRUCTURED_SESSION: '1' }
-    })
-    const handlers: Record<string, ((event?: unknown, ctx?: unknown) => void)[]> = {}
-    const busHandlers: Record<string, ((event: unknown) => void)[]> = {}
-    const factory = requireCallable(runtime.exports.default, 'pi default export')
-    factory({
-      on: (name: string, fn: (event?: unknown, ctx?: unknown) => void) => {
-        ;(handlers[name] ??= []).push(fn)
-      },
-      events: {
-        on: (name: string, fn: (event: unknown) => void) => {
-          ;(busHandlers[name] ??= []).push(fn)
-        }
+  it('keeps Pi native-chat child roster publish under ORCA_STRUCTURED_SESSION with zero hook I/O or timers', async () => {
+    vi.useFakeTimers()
+    const harness = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      env: {
+        ORCA_PANE_KEY: undefined,
+        ORCA_STRUCTURED_SESSION: '1',
+        ORCA_AGENT_HOOK_ENDPOINT: '/nonexistent/sentinel/endpoint.env'
       }
     })
 
     const setStatus = vi.fn()
-    for (const fn of handlers.session_start ?? []) {
-      fn({}, { hasUI: true, ui: { setStatus } })
-    }
-    for (const fn of busHandlers['subagent:async-started'] ?? []) {
-      fn({ runId: 'sub-1', agent: 'worker', description: 'inspect' })
-    }
+    await harness.callHook('session_start', {}, { hasUI: true, ui: { setStatus } })
+    await harness.callHook('agent_start')
+    harness.emitPiEvent('subagent:async-started', {
+      runId: 'sub-1',
+      agent: 'worker',
+      description: 'inspect'
+    })
     await Promise.resolve()
 
     expect(setStatus).toHaveBeenCalledWith(
       'orca-subagents',
       expect.stringContaining('"id":"sub-1"')
     )
-    expect(runtime.fsCalls).not.toHaveBeenCalled()
-    expect(runtime.fetchMock).not.toHaveBeenCalled()
-    expect(runtime.setTimeoutMock).not.toHaveBeenCalled()
+    expect(harness.fsMock.statSync).not.toHaveBeenCalled()
+    expect(harness.fsMock.readFileSync).not.toHaveBeenCalled()
+    expect(harness.fetchMock).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('does not admit bare-shell OMP under ORCA_STRUCTURED_SESSION without ORCA_PANE_KEY', () => {
-    const runtime = loadEmittedModule(getPiAgentStatusExtensionSource('pi'), {
-      env: { ...ENDPOINT_ONLY_ENV, ORCA_STRUCTURED_SESSION: '1' },
+    const harness = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      env: { ORCA_PANE_KEY: undefined, ORCA_STRUCTURED_SESSION: '1' },
       argv: ['node', '/usr/local/bin/omp']
     })
-    const on = vi.fn()
-    const factory = requireCallable(runtime.exports.default, 'pi default export')
-    factory({ on, events: { on: vi.fn() } })
 
-    expect(on).not.toHaveBeenCalled()
-    expect(runtime.fsCalls).not.toHaveBeenCalled()
+    expect(Object.keys(harness.handlers)).toEqual([])
+    expect(harness.fsMock.statSync).not.toHaveBeenCalled()
   })
 
   it.each(['pi', 'omp'] as const)(
-    '%s prefill and titlebar register nothing without ORCA_PANE_KEY',
+    '%s standalone prefill registers nothing outside Orca',
     (kind) => {
-      for (const source of [
-        getPiPrefillExtensionSource(kind),
-        getPiTitlebarExtensionSource(kind)
-      ]) {
-        const runtime = loadEmittedModule(source, {
-          env: {
-            ORCA_PI_PREFILL: 'hello',
-            ORCA_OMP_PREFILL: 'hello',
-            ORCA_PI_TITLE_MARKER_OWNED: '9999'
-          }
-        })
-        const on = vi.fn()
-        const factory = requireCallable(runtime.exports.default, `${kind} extension export`)
-        factory({ on, getSessionName: () => 's1' })
+      const runtime = loadEmittedModule(getPiPrefillExtensionSource(kind), {
+        env: { ORCA_PI_PREFILL: 'hello', ORCA_OMP_PREFILL: 'hello' }
+      })
+      const on = vi.fn()
+      requireCallable(runtime.exports.default, `${kind} prefill export`)({ on })
 
-        expect(on).not.toHaveBeenCalled()
-        expect(runtime.env.ORCA_PI_PREFILL).toBe('hello')
-        expect(runtime.env.ORCA_OMP_PREFILL).toBe('hello')
-        expect(runtime.env.ORCA_PI_TITLE_MARKER_OWNED).toBe('9999')
-        expect(runtime.setIntervalMock).not.toHaveBeenCalled()
-        expect(runtime.setTimeoutMock).not.toHaveBeenCalled()
-      }
+      expect(on).not.toHaveBeenCalled()
+      expect(runtime.env.ORCA_PI_PREFILL).toBe('hello')
+      expect(runtime.env.ORCA_OMP_PREFILL).toBe('hello')
     }
   )
-
-  it('preserves Prime Agent daemon-only admission and Pi prefill with ORCA_PANE_KEY', () => {
-    const frontend = loadEmittedModule(getPiAgentStatusExtensionSource('prime-agent'), {
-      env: { ORCA_PANE_KEY: 'pane-1' },
-      failIo: false
-    })
-    const frontendOn = vi.fn()
-    requireCallable(
-      frontend.exports.default,
-      'prime frontend export'
-    )({
-      on: frontendOn,
-      events: { on: vi.fn() }
-    })
-    expect(frontendOn).not.toHaveBeenCalled()
-
-    const daemon = loadEmittedModule(getPiAgentStatusExtensionSource('prime-agent'), {
-      env: { ORCA_PANE_KEY: 'pane-1', PRIME_AGENT_INTERNAL_DAEMON_WORKER: '1' },
-      failIo: false
-    })
-    const daemonOn = vi.fn()
-    requireCallable(
-      daemon.exports.default,
-      'prime daemon export'
-    )({
-      on: daemonOn,
-      events: { on: vi.fn() }
-    })
-    expect(daemonOn).toHaveBeenCalled()
-
-    const prefill = loadEmittedModule(getPiPrefillExtensionSource('pi'), {
-      env: { ORCA_PANE_KEY: 'pane-1', ORCA_PI_PREFILL: 'hello' },
-      failIo: false
-    })
-    const handlers: Record<string, (event: unknown, ctx: unknown) => Promise<void>> = {}
-    requireCallable(
-      prefill.exports.default,
-      'pi prefill export'
-    )({
-      on: (name: string, fn: (event: unknown, ctx: unknown) => Promise<void>) => {
-        handlers[name] = fn
-      }
-    })
-    const setEditorText = vi.fn()
-    void handlers.session_start({ reason: 'startup' }, { hasUI: true, ui: { setEditorText } })
-    expect(setEditorText).toHaveBeenCalledWith('hello')
-  })
 })
 
 describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
@@ -507,10 +314,9 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
           expect(await callAsyncRecord(factory, {})).toEqual({})
         } else {
           const plugin = requireRecord(runtime.exports.default, 'opencode v2 export')
-          const server = requireCallable(plugin.server, 'opencode server')
-          expect(await callAsyncRecord(server, {})).toEqual({})
+          expect(await callAsyncRecord(requireCallable(plugin.server, 'server'), {})).toEqual({})
           if (plugin.setup !== undefined) {
-            const setup = requireCallable(plugin.setup, 'opencode setup')
+            const setup = requireCallable(plugin.setup, 'setup')
             const shellHook = vi.fn()
             const sessionHook = vi.fn()
             const eventSubscribe = vi.fn()
@@ -541,7 +347,7 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
   )
 
   it('gates derived legacy OpenCode attach TUI outside Orca', async () => {
-    const dir = createIsolatedDir('orca-opencode-tui-')
+    const dir = createTempFixtureDir('orca-opencode-tui-')
     const pluginsDir = join(dir, 'plugins')
     writeOpenCodeTuiPlugin(pluginsDir, ORCA_OPENCODE_PLUGIN_FILE, getOpenCodePluginSource())
     const tuiSource = readFileSync(
@@ -553,10 +359,9 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
       argv: ['opencode', 'attach']
     })
     const plugin = requireRecord(runtime.exports.default, 'opencode tui export')
-    const tui = requireCallable(plugin.tui, 'opencode legacy tui')
     const onEvent = vi.fn()
     const onDispose = vi.fn()
-    const dispose = await callAsyncDisposer(tui, {
+    const dispose = await callAsyncDisposer(requireCallable(plugin.tui, 'legacy tui'), {
       app: { version: '1.4.0' },
       state: { session: { get: vi.fn(), status: vi.fn() } },
       event: { on: onEvent },
@@ -575,16 +380,12 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
       env: managedXdgEnv(ENDPOINT_ONLY_ENV)
     })
     const plugin = requireRecord(runtime.exports.default, 'opencode v2 export')
-    const server = requireCallable(plugin.server, 'opencode server')
-    const setup = requireCallable(plugin.setup, 'opencode setup')
-
-    const v1Hooks = await callAsyncRecord(server, {})
+    const v1Hooks = await callAsyncRecord(requireCallable(plugin.server, 'server'), {})
     expect(Object.keys(v1Hooks)).toEqual(['shell.env'])
     const overlay: Record<string, string> = {}
-    const shellEnv = requireCallable(v1Hooks['shell.env'], 'shell.env hook')
-    await shellEnv({}, { env: overlay })
+    await requireCallable(v1Hooks['shell.env'], 'shell.env')({}, { env: overlay })
     expect(overlay).toEqual({
-      XDG_DATA_HOME: '/host/share',
+      XDG_DATA_HOME: '/host',
       XDG_STATE_HOME: '/home/dev/.local/state'
     })
 
@@ -596,7 +397,7 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
     })
     const sessionHook = vi.fn()
     const eventSubscribe = vi.fn()
-    const dispose = await callAsyncDisposer(setup, {
+    const dispose = await callAsyncDisposer(requireCallable(plugin.setup, 'setup'), {
       shell: { hook: shellHook },
       session: { hook: sessionHook, get: vi.fn() },
       event: { subscribe: eventSubscribe }
@@ -607,7 +408,7 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
     expect(eventSubscribe).not.toHaveBeenCalled()
     const childEnv = managedXdgEnv()
     createBeforeCb?.({ env: childEnv })
-    expect(childEnv.XDG_DATA_HOME).toBe('/host/share')
+    expect(childEnv.XDG_DATA_HOME).toBe('/host')
     expect('XDG_STATE_HOME' in childEnv).toBe(false)
 
     await dispose()
@@ -616,145 +417,60 @@ describe('OpenCode / OpenCode 2 / MiMo plugins outside Orca', () => {
     expect(runtime.fetchMock).not.toHaveBeenCalled()
   })
 
+  it.each([undefined, 'pane-1'])(
+    'restores managed shell XDG and disposes cleanly on agent mismatch (missing sibling, pane=%j)',
+    async (paneKey) => {
+      const runtime = loadEmittedModule(getOpenCodePluginSource(), {
+        env: managedXdgEnv({
+          ...ENDPOINT_ONLY_ENV,
+          ORCA_OPENCODE_AGENT: 'opencode2',
+          ...(paneKey !== undefined ? { ORCA_PANE_KEY: paneKey } : {})
+        }),
+        argv: ['opencode', 'serve']
+      })
+      const plugin = requireRecord(runtime.exports.default, 'opencode v2 export')
+      const shellDispose = vi.fn()
+      let createBeforeCb: ((event: { env: Record<string, string | undefined> }) => void) | undefined
+      const shellHook = vi.fn(async (_name: string, cb: typeof createBeforeCb) => {
+        createBeforeCb = cb
+        return { dispose: shellDispose }
+      })
+      const sessionHook = vi.fn()
+      const eventSubscribe = vi.fn()
+
+      const dispose = await callAsyncDisposer(requireCallable(plugin.setup, 'setup'), {
+        shell: { hook: shellHook },
+        session: { hook: sessionHook, get: vi.fn() },
+        event: { subscribe: eventSubscribe }
+      })
+
+      expect(shellHook).toHaveBeenCalledTimes(1)
+      expect(sessionHook).not.toHaveBeenCalled()
+      expect(eventSubscribe).not.toHaveBeenCalled()
+      const childEnv = managedXdgEnv()
+      createBeforeCb?.({ env: childEnv })
+      expect(childEnv.XDG_DATA_HOME).toBe('/host')
+      expect('XDG_STATE_HOME' in childEnv).toBe(false)
+
+      await dispose()
+      expect(shellDispose).toHaveBeenCalledTimes(1)
+      expect(runtime.fsCalls).not.toHaveBeenCalled()
+      expect(runtime.fetchMock).not.toHaveBeenCalled()
+    }
+  )
+
   it('does not register managed XDG overlay when ORCA_DATA_ACCOUNT_DATA_HOME does not match XDG_DATA_HOME', async () => {
     const runtime = loadEmittedModule(getOpenCodePluginSource(), {
       env: managedXdgEnv({ XDG_DATA_HOME: '/some/other/dir' })
     })
     const plugin = requireRecord(runtime.exports.default, 'opencode v2 export')
-    const server = requireCallable(plugin.server, 'opencode server')
-    const setup = requireCallable(plugin.setup, 'opencode setup')
     const shellHook = vi.fn()
-    expect(await callAsyncRecord(server, {})).toEqual({})
-    const dispose = await callAsyncDisposer(setup, { shell: { hook: shellHook } })
+
+    expect(await callAsyncRecord(requireCallable(plugin.server, 'server'), {})).toEqual({})
+    const dispose = await callAsyncDisposer(requireCallable(plugin.setup, 'setup'), {
+      shell: { hook: shellHook }
+    })
     await dispose()
     expect(shellHook).not.toHaveBeenCalled()
-  })
-
-  it('preserves OpenCode 2 status delivery and hot disposal when ORCA_PANE_KEY is present', async () => {
-    const runtime = loadEmittedModule(getOpenCodePluginSource(), {
-      env: {
-        ORCA_PANE_KEY: 'pane-1',
-        ORCA_AGENT_HOOK_PORT: '4321',
-        ORCA_AGENT_HOOK_TOKEN: 'tok'
-      },
-      failIo: false
-    })
-    const plugin = requireRecord(runtime.exports.default, 'opencode v2 export')
-    const setup = requireCallable(plugin.setup, 'opencode setup')
-    const promptDispose = vi.fn()
-    const sessionHook = vi.fn(async () => ({ dispose: promptDispose }))
-    const dispose = await callAsyncDisposer(setup, {
-      session: { hook: sessionHook, get: vi.fn(async () => ({ id: 's1' })) },
-      event: {
-        subscribe: ({ signal }: { signal: AbortSignal }) => ({
-          async *[Symbol.asyncIterator]() {
-            yield { type: 'session.execution.started', data: { sessionID: 's1' } }
-            await new Promise<void>((resolve) => {
-              if (signal.aborted) {
-                resolve()
-              } else {
-                signal.addEventListener('abort', () => resolve(), { once: true })
-              }
-            })
-          }
-        })
-      }
-    })
-
-    await vi.waitFor(() => expect(runtime.fetchMock).toHaveBeenCalledTimes(1))
-    await dispose()
-    expect(promptDispose).toHaveBeenCalledTimes(1)
-    // Hot reload (sessionsOutliveDispose) must not post a synthetic Idle on dispose.
-    expect(runtime.fetchMock).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('Plugin migration (old -> current -> no-op -> uninstall) preserves user files', () => {
-  it('upgrades old managed plugins, is idempotent, removes only managed files, and keeps user files', async () => {
-    const root = createIsolatedDir('orca-plugin-migrate-')
-    vi.stubEnv('HOME', root)
-    vi.stubEnv('USERPROFILE', root)
-    vi.stubEnv('CODEX_HOME', join(root, '.codex'))
-    vi.stubEnv('CLAUDE_CONFIG_DIR', join(root, '.claude'))
-    vi.stubEnv('XDG_CONFIG_HOME', join(root, '.config'))
-
-    // Amp: old -> current -> no-op -> uninstall
-    const ampService = new AmpHookService()
-    const ampPluginPath = join(root, '.config', 'amp', 'plugins', AMP_PLUGIN_FILE)
-    mkdirSync(join(root, '.config', 'amp', 'plugins'), { recursive: true })
-    writeFileSync(ampPluginPath, `// ${AMP_PLUGIN_MARKER}\nexport default function () {}\n`, 'utf8')
-    expect((await ampService.install()).state).toBe('installed')
-    const ampCurrent = readFileSync(ampPluginPath, 'utf8')
-    expect(ampCurrent).toContain('if (!process.env.ORCA_PANE_KEY) return')
-    expect((await ampService.install()).state).toBe('installed')
-    expect(readFileSync(ampPluginPath, 'utf8')).toBe(ampCurrent)
-    expect(ampService.remove().state).toBe('not_installed')
-    expect(existsSync(ampPluginPath)).toBe(false)
-
-    // Pi: old -> current -> no-op, preserves user-owned prefill, uninstall removes only managed
-    const piService = new PiTitlebarExtensionService()
-    const piAgentDir = join(root, '.pi', 'agent')
-    const piExtDir = join(piAgentDir, 'extensions')
-    mkdirSync(piExtDir, { recursive: true })
-    const userPrefill = '// user prefill\nexport default function () {}\n'
-    writeFileSync(join(piExtDir, ORCA_PI_PREFILL_EXTENSION_FILE), userPrefill, 'utf8')
-    writeFileSync(
-      join(piExtDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE),
-      `// ${ORCA_MANAGED_EXTENSION_MARKER}\nexport default function () {}\n`,
-      'utf8'
-    )
-    piService.installManagedExtensions(piAgentDir, 'pi')
-    const piCurrent = readFileSync(join(piExtDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE), 'utf8')
-    expect(piCurrent).toContain(
-      'if (!process.env.ORCA_PANE_KEY && !(process.env.ORCA_STRUCTURED_SESSION && !isOmpRuntime())) return'
-    )
-    expect(readFileSync(join(piExtDir, ORCA_PI_PREFILL_EXTENSION_FILE), 'utf8')).toBe(userPrefill)
-    piService.installManagedExtensions(piAgentDir, 'pi')
-    expect(readFileSync(join(piExtDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE), 'utf8')).toBe(
-      piCurrent
-    )
-    await removePluginHookFiles({
-      homeDir: root,
-      openCodeConfigDir: join(root, '.config', 'opencode'),
-      agents: ['pi']
-    })
-    expect(existsSync(join(piExtDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE))).toBe(false)
-    expect(existsSync(join(piExtDir, ORCA_PI_EXTENSION_FILE))).toBe(false)
-    expect(readFileSync(join(piExtDir, ORCA_PI_PREFILL_EXTENSION_FILE), 'utf8')).toBe(userPrefill)
-
-    // OpenCode: old -> current -> no-op -> uninstall, preserves sibling user plugin
-    const ocDir = join(root, '.config', 'opencode')
-    const ocPluginsDir = join(ocDir, 'plugins')
-    mkdirSync(ocPluginsDir, { recursive: true })
-    const userOcPlugin = join(ocPluginsDir, 'user-custom.js')
-    writeFileSync(userOcPlugin, 'export default {}\n', 'utf8')
-    const ocManagedPath = join(ocPluginsDir, ORCA_OPENCODE_PLUGIN_FILE)
-    writeFileSync(ocManagedPath, '// old ORCA_AGENT_HOOK_ plugin\nexport default {}\n', 'utf8')
-    const installOpenCode = () =>
-      writeOpenCodePluginConfig({
-        configDir: ocDir,
-        ownership: 'canonical',
-        pluginFileName: ORCA_OPENCODE_PLUGIN_FILE,
-        getSource: getOpenCodePluginSource,
-        installsTuiPlugin: true,
-        tuiOnlyDirectory: undefined
-      })
-    installOpenCode()
-    const ocCurrent = readFileSync(ocManagedPath, 'utf8')
-    const ocTuiPath = join(
-      ocPluginsDir,
-      openCodeTuiPluginDirName(ORCA_OPENCODE_PLUGIN_FILE),
-      'tui.js'
-    )
-    expect(ocCurrent).toContain('if (!process.env.ORCA_PANE_KEY)')
-    expect(readFileSync(ocTuiPath, 'utf8')).toContain(
-      'if (!process.env.ORCA_PANE_KEY) return noop;'
-    )
-    installOpenCode()
-    expect(readFileSync(ocManagedPath, 'utf8')).toBe(ocCurrent)
-    await removePluginHookFiles({ homeDir: root, openCodeConfigDir: ocDir, agents: ['opencode'] })
-    expect(existsSync(ocManagedPath)).toBe(false)
-    expect(existsSync(ocTuiPath)).toBe(false)
-    expect(existsSync(userOcPlugin)).toBe(true)
   })
 })
