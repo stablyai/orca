@@ -298,11 +298,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
   }
 
-  private ptyDeliveryHold(ptyId: string) {
+  protected override ptyDeliveryHold(ptyId: string, viaPromptChannel = this.viaChannel(ptyId)) {
     return evaluatePtyDeliveryHold({
       ptyId,
       screenHold: this.readPtyDeliveryInputHold(ptyId),
-      viaPromptChannel: this.viaChannel(ptyId),
+      viaPromptChannel,
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',

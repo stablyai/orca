@@ -49,6 +49,9 @@ export type OrchestrationPointerPty = {
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   /** The agent's own prompt channel; with one, mail is never typed into the terminal. */
   resolvePromptChannel?: (terminal: OrchestrationMailboxTerminal) => AgentPromptChannel | null
+  /** Whether typing into the PTY now is held (dialog, draft, typing): rechecked when the prompt
+   *  channel the delivery hold relied on is gone by staging. */
+  isPtyHeldForTypedPointer?: (ptyId: string) => boolean
   /** Enter's delay after `pointer` when the PTY's host is Windows; null keeps the default. */
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
   /** Bounded catch-up of the PTY's screen model immediately before deciding whether Enter is safe. */

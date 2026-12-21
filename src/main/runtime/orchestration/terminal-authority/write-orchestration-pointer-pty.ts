@@ -28,6 +28,7 @@ import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 import { claudeTerminalPromptChannel } from '../../claude-terminal-prompt-channel'
 import { unshownPtyTitle } from '../../terminal/query/unshown-pty-title'
+import type { PtyDeliveryHold } from '../../terminal/wait/terminal-delivery-hold'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -37,11 +38,17 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
   protected armDeliveryRecheck(_ptyId: string): void {}
 
+  /** What holds typing into this PTY now; the prompt channel, when used, skips the draft holds. */
+  protected ptyDeliveryHold(_ptyId: string, _viaPromptChannel?: boolean): PtyDeliveryHold {
+    return null
+  }
+
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
       resolvePromptChannel: claudeTerminalPromptChannel,
+      isPtyHeldForTypedPointer: (ptyId) => this.ptyDeliveryHold(ptyId, false) !== null,
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>

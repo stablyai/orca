@@ -180,6 +180,11 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       })
       return
     }
+    // The hold may have admitted this mail for a channel that went stale since, skipping its draft check.
+    if (args.deps.isPtyHeldForTypedPointer?.(ptyId)) {
+      releaseBeforeHandoff()
+      return
+    }
     flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
