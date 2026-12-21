@@ -16,7 +16,7 @@ import {
   NATIVE_CHAT_HIDEABLE_CARD_CLASS
 } from '../../messages/disclosure/NativeChatCardHideButton'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
-import { NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS } from '../../messages/events/native-chat-timeline-row'
+import { nativeChatTimelineChevronStateClass } from '../../messages/events/native-chat-timeline-row'
 import { nativeChatEditFileBaseName } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
@@ -94,7 +94,7 @@ function TurnDiffFileRow({
         >
           <ChevronRight
             aria-hidden
-            className={cn('size-3.5', open ? 'rotate-90' : NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS)}
+            className={cn('size-3.5', nativeChatTimelineChevronStateClass(open))}
           />
         </Button>
       </div>

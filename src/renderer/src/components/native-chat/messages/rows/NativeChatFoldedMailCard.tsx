@@ -39,7 +39,7 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
-import { NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS } from '../events/native-chat-timeline-row'
+import { nativeChatTimelineChevronStateClass } from '../events/native-chat-timeline-row'
 import { FoldedMailIconStack, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons'
 import { agentMessageRowFallback, agentMessageRowLead } from './agent-message-row-lead'
 
@@ -390,7 +390,7 @@ function FoldedMailMessageRow({
             aria-hidden
             className={cn(
               'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:text-chat-foreground-faint/70',
-              bodyShown ? 'rotate-90' : NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
+              nativeChatTimelineChevronStateClass(bodyShown)
             )}
           />
         ) : null}
