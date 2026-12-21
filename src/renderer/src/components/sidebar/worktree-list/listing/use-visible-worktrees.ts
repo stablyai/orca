@@ -9,6 +9,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -31,7 +32,7 @@ import type { SidebarWorktreeFilters } from './use-filters'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import {
   canHidePoppedOut,
   currentWindowKey
@@ -103,9 +104,11 @@ export function useVisibleSidebarWorktrees(args: {
   } = filterState
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
-  const repos = useAppStore((s) => s.repos)
-  const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
+  const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
+  const repos = useAppStoreKey('repos')
+  const agentStatusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
+    !showSleepingWorkspaces ? agentStatusEpoch : 0
+  )
   // Opt-out lists must skip the clock so they cannot evict the sample shared by live lists.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
   const selectPairedDevices = useMemo(
@@ -122,23 +125,25 @@ export function useVisibleSidebarWorktrees(args: {
   const needsWindowOwnership = needsActivityMaps || hidePoppedOutWorkspaces
   const windowOwnershipForList = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForList = needsWindowOwnership ? thisWindowKey : undefined
-  const tabsByWorktree = useAppStore((s) =>
-    needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+    needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(tabsByWorktree) : null
   )
-  const worktreeIdsWithLivePty = useAppStore((s) =>
+  const worktreeIdsWithLivePty = useAppStoreFields(['tabsByWorktree', 'ptyIdsByTabId'], (s) =>
     needsActivityMaps
       ? getWorktreeIdsWithLivePty(s.tabsByWorktree, s.ptyIdsByTabId)
       : EMPTY_WORKTREE_ID_SET
   )
-  const browserTabsByWorktree = useAppStore((s) =>
-    !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(s.browserTabsByWorktree) : null
+  const browserTabsByWorktree = useAppStoreKey('browserTabsByWorktree', (browserTabsByWorktree) =>
+    !showSleepingWorkspaces ? getVisibleWorktreeBrowserActivityTabs(browserTabsByWorktree) : null
   )
-  const worktreeIdsWithStructuredChat = useAppStore((s) =>
-    getStructuredChatWorktreeIds(
-      showSleepingWorkspaces,
-      s.unifiedTabsByWorktree,
-      s.structuredChatSleptAtByPaneKey
-    )
+  const worktreeIdsWithStructuredChat = useAppStoreFields(
+    ['unifiedTabsByWorktree', 'structuredChatSleptAtByPaneKey'],
+    (s) =>
+      getStructuredChatWorktreeIds(
+        showSleepingWorkspaces,
+        s.unifiedTabsByWorktree,
+        s.structuredChatSleptAtByPaneKey
+      )
   )
 
   // Recompute on epoch, not every hook ping; key on the epoch too since ticks can share a millisecond sample.
@@ -148,10 +153,12 @@ export function useVisibleSidebarWorktrees(args: {
       ? EMPTY_WORKTREE_ID_SET
       : selectLiveAgentWorktreeIds(s, tabsByWorktree, agentStatusNow)
   )
-  const restoringWorktreeIds = useAppStore((s) =>
-    !showSleepingWorkspaces && !s.workspaceSessionReady
-      ? s.pendingReconnectWorktreeIds
-      : EMPTY_WORKTREE_IDS
+  const restoringWorktreeIds = useAppStoreFields(
+    ['workspaceSessionReady', 'pendingReconnectWorktreeIds'],
+    (s) =>
+      !showSleepingWorkspaces && !s.workspaceSessionReady
+        ? s.pendingReconnectWorktreeIds
+        : EMPTY_WORKTREE_IDS
   )
   const sleepingSweepExemptWorktreeIds = useSleepingSweepRetention({
     enabled: !showSleepingWorkspaces,

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
+import { useMobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
 import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
@@ -147,6 +148,19 @@ export function createMobileAgentMessageSource(
   }
 
   return {
+    hostKey: host,
+    locatedWorktree(sender: Sender, dispatchId?: string) {
+      const resolution = activeStore.resolve(host, sender, dispatchId)
+      if (resolution.kind === 'located') {
+        const { host, sessionId, worktreeId } = resolution.location
+        return { host, worktreeId: sessionId ? worktreeId : null }
+      }
+      return resolution.kind === 'legacy' &&
+        worktree &&
+        legacyTabForSender(activeStore.readLiveTabScope(host, worktree), sender).isChat
+        ? { host, worktreeId: worktree }
+        : null
+    },
     updateDock(rows: readonly WorkerDockEntry[] = EMPTY_DOCK) {
       const previous = dock
       dock = new Map()
@@ -276,7 +290,8 @@ export function useMobileAgentMessageName(
     () => (sender && source ? source.name(sender, dispatchId) : agentMessageShownName(sender)),
     [source, sender, dispatchId]
   )
-  return useSyncExternalStore(subscribe, read, read)
+  const { agentType } = useMobileAgentMessageView(sender, dispatchId)
+  return useMobileAgentMessageReadableName(useSyncExternalStore(subscribe, read, read), agentType)
 }
 
 export function useMobileAgentMessageView(

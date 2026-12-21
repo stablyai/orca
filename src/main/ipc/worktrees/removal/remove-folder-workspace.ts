@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   isRepoOnCatalogHost,
@@ -8,7 +9,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { getLocalPtyProvider } from '../../pty/provider/registry'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
@@ -21,7 +22,10 @@ import {
   gateFolderWorkspaceRemovalOnArchiveHook,
   removeFolderWorkspaceRunnerFiles
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  hostWorktreeTargetForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -43,6 +47,10 @@ export async function removeFolderWorkspace(
   }
   const existingMeta =
     readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  if (existingMeta?.taskFolderRoot) {
+    // A Task Folder rooted in an offline distro is read below even when forced.
+    assertWslBridgePathOnline(existingMeta.taskFolderRoot)
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
@@ -52,6 +60,7 @@ export async function removeFolderWorkspace(
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    store,
     repo,
     worktreeId: args.worktreeId,
     displayName: existingMeta?.displayName ?? repo.displayName,
@@ -99,7 +108,12 @@ export async function removeFolderWorkspace(
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
         force: args.force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        onRemainingMembers: (taskFolderMembers) => {
+          store.setWorktreeMeta(hostWorktreeTargetForRepo(args.worktreeId, repo), {
+            taskFolderMembers
+          })
+        }
       })
     }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {

@@ -2,6 +2,7 @@
 # Credentials come from CI environment variables (.github/workflows/mobile-ios-release.yml).
 
 require "base64"
+require "fileutils"
 require "json"
 require_relative "ios_release_version"
 
@@ -226,12 +227,17 @@ platform :ios do
     )
 
     # Each target carries its own profile; a global override signs the extension with the app's profile.
+    # gym creates its output directory only after the archive, and the bundle phase writes the source map there.
+    FileUtils.mkdir_p(BUILD_OUTPUT_DIRECTORY)
+
     build_app(
       workspace: WORKSPACE,
       scheme: SCHEME,
       configuration: "Release",
       export_method: "app-store",
+      # SOURCEMAP_FILE reaches the bundle phase as a build setting; the release publishes the map for crash reports.
       xcargs: "DEVELOPMENT_TEAM=#{team_id} " \
+        "SOURCEMAP_FILE='#{File.join(BUILD_OUTPUT_DIRECTORY, "main.jsbundle.map")}' " \
         "CODE_SIGN_STYLE=Manual " \
         "CODE_SIGN_IDENTITY='Apple Distribution'",
       export_options: {

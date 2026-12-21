@@ -1,3 +1,5 @@
+import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avatar'
 import { Fragment, memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
@@ -100,8 +102,9 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
         waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''
       }`}
       timestamp={waiting ? null : message.timestamp}
-      disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
+      sheetTitle={spokenNames}
+      sheetSubtitle={countLabel}
       onLongPress={onLongPress}
       preview={(open) => [open ? '' : singleSenderPreview, countLabel].filter(Boolean).join(' · ')}
       details={
@@ -151,9 +154,10 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
 
 function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender; size: number }) {
   const colors = useMobileColors()
-  const view = useMobileAgentMessageView(sender)
-  if (sender.bot) {
-    return <Bot size={size} color={colors.textPrimary} strokeWidth={2} />
+  const avatar = useMobileAgentMessageBotAvatar(sender)
+  const view = useMobileAgentMessageView(avatar ? undefined : sender)
+  if (avatar) {
+    return <MobileBotAvatar avatar={avatar} size={size} />
   }
   if (view.agentType) {
     return <MobileAgentIcon agentId={view.agentType} size={size} />

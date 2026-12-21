@@ -21,6 +21,7 @@ export type WindowOwnershipApi = {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
+  dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
   listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void
@@ -28,7 +29,7 @@ export type WindowOwnershipApi = {
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (
     workspace: WindowWorkspaceRef,
-    options?: { focus?: boolean; tabId?: string }
+    options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void

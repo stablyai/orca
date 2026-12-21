@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import { isNativeChatScratchFolderName } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
 
 export const ANTIGRAVITY_TRANSCRIPT_FILE = 'transcript.jsonl'
 export const ANTIGRAVITY_FULL_TRANSCRIPT_FILE = 'transcript_full.jsonl'
@@ -124,8 +125,48 @@ export function shouldDescendAntigravityLogsDirectory(name: string, depth: numbe
   return depth <= 2 && shouldDescendAntigravityBrainDirectory(name, depth)
 }
 
+export const shouldDescendAntigravitySessionSlotDirectory = (name: string, depth: number) =>
+  depth === 0
+    ? isNativeChatScratchFolderName(name)
+    : depth === 1
+      ? name === 'brain'
+      : shouldDescendAntigravityBrainDirectory(name, depth - 2)
+
 export function antigravityHistoryPathForBrainDir(brainDir: string): string {
   return join(dirname(brainDir), 'history.jsonl')
+}
+
+export function antigravityHomeDirFromTranscriptPath(filePath: string): string | null {
+  const convDir = antigravityConversationDirFromTranscriptPath(filePath)
+  return convDir ? (/^(.*)([\\/])brain[\\/][^\\/]+$/.exec(convDir)?.[1] ?? null) : null
+}
+
+export const antigravityHistoryPathFromTranscriptPath = (filePath: string) =>
+  antigravityHomeFilePathFromTranscriptPath(filePath, 'history.jsonl')
+
+function isSlotHomeSegments(segments: readonly string[], end: number): boolean {
+  const slot = segments[end]
+  const parent = segments[end - 1]?.toLowerCase()
+  return Boolean(
+    slot &&
+    isNativeChatScratchFolderName(slot) &&
+    (parent === 'agy-sessions' ||
+      (parent === 'sessions' && segments[end - 2]?.toLowerCase() === '.gemini'))
+  )
+}
+
+export function isAntigravitySessionSlotTranscriptPath(filePath: string): boolean {
+  const home = antigravityHomeDirFromTranscriptPath(filePath)
+  const segments = home ? pathSegments(home) : null
+  return Boolean(segments && isSlotHomeSegments(segments, segments.length - 1))
+}
+
+export function isAntigravitySessionSlotHistoryPath(historyPath: string): boolean {
+  const segments = pathSegments(historyPath)
+  return (
+    segments.at(-1)?.toLowerCase() === 'history.jsonl' &&
+    isSlotHomeSegments(segments, segments.length - 2)
+  )
 }
 
 /** `<home>/conversations/<id>.meta`, where the ACP server records the session's cwd. */

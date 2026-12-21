@@ -6,7 +6,6 @@ import { afterRequestWrites } from '../../../persistence/request-write-scope'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { shownLayouts } from './shown-workspace-layouts'
 import {
   notifyLayoutStreamState,
@@ -201,7 +200,8 @@ export class WorkspaceLayoutStream {
   ): Promise<T & { frameSeq: number }> {
     // Wait for pending writes before answering the layout request.
     const result = await afterRequestWrites(request)
-    this.flush()
+    // Explicit layout RPCs during a quit prompt (e.g. Save & Close) must still deliver their answering frame.
+    this.flush({ forceDuringQuit: true })
     if (this.projecting && !this.recheckAll && !this.isSuppressedForQuit()) {
       notifyLayoutStreamState(
         this.shown,
@@ -221,7 +221,13 @@ export class WorkspaceLayoutStream {
       {
         onWritten: (hostId, workspaces, refs) => this.markDirty(hostId, workspaces, refs),
         onOperationEnded: () => this.flush(),
-        onCatalogWritten: () => this.projection.invalidateRoutes()
+        onCatalogWritten: () => this.projection.invalidateRoutes(),
+        onRetainedSourceVisibilityChanged: this.deps.refreshRetainedSourceExclusions
+          ? () =>
+              this.deps.refreshRetainedSourceExclusions?.((hostId) =>
+                this.invalidatePartitionExclusion(hostId)
+              )
+          : undefined
       },
       () => this.projection.clear()
     )
@@ -262,13 +268,18 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private flush(): void {
-    if (this.isSuppressedForQuit()) {
+  private flush(options?: { forceDuringQuit?: boolean }): void {
+    const suppressedForQuit = this.isSuppressedForQuit()
+    if (suppressedForQuit && options?.forceDuringQuit !== true) {
       return
     }
-    const { dirty, touched, liveRefs } = this
+    const { dirty, liveRefs } = this
+    // Keep commit notifications deferred while ownership is frozen for quit so cancel replays them after thaw.
+    const touched = suppressedForQuit ? null : this.touched
     const remoteDirty = this.remotePool.takeDirty()
-    this.touched = null
+    if (!suppressedForQuit) {
+      this.touched = null
+    }
     let recheckAll = false
     if (dirty || liveRefs.size > 0) {
       this.dirty = false
@@ -291,7 +302,7 @@ export class WorkspaceLayoutStream {
         remotePool: this.remotePool,
         localCount: this.listeners.size,
         nextSeq: () => ++this.seq,
-        deliverLocal: (event) => this.deliver(event),
+        deliverLocal: this.deliver,
         logFailure: this.logFailure
       })
     ) {
@@ -307,6 +318,6 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private deliver = (event: WorkspaceLayoutStreamEvent): void =>
-    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure)
+  private deliver: LayoutListener = (event, closes) =>
+    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure, closes)
 }

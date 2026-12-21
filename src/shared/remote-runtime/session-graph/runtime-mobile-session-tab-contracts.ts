@@ -7,6 +7,7 @@ import type { RuntimeBrowserPlacement } from '../../browser/client-hosting/runti
 import type { TerminalColorOverrides } from '../../terminal-themes/terminal-color-overrides'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../workspace-layout/terminal-tab-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { StructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type RuntimeMobileSessionTerminalTab = {
@@ -46,6 +47,8 @@ export type RuntimeMobileSessionTerminalTab = {
   viewMode?: 'terminal' | 'chat'
   launchDraft?: string
   launchDraftCreatedAt?: number
+  /** Options Orca launched this agent with, sent only until its process is typed into; older hosts omit it. */
+  appliedSessionOptions?: Record<string, SessionOptionValue>
   isActive: boolean
 }
 
@@ -130,6 +133,7 @@ export type RuntimeMobileSessionBrowserTab = {
   audioMuted?: true
   /** An agent is using the page; absent otherwise and from older hosts. */
   agentDriving?: true
+  agentDrivingActivityId?: string
   color?: string | null
   isPinned?: boolean
   isActive: boolean

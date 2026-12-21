@@ -42,6 +42,8 @@ export type AppApi = {
   restart: () => Promise<void>
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
   bunAotRuntime?: {
+    /** True when this desktop session booted with the Bun AOT helper runtime active. */
+    activeInSession?: boolean
     getStatus: () => Promise<BunAotRuntimeStatus>
     install: () => Promise<BunAotRuntimeStatus>
     cancel: () => Promise<BunAotRuntimeStatus>

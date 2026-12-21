@@ -67,7 +67,7 @@ export function acpExtensionSideEvents(
   const events: ProviderTimelineEvent[] = []
   if (extension?.backgroundTasks) {
     const tasks = extension.backgroundTasks.filter((task) => !context.subagents.has(task.taskId))
-    events.push(...context.backgroundTasks.translate(tasks, join))
+    events.push(...context.backgroundTasks.translate(tasks, join, at))
   }
   if (extension?.subagents) {
     events.push(...context.subagents.translate(extension.subagents, join, at))
@@ -174,7 +174,7 @@ export function acpSessionUpdate(
       : null
   const prefix =
     handedOff && handedOff.tasks.length > 0
-      ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
+      ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join, at)]
       : []
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
@@ -237,6 +237,9 @@ export function acpSessionUpdate(
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
+      if (turn !== undefined && call && dialect.agentTaskKill?.isKill(call)) {
+        tools.backgrounded.noteAgentKill()
+      }
       if (call) {
         applyIdleWork(call)
       }
@@ -249,7 +252,7 @@ export function acpSessionUpdate(
       return [
         ...prefix,
         ...events,
-        ...backgroundTasks.translate(tasks, join.join),
+        ...backgroundTasks.translate(tasks, join.join, at),
         ...subagentEvents
       ]
     }
