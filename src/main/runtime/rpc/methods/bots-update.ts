@@ -73,6 +73,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  const grant = u.loadProjectAgentsMd
+  // Capture the immutable stored record before any await. Even a second switch-off while
+  // already off writes a new record and must supersede an outstanding probe.
+  const currentBot = () => context.runtime.bots.list().find((bot) => bot.id === params.botId)
+  const expected = grant ? currentBot() : undefined
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
   const preparedSetup = hasSetupMutation
@@ -84,23 +89,32 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const validateGrant = (current: Bot) => {
-    // Check inside the controller queue. A previously rendered switch may now refer to another checkout.
+  const validateGrant = () => {
     if (
-      u.loadProjectAgentsMd &&
-      ((u.projectId !== undefined && u.projectId !== current.projectId) ||
-        !matchesAgentsMdBinding(
-          u.loadProjectAgentsMd,
-          currentAgentsMdBinding(current, context.runtime.requireStore())
-        ))
+      !expected ||
+      currentBot() !== expected ||
+      (u.projectId !== undefined && u.projectId !== expected.projectId) ||
+      !matchesAgentsMdBinding(
+        grant,
+        currentAgentsMdBinding(expected, context.runtime.requireStore())
+      )
     ) {
       throw new InvalidArgumentError(
         'The bound repository changed or is unavailable. Refresh the project before enabling AGENTS.md.'
       )
     }
   }
+  if (grant) {
+    // Never probe an unverified caller path or hold the shared mutation queue during checkout I/O.
+    validateGrant()
+    if (!(await localDiscoveryRoot(grant.path))) {
+      throw new InvalidArgumentError('Orca cannot safely open this local checkout for AGENTS.md.')
+    }
+  }
   const edit = (current: Bot) => {
-    validateGrant(current)
+    if (grant) {
+      validateGrant()
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (preparedSetup && setupFields === null && !hasNonSetupFields) {
@@ -115,21 +129,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   }
-  const grant = u.loadProjectAgentsMd
   const bot = await context.runtime.bots.update(
     params.botId,
-    grant
-      ? async (current) => {
-          // Never probe a caller-supplied path until it matches the authoritative binding.
-          validateGrant(current)
-          if (!(await localDiscoveryRoot(grant.path))) {
-            throw new InvalidArgumentError(
-              'Orca cannot safely open this local checkout for AGENTS.md.'
-            )
-          }
-          return edit(current)
-        }
-      : edit
+    edit,
+    grant ? validateGrant : undefined
   )
   const launchChanged =
     prior.setup !== null &&

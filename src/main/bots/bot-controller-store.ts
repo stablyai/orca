@@ -15,8 +15,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
-type BotEditResult = BotHostUpdates | null
-export type BotEdit = BotHostUpdates | ((bot: Bot) => BotEditResult | Promise<BotEditResult>)
+export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
 type OfferStorage = Pick<
   RuntimeStore,
@@ -59,6 +58,38 @@ export function requireBotOfferStore(store: BotStore): asserts store is BotOffer
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
 export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
+}
+
+/** Persist only the revocation on the old binding. The rest of the edit must not become
+ * live until its normal controller notifications and RPC lifecycle can follow. */
+export async function persistBotRevocation(
+  store: BotStore,
+  previous: Bot,
+  next: Bot,
+  updates: BotHostUpdates,
+  notify: (catalogChanged: boolean) => void
+): Promise<void> {
+  const removing =
+    previous.loadProjectAgentsMd !== undefined && next.loadProjectAgentsMd === undefined
+  if (updates.loadProjectAgentsMd !== false && !removing) {
+    return
+  }
+  const revoked: Bot = { ...previous, loadProjectAgentsMd: next.loadProjectAgentsMd }
+  store.saveBot(revoked)
+  try {
+    if (!store.flushPendingOrThrowAsync) {
+      throw new Error('runtime_unavailable')
+    }
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+  } catch (error) {
+    // A failed rebind must stay off and a retry must still cross the barrier.
+    if (revoked.loadProjectAgentsMd === undefined) {
+      store.saveBot({ ...revoked, loadProjectAgentsMd: false })
+    }
+    throw error
+  } finally {
+    notify(false)
+  }
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {

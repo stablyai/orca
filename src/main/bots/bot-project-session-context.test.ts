@@ -83,6 +83,8 @@ it('revalidates a configured path once after a file identity change and never ac
   const open = vi.spyOn(fs, 'open').mockResolvedValueOnce(handle)
   try {
     expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe('project guidance')
+    open.mockRejectedValueOnce(Object.assign(new Error('save in progress'), { code: 'ENOENT' }))
+    expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe('project guidance')
     const first = await fs.open(join(root, 'other.md'), 'r')
     const second = await fs.open(join(root, 'other.md'), 'r')
     open.mockResolvedValueOnce(first).mockResolvedValueOnce(second)

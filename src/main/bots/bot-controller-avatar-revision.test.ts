@@ -71,6 +71,31 @@ describe('BotController', () => {
     rmSync(osHome.dir, { recursive: true, force: true })
   })
 
+  it('keeps the old project with discovery off until revocation persists, including on retry', async () => {
+    const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+    const grant = { projectId: 'A', repoId: 'repo', path: '/repo', addedAt: 1 }
+    store.saveBot({ ...bot, projectId: 'A', loadProjectAgentsMd: grant })
+    await store.flushPendingOrThrowAsync()
+    const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
+    try {
+      const edit = { projectId: 'B', name: 'Scout' }
+      for (const updates of [edit, edit, { loadProjectAgentsMd: false as const }]) {
+        flush.mockRejectedValueOnce(new Error('save failed'))
+        await expect(bots.update(bot.id, updates)).rejects.toThrow('save failed')
+        expect(bots.list()[0]).toMatchObject({
+          projectId: 'A',
+          name: 'Reviewer',
+          loadProjectAgentsMd: false
+        })
+      }
+      const saved = await bots.update(bot.id, edit)
+      expect(saved.projectId).toBe('B')
+      expect(saved.loadProjectAgentsMd).toBeUndefined()
+    } finally {
+      flush.mockRestore()
+    }
+  })
+
   describe('avatar revision', () => {
     it('bumps on every picture, color or outfit write, the same value again included, and not on a rename', async () => {
       const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })

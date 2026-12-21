@@ -30,28 +30,30 @@ type BotProjectBindingGroupProps = {
 
 const STANDALONE_VALUE = '__standalone__'
 
-function useLocalCheckout(binding: ReturnType<typeof agentsMdBinding> | undefined): boolean {
+function useLocalCheckout(
+  botId: string,
+  binding: ReturnType<typeof agentsMdBinding> | undefined
+): boolean {
   const letter = binding?.path.match(/^([A-Za-z]):[\\/]/)?.[1]?.toUpperCase()
   const [verified, setVerified] = useState<typeof binding>()
   const windows = window.api.platform.get().platform === 'win32'
   useEffect(() => {
-    if (!windows || !letter || letter === 'C') {
+    if (!windows || !binding || !letter || letter === 'C') {
       return
     }
     let active = true
     void window.api.wslDriveProject
-      ?.mappedDrives([letter], { fresh: true })
-      .catch(() => [])
-      .then((answers) => {
+      ?.botDriveLocal?.(botId, binding)
+      .catch(() => false)
+      .then((local) => {
         if (active) {
-          const drive = answers?.find((entry) => entry.letter === letter)
-          setVerified(drive?.share === null ? binding : undefined)
+          setVerified(local === true ? binding : undefined)
         }
       })
     return () => {
       active = false
     }
-  }, [binding, letter, windows])
+  }, [binding, botId, letter, windows])
   return !!binding && (windows ? !!letter && (letter === 'C' || verified === binding) : !letter)
 }
 
@@ -73,7 +75,7 @@ export function BotProjectBindingGroup({
   const eligibility = useAppStoreFields(
     ['repos', 'projectHostSetups', 'settings'],
     ({ repos, projectHostSetups, settings }) =>
-      boundProject && supportsAgentsMd && local && supported
+      boundProject && supportsAgentsMd && local && supported && !bot.shareViewer
         ? agentsMdEligibility(
             boundProject.id,
             projects,
@@ -88,7 +90,7 @@ export function BotProjectBindingGroup({
     () => (boundProject && repo ? agentsMdBinding(boundProject.id, repo) : undefined),
     [boundProject, repo]
   )
-  const binding = useLocalCheckout(candidate) ? candidate : undefined
+  const binding = useLocalCheckout(bot.id, candidate) ? candidate : undefined
   const stale = bot.loadProjectAgentsMd && !matchesAgentsMdBinding(bot.loadProjectAgentsMd, binding)
   const detail = !local
     ? t(

@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { agentsMdBinding } from '../../../shared/bots/bot-project-agents-md'
 import type {
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
@@ -28,12 +29,13 @@ export type WslDriveProjectApi = {
   /**
    * Each drive letter's known share (null: a local disk); `letters` not yet known are classified
    * without reading them, unless `knownOnly`, which answers from settled answers alone.
-   * `fresh` requests one new drive answer and omits an unverified letter.
    */
   mappedDrives: (
     letters: readonly string[],
-    options?: { knownOnly?: boolean; fresh?: boolean }
+    options?: { knownOnly?: boolean }
   ) => Promise<{ letter: string; share: string | null }[]>
+  /** Advisory for a bound bot's non-system drive. The host checks again on enable. */
+  botDriveLocal: (botId: string, binding: ReturnType<typeof agentsMdBinding>) => Promise<boolean>
   /** Drops these repo ids from the queued "runs on Windows" notices, and only these. */
   ackRetiredNotices: (repoIds: readonly string[]) => Promise<void>
 }
@@ -46,5 +48,7 @@ export const wslDriveProjectApi: WslDriveProjectApi = {
     ipcRenderer.invoke('wslDriveProject:alignLineEndings', projectId),
   mappedDrives: (letters, options) =>
     ipcRenderer.invoke('wslDriveProject:mappedDrives', letters, options),
+  botDriveLocal: (botId, binding) =>
+    ipcRenderer.invoke('wslDriveProject:botDriveLocal', botId, binding),
   ackRetiredNotices: (repoIds) => ipcRenderer.invoke('wslDriveProject:ackRetiredNotices', repoIds)
 }

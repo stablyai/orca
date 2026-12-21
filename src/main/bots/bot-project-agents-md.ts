@@ -171,7 +171,17 @@ export async function readBoundedProjectInstructions(
           handle: await openDiscoveryPath(primaryRootPath, 'AGENTS.md').catch(() => null),
           inspected: null
         }
-      : await openExplicitInstructions(primaryRootPath, trimmed).catch(() => null)
+      : await openExplicitInstructions(primaryRootPath, trimmed).catch((error: unknown) => {
+          // A configured name may briefly disappear during a save. Restart all checks once.
+          return error instanceof Error &&
+            'code' in error &&
+            (error.code === 'ENOENT' || error.code === 'ESTALE')
+            ? 'retry'
+            : null
+        })
+    if (source === 'retry') {
+      continue
+    }
     if (!source?.handle) {
       return null
     }

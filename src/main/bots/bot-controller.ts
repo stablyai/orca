@@ -12,7 +12,8 @@ import {
   type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
-  saveBotHomeChange
+  saveBotHomeChange,
+  persistBotRevocation
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
@@ -221,12 +222,12 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
+  update(botId: string, edit: BotEdit, beforeSave?: () => void): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
-      const result = typeof edit === 'function' ? edit(home.bot) : edit
-      const updates = result instanceof Promise ? await result : result
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
+      const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
       }
@@ -250,9 +251,12 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
+      await persistBotRevocation(store, stored, next, updates, this.deps.notifyBotsWritten)
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
+      // The catalog may have changed while the home files were written.
+      beforeSave?.()
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
