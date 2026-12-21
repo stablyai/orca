@@ -3,6 +3,7 @@
 import type { EditorDraft } from '../persistence/workspace-layout-beside'
 import type {
   PublishedBrowserTab,
+  PublishedClosedTab,
   PublishedEditorFile,
   PublishedPane,
   PublishedTab,
@@ -75,7 +76,10 @@ export type PublishedLayoutRecords = { workspace: PublishedWorkspaceFields } & {
 /** One kind's changes: `set` adds or replaces by key; `order` is every key in order, sent when it changed. */
 export type LayoutRecordChanges<T> = { set?: T[]; removed?: string[]; order?: string[] }
 
-export type WorkspaceLayoutRecordChanges = { workspace?: PublishedWorkspaceFields } & {
+export type WorkspaceLayoutRecordChanges = {
+  workspace?: PublishedWorkspaceFields
+  closedTerminalTabs?: LayoutRecordChanges<PublishedClosedTab & { tabId: string }>
+} & {
   [Kind in PublishedRecordKind]?: LayoutRecordChanges<PublishedRecordKinds[Kind]>
 }
 

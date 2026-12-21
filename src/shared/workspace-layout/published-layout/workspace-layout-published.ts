@@ -119,7 +119,7 @@ export type PublishedClosedTab = LayoutClosedTab & { liveInLayout?: true }
 /** Addressed by its workspace key alone; which partition owns it stays the host's routing. */
 export type PublishedWorkspaceLayout = {
   worktreeId: string
-  /** Main's recorded terminal tab closes: a window cannot tell one from a tab it stops drawing. */
+  /** Desktop windows use main's close records to distinguish a closed tab from a missing one. */
   closedTerminalTabs?: Record<string, PublishedClosedTab>
   /** A window's share of some groups: main lays out others, whose tabs this window never sees. */
   hasHiddenGroups?: true
@@ -255,7 +255,6 @@ export function publishWorkspaceLayout(
   const hostId = executionHostOfPartition(partition)
   return {
     worktreeId: workspace.worktreeId,
-    ...(workspace.closedTerminalTabs ? { closedTerminalTabs: workspace.closedTerminalTabs } : {}),
     groups: workspace.groups.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, hostId)),

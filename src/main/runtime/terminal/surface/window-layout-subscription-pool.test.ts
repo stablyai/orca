@@ -1,5 +1,5 @@
 // Stage 2 §11 file 2: windows that draw some groups of one workspace get only their part, gaplessly.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
@@ -173,6 +173,35 @@ function expectParts(
   }
   expect(tabs.sort()).toEqual(shared.tabs.map((tab) => tab.id).sort())
 }
+
+it('tracks an old close as a hidden tab is laid out again and later exits', async () => {
+  const closedAt = 1_750_000_000_000
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(closedAt)
+  onTestFinished(() => clock.mockRestore())
+  const h = harness()
+  h.shares.set('window-a', { kind: 'groups', groupIds: new Set(['gA']) })
+  const close = { worktreeId: WS, closedAt, reason: 'user' } as const
+  h.session.closedTerminalTabTombstonesByTabId = { t3: close }
+  const window = h.open('window-a')
+  expect(replay(window)).toMatchObject({
+    hasHiddenGroups: true,
+    closedTerminalTabs: { t3: { closedAt: close.closedAt, reason: 'user', liveInLayout: true } }
+  })
+
+  await h.write(() => {
+    h.session.tabsByWorktree[WS] = h.session.tabsByWorktree[WS]!.filter((tab) => tab.id !== 't3')
+    h.session.unifiedTabs![WS] = h.session.unifiedTabs![WS]!.filter((tab) => tab.id !== 't3')
+    const hidden = h.session.tabGroups![WS]!.find((group) => group.id === 'gB')!
+    hidden.tabOrder = []
+    hidden.activeTabId = null
+    delete h.session.terminalLayoutsByTabId.t3
+  })
+
+  expect(replay(window)?.closedTerminalTabs).toEqual({
+    t3: { closedAt: close.closedAt, reason: 'user' }
+  })
+  window.sub.unsubscribe()
+})
 
 function frameKeys(window: Window, from: number): string[] {
   return window.events

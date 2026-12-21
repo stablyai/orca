@@ -1,4 +1,5 @@
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
+import { markLiveClosedTerminalTabs } from '../published-layout/workspace-layout-closed-tabs'
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
 import { TAB_CONTENT_TRAITS } from '../tab-groups/tab-types'
 import { visibleGroupTree } from './workspace-layout-client-visibility'
@@ -25,15 +26,7 @@ export function projectLayoutGroups(
   const tabs = layout.tabs.filter((tab) => tabIds.has(tab.id))
   // A tab reopened under its closed id, maybe in a group this window does not draw, is not closed;
   // its close keeps its time, so the tab's later exit is no new close.
-  const live = new Set(layout.tabs.map((tab) => tab.entityId))
-  const closedTerminalTabs =
-    layout.closedTerminalTabs &&
-    Object.fromEntries(
-      Object.entries(layout.closedTerminalTabs).map(([tabId, close]) => [
-        tabId,
-        live.has(tabId) ? { ...close, liveInLayout: true as const } : close
-      ])
-    )
+  const closedTerminalTabs = markLiveClosedTerminalTabs(layout.tabs, layout.closedTerminalTabs)
   const files = new Set(
     tabs.flatMap((tab) => {
       const file =

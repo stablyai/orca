@@ -30,7 +30,12 @@ export function publishedLayoutsOf(
   return Object.fromEntries(
     Object.entries(model.workspaces).map(([key, workspace]) => [
       key,
-      publishWorkspaceLayout(workspace, model.hostId)
+      {
+        ...publishWorkspaceLayout(workspace, model.hostId),
+        ...(workspace.closedTerminalTabs
+          ? { closedTerminalTabs: workspace.closedTerminalTabs }
+          : {})
+      }
     ])
   )
 }

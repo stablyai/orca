@@ -47,8 +47,13 @@ function split(shown: readonly string[], side: readonly string[]) {
   return { context, model: build(context, commands, model).model, windowGroupId }
 }
 
-const published = (model: ReturnType<typeof split>['model']) =>
-  publishWorkspaceLayout(model.workspaces[WORKSPACE]!, model.hostId)
+const published = (model: ReturnType<typeof split>['model']) => {
+  const workspace = model.workspaces[WORKSPACE]!
+  return {
+    ...publishWorkspaceLayout(workspace, model.hostId),
+    closedTerminalTabs: workspace.closedTerminalTabs
+  }
+}
 
 describe('a window share of some groups', () => {
   it('keeps every close with its time, marked live while main lays its tab out again', () => {
