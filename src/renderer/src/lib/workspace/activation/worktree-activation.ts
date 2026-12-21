@@ -83,6 +83,7 @@ export function activateAndRevealWorktreeWithOutcome(
       stampsVisit: !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null
     }),
+    ...(opts?.existingTabOnly ? { existingTabOnly: true } : {}),
     ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
   })
   if (activated === false) {

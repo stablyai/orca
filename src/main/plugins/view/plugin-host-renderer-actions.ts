@@ -4,12 +4,15 @@ import {
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
-import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  PluginHostCallError,
+  type PluginHostCallScope
+} from '../workers/host-api/plugin-host-call-scope'
 import type { TerminalJumpList } from '../../../shared/plugins/workers/plugin-host-api-terminal-methods'
 
 export type PluginHostRendererActions = {
   listTerminalJumpTargets(): Promise<TerminalJumpList>
-  jumpToTerminal(targetId: string): Promise<boolean>
+  jumpToTerminal(targetId: string, scope: PluginHostCallScope): Promise<boolean>
   openFile(worktreeId: string, relativePath: string): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
@@ -17,7 +20,8 @@ export type PluginHostRendererActions = {
 
 /** Sends one request to the owning renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  scope?: PluginHostCallScope
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -27,8 +31,11 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<Extract<PluginViewReply, { ok: true }>> {
-  const pending = request?.(body) ?? null
+async function ask(
+  body: PluginViewRequestBody,
+  scope?: PluginHostCallScope
+): Promise<Extract<PluginViewReply, { ok: true }>> {
+  const pending = request?.(body, scope) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
@@ -60,8 +67,8 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
           }
           return terminalJumpList
         },
-        jumpToTerminal: async (targetId) =>
-          (await ask({ kind: 'jump-to-terminal', targetId })).accepted === true,
+        jumpToTerminal: async (targetId, scope) =>
+          (await ask({ kind: 'jump-to-terminal', targetId }, scope)).accepted === true,
         openFile: (worktreeId, relativePath) =>
           perform({ kind: 'open-file', worktreeId, relativePath }),
         runAction: (action) => perform({ kind: 'run-action', action }),

@@ -101,7 +101,11 @@ function validateTarget(
 
 export function activateWorkspaceTabPaletteResult(
   result: WorkspaceTabPaletteActivationTarget,
-  options?: { existingTabOnly: true; stillLive: () => boolean }
+  options?: {
+    existingTabOnly: true
+    stillLive: () => boolean
+    authorizeFocus?: () => Promise<boolean>
+  }
 ): WorkspaceTabPaletteActivationResult {
   const initialState = useAppStore.getState()
   const initialFailure = validateTarget(initialState, result)
@@ -163,6 +167,7 @@ export function activateWorkspaceTabPaletteResult(
       result.entityId,
       activeLeafId,
       options && {
+        authorizeFocus: options.authorizeFocus,
         shouldFocus: () => {
           const current = useAppStore.getState()
           return (

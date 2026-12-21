@@ -8,12 +8,14 @@ function cssAttributeString(value: string): string {
 }
 
 let pendingFocusFrameIds: number[] = []
+let focusSequence = 0
 
 type FocusTerminalTabSurfaceOptions = {
   onlyIfFocusUnclaimed?: boolean
   /** Rename return only: claim an idle chat composer now instead of queueing a replayable reveal request. */
   oneShotChatComposerFocus?: boolean
   shouldFocus?: () => boolean
+  authorizeFocus?: () => Promise<boolean>
   onImeRefocusSkipped?: (activeElement: Element | null) => void
   refreshImeContext?: boolean
 }
@@ -58,10 +60,17 @@ export function focusTerminalTabSurface(
   options: FocusTerminalTabSurfaceOptions = {}
 ): void {
   cancelPendingFocusFrames()
+  const sequence = ++focusSequence
   const firstFrameId = requestAnimationFrame(() => {
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
-    const secondFrameId = requestAnimationFrame(() => {
+    const secondFrameId = requestAnimationFrame(async () => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
+      if (
+        options.authorizeFocus &&
+        (!(await options.authorizeFocus().catch(() => false)) || sequence !== focusSequence)
+      ) {
+        return
+      }
       // A queued focus may run after inline rename mounts; do not blur and prematurely commit its input.
       if (
         options.shouldFocus?.() === false ||

@@ -1,4 +1,5 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { isTerminalActivationSpawnSettled } from '@/components/terminal-pane/parking/retention/settled-activation-spawn'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -68,7 +69,7 @@ function liveTab(
     !groups[0].tabOrder.includes(tabId) ||
     terminals.length !== 1 ||
     terminal.worktreeId !== worktreeId ||
-    terminal.pendingActivationSpawn ||
+    (terminal.pendingActivationSpawn && !isTerminalActivationSpawnSettled(state, entityId)) ||
     sleepingAgentRecordIndex.hasTabPrefix(state.sleepingAgentSessionsByPaneKey, entityId)
   ) {
     return null
@@ -115,7 +116,7 @@ function liveTab(
   return { identity, activation, worktree, terminal }
 }
 
-export function listTerminalJumpTargets(): TerminalJumpList {
+export function listTerminalJumpTargets(retain: readonly string[] = []): TerminalJumpList {
   const state = useAppStore.getState()
   const ambiguous = findAmbiguousWorktreeIds(getPaletteOwnershipWorktreeIds(state))
   const previous = new Map(Array.from(targets, ([id, t]) => [t.identity, id]))
@@ -146,11 +147,18 @@ export function listTerminalJumpTargets(): TerminalJumpList {
       })
     }
   }
+  // Keep the last published targets usable if another window fails this refresh.
+  for (const id of retain) {
+    const target = targets.get(id)
+    if (target) {
+      next.set(id, target)
+    }
+  }
   targets = next
   return list
 }
 
-export function jumpToTerminal(targetId: string): boolean {
+export function jumpToTerminal(targetId: string, authorizeFocus?: () => Promise<boolean>): boolean {
   const target = targets.get(targetId)
   if (!target) {
     return false
@@ -164,6 +172,7 @@ export function jumpToTerminal(targetId: string): boolean {
   return (
     activateWorkspaceTabPaletteResult(row.activation, {
       existingTabOnly: true,
+      authorizeFocus,
       stillLive: () => resolve()?.identity === target.identity
     }).status === 'activated'
   )

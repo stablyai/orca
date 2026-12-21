@@ -235,13 +235,21 @@ export async function handlePluginViewRequest(
         return {
           requestId: request.requestId,
           ok: true,
-          terminalJumpList: listTerminalJumpTargets()
+          terminalJumpList: listTerminalJumpTargets(request.retain)
         }
       case 'jump-to-terminal':
         return {
           requestId: request.requestId,
           ok: true,
-          accepted: jumpToTerminal(request.targetId)
+          accepted:
+            (await window.api.plugins?.authorizeTerminalJump?.(request.requestId, 'select')) ===
+              true &&
+            jumpToTerminal(
+              request.targetId,
+              () =>
+                window.api.plugins?.authorizeTerminalJump?.(request.requestId, 'focus') ??
+                Promise.resolve(false)
+            )
         }
       case 'open-panel':
         return await openPanel(request)

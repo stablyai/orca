@@ -14,6 +14,7 @@ export const worktreeSliceInitialState: Pick<
   | 'activeWorktreeId'
   | 'activeWorkspaceKey'
   | 'activeWorkspaceExecutionHostId'
+  | 'skipStartupRecoveryForWorktreeId'
   | 'pendingWorktreeCreations'
   | 'activePendingCreationId'
   | 'renamingWorktreeId'
@@ -41,6 +42,7 @@ export const worktreeSliceInitialState: Pick<
   activeWorktreeId: null,
   activeWorkspaceKey: null,
   activeWorkspaceExecutionHostId: null,
+  skipStartupRecoveryForWorktreeId: null,
   pendingWorktreeCreations: {},
   activePendingCreationId: null,
   renamingWorktreeId: null,

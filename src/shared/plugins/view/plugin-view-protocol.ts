@@ -58,7 +58,7 @@ export type PluginViewEditorCapture = {
 }
 
 export type PluginViewRequestBody =
-  | { kind: 'list-terminal-jump-targets' }
+  | { kind: 'list-terminal-jump-targets'; retain?: string[] }
   | { kind: 'jump-to-terminal'; targetId: string }
   | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
   | {

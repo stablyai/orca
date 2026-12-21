@@ -40,6 +40,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:panelAction',
   'plugins:panelState',
   'plugins:invokeCommand',
+  'plugins:authorizeTerminalJump',
   'plugins:getLogs',
   'plugins:refresh'
 ] as const

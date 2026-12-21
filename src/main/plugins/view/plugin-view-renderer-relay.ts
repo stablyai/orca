@@ -15,12 +15,12 @@ export const PLUGIN_VIEW_RENDERER_UNAVAILABLE = 'renderer_unavailable'
 export function requestPluginViewFromRenderer(
   webContents: WebContents,
   body: PluginViewRequestBody,
-  timeoutMs: number
+  timeoutMs: number,
+  requestId: string = randomUUID()
 ): Promise<PluginViewReply> {
   if (webContents.isDestroyed()) {
     return Promise.reject(new Error(PLUGIN_VIEW_RENDERER_UNAVAILABLE))
   }
-  const requestId = randomUUID()
   return new Promise<PluginViewReply>((resolve, reject) => {
     const releases: (() => void)[] = []
     let settled = false

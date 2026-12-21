@@ -10,7 +10,7 @@ it('does not redirect a listed target to a replacement PTY under the same tab id
   const worktreeId = 'repo::/sample'
   const groupId = 'group'
   const id = 'tab'
-  const tab = makeTab({ id, worktreeId, ptyId: 'old' })
+  const tab = makeTab({ id, worktreeId, ptyId: 'old', pendingActivationSpawn: true })
   try {
     useAppStore.setState({
       worktreesByRepo: {

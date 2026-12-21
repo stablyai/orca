@@ -76,11 +76,10 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
   if (
-    state.setActiveFolderWorkspace(
-      folderWorkspaceId,
-      opts?.executionHostId,
-      opts?.fromOwnerRouting ? { fromOwnerRouting: true } : undefined
-    ) === false
+    state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
+      fromOwnerRouting: opts?.fromOwnerRouting,
+      existingTabOnly: opts?.existingTabOnly
+    }) === false
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
