@@ -78,6 +78,7 @@ export function useBotGroupSessions(): {
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   target,
   turn,
+  chosen = false,
   visible,
   report
 }: {
@@ -88,6 +89,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
     personOperationIds?: ReadonlySet<string>
   }
+  chosen?: boolean
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
@@ -99,6 +101,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     target,
     isVisible: visible,
     readRailOutline: false,
+    readComposerOptions: chosen,
     queueFollowUps: true,
     ...structuredAgentSessionHostExecutionArgs(hostExecution)
   })
