@@ -59,7 +59,7 @@ export type GitHubProjectField =
       dataType: 'SINGLE_SELECT'
       options: GitHubProjectSingleSelectOption[]
       /** Org issue-field options for sort/group order only; not project item write targets. */
-      issueFieldOptions?: GitHubProjectSingleSelectOption[]
+      issueFieldOptions?: Pick<GitHubProjectSingleSelectOption, 'id' | 'name'>[]
     }
   | {
       kind: 'iteration'

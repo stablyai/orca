@@ -71,15 +71,16 @@ export const createProjectActions = (
     const request = (async (): Promise<GetProjectViewTableResult> => {
       await acquireWorkItemSlot()
       try {
+        const tableArgs = options?.force ? { ...args, force: true } : args
         const envelope =
           target.kind === 'environment'
             ? await callRuntimeRpc<GetProjectViewTableResult>(
                 target,
                 'github.project.viewTable',
-                args,
+                tableArgs,
                 { timeoutMs: 60_000 }
               )
-            : await window.api.gh.getProjectViewTable(args)
+            : await window.api.gh.getProjectViewTable(tableArgs)
         if (envelope.ok) {
           // Board rows are partial and unversioned: they can only ask task records to verify.
           get().githubTaskCache.observeProject(envelope.data, target)

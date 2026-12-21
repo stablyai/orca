@@ -18,6 +18,8 @@ export type GetProjectViewTableArgs = {
   viewName?: string
   /** Fetch-only GitHub search override; never mutates the saved view filter. Undefined uses the saved filter, while empty clears it and has a distinct cache key. */
   queryOverride?: string
+  /** User-requested refresh: also refetches cached issue-field options. Older hosts ignore it. */
+  force?: boolean
 }
 
 export type ProjectWorkItemDetailsBySlugArgs = WakeWslDistroArg & {

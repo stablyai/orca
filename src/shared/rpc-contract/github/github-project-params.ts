@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SlugRepo } from './github-repo-target-params'
-import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 
 export const SlugAssignableUsers = lazyZodSchema(() =>
@@ -22,7 +22,8 @@ export const ProjectViewTable = lazyZodSchema(() =>
     viewId: OptionalString,
     viewNumber: z.number().int().positive().optional(),
     viewName: OptionalString,
-    queryOverride: OptionalString
+    queryOverride: OptionalString,
+    force: OptionalBoolean
   })
 )
 

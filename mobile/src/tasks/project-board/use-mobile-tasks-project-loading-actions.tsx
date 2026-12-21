@@ -115,7 +115,10 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
             ownerType: activeGitHubProject.ownerType,
             projectNumber: activeGitHubProject.number,
             viewId: activeGitHubProjectViewId,
-            ...(options.queryOverride !== undefined ? { queryOverride: options.queryOverride } : {})
+            ...(options.queryOverride !== undefined
+              ? { queryOverride: options.queryOverride }
+              : {}),
+            ...(options.force ? { force: true } : {})
           },
           { timeoutMs: 60_000 }
         )
