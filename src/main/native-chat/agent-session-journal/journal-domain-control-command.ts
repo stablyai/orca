@@ -129,7 +129,10 @@ export function applyJournalDomainControlCommand(
         }
       }
       result.value = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
-        db.prepare(`UPDATE journal_chat_state SET queue_resumed_sequence=?
+        const mark = operation.onlyRestarted
+          ? 'queue_restart_released_sequence'
+          : 'queue_resumed_sequence'
+        db.prepare(`UPDATE journal_chat_state SET ${mark}=?
           WHERE session_id=? AND epoch=?`).run(sequence, target.sessionId, target.epoch)
       })
       return result

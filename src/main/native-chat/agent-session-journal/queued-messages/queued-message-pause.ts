@@ -52,6 +52,7 @@ type QueueCard = {
   state: string
   holdReason: string | null
   queuedAt: AgentJournalCursor | null
+  mailHoldSequence?: number
   unattended?: boolean
   body?: journalTypes.AgentJournalMessageItem
 }
@@ -196,17 +197,9 @@ export function deriveQueuePauses(
   })
 }
 
-function heldSince(
-  sequence: number,
-  card: QueueCard,
-  input: {
-    marks: JournalQueuePauseMarks
-    latestAcceptedTurnSequence: number
-    latestPersonAcceptedTurnSequence?: number
-  }
-): boolean {
+function heldSince(sequence: number, card: QueueCard, input: QueuePauseFacts): boolean {
   const accepted =
-    card.unattended === false || card.body?.origin === 'automation-run'
+    (card.unattended !== true && !card.body?.from) || card.body?.origin === 'automation-run'
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
       : input.latestAcceptedTurnSequence
   return sequence > Math.max(accepted, input.marks.resumedSequence)
@@ -239,6 +232,7 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
     since === null ||
     card.queuedAt === null ||
     card.queuedAt.epoch !== since.epoch ||
+    (pause.reason === 'restarted' && card.mailHoldSequence === since.sequence) ||
     card.queuedAt.sequence < since.sequence
   )
 }

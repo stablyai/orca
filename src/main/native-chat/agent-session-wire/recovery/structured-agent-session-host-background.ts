@@ -143,6 +143,7 @@ export function start(
     async updateMailHold(id, saved, cut, holds) {
       const { store, usageLimitAutoContinue: auto } = context.deps
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
+      const binding = holds.attributionBinding(id)
       const current = () => {
         const record = store.getRecord(id)
         const ended =
@@ -152,6 +153,8 @@ export function start(
           record?.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&
           !auto?.isWorkspaceAsleep(record.location.workspaceId) &&
+          binding !== undefined &&
+          binding.witness === auto?.accountWitness?.(record.provider) &&
           !isUsageLimitCutStillBlocked(id, cut, holds, context.now())
         )
       }
@@ -172,7 +175,7 @@ export function start(
           session = await host.conversation(id)
         }
         const queue = session.journal.queuedMessages
-        const previous = queue.mailRelease?.turnItemId
+        const previous = queue.releasedMailTurn
         queue.mailRelease = current() ? { turnItemId: cut.turnItemId, current } : undefined
         if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
           host.wakeQueuedMessages(id)

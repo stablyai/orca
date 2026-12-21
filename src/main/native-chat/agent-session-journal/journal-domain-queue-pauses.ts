@@ -190,6 +190,32 @@ export function protectDraftsOnMailRelease(
   }
 }
 
+export function draftMailHold(
+  db: Database.Database,
+  target: Target,
+  input: { unattended?: boolean; body: { from?: AgentMessageSource } }
+): { mailHoldSequence?: number } {
+  if (input.unattended || input.body.from) {
+    return {}
+  }
+  const admission = db
+    .prepare(`SELECT head.queue_held_sequence, json_extract(attempt.admission_body_json, '$.from') AS sender
+      FROM journal_chat_state head CROSS JOIN journal_submission_attempts attempt
+      WHERE head.session_id=? AND head.epoch=? AND head.queue_held_sequence>head.queue_resumed_sequence
+        AND attempt.session_id=head.session_id AND attempt.epoch=head.epoch
+        AND attempt.current=1 AND attempt.submitted_sequence=head.queue_held_sequence`)
+    .get(target.sessionId, target.epoch)
+  if (
+    typeof admission?.sender !== 'string' ||
+    !orchestrationMailNotice(JSON.parse(admission.sender))
+  ) {
+    return {}
+  }
+  const held = Number(admission.queue_held_sequence)
+  const { failedAt } = readJournalDomainQueueFailure(db, target)
+  return failedAt && held >= failedAt ? { mailHoldSequence: held } : {}
+}
+
 /** The command appends its own reopen event before the admission event. Every cause raises the
  *  reopen boundary, which older builds read; a close or split also raises the held one, which a
  *  restart release never lifts. */
