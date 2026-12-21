@@ -18,7 +18,12 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../src/shared/testing/operation-count.test-support'
-import { publishHostBots } from '../../../../bots/host-bot-store'
+import {
+  publishHostBotOthersWork,
+  publishHostBots,
+  publishHostBotStatuses,
+  useAllListedHostBots
+} from '../../../../bots/host-bot-store'
 import { hostBotsKey } from '../../../../bots/host-bots-read'
 import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import { HostStatusGatesContext } from '../../../../components/host-connection/host-protocol-gates-context'
@@ -28,7 +33,9 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { retainHostEventRouter } from '../../../../query/host-event-router'
 import { relayHostsFeed } from '../../../../worktree/execution-hosts/relay-hosts-feed'
+import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import {
   useMobileNativeChatMentionBots,
   type MentionBots
@@ -62,8 +69,14 @@ vi.mock('../../../../host-catalog/host-store', () => ({
   loadHostCatalog: async () => catalogState.entries
 }))
 
-vi.mock('../../../../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => (_key: string, fallback?: string) => fallback ?? ''
+vi.mock('../../../../i18n/use-mobile-translation', () => {
+  const translate = (_key: string, fallback?: string) => fallback ?? ''
+  return { useMobileTranslation: () => translate }
+})
+
+vi.mock('./mobile-native-chat-recent-mentions', () => ({
+  useMobileNativeChatRecentMentions: () => [],
+  recordMobileNativeChatRecentMention: () => {}
 }))
 
 const CAPABILITIES = [
@@ -140,12 +153,24 @@ function makePairedServers(count: number): PairedServerListItem[] {
   }))
 }
 
+function reqExec(args: readonly unknown[]): string | undefined {
+  const env =
+    typeof args[2] === 'object' && args[2] && 'envelope' in args[2] ? args[2].envelope : null
+  return typeof env === 'object' &&
+    env &&
+    'executionHost' in env &&
+    typeof env.executionHost === 'string'
+    ? env.executionHost
+    : undefined
+}
+
 function wireAutoResponses(
   client: FakeRpcClient,
   hosts: readonly MobileRelayHost[],
-  pairedServers: readonly PairedServerListItem[]
+  pairedServers: readonly PairedServerListItem[],
+  isEmptyServer: (exec: string) => boolean = () => false
 ): void {
-  const answer = (method: string, params: unknown): unknown => {
+  const answer = (method: string, params: unknown, exec?: string): unknown => {
     if (
       method === 'mobileRelay.request' &&
       typeof params === 'object' &&
@@ -153,7 +178,7 @@ function wireAutoResponses(
       'method' in params &&
       typeof params.method === 'string'
     ) {
-      return answer(params.method, 'params' in params ? params.params : undefined)
+      return answer(params.method, 'params' in params ? params.params : undefined, exec)
     }
     if (method === MOBILE_RELAY_HOSTS_LIST_METHOD) {
       return { hosts }
@@ -161,19 +186,29 @@ function wireAutoResponses(
     if (method === 'status.get') {
       return {
         capabilities: [...CAPABILITIES],
-        installationId: 'inst-desktop',
+        hostDescriptor: { installationId: exec ? `inst-${exec}` : 'inst-desktop' },
         runtimeId: 'rt-desktop'
       }
     }
     if (method === 'bots.list') {
       return {
-        bots: [makeBot('bot-1', 'Helper')],
+        bots:
+          exec && isEmptyServer(exec)
+            ? []
+            : [makeBot(exec ? `bot-${exec}` : 'bot-1', exec ? `Bot ${exec}` : 'Helper')],
         botsEnabled: true,
         hideBotCreatedWorkspaces: false
       }
     }
     if (method === 'bots.roster') {
-      return { bots: [{ id: 'bot-1', specialty: 'Reviews changes' }] }
+      return {
+        bots: [
+          {
+            id: exec ? `bot-${exec}` : 'bot-1',
+            specialty: exec ? `Serves ${exec}` : 'Reviews changes'
+          }
+        ]
+      }
     }
     if (method === 'pairedServerAsks.servers') {
       return { servers: pairedServers }
@@ -184,7 +219,11 @@ function wireAutoResponses(
   client.sendRequest = (method, params, options) => {
     const promise = baseRequest(method, params, options)
     const pending = client.requests.at(-1)
-    pending?.resolve(rpcSuccess(`rpc-${client.requests.length}`, answer(method, params)))
+    const exec =
+      typeof options?.envelope?.executionHost === 'string'
+        ? options.envelope.executionHost
+        : undefined
+    pending?.resolve(rpcSuccess(`rpc-${client.requests.length}`, answer(method, params, exec)))
     return promise
   }
 }
@@ -195,6 +234,30 @@ async function flushMicrotasks(): Promise<void> {
       await new Promise<void>((resolve) => notifyManager.schedule(resolve))
     })
   }
+}
+
+function mountProbe(qc: QueryClient, Probe: () => null): ReactTestRenderer {
+  let renderer!: ReactTestRenderer
+  const value = {
+    hostCapabilities: [...CAPABILITIES],
+    desktopAppVersion: '1.0.0',
+    compatVerdict: { kind: 'ok' as const },
+    hostProtocolWindow: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
+    statusPending: false,
+    statusReadable: true,
+    floatingWorkspaceEnabled: false,
+    hostInstallationId: 'inst-desktop'
+  }
+  act(() => {
+    renderer = create(
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        createElement(HostStatusGatesContext.Provider, { value }, createElement(Probe))
+      )
+    )
+  })
+  return renderer
 }
 
 describe('open @ menu operation-count contract (#69245)', () => {
@@ -211,11 +274,18 @@ describe('open @ menu operation-count contract (#69245)', () => {
           const hostKey = hostBotsKey(pairedHostId)
           catalogState.entries.splice(0, catalogState.entries.length, ...makePairedCatalog(size))
           const client = createFakeRpcClient()
-          wireAutoResponses(client, makeRelayHosts(size), makePairedServers(size))
+          const relayHosts = makeRelayHosts(size)
+          wireAutoResponses(client, relayHosts, makePairedServers(size), () => true)
           publishHostBots(hostKey, {
             bots: [makeBot('bot-1', 'Helper')],
             hideBotCreated: false
           })
+          for (const s of relayHosts) {
+            publishHostBots(hostBotsKey(pairedHostId, s.hostId), {
+              bots: [],
+              hideBotCreated: false
+            })
+          }
           await relayHostsFeed(client).read()
 
           let api: MentionBots | undefined
@@ -256,17 +326,20 @@ describe('open @ menu operation-count contract (#69245)', () => {
           })
           await flushMicrotasks()
           io.spy('rpc', client, 'sendRequest')
-          return { renderer, getApi: () => api }
+          return { renderer, client, getApi: () => api }
         },
-        async ({ getApi }) => {
+        async ({ getApi, client }) => {
           act(() => {
             getApi()?.opened(true)
           })
           await flushMicrotasks()
           expect(getApi()?.bots[0]?.purpose).toBe('Reviews changes')
+          expect(
+            client.requests.filter((r) => r.method === 'bots.roster' && reqExec(r.args))
+          ).toHaveLength(0)
         },
         {
-          n: 2,
+          n: 5,
           ceiling: { fs: 0, rpc: 1, sql: 0 },
           io,
           cleanup: ({ renderer }) => {
@@ -274,6 +347,98 @@ describe('open @ menu operation-count contract (#69245)', () => {
             act(() => {
               renderer.unmount()
             })
+          }
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('coalesces cold reads, skips empty rosters, ignores 20 ticks/s, and does 0 RPCs/clones/rebuilds on warm @ open (K=5, K=50)', async () => {
+    const io = countIo()
+    const isEmpty = (exec: string) => Number(exec.slice('runtime:srv-'.length)) % 2 === 0
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          const pairedHostId = `cross-scale-${size}`
+          const hostKey = hostBotsKey(pairedHostId)
+          const client = createFakeRpcClient()
+          const relayHosts = makeRelayHosts(size)
+          wireAutoResponses(client, relayHosts, makePairedServers(size), isEmpty)
+          publishHostBots(hostKey, { bots: [makeBot('bot-1', 'Helper')], hideBotCreated: false })
+          await relayHostsFeed(client).read()
+          const qc = new QueryClient()
+          const router = retainHostEventRouter(qc, pairedHostId, client)
+          client.streams[0]?.emit({ type: 'ready' })
+          let api: MentionBots | undefined
+          let catalog: ReadonlyMap<string, readonly PhoneBot[]> | undefined
+          let matcher: ReturnType<typeof useMobileNativeChatMentionBotMenu>['nameMatches']
+          let renders = 0
+          const renderer = mountProbe(qc, () => {
+            renders += 1
+            catalog = useAllListedHostBots(true)
+            api = useMobileNativeChatMentionBots(true, { client, hostKey, pairedHostId })
+            matcher = useMobileNativeChatMentionBotMenu(api).nameMatches
+            return null
+          })
+          await flushMicrotasks()
+          act(() => api?.opened(true))
+          for (let i = 0; i < 12; i += 1) {
+            await flushMicrotasks()
+          }
+          const nonEmpty = relayHosts.filter((h) => !isEmpty(h.hostId)).length
+          const rosters = client.requests.filter(
+            (r) => r.method === 'bots.roster' && reqExec(r.args)
+          )
+          expect(client.requests.filter((r) => r.method === 'bots.list')).toHaveLength(size)
+          expect(rosters).toHaveLength(nonEmpty)
+          expect(rosters.every((r) => !isEmpty(reqExec(r.args)!))).toBe(true)
+          expect(api?.bots).toHaveLength(1 + nonEmpty)
+          expect(api?.bots[1]?.hostLabel).toBe('Server 1')
+          expect(api?.bots[1]?.purpose).toBe('Serves runtime:srv-1')
+          const beforeTicks = [client.requests.length, renders, api?.bots]
+          await act(async () => {
+            for (let tick = 0; tick < 20; tick += 1) {
+              publishHostBotStatuses(hostKey, new Map([['bot-1', tick % 2 ? 'active' : 'working']]))
+              publishHostBotOthersWork(hostKey, {})
+              publishHostBotStatuses(
+                hostBotsKey(pairedHostId, relayHosts[tick % size]!.hostId),
+                new Map([[`bot-runtime:srv-${tick % size}`, 'working']])
+              )
+            }
+            client.streams[0]!.emit({ type: 'botsChanged', kinds: ['status'] })
+            client.streams[0]!.emit({
+              type: 'botsChanged',
+              kinds: ['workers', 'chats', 'threads', 'items', 'groups', 'access']
+            })
+          })
+          await flushMicrotasks()
+          expect([client.requests.length, renders, api?.bots]).toEqual(beforeTicks)
+          act(() => api?.opened(false))
+          await flushMicrotasks()
+          const base = { catalog, bots: api?.bots, matcher }
+          io.spy('rpc', client, 'sendRequest')
+          return { renderer, router, base, read: () => ({ api, catalog, matcher }) }
+        },
+        async ({ base, read }) => {
+          for (let i = 0; i < 10; i += 1) {
+            act(() => read().api?.opened(true))
+            await flushMicrotasks()
+            expect(read().catalog).toBe(base.catalog)
+            expect(read().api?.bots).toBe(base.bots)
+            expect(read().matcher).toBe(base.matcher)
+            act(() => read().api?.opened(false))
+            await flushMicrotasks()
+          }
+        },
+        {
+          n: 5,
+          ceiling: { fs: 0, rpc: 0, sql: 0 },
+          io,
+          cleanup: ({ renderer, router }) => {
+            router.release()
+            act(() => renderer.unmount())
           }
         }
       )

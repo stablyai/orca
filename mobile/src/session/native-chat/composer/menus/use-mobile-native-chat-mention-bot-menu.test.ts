@@ -219,4 +219,46 @@ describe('useMobileNativeChatMentionBotMenu', () => {
       ['Alpha', 'bots']
     ])
   })
+
+  it('keeps same bot.id across hosts distinct, restricts Chats to active host, and emits server/client tokens', () => {
+    const local = makeBot('mac\nlocal', 'shared', 'Devex')
+    const srv: MentionBot = {
+      ...makeBot('mac\nruntime:cloud', 'shared', 'Devex'),
+      server: 'cloud',
+      hostLabel: 'Cloud'
+    }
+    const cli: MentionBot = {
+      ...makeBot('other\nlocal', 'shared', 'Devex'),
+      client: 'i-mac',
+      hostLabel: 'Mac'
+    }
+    const bots = makeBots([local, srv, cli])
+    const mounted = mountMenu(bots)
+    const rows = mounted
+      .api()
+      .listed(mentionOf(''), [])
+      .filter((r): r is Extract<MentionBotRow, { kind: 'bot' }> => r.kind === 'bot')
+    expect(rows.map((r) => [r.bot.key, r.chats])).toEqual([
+      ['mac\nlocal\0shared', true],
+      ['mac\nruntime:cloud\0shared', false],
+      ['other\nlocal\0shared', false]
+    ])
+    act(() => mounted.api().openChats(rows[1]!, mentionOf('')))
+    expect(bots.readChats).not.toHaveBeenCalled()
+    let tokens: (string | null)[] = []
+    act(() => {
+      tokens = rows.map((r) => mounted.api().pick(r, mentionOf('')))
+    })
+    expect(tokens).toEqual([
+      '[Bot: Devex](bot:shared)',
+      '[Bot: Devex](bot:shared@cloud)',
+      '[Bot: Devex](bot:shared@client:i-mac)'
+    ])
+    mounted.update(makeBots([local]))
+    let stale: string | null = 'x'
+    act(() => {
+      stale = mounted.api().pick(rows[1]!, mentionOf(''))
+    })
+    expect(stale).toBeNull()
+  })
 })

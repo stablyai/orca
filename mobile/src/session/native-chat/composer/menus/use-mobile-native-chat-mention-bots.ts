@@ -19,6 +19,7 @@ import {
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { useBotPurposes } from '../../../../bots/use-bot-purposes'
+import { useMobilePairedServerMentions } from '../../../../bots/use-mobile-paired-server-mentions'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
@@ -45,6 +46,10 @@ export type MentionBot = {
   own: boolean
   /** What it is for, from its SOUL.md; never for the chat's own bot. */
   purpose?: string
+  server?: string
+  client?: string
+  hostLabel?: string
+  hostOffline?: boolean
 }
 
 export type MentionBotChats =
@@ -100,12 +105,32 @@ export function useMobileNativeChatMentionBots(
   const requestSeq = useRef(0)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
+  const [warmedKey, setWarmedKey] = useState<string | null>(null)
+  const opened = useCallback(
+    (next: boolean) => {
+      setOpen(next)
+      if (next && hostKey) {
+        setWarmedKey(hostKey)
+      }
+    },
+    [hostKey]
+  )
+  const warmed = listsBots && hostKey !== null && (open || warmedKey === hostKey)
   const purposes = useBotPurposes(
     client,
     target?.pairedHostId,
     target?.executionHost,
     open && listsBots && !!listing?.length
   )
+  const crossHostBots = useMobilePairedServerMentions({
+    open,
+    warmed,
+    enabled: listsBots,
+    client,
+    hostKey,
+    pairedHostId: target?.pairedHostId ?? null,
+    executionHost: target?.executionHost
+  })
 
   // Drop stale chat reads when switching hosts or clients.
   useEffect(() => {
@@ -116,7 +141,7 @@ export function useMobileNativeChatMentionBots(
     setReads((cur) => (cur.size === 0 ? cur : EMPTY_READS))
   }, [client, hostKey, listsBots])
 
-  const bots = useMemo(() => {
+  const activeBots = useMemo(() => {
     if (!listing || !hostKey) {
       return NO_BOTS
     }
@@ -141,6 +166,13 @@ export function useMobileNativeChatMentionBots(
     const own = listed.filter((bot) => bot.own && chatPicks)
     return [...own, ...listed.filter((bot) => !bot.own)]
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
+
+  const bots = useMemo(() => {
+    if (crossHostBots.length === 0) {
+      return activeBots
+    }
+    return activeBots.length === 0 ? crossHostBots : [...activeBots, ...crossHostBots]
+  }, [activeBots, crossHostBots])
 
   // `@` lists what the shared store holds; a chat opened before any screen read the host's bots reads them once.
   const listed = listing !== undefined
@@ -201,10 +233,10 @@ export function useMobileNativeChatMentionBots(
             chatPicks,
             chats: (botKey: string) => reads.get(readKey(callerSessionId, botKey)),
             readChats,
-            opened: setOpen
+            opened
           }
         : undefined,
-    [listsBots, bots, chatPicks, reads, readChats, callerSessionId]
+    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, opened]
   )
 }
 
