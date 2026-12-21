@@ -91,7 +91,8 @@ export function mobileNativeChatStepCommandDetail(
   > | null
 ): string | null {
   if (!label?.command) {
-    return null
+    // A generic row (e.g. an ACP title) that carries a command opens to it, as desktop's does.
+    return label?.commandDetail ?? null
   }
   const command = label.commandDetail ?? label.fullCommand ?? (label.target || null)
   return command && command.trim().length > 0 ? command : null
