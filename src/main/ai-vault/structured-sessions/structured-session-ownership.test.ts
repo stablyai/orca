@@ -29,6 +29,26 @@ it.each([
   ).rejects.toThrow('agent_session_conflict')
 })
 
+it('blocks an Agent Teams lead from writing a chat-owned Claude session but allows a fork', async () => {
+  installOwnership({ provider: 'claude' })
+  const command = `env FOO=1 orca-ide claude-teams --resume ${PROVIDER_SESSION}`
+  const ensure = async () => undefined
+  await expect(assertLegacyAiVaultResumeCommandAllowed(command, ensure)).rejects.toThrow(
+    'agent_session_conflict'
+  )
+  await assertLegacyAiVaultResumeCommandAllowed(`${command} --fork-session`, ensure)
+  await assertLegacyAiVaultResumeCommandAllowed(
+    'orca-ide claude-teams --append-system-prompt --continue',
+    ensure
+  )
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed(
+      `${command} --append-system-prompt --fork-session`,
+      ensure
+    )
+  ).rejects.toThrow('agent_session_conflict')
+})
+
 it('lists a Cursor ACP session only as its owning chat, previewed from the last turn', () => {
   const owned = '6f1c2a54-0d4e-4c55-9a7e-2b8f0c1d3e4a'
   installOwnership({

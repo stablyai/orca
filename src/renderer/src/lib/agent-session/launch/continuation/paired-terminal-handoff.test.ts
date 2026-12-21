@@ -56,6 +56,9 @@ it.each([
   ['available but disconnected before dispatch', false, 0],
   ['available but disconnected before retry', 'unconfirmed', 1],
   ['available but unauthorized before retry', 'unconfirmed', 1],
+  ['available but re-paired before retry', 'unconfirmed', 1],
+  ['available with masked admission before retry', 'unconfirmed', 1],
+  ['available with masked refusal', false, 0],
   ['available but timed out before dispatch', false, 0],
   ['available but timed out before retry', 'unconfirmed', 1],
   ['available but rejected on retry', false, 0],
@@ -129,6 +132,24 @@ it.each([
           }
           dropped = true
           throw new Error('Lost create request')
+        }
+        if (destination.includes('re-paired')) {
+          return {
+            ok: false,
+            error: { code: 'runtime_environment_changed', message: 'Pairing changed' }
+          }
+        }
+        if (destination.includes('masked admission') || destination.includes('masked refusal')) {
+          return {
+            ok: false,
+            error: {
+              code: 'runtime_manually_disconnected',
+              message: 'Disconnected',
+              ...(destination.includes('masked refusal')
+                ? { data: { createUnconfirmed: false } }
+                : {})
+            }
+          }
         }
         if (destination.includes('unauthorized before')) {
           return { ok: false, error: { code: 'unauthorized', message: 'Denied' } }

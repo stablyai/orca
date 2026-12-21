@@ -229,6 +229,7 @@ function openAgentInNewTab(
     newTabPromptLaunchesThroughHost({ promptDelivery, pastesPrompt: true, isRemote })
   ) {
     const launched = launchNewTabPromptThroughHost({
+      localHandoff: args.localHandoff,
       agent,
       worktreeId,
       ...(groupId ? { groupId } : {}),

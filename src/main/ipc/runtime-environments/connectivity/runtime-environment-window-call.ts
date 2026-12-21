@@ -1,5 +1,5 @@
 // A window's call to a paired host, once no share answered it first.
-import { isUnconfirmedAgentCreateFailure } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { agentCreateFailureStatus } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   manuallyDisconnectedResponse,
   runtimeEnvironmentCallFailure
@@ -175,7 +175,11 @@ export async function callFromWindow(
     return response
   }
   // A one-shot request can finish after disconnect. Do not expose the stale host's payload.
-  const createUnconfirmed =
-    isTerminalCreate && (response.ok || isUnconfirmedAgentCreateFailure(response.error))
-  return manuallyDisconnectedResponse(environment, createUnconfirmed ? 'unconfirmed' : undefined)
+  if (!isTerminalCreate) {
+    return manuallyDisconnectedResponse(environment)
+  }
+  return manuallyDisconnectedResponse(
+    environment,
+    response.ok ? 'unconfirmed' : agentCreateFailureStatus(response.error)
+  )
 }

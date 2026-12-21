@@ -12,34 +12,49 @@ import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
 import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
-// A disconnect can hide a create receipt. A refusal before dispatch has no such marker.
-export function isUnconfirmedAgentCreateFailure(
-  {
-    code,
-    data
-  }: {
-    code: string
-    data?: unknown
-  },
-  previouslyUnconfirmed = false
-): boolean {
-  // Admission and connection failures say nothing about an earlier unanswered attempt.
-  if (code === 'unauthorized' || code === 'forbidden') {
-    return previouslyUnconfirmed
+// Admission failures cannot settle a prior create whose reply was lost.
+export function agentCreateFailureStatus({
+  code,
+  data
+}: {
+  code: string
+  data?: unknown
+}): 'unconfirmed' | 'refused' | undefined {
+  if (code === 'unauthorized' || code === 'forbidden' || code === 'runtime_environment_changed') {
+    return undefined
   }
-  if (typeof data === 'object' && data !== null) {
-    if ('notDispatched' in data && data.notDispatched === true) {
-      return previouslyUnconfirmed
-    }
-    if (code === 'runtime_manually_disconnected') {
-      return 'createUnconfirmed' in data && data.createUnconfirmed === true
-    }
+  if (
+    typeof data === 'object' &&
+    data !== null &&
+    'notDispatched' in data &&
+    data.notDispatched === true
+  ) {
+    return undefined
   }
-  return (
-    code === 'runtime_timeout' ||
+  if (code === 'runtime_manually_disconnected') {
+    if (
+      typeof data === 'object' &&
+      data !== null &&
+      'createUnconfirmed' in data &&
+      typeof data.createUnconfirmed === 'boolean'
+    ) {
+      return data.createUnconfirmed ? 'unconfirmed' : 'refused'
+    }
+    return undefined
+  }
+  return code === 'runtime_timeout' ||
     code === 'remote_runtime_unavailable' ||
     code === 'agent_session_operation_unknown'
-  )
+    ? 'unconfirmed'
+    : 'refused'
+}
+
+export function isUnconfirmedAgentCreateFailure(
+  error: { code: string; data?: unknown },
+  previouslyUnconfirmed = false
+): boolean {
+  const status = agentCreateFailureStatus(error)
+  return status === undefined ? previouslyUnconfirmed : status === 'unconfirmed'
 }
 
 export const AGENT_SESSION_RPC_ERROR_CODES = [

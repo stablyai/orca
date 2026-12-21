@@ -126,6 +126,7 @@ export const AgentTeamsPrepareLaunch = lazyZodSchema(() =>
   z.object({
     paneKey: requiredString('Missing pane key'),
     env: z.record(z.string(), z.string()).optional(),
+    argv: z.array(z.string()).optional(),
     prepareAuth: z.boolean().optional()
   })
 )

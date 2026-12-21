@@ -13,6 +13,7 @@ import {
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
 import { MobileBotMentionPill } from './MobileBotMentionPill.web'
 import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDictationCopy.web'
@@ -145,7 +146,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     props.onWebPaste?.(event)
     if (!event.defaultPrevented) {
       event.preventDefault()
-      const text = event.clipboardData?.getData('text/plain')
+      const text = mobileNativeChatPasteText(event)
       if (text && editable !== false) {
         if (view.composing) {
           endActiveComposition(view)
