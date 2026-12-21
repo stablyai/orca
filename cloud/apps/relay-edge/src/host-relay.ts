@@ -15,7 +15,7 @@ import type { AssignBody, DeviceRow, InspectBody, InspectResult, VerifyBody, Ver
 import { verifiesHere, verifyCredential } from './verify'
 import { inspectHost } from './inspect'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
-import { keepsHostData, type AssignResult, type StoredAssignment } from './object-store'
+import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
 import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS, KEYS_UNAVAILABLE_AUTH_JITTER_MS, socketOpen } from './host-relay-base'
 import { DIRECTOR_URL_KEY, ERASED_KEY, HostRelayDirector } from './host-relay-director'
@@ -47,7 +47,7 @@ export class HostRelay extends HostRelayDirector {
     // Read before the write, with nothing but storage awaited in between: the object's input gate
     // keeps any other call (a native assign) from running between the read and the write.
     const native = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) !== undefined
-    const kept = body.devices !== undefined && keepsHostData(this.store.assignment(), body, this.config.cellId, native)
+    const kept = body.devices !== undefined && this.store.keepsHostData(body, native)
     const result = await this.store.applyAssignment(body, undefined, { native })
     this.pushedCache = null
     if (kept && (result.outcome === 'applied' || result.outcome === 'unchanged')) { metric(this.env, 'director', 1, 'legacy_assign:devices_kept') }

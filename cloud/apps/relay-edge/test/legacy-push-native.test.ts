@@ -196,14 +196,71 @@ describe('erasure, export and moves off the cell', () => {
     expect(exported).toMatchObject({ outcome: 'exported' })
     const snapshot = exported.outcome === 'exported' ? exported.devices : []
     expect(snapshot.map((d) => [d.relay_device_id, d.revoked_at])).toEqual([['phone-1', null], ['phone-r', revokedAt]])
-    // Frozen mid-move, a push back onto the edge for the same account (the move undone): the
-    // object's set, which is the snapshot, stays.
-    expect(await h.relay.adminAssign(push(2, snapshot.slice(0, 1)), null)).toMatchObject({ outcome: 'applied' })
-    expect(h.devices()).toEqual([[USER, 'phone-1', null], [USER, 'phone-r', revokedAt]])
-    // Moved away for real, then back with the set the other cell holds now (one phone added there).
-    await h.relay.adminExport(null)
-    expect(await h.relay.adminAssign(push(3, undefined, USER, 'us-c1'), null)).toMatchObject({ outcome: 'applied' })
-    expect(await h.relay.adminAssign(push(4, [...snapshot, device('phone-3')]), null)).toMatchObject({ outcome: 'applied' })
+    // Moved away (its departure push landed), then back with the set the other cell holds now.
+    expect(await h.relay.adminAssign(push(2, undefined, USER, 'us-c1'), null)).toMatchObject({ outcome: 'applied' })
+    expect(await h.relay.adminAssign(push(3, [...snapshot, device('phone-3')]), null)).toMatchObject({ outcome: 'applied' })
     expect(h.devices()).toEqual([[USER, 'phone-1', null], [USER, 'phone-3', null], [USER, 'phone-r', revokedAt]])
+  })
+
+  // Exported and moved away, but the departure push never landed: the row still names this cell.
+  // The host comes back with the set the other cell holds: a phone revoked there, one paired there.
+  const away = async (h: ReturnType<typeof make>) => {
+    await h.native()
+    await h.pair('phone-1')
+    await h.pair('phone-2')
+    expect(await h.relay.adminExport(null)).toMatchObject({ outcome: 'exported' })
+    const revokedAway = Date.now()
+    return [device('phone-1'), device('phone-2', USER, revokedAway), device('phone-3')]
+  }
+
+  it('a return after an unlanded departure installs the set it brings, while frozen', async () => {
+    const h = make()
+    const back = await away(h)
+    expect(await h.relay.adminAssign(push(3, back), null)).toEqual({ outcome: 'applied', assignmentEpoch: 3 })
+    expect(h.devices().map(([, id, revoked]) => [id, revoked !== null])).toEqual([['phone-1', false], ['phone-2', true], ['phone-3', false]])
+    // That push made the object the source of truth again: a later stale push keeps its set.
+    expect(await h.relay.adminAssign(push(4, []), null)).toMatchObject({ outcome: 'applied' })
+    expect(h.devices()).toHaveLength(3)
+  })
+
+  it('a return after an unlanded departure installs the set it brings, after the freeze lapsed and the sweep ran', async () => {
+    const h = make()
+    const back = await away(h)
+    vi.useFakeTimers({ now: Date.now() + 10 * 60_000 })
+    try {
+      expect(h.relay['store'].frozen()).toBe(false)
+      expect(await h.relay['sweep'](Date.now())).toBe('swept')
+      expect(await h.relay.adminAssign(push(3, back), null)).toEqual({ outcome: 'applied', assignmentEpoch: 3 })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(h.devices().map(([, id, revoked]) => [id, revoked !== null])).toEqual([['phone-1', false], ['phone-2', true], ['phone-3', false]])
+  })
+
+  it('an export abandoned, then a native assign: the object is the source of truth again', async () => {
+    const h = make()
+    await away(h)
+    vi.useFakeTimers({ now: Date.now() + 60_000 })
+    try {
+      // Refused while frozen; once it lapsed the host asks here again (no row write: same URL).
+      expect(await h.native()).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 1 })
+      expect(await h.relay.adminAssign(push(2, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 2 })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(h.devices()).toEqual([[USER, 'phone-1', null], [USER, 'phone-2', null]])
+  })
+
+  it('the sticky check\'s device-less probe at epoch 1, then its reclaim: no export, the phones stay', async () => {
+    const h = make()
+    await h.native()
+    await h.pair('phone-1')
+    expect(await h.relay.adminAssign(push(1, undefined), null)).toEqual({ outcome: 'unchanged', assignmentEpoch: 1 })
+    expect(await h.relay.adminAssign(push(2, []), null)).toEqual({ outcome: 'applied', assignmentEpoch: 2 })
+    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
+    // On an edge-bumped host the probe is refused and changes nothing.
+    expect(await h.native(USER, FRONT_DOOR_URL)).toMatchObject({ assignmentEpoch: 3 })
+    expect(await h.relay.adminAssign(push(1, undefined), null)).toEqual({ outcome: 'stale', assignmentEpoch: 3 })
+    expect(h.devices()).toEqual([[USER, 'phone-1', null]])
   })
 })

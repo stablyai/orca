@@ -77,8 +77,12 @@ export type RunTransactionSync = <T>(operation: () => T) => T
 // converge); the device set it carries (empty for a host the edge placed first, or a reclaim) is
 // ignored. A push for another account, a host moving onto this cell from another, and every push
 // to an object never assigned natively install the pushed set as before.
-export function keepsHostData(current: StoredAssignment | null, body: Pick<AssignBody, 'userId' | 'cellId'>, cellId: string, native: boolean): boolean {
-  return native && current !== null && current.cellId === cellId && body.cellId === cellId && current.userId === body.userId
+// `exported`: an edge_move row is left (exportedSinceAssign). The legacy director exports a host
+// before every move away, so the host may have left and come back with a set changed elsewhere
+// (phones revoked or paired there) even though its departure push never landed here: that push
+// installs its set, as before.
+export function keepsHostData(current: StoredAssignment | null, body: Pick<AssignBody, 'userId' | 'cellId'>, cellId: string, native: boolean, exported: boolean): boolean {
+  return native && !exported && current !== null && current.cellId === cellId && body.cellId === cellId && current.userId === body.userId
 }
 
 export class ObjectStore implements AssignmentSource {
@@ -135,7 +139,7 @@ export class ObjectStore implements AssignmentSource {
   async applyAssignment(body: AssignBody, now = Date.now(), options: { native?: boolean } = {}): Promise<AssignResult> {
     return this.runTransactionSync(() => {
       const current = this.assignment()
-      const install = body.cellId === this.cellId && body.devices !== undefined && !keepsHostData(current, body, this.cellId, options.native === true)
+      const install = body.cellId === this.cellId && body.devices !== undefined && !this.keepsHostData(body, options.native === true)
       if (current && current.relayHostId !== body.relayHostId) { throw new Error('edge_assignment_host_mismatch') }
       if (current && body.assignmentEpoch < current.assignmentEpoch) { return { outcome: 'stale', assignmentEpoch: current.assignmentEpoch } }
       if (current && body.assignmentEpoch === current.assignmentEpoch) {
@@ -164,6 +168,24 @@ export class ObjectStore implements AssignmentSource {
       this.sql.exec('DELETE FROM edge_move')
       return { outcome: 'applied', assignmentEpoch: body.assignmentEpoch }
     })
+  }
+
+  // An export since the host's last assignment: the edge_move row freezeForExport writes, kept
+  // after its freeze lapses (frozen() reads only its time), by alarms and by the daily sweep of a
+  // host still placed here; removed only by the next assignment that lands (a push or a native
+  // assign: clearExport) or a wipe of the whole object.
+  exportedSinceAssign(): boolean {
+    return this.sql.exec('SELECT 1 AS n FROM edge_move WHERE id = 1').toArray().length > 0
+  }
+
+  keepsHostData(body: Pick<AssignBody, 'userId' | 'cellId'>, native: boolean): boolean {
+    return keepsHostData(this.assignment(), body, this.cellId, native, this.exportedSinceAssign())
+  }
+
+  // A native assign that writes no row (it changes nothing) still makes the object the host's
+  // source of truth again: an export it follows was abandoned (the host is asking here).
+  clearExport(): void {
+    this.sql.exec('DELETE FROM edge_move')
   }
 
   // The director's move away, step 1: freeze, then snapshot. The caller refuses while the host's

@@ -83,6 +83,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
       this.pushedCache = null
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
       if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
+    } else {
+      // The planner refuses a frozen host, so a row left here is an abandoned export's, lapsed.
+      this.store.clearExport()
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
     await this.releaseFrontDoor()
