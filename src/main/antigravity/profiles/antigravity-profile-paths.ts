@@ -262,12 +262,10 @@ export async function hasPendingCommit(dir: string, id: string) {
 }
 
 let cursor: DirectoryHandle | undefined
-function reclaimRetired(root: string) {
-  return runKeyedSerializedOperation(queues, 'reclaim', async () => {
+const reclaimRetired = (root: string) =>
+  runKeyedSerializedOperation(queues, 'reclaim', async () => {
     const scan = cursor?.path === root ? cursor : await openDirectory(root)
-    if (cursor !== scan) {
-      await cursor?.close()
-    }
+    await (cursor !== scan ? cursor?.close() : undefined)
     cursor = undefined
     try {
       for (let i = 0; i < 16; i++) {
@@ -276,46 +274,48 @@ function reclaimRetired(root: string) {
           return
         }
         const match = /^\.login-[a-z0-9]{6}\.discard-(\d+-\d+-\d+)$/i.exec(entry.name)
-        const path = join(root, entry.name)
-        if (match && (await profileDirectoryIdentity(path).catch(() => null)) === match[1]) {
-          await fs.rm(path, { recursive: true, force: true }).catch(() => {})
-        }
+        const path = match && join(root, entry.name)
+        const stale = path && (await profileDirectoryIdentity(path).catch(() => null)) === match[1]
+        await (stale ? fs.rm(path, { recursive: true, force: true }).catch(() => {}) : undefined)
       }
       cursor = scan
     } finally {
-      if (!cursor) {
-        await scan.close()
-      }
+      await (!cursor ? scan.close() : undefined)
     }
   })
-}
 
 export async function reserveAntigravityProfile(userDataDir: string, userHome: string) {
   const { root } = await profileContext(userDataDir, userHome)
   await privateDirectory(root, true)
   await reclaimRetired(root)
-  const parent = await profileDirectoryIdentity(root)
-  const dir = await fs.mkdtemp(join(root, '.login-'))
-  const created = await profileDirectoryIdentity(dir)
-  await fs.mkdir(antigravityProfileAppDataDir(dir), { mode: 0o700 })
-  const cli = await profileDirectoryIdentity(antigravityProfileAppDataDir(dir))
-  const assertReserved = async (path = dir) => {
+  const id = profileDirectoryIdentity
+  const [parent, dir] = [await id(root), await fs.mkdtemp(join(root, '.login-'))]
+  const [created, appDir] = [await id(dir), antigravityProfileAppDataDir(dir)]
+  const retired = `${dir}.discard-${created}`
+  const check = async (path: string, cli?: string) => {
     await profileContext(userDataDir, userHome)
-    if (
-      (await profileDirectoryIdentity(root)) !== parent ||
-      (await profileDirectoryIdentity(path)) !== created ||
-      (await profileDirectoryIdentity(antigravityProfileAppDataDir(path))) !== cli
-    ) {
-      fail('Sign-in directory was replaced')
-    }
+    const ok = (await id(root)) === parent && (await id(path)) === created
+    const same = ok && (!cli || (await id(antigravityProfileAppDataDir(path))) === cli)
+    return void (same || fail('Sign-in directory was replaced'))
   }
-  await assertReserved()
-  return { dir, assertReserved, retired: `${dir}.discard-${created}` }
+  try {
+    await fs.mkdir(appDir, { mode: 0o700 })
+    const cli = await id(appDir)
+    const assertReserved = (path = dir) => check(path, cli)
+    await assertReserved()
+    return { dir, assertReserved, retired }
+  } catch (error) {
+    const drop = () =>
+      check(retired).then(() => fs.rm(retired, { recursive: true, force: true, maxRetries: 3 }))
+    await check(dir)
+      .then(() => fs.rename(dir, retired).then(drop, () => check(dir).then(() => fs.rmdir(dir))))
+      .catch(() => {})
+    throw error
+  }
 }
 
 export async function requireAntigravityProfile(userDataDir: string, id: string, userHome: string) {
-  const { root } = await profileContext(userDataDir, userHome)
   const profileDir = antigravityProfileDir(userDataDir, id)
-  await validateProfile(root, profileDir)
+  await validateProfile((await profileContext(userDataDir, userHome)).root, profileDir)
   return profileDir
 }

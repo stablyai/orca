@@ -1,9 +1,9 @@
 import { lock } from '../../../shared/filesystem/file-lock'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs/promises'
-import { ensureAntigravityProfileDir, profileDirectoryIdentity } from './antigravity-profile-paths'
+import * as paths from './antigravity-profile-paths'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
 import * as signIn from '../antigravity-chat-sign-in'
@@ -20,19 +20,28 @@ const posixIt = it.skipIf(process.platform === 'win32')
 type Spec = { args: string[]; env: Record<string, string> }
 const spawn = vi.hoisted(() => vi.fn<(spec: Spec) => unknown>())
 vi.mock('@orca/process-host', () => ({ spawnProcess: spawn }))
+const supported = { status: 'supported', binaryPath: 'agy', supportsUnified: true }
 vi.mock('./agy-isolation-capability', () => ({
-  probeAgyIsolationCapability: async () => ({
-    status: 'supported',
-    binaryPath: 'agy',
-    supportsUnified: true
-  })
+  probeAgyIsolationCapability: async () => supported
 }))
-const fail = vi.hoisted(() => ({ discard: 0, held: 0, save: 0, archive: 0, temp: 0 }))
+const fail = vi.hoisted(() => ({ discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' }))
 const locked = new Set<string>()
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof fs>()
   return {
     ...real,
+    mkdir: async (path: string, options: Parameters<typeof real.mkdir>[1]) => {
+      if (fail.mkdir && path.endsWith(cli) && path.includes('.login-')) {
+        if (fail.mkdir === 'replace') {
+          const dir = dirname(path)
+          await real.rename(dir, join(home, 'replaced-login'))
+          await real.mkdir(dir, { mode: 0o700 })
+          await real.writeFile(join(dir, 'keep'), 'existing')
+        }
+        throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
+      }
+      return real.mkdir(path, options)
+    },
     rename: async (source: string, target: string) => {
       if (locked.has(token) && (target.endsWith('.held') || target.endsWith(token))) {
         throw new Error('locked')
@@ -71,11 +80,10 @@ let displaced: fs.FileHandle | undefined
 let home: string, external: string, userDataDir: string, profiles: string
 let snapshot: string[]
 let saved: Account[]
-const cli = 'antigravity-cli'
-const token = 'antigravity-oauth-token'
+const [cli, token] = ['antigravity-cli', 'antigravity-oauth-token']
+const [owner, email] = ['client', 'one@example.org']
 const installation = '12345678-1234-4567-89ab-123456789012'
-const owner = 'client'
-const email = 'one@example.org'
+const iss = 'https://accounts.google.com'
 const oldGrant = () => credential('one', email, 'old')
 const read = (path: string, ...parts: string[]) => readFile(join(path, ...parts), 'utf8')
 const json = async (path: string, ...parts: string[]) => JSON.parse(await read(path, ...parts))
@@ -102,7 +110,7 @@ beforeEach(async () => {
   userDataDir = join(home, 'data')
   profiles = join(userDataDir, 'antigravity-profiles')
   saved = []
-  Object.assign(fail, { discard: 0, held: 0, save: 0, archive: 0, temp: 0 })
+  Object.assign(fail, { discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' })
   locked.clear()
   const cfg = join(external, 'config')
   await mkdir(join(external, cli), { recursive: true })
@@ -145,17 +153,9 @@ function profile(account?: Account): profileLogin.ProfileLogin {
     userDataDir,
     account,
     read: async (id) => saved.findLast((row) => row.id === id),
-    verifyIdentity: async (access) => ({
-      issuer: 'https://accounts.google.com',
-      subject: access === 'second' ? 'two' : 'one',
-      email
-    }),
-    save: async (row) => {
-      if (fail.save) {
-        throw new SyntaxError('SECRET_VALUE')
-      }
-      saved.push(row)
-    }
+    verifyIdentity: async (a) => ({ issuer: iss, subject: a === 'second' ? 'two' : 'one', email }),
+    save: async (row) =>
+      fail.save ? Promise.reject(new SyntaxError('SECRET_VALUE')) : void saved.push(row)
   }
 }
 function start(account?: Account) {
@@ -293,16 +293,17 @@ function direct(
   run = profileLogin.runProfileLogin
 ) {
   const launch = { command: 'agy', env: { HOME: home, USERPROFILE: home } }
-  const { signal } = new AbortController()
-  const signInFn: Parameters<typeof run>[3] = (_, __, dir) => login(dir)
-  return run(opts, launch, signal, signInFn, () => {})
+  return run(
+    opts,
+    launch,
+    new AbortController().signal,
+    (_, __, dir) => login(dir),
+    () => {}
+  )
 }
 it('retries a disconnected login after a crash without cleanup by the previous owner', async () => {
-  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, {
-    id: 'retry',
-    email,
-    subject: 'one'
-  })
+  const legacy = { id: 'retry', email, subject: 'one' }
+  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, legacy)
   saved.push(row)
   fail.save = 1
   expect(await finish(await begin(row))).toBe('failed')
@@ -434,7 +435,7 @@ it('reclaims retired profiles beyond a locked prefix', async () => {
   fail.discard = 0
   for (let i = 0; i < 115; i++) {
     const dir = await mkdtemp(join(profiles, '.login-'))
-    await rename(dir, `${dir}.discard-${await profileDirectoryIdentity(dir)}`)
+    await rename(dir, `${dir}.discard-${await paths.profileDirectoryIdentity(dir)}`)
   }
   for await (const entry of await fs.opendir(profiles)) {
     if (entry.name !== row.id && locked.size < 16) {
@@ -442,7 +443,7 @@ it('reclaims retired profiles beyond a locked prefix', async () => {
     }
   }
   for (let i = 0; i < 8; i++) {
-    await ensureAntigravityProfileDir(userDataDir, row.id)
+    await paths.ensureAntigravityProfileDir(userDataDir, row.id)
   }
   expect(await readdir(profiles)).toHaveLength(17)
 })
@@ -460,10 +461,8 @@ it('keeps secrets out of config and skill snapshots', async () => {
   )
   mcp.mcpServers.nested = Array.from({ length: 50 }).reduce((args) => ({ args }), 'safe')
   await writeFile(join(config, 'mcp_config.json'), JSON.stringify(mcp))
-  await writeFile(
-    join(config, 'config.json'),
-    '{"client_secret":"secret","nested":{"password":"secret","auth-token":"secret"}}'
-  )
+  const secrets = '{"client_secret":"secret","nested":{"password":"secret","auth-token":"secret"}}'
+  await writeFile(join(config, 'config.json'), secrets)
   for (const name of ['.env.local', 'secret.key', 'service-account.json', 'data.json']) {
     await writeFile(join(demo, name), '{"private_key":"private"}')
   }
@@ -523,7 +522,16 @@ it('rejects a staged grant replaced during identity verification', async () => {
   await expect(direct(options, login)).rejects.toThrow('login changed')
   expect(await read(row.profileDir, cli, token)).toBe(oldGrant())
 })
-it('leaves a replacement directory untouched after losing the reservation', async () => {
+it('cleans up failed reservation setup and leaves replaced directories untouched', async () => {
+  const reserve = () => paths.reserveAntigravityProfile(userDataDir, home)
+  fail.mkdir = 'enospc'
+  await expect(reserve()).rejects.toMatchObject({ code: 'ENOSPC' })
+  expect(await readdir(profiles)).toEqual([])
+  fail.mkdir = 'replace'
+  await expect(reserve()).rejects.toMatchObject({ code: 'ENOSPC' })
+  const [kept] = await readdir(profiles)
+  expect(await read(profiles, kept, 'keep')).toBe('existing')
+  fail.mkdir = ''
   const pending = await begin()
   await rename(pending.dir, join(home, 'moved'))
   await mkdir(pending.dir, { mode: 0o700 })
@@ -539,9 +547,7 @@ posixIt.each(['missing', 'empty', 'populated'] as const)(
     const dir = await mkdtemp(join(home, `lease-${kind}-`))
     const path = join(dir, token)
     const initial = kind === 'populated' ? oldGrant() : kind === 'empty' ? '' : null
-    if (initial !== null) {
-      await writeFile(path, initial, { mode: 0o600 })
-    }
+    await (initial !== null ? writeFile(path, initial, { mode: 0o600 }) : undefined)
     const now = Date.now()
     const spy = vi.spyOn(Date, 'now')
     const expected = kind === 'populated' ? initial : null
@@ -551,10 +557,8 @@ posixIt.each(['missing', 'empty', 'populated'] as const)(
     spy.mockRestore()
     expect(await readFile(path, 'utf8').catch(() => null)).toBeNull()
     const recovered = await backend(path).read()
-    expect([recovered?.contents ?? null, await readFile(path, 'utf8').catch(() => null)]).toEqual([
-      expected,
-      initial
-    ])
+    const actual = await readFile(path, 'utf8').catch(() => null)
+    expect([recovered?.contents ?? null, actual]).toEqual([expected, initial])
     expect(await readdir(join(dir, '.orca-credential-switch'))).toEqual([])
   }
 )
