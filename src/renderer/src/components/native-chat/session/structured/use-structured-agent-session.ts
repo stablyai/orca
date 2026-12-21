@@ -86,13 +86,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
+  const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
     sessionId,
     target,
     transportEnabled,
-    isVisible: args.isVisible,
-    providerVisible,
+    isVisible: args.isVisible && readOptions,
+    providerVisible: providerVisible && readOptions,
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),

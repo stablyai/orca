@@ -116,6 +116,7 @@ export function retainUsageLimitShown(args: {
   onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, Attempt>
+  hasRecord: (id: string) => boolean
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
   const shown = new Set<string>()
@@ -131,8 +132,9 @@ export function retainUsageLimitShown(args: {
       args.told.forEach((listener) => listener(id))
     }
   }
-  for (const id of args.attempts.keys()) {
-    if (!shown.has(id)) {
+  // Hiding a chat cannot prove an ambiguous continuation was never sent.
+  for (const [id, attempt] of args.attempts) {
+    if (!shown.has(id) && (!attempt.unconfirmed || !args.hasRecord(id))) {
       args.attempts.delete(id)
     }
   }
@@ -189,8 +191,6 @@ export async function runUsageLimitContinueSweep(args: {
     candidates,
     scopedIds,
     activeCut,
-    noteLimitReached,
-    noteLimitedCut,
     continuable,
     eligible,
     publishScheduled
@@ -220,7 +220,7 @@ export async function runUsageLimitContinueSweep(args: {
     const read = activeCut(id, rawRead)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
-      noteLimitReached?.(id, read)
+      args.noteLimitReached?.(id, read)
       if (!deps.accountSwitch?.wasSwitched(id, read)) {
         automatic?.collect(id, read)
       }
@@ -229,7 +229,7 @@ export async function runUsageLimitContinueSweep(args: {
         continue
       }
     }
-    noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
+    args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
     if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
       attempts.delete(id)
@@ -262,6 +262,9 @@ export async function runUsageLimitContinueSweep(args: {
           })
         }
       }
+    }
+    if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
+      await deps.updateMailHold?.(id, rawRead, cut, holds, attempts)
     }
     const canTry = cut && continuable(id, cut) && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
     if (canTry) {

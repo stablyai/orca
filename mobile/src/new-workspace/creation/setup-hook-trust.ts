@@ -10,6 +10,7 @@ import {
 import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
 import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { translate } from '../../i18n/mobile-i18n'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import {
   orcaHookTrustMutationWrite,
@@ -18,6 +19,13 @@ import {
 } from '../../tasks/screen-state/mobile-task-runtime-operations'
 import { newWorkspaceUiTrustSchema } from './runtime/new-workspace-reply-schema'
 import { repoSetupHooksRead } from './mobile-workspace-source-operations'
+
+function approvalsLoadFailed(): string {
+  return translate(
+    'tasks.workspaceTrustDrawers.loadApprovalsFailed',
+    'Could not load current orca.yaml approvals.'
+  )
+}
 
 export type SetupHookTrust = {
   contentHash: string
@@ -189,7 +197,7 @@ export async function persistOrcaHookTrustApproval(
   // Re-read authoritative trust before legacy ui.set fallback so concurrent revocations are not restored.
   const readResponse = await taskUiStateRead.request(args.client, undefined)
   if (!readResponse.ok) {
-    throw new Error(readResponse.error?.message || 'Could not load current orca.yaml approvals.')
+    throw new Error(readResponse.error?.message || approvalsLoadFailed())
   }
   const rawResult = readResponse.result
   if (
@@ -200,7 +208,7 @@ export async function persistOrcaHookTrustApproval(
     typeof rawResult.ui !== 'object' ||
     Array.isArray(rawResult.ui)
   ) {
-    throw new Error('Could not load current orca.yaml approvals.')
+    throw new Error(approvalsLoadFailed())
   }
   const rawUi = rawResult.ui
   if (
@@ -210,11 +218,11 @@ export async function persistOrcaHookTrustApproval(
       typeof rawUi.trustedOrcaHooks !== 'object' ||
       Array.isArray(rawUi.trustedOrcaHooks))
   ) {
-    throw new Error('Could not load current orca.yaml approvals.')
+    throw new Error(approvalsLoadFailed())
   }
   const parsedUi = newWorkspaceUiTrustSchema.parse(rawResult)
   if (!parsedUi) {
-    throw new Error('Could not load current orca.yaml approvals.')
+    throw new Error(approvalsLoadFailed())
   }
   const latestTrust = parsedUi.trustedOrcaHooks ?? {}
   const latestConfirmed = versionOnly

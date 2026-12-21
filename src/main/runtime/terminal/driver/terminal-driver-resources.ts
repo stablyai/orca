@@ -155,6 +155,9 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     isCurrent?: () => boolean
   ): Promise<void>
   protected abstract resolveDesktopRestoreTarget(ptyId: string): { cols: number; rows: number }
+  protected abstract savedPhoneFitBaseline(
+    ptyId: string
+  ): { cols: number; rows: number } | undefined
   abstract getTerminalSize(ptyId: string): { cols: number; rows: number } | null
 
   // Mobile ownership locks desktop input/resize in both renderer and main; clientId selects the active phone viewport (docs/mobile-presence-lock.md).
@@ -279,9 +282,12 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
 
   protected readonly remoteDesktopFloor = new RemoteDesktopTerminalFloor({
     isMobileDriven: (ptyId) => this.getDriver(ptyId).kind === 'mobile',
-    isPhoneFitHeld: (ptyId) => this.terminalFitOverrides.has(ptyId),
+    // A preview can reconnect before the phone recreates its live override after host restart.
+    isPhoneFitHeld: (ptyId) =>
+      this.terminalFitOverrides.has(ptyId) || !!this.savedPhoneFitBaseline(ptyId),
     getTerminalSize: (ptyId) => this.getTerminalSize(ptyId) ?? null,
-    resolveHostTarget: (ptyId) => this.resolveDesktopRestoreTarget(ptyId),
+    resolveHostTarget: (ptyId) =>
+      this.savedPhoneFitBaseline(ptyId) ?? this.resolveDesktopRestoreTarget(ptyId),
     hostShowsTerminal: (ptyId) =>
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID && this.isOwnerPtyId(ptyId),
     applyLayout: async (ptyId, target) => {

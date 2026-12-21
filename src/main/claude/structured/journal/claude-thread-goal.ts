@@ -13,6 +13,7 @@ import {
 } from './claude-structured-item-translation'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
+import { claudeGoalCheckInReason } from './claude-stop-hook-feedback'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 
 const GOAL_SET = 'Goal set: '
@@ -52,6 +53,15 @@ function goalReport(text: string): GoalReport | null {
   }
   const active = GOAL_ACTIVE.exec(text)?.[1]
   return active ? { kind: 'set', objective: active } : null
+}
+
+function stopHookGoalReason(text: string, labels: readonly string[]): string | null {
+  const prefix = labels
+    .map((label) => `Stop hook feedback:\n[${label}]: `)
+    .find((value) => text.startsWith(value))
+  const reason = prefix ? text.slice(prefix.length).trim() : null
+  // Another Stop hook's feedback rode along, so this is not the goal's check alone.
+  return reason && !/\n\[[^\n]+\]: /u.test(reason) ? reason : null
 }
 
 function goalRow(text: string, goal: AgentJournalThreadGoal | null): GoalStatusBody {
@@ -149,14 +159,10 @@ export class ClaudeThreadGoal {
     if (shortened.length < goal.objective.length) {
       labels.push(`${shortened}… [+${goal.objective.length - shortened.length} chars]`)
     }
-    const prefix = labels
-      .map((label) => `Stop hook feedback:\n[${label}]: `)
-      .find((value) => text.startsWith(value))
-    if (!prefix) {
-      return null
-    }
-    const reason = text.slice(prefix.length).trim()
-    if (/\n\[[^\n]+\]: /u.test(reason)) {
+    const reason =
+      labels.map((label) => claudeGoalCheckInReason(text, label)).find(Boolean) ??
+      stopHookGoalReason(text, labels)
+    if (!reason) {
       return null
     }
     if (goal.status !== 'complete') {

@@ -17,7 +17,7 @@ import {
   retireBrowserInputPolicy
 } from '../../../cdp/input/browser-input-guard'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
-import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { GUEST_WORKTREE_NAVIGATION_ACTIONS } from './browser-guest-tab-shortcut'
 
 type GrabShortcutBinding = {
@@ -197,9 +197,7 @@ class GrabChordSession {
         keybindingMatchesAction(actionId, input, process.platform, keybindings)
       )
     ) {
-      const { key, code, alt, meta, control, shift } = input
-      const shortcut: BrowserPageTabShortcut = { key, code, alt, meta, control, shift }
-      renderer.send('ui:browserPageTabShortcut', shortcut)
+      renderer.send('ui:browserPageTabShortcut', replayableShortcut(input))
     }
   }
 

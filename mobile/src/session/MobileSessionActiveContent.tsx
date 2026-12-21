@@ -4,7 +4,7 @@ import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-run
 import { useCallback, useMemo, useState } from 'react'
 import { terminalPaneDirection } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { SessionTerminalPane } from './session-terminal-pane'
-import { useWindowDimensions, View, StyleSheet } from 'react-native'
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import {
   sideStripMargin,
@@ -67,6 +67,7 @@ export function MobileSessionActiveContent(props: {
     visibleTerminalHandles,
     diffComments,
     diffCommentBusy,
+    noteAnnouncement,
     createError,
     dictationMode,
     dictationEnabled,
@@ -178,6 +179,7 @@ export function MobileSessionActiveContent(props: {
         <FileReader
           documentId={JSON.stringify([hostId, executionHost, worktreeId, activeFileTab.id])}
           client={client}
+          worktreeId={worktreeId}
           doc={controller.fileDocs.get(activeFileTab.id)}
           title={activeFileTab.title || t('session.activeContent.fileTitle', 'File')}
           relativePath={activeFileTab.relativePath}
@@ -337,6 +339,11 @@ export function MobileSessionActiveContent(props: {
         )
       }}
     >
+      {Platform.OS === 'web' ? (
+        <View aria-live="polite" pointerEvents="none" style={styles.liveRegion}>
+          {noteAnnouncement ? <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text> : null}
+        </View>
+      ) : null}
       {terminalBranch ? (
         content
       ) : (

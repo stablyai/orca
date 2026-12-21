@@ -122,6 +122,7 @@ describe('a launch step that timed out is withdrawn', () => {
       createChat: async () => {},
       showTab: async () => {},
       closeChat: async () => ({ stopped: true }),
+      moveRunChat: async () => {},
       dropUnreadMail: async () => {}
     })
     const { dispatcher, results } = agentIdentityDispatcher(chats)
@@ -164,6 +165,7 @@ describe('a launch step that timed out is withdrawn', () => {
         createChat: async () => {},
         showTab: async () => {},
         closeChat: async () => ({ stopped: true }),
+        moveRunChat: async () => {},
         dropUnreadMail: async () => {}
       }),
       groups
