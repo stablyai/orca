@@ -38,7 +38,7 @@ export type SavedThread = {
   provider: string | null
   pane: string
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread }
+export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
