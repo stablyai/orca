@@ -119,12 +119,14 @@ export class LarkRouter {
     const mentionedBot = Boolean(
       app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
     )
-    const thread = isGroup
-      ? this.deps.stateStore.findThread(app.appId, {
-          threadId: event.threadId,
-          rootMessageId: event.rootId
-        })
+    const matched = isGroup
+      ? this.deps.stateStore.findThread(
+          app.appId,
+          event.threadId ? { threadId: event.threadId } : { rootMessageId: event.rootId }
+        )
       : null
+    // Main-timeline quotes lack thread_id; only plain-reply fallbacks (non-omt_ IDs) match by root_id.
+    const thread = !event.threadId && matched?.threadId.startsWith('omt_') ? null : matched
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const decision = this.admission.evaluate(bot, app.ownerOpenId, {
