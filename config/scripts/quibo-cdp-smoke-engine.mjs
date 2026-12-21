@@ -70,7 +70,38 @@ export function buildSmokeEngineData(now = Date.now()) {
   }
 }
 
+const ACTIONS = {
+  'dispatcher.launch': (state, [ticketId]) => {
+    state.tickets.set(ticketId, { status: 'running', reason: null })
+  },
+  // The real engine reopens an approved ticket that no live run holds.
+  'approvals.decide': (state, [approvalId, decision]) => {
+    const approval = buildSmokeEngineData()['approvals.list'].find((a) => a.id === approvalId)
+    if (!approval) {
+      return
+    }
+    state.approvals.set(approvalId, { decision })
+    state.tickets.set(
+      approval.ticketId,
+      decision === 'approved'
+        ? { status: 'open', reason: null }
+        : { status: 'needs-owner', reason: `${approval.kind} was rejected` }
+    )
+  }
+}
+
+function readSmokeEngineData(state) {
+  const data = buildSmokeEngineData()
+  const patch = (records, changes) => records.map((r) => ({ ...r, ...changes.get(r.id) }))
+  return {
+    ...data,
+    'tickets.list': patch(data['tickets.list'], state.tickets),
+    'approvals.list': patch(data['approvals.list'], state.approvals)
+  }
+}
+
 export function startSmokeEngine(port) {
+  const state = { tickets: new Map(), approvals: new Map() }
   const server = createServer((req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -86,8 +117,9 @@ export function startSmokeEngine(port) {
       let raw = ''
       req.on('data', (chunk) => (raw += chunk))
       req.on('end', () => {
-        const { method } = JSON.parse(raw || '{}')
-        const data = buildSmokeEngineData()
+        const { method, args = [] } = JSON.parse(raw || '{}')
+        ACTIONS[method]?.(state, args)
+        const data = readSmokeEngineData(state)
         send(200, { result: method in data ? data[method] : { ok: true } })
       })
       return

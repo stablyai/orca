@@ -1,0 +1,72 @@
+import { expect, test } from '@stablyai/playwright-test'
+import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
+
+test('Layout B: control room, launch a ticket, approve another in Needs you @golden', async () => {
+  const testInfo = test.info()
+  // Dynamic: Playwright compiles static imports to CommonJS, where import.meta fails.
+  const { startSmokeEngine, writeSmokeProfile } =
+    await import('../../../config/scripts/quibo-cdp-smoke-engine.mjs')
+  const engine = await startSmokeEngine(0)
+  // The restart session is the fixture that exposes its profile before the app reads it.
+  const session = createRestartSession(testInfo, { ORCA_BACKGROUND_LAUNCH: '1' })
+  let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
+  try {
+    const address = engine.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('The smoke engine has no TCP port')
+    }
+    writeSmokeProfile(session.userDataDir, address.port)
+    const launched = await session.launch()
+    app = launched.app
+    const { page } = launched
+    await page.setViewportSize({ width: 1400, height: 900 })
+
+    const content = page.locator('[data-workspace-shell-content]')
+    const tasks = page.getByTestId('quibo-tasks-view')
+    const needsYou = page.getByTestId('quibo-needs-you-view')
+    const taskGroup = (status: string) => tasks.getByRole('region', { name: status, exact: true })
+
+    await test.step('Control room loads the seeded organisation', async () => {
+      const rail = page.locator('[data-quibo-org-rail]')
+      await expect(rail).toBeVisible({ timeout: 30_000 })
+      await expect(rail).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
+      await expect(
+        rail.getByRole('button', { name: 'Organisation: Acme Robotics' })
+      ).toHaveAttribute('aria-current', 'true')
+      await expect(content).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
+    })
+
+    await test.step('Tasks shows the ticket waiting for its owner', async () => {
+      await page.getByTestId('quibo-nav-tasks').click()
+      await expect(taskGroup('Needs owner')).toContainText('T-104 · Rotate staging API keys')
+      await expect(taskGroup('In progress')).not.toContainText('T-104')
+    })
+
+    // Needs you holds Layout B's only launch control; Tasks has none.
+    await test.step('Resume launches the ticket and it leaves Needs you', async () => {
+      await page.getByTestId('quibo-nav-needs-you').click()
+      await expect(needsYou.getByText('Rotate staging API keys')).toBeVisible()
+      await needsYou.getByRole('button', { name: 'Resume', exact: true }).click()
+      await expect(needsYou.getByText('Launched ticket.')).toBeVisible()
+      await expect(needsYou.getByText('Rotate staging API keys')).toBeHidden()
+    })
+
+    await test.step('Tasks shows the launched ticket in progress', async () => {
+      await page.getByTestId('quibo-nav-tasks').click()
+      await expect(taskGroup('In progress')).toContainText('T-104 · Rotate staging API keys')
+    })
+
+    await test.step('Approving the pending approval empties Needs you', async () => {
+      await page.getByTestId('quibo-nav-needs-you').click()
+      await expect(needsYou.getByText('Merge PR #42 into main')).toBeVisible()
+      await needsYou.getByRole('button', { name: 'Approve', exact: true }).click()
+      await expect(needsYou.getByText('Approved.', { exact: true })).toBeVisible()
+      await expect(needsYou.getByText('Merge PR #42 into main')).toBeHidden()
+      await expect(needsYou.getByText('Nothing needs you right now')).toBeVisible()
+    })
+  } finally {
+    await session.dispose(app)
+    engine.closeAllConnections()
+    await new Promise((resolve) => engine.close(resolve))
+  }
+})
