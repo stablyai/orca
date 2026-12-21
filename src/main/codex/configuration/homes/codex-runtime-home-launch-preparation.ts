@@ -104,11 +104,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         return runtimeHomePath
       }
       const isHooksEnabled = (): boolean => {
-        const current = resolveHookSettings()
-        return (
-          isAgentStatusHooksEnabledForAgent(current, 'codex') &&
-          isAgentHookWriteAllowed(current, 'codex')
-        )
+        const s = resolveHookSettings()
+        return isAgentStatusHooksEnabledForAgent(s, 'codex') && isAgentHookWriteAllowed(s, 'codex')
       }
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(initialHookSettings, 'codex')
       try {

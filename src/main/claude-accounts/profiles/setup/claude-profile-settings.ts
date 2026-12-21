@@ -13,7 +13,6 @@ import {
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   getManagedScriptFileName,
   removeManagedStatusLine
@@ -46,72 +45,32 @@ function isPrivateEnvEntry(name: string, value: unknown): boolean {
   )
 }
 
-function stripManagedClaudeHooks(hooks: Record<string, unknown>): Record<string, unknown> {
-  const isManaged = createManagedCommandMatcher(getManagedScriptFileName())
-  return Object.fromEntries(
-    Object.entries(hooks).flatMap(([eventName, defs]) => {
-      const remaining = Array.isArray(defs) ? removeManagedCommands(defs, isManaged) : defs
-      return !Array.isArray(remaining) || remaining.length > 0 ? [[eventName, remaining]] : []
-    })
-  )
-}
-
-function managedClaudeDefs(
-  defs: unknown[],
-  isManaged: ReturnType<typeof createManagedCommandMatcher>
-): HookDefinition[] {
-  return defs.flatMap((def): HookDefinition[] => {
-    if (!hookDefinitionHasManagedCommand(def, isManaged)) {
-      return []
-    }
-    if (removeManagedCommands([def], isManaged).length === 0) {
-      return [def]
-    }
-    const hooks =
-      isPlainRecord(def) && Array.isArray(def.hooks)
-        ? def.hooks.filter(
-            (h) => isPlainRecord(h) && hookDefinitionHasManagedCommand({ hooks: [h] }, isManaged)
-          )
-        : []
-    return hooks.length > 0 ? [{ ...def, hooks }] : []
-  })
-}
-
-function preserveManagedClaudeHooks(
-  defaultsHooks: unknown,
-  currentHooks: Record<string, unknown>
-): Record<string, unknown> | null {
-  const isManaged = createManagedCommandMatcher(getManagedScriptFileName())
-  let preserved = false
-  const next: Record<string, unknown> = isPlainRecord(defaultsHooks) ? { ...defaultsHooks } : {}
-  for (const [eventName, defs] of Object.entries(currentHooks)) {
-    const kept = Array.isArray(defs) ? managedClaudeDefs(defs, isManaged) : []
-    if (kept.length > 0) {
-      preserved = true
-      next[eventName] = Array.isArray(next[eventName]) ? [...next[eventName], ...kept] : kept
-    }
-  }
-  return preserved ? next : null
-}
-
 function selectSharedSettings(
   source: Record<string, unknown>,
   excludeManagedHooks = false
 ): Record<string, unknown> {
   const shared: Record<string, unknown> = {}
+  const isManaged = excludeManagedHooks
+    ? createManagedCommandMatcher(getManagedScriptFileName())
+    : null
   for (const [key, value] of Object.entries(source)) {
     if (PRIVATE_SETTINGS_KEYS.has(key)) {
       continue
     }
-    if (excludeManagedHooks && key === 'hooks' && isPlainRecord(value)) {
-      const sharedHooks = stripManagedClaudeHooks(value)
-      if (Object.keys(sharedHooks).length > 0 || Object.keys(value).length === 0) {
-        shared.hooks = sharedHooks
+    if (isManaged && key === 'hooks' && isPlainRecord(value)) {
+      const kept = Object.fromEntries(
+        Object.entries(value).flatMap(([e, d]) => {
+          const next = Array.isArray(d) ? removeManagedCommands(d, isManaged) : d
+          return !Array.isArray(next) || next.length > 0 ? [[e, next]] : []
+        })
+      )
+      if (Object.keys(kept).length > 0 || Object.keys(value).length === 0) {
+        shared.hooks = kept
       }
       continue
     }
     if (
-      excludeManagedHooks &&
+      isManaged &&
       key === 'statusLine' &&
       removeManagedStatusLine({ statusLine: value }).changed
     ) {
@@ -165,9 +124,22 @@ function mergeSettings(
       return
     }
     if (excludeManagedHooks && key === 'hooks' && isPlainRecord(current.value.hooks)) {
-      const merged = preserveManagedClaudeHooks(defaults.hooks, current.value.hooks)
-      if (merged) {
-        settings.hooks = merged
+      const isManaged = createManagedCommandMatcher(getManagedScriptFileName())
+      const next: Record<string, unknown> = isPlainRecord(defaults.hooks)
+        ? { ...defaults.hooks }
+        : {}
+      let preserved = false
+      for (const [e, d] of Object.entries(current.value.hooks)) {
+        const kept = Array.isArray(d)
+          ? d.filter((v) => hookDefinitionHasManagedCommand(v, isManaged))
+          : []
+        if (kept.length > 0) {
+          preserved = true
+          next[e] = Array.isArray(next[e]) ? [...next[e], ...kept] : kept
+        }
+      }
+      if (preserved) {
+        settings.hooks = next
         return
       }
     }

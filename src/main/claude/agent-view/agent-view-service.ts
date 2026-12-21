@@ -84,10 +84,8 @@ export class ClaudeAgentViewService {
       settings.claudeSubagentNavigationEnabled !== false &&
       isAgentStatusHooksEnabledForAgent(settings, 'claude')
     if (enabled && !this.isAllowed(settings)) {
-      this.key = undefined
-      this.enabled = false
-      this.writesConfig = false
-      this.pluginRoot = undefined
+      this.key = this.pluginRoot = undefined
+      this.enabled = this.writesConfig = false
       ++this.generation
       return this.tail
     }
@@ -101,7 +99,10 @@ export class ClaudeAgentViewService {
     this.pluginRoot = undefined
     const generation = ++this.generation
     return this.enqueue(async () => {
-      await pendingAgentHookBirthProof()
+      const birthProof = pendingAgentHookBirthProof()
+      if (birthProof) {
+        await birthProof
+      }
       const stopIfStale = (): boolean => {
         if (generation === this.generation && (!enabled || this.isAllowed(this.latestSettings))) {
           return false
@@ -120,9 +121,7 @@ export class ClaudeAgentViewService {
       if (stopIfStale()) {
         return
       }
-      if (generation === this.generation) {
-        this.writesConfig = writesConfig
-      }
+      this.writesConfig = writesConfig
       const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
       this.defaultConfig =
         env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')

@@ -59,30 +59,29 @@ export function startDesktopAgentHooks(host: {
   resolveCodexLaunchHome: () => string | null
 }): void {
   const birthProof = ensureAgentHookBirthProof(host.store)
-  const quitting = () => isHookStartupQuitting(host.store, host.isQuitting)
   const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
+  const isCodexEnabled = () => {
+    const settings = host.store.getSettings()
+    return (
+      isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
+      isAgentHookWriteAllowed(settings, 'codex')
+    )
+  }
   startCodexHooks({
     startAfter: host.providerMaintenanceReady,
     birthProof,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
-    isEnabled: () => {
-      if (quitting()) {
-        return false
-      }
-      const settings = host.store.getSettings()
-      return (
-        isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
-        isAgentHookWriteAllowed(settings, 'codex')
-      )
-    },
+    isEnabled: birthProof
+      ? () => !isHookStartupQuitting(host.store) && isCodexEnabled()
+      : isCodexEnabled,
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   if (host.installManagedHooks) {
     runAfterAgentHookBirthProof(birthProof, () =>
       reconcileStartupManagedAgentHooks({
         getSettings: () => host.store.getSettings(),
-        isQuitting: quitting,
+        isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
         shouldHydrateShellPath: host.isPackaged
       })
     )

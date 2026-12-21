@@ -22,22 +22,18 @@ export const PLUGIN_AGENT_HOOK_TARGETS = [
   'prime-agent',
   'mimo-code'
 ] as const
-export type PluginAgentHookTarget = (typeof PLUGIN_AGENT_HOOK_TARGETS)[number]
 export const AGENT_HOOK_WRITE_TARGETS = [
   ...AGENT_HOOK_TARGETS,
   ...PLUGIN_AGENT_HOOK_TARGETS
 ] as const
 export type AgentHookWriteTarget = (typeof AGENT_HOOK_WRITE_TARGETS)[number]
 
-const AGENT_HOOK_WRITE_TARGETS_BY_ID: ReadonlyMap<string, AgentHookWriteTarget> = new Map(
+const WRITE_TARGETS = new Map<string, AgentHookWriteTarget>(
   AGENT_HOOK_WRITE_TARGETS.map((target) => [target, target])
 )
 
-export function normalizeAgentHookWriteTarget(agent: string): AgentHookWriteTarget | null {
-  return (
-    AGENT_HOOK_WRITE_TARGETS_BY_ID.get(agent === 'claude-agent-teams' ? 'claude' : agent) ?? null
-  )
-}
+export const normalizeAgentHookWriteTarget = (agent: string): AgentHookWriteTarget | null =>
+  WRITE_TARGETS.get(agent === 'claude-agent-teams' ? 'claude' : agent) ?? null
 
 export type AgentHookConsentDecision = 'granted' | 'declined'
 
@@ -100,10 +96,11 @@ export function isAgentHookWriteAllowed(settings: AgentHookWriteSettings, agent:
   if (phase === null || !target) {
     return true
   }
-  if (phase === 'waiting' || !isAgentStatusHooksEnabledForAgent(settings, target)) {
-    return false
-  }
-  return isLocalStructuredChatAgent(target) ? !nativeChatPreferenceFor(settings, target) : true
+  return (
+    phase !== 'waiting' &&
+    isAgentStatusHooksEnabledForAgent(settings, target) &&
+    (!isLocalStructuredChatAgent(target) || !nativeChatPreferenceFor(settings, target))
+  )
 }
 
 /** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */

@@ -1,7 +1,10 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import {
+  AGENT_HOOK_BIRTH_ADMISSION,
+  AGENT_HOOK_WRITE_TARGETS,
   agentHookSettingsForOtherHost,
   isAgentHookInstallAllowed,
+  isAgentHookWriteAllowed,
   parseAgentHookConsent,
   parseAgentHookRoute,
   type AgentHookConsentGlobalSettings
@@ -98,4 +101,80 @@ it("never applies this computer's new-profile record to a WSL guest, SSH host or
   expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<typeof born | undefined>()
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)
   expect(isAgentHookInstallAllowed({ agentHookAdmission: born }, 'claude', true)).toBe(false)
+})
+
+it('enforces the v3 write predicate across mixed modes, CLI-only agents, overrides, and aliases', () => {
+  const cliOnly = new Set([
+    'openclaude',
+    'qoder',
+    'amp',
+    'command-code',
+    'muse',
+    'zcode',
+    'jcode',
+    'prime-agent'
+  ])
+  expect(AGENT_HOOK_WRITE_TARGETS).toHaveLength(29)
+
+  // Waiting denies every hook target including CLI-only and Claude teams.
+  const waiting = {
+    agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+    agentDefaultSurface: 'terminal' as const
+  }
+  for (const target of [...AGENT_HOOK_WRITE_TARGETS, 'claude-agent-teams']) {
+    expect(isAgentHookWriteAllowed(waiting, target)).toBe(false)
+  }
+
+  // Resolved Chat default allows CLI-only agents (even with bogus overrides) and explicit CLI overrides; qoder-cn has Chat.
+  const chatWithOverrides = {
+    agentHookAdmission: { version: 3, phase: 'awaiting_launch' } as const,
+    agentDefaultSurface: 'chat' as const,
+    nativeChatProviders: { claude: false, 'mimo-code': false, openclaude: true }
+  }
+  for (const target of AGENT_HOOK_WRITE_TARGETS) {
+    const expected = cliOnly.has(target) || target === 'claude' || target === 'mimo-code'
+    expect(isAgentHookWriteAllowed(chatWithOverrides, target), target).toBe(expected)
+  }
+  expect(isAgentHookWriteAllowed(chatWithOverrides, 'qoder-cn')).toBe(false)
+  expect(isAgentHookWriteAllowed(chatWithOverrides, 'claude-agent-teams')).toBe(true)
+  expect(
+    isAgentHookWriteAllowed(
+      { ...chatWithOverrides, disabledTuiAgents: ['claude'] },
+      'claude-agent-teams'
+    )
+  ).toBe(false)
+  expect(
+    isAgentHookWriteAllowed({ ...chatWithOverrides, agentStatusHooksEnabled: false }, 'openclaude')
+  ).toBe(false)
+
+  // Resolved terminal default denies only Chat-overridden Chat-capable targets.
+  const terminalWithOverride = {
+    agentHookAdmission: { version: 3, phase: 'settled' } as const,
+    agentDefaultSurface: 'terminal' as const,
+    nativeChatProviders: { codex: true, opencode: true, 'qoder-cn': true }
+  }
+  expect(isAgentHookWriteAllowed(terminalWithOverride, 'codex')).toBe(false)
+  expect(isAgentHookWriteAllowed(terminalWithOverride, 'opencode')).toBe(false)
+  expect(isAgentHookWriteAllowed(terminalWithOverride, 'qoder-cn')).toBe(false)
+  expect(isAgentHookWriteAllowed(terminalWithOverride, 'claude')).toBe(true)
+
+  // Old, absent, malformed, and other-host-stripped records follow main (always return true).
+  for (const admission of [
+    undefined,
+    { version: 1, state: 'new' } as const,
+    { version: 2, state: 'new' } as const,
+    {
+      version: 3,
+      phase: 'bogus'
+    } as unknown as AgentHookConsentGlobalSettings['agentHookAdmission']
+  ]) {
+    expect(
+      isAgentHookWriteAllowed(
+        { agentHookAdmission: admission, agentDefaultSurface: 'chat' },
+        'claude'
+      )
+    ).toBe(true)
+  }
+  const stripped = agentHookSettingsForOtherHost(waiting)
+  expect(isAgentHookWriteAllowed(stripped, 'claude')).toBe(true)
 })

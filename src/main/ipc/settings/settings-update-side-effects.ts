@@ -19,7 +19,12 @@ import { getLoadedBrowserSessionRegistry } from '../../browser/loaded-browser-si
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
+import {
+  hermesArgumentsProfile,
+  hermesLaunchNeedsPlugin,
+  hermesSettingsHome
+} from '../../hermes/hermes-arguments-profile'
+import { structuredAgentConfiguredArgs } from '../../native-chat/agent-launch/structured-agent-configured-args'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -30,6 +35,28 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showMobileButton',
   'showTitlebarAppName'
 ]
+
+function hermesNamedProfile(settings: GlobalSettings): string | null {
+  const profile = hermesArgumentsProfile(() => structuredAgentConfiguredArgs('hermes', settings))
+  return profile === 'default' ? null : profile
+}
+
+function hermesRepairCurrent(
+  before: GlobalSettings,
+  result: GlobalSettings,
+  latest: GlobalSettings
+): boolean {
+  if (!isAgentStatusHooksEnabledForAgent(latest, 'hermes')) {
+    return false
+  }
+  const home = hermesSettingsHome(latest, '')
+  const profile = hermesNamedProfile(latest)
+  return (
+    home === hermesSettingsHome(result, '') &&
+    (profile === hermesNamedProfile(result) ||
+      (profile === null && hermesSettingsHome(before, '') !== home))
+  )
+}
 
 export async function applySettingsUpdateSideEffects(args: {
   store: Store
@@ -94,10 +121,7 @@ export async function applySettingsUpdateSideEffects(args: {
     !birthProof ||
     (latestSettings.agentStatusHooksEnabled === result.agentStatusHooksEnabled &&
       haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents) &&
-      (!hermesOnly ||
-        (isAgentStatusHooksEnabledForAgent(latestSettings, 'hermes') &&
-          latestSettings.agentDefaultArgs?.hermes === result.agentDefaultArgs?.hermes &&
-          latestSettings.agentDefaultEnv?.hermes === result.agentDefaultEnv?.hermes)))
+      (!hermesOnly || hermesRepairCurrent(before, result, latestSettings)))
   if ((hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =

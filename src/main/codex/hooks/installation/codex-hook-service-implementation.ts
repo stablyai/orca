@@ -2,7 +2,6 @@ import { win32 as pathWin32 } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -18,7 +17,8 @@ import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash
 import {
   ensureCodexHookHashLookupReady,
   isCodexHookReconcileEnabled,
-  reconcileCodexHooks
+  reconcileCodexHooks,
+  waitForCodexHookStartupProof
 } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -218,12 +218,9 @@ export class CodexHookService {
   async reconcileHooks(options?: {
     shouldContinue?: () => boolean
   }): Promise<AgentHookInstallStatus> {
-    const birthProof = pendingAgentHookBirthProof()
-    if (birthProof) {
-      await birthProof
-    }
+    await waitForCodexHookStartupProof()
     const allowed = (): boolean =>
-      isCodexHookReconcileEnabled() && (options?.shouldContinue ? options.shouldContinue() : true)
+      isCodexHookReconcileEnabled() && (!options?.shouldContinue || options.shouldContinue())
     if (!allowed()) {
       return this.getStatus()
     }
@@ -235,10 +232,9 @@ export class CodexHookService {
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
     await reconcileCodexHooks({ convertOlderForms: true })
-    if (!allowed()) {
-      return this.getStatus()
+    if (allowed()) {
+      await cleanupLegacyManagedHookRepresentations()
     }
-    await cleanupLegacyManagedHookRepresentations()
     return this.getStatus()
   }
 
