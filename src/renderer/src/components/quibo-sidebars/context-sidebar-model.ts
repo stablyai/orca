@@ -11,7 +11,8 @@ const KIND_BY_VIEW: Partial<Record<TopLevelView, ContextSidebarKind>> = {
   artifacts: 'more',
   skills: 'more',
   plugins: 'more',
-  mobile: 'more'
+  mobile: 'more',
+  library: 'more'
 }
 
 export function contextSidebarKindForView(view: TopLevelView): ContextSidebarKind | null {

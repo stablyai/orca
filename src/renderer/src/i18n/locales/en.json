@@ -22907,6 +22907,12 @@
             }
           }
         }
+      },
+      "quibo-sidebars": {
+        "ContextSidebar": {
+          "pages": "Pages",
+          "library": "Library"
+        }
       }
     },
     "i18n": {

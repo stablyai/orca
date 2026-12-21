@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { AppStatusDots } from './AppStatusDots'
 import { OrgSwitcher, type OrgSwitcherProps } from './OrgSwitcher'
@@ -95,6 +96,23 @@ function TaskSources(): React.JSX.Element {
   )
 }
 
+function PagesList(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="px-1">
+      <GroupTitle>{t('auto.components.quibo-sidebars.ContextSidebar.pages', 'Pages')}</GroupTitle>
+      <Row
+        entry={{
+          id: 'library',
+          label: t('auto.components.quibo-sidebars.ContextSidebar.library', 'Library')
+        }}
+        current={false}
+        onSelect={appStoreActions.openLibraryPage}
+      />
+    </div>
+  )
+}
+
 function openMoreEntry(id: MoreEntryId): void {
   const actions = {
     artifacts: appStoreActions.openArtifactsPage,
@@ -154,7 +172,12 @@ export function ContextSidebar({
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto worktree-sidebar-scrollbar">
-        {kind === 'factory' ? <Groups groups={FACTORY_GROUPS} /> : null}
+        {kind === 'factory' ? (
+          <>
+            <PagesList />
+            <Groups groups={FACTORY_GROUPS} />
+          </>
+        ) : null}
         {kind === 'tasks' ? <TaskSources /> : null}
         {kind === 'automations' ? <Groups groups={AUTOMATION_GROUPS} /> : null}
         {kind === 'more' ? <MoreList activeId={activeMoreId} /> : null}
