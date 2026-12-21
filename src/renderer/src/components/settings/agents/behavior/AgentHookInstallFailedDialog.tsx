@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isAgentHookParseFailure } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
 export function agentHookFailedTitle(label: string, t: Translate): string {
@@ -21,7 +20,7 @@ export function agentHookFailedTitle(label: string, t: Translate): string {
 }
 
 export function agentHookFailureLine(status: AgentHookInstallStatus, t: Translate): string {
-  return isAgentHookParseFailure(status)
+  return status.failureKind === 'parse'
     ? t('agentHooks.syntaxErrorLine', 'Its settings file has a syntax error.')
     : (status.detail ?? '')
 }
@@ -44,7 +43,7 @@ export function AgentHookInstallFailedDialog({
     <>
       <span className="shrink-0 font-medium text-foreground">{label}</span>
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {isAgentHookParseFailure(status)
+        {status.failureKind === 'parse'
           ? t('agentHooks.syntaxErrorShort', 'Syntax error')
           : status.detail}
       </span>

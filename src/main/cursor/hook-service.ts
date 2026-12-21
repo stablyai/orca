@@ -15,7 +15,7 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import {
   isPlainObject,
   parseHooksJsonText,
-  readHooksJson
+  readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -90,13 +90,18 @@ async function scanManagedEntries(
   return scan
 }
 
-function parseErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
+function parseErrorStatus(
+  configPath: string,
+  detail: string,
+  unparsable = false
+): AgentHookInstallStatus {
   return {
     agent: 'cursor',
     state: 'error',
     configPath,
     managedHooksPresent: false,
-    detail
+    detail,
+    ...(unparsable ? { failureKind: 'parse' as const } : {})
   }
 }
 
@@ -120,9 +125,9 @@ export class CursorHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json', unparsable)
     }
 
     const expectedByEvent = new Map<string, string>(
@@ -173,9 +178,9 @@ export class CursorHookService {
   ): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json', unparsable)
     }
 
     const nextHooks = { ...config.hooks }
@@ -271,9 +276,9 @@ export class CursorHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json', unparsable)
     }
 
     const nextHooks = { ...config.hooks }
