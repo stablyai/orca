@@ -130,13 +130,14 @@ describe('claude usage host admission', () => {
     eq([hc.length, (await rB()).usageMetadata?.failureKind], [8, 'keychain-unavailable'])
     await ((cred.fn = null), hc[0].resolve(null), flush())
     eq((await rB()).status, 'ok')
-    reset()
+    void (hc.slice(1).forEach((p) => p.resolve(null)), reset())
     const [gates, pending]: [PromiseWithResolvers<Response>[], Promise<unknown>[]] = [[], []]
-    let postCalls = 0
-    const nextG = () => (gates.push(pwr()), gates.at(-1)!.promise)
+    let [postCalls, gw]: [number, (() => void) | null] = [0, null]
+    const nextG = () => (gates.push(pwr()), gw?.(), (gw = null), gates.at(-1)!.promise)
     http((_u, i) => (i?.method === 'POST' ? ((postCalls += 1), Promise.resolve(ok5(1))) : nextG()))
     for (let i = 0; i < 130; i += 1) {
-      await (pending.push(at(`/tmp/rf-${i % 3}`)), flush())
+      const wait = i < 128 ? new Promise<void>((r) => (gw = r)) : flush()
+      await (pending.push(at(`/tmp/rf-${i % 3}`)), wait)
       A.invalidateClaudeUsageCacheForReset(hk(`/tmp/rf-${i % 3}`))
     }
     eq([gates.length, await claim('req-129'), postCalls], [128, 'failed', 0])
