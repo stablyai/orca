@@ -191,6 +191,8 @@ export class AgentSessionAttachmentStore {
       if (upload.receivedLength !== upload.expectedLength) {
         throw new Error('Attachment upload is incomplete')
       }
+      // Once accepted, a commit can outlive the connection carrying its reply.
+      upload.stopWatching?.()
       // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
       await renameFileWithWindowsRetryAsync(
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),

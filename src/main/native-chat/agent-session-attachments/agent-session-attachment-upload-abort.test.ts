@@ -124,7 +124,7 @@ it('undoes an upload aborted mid-append once it settles, and never revives it', 
   await expect(store.commitUpload({ callerKey: 'phone', uploadId })).rejects.toThrow(NOT_FOUND)
 })
 
-it('retires queued writes on disconnect without cancelling a sibling upload', async () => {
+it('retires queued writes on disconnect but lets an accepted commit finish', async () => {
   const { store, stage, root } = await storeIn()
   const { uploadId } = await stage('a.png')
   const sibling = await stage('b.png')
@@ -133,7 +133,7 @@ it('retires queued writes on disconnect without cancelling a sibling upload', as
   const release = hold(part)
   const chunk = { callerKey: 'phone', uploadId, contentBase64: 'bWk=' }
   await store.appendChunk(
-    { ...chunk, ...sibling, offset: 0 },
+    { callerKey: 'phone', ...sibling, offset: 0, contentBase64: 'bWluZQ==' },
     (abort) => connections.registerOwned(sibling.uploadId, abort, 'socket-b').releaseIfCurrent
   )
   const first = store.appendChunk(
@@ -149,7 +149,12 @@ it('retires queued writes on disconnect without cancelling a sibling upload', as
   expect(await exists(part)).toBe(false)
   expect(store.isUploadInFlight(uploadId)).toBe(false)
   expect(store.isUploadInFlight(sibling.uploadId)).toBe(true)
+  const finish = hold(join(root, sibling.uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE))
+  const commit = store.commitUpload({ callerKey: 'phone', ...sibling })
   connections.cleanupForConnection('socket-b')
+  finish()
+  const { path } = await commit
+  expect(await readFile(path, 'utf8')).toBe('mine')
   expect(store.isUploadInFlight(sibling.uploadId)).toBe(false)
 })
 
