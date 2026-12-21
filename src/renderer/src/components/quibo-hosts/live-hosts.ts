@@ -8,8 +8,8 @@ const FOLDERS_ORG_ID = 'folder-workspaces'
 
 type LiveHostsInput = {
   repos: readonly Repo[]
-  worktreesByRepo: Record<string, readonly Worktree[] | undefined>
-  folderWorkspaces: readonly FolderWorkspace[]
+  worktreesOf: (repoId: string) => readonly Worktree[] | undefined
+  folders: readonly FolderWorkspace[]
   sshTargetLabels: ReadonlyMap<string, string>
 }
 
@@ -39,7 +39,7 @@ export function buildLiveHosts(input: LiveHostsInput): HostEntry[] {
   ensureHost(null)
 
   for (const repo of input.repos) {
-    const workspaces = (input.worktreesByRepo[repo.id] ?? []).filter((w) => !w.isArchived)
+    const workspaces = (input.worktreesOf(repo.id) ?? []).filter((w) => !w.isArchived)
     const org: HostOrg = {
       id: repo.id,
       name: repo.displayName,
@@ -48,7 +48,7 @@ export function buildLiveHosts(input: LiveHostsInput): HostEntry[] {
     ensureHost(repo.connectionId).orgs.push(org)
   }
 
-  for (const folder of input.folderWorkspaces) {
+  for (const folder of input.folders) {
     const host = ensureHost(folder.connectionId)
     let org = host.orgs.find((o) => o.id === FOLDERS_ORG_ID)
     if (!org) {
