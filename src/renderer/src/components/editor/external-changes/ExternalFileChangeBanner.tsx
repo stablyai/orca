@@ -7,6 +7,7 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -156,9 +157,20 @@ export function keepTabEditsOverExternalChange(file: OpenFile, comparedText?: st
         )
       }
     })
-  for (const tab of editorModelSiblingTabs(state, file)) {
-    trackEditorBaselineRestamp(tab.id, restamp)
-  }
+  const viewIds = editorModelSiblingTabs(state, file).map(({ id }) => id)
+  const pending = viewIds.map((id) => trackEditorBaselineRestamp(id, restamp))
+  const bufferId = state.editorBufferIdOf[file.id]
+  // A closed view can reopen with the same ID while the read is still in flight.
+  const stop = subscribeAppStoreKeys(['editorBufferIdOf'], () => {
+    const live = useAppStore.getState().editorBufferIdOf
+    for (const id of viewIds) {
+      const left = live[file.id] !== bufferId || live[id] !== bufferId
+      if (left && !isEditorBaselineRestampSuperseded(id, restamp)) {
+        noteEditorBaselineWrite(id)
+      }
+    }
+  })
+  void Promise.all(pending).then(stop)
 }
 
 /** The banner's Overwrite: the one explicit consent to replace the newer disk content. */

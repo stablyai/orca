@@ -198,7 +198,7 @@ export function isEditorBaselineRestampSuperseded(fileId: string, read: Promise<
 }
 
 /** Saves through any view of the buffer wait for the latest Keep My Edits read. */
-export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): void {
+export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): Promise<void> {
   noteEditorBaselineWrite(fileId)
   const entry = {
     read: restamp,
@@ -211,6 +211,7 @@ export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void
       noteEditorBaselineWrite(fileId)
     }
   })
+  return entry.finished.promise
 }
 
 export async function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
