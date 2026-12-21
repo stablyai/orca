@@ -9,7 +9,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
   abstract isMobileSubscriberActive(ptyId: string): boolean
   protected abstract holdMobileDisplayModeForDesktopRestore(ptyId: string): void
 
-  // Explicit take-back always releases locks/banners, even if resize fails; desktop refits later.
+  // Success reflects live layout, not durability. An abrupt stop before the pane save can lose the release.
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
   async reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
     this.cancelPendingDriverMutations(ptyId)

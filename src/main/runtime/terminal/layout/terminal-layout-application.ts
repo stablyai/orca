@@ -22,7 +22,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
       this.getAutoRestoreFitMs() == null
         ? { cols: held.previousCols, rows: held.previousRows }
         : undefined
-    this.paneGridRecorder()?.record(ptyId, {
+    this.paneGridRecorder().record(ptyId, {
       cols,
       rows,
       ...(desktopBeforePhone && { desktopBeforePhone })
@@ -31,7 +31,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
 
   /** Layout-owner build: a terminal that never resizes still restarts at the grid it started at. */
   notePaneStartGrid(ptyId: string, grid: { cols: number; rows: number }, keepSaved: boolean): void {
-    this.paneGridRecorder()?.recordStart(ptyId, grid, keepSaved)
+    this.paneGridRecorder().recordStart(ptyId, grid, keepSaved)
   }
 
   /** Runs on terminal exit; an exited id may come back for a new start. */
@@ -40,7 +40,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     this.paneGrids?.forget(ptyId)
   }
 
-  private paneGridRecorder(): PaneGridRecorder | null {
+  protected paneGridRecorder(): PaneGridRecorder {
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
         (this.store?.getAllWorkspaceSessionPartitionIds?.() ?? []).flatMap((hostId) => {
@@ -236,7 +236,6 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     if (
       !this.store?.getWorkspaceSession ||
       this.layouts.has(ptyId) ||
-      this.lastRendererSizes.has(ptyId) ||
       this.getAutoRestoreFitMs() != null
     ) {
       return
@@ -252,8 +251,8 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     }
     const session = this.getWorkspaceSessionForWorktree(pty.worktreeId)
     const saved = session?.terminalLayoutsByTabId?.[pane.tabId]?.lastGridsByLeafId?.[pane.leafId]
-    return saved?.cols === size.cols && saved.rows === size.rows
-      ? saved.desktopBeforePhone
+    return saved?.desktopBeforePhone && saved.cols === size.cols && saved.rows === size.rows
+      ? (this.lastRendererSizes.get(ptyId) ?? saved.desktopBeforePhone)
       : undefined
   }
 

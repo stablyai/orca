@@ -16,11 +16,6 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (options?.intent === 'user') {
       this.clearDesktopRestoreHoldForExplicitMobileOpen(ptyId)
     }
-    const currentSize = this.getTerminalSize(ptyId)
-    const savedBaseline = this.savedPhoneFitBaseline(ptyId, currentSize)
-    if (savedBaseline && !this.mobileDisplayModes.has(ptyId)) {
-      this.setMobileDisplayMode(ptyId, 'auto')
-    }
     const mode = this.getMobileDisplayMode(ptyId)
 
     // Any new subscriber supersedes the prior client's pending restore.
@@ -49,7 +44,10 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     const heldOverride = this.terminalFitOverrides.get(ptyId)
     const prior = inner.get(clientId) ?? softLeaverRecord
     const someoneAlreadyFitted = [...inner.values()].some((s) => s.wasResizedToPhone)
-    const rendererSize = this.lastRendererSizes.get(ptyId) ?? savedBaseline
+    const currentSize = this.getTerminalSize(ptyId)
+    // A saved grid supplies Restore dimensions, never permission for a passive viewer to drive.
+    const rendererSize =
+      this.lastRendererSizes.get(ptyId) ?? this.savedPhoneFitBaseline(ptyId, currentSize)
     const freshDesktopCols = someoneAlreadyFitted
       ? null
       : (rendererSize?.cols ?? currentSize?.cols ?? null)

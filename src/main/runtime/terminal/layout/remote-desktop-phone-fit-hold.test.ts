@@ -29,9 +29,12 @@ async function heldPhoneFitWithDesktopViewer(mobileAutoRestoreFitMs?: number) {
   return { ...workspace, size: () => sizes.get(PTY_A) }
 }
 
-async function restartedPhoneFit() {
+async function restartedPhoneFit(measureBeforeRestart = false) {
   const first = await heldPhoneFitWithDesktopViewer()
   first.runtime.onClientDisconnected('phone')
+  if (measureBeforeRestart) {
+    first.runtime.recordRendererGeometry(PTY_A, 130, 40)
+  }
   await first.runtime.flushPaneGrids()
   const layout = terminalLayoutSnapshotSchema.parse(first.session().terminalLayoutsByTabId[TAB_ID])
   const { runtime, setSession, session } = await setupMainOwnedWorkspace()
@@ -105,6 +108,10 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
         expect(size()).toEqual({ cols: 45, rows: 20 })
       }
       await runtime.handleMobileSubscribe(PTY_A, 'phone', { cols: 47, rows: 21 })
+      expect(size()).toEqual({ cols: 45, rows: 20 })
+      expect(runtime.getDriver(PTY_A).kind).toBe('idle')
+      runtime.setMobileDisplayMode(PTY_A, 'auto')
+      await runtime.applyMobileDisplayMode(PTY_A)
       expect(size()).toEqual({ cols: 47, rows: 21 })
       runtime.onClientDisconnected('phone')
       await runtime.reclaimTerminalForDesktop(PTY_A)
@@ -121,6 +128,16 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
     }
     expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
     expect(size()).toEqual(target === 'preview' ? { cols: 119, rows: 35 } : { cols: 120, rows: 32 })
+  })
+
+  it.each(['before', 'after'])('restores desktop geometry measured %s restart', async (when) => {
+    const { runtime, size } = await restartedPhoneFit(when === 'before')
+    if (when === 'after') {
+      runtime.recordRendererGeometry(PTY_A, 130, 40)
+    }
+    expect(size()).toEqual({ cols: 45, rows: 20 })
+    expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(true)
+    expect(size()).toEqual({ cols: 130, rows: 40 })
   })
 
   it('clears the saved phone hold when the desktop takes the same grid', async () => {
