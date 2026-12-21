@@ -6,7 +6,10 @@ import type { DispatchContextRow } from '../../../../../orchestration/db/orchest
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { dispatchReportMailbox } from '../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../../../../../orchestration/workers/reports/worker-failure-escalation'
-import type { WorkerAgentFallbackMove } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import {
+  planWorkerAgentFallback,
+  type WorkerAgentFallbackMove
+} from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import { stopReportId } from '../../../../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { readActingSessionRecord } from '../../../../orchestration/callers/orchestration-session-caller'
 import { startWorker } from '../worker-start-method'
@@ -27,7 +30,10 @@ export async function moveWorkerToFallbackAgent(
 ): Promise<void> {
   const { dispatch, stop } = move
   const from = creatorAddress(dispatch)
-  if (!from) {
+  const db = runtime.getOrchestrationDb()
+  // The move runs later than the stop it answers: a worker stopped or settled since stays put.
+  const current = db.getDispatchContextById(dispatch.id)
+  if (!from || !current || !planWorkerAgentFallback(db, current, stop)) {
     move.report()
     return
   }
@@ -37,8 +43,8 @@ export async function moveWorkerToFallbackAgent(
       return null
     }
   )
-  if (stopped?.state !== 'stopped') {
-    // Still running or kept open: it stays where it is, and its creator hears of the stop as before.
+  if (stopped?.state !== 'stopped' || stopped.alreadySettled) {
+    // Still running, kept open, or stopped by someone else: its creator hears of the stop as before.
     move.report()
     return
   }
@@ -65,8 +71,14 @@ export async function moveWorkerToFallbackAgent(
         orchestrationMutation: undefined,
         orchestrationCaller
       })
-      tellCreator(runtime, move, { agent, receipt, refusals })
-      return
+      const failure = failedStart(receipt)
+      if (failure === undefined) {
+        tellCreator(runtime, move, { agent, receipt, refusals })
+        return
+      }
+      // A start that went this far may hold the Task, so no other agent starts after it.
+      refusals.push(`${agent}: ${failure}`)
+      break
     } catch (error) {
       refusals.push(`${agent}: ${error instanceof Error ? error.message : String(error)}`)
       // Only a start that changed nothing leaves the Task free for the next agent.
@@ -84,7 +96,7 @@ export async function moveWorkerToFallbackAgent(
       mailbox: () => dispatchReportMailbox(runtime.getOrchestrationDb(), dispatch),
       describe: (task) => ({
         subject: 'Worker could not move to a fallback agent',
-        body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it to start the task on its fallback agents, and none started (${refusals.join('; ')}). Start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
+        body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it to start the task on its fallback agents, and none is known to have started (${refusals.join('; ')}). Start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
       }),
       payload: {
         taskId: dispatch.task_id,
@@ -181,6 +193,20 @@ function startChangedNothing(error: unknown): boolean {
     'effectsApplied' in data &&
     data.effectsApplied === false
   )
+}
+
+/** Why a start that returned a receipt did not start its worker; undefined when it did. */
+function failedStart(receipt: unknown): string | undefined {
+  if (!receipt || typeof receipt !== 'object') {
+    return 'the start returned no receipt'
+  }
+  const state = 'state' in receipt ? receipt.state : undefined
+  if (state !== 'failed' && state !== 'outcome_unknown' && !('failedStage' in receipt)) {
+    return undefined
+  }
+  const lastError =
+    'lastError' in receipt && typeof receipt.lastError === 'string' ? receipt.lastError : undefined
+  return `start ${typeof state === 'string' ? state.replaceAll('_', ' ') : 'failed'}${lastError ? ` (${lastError})` : ''}`
 }
 
 function receiptDispatchId(receipt: unknown): string | undefined {
