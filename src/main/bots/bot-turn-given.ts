@@ -105,7 +105,7 @@ export function launchedBotTurnGiven(launch: {
     memory,
     pendingPrompt: {
       rendered: botPromptMemory(files.memory),
-      previous: kept?.openingMemory ?? null
+      previous: kept?.openingMemory ?? kept?.pendingPrompt?.previous ?? null
     },
     openingMemory: null,
     memoryText: delivered

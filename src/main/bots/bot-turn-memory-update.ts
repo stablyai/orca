@@ -36,16 +36,19 @@ export function botMemoryRecoveryText(
   }
   const current = now ?? ''
   const { lines, omitted } = botPromptMemory(current)
-  const tail = omitted ? new Set(current.trimEnd().split(/\r?\n/).slice(lines.length)) : null
+  const tail = omitted ? current.trimEnd().split(/\r?\n/).slice(lines.length) : []
   const changes: string[] = []
   let oldLine = 1
   let newLine = 1
   for (const part of diffArrays(before.lines, lines)) {
-    for (const line of part.value) {
+    const trailing = part.removed && oldLine + part.count - 1 === before.lines.length
+    // A pushed suffix starts at the cap, or just before the old tail for insertions at the cap.
+    const tailStart = newLine > lines.length ? 0 : omitted - before.omitted - part.count
+    for (const [offset, line] of part.value.entries()) {
       if (part.added) {
         changes.push(`+${newLine++} ${line}`)
       } else if (part.removed) {
-        if (!tail?.has(line)) {
+        if (!trailing || tail[tailStart + offset] !== line) {
           changes.push(`-${oldLine} ${line}`)
         }
         oldLine++

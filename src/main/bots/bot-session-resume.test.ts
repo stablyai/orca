@@ -254,6 +254,26 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
+it('keeps the confirmed opening through a failed resume only for the same context', async () => {
+  const chat = bot('Be brief.', '- original', 'person', { provider: 'antigravity' })
+  await chat.started()
+  chat.opened('created')
+  chat.write('MEMORY.md', '- original\n- added')
+  await chat.resumed() // The provider failed before confirming the open.
+  await chat.resumed()
+  chat.opened('resumed')
+  chat.compacted()
+  const recovered = await chat.send()
+  expect(recovered?.text).toContain('+2 - added')
+  expect(recovered?.text).not.toContain('- original')
+
+  await chat.resumed()
+  await chat.resumed()
+  chat.opened('resumed', 'c2')
+  chat.compacted()
+  expect((await chat.send())?.text).toContain('- original\n- added')
+})
+
 it('binds a replacement to its own launch and never borrows it for another session root', async () => {
   const chat = bot('Be brief.', '- original', 'person', { provider: 'antigravity' })
   await chat.started()

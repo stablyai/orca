@@ -60,3 +60,10 @@ it('diffs the rendered window without disclosing or deleting lines beyond the ca
   const pushed = botMemoryRecoveryText(before, `# Today\n${first}\n- private`)
   expect(pushed).toContain('\n<<<\n+1 # Today\n(2 more lines in MEMORY.md not loaded)\n>>>')
 })
+
+it('reports a deleted visible heading even when the tail repeats the whole section', () => {
+  const first = memory(198)
+  const before = botPromptMemory(`${first}\n# Notes\nb\nc\n# Notes`)
+  const delta = botMemoryRecoveryText(before, `${first}\nb\nc\n# Notes\nb`)
+  expect(delta).toContain('\n<<<\n-199 # Notes\n+200 c\n>>>')
+})
