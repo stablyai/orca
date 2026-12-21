@@ -259,7 +259,8 @@ function matchesLimit(
   const resetsAt =
     limit.resetsAt ??
     (ptr?.resetFromSwitch && ptr.turnItemId === turnItemId ? ptr.resetsAt : undefined)
-  return resetsAt !== undefined && tag === usageLimitContinueTag({ turnItemId, resetsAt })
+  // A limit with no reset still chains: only a fallback move tags its continue without one.
+  return tag === usageLimitContinueTag({ turnItemId, resetsAt })
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
