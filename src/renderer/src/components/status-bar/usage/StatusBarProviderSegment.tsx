@@ -172,6 +172,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'V'
     case 'codex':
       return 'X'
+    case 'xiaomi-mimo':
+      return 'I'
   }
 }
 

@@ -92,6 +92,7 @@ import { runtimeEnvironmentsApi } from './api/runtime/runtime-environments-bridg
 import { rateLimitsApi } from './api/agent-usage/rate-limits-bridge'
 import { opencodeGoCredentialsApi } from './api/agent-accounts/opencode-go-credentials-bridge'
 import { minimaxCredentialsApi } from './api/agent-accounts/minimax-credentials-bridge'
+import { xiaomiMimoCredentialsApi } from './api/agent-accounts/xiaomi-mimo-credentials-bridge'
 import { zcodePlanCredentialsApi } from './api/agent-accounts/zcode-plan-credentials-bridge'
 import { deepseekCredentialsApi } from './api/agent-accounts/deepseek-credentials-bridge'
 import { grokAccountsApi } from './api/agent-accounts/grok-accounts-bridge'
@@ -214,6 +215,7 @@ const api = {
   rateLimits: rateLimitsApi,
   opencodeGoCredentials: opencodeGoCredentialsApi,
   minimaxCredentials: minimaxCredentialsApi,
+  xiaomiMimoCredentials: xiaomiMimoCredentialsApi,
   zcodePlanCredentials: zcodePlanCredentialsApi,
   deepseekCredentials: deepseekCredentialsApi,
   grokAccounts: grokAccountsApi,

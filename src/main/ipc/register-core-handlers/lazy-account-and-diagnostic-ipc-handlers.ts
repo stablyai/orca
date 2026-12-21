@@ -37,6 +37,12 @@ const MINIMAX_CREDENTIALS_CHANNELS = [
   'minimaxCredentials:clearApiKey'
 ] as const
 
+const XIAOMI_MIMO_CREDENTIALS_CHANNELS = [
+  'xiaomiMimoCredentials:getStatus',
+  'xiaomiMimoCredentials:saveCookie',
+  'xiaomiMimoCredentials:clearCookie'
+] as const
+
 const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
   'zcodePlanCredentials:getStatus',
   'zcodePlanCredentials:saveApiKey',
@@ -86,6 +92,12 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(MINIMAX_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerMiniMaxCredentialsHandlers } = await import('../accounts/minimax-credentials')
     registerMiniMaxCredentialsHandlers(rateLimits, ipc)
+  })
+
+  registerLazyIpcHandleGroup(XIAOMI_MIMO_CREDENTIALS_CHANNELS, async (ipc) => {
+    const { registerXiaomiMimoCredentialsHandlers } =
+      await import('../accounts/xiaomi-mimo-credentials')
+    registerXiaomiMimoCredentialsHandlers(rateLimits, ipc)
   })
 
   registerLazyIpcHandleGroup(ZCODE_PLAN_CREDENTIALS_CHANNELS, async (ipc) => {

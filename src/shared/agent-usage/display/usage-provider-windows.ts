@@ -44,7 +44,8 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   copilot: 'Copilot',
   muse: 'Muse',
   deepseek: 'DeepSeek',
-  'mistral-vibe': 'Mistral Vibe'
+  'mistral-vibe': 'Mistral Vibe',
+  'xiaomi-mimo': 'MiMo Token Plan'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
 // A provider id from a newer host falls back to the id itself.

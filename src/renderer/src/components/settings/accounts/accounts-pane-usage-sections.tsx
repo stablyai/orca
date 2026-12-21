@@ -19,9 +19,12 @@ import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-ac
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
+import { XiaomiMimoAccountsSection } from './usage/XiaomiMimoAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
+import { getAccountsXiaomiMimoSearchEntries } from './xiaomi-mimo-accounts-search'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
 import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const getAccountsDeepSeekBalanceChildEntries = createLocalizedCatalog(() => [
   getAccountsDeepSeekBalanceRowSearchEntry()
@@ -48,6 +51,7 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  xiaomiMimoRateLimits: RateLimitState['xiaomiMimo']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -61,6 +65,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    xiaomiMimoRateLimits,
     recordFeatureInteraction
   } = options
 
@@ -151,6 +156,47 @@ export function renderAccountsUsageSections(options: {
           deepseekRateLimits={deepSeekRateLimits}
         />
       </SettingsSearchScope>
+    ) : null,
+    matchesSettingsSearch(searchQuery, getAccountsXiaomiMimoSearchEntries()) ? (
+      <SettingsSearchScope
+        key={`xiaomi-mimo:${accountOwnerKey}`}
+        entries={getAccountsXiaomiMimoSearchEntries()}
+      >
+        <XiaomiMimoAccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          xiaomiMimoRateLimits={xiaomiMimoRateLimits}
+        />
+      </SettingsSearchScope>
     ) : null
   ]
+}
+
+type AccountsUsageSectionsProps = Omit<
+  Parameters<typeof renderAccountsUsageSections>[0],
+  'miniMaxRateLimits' | 'deepSeekRateLimits' | 'xiaomiMimoRateLimits'
+> & { remoteRateLimits: RateLimitState | null }
+
+export function AccountsUsageSections(props: AccountsUsageSectionsProps) {
+  const { remoteRateLimits, isRemoteAccountScope, ...rest } = props
+  const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
+  const deepSeekRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.deepseek)
+  const xiaomiMimoRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.xiaomiMimo)
+  return (
+    <>
+      {renderAccountsUsageSections({
+        ...rest,
+        isRemoteAccountScope,
+        miniMaxRateLimits: isRemoteAccountScope
+          ? (remoteRateLimits?.minimax ?? null)
+          : miniMaxRateLimits,
+        deepSeekRateLimits: isRemoteAccountScope
+          ? (remoteRateLimits?.deepseek ?? null)
+          : deepSeekRateLimits,
+        xiaomiMimoRateLimits: isRemoteAccountScope
+          ? (remoteRateLimits?.xiaomiMimo ?? null)
+          : xiaomiMimoRateLimits
+      })}
+    </>
+  )
 }

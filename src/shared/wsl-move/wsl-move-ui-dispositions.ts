@@ -237,6 +237,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_workspaceStatusesDefaultVisualsMigrated',
   '_workspaceStatusesDefaultWorkflowMigrated',
   '_workspaceStatusesReorderedDefaultRepaired',
+  '_xiaomiMimoStatusBarDefaultAdded',
   '_zcodeStatusBarDefaultAdded'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 

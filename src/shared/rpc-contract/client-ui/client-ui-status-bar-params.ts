@@ -17,6 +17,7 @@ const STATUS_BAR_ITEM_VALUES = [
   'muse',
   'deepseek',
   'mistral-vibe',
+  'xiaomi-mimo',
   'ssh',
   'resource-usage',
   'ports',
@@ -47,7 +48,8 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         zcode: z.string().optional(),
         muse: z.string().optional(),
         deepseek: z.string().optional(),
-        'mistral-vibe': z.string().optional()
+        'mistral-vibe': z.string().optional(),
+        'xiaomi-mimo': z.string().optional()
       })
       .optional()
   })
@@ -82,6 +84,7 @@ export const ClientUiStatusBarFields = {
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
+  _xiaomiMimoStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),

@@ -15,6 +15,7 @@ import type {
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { XiaomiMimoCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/xiaomi-mimo-credentials-status'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
@@ -112,6 +113,13 @@ export type MinimaxCredentialsApi = {
   clearCookie: () => Promise<MiniMaxCredentialsStatus>
   saveApiKey: (key: string) => Promise<MiniMaxCredentialsStatus>
   clearApiKey: () => Promise<MiniMaxCredentialsStatus>
+}
+
+export type XiaomiMimoCredentialsApi = {
+  // Report presence of the saved web-session cookie without exposing its value.
+  getStatus: () => Promise<XiaomiMimoCredentialsStatus>
+  saveCookie: (cookie: string) => Promise<XiaomiMimoCredentialsStatus>
+  clearCookie: () => Promise<XiaomiMimoCredentialsStatus>
 }
 
 export type ZcodePlanCredentialsApi = {

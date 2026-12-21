@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
+import { RateLimitServiceXiaomiMimo } from './service-rate-limit-xiaomi-mimo'
 import {
   bindRateLimitWindowListeners,
   readPersistedCredentialFlags
@@ -38,7 +38,7 @@ import type { NetworkProxySettings } from '../../../shared/network/network-proxy
 import type { AccountStreamUsage } from './service-publication'
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 
-export class RateLimitService extends RateLimitServiceTargetUsageRead {
+export class RateLimitService extends RateLimitServiceXiaomiMimo {
   /** A person's Codex refresh: a held Codex login it checks may send once more. */
   refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
     withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
@@ -110,7 +110,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   ): void {
     this.deepSeekConfigResolver = resolver
   }
-
   async refreshDeepSeek(): Promise<RateLimitState> {
     await this.fetchDeepSeekOnly({ force: true })
     return this.getState()

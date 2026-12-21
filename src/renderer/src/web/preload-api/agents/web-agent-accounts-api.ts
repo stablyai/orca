@@ -30,6 +30,24 @@ export function createMiniMaxCredentialsApi(): NonNullable<
   }
 }
 
+export function createXiaomiMimoCredentialsApi(): PreloadApi['xiaomiMimoCredentials'] {
+  // Nulls, not 'sealed': MiMo cookies live on the desktop host, so this bridge
+  // stores nothing and has no protection to claim either way.
+  const notConfigured = {
+    configured: false,
+    cookieConfigured: false,
+    cookieProtection: null
+  }
+  const unsupportedError = new Error(
+    'Xiaomi MiMo cookie storage is only available in the desktop app.'
+  )
+  return {
+    getStatus: () => Promise.resolve(notConfigured),
+    saveCookie: () => Promise.reject(unsupportedError),
+    clearCookie: () => Promise.resolve(notConfigured)
+  }
+}
+
 export function createZcodePlanCredentialsApi(): PreloadApi['zcodePlanCredentials'] {
   const status = {
     detailsUnavailable: true,

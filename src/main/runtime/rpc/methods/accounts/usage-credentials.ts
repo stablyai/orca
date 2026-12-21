@@ -12,6 +12,12 @@ import {
   saveMiniMaxSessionCookieCredential
 } from '../../../../minimax/minimax-credential-commands'
 import {
+  assertXiaomiMimoCredentialOpensHere,
+  clearXiaomiMimoSessionCookieCredential,
+  getXiaomiMimoCredentialsStatus,
+  saveXiaomiMimoSessionCookieCredential
+} from '../../../../xiaomi-mimo/xiaomi-mimo-credential-commands'
+import {
   assertZcodePlanApiKeyOpensHere,
   clearZcodePlanApiKeyCredential,
   getZcodePlanCredentialsStatus,
@@ -77,6 +83,37 @@ export const USAGE_CREDENTIAL_METHODS = [
     handler: async (_, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
       return clearMiniMaxSessionCookieCredential(rateLimits)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.xiaomiMimoCredentialsStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => {
+      runtime.requireUsageRateLimits()
+      return getXiaomiMimoCredentialsStatus()
+    }
+  }),
+  defineMethod({
+    name: 'accounts.xiaomiMimoSaveSessionCookie',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: UsageCredentialSessionCookieParams,
+    handler: async ({ cookie }, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      await assertXiaomiMimoCredentialOpensHere()
+      return saveXiaomiMimoSessionCookieCredential(rateLimits, cookie)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.xiaomiMimoClearSessionCookie',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return clearXiaomiMimoSessionCookieCredential(rateLimits)
     }
   }),
   defineMethod({

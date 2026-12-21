@@ -57,6 +57,16 @@ export type MiniMaxResolvedConfig = {
   error: string | null
 }
 
+export type XiaomiMimoRateLimitConfig = {
+  /** Web-session cookie captured from the MiMo console; empty means not configured. */
+  sessionCookie: string
+}
+
+export type XiaomiMimoResolvedConfig = {
+  config: XiaomiMimoRateLimitConfig
+  error: string | null
+}
+
 export type ZcodePlanRateLimitConfig = {
   site: ZcodePlanSite
   apiKey: string
@@ -144,6 +154,7 @@ export type InternalRateLimitState = {
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
+  xiaomiMimo: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

@@ -20,6 +20,8 @@ export type UsageProviderSettings = Pick<
   minimaxApiKeyConfigured: boolean
   // Main reports safeStorage plan-key presence so ZCode survives reload before the first poll.
   zcodePlanApiKeyConfigured: boolean
+  // MiMo's cookie lives on disk, not in settings; main sets this each poll.
+  xiaomiMimoCookieConfigured: boolean
   // Main reports OpenCode key presence because the renderer cannot inspect its environment or CLI store.
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
@@ -45,6 +47,7 @@ type UsageProviderSnapshots = {
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
+  xiaomiMimo?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -97,6 +100,7 @@ export function hasUsageProviderSettings(
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
+    settings?.xiaomiMimoCookieConfigured === true ||
     settings?.antigravityConfigured === true
   )
 }
@@ -140,6 +144,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
+  }
+  if (providerId === 'xiaomi-mimo') {
+    return settings.xiaomiMimoCookieConfigured === true
   }
   if (providerId === 'antigravity') {
     return settings.antigravityConfigured === true
@@ -222,6 +229,7 @@ export function buildStatusBarUsageSettings(options: {
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
+    xiaomiMimoCookieConfigured: rateLimits.xiaomiMimoCookieConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
       remoteOwned,
       isWslOwner: options.isWslOwner,

@@ -71,6 +71,7 @@ export type StatusBarItem =
   | 'muse'
   | 'deepseek'
   | 'mistral-vibe'
+  | 'xiaomi-mimo'
   | 'ssh'
   | 'resource-usage'
   | 'ports'
