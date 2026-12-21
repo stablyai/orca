@@ -24,6 +24,7 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   avatarRevision: 'other',
   avatarRevisionEpoch: 'other',
   paused: 'other',
+  runsOn: 'other',
   permissionMode: 'other',
   homePermissionFollowed: 'other',
   launch: 'other',
