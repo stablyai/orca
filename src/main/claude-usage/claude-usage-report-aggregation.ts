@@ -1,4 +1,4 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageBreakdownRow,
@@ -63,13 +63,13 @@ export function buildSummary(
     const modelKey = row.model ?? 'Unknown model'
     byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + row.inputTokens + row.outputTokens)
     byProject.set(
-      row.projectLabel,
-      (byProject.get(row.projectLabel) ?? 0) + row.inputTokens + row.outputTokens
+      row.projectKey,
+      (byProject.get(row.projectKey) ?? 0) + row.inputTokens + row.outputTokens
     )
   })
 
   const topModel = highestUsageKey(byModel)
-  const topProject = highestUsageKey(byProject)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,

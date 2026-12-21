@@ -183,11 +183,23 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
       })
     )
     agent.on('authenticate', (req) => agent.reply(req, {}))
+    const listedModels = {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    }
     agent.on('session/new', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/resume', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/set_config_option', (req) =>
       agent.reply(req, { configOptions: modeConfigOptions() })
@@ -239,14 +251,37 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   })
   getHost = () => rig.host
   setStructuredAgentSessionHost(rig.host)
-  disposals.push(async () => {
+
+  const pendingIdleReleases = new Set<Promise<void>>()
+  const releaseIdle = rig.host.releaseIdleSession
+  rig.host.releaseIdleSession = (...args) => {
+    const pending = releaseIdle(...args)
+    pendingIdleReleases.add(pending)
+    const cleanup = () => pendingIdleReleases.delete(pending)
+    void pending.then(cleanup, cleanup)
+    return pending
+  }
+  const settleIdleReleases = async () => {
+    while (pendingIdleReleases.size > 0) {
+      await Promise.all(pendingIdleReleases)
+    }
+  }
+
+  let disposed = false
+  const dispose = async () => {
+    if (disposed) {
+      return
+    }
+    disposed = true
     setStructuredAgentSessionHost(null)
+    await settleIdleReleases()
     await rig.dispose()
     await router.closeAll()
     for (const agent of agents) {
       agent.close()
     }
-  })
+  }
+  disposals.push(dispose)
 
   const store = {
     getSettings: () => settings,
@@ -279,10 +314,10 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   }
 
   const waitForPrompt = async (agentIndex: number, promptIndex = 0) => {
-    await vi.waitFor(() => expect(agents.length).toBeGreaterThan(agentIndex))
+    await eventually(() => expect(agents.length).toBeGreaterThan(agentIndex))
     const agent = agents[agentIndex]!
     const prompts = () => agent.frames.filter((frame) => frame.method === PROMPT)
-    await vi.waitFor(() => expect(prompts()).toHaveLength(promptIndex + 1))
+    await eventually(() => expect(prompts()).toHaveLength(promptIndex + 1))
     return prompts()[promptIndex]!
   }
 
@@ -297,6 +332,14 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
     })
   }
 
+  const waitForCompletedTurns = async (count: number) => {
+    await eventually(async () => {
+      expect(await turns()).toMatchObject(
+        Array.from({ length: count }, () => ({ state: 'completed', outcome: 'success' }))
+      )
+    })
+  }
+
   return {
     rig,
     agents,
@@ -305,7 +348,10 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
     rpcContext,
     sendMessage,
     waitForPrompt,
-    turns
+    turns,
+    waitForCompletedTurns,
+    settleIdleReleases,
+    dispose
   }
 }
 
@@ -330,9 +376,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(await chat.turns()).toMatchObject([{ state: 'running' }])
 
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await chat.waitForCompletedTurns(1)
 
     expect(await chat.sendMessage('Second task.')).toMatchObject({ ok: true })
     const secondPrompt = await chat.waitForPrompt(1)
@@ -340,20 +384,13 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(chat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-new')
 
     chat.agents[1]!.reply(secondPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([
-        { state: 'completed', outcome: 'success' },
-        { state: 'completed', outcome: 'success' }
-      ])
-    })
+    await chat.waitForCompletedTurns(2)
 
     // A follow-up send after relaunch reuses the fresh child instead of retiring again.
     expect(await chat.sendMessage('Third task.')).toMatchObject({ ok: true })
     const thirdPrompt = await chat.waitForPrompt(1, 1)
     chat.agents[1]!.reply(thirdPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toHaveLength(3)
-    })
+    await chat.waitForCompletedTurns(3)
     expect(chat.agents).toHaveLength(2)
   })
 
@@ -377,9 +414,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(chat.agents[0]?.frames.filter((frame) => frame.method === CANCEL)).toHaveLength(0)
 
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await chat.waitForCompletedTurns(1)
 
     expect(await chat.sendMessage('Second task.')).toMatchObject({ ok: true })
     const secondPrompt = await chat.waitForPrompt(1)
@@ -387,12 +422,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(chat.spawnedEnvs[1]?.GEMINI_API_KEY).toBeUndefined()
 
     chat.agents[1]!.reply(secondPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([
-        { state: 'completed', outcome: 'success' },
-        { state: 'completed', outcome: 'success' }
-      ])
-    })
+    await chat.waitForCompletedTurns(2)
   })
 
   it('lets a busy chat finish on antigravityChatAuthApply while fencing new launches, then relaunches under the new method', async () => {
@@ -430,11 +460,19 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     }
     await expect(applying).resolves.toEqual({ method: 'gemini-api-key' })
     expect(chat.children[0]?.closed).toBe(false)
+    const afterSwitch = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    expect(
+      afterSwitch.ok &&
+        afterSwitch.page.items.some(
+          (item) => item.body.kind === 'status' && item.body.providerFrame?.provider === 'orca'
+        )
+    ).toBe(false)
 
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await chat.waitForCompletedTurns(1)
 
     expect(await chat.sendMessage('Second task.')).toMatchObject({ ok: true })
     const secondPrompt = await chat.waitForPrompt(1)
@@ -443,12 +481,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(chat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-switched')
 
     chat.agents[1]!.reply(secondPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([
-        { state: 'completed', outcome: 'success' },
-        { state: 'completed', outcome: 'success' }
-      ])
-    })
+    await chat.waitForCompletedTurns(2)
   })
 
   it('stops idle chats immediately as resting evictions with deathEvidence.evictedIdle set', async () => {
@@ -460,9 +493,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(await chat.sendMessage('Idle check 1.')).toMatchObject({ ok: true })
     const firstPrompt = await chat.waitForPrompt(0)
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await chat.waitForCompletedTurns(1)
 
     await saveApiKeyMethod.handler({ apiKey: 'sample-key-idle-2' }, chat.rpcContext)
     expect(chat.children[0]?.closed).toBe(true)
@@ -473,9 +504,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     const secondPrompt = await chat.waitForPrompt(1)
     expect(chat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-idle-2')
     chat.agents[1]!.reply(secondPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toHaveLength(2)
-    })
+    await chat.waitForCompletedTurns(2)
 
     await applyChatAuthMethod.handler(
       { method: 'agent-platform', gcpProject: 'sample-project', gcpLocation: 'global' },
@@ -494,9 +523,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(await chat.sendMessage('Google turn 1.')).toMatchObject({ ok: true })
     const firstPrompt = await chat.waitForPrompt(0)
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await chat.waitForCompletedTurns(1)
 
     await saveApiKeyMethod.handler({ apiKey: 'sample-key-unused' }, chat.rpcContext)
 
@@ -506,9 +533,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(await chat.sendMessage('Google turn 2.')).toMatchObject({ ok: true })
     const secondPrompt = await chat.waitForPrompt(0, 1)
     chat.agents[0]!.reply(secondPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.turns()).toHaveLength(2)
-    })
+    await chat.waitForCompletedTurns(2)
     expect(chat.agents).toHaveLength(1)
   })
 
@@ -534,6 +559,8 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
       ]
     })
     restartIdleAgyChats({ runtime: 'host' })
+    await googleChat.settleIdleReleases()
+    expect(googleChat.children[0]?.closed).toBe(false)
     AGY_HOST_SELECTION.prepared({
       key: 'sample-account-a',
       target: 'sample-account-b',
@@ -542,9 +569,7 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(AGY_HOST_SELECTION.target()).toBeNull()
 
     googleChat.agents[0]!.reply(firstGooglePrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await googleChat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await googleChat.waitForCompletedTurns(1)
 
     // Next send must keep the working child instead of relaunching into a stuck switch.
     expect(await googleChat.sendMessage('Google task 2.')).toMatchObject({ ok: true })
@@ -552,9 +577,8 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     expect(googleChat.children[0]?.closed).toBe(false)
     expect(googleChat.agents).toHaveLength(1)
     googleChat.agents[0]!.reply(secondGooglePrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await googleChat.turns()).toHaveLength(2)
-    })
+    await googleChat.waitForCompletedTurns(2)
+    await googleChat.dispose()
 
     // Keyless API-key chats still relaunch on key save even while target() is null.
     const keyChat = await openAntigravityRpcHarness({
@@ -576,16 +600,71 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     })
     await saveApiKeyMethod.handler({ apiKey: 'sample-key-stuck-2' }, keyChat.rpcContext)
     keyChat.agents[0]!.reply(firstKeyPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await keyChat.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
-    })
+    await keyChat.waitForCompletedTurns(1)
 
     expect(await keyChat.sendMessage('Key task 2.')).toMatchObject({ ok: true })
     const secondKeyPrompt = await keyChat.waitForPrompt(1)
     expect(keyChat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-stuck-2')
     keyChat.agents[1]!.reply(secondKeyPrompt, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await keyChat.turns()).toHaveLength(2)
+    await keyChat.waitForCompletedTurns(2)
+  })
+
+  it('relaunches a busy Google-account chat on an auth-method change even when a Google-account switch is stuck', async () => {
+    const chat = await openAntigravityRpcHarness({
+      auth: { method: 'oauth-personal' },
+      apiKey: 'sample-key-stuck-auth',
+      selectedAccountId: 'sample-account-a'
     })
+
+    expect(await chat.sendMessage('Google auth task 1.')).toMatchObject({ ok: true })
+    const firstPrompt = await chat.waitForPrompt(0)
+    await eventually(async () => {
+      expect(await chat.turns()).toMatchObject([{ state: 'running' }])
+    })
+    expect(chat.rig.host.reads.childAccountKey(HOST_TEST_SESSION)).toBe('sample-account-a')
+    expect(chat.spawnedEnvs[0]?.ORCA_TEST_AUTH_METHOD).toBe('oauth-personal')
+
+    // Switch to account B while busy and mark the switch stuck so target() returns null.
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'sample-account-b',
+      accounts: [
+        { id: 'sample-account-a', email: 'alpha@example.invalid' },
+        { id: 'sample-account-b', email: 'beta@example.invalid' }
+      ]
+    })
+    restartIdleAgyChats({ runtime: 'host' })
+    await chat.settleIdleReleases()
+    expect(chat.children[0]?.closed).toBe(false)
+    AGY_HOST_SELECTION.prepared({
+      key: 'sample-account-a',
+      target: 'sample-account-b',
+      failure: 'sample keychain locked'
+    })
+    expect(AGY_HOST_SELECTION.target()).toBeNull()
+
+    // Changing the auth method while busy and stuck still retires the running child for next send.
+    await expect(
+      applyChatAuthMethod.handler({ method: 'gemini-api-key' }, chat.rpcContext)
+    ).resolves.toEqual({ method: 'gemini-api-key' })
+    expect(chat.children[0]?.closed).toBe(false)
+    expect(chat.agents[0]?.frames.filter((frame) => frame.method === CANCEL)).toHaveLength(0)
+
+    chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
+    await chat.waitForCompletedTurns(1)
+
+    expect(await chat.sendMessage('Google auth task 2.')).toMatchObject({ ok: true })
+    const secondPrompt = await chat.waitForPrompt(1)
+    expect(chat.children[0]?.closed).toBe(true)
+    expect(chat.spawnedEnvs[1]?.ORCA_TEST_AUTH_METHOD).toBe('gemini-api-key')
+    expect(chat.spawnedEnvs[1]?.GEMINI_API_KEY).toBe('sample-key-stuck-auth')
+    chat.agents[1]!.reply(secondPrompt, { stopReason: 'end_turn' })
+    await chat.waitForCompletedTurns(2)
+
+    // A follow-up send reuses the fresh API-key child instead of relaunching again.
+    expect(await chat.sendMessage('Google auth task 3.')).toMatchObject({ ok: true })
+    const thirdPrompt = await chat.waitForPrompt(1, 1)
+    chat.agents[1]!.reply(thirdPrompt, { stopReason: 'end_turn' })
+    await chat.waitForCompletedTurns(3)
+    expect(chat.agents).toHaveLength(2)
   })
 })

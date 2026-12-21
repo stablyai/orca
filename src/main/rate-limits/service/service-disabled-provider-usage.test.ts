@@ -20,7 +20,6 @@ import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
 import { fetchMiniMaxRateLimits } from '../providers/minimax/minimax-fetcher'
-import { fetchMistralVibeRateLimits } from '../providers/mistral-vibe/mistral-vibe-usage-fetcher'
 import { fetchMuseRateLimits } from '../providers/muse/muse-usage-fetcher'
 import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage-source-selection'
 import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
@@ -74,7 +73,7 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))
 vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
-  fetchMistralVibeRateLimits: vi.fn()
+  fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
@@ -172,9 +171,6 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     vi.mocked(fetchZcodeRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('zcode', 88))
-    vi.mocked(fetchMistralVibeRateLimits)
-      .mockReset()
-      .mockImplementation(async () => okReading('mistral-vibe', 99))
     vi.mocked(fetchMuseRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('muse', 99))
@@ -207,9 +203,15 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       apiKey: ''
     }))
     const zcodeConfig = vi.fn(async () => ({ site: 'zai' as const, apiKey: '' }))
+    const kimiHome = vi.fn(async () => ({
+      runtime: 'host' as const,
+      wslDistro: null,
+      path: '/kimi'
+    }))
 
     service.setClaudeAuthPreparationResolver(claudeAuth)
     service.setCodexHomePathResolver(codexHome)
+    service.setKimiHomeResolver(kimiHome)
     service.setOpenCodeGoConfigResolver(openCodeConfig, async () => '')
     service.setMiniMaxConfigResolver(miniMaxConfig)
     service.setZcodePlanConfigResolver(zcodeConfig)
@@ -224,6 +226,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         'claude-agent-teams',
         'codex',
         'grok',
+        'kimi',
         'cursor',
         'opencode',
         'opencode2',
@@ -252,11 +255,11 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(state.muse?.status).toBe('unavailable')
       expect(state.copilot?.status).toBe('unavailable')
       expect(state.minimax?.status).toBe('unavailable')
-      // Kimi is owned separately by PR 45974 and stays untouched here.
-      expect(state.kimi?.status).toBe('ok')
+      expect(state.kimi?.status).toBe('unavailable')
 
       expect(claudeAuth).not.toHaveBeenCalled()
       expect(codexHome).not.toHaveBeenCalled()
+      expect(kimiHome).not.toHaveBeenCalled()
       expect(openCodeConfig).not.toHaveBeenCalled()
       expect(miniMaxConfig).not.toHaveBeenCalled()
       expect(zcodeConfig).not.toHaveBeenCalled()
@@ -265,24 +268,24 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
       expect(fetchCodexRateLimits).not.toHaveBeenCalled()
       expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+      expect(fetchKimiRateLimits).not.toHaveBeenCalled()
       expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
       expect(fetchGrokRateLimits).not.toHaveBeenCalled()
       expect(fetchCursorRateLimits).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
-      expect(fetchMistralVibeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
       expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
 
-      // Explicit refresh with no saved credentials still sends zero network requests for all 8.
+      // Explicit refresh with no saved credentials still sends zero network requests for disabled providers.
       await service.refresh()
       expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
       expect(fetchCodexRateLimits).not.toHaveBeenCalled()
       expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+      expect(fetchKimiRateLimits).not.toHaveBeenCalled()
       expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
       expect(fetchGrokRateLimits).not.toHaveBeenCalled()
       expect(fetchCursorRateLimits).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
-      expect(fetchMistralVibeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
       expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
 
@@ -309,7 +312,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
 
-      // Window focus while Kimi is fresh must not re-run a cycle for disabled providers.
+      // Window focus while all providers are disabled must not re-run a cycle.
       vi.mocked(fetchKimiRateLimits).mockClear()
       win.emit('focus')
       await vi.advanceTimersByTimeAsync(0)

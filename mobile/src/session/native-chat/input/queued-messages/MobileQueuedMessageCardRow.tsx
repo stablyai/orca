@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
+import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
@@ -117,7 +118,7 @@ function QueuedMessageCardContents({
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
     card,
-    agentWorking && (steerInterrupts || !card.needsAttention),
+    agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
     steerInterrupts
   )
   const interrupts = sendNow === 'interrupt'
@@ -191,7 +192,10 @@ function QueuedMessageCardContents({
             card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
               <View style={styles.metaLine}>
                 <MobileAgentIcon agentId={card.switchesTo} size={12} />
-                <Text style={styles.caption} numberOfLines={2}>
+                <Text
+                  style={styles.caption}
+                  numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}
+                >
                   {card.caption}
                 </Text>
               </View>
@@ -203,7 +207,7 @@ function QueuedMessageCardContents({
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {card.waitsForAgent ? null : (
+          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts

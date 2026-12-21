@@ -281,6 +281,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       return
     }
+    if (authPreparation?.provenance === 'profile:unavailable' || authPreparation?.usageError) {
+      this.liveClaudeUsage = null
+      this.lastClaudeAuthSnapshot = null
+      return
+    }
     const snapshot = {
       // System Default uses the user config folder without injecting a managed one.
       configDir: normalizeClaudeConfigDir(
@@ -299,5 +304,13 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       this.liveClaudeUsage = null
     }
     this.lastClaudeAuthSnapshot = snapshot
+  }
+
+  protected claudeWatchConfigDir(
+    authPreparation?: ClaudeRuntimeAuthPreparation
+  ): string | null | undefined {
+    return this.lastClaudeAuthSnapshot
+      ? this.lastClaudeAuthSnapshot.configDir
+      : authPreparation?.configDir
   }
 }

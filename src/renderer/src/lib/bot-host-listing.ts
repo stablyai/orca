@@ -183,7 +183,11 @@ export function syncBotHostListing(input: BotHostListingInput, webClient: boolea
   )
   // It may have changed while away: no view acts on a read from before, or one still out from then.
   // Counted before the listing shows it live, so a read sent as it publishes is one of this return.
-  const becameLive = setBotHostListing(listing, (hosts) => hosts.forEach(advanceBotHostGeneration))
+  const becameLive = setBotHostListing(
+    listing,
+    (hosts) => hosts.forEach(advanceBotHostGeneration),
+    input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)
+  )
   retainListedBotGroupHosts()
   for (const hostId of becameLive) {
     noteBotHostCameBack(hostId, true)

@@ -45,6 +45,10 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   /** Anchor a settings deep link can scroll to and highlight. */
   sectionId?: string
   source?: SourceControlAiSettings
+  /** Paired remote host environment ID when editing that host's text action (#72122). */
+  remoteEnvironmentId?: string
+  hostDefaultTuiAgent?: TuiAgent | 'blank' | null
+  hostDisabledTuiAgents?: TuiAgent[]
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onTextModelChoiceChange?: (
@@ -98,6 +102,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   actionId,
   sectionId,
   source,
+  remoteEnvironmentId,
+  hostDefaultTuiAgent,
+  hostDisabledTuiAgents,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
@@ -139,9 +146,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
     <div
       id={sectionId}
       data-settings-section={sectionId}
-      className="scroll-mt-8 rounded-md border border-border px-3 py-3"
+      className="@container/recipe scroll-mt-8 rounded-md border border-border px-3 py-3"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 @min-[480px]/recipe:flex-row @min-[480px]/recipe:items-start @min-[480px]/recipe:justify-between">
         <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-foreground">{getActionLabel(actionId, t)}</p>
           <p className="text-[11px] text-muted-foreground">{getActionDescriptions()[actionId]}</p>
@@ -150,12 +157,12 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
             <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.source.control.action.recipe.options.commitMessageSharedModel',
-                'Pull request details, Branch name and Chat name can also use this model when they don’t pick their own; their “Same as default” option shows which model they use.'
+                'Pull request details, Branch name and Chat name inherit this model when set to “Same as default”.'
               )}
             </p>
           ) : null}
         </div>
-        <div className="w-full shrink-0 space-y-1 sm:w-[220px]">
+        <div className="w-full shrink-0 space-y-1 @min-[480px]/recipe:w-[220px]">
           {isLaunchAction ? (
             <SourceControlActionAgentPicker
               draftScope={draftScope}
@@ -190,6 +197,9 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               actionId={actionId}
               agent={selectedAgent}
               source={source}
+              remoteEnvironmentId={remoteEnvironmentId}
+              hostDefaultTuiAgent={hostDefaultTuiAgent}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               draft={draftValue}
               draftScope={draftScope}
               disabled={isSavingTemplate}

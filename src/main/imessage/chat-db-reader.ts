@@ -2,7 +2,7 @@ import { verifyChat } from './verified-chat'
 import { readProblem, isTransientReadError } from './imessage-retry'
 import { createHmac } from 'node:crypto'
 import { withMessagesSnapshot, type Source } from './messages-snapshot'
-import type { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 import {
   reconcileCursor,
@@ -13,7 +13,7 @@ import {
   type SelfChat
 } from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
-import { canonicalEmail, canonicalPeer } from '../../shared/imessage-address'
+import { canonicalPeer } from '../../shared/imessage-address'
 import { decodeBody, MAX_BODY_BYTES } from './text-codec'
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1)
@@ -40,7 +40,7 @@ function snapshot<T>(path: string, target: SelfChat, work: (source: Snapshot) =>
 }
 
 export function connect(
-  state: DatabaseSync,
+  state: SyncDatabase,
   path: string,
   target: SelfChat,
   now: number,
@@ -79,11 +79,12 @@ export function loadRows(
   since: number,
   now: number,
   secret: Uint8Array,
-  state?: DatabaseSync,
+  state?: SyncDatabase,
   cursor = after
 ) {
   const { address } = target
   const login = target.dedicatedAccount ?? address
+  const destinations = new Set([login, ...(target.destinations ?? [])])
   const { db, chat } = source
   const envelopes = db.prepare(`SELECT m.ROWID AS id, m.guid, m.account, m.destination_caller_id,
     m.is_from_me, m.date, m.handle_id, h.id AS sender, h.service AS sender_service
@@ -108,8 +109,8 @@ export function loadRows(
       typeof row.guid !== 'string' ||
       !row.guid ||
       typeof row.date !== 'bigint' ||
-      canonicalEmail(row.destination_caller_id) !== login ||
-      (row.account && canonicalEmail(row.account) !== login)
+      !destinations.has(canonicalPeer(row.destination_caller_id) ?? '') ||
+      (row.account && !destinations.has(canonicalPeer(row.account) ?? ''))
     ) {
       continue
     }
@@ -147,7 +148,7 @@ export function loadRows(
 }
 
 export type Reader = {
-  state: DatabaseSync
+  state: SyncDatabase
   path: string
   target: SelfChat
   connection: IMessageConnection
@@ -239,6 +240,7 @@ export function scan(
             .prepare('UPDATE checkpoint SET cursor = ? WHERE generation = ?')
             .run(through, generation)
           state.prepare('DELETE FROM observed WHERE created < ?').run(now - RETENTION_MS)
+          state.prepare('DELETE FROM attempt WHERE sent < ?').run(now - RETENTION_MS)
         }
         return { accepted, invalid: batch.invalid, more: through < source.high }
       })
@@ -257,19 +259,15 @@ export function scan(
   }
 }
 
-export function verifySendTarget(reader: Reader): void {
-  const { state, path, target, connection } = reader
-  const saved = state
+export function verifySendTarget(reader: Reader): number {
+  const saved = reader.state
     .prepare('SELECT file,cursor FROM checkpoint WHERE generation=? AND paused=0')
-    .get(connection.generation)
-  snapshot(path, target, (source) => {
-    if (
-      saved?.file !== source.file ||
-      typeof saved.cursor !== 'number' ||
-      source.high < saved.cursor
-    ) {
+    .get(reader.connection.generation)
+  return snapshot(reader.path, reader.target, ({ file, high }) => {
+    if (saved?.file !== file || typeof saved.cursor !== 'number' || high < saved.cursor) {
       throw new Error('IMESSAGE_DATABASE_CHANGED')
     }
+    return high
   })
 }
 

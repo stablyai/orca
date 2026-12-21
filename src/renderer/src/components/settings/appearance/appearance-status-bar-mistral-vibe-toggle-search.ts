@@ -30,7 +30,7 @@ export function getMistralVibeStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.mistralVibeToggleDescription',
-      'Show Mistral Vibe monthly budget usage from the Vibe CLI sign-in.'
+      'Monthly budget from the Vibe CLI.'
     )
   }
 }

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { BrowserCookieSetResult } from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { BROWSER_COOKIE_HANDLERS } from './browser-cookie'
 
@@ -32,7 +33,7 @@ function setCookieWithExpiry(expires: string) {
       ['value', 'abc'],
       ['expires', expires]
     ],
-    { success: true }
+    { set: true } satisfies BrowserCookieSetResult
   )
 }
 
