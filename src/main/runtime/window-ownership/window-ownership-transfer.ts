@@ -45,6 +45,7 @@ export async function executeWindowClaim(params: {
   readonly initialRowsWaitTimeoutMs?: number
 }): Promise<ClaimResult> {
   const { state, ports, item, target, opts, targetReadyTimeoutMs, quiesceTimeoutMs } = params
+  const openGeneration = state.windowOpenGeneration
   if (item.kind === 'group' && params.groups) {
     return params.groups.claimGroup(item, target, opts)
   }
@@ -72,6 +73,7 @@ export async function executeWindowClaim(params: {
 
   return transferClaimsToWindow({
     state,
+    openGeneration,
     ports,
     target,
     opts,
@@ -107,10 +109,18 @@ export async function transferClaimsToWindow(params: {
   readonly opts: ClaimOptions
   readonly targetReadyTimeoutMs: number
   readonly quiesceTimeoutMs: number
+  readonly openGeneration: number | null
   readonly plan: (targetWindowKey: string) => ClaimTransferPlan
 }): Promise<ClaimResult> {
   const { state, ports, target, opts, targetReadyTimeoutMs, quiesceTimeoutMs } = params
   const isNewWindow = target === 'new-window'
+  // Quit can close every window and still leave the server running while the first scan finishes.
+  if (
+    isNewWindow &&
+    (params.openGeneration === null || params.openGeneration !== state.windowOpenGeneration)
+  ) {
+    return { ok: false, code: 'target_failed' }
+  }
   const targetWindowKey = isNewWindow ? randomUUID() : target.windowKey
   const initialPlan = params.plan(targetWindowKey)
   const primaryClaim = initialPlan.claims[0]

@@ -43,6 +43,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   const own = runtime.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   let fifo: Promise<void> = Promise.resolve()
+  let openGeneration = 0
   let disposed = false
 
   const send = (action: BackendWindowHostAction): void => {
@@ -94,7 +95,8 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     translateLabel: (k) => titles.translateLabel(k),
     openWindow: async (request) => {
       const title = own.describeClaimsTitle(request.claims ?? [request.primaryClaim])
-      const raw = await ask({ type: 'open', request, title }).catch(() => null)
+      // Capture the generation before ask waits for queued persistence actions.
+      const raw = await ask({ type: 'open', request, title, openGeneration }).catch(() => null)
       const res = BackendWindowOpenResultSchema.safeParse(raw)
       if (!res.success || !res.data.ok) {
         return false
@@ -238,6 +240,12 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return null
     }
     if (call === 'quitFreeze') {
+      const generation = req.args.openGeneration ?? 0
+      // A reconnect can deliver the cancellation without the freeze that would expire pending opens.
+      if (!req.args.frozen && generation !== openGeneration) {
+        own.cancelPendingWindowOpens()
+      }
+      openGeneration = generation
       if (req.args.frozen) {
         own.freezeForQuit()
         store?.markQuitPending?.()

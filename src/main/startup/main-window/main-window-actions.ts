@@ -144,6 +144,7 @@ export function openSettingsFromSystemMenu(): void {
 /** On serve, user Quit closes desktop windows while paired clients keep the server (#15537); signals/supervisor/updates still quit the process. */
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
+    state.core.runtime?.windowOwnership.cancelPendingWindowOpens()
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
     const main = mainWindow()
     for (const { window } of appWindows()) {

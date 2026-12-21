@@ -10,6 +10,7 @@ import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
+  parseBackendCoreInvoke,
   BACKEND_RUNTIME_RPC_LIMITS,
   BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeCoreIpcNotifyParamsSchema
@@ -256,8 +257,9 @@ function attachBackendPeer(args: {
     nodePort(port2),
     'backend',
     async (method, params, signal) => {
-      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        return coreIpc.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal)
+      const invoke = parseBackendCoreInvoke(method, params)
+      if (invoke) {
+        return coreIpc.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
         coreIpc.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))

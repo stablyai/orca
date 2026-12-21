@@ -49,7 +49,7 @@ export function createBackendWindowHostRestore(deps: {
   readonly invoke: (call: BackendWindowHostCoreCall) => Promise<unknown>
   readonly isQuitting: () => boolean
   readonly clearStaleReaderIfNeeded: () => void
-  readonly onConnectedSync?: () => void
+  readonly onConnectedSync?: (newBackend: boolean) => void
 }): BackendWindowHostRestoreController {
   const { invoke, isQuitting, clearStaleReaderIfNeeded, onConnectedSync } = deps
   const restoredByKey = new Map<string, DesktopRestoredWindowRecord>()
@@ -257,7 +257,7 @@ export function createBackendWindowHostRestore(deps: {
       const incarnation = rawIncarnation ?? undefined
       const changed = incarnation === undefined || incarnation !== currentIncarnation
       currentIncarnation = incarnation
-      onConnectedSync?.()
+      onConnectedSync?.(incarnation !== undefined && changed)
       if (!startupRestoreDone && startupCtx) {
         if (!startupRestoreInFlight && !startupRestoreInterrupted) {
           void runStartupRestore()

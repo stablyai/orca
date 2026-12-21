@@ -68,12 +68,26 @@ export class WindowOwnershipState {
   readWorkspace: WorkspaceLayoutReader = () => undefined
 
   frozenForQuit = false
+  private openGeneration = 0
   quiesceTimeoutLogged = false
 
   private nextWindowNumber = 2
   private hadClaims = false
   private onHasClaimsChanged: ((hasClaims: boolean) => void) | null = null
   private readonly stateChangeListeners = new Set<() => void>()
+
+  get windowOpenGeneration(): number | null {
+    return this.frozenForQuit ? null : this.openGeneration
+  }
+
+  readonly cancelPendingWindowOpens = (): void => {
+    this.openGeneration++
+  }
+
+  readonly freezeForQuit = (): void => {
+    this.cancelPendingWindowOpens()
+    this.frozenForQuit = true
+  }
 
   onStateChanged(listener: () => void): () => void {
     this.stateChangeListeners.add(listener)

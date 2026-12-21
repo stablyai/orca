@@ -184,6 +184,24 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_B)).toBe(projectWin)
   })
 
+  it('does not reopen a window for a pre-quit claim when the project scan finishes', async () => {
+    const scan = Promise.withResolvers<void>()
+    const { service, live } = makeHarness([], {}, () => scan.promise)
+    const claim = () =>
+      service.claim({ kind: 'project', hostId: HOST, repoId: REPO_A }, 'new-window', {
+        cause: 'user'
+      })
+    const pending = claim()
+    service.freezeForQuit()
+    const duringQuit = claim()
+    service.resumeAfterQuitAborted()
+    scan.resolve()
+    expect(await pending).toEqual({ ok: false, code: 'target_failed' })
+    expect(await duringQuit).toEqual({ ok: false, code: 'target_failed' })
+    expect([...live]).toEqual([MAIN_WINDOW_KEY])
+    expect((await claim()).ok).toBe(true)
+  })
+
   it('claiming a project window awaits waitForInitialRows, bounds slow scans, and never rejects on scan error', async () => {
     let primed = false
     const primedHarness = makeHarness([], { initialRowsWaitTimeoutMs: 50 }, async () => {

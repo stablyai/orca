@@ -308,9 +308,8 @@ export class WindowOwnershipService {
   scheduleMembershipReconcile = (): void => this.reconciler.schedule()
   reconcileMembershipNow = (): Promise<void> => this.reconciler.reconcileNow()
 
-  freezeForQuit = (): void => {
-    this.state.frozenForQuit = true
-  }
+  readonly cancelPendingWindowOpens = this.state.cancelPendingWindowOpens
+  readonly freezeForQuit = this.state.freezeForQuit
   isFrozenForQuit = (): boolean => this.state.frozenForQuit
 
   resumeAfterQuitAborted(): void {

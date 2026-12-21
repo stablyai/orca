@@ -1,5 +1,5 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import * as runtime from '../../../shared/backend/backend-runtime-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
@@ -66,19 +66,39 @@ export function createBackendWindowHostBridge(
   const reader = createWindowOwnershipSnapshotReader()
   const closing = new Set<string>()
   let quitFrozen = false
+  let openGeneration = 0
   let disposed = false
   setWindowOwnershipReader(reader)
 
   const invoke = (call: BackendWindowHostCoreCall): Promise<unknown> =>
-    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
-      channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
-      senderId: 0,
-      args: [call]
-    })
-  const sendQuitFreeze = (frozen: boolean): void => {
-    if (!disposed) {
-      void invoke({ call: 'quitFreeze', args: { frozen } }).catch(() => {})
+    call.call === 'quitFreeze'
+      ? deps.backend.callRuntimeControl(runtime.BACKEND_RUNTIME_WINDOW_QUIT_METHOD, call.args)
+      : deps.backend.callRuntimeControl(runtime.BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+          channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
+          senderId: 0,
+          args: [call]
+        })
+  let connected = false
+  let quitSync: Promise<unknown> | undefined
+  let retryQuitSync: NodeJS.Timeout | undefined
+  const clearQuitSync = (): void => {
+    quitSync = undefined
+    clearTimeout(retryQuitSync)
+  }
+  const sendQuitFreeze = (retryMs = 250): void => {
+    clearQuitSync()
+    if (!connected || disposed) {
+      return
     }
+    const pending = invoke({ call: 'quitFreeze', args: { frozen: quitFrozen, openGeneration } })
+    quitSync = pending
+    // A full control channel can refuse the thaw. Retry only the latest state for this connection.
+    void pending.catch(() => {
+      if (quitSync === pending) {
+        retryQuitSync = setTimeout(() => sendQuitFreeze(Math.min(5000, retryMs * 2)), retryMs)
+        retryQuitSync.unref()
+      }
+    })
   }
   let hostRef: DesktopWindowHost | null = null
   let menuSourceRef: BackendWindowMenuSource | null = null
@@ -93,9 +113,11 @@ export function createBackendWindowHostBridge(
       }
       menuSourceRef?.clear()
     },
-    onConnectedSync: () => {
-      if (quitFrozen) {
-        sendQuitFreeze(true)
+    onConnectedSync: (newBackend) => {
+      if (newBackend && !quitFrozen) {
+        openGeneration = 0
+      } else if (quitFrozen || openGeneration > 0) {
+        sendQuitFreeze()
       }
     }
   })
@@ -179,7 +201,12 @@ export function createBackendWindowHostBridge(
       return null
     }
     if (a.type === 'open') {
-      if (!w.openWindow(a.request, a.title)) {
+      if (
+        quitFrozen ||
+        deps.isQuitting() ||
+        (a.openGeneration !== undefined && a.openGeneration !== openGeneration) ||
+        !w.openWindow(a.request, a.title)
+      ) {
         return { ok: false }
       }
       const row = windowTableRowOf(appWindowByKey(a.request.windowKey))
@@ -243,13 +270,14 @@ export function createBackendWindowHostBridge(
     freezeForQuit() {
       if (!quitFrozen) {
         quitFrozen = true
-        sendQuitFreeze(true)
+        openGeneration++
+        sendQuitFreeze()
       }
     },
     resumeAfterQuitAborted() {
       if (quitFrozen) {
         quitFrozen = false
-        sendQuitFreeze(false)
+        sendQuitFreeze()
         restoreController.resumeAfterQuitAborted()
       }
     }
@@ -260,11 +288,15 @@ export function createBackendWindowHostBridge(
     handleAction,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
-    onBackendConnectionChanged: (connected, incarnation) =>
-      restoreController.onBackendConnectionChanged(connected, incarnation),
+    onBackendConnectionChanged(nextConnected, incarnation) {
+      clearQuitSync()
+      connected = nextConnected
+      restoreController.onBackendConnectionChanged(connected, incarnation)
+    },
     dispose(): void {
       if (!disposed) {
         disposed = true
+        clearQuitSync()
         quitFrozen = false
         setBackendWindowOwnershipQuitHandler(null)
         setDesktopWindowHostActionHandler(null)
