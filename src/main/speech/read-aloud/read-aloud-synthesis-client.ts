@@ -8,8 +8,6 @@ import {
 import type { ReadAloudClip } from '../../../shared/speech/read-aloud/read-aloud-params'
 import type { ReadAloudServer } from './read-aloud-server-store'
 
-const MP3_CONTENT_TYPES: ReadonlySet<string> = new Set(['audio/mpeg', 'audio/mp3', 'audio/mpeg3'])
-
 export type ReadAloudSynthesisErrorCode =
   | 'provider_error'
   | 'clip_too_large'
@@ -67,22 +65,15 @@ export async function synthesizeReadAloudClip(
         response.status
       )
     }
-    const contentType = response.headers.get('content-type') ?? ''
-    // The phone plays the clip as audio/mpeg, so any other audio type would fail there.
-    if (!MP3_CONTENT_TYPES.has(contentType.split(';')[0].trim().toLowerCase())) {
-      await response.body?.cancel().catch(() => {})
-      throw new ReadAloudSynthesisError(
-        'not_audio',
-        `Expected mp3 audio, got ${contentType || 'no type'}`
-      )
-    }
     const bytes = await readLimited(response, READ_ALOUD_CLIP_MAX_BYTES).catch((error: unknown) => {
       throw failure(error, controller.signal, provider.apiKey)
     })
+    // The phone plays every clip as audio/mpeg. The body decides: servers mislabel mp3, and label other audio as mp3.
     if (!startsLikeMp3(bytes)) {
+      const labelled = response.headers.get('content-type') || 'no type'
       throw new ReadAloudSynthesisError(
         'not_audio',
-        bytes.length === 0 ? 'Expected mp3 audio, got an empty reply' : 'The reply is not mp3 audio'
+        `Expected mp3 audio, got ${bytes.length === 0 ? 'an empty reply' : `a reply labelled ${labelled}`}`
       )
     }
     return { mimeType: 'audio/mpeg', audioBase64: Buffer.from(bytes).toString('base64') }
@@ -91,7 +82,7 @@ export async function synthesizeReadAloudClip(
   }
 }
 
-/** An ID3 tag or an MPEG Layer III frame header; the content type alone can be wrong. */
+/** An ID3 tag or an MPEG Layer III frame header. */
 function startsLikeMp3(bytes: Uint8Array): boolean {
   const id3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33
   return id3 || (bytes[0] === 0xff && (bytes[1] & 0xe6) === 0xe2)
