@@ -378,6 +378,7 @@ export function BotItemBody({
                                   events={view.events}
                                   pending={pending}
                                   quickReplies={quickReplies}
+                                  onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}

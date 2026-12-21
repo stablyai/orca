@@ -250,7 +250,7 @@ export function queuePeerMailNotice(
   messageId: string,
   notice: Pick<
     z.infer<typeof PeerMailRelayPayload>,
-    'senderLabel' | 'fromAddress' | 'subject' | 'body' | 'priority' | 'sender'
+    'senderLabel' | 'fromAddress' | 'subject' | 'body' | 'sender'
   >
 ): void {
   const payload: z.infer<typeof PeerMailRelayPayload> = { ...notice, threadId: null }

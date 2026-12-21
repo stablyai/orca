@@ -47,15 +47,12 @@ export function useNativeChatPickerFocusReturn(
         document.activeElement !== document.body
       picked.current = false
       interactedOutside.current = false
-      if (event.defaultPrevented || focusedElsewhere) {
-        return
-      }
-      if (restoreDisappearingTrigger && !used) {
+      if (restoreDisappearingTrigger && !used && !focusedElsewhere) {
         event.preventDefault()
         setReturnAfterClose(true)
         return
       }
-      if (!used || !focusComposer) {
+      if (!used || !focusComposer || focusedElsewhere) {
         return
       }
       event.preventDefault()
