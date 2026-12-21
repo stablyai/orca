@@ -27,6 +27,7 @@ import { scheduleSave, type WriteSchedulingOperations } from '../profile-writing
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
+  shouldRollbackSettingsOnIndeterminate,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -159,10 +160,7 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate:
-          'agentCliUpdateMode' in updates ||
-          enablingRail ||
-          'remoteHostChatNamingPushState' in updates
+        rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
       }
     })
     const applied = await mutation.finally(() => reveal?.())
