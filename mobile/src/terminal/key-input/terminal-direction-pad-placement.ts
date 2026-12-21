@@ -1,4 +1,8 @@
-import { persistMirrored, readMirroredKeyOrStore } from '../../storage/mirrored-storage-keys'
+import {
+  persistMirrored,
+  readMirroredKeyOrStore,
+  readMirroredStorage
+} from '../../storage/mirrored-storage-keys'
 
 const DIRECTION_PAD_STORAGE_KEY = 'orca:terminal-direction-pad'
 
@@ -10,12 +14,15 @@ export type TerminalDirectionPadPlacement = {
   bottom: number
   /** A locked pad can't be dragged by its handle. */
   locked: boolean
+  /** Whether the floating pad stays open across session switches and restarts. */
+  open: boolean
 }
 
 export const DEFAULT_DIRECTION_PAD_PLACEMENT: TerminalDirectionPadPlacement = {
   left: null,
   bottom: 10,
-  locked: false
+  locked: false,
+  open: false
 }
 
 function finite(value: unknown): value is number {
@@ -35,11 +42,17 @@ export function parseTerminalDirectionPadPlacement(
     return {
       left: finite(left) ? left : null,
       bottom: finite(bottom) ? bottom : DEFAULT_DIRECTION_PAD_PLACEMENT.bottom,
-      locked: 'locked' in value && value.locked === true
+      locked: 'locked' in value && value.locked === true,
+      open: 'open' in value && value.open === true
     }
   } catch {
     return DEFAULT_DIRECTION_PAD_PLACEMENT
   }
+}
+
+export function readCachedTerminalDirectionPadPlacement(): TerminalDirectionPadPlacement | null {
+  const raw = readMirroredStorage([DIRECTION_PAD_STORAGE_KEY])[DIRECTION_PAD_STORAGE_KEY]
+  return raw === undefined ? null : parseTerminalDirectionPadPlacement(raw)
 }
 
 export function loadTerminalDirectionPadPlacement(): Promise<TerminalDirectionPadPlacement> {
