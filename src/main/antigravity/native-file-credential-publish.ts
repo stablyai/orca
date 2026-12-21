@@ -134,7 +134,7 @@ export async function publishPosixCredentialFile(
       }
       if (expected === null && !isPrivateEmptyFile(await lstatBigIntOrNull(path))) {
         await beforeWrite?.()
-        if (!(await linkFileWithoutOverwrite(temp, path))) {
+        if (isCompromised() || !(await linkFileWithoutOverwrite(temp, path))) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         published = true
@@ -234,12 +234,10 @@ export async function publishPosixCredentialFile(
         }
         if (beforeWrite || expected === null) {
           await beforeWrite?.()
-          if (!(await linkFileWithoutOverwrite(temp, path))) {
+          if (isCompromised() || !(await linkFileWithoutOverwrite(temp, path))) {
             throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
           }
           published = true
-          await rm(temp, { force: true }).catch(() => {})
-          tempConsumed = true
         } else {
           // Single atomic rename publishes B and deletes `<id>.tmp` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
           await rename(temp, path)
@@ -261,7 +259,6 @@ export async function publishPosixCredentialFile(
       }
       try {
         await bestEffortFsyncDirectory(paths.dir)
-        await bestEffortFsyncDirectory(paths.stageDir)
         if (await hasDisplacedMutation()) {
           await releaseHeldHandle(true)
           if (!isCompromised()) {
@@ -270,6 +267,11 @@ export async function publishPosixCredentialFile(
           }
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
+        if (!tempConsumed) {
+          await rm(temp, { force: true }).catch(() => rm(temp, { force: true }))
+          tempConsumed = true
+        }
+        await bestEffortFsyncDirectory(paths.stageDir)
         if (!isCompromised()) {
           await heldHandle!.close()
           heldHandle = undefined

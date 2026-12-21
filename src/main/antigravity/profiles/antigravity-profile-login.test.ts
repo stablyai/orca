@@ -6,20 +6,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
-import {
-  antigravitySignInReleased,
-  cancelAntigravityChatSignIn,
-  readAntigravityChatSignInStatus,
-  startAntigravityChatSignIn
-} from '../antigravity-chat-sign-in'
-import {
-  disconnectedAntigravityAccount,
-  runProfileLogin,
-  type ProfileLogin,
-  type ManagedAntigravityAccount as Account
-} from './antigravity-profile-login'
+import * as signIn from '../antigravity-chat-sign-in'
+import { parseAntigravityNativeCredential as parse } from '../native-credential-codec'
+import { publishPosixCredentialFile } from '../native-file-credential-publish'
+import * as files from '../native-file-credentials'
+import * as profileLogin from './antigravity-profile-login'
+import type { ManagedAntigravityAccount as Account } from './antigravity-profile-login'
 
 const { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } = fs
+const { readAntigravityCredentialFile: readRaw, createAntigravityFileCredentialBackend: backend } =
+  files
+const posixIt = it.skipIf(process.platform === 'win32')
 type Spec = { args: string[]; env: Record<string, string> }
 const spawn = vi.hoisted(() => vi.fn<(spec: Spec) => unknown>())
 vi.mock('@orca/process-host', () => ({ spawnProcess: spawn }))
@@ -30,8 +27,7 @@ vi.mock('./agy-isolation-capability', () => ({
     supportsUnified: true
   })
 }))
-
-const failures = vi.hoisted(() => ({ discard: false, held: false, save: false, archive: false }))
+const fail = vi.hoisted(() => ({ discard: 0, held: 0, save: 0, archive: 0, temp: 0 }))
 const locked = new Set<string>()
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof fs>()
@@ -47,18 +43,22 @@ vi.mock('node:fs/promises', async (original) => {
       await real.rename(source, target)
     },
     link: async (source: string, target: string) => {
-      if (failures.archive && target.endsWith('.conflict')) {
+      if (fail.archive && target.endsWith('.conflict')) {
         throw Object.assign(new Error('archive'), { code: 'EACCES' })
       }
       await real.link(source, target)
-      if (failures.archive && target.endsWith(token)) {
+      if (fail.archive && target.endsWith(token)) {
         await displaced?.write('mutation')
       }
     },
     rm: async (path: string, options: Parameters<typeof real.rm>[1]) => {
+      if (fail.temp > 0 && path.endsWith('.tmp')) {
+        fail.temp -= 1
+        throw Object.assign(new Error('temp unlink failed'), { code: 'EACCES' })
+      }
       if (
-        (failures.held && path.endsWith('.held')) ||
-        (failures.discard && path.includes('.discard-')) ||
+        (fail.held && path.endsWith('.held')) ||
+        (fail.discard && path.includes('.discard-')) ||
         locked.has(path)
       ) {
         throw new Error('locked')
@@ -79,14 +79,13 @@ const email = 'one@example.org'
 const oldGrant = () => credential('one', email, 'old')
 const read = (path: string, ...parts: string[]) => readFile(join(path, ...parts), 'utf8')
 const json = async (path: string, ...parts: string[]) => JSON.parse(await read(path, ...parts))
-const phase = () => readAntigravityChatSignInStatus(owner).flow?.phase
+const phase = () => signIn.readAntigravityChatSignInStatus(owner).flow?.phase
 const credential = (sub = 'one', email = 'one@example.org', access = 'new') => {
   const claims = Buffer.from(
     JSON.stringify({ iss: 'accounts.google.com', sub, email, email_verified: true })
   ).toString('base64url')
   return JSON.stringify({ access_token: access, id_token: `header.${claims}.signature` })
 }
-
 async function externalState() {
   const files = ['', ...(await readdir(external, { recursive: true }))].sort()
   return Promise.all(
@@ -96,7 +95,6 @@ async function externalState() {
     })
   )
 }
-
 beforeEach(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   home = await mkdtemp(join(tmpdir(), 'agy-private-'))
@@ -104,15 +102,15 @@ beforeEach(async () => {
   userDataDir = join(home, 'data')
   profiles = join(userDataDir, 'antigravity-profiles')
   saved = []
-  Object.assign(failures, { discard: false, held: false, save: false, archive: false })
+  Object.assign(fail, { discard: 0, held: 0, save: 0, archive: 0, temp: 0 })
   locked.clear()
+  const cfg = join(external, 'config')
   await mkdir(join(external, cli), { recursive: true })
-  await mkdir(join(external, 'config', 'skills', 'demo'), { recursive: true })
+  await mkdir(join(cfg, 'skills', 'demo'), { recursive: true })
   await writeFile(join(external, cli, token), 'outside')
-  await writeFile(join(external, 'config', 'skills', 'demo', 'SKILL.md'), 'instructions')
-  await writeFile(join(external, 'config', 'hooks.json'), '{"user":{}}')
-  const config = '{"gateway":{"url":"private"},"theme":"light"}'
-  await writeFile(join(external, 'config', 'config.json'), config)
+  await writeFile(join(cfg, 'skills', 'demo', 'SKILL.md'), 'instructions')
+  await writeFile(join(cfg, 'hooks.json'), '{"user":{}}')
+  await writeFile(join(cfg, 'config.json'), '{"gateway":{"url":"private"},"theme":"light"}')
   const settings = '{"auth":{"type":"custom"},"modelProvider":"other","model":"saved"}'
   await writeFile(join(external, cli, 'settings.json'), settings)
   snapshot = await externalState()
@@ -126,7 +124,6 @@ afterEach(async () => {
     await rm(home, { recursive: true, force: true })
   }
 })
-
 function nextChild() {
   const started = Promise.withResolvers<Spec>()
   const stopped = Promise.withResolvers<void>()
@@ -143,8 +140,7 @@ function nextChild() {
   })
   return { child, started: started.promise, stopped: stopped.promise }
 }
-
-function profile(account?: Account): ProfileLogin {
+function profile(account?: Account): profileLogin.ProfileLogin {
   return {
     userDataDir,
     account,
@@ -155,54 +151,44 @@ function profile(account?: Account): ProfileLogin {
       email
     }),
     save: async (row) => {
-      if (failures.save) {
+      if (fail.save) {
         throw new SyntaxError('SECRET_VALUE')
       }
       saved.push(row)
     }
   }
 }
-
 function start(account?: Account) {
-  return startAntigravityChatSignIn(
-    {
-      profile: profile(account),
-      agy: async () => ({
-        command: 'agy',
-        env: {
-          HOME: home,
-          USERPROFILE: home,
-          GEMINI_HOME: external,
-          AGY_ADC_AUTH: '1',
-          GEMINI_API_KEY: 'private',
-          GOOGLE_APPLICATION_CREDENTIALS: 'private',
-          HTTPS_PROXY: 'proxy',
-          SSL_CERT_FILE: 'ca'
-        }
-      }),
-      signedIn: () => {}
-    },
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    GEMINI_HOME: external,
+    AGY_ADC_AUTH: '1',
+    GEMINI_API_KEY: 'private',
+    GOOGLE_APPLICATION_CREDENTIALS: 'private',
+    HTTPS_PROXY: 'proxy',
+    SSL_CERT_FILE: 'ca'
+  }
+  return signIn.startAntigravityChatSignIn(
+    { profile: profile(account), agy: async () => ({ command: 'agy', env }), signedIn: () => {} },
     owner
   )
 }
-
 async function begin(account?: Account) {
   const pending = nextChild()
   const { flowId } = start(account)
   const spec = await Promise.race([
     pending.started,
-    antigravitySignInReleased()!.then(() => {
-      throw new Error(JSON.stringify(readAntigravityChatSignInStatus(owner)))
+    signIn.antigravitySignInReleased()!.then(() => {
+      throw new Error(JSON.stringify(signIn.readAntigravityChatSignInStatus(owner)))
     })
   ])
   return { ...pending, flowId, ...spec, dir: spec.env.GEMINI_HOME }
 }
-
 async function add() {
   expect(await finish(await begin(), oldGrant())).toBe('signedIn')
   return saved[0]
 }
-
 it('publishes only verified metadata and private config after scoped fallback', async () => {
   await writeFile(join(external, cli, 'installation_id'), installation)
   snapshot = await externalState()
@@ -230,38 +216,31 @@ it('publishes only verified metadata and private config after scoped fallback', 
   expect(fallbackArgs).toEqual(['acp', '--gemini-dir', dir, '--app-data-dir', cli, '--login'])
   expect(saved).toEqual([])
   await writeFile(join(dir, cli, `${token}-unified-session`), '')
-  await writeFile(
-    join(dir, cli, `${token}-unified`),
-    JSON.stringify({ unified: true, token: JSON.parse(credential()) })
-  )
+  const unified = JSON.stringify({ unified: true, token: JSON.parse(credential()) })
+  await writeFile(join(dir, cli, `${token}-unified`), unified)
   fallback.child.emit('close', 0, null)
-  await antigravitySignInReleased()
+  await signIn.antigravitySignInReleased()
   const { id, profileDir } = saved[0]
   expect(saved).toEqual([{ id, profileDir, email, subject: 'one', needsReauth: false }])
   expect(profileDir).toBe(join(profiles, id))
   expect(dir).not.toBe(profileDir)
 })
-
-it.each([false, true])(
-  'waits for child exit before discarding only staging on cancel (reauth %s)',
-  async (reauth) => {
-    const row = reauth ? await add() : undefined
-    const { dir, flowId, child, stopped } = await begin(row)
-    await writeFile(join(dir, cli, token), credential())
-    const cancelled = cancelAntigravityChatSignIn(owner, flowId)
-    await stopped
-    expect(await read(dir, cli, token)).toBe(credential())
-    child.emit('close', null, 'SIGTERM')
-    await cancelled
-    expect(phase()).toBe('cancelled')
-    expect(await readdir(profiles)).toEqual(row ? [row.id] : [])
-    expect(saved).toHaveLength(row ? 1 : 0)
-    if (row) {
-      expect(await read(row.profileDir, cli, token)).toBe(oldGrant())
-    }
+it.each([false, true])('waits for child exit on cancel (reauth %s)', async (reauth) => {
+  const row = reauth ? await add() : undefined
+  const { dir, flowId, child, stopped } = await begin(row)
+  await writeFile(join(dir, cli, token), credential())
+  const cancelled = signIn.cancelAntigravityChatSignIn(owner, flowId)
+  await stopped
+  expect(await read(dir, cli, token)).toBe(credential())
+  child.emit('close', null, 'SIGTERM')
+  await cancelled
+  expect(phase()).toBe('cancelled')
+  expect(await readdir(profiles)).toEqual(row ? [row.id] : [])
+  expect(saved).toHaveLength(row ? 1 : 0)
+  if (row) {
+    expect(await read(row.profileDir, cli, token)).toBe(oldGrant())
   }
-)
-
+})
 it.each(['failure', 'missing', 'subject', 'email', 'success'])(
   'reauth %s preserves private state and commits only a matching login',
   async (outcome) => {
@@ -278,17 +257,16 @@ it.each(['failure', 'missing', 'subject', 'email', 'success'])(
       await writeFile(join(dir, cli, token), credential(sub, address))
     }
     child.emit('close', outcome === 'failure' ? 1 : 0, null)
-    await antigravitySignInReleased()
+    await signIn.antigravitySignInReleased()
     expect(phase()).toBe(outcome === 'success' ? 'signedIn' : 'failed')
     expect(await readdir(profiles)).toEqual([row.id])
     expect(await read(app, 'settings.json')).toBe('local edit')
     expect(await read(app, token)).toBe(outcome === 'success' ? credential() : oldGrant())
   }
 )
-
 it('keeps vault-only rows disconnected and refuses an occupied target', async () => {
   const old = { id: 'legacy', email, subject: 'one', credentials: 'vault secret' }
-  const row = disconnectedAntigravityAccount(userDataDir, old)
+  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, old)
   expect(row).not.toHaveProperty('credentials')
   expect(row.needsReauth).toBe(true)
   saved.push(row)
@@ -296,35 +274,40 @@ it('keeps vault-only rows disconnected and refuses an occupied target', async ()
   await mkdir(row.profileDir, { mode: 0o700 })
   await writeFile(join(row.profileDir, 'keep'), 'existing')
   start(row)
-  await antigravitySignInReleased()
+  await signIn.antigravitySignInReleased()
   expect(phase()).toBe('failed')
   expect(await read(row.profileDir, 'keep')).toBe('existing')
   expect(saved).toEqual([row])
 })
-
-it.skipIf(process.platform === 'win32')('refuses a symlink out of the skill snapshot', async () => {
+posixIt('refuses a symlink out of the skill snapshot', async () => {
   await symlink(join(external, cli, token), join(external, 'config', 'skills', 'demo', 'link'))
   snapshot = await externalState()
   start()
-  await antigravitySignInReleased()
+  await signIn.antigravitySignInReleased()
   expect(phase()).toBe('failed')
   expect(await readdir(profiles)).toEqual([])
 })
-
-function direct(opts: ProfileLogin, login: (dir: string) => Promise<null>, run = runProfileLogin) {
+function direct(
+  opts: profileLogin.ProfileLogin,
+  login: (dir: string) => Promise<null>,
+  run = profileLogin.runProfileLogin
+) {
   const launch = { command: 'agy', env: { HOME: home, USERPROFILE: home } }
   const { signal } = new AbortController()
-  const signIn: Parameters<typeof run>[3] = (_, __, dir) => login(dir)
-  return run(opts, launch, signal, signIn, () => {})
+  const signInFn: Parameters<typeof run>[3] = (_, __, dir) => login(dir)
+  return run(opts, launch, signal, signInFn, () => {})
 }
-
 it('retries a disconnected login after a crash without cleanup by the previous owner', async () => {
-  const row = disconnectedAntigravityAccount(userDataDir, { id: 'retry', email, subject: 'one' })
+  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, {
+    id: 'retry',
+    email,
+    subject: 'one'
+  })
   saved.push(row)
-  failures.save = true
+  fail.save = 1
   expect(await finish(await begin(row))).toBe('failed')
   expect(await readdir(profiles)).toEqual([])
-  failures.save = false
+  fail.save = 0
   const started = Promise.withResolvers<string>()
   void direct(profile(row), async (dir) => {
     started.resolve(dir)
@@ -353,21 +336,19 @@ it('retries a disconnected login after a crash without cleanup by the previous o
   expect(JSON.parse(await readFile(marker, 'utf8'))).toEqual({ accountId: row.id })
   await writeFile(marker, JSON.stringify({ accountId: 'wrong' }))
   start(row)
-  await antigravitySignInReleased()
+  await signIn.antigravitySignInReleased()
   expect(phase()).toBe('failed')
   await writeFile(marker, JSON.stringify({ accountId: row.id }))
   expect(await finish(await begin(row))).toBe('signedIn')
   expect(await readdir(row.profileDir)).not.toContain('.orca-pending-commit.json')
   expect(saved.at(-1)?.needsReauth).toBe(false)
 })
-
 async function finish(flow: Awaited<ReturnType<typeof begin>>, contents = credential()) {
   await writeFile(join(flow.dir, cli, token), contents)
   flow.child.emit('close', 0, null)
-  await antigravitySignInReleased()
+  await signIn.antigravitySignInReleased()
   return phase()
 }
-
 it.each(['token', 'marker', 'removal', 'revision'])(
   'rejects stale reauth after %s changes',
   async (change) => {
@@ -389,7 +370,6 @@ it.each(['token', 'marker', 'removal', 'revision'])(
     expect(saved.length).toBe(change === 'removal' ? 0 : 1)
   }
 )
-
 it('learns a verified subject once and refuses a shared email with another subject', async () => {
   const label = JSON.stringify({ access_token: 'old', id_token_email: email })
   expect(await finish(await begin(), label)).toBe('failed')
@@ -402,21 +382,19 @@ it('learns a verified subject once and refuses a shared email with another subje
   locked.clear()
   expect(await readFile(path, 'utf8')).toBe(label)
   expect(saved).toHaveLength(1)
-  failures.save = true
+  fail.save = 1
   expect(await finish(await begin(saved[0]))).toBe('failed')
   expect(await readFile(path, 'utf8')).toBe(label)
   expect(saved).toEqual([{ ...row, subject: null }])
-  expect(
-    JSON.stringify([vi.mocked(console.warn).mock.calls, readAntigravityChatSignInStatus(owner)])
-  ).not.toContain('SECRET_VALUE')
-  failures.save = false
+  const seen = [vi.mocked(console.warn).mock.calls, signIn.readAntigravityChatSignInStatus(owner)]
+  expect(JSON.stringify(seen)).not.toContain('SECRET_VALUE')
+  fail.save = 0
   expect(await finish(await begin(saved[0]), label)).toBe('failed')
   expect(await finish(await begin(saved[0]))).toBe('signedIn')
   expect(saved[1].subject).toBe('one')
   expect(await finish(await begin(saved[1]), credential('two', email, 'second'))).toBe('failed')
   expect(await read(saved[0].profileDir, cli, token)).toBe(credential())
 })
-
 it.each(['"ACCESS_TOKEN":"other"', '"refresh_token":"a","Refresh_Token":"b"'])(
   'rejects ambiguous grants with %s',
   async (fields) => {
@@ -424,45 +402,36 @@ it.each(['"ACCESS_TOKEN":"other"', '"refresh_token":"a","Refresh_Token":"b"'])(
     expect(saved).toEqual([])
   }
 )
-
-it.skipIf(process.platform === 'win32')(
-  'recovers a displaced grant and tolerates held cleanup failure',
-  async () => {
-    const row = await add()
-    const app = join(row.profileDir, cli)
-    const stage = join(app, '.orca-credential-switch')
-    await mkdir(stage, { mode: 0o700 })
-    const prefix = join(stage, `${token}.0123456789abcdef`)
-    await writeFile(`${prefix}.tmp`, credential(), { mode: 0o600 })
-    await rename(join(app, token), `${prefix}.held`)
-    const pending = await begin(row)
-    failures.held = true
-    expect(await finish(pending)).toBe('signedIn')
-    expect(await read(app, token)).toBe(credential())
-    expect((await readdir(stage)).some((name) => name.endsWith('.held'))).toBe(true)
+posixIt('recovers a displaced grant and tolerates held cleanup failure', async () => {
+  const row = await add()
+  const app = join(row.profileDir, cli)
+  const stage = join(app, '.orca-credential-switch')
+  await mkdir(stage, { mode: 0o700 })
+  const prefix = join(stage, `${token}.0123456789abcdef`)
+  await writeFile(`${prefix}.tmp`, credential(), { mode: 0o600 })
+  await rename(join(app, token), `${prefix}.held`)
+  const pending = await begin(row)
+  fail.held = 1
+  expect(await finish(pending)).toBe('signedIn')
+  expect(await read(app, token)).toBe(credential())
+  expect((await readdir(stage)).some((name) => name.endsWith('.held'))).toBe(true)
+})
+posixIt('reports a denied conflict archive after publication', async () => {
+  const row = await add()
+  displaced = await fs.open(join(row.profileDir, cli, token), 'r+')
+  try {
+    fail.archive = 1
+    expect(await finish(await begin(row))).toBe('failed')
+    expect(await read(row.profileDir, cli, token)).toBe(credential())
+  } finally {
+    await displaced.close()
   }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'reports a denied conflict archive after publication',
-  async () => {
-    const row = await add()
-    displaced = await fs.open(join(row.profileDir, cli, token), 'r+')
-    try {
-      failures.archive = true
-      expect(await finish(await begin(row))).toBe('failed')
-      expect(await read(row.profileDir, cli, token)).toBe(credential())
-    } finally {
-      await displaced.close()
-    }
-  }
-)
-
+})
 it('reclaims retired profiles beyond a locked prefix', async () => {
   const row = await add()
-  failures.discard = true
+  fail.discard = 1
   expect(await finish(await begin(row))).toBe('signedIn')
-  failures.discard = false
+  fail.discard = 0
   for (let i = 0; i < 115; i++) {
     const dir = await mkdtemp(join(profiles, '.login-'))
     await rename(dir, `${dir}.discard-${await profileDirectoryIdentity(dir)}`)
@@ -477,33 +446,20 @@ it('reclaims retired profiles beyond a locked prefix', async () => {
   }
   expect(await readdir(profiles)).toHaveLength(17)
 })
-
 it('keeps secrets out of config and skill snapshots', async () => {
   const config = join(external, 'config')
   const demo = join(config, 'skills', 'demo')
-  await writeFile(
-    join(config, 'mcp_config.json'),
-    JSON.stringify({
-      mcpServers: {
-        query: {
-          url: 'https://example.org/mcp?access_token=DEMO',
-          encoded: 'https://example.org/mcp?access%5Ftoken=DEMO',
-          client: 'https://example.org/mcp?client_secret=DEMO',
-          api: 'https://example.org/mcp?api-key=DEMO',
-          args: ['--header', 'Cookie: sid=DEMO']
-        },
-        nested: Array.from({ length: 50 }).reduce((args) => ({ args }), 'safe'),
-        demo: {
-          command: 'demo',
-          args: ['Bearer secret'],
-          url: 'https://user:pass@example.org',
-          env: { KEY: 'secret' },
-          headers: { Authorization: 'secret' },
-          httpHeaders: { Authorization: 'secret' }
-        }
-      }
-    })
+  const mcp = JSON.parse(
+    '{"mcpServers":{"query":{"url":"https://example.org/mcp?access_token=DEMO",' +
+      '"encoded":"https://example.org/mcp?access%5Ftoken=DEMO",' +
+      '"client":"https://example.org/mcp?client_secret=DEMO",' +
+      '"api":"https://example.org/mcp?api-key=DEMO","args":["--header","Cookie: sid=DEMO"]},' +
+      '"demo":{"command":"demo","args":["Bearer secret"],"url":"https://user:pass@example.org",' +
+      '"env":{"KEY":"secret"},"headers":{"Authorization":"secret"},' +
+      '"httpHeaders":{"Authorization":"secret"}}}}'
   )
+  mcp.mcpServers.nested = Array.from({ length: 50 }).reduce((args) => ({ args }), 'safe')
+  await writeFile(join(config, 'mcp_config.json'), JSON.stringify(mcp))
   await writeFile(
     join(config, 'config.json'),
     '{"client_secret":"secret","nested":{"password":"secret","auth-token":"secret"}}'
@@ -525,33 +481,25 @@ it('keeps secrets out of config and skill snapshots', async () => {
   expect(await readdir(join(dest, 'skills', 'demo'))).toEqual(['SKILL.md'])
   await finish(pending)
 })
-
-it.each(['credential', 'configuration'])(
-  'sanitizes malformed %s before logging or publishing',
-  async (kind) => {
-    const invalid = '{"x":SECRET_VALUE}'
-    if (kind === 'configuration') {
-      await writeFile(join(external, cli, 'settings.json'), invalid)
-      snapshot = await externalState()
-      start()
-      await antigravitySignInReleased()
-    } else {
-      await finish(await begin(), invalid)
-    }
-    expect(readAntigravityChatSignInStatus(owner).flow?.error).toBe(
-      'Google sign-in for Antigravity failed. Start sign-in again.'
-    )
-    expect(vi.mocked(console.warn).mock.calls.flat().map(String).join()).not.toContain(
-      'SECRET_VALUE'
-    )
+it.each(['credential', 'configuration'])('sanitizes malformed %s', async (kind) => {
+  const invalid = '{"x":SECRET_VALUE}'
+  if (kind === 'configuration') {
+    await writeFile(join(external, cli, 'settings.json'), invalid)
+    snapshot = await externalState()
+    start()
+    await signIn.antigravitySignInReleased()
+  } else {
+    await finish(await begin(), invalid)
   }
-)
-
+  const err = signIn.readAntigravityChatSignInStatus(owner).flow?.error
+  expect(err).toBe('Google sign-in for Antigravity failed. Start sign-in again.')
+  expect(vi.mocked(console.warn).mock.calls.flat().join()).not.toContain('SECRET_VALUE')
+})
 it('does not release a different target or a child that failed to terminate', async () => {
   const row = await add()
   const pending = await begin(row)
   expect(() => start()).toThrow('in progress')
-  const cancelled = cancelAntigravityChatSignIn(owner, pending.flowId)
+  const cancelled = signIn.cancelAntigravityChatSignIn(owner, pending.flowId)
   await pending.stopped
   pending.child.emit('error', new Error('kill failed'))
   expect(await readdir(pending.dir)).toContain(cli)
@@ -559,7 +507,6 @@ it('does not release a different target or a child that failed to terminate', as
   await cancelled
   expect(await readdir(profiles)).toEqual([row.id])
 })
-
 it('rejects a staged grant replaced during identity verification', async () => {
   const row = await add()
   let staged = ''
@@ -568,23 +515,64 @@ it('rejects a staged grant replaced during identity verification', async () => {
     await writeFile(staged, credential('other'))
     return { issuer: 'https://accounts.google.com', subject: 'one', email }
   }
-  await expect(
-    direct(options, async (dir) => {
-      staged = join(dir, cli, token)
-      await writeFile(staged, credential())
-      return null
-    })
-  ).rejects.toThrow('login changed')
+  const login = async (dir: string) => {
+    staged = join(dir, cli, token)
+    await writeFile(staged, credential())
+    return null
+  }
+  await expect(direct(options, login)).rejects.toThrow('login changed')
   expect(await read(row.profileDir, cli, token)).toBe(oldGrant())
 })
-
 it('leaves a replacement directory untouched after losing the reservation', async () => {
   const pending = await begin()
   await rename(pending.dir, join(home, 'moved'))
   await mkdir(pending.dir, { mode: 0o700 })
   await writeFile(join(pending.dir, 'keep'), 'existing')
   pending.child.emit('close', 0, null)
-  await antigravitySignInReleased()
+  await signIn.antigravitySignInReleased()
   expect(phase()).toBe('failed')
   expect(await read(pending.dir, 'keep')).toBe('existing')
+})
+posixIt.each(['missing', 'empty', 'populated'] as const)(
+  'aborts before linking when lease expires during beforeWrite (%s)',
+  async (kind) => {
+    const dir = await mkdtemp(join(home, `lease-${kind}-`))
+    const path = join(dir, token)
+    const initial = kind === 'populated' ? oldGrant() : kind === 'empty' ? '' : null
+    if (initial !== null) {
+      await writeFile(path, initial, { mode: 0o600 })
+    }
+    const now = Date.now()
+    const spy = vi.spyOn(Date, 'now')
+    const expected = kind === 'populated' ? initial : null
+    const hook = async () => void spy.mockReturnValue(now + 10_000)
+    const write = publishPosixCredentialFile(path, credential(), expected, readRaw, parse, hook)
+    await expect(write).rejects.toThrow('changed during selection')
+    spy.mockRestore()
+    expect(await readFile(path, 'utf8').catch(() => null)).toBeNull()
+    const recovered = await backend(path).read()
+    expect([recovered?.contents ?? null, await readFile(path, 'utf8').catch(() => null)]).toEqual([
+      expected,
+      initial
+    ])
+    expect(await readdir(join(dir, '.orca-credential-switch'))).toEqual([])
+  }
+)
+posixIt('retries temp unlink after link and never reports a 2-link commit as success', async () => {
+  const row = await add()
+  const path = join(row.profileDir, cli, token)
+  const label = JSON.stringify({ access_token: 'old', id_token_email: email })
+  saved[0] = { ...row, subject: null }
+  await writeFile(path, label, { mode: 0o600 })
+  fail.temp = 1
+  fail.save = 1
+  expect(await finish(await begin(saved[0]))).toBe('failed')
+  expect([await readFile(path, 'utf8'), (await stat(path)).nlink]).toEqual([label, 1])
+  fail.save = 0
+  fail.temp = 10
+  expect(await finish(await begin(saved[0]))).toBe('failed')
+  expect(fail.temp).toBeLessThanOrEqual(7)
+  fail.temp = 0
+  const recovered = await backend(path).read()
+  expect([recovered?.contents, (await stat(path)).nlink]).toEqual([credential(), 1])
 })
