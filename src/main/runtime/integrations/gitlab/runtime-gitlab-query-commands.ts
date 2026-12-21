@@ -131,12 +131,17 @@ export class RuntimeGitLabQueryCommands {
     }
   }
 
-  async listGitLabRepoTodos(repoSelector: string): Promise<Awaited<ReturnType<typeof listTodos>>> {
+  async listGitLabRepoTodos(
+    repoSelector: string,
+    wakeWslDistro = false
+  ): Promise<Awaited<ReturnType<typeof listTodos>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listTodos(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    // Phones and web reload todos on their own; glab in WSL would boot it, so only an explicit wake may (E9).
+    return guardWslUncPathAccess(
       repo.path,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      () => listTodos(repo.path, getRepoRoutingConnectionId(repo), ...localGitArgs),
+      { wake: wakeWslDistro, wslDistro: localGitArgs[0]?.wslDistro }
     )
   }
 
