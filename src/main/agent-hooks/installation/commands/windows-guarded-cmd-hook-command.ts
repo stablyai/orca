@@ -38,31 +38,13 @@ const buildPanePattern = (p: string, q: string, a: string, g: string, o: string,
     'i'
   )
 
+const SN_EXE = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\/v:off\\/c\\s+'
+const ARGV_EXE = "'([^\\s;&|<>\\r\\n\"']+)'\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+"
 const PANE_GUARDED_PATTERNS: readonly [WindowsGuardedCmdQuoting, RegExp][] = [
   ['unquoted', buildPanePattern(EXE_PREFIX, '', '\\^&', '\\^>', '\\^\\|\\^\\|', PATH_TOKEN)],
   ['quoted', buildPanePattern(EXE_PREFIX, '"', '&', '>', '\\|\\|', PATH_TOKEN)],
-  [
-    'shell-neutral',
-    buildPanePattern(
-      '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\/v:off\\/c\\s+',
-      '"',
-      '&',
-      '>',
-      '\\|\\|',
-      PATH_TOKEN
-    )
-  ],
-  [
-    'argv',
-    buildPanePattern(
-      "'([^\\s;&|<>\\r\\n\"']+)'\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+",
-      '',
-      '&',
-      '>',
-      '\\|\\|',
-      ARGV_PATH_TOKEN
-    )
-  ],
+  ['shell-neutral', buildPanePattern(SN_EXE, '"', '&', '>', '\\|\\|', PATH_TOKEN)],
+  ['argv', buildPanePattern(ARGV_EXE, '', '&', '>', '\\|\\|', ARGV_PATH_TOKEN)],
   ['cmd-inline', buildPanePattern('()', '', '&', '>', '\\|\\|', PATH_TOKEN)]
 ]
 
@@ -148,12 +130,9 @@ export function buildWindowsGuardedCmdHookCommand(
     const unquotedExit = cmdFallback ? `(echo ${cmdFallback}^& exit 0)` : 'exit 0'
     return `${cmdExe} /d /v:off /c (${PANE_CHECK_SOURCE} ${unquotedExit}) ^& if exist ${scriptPath} (call ${callTarget} 2^>nul ^|^| exit /b 0)${elseClause}`
   }
-  if (q === 'argv') {
-    return `'${cmdExe}' /d /v:off /c ${inner}`
-  }
-  return q === 'shell-neutral'
-    ? `${cmdExe.replaceAll('\\', '/')} /d/v:off/c "${inner}"`
-    : `${cmdExe} /d /v:off /c "${inner}"`
+  return q === 'argv'
+    ? `'${cmdExe}' /d /v:off /c ${inner}`
+    : `${q === 'shell-neutral' ? cmdExe.replaceAll('\\', '/') : cmdExe} ${q === 'shell-neutral' ? '/d/v:off/c' : '/d /v:off /c'} "${inner}"`
 }
 
 /** Prefixes a PowerShell fallback with an outer `cmd.exe` pane guard so non-pane calls never spawn PowerShell. */
@@ -267,6 +246,11 @@ export function parseWindowsGuardedCmdHookCommand(command: string): string | nul
   return parseWindowsGuardedCmdHookCommandDetails(command)?.scriptPath ?? null
 }
 
+const PANE_GUARD_RE = new RegExp(
+  `\\$env:ORCA_PANE_KEY\\s+-or\\s+\\$env:${ORCA_SCRUB_SAFE_PANE_ENV}`,
+  'i'
+)
+
 function isSafeEncodedPowerShellGuard(command: string): boolean {
   const match = command.match(ENCODED_POWERSHELL_PAYLOAD)
   if (!match) {
@@ -274,10 +258,9 @@ function isSafeEncodedPowerShellGuard(command: string): boolean {
   }
   try {
     const decoded = Buffer.from(match[1], 'base64').toString('utf16le')
+    // Legacy encoded launchers drain stdin with ReadToEnd(), which hangs when Antigravity holds stdin open.
     return (
-      new RegExp(`\\$env:ORCA_PANE_KEY\\s+-or\\s+\\$env:${ORCA_SCRUB_SAFE_PANE_ENV}`, 'i').test(
-        decoded
-      ) &&
+      PANE_GUARD_RE.test(decoded) &&
       /Test-Path\s+-LiteralPath/i.test(decoded) &&
       !/ReadToEnd\s*\(/i.test(decoded)
     )

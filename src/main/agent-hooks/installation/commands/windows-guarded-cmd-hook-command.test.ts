@@ -92,7 +92,11 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     expect(matchPrompt(inlineCursor)).toBe(true)
     const inlineSpaced = wrapWindowsGuardedBatchHookCommand(
       'C:\\Users\\B B\\.orca\\agent-hooks\\kiro-hook.cmd',
-      { quoting: 'cmd-inline', stdinMayStayOpen: true, env: ENV }
+      {
+        quoting: 'cmd-inline',
+        stdinMayStayOpen: true,
+        env: ENV
+      }
     )
     expect(inlineSpaced).toMatch(
       /^\(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0\) & .*-EncodedCommand /

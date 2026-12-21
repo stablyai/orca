@@ -99,8 +99,8 @@ export type PowerShellOwnershipDeps = {
   isAllowedBatchArg: (agentName: string, arg: string | undefined) => boolean
 }
 
-const isAllowedPaneGuardOutput = (out: string | undefined, agent: string): boolean =>
-  out === undefined ||
+const isAllowedPaneGuardOutput = (out: string | null | undefined, agent: string): boolean =>
+  out == null ||
   out === '{}' ||
   (out === '{"continue":true}' && agent === 'cursor') ||
   (out === '{"decision":""}' && (agent === 'antigravity' || agent.startsWith('antigravity-')))
@@ -113,36 +113,46 @@ const isAllowedHookEnvAssignment = (name: string, val: string, deps: PowerShellO
       : (deps.agentName === 'antigravity' || deps.agentName.startsWith('antigravity-')) &&
         /^[A-Za-z_]+$/.test(val)
 
-function isOrcaPowerShellTail(tail: string, agentName: string): boolean {
+type ReplyState = string | null | undefined | false
+const mergeReply = (cur: ReplyState, next: string | null, agent: string): ReplyState =>
+  cur !== false && isAllowedPaneGuardOutput(next, agent) && (cur === undefined || cur === next)
+    ? next
+    : false
+
+function isOrcaPowerShellTail(tail: string, agent: string, expected?: ReplyState): boolean {
   let rest = tail.trim().replace(/^;\s*/, '')
   const out = rest.match(/^Write-Output\s+'((?:[^']|'')*)';\s*/i)
-  if (out) {
-    if (!isAllowedPaneGuardOutput(out[1].replaceAll("''", "'"), agentName)) {
-      return false
-    }
-    rest = rest.slice(out[0].length)
+  let tailReply: string | null = out ? out[1].replaceAll("''", "'") : null
+  if (expected === false || (out && !isAllowedPaneGuardOutput(tailReply, agent))) {
+    return false
   }
   const guard = WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
-  if (rest.startsWith(guard)) {
-    rest = rest.slice(guard.length).trimStart().replace(/^;\s*/, '')
+  rest = out ? rest.slice(out[0].length) : rest
+  rest = (
+    rest.startsWith(guard) ? rest.slice(guard.length).trimStart().replace(/^;\s*/, '') : rest
+  ).replace(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i, '')
+  if (!out && /^Write-Output\s+'\{\}';\s*/i.test(rest)) {
+    tailReply = '{}'
+    rest = rest.replace(/^Write-Output\s+'\{\}';\s*/i, '')
   }
   return (
-    rest
-      .replace(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i, '')
-      .replace(/^Write-Output\s+'\{\}';\s*/i, '')
-      .replace(/^exit\s+0$/i, '')
-      .trim().length === 0
+    (expected === undefined || tailReply === expected) &&
+    rest.replace(/^exit\s+0$/i, '').trim() === ''
   )
 }
 
 export function isManagedPowerShellScript(
   script: string,
   deps: PowerShellOwnershipDeps,
-  requireStrictRoot = false
+  requireStrictRoot = false,
+  expectedReply?: ReplyState
 ): boolean {
   const raw = script.trim()
   const pane = raw.match(POWERSHELL_PANE_GUARD_PREFIX)
-  if (pane && !isAllowedPaneGuardOutput(pane[1], deps.agentName)) {
+  const reply = pane
+    ? mergeReply(expectedReply, pane[1]?.replaceAll("''", "'") ?? null, deps.agentName)
+    : expectedReply
+  if (reply === false) {
     return false
   }
   const rest = pane ? raw.slice(pane[0].length) : raw
@@ -150,10 +160,13 @@ export function isManagedPowerShellScript(
   if (lit) {
     const p1 = lit[1].replaceAll("''", "'")
     const arg = lit[3]
-    if (p1 !== lit[2].replaceAll("''", "'") || !isOrcaPowerShellTail(lit[4], deps.agentName)) {
+    const norm = p1.replaceAll('\\', '/')
+    if (
+      p1 !== lit[2].replaceAll("''", "'") ||
+      !isOrcaPowerShellTail(lit[4], deps.agentName, reply)
+    ) {
       return false
     }
-    const norm = p1.replaceAll('\\', '/')
     if (deps.nativeExeSuffix.test(norm)) {
       return arg === deps.agentName && STRICT_ORCA_NATIVE_EXE.test(norm)
     }
@@ -166,7 +179,9 @@ export function isManagedPowerShellScript(
   }
   const home = rest.match(POWERSHELL_HOME_BRANCH)
   return (
-    home !== null && deps.scriptNames.has(home[1]) && isOrcaPowerShellTail(home[2], deps.agentName)
+    home !== null &&
+    deps.scriptNames.has(home[1]) &&
+    isOrcaPowerShellTail(home[2], deps.agentName, reply)
   )
 }
 
@@ -176,16 +191,16 @@ export function isManagedPowerShellEncodedCommand(
 ): boolean {
   let trimmed = command.trim()
   const inline = trimmed.match(CMD_INLINE_PS_PREFIX)
-  if (inline && !isAllowedPaneGuardOutput(inline[1], deps.agentName)) {
-    return false
-  }
+  let reply: ReplyState = inline
+    ? mergeReply(undefined, inline[1] ?? null, deps.agentName)
+    : undefined
   let guarded = inline !== null
   trimmed = inline ? trimmed.slice(inline[0].length) : trimmed.replace(LEGACY_KIRO_PS_PREFIX, '')
-  const match = trimmed.match(POWERSHELL_ENCODED_COMMAND)
+  const match = reply === false ? null : trimmed.match(POWERSHELL_ENCODED_COMMAND)
   if (!match) {
     return false
   }
-  let rest: string
+  let rest = ''
   try {
     rest = Buffer.from(match[3], 'base64').toString('utf16le').trim()
   } catch {
@@ -195,16 +210,15 @@ export function isManagedPowerShellEncodedCommand(
     rest = rest.replace(prefix, '')
     const pane = rest.match(POWERSHELL_PANE_GUARD_PREFIX)
     if (pane) {
-      if (!isAllowedPaneGuardOutput(pane[1], deps.agentName)) {
-        return false
-      }
+      reply = mergeReply(reply, pane[1]?.replaceAll("''", "'") ?? null, deps.agentName)
       guarded = true
       rest = rest.slice(pane[0].length)
     }
   }
   if (
-    guarded &&
-    (!CANONICAL_POWERSHELL_EXE.test(match[1]) || match[2].trim().toLowerCase() !== '-noprofile')
+    reply === false ||
+    (guarded &&
+      (!CANONICAL_POWERSHELL_EXE.test(match[1]) || match[2].trim().toLowerCase() !== '-noprofile'))
   ) {
     return false
   }
@@ -213,10 +227,14 @@ export function isManagedPowerShellEncodedCommand(
     m;
     m = rest.match(POWERSHELL_ENV_ASSIGNMENT)
   ) {
-    if (!isAllowedHookEnvAssignment(m[1], m[2].replaceAll("''", "'"), deps)) {
+    const val = m[2].replaceAll("''", "'")
+    if (!isAllowedHookEnvAssignment(m[1], val, deps)) {
       return false
+    }
+    if (m[1].toUpperCase() === 'ORCA_CURSOR_HOOK_RESPONSE') {
+      reply = mergeReply(reply, val, deps.agentName)
     }
     rest = rest.slice(m[0].length)
   }
-  return isManagedPowerShellScript(rest, deps, guarded)
+  return isManagedPowerShellScript(rest, deps, guarded, reply)
 }

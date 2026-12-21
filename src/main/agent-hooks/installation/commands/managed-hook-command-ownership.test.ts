@@ -280,46 +280,49 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     ]
     expect(removeManagedCommands(directPreserved, matchesGrok)).toEqual(directPreserved)
     expect(removeManagedCommands(directPreserved, matchesClaudeCmd)).toEqual(directPreserved)
-    const claudeSpaced = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
-    const psClaude = wrapWindowsHookCommand(claudeSpaced, {}, { fallbackStdout: '{}' })
-    const psTeam = wrapWindowsHookCommand(
-      claudeSpaced,
-      { ORCA_MY_TEAM: 'X' },
-      { fallbackStdout: '{}' }
-    )
-    const psNonOrcaExe =
-      "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }"
+    const cSp = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
     const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
-    const rtTampered = rt.replaceAll(
-      '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
-      '/tmp/agent-hooks/claude-hook.cmd'
-    )
-    const rtLoop1 = `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`
-    const rtLoop2 = rt
-      .replace('win32*) ', `win32*) ${' ;; *) x'.repeat(2000)}`)
-      .replace(' ;; esac; else case', ' ;; bad; else case')
-    for (const c of [
-      psClaude.replace(/^[^\s]+/, 'X:/Tools/pwsh.exe'),
-      psTeam,
-      psNonOrcaExe,
-      rtTampered,
-      rtLoop1,
-      rtLoop2
-    ]) {
+    const badClaude = [
+      wrapWindowsHookCommand(cSp, {}, { fallbackStdout: '{}' }).replace(
+        /^[^\s]+/,
+        'X:/Tools/pwsh.exe'
+      ),
+      wrapWindowsHookCommand(cSp, { ORCA_MY_TEAM: 'X' }, { fallbackStdout: '{}' }),
+      "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }",
+      rt.replaceAll(
+        '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
+        '/tmp/agent-hooks/claude-hook.cmd'
+      ),
+      `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`,
+      rt
+        .replace('win32*) ', `win32*) ${' ;; *) x'.repeat(2000)}`)
+        .replace(' ;; esac; else case', ' ;; bad; else case')
+    ]
+    for (const c of badClaude) {
       expect(matchesClaudeCmd(c)).toBe(false)
     }
-    const cursorSpaced = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\cursor-hook.cmd'
+    const cs = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\cursor-hook.cmd'
+    const cP = getCursorWindowsManagedCommand(cs, 'beforeSubmitPrompt')
+    const cS = getCursorWindowsManagedCommand(cs, 'stop')
+    const editE = (cmd: string, a: string, b: string) =>
+      cmd.replace(/([A-Za-z0-9+/=]+)$/, (x) =>
+        Buffer.from(Buffer.from(x, 'base64').toString('utf16le').replace(a, b), 'utf16le').toString(
+          'base64'
+        )
+      )
+    expect(matchesCursor(cP) && matchesCursor(cS)).toBe(true)
+    const ct = '{"continue":true}'
     for (const c of [
       wrapWindowsHookCommand(
-        cursorSpaced,
+        cs,
         { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":false}' },
-        { fallbackStdout: '{"continue":true}' }
+        { fallbackStdout: ct }
       ),
-      wrapWindowsHookCommand(
-        cursorSpaced,
-        { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' },
-        { fallbackStdout: '{"continue":false}' }
-      )
+      cP.replace(`echo ${ct}`, 'echo {}'),
+      editE(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
+      editE(cP, `LASTEXITCODE }; Write-Output '${ct}'`, "LASTEXITCODE }; Write-Output '{}'"),
+      editE(cS, "RESPONSE = '{}'", `RESPONSE = '${ct}'`),
+      editE(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
     ]) {
       expect(matchesCursor(c)).toBe(false)
     }
