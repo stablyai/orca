@@ -140,6 +140,7 @@ export const ghMutationsAndProjectsApi = {
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
     includeColors?: boolean
+    wakeWslDistro?: boolean
   }): Promise<GitHubLabelListItem[]> => ipcRenderer.invoke('gh:listLabels', args),
   listAssignableUsers: (args: {
     ownerRepo?: GitHubOwnerRepo
@@ -147,6 +148,7 @@ export const ghMutationsAndProjectsApi = {
     repoPath: string
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
+    wakeWslDistro?: boolean
   }): Promise<GitHubAssignableUser[]> => ipcRenderer.invoke('gh:listAssignableUsers', args),
   onWorkItemMutated: (
     callback: (payload: {

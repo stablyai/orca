@@ -84,6 +84,7 @@ export type UISliceContextual = {
     | 'delete-worktree'
     | 'preserved-branch-review'
     | 'forget-ssh-workspace'
+    | 'wsl-drive-unc-convert'
     | 'confirm-add-project-from-folder'
     | 'confirm-non-git-folder'
     | 'confirm-remove-folder'

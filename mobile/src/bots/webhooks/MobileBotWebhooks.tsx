@@ -353,6 +353,7 @@ function HookPages(
   if (props.step === 'secret') {
     return (
       <MobileBotWebhookSecret
+        key={hook.hookId}
         hook={hook}
         busy={busy}
         disabled={!ready}
