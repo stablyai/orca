@@ -4,6 +4,8 @@ import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/
 import { agentSessionRecordFixture } from '../../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../../agent-session/records/agent-session-record-store-test-harness'
 import { retireStructuredSessionTabsForWorktree } from '../../../workspaces/removal/structured-session-worktree-teardown'
+import { createBoundRun } from '../../../rpc/methods/orchestration/runs/runs'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   createRun,
   openHideRig,
@@ -122,4 +124,39 @@ it('a failed hide commit leaves the chat open with its work settled once; a read
   await expect(rig.hide(worker)).rejects.toThrow()
   expect(rig.db.getDispatchContextById(readOnly.dispatch.id)?.status).toBe('dispatched')
   expect(readOnly.coordinatorOf(readOnly.runs[worker])).toBe(worker)
+})
+
+it('settles work a chat takes while its hide is being written, once the hide commits', async () => {
+  rig = await open()
+  const r = rig
+  const parent = createRun(r.db, coordinator)
+  const task = r.db.createTask({ runId: parent.id, spec: 'work' })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBoundRun reads only these two.
+  const runtime = {
+    getOrchestrationDb: () => r.db,
+    cancelMessageWaiters: () => {}
+  } as never as OrcaRuntimeService
+  const journal = await openTestAgentSessionDatabase(r.dir)
+  const write = journal.effects.bind(journal)
+  let commit!: () => void
+  vi.spyOn(journal, 'effects').mockImplementationOnce(
+    (effects) => new Promise((resolve) => (commit = () => resolve(write(effects))))
+  )
+  const hiding = r.hide(worker)
+  await vi.waitFor(() => expect(commit).toBeDefined())
+  // Admitted after the pre-commit settle, before the commit: a Dispatch to the chat and a Run it binds.
+  const dispatch = r.db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: formatOrcaSessionAddress(worker),
+    creator: { kind: 'system' },
+    maxDepth: 5
+  })
+  const caller = { terminalHandle: null, paneKey: null, orcaSessionId: worker }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBoundRun reads the three fields above.
+  const run = createBoundRun(runtime, caller as never, 'from', 'late')
+  commit()
+  await hiding
+  expect(r.store.isSessionTabVisible(worker)).toBe(false)
+  expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+  expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBeNull()
 })

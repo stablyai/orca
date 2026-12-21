@@ -59,19 +59,21 @@ const HOLDING_WORK_SQL = `SELECT s.value AS root FROM json_each(?) AS s
 
 /** Settles the work of each chat that runs its lineage now: each open Dispatch it works ends through its
  *  worker's exit, then its local Runs are unbound. A bot's chat is left to its handover, and a chat
- *  already closed keeps what it held. Idempotent; never throws. */
+ *  already closed keeps what it held unless `hidden`: this end just closed it. Idempotent; never throws.
+ *  Returns the chats it judged ending. */
 export function settleChatWork(
   db: OrchestrationDb,
   runtimeId: string,
   sessionIds: readonly string[],
   end: ChatEnd,
-  deps: ChatWorkDeps
-): void {
+  deps: ChatWorkDeps,
+  hidden = false
+): string[] {
   try {
     const records = getStructuredAgentSessionHost()?.deps.store
     // A read-only journal refuses the end this settles for.
     if (!records || records.readOnly) {
-      return
+      return []
     }
     const store = conversationRecordReader(records)
     const chats: { sessionId: string; root: string | null; workspaceId: string }[] = []
@@ -80,7 +82,7 @@ export function settleChatWork(
       if (
         record &&
         clearedInto(record) === null &&
-        !(end === 'closed' && records.isSessionExplicitlyClosed?.(sessionId))
+        !(end === 'closed' && !hidden && records.isSessionExplicitlyClosed?.(sessionId))
       ) {
         const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId, store) : null
         chats.push({ sessionId, root, workspaceId: record.location.workspaceId })
@@ -116,9 +118,25 @@ export function settleChatWork(
         console.warn('[orchestration] a chat was not settled as it ended', sessionId, error)
       }
     }
+    return chats.map(({ sessionId }) => sessionId)
   } catch (error) {
     console.warn('[orchestration] a chat was not settled as it ended', sessionIds[0], error)
+    return []
   }
+}
+
+/** A closing hide's settle, before its commit; returns the settle to run again once it commits, for
+ *  work admitted to these chats while the hide was being written. */
+export function settleClosingChats(
+  db: OrchestrationDb,
+  runtimeId: string,
+  sessionIds: readonly string[],
+  deps: ChatWorkDeps
+): (() => void) | undefined {
+  const ending = settleChatWork(db, runtimeId, sessionIds, 'closed', deps)
+  return ending.length
+    ? () => void settleChatWork(db, runtimeId, ending, 'closed', deps, true)
+    : undefined
 }
 
 function settleOneChat(

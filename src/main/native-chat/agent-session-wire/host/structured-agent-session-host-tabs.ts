@@ -23,7 +23,7 @@ export async function setStructuredAgentSessionTabVisibility(
           options?: AgentSessionTabVisibilityOptions
         ) => Promise<void>
       }
-      onSessionTabsHiding?: (sessionIds: readonly string[]) => void
+      onSessionTabsHiding?: (sessionIds: readonly string[]) => (() => void) | undefined
     }
     restartResume: { dismiss: (sessionIds: readonly string[]) => Promise<number> }
   },
@@ -33,13 +33,14 @@ export async function setStructuredAgentSessionTabVisibility(
   options?: AgentSessionTabVisibilityOptions
 ): Promise<void> {
   const hiding = !visible && !options?.background && host.deps.onSessionTabsHiding
+  let hidden: (() => void) | undefined
   // A chat's work settles inside the hide's own check: after the caller's check passes, before the commit.
   const opts: AgentSessionTabVisibilityOptions | undefined = hiding
     ? {
         ...options,
         check: () => {
           options?.check?.()
-          hiding([sessionId])
+          hidden = hiding([sessionId])
         }
       }
     : options
@@ -48,6 +49,24 @@ export async function setStructuredAgentSessionTabVisibility(
     : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
   if (!visible) {
     dismissRecovery(host, [sessionId])
+    afterTabsHidden(host, sessionId, hidden)
+  }
+}
+
+/** Runs once a hide commits, for work the chat took while the hide was written; never throws. */
+export function afterTabsHidden(
+  host: { deps: { logger: StructuredAgentSessionLogger } },
+  sessionId: string,
+  hidden: (() => void) | undefined
+): void {
+  try {
+    hidden?.()
+  } catch (error) {
+    host.deps.logger.warn('a chat tab close listener failed', {
+      scope: 'tab-hidden-listener',
+      sessionId,
+      error
+    })
   }
 }
 
