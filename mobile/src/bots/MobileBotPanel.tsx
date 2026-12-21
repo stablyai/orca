@@ -29,6 +29,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useGetAllClients } from '../transport/connection/rpc-client-context-contract'
 import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
@@ -50,6 +51,7 @@ import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItems } from './items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { openBotItemWorker } from './items/bot-item-worker-open'
+import { captureBotItemsVisit } from './bot-items-page-host'
 import { useBotAccessDecisionPage } from './MobileBotAccessDecision'
 import { useBotPanelAutomations } from './use-bot-panel-automations'
 import { useMobileBotChatDelete } from './MobileBotChatDelete'
@@ -117,13 +119,7 @@ export function MobileBotPanel(props: {
     setTab('items')
   }
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
-  // Whether it is still in front when a worker lookup lands.
-  const shownRef = useRef(props.shown)
-  // What is in front (the page, and the item a walk shows on it), so a file lookup lands only where it was tapped.
-  const frontRef = useRef('')
-  useEffect(() => {
-    shownRef.current = props.shown
-  })
+  const shownRef = useRef({ shown: props.shown })
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -200,6 +196,7 @@ export function MobileBotPanel(props: {
     return ok
   }
 
+  const getAllClients = useGetAllClients()
   const openWorker = (worker: BotChatTreeWorker) =>
     openBotItemWorker(worker, {
       client: props.client,
@@ -208,8 +205,13 @@ export function MobileBotPanel(props: {
           ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
           : [],
       open: props.treeActions.openWorker,
-      current: () => shownRef.current,
-      showToast
+      current: captureBotItemsVisit(shownRef),
+      showToast,
+      hostContext: {
+        hostId: props.hostId,
+        executionHost: props.executionHost,
+        getAllClients
+      }
     })
 
   const switchTab = (next: PanelTab) => {
@@ -332,10 +334,13 @@ export function MobileBotPanel(props: {
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
   const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
   useEffect(() => {
-    frontRef.current = front
-  })
+    const visit = (shownRef.current = { shown: props.shown })
+    return () => {
+      visit.shown = false
+    }
+  }, [props.shown, props.open, props.client, props.hostKey, tab, front])
   const fileOpener = (path: string) =>
-    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front)
+    props.onOpenFile(path, showToast, captureBotItemsVisit(shownRef))
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>

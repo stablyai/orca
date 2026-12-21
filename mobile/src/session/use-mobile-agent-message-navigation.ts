@@ -9,15 +9,18 @@ import {
   type StructuredSessionOpenFailure
 } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useGetAllClients } from '../transport/connection/rpc-client-context-contract'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
-import { openMobileStructuredSession } from './native-chat/agent-session/open-mobile-structured-session'
-import { openMobileAgentMessageTerminal } from './tabs/mobile-agent-message-terminal'
+import {
+  openMobileStructuredSessionWithRedirect,
+  type MobileResolvedSessionHost
+} from './native-chat/agent-session/mobile-paired-server-redirect'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 
 export function useMobileAgentMessageNavigation(
   client: RpcClient | null,
-  navigate: (worktreeId: string, paneKey: string) => void,
+  navigate: (worktreeId: string, paneKey: string, resolvedHost?: MobileResolvedSessionHost) => void,
   sourceKey: string,
   showToast: (toast: string | ToastContent, duration?: number) => void,
   {
@@ -33,8 +36,21 @@ export function useMobileAgentMessageNavigation(
     | 'selectedSessionTabIdRef'
     | 'sessionTabsRef'
     | 'pendingSelectionRef'
-  >
+  >,
+  hostRoute?: { hostId: string; executionHost?: ExecutionHostId }
 ) {
+  const getAllClients = useGetAllClients()
+  const hostContext = useMemo(
+    () =>
+      hostRoute
+        ? {
+            hostId: hostRoute.hostId,
+            executionHost: hostRoute.executionHost,
+            getAllClients
+          }
+        : undefined,
+    [hostRoute?.hostId, hostRoute?.executionHost, getAllClients]
+  )
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
   const hostUpdate = useHostUpdateToast()
   const scope = useRef<{ active: boolean; attempt?: { key: string } }>({ active: false })
@@ -87,8 +103,12 @@ export function useMobileAgentMessageNavigation(
         client?.getGeneration?.() === generation &&
         selectedSessionTabIdRef.current === selected &&
         pendingSelectionRef.current === pending
-      const failure = (outcome: StructuredSessionOpenFailure) => {
+      const failure = (
+        outcome: StructuredSessionOpenFailure,
+        resolvedHost?: MobileResolvedSessionHost
+      ) => {
         if (current()) {
+          const redirected = Boolean(resolvedHost)
           showToast(
             {
               message: mobileStructuredSessionOpenMessage(
@@ -96,10 +116,10 @@ export function useMobileAgentMessageNavigation(
                 sender.name ?? '',
                 outcome.surface,
                 outcome.workspaceKind,
-                hostUpdate.message
+                redirected ? undefined : hostUpdate.message
               ),
-              // Only an update reopens it: the shared notice's Update.
-              action: outcome.reason === 'unsupported' ? hostUpdate.action : null
+              // Only offer the origin host's Update action when the failure came from the origin host.
+              action: !redirected && outcome.reason === 'unsupported' ? hostUpdate.action : null
             },
             3000
           )
@@ -114,9 +134,11 @@ export function useMobileAgentMessageNavigation(
         const known = sessionTabsRef.current.find(
           (tab) => tab.type === 'agent-session' && tab.sessionId === sender.party.orcaSessionId
         )
-        const result = await openMobileStructuredSession({
+        const destination = await openMobileStructuredSessionWithRedirect({
           client,
-          current: () => current() && Date.now() < deadline,
+          current,
+          deadline,
+          hostContext,
           source: {
             kind: 'sender',
             party: sender.party,
@@ -129,29 +151,17 @@ export function useMobileAgentMessageNavigation(
               : {})
           }
         })
-        if (!current()) {
+        if (!current() || 'superseded' in destination) {
           return
         }
         if (Date.now() >= deadline) {
           failure({ reason: 'unreachable', beforeEffects: false })
           return
         }
-        if (result.kind === 'opened') {
-          navigate(result.target.worktreeId, chatPaneKey(result.target.sessionId))
-        } else if (result.kind === 'terminal') {
-          const destination = await openMobileAgentMessageTerminal(
-            client,
-            result.handle,
-            current,
-            deadline
-          )
-          if ('failure' in destination) {
-            failure(destination.failure)
-          } else if (current()) {
-            navigate(destination.worktreeId, destination.paneKey)
-          }
-        } else if (result.kind === 'failed') {
-          failure(result.failure)
+        if ('failure' in destination) {
+          failure(destination.failure, destination.resolvedHost)
+        } else {
+          navigate(destination.worktreeId, destination.paneKey, destination.resolvedHost)
         }
       })()
         .catch((error) => failure(structuredSessionOpenFailure(error)))
@@ -170,7 +180,8 @@ export function useMobileAgentMessageNavigation(
       activeSessionTabIdRef,
       selectedSessionTabIdRef,
       sessionTabsRef,
-      pendingSelectionRef
+      pendingSelectionRef,
+      hostContext
     ]
   )
 }

@@ -44,3 +44,8 @@ export const RpcClientContext = createContext<RpcClientContextValue | null>(null
 export function useOptionalRpcClientContext(): RpcClientContextValue | null {
   return useContext(RpcClientContext)
 }
+
+const emptyClients = () => []
+export function useGetAllClients(): RpcClientContextValue['getAllClients'] {
+  return useOptionalRpcClientContext()?.getAllClients ?? emptyClients
+}

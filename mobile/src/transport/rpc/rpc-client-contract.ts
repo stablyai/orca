@@ -37,6 +37,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   isShellHostStatusComplete?: () => boolean
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
+  supportsWorkspacePeerRoutes?: () => boolean
   /** Current E2EE v2 session transcript hash when authenticated over v2; null on legacy or before ready. */
   getTranscriptHashB64?: () => string | null
   /** True when the current physical socket authenticated with an Ed25519 device key. */

@@ -9,6 +9,7 @@ import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile
 import { MobileBotPanel } from '../bots/MobileBotPanel'
 import {
   botItemsPageKey,
+  createBotItemsPageGuard,
   leaveBotItemsPage,
   usePublishBotItemsPage,
   type BotItemsPageHost
@@ -33,6 +34,8 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
+import type { MobileResolvedSessionHost } from './native-chat/agent-session/mobile-paired-server-redirect'
+import { useGetAllClients } from '../transport/connection/rpc-client-context-contract'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
@@ -65,6 +68,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   const hostRouter = useRouteHandoff()
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
+  const getAllClients = useGetAllClients()
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   // An item's comment box dictates with this screen's one dictation, as its chat composers do.
@@ -98,7 +102,10 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
     : undefined
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
+  const activePanel = controller.activePanel
+  const panelVisit = useMemo(() => [pageKey, activePanel], [pageKey, activePanel])
   const latest = {
+    panelVisit,
     client,
     hostId,
     worktreeId,
@@ -116,11 +123,17 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     openMobileSession,
     openMobileAutomations,
     nativeChatController,
-    pageKey
+    pageKey,
+    getAllClients
   }
   const actionsRef = useRef(latest)
+  const mountedRef = useRef(true)
   useEffect(() => {
+    mountedRef.current = true
     actionsRef.current = latest
+    return () => {
+      mountedRef.current = false
+    }
   })
   // What acts on this session (a chat tab, a draft, a sign-in) leaves a pushed page first; docked, it shows beside.
   const closePanel = useCallback(() => leaveBotItemsPage(actionsRef.current.pageKey), [])
@@ -192,32 +205,48 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
         )
       },
       // Another workspace opens over the page, so Back returns to it.
-      openWorker: (worker) => {
+      openWorker: (worker, resolvedHost?: MobileResolvedSessionHost) => {
         const cur = actionsRef.current
+        const openResolved = (target: BotChatTreeWorker, resolved?: MobileResolvedSessionHost) => {
+          const now = actionsRef.current
+          if (!target.worktreeId || !now.hostId) {
+            return
+          }
+          const workerHost = resolved ? null : parseExecutionHostId(target.hostId)
+          const executionHost = resolved
+            ? resolved.executionHost
+            : workerHost?.kind === 'runtime' &&
+                (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
+              ? workerHost.id
+              : now.executionHost
+          now.openMobileSession({
+            hostId: resolved?.hostId ?? now.hostId,
+            ...resolved,
+            worktreeId: target.worktreeId,
+            ...(target.paneKey ? { paneKey: target.paneKey } : {}),
+            ...(executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
+          })
+        }
+        if (resolvedHost && worker.worktreeId) {
+          openResolved(worker, resolvedHost)
+          return
+        }
+        const current = () => mountedRef.current && actionsRef.current.panelVisit === cur.panelVisit
         openBotItemWorker(worker, {
           client: cur.client,
           loaded: [],
-          open: (target: BotChatTreeWorker) => {
-            const now = actionsRef.current
-            if (!target.worktreeId || !now.hostId) {
-              return
-            }
-            // A worker on another paired server is reachable only when the bot runs on the paired desktop.
-            const workerHost = parseExecutionHostId(target.hostId)
-            const host =
-              workerHost?.kind === 'runtime' &&
-              (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
-                ? workerHost.id
-                : now.executionHost
-            now.openMobileSession({
-              hostId: now.hostId,
-              worktreeId: target.worktreeId,
-              ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-              ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
-            })
-          },
-          current: () => true,
-          showToast: cur.showToast
+          open: openResolved,
+          current: createBotItemsPageGuard(cur.pageKey, current),
+          showToast: cur.showToast,
+          ...(cur.hostId
+            ? {
+                hostContext: {
+                  hostId: cur.hostId,
+                  executionHost: cur.executionHost,
+                  getAllClients: cur.getAllClients
+                }
+              }
+            : {})
         })
       }
     }),
