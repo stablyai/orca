@@ -71,7 +71,7 @@ export class CodexSharedServerWindowsJob {
   static prepareStart(
     willRelay: boolean,
     connect: typeof spawnCodexAppServerConnection,
-    createJob: () => CodexSharedServerWindowsJob | null | undefined
+    createJob?: () => CodexSharedServerWindowsJob | null | undefined
   ): {
     connect: typeof spawnCodexAppServerConnection
     wrapRelayed?: (
@@ -88,7 +88,11 @@ export class CodexSharedServerWindowsJob {
       stop: () => void
     ) => Promise<void> | undefined
   } {
+    if (!createJob) {
+      return { connect, watchContainment: () => undefined }
+    }
     let windowsJob: CodexSharedServerWindowsJob | undefined
+    let clearLeases: (() => void) | undefined
     if (!willRelay) {
       const created = createJob()
       if (created === null) {
@@ -101,15 +105,21 @@ export class CodexSharedServerWindowsJob {
       ...(willRelay
         ? {
             wrapRelayed: (open: typeof spawnCodexAppServerConnection) =>
-              CodexSharedServerWindowsJob.connectFallback(open, createJob, (job) => {
-                windowsJob = job
-              })
+              CodexSharedServerWindowsJob.connectFallback(
+                open,
+                createJob,
+                (job) => {
+                  windowsJob = job
+                },
+                () => clearLeases?.()
+              )
           }
         : {}),
       watchContainment: (server, stop) => {
         if (!windowsJob && !willRelay) {
           return undefined
         }
+        clearLeases = () => server.leases.clear()
         // A non-relayed Windows server its job can't hold couldn't end what chats leave running.
         // Daemon-relayed servers live in the daemon's job, so skip the in-app check when relayed.
         const held = server.ready.then(() =>
@@ -134,13 +144,15 @@ export class CodexSharedServerWindowsJob {
   static connectFallback(
     open: typeof spawnCodexAppServerConnection,
     createJob: () => CodexSharedServerWindowsJob | null | undefined,
-    onJob: (job: CodexSharedServerWindowsJob) => void
+    onJob: (job: CodexSharedServerWindowsJob) => void,
+    onUncontained?: () => void
   ): typeof spawnCodexAppServerConnection {
     return async (launch, handlers) => {
       let fallbackJob: CodexSharedServerWindowsJob | undefined
       const directSpawn: ProviderProcessSpawner = (spec) => {
         const created = createJob()
         if (created === null) {
+          onUncontained?.()
           throw new CodexSharedServerUncontainedError()
         }
         if (!created) {

@@ -2,7 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { spawnProcess } from '@orca/process-host'
 import type * as CodexRelay from '../codex-app-server-relay'
+import type * as ProviderSpawn from '../../../provider-process/provider-process-spawn'
+import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
 import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import type { WindowsJobObjectApi } from '../../../windows/windows-job-object'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
@@ -13,8 +16,22 @@ import {
 import { chat, launch, withKnownVersion } from './codex-shared-server-pool-fixture'
 import * as relayed from './codex-shared-server-relayed.test-fixture'
 
-const relayControl = vi.hoisted(() => ({ refuseNext: false }))
+const relayControl: { refuseNext: boolean; lastSpawnImpl: unknown } = vi.hoisted(() => ({
+  refuseNext: false,
+  lastSpawnImpl: undefined
+}))
 const tempDirs: string[] = []
+
+vi.mock('../../../provider-process/provider-process-spawn', async (original) => {
+  const actual = await original<typeof ProviderSpawn>()
+  return {
+    ...actual,
+    spawnProviderProcess: vi.fn((spec, spawnImpl, allowHost) => {
+      relayControl.lastSpawnImpl = spawnImpl
+      return actual.spawnProviderProcess(spec, spawnImpl, allowHost)
+    })
+  }
+})
 
 vi.mock('../codex-app-server-relay', async (original) => {
   const actual = await original<typeof CodexRelay>()
@@ -60,20 +77,12 @@ function fakeCodexLaunch() {
 }
 
 function makeFakeJob(holdsCodex: boolean, rootPid: () => number) {
-  const terminated: unknown[] = []
-  const assigned: number[] = []
-  const isInJobCalls: number[] = []
+  const [terminated, assigned, isInJobCalls]: [unknown[], number[], number[]] = [[], [], []]
   const job = CodexSharedServerWindowsJob.create(
     {
       createKillOnCloseJob: () => ({ id: 'job' }),
-      assignProcessToJob: (_job, pid) => {
-        assigned.push(pid)
-        return true
-      },
-      isProcessInJob: (_job, pid) => {
-        isInJobCalls.push(pid)
-        return holdsCodex || pid !== 999_999
-      },
+      assignProcessToJob: (_job, pid) => assigned.push(pid) > 0,
+      isProcessInJob: (_job, pid) => (isInJobCalls.push(pid), holdsCodex || pid !== 999_999),
       terminateJob: (handle) => terminated.push(handle) > 0
     },
     async () => {
@@ -87,9 +96,20 @@ function makeFakeJob(holdsCodex: boolean, rootPid: () => number) {
   return { job, terminated, assigned, isInJobCalls }
 }
 
+function setupPool(createJob?: () => CodexSharedServerWindowsJob | null | undefined) {
+  installProviderRelayRoute({
+    current: async () => null,
+    all: async () => [],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  return withKnownVersion(new CodexSharedServerPool(undefined, async () => true, createJob))
+}
+
 afterEach(() => {
   vi.useRealTimers()
   relayControl.refuseNext = false
+  relayControl.lastSpawnImpl = undefined
   installProviderRelayRoute(null)
   relayed.resetScriptedRelays()
   vi.restoreAllMocks()
@@ -100,14 +120,8 @@ afterEach(() => {
 
 describe('Windows shared Codex server containment', () => {
   it('skips creating or checking an in-app Windows job when the daemon relays the server', async () => {
-    installProviderRelayRoute({
-      current: async () => null,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
     const createJob = vi.fn(() => makeFakeJob(false, () => 0).job)
-    const pool = withKnownVersion(new CodexSharedServerPool(undefined, async () => true, createJob))
+    const pool = setupPool(createJob)
     const conn = await pool.open(launch(), chat().handlers, {
       sessionId: 'win-relayed',
       skillRoots: []
@@ -118,16 +132,10 @@ describe('Windows shared Codex server containment', () => {
   })
 
   it('runs direct-fallback Windows spawns inside a lazy job and checks containment only when not relayed', async () => {
-    installProviderRelayRoute({
-      current: async () => null,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
     const child = fakeCodexLaunch()
     const fake = makeFakeJob(true, child.readChildPid)
     const createJob = vi.fn(() => fake.job)
-    const pool = withKnownVersion(new CodexSharedServerPool(undefined, async () => true, createJob))
+    const pool = setupPool(createJob)
     relayControl.refuseNext = true
     const conn = await pool.open(child.launch, chat().handlers, {
       sessionId: 'win-fallback-ok',
@@ -144,65 +152,73 @@ describe('Windows shared Codex server containment', () => {
   })
 
   it('rejects a refused-relay direct fallback whose tree is outside the job and terminates its job', async () => {
-    installProviderRelayRoute({
-      current: async () => null,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
     const child = fakeCodexLaunch()
     const fake = makeFakeJob(false, child.readChildPid)
-    const createJob = vi.fn(() => fake.job)
-    const pool = withKnownVersion(new CodexSharedServerPool(undefined, async () => true, createJob))
+    const pool = setupPool(vi.fn(() => fake.job))
     relayControl.refuseNext = true
-    await expect(
-      pool.open(child.launch, chat().handlers, {
-        sessionId: 'win-fallback-outside',
-        skillRoots: []
-      })
-    ).rejects.toBeInstanceOf(CodexSharedServerUncontainedError)
+    const opening = pool.open(child.launch, chat().handlers, {
+      sessionId: 'win-fallback-outside',
+      skillRoots: []
+    })
+    await expect(opening).rejects.toBeInstanceOf(CodexSharedServerUncontainedError)
     expect(fake.isInJobCalls).toContain(999_999)
     await vi.waitFor(() => expect(fake.terminated).toEqual([{ id: 'job' }]))
   })
 
   it('throws CodexSharedServerUncontainedError on direct fallback when no Windows job can be created', async () => {
-    installProviderRelayRoute({
-      current: async () => null,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
     const child = fakeCodexLaunch()
-    const pool = withKnownVersion(
-      new CodexSharedServerPool(
-        undefined,
-        async () => true,
-        () => null
-      )
-    )
+    const pool = setupPool(() => null)
     relayControl.refuseNext = true
-    await expect(
-      pool.open(child.launch, chat().handlers, {
-        sessionId: 'win-fallback-no-job',
-        skillRoots: []
-      })
-    ).rejects.toBeInstanceOf(CodexSharedServerUncontainedError)
+    const opening = pool.open(child.launch, chat().handlers, {
+      sessionId: 'win-fallback-no-job',
+      skillRoots: []
+    })
+    await expect(opening).rejects.toBeInstanceOf(CodexSharedServerUncontainedError)
+  })
+
+  it('passes spawnProcess by strict identity on non-Windows relayed fallback', async () => {
+    const child = fakeCodexLaunch()
+    const pool = setupPool()
+    relayControl.refuseNext = true
+    const conn = await pool.open(child.launch, chat().handlers, {
+      sessionId: 'posix-fallback',
+      skillRoots: []
+    })
+    expect(relayControl.lastSpawnImpl).toBe(spawnProcess)
+    await conn.close()
+  })
+
+  it('falls back to dedicated without firing onClose/onExit when relay is refused and no Windows job exists', async () => {
+    const child = fakeCodexLaunch()
+    const pool = setupPool(() => null)
+    const [onClose, onExit] = [vi.fn(), vi.fn()]
+    relayControl.refuseNext = true
+    const open = codexConnectionOpener(
+      { sharedServers: () => true },
+      'win-silent',
+      {},
+      {},
+      'win32',
+      () => pool
+    )
+    const conn = await open(child.launch, { onClose, onExit })
+    expect(conn.relay).toBeUndefined()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onExit).not.toHaveBeenCalled()
+    await conn.close()
   })
 
   it('uses suspended nested job launch when supported and rethrows ENOENT without fallback', () => {
     const calls: string[] = []
     const api: WindowsJobObjectApi = {
       createKillOnCloseJob: () => ({ id: 'job' }),
-      assignProcessToJob: () => {
-        calls.push('assign')
-        return true
-      },
+      assignProcessToJob: () => calls.push('assign') > 0,
       isProcessInJob: () => true,
       terminateJob: () => true,
-      spawnSuspendedWithJobList: () => {
-        calls.push('suspended')
-        return { ok: false, step: 'search', code: 2 }
-      },
+      spawnSuspendedWithJobList: () => (
+        calls.push('suspended'),
+        { ok: false, step: 'search', code: 2 }
+      ),
       resumeSpawned: () => true,
       terminateSpawned: () => true
     }

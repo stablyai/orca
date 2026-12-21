@@ -64,8 +64,7 @@ export class CodexSharedServerPool {
     private readonly connect?: typeof spawnCodexAppServerConnection,
     private readonly sweep?: CodexSharedServerProcessSweep,
     /** Windows: each server's job; null when one can't be made. Undefined elsewhere. */
-    private readonly createWindowsJob: () => CodexSharedServerWindowsJob | null | undefined = () =>
-      process.platform === 'win32' ? CodexSharedServerWindowsJob.create() : undefined
+    private readonly createWindowsJob?: () => CodexSharedServerWindowsJob | null | undefined
   ) {
     onProviderRelayQuit(() => {
       this.kept.clearProofs()
@@ -186,10 +185,13 @@ export class CodexSharedServerPool {
 
   private startServer(spec: CodexSharedServer['spec']): CodexSharedServer {
     const willRelay = this.relaying && !spec.key.endsWith(':app')
+    const createJob =
+      this.createWindowsJob ??
+      (process.platform === 'win32' ? () => CodexSharedServerWindowsJob.create() : undefined)
     const prepared = CodexSharedServerWindowsJob.prepareStart(
       willRelay,
       this.connect ?? spawnCodexAppServerConnection,
-      this.createWindowsJob
+      createJob
     )
     const server = new CodexSharedServer(
       spec,
