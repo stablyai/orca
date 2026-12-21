@@ -1,5 +1,6 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import {
+  canIncludeLocalGroupAttachments,
   LocalConnectorAdmission,
   localConnectorContextItem,
   localSenderRole
@@ -22,8 +23,12 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
-import { hasTelegramAttachments } from './telegram-media'
-import type { TelegramRecentContext } from './telegram-recent-context'
+import { listTelegramAttachments } from './telegram-media'
+import {
+  formatTelegramTeammateText,
+  telegramForumTopicId,
+  type TelegramRecentContext
+} from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const DM_MAX_AGE_SEC = 86_400
@@ -66,19 +71,21 @@ export class TelegramRouter {
       return IGNORE
     }
     const botRef = toTelegramBotRef(cred)
+    const botId = botRef.telegramBotId
     if (!cred.ownerUserId) {
       return this.routeUnclaimed(botRef, bot, update.message)
     }
     if (update.callback_query) {
+      const sender = String(update.callback_query.from.id)
       const role =
-        localSenderRole(
-          bot,
-          'telegram',
-          botRef.telegramBotId,
-          botRef.ownerUserId,
-          String(update.callback_query.from.id)
-        ) ?? 'unauthorized'
+        localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, sender) ?? 'unauthorized'
       return parseTelegramCallbackDecision(botRef, bot, update.callback_query, role)
+    }
+    if (update.edited_message) {
+      this.deps.recentContext.updateEdited(botId, update.edited_message, (a) =>
+        this.admission.isIgnoredSender(a, botId)
+      )
+      return IGNORE
     }
     return update.channel_post || !update.message
       ? IGNORE
@@ -100,12 +107,9 @@ export class TelegramRouter {
   ): Promise<TelegramRouteDecision> {
     const botId = botRef.telegramBotId
     if (msg.migrate_to_chat_id !== undefined) {
-      const moved = await this.deps.stateStore.migrateChat(
-        botId,
-        msg.chat.id,
-        msg.migrate_to_chat_id
-      )
-      this.deps.recentContext.migrateChat(botId, msg.chat.id, msg.migrate_to_chat_id)
+      const newChatId = msg.migrate_to_chat_id
+      const moved = await this.deps.stateStore.migrateChat(botId, msg.chat.id, newChatId)
+      this.deps.recentContext.migrateChat(botId, msg.chat.id, newChatId)
       moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
       return IGNORE
     }
@@ -143,15 +147,11 @@ export class TelegramRouter {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
       }
+      const place = { kind: 'dm' as const, chatId: String(msg.chat.id) }
       const decision = this.admission.evaluate(
         bot,
         botRef.ownerUserId,
-        {
-          accountId: botId,
-          place: { kind: 'dm', chatId: String(msg.chat.id) },
-          author,
-          text: rawText
-        },
+        { accountId: botId, place, author, text: rawText },
         now
       )
       if (decision.kind === 'notice') {
@@ -190,11 +190,10 @@ export class TelegramRouter {
     if (ageSec > GROUP_MAX_AGE_SEC) {
       return IGNORE
     }
-    const topicId =
-      msg.chat.is_forum && msg.is_topic_message === true && msg.message_thread_id !== 1
-        ? msg.message_thread_id || undefined
-        : undefined
+    const topicId = telegramForumTopicId(msg)
     const isTopic = topicId !== undefined
+    const attachments = listTelegramAttachments(msg)
+    const hasMedia = attachments.length > 0
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
     if (!bot.paused) {
       this.deps.recentContext.push(botId, msg.chat.id, topicId, {
@@ -202,6 +201,7 @@ export class TelegramRouter {
         senderId: author.id,
         senderName: author.name,
         text: rawText,
+        attachments,
         timestampSec: msg.date
       })
     }
@@ -213,7 +213,6 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
-    const hasMedia = hasTelegramAttachments(msg)
     if (
       !rawText &&
       !hasMedia &&
@@ -228,7 +227,7 @@ export class TelegramRouter {
         accountId: botId,
         place: { kind: 'group', chatId: String(msg.chat.id), threadId: bound?.conversationId },
         author,
-        text: rawText || null,
+        text: formatTelegramTeammateText(rawText, attachments),
         hasContent: Boolean(rawText || hasMedia),
         mentioned: addressed,
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
@@ -263,6 +262,8 @@ export class TelegramRouter {
       decision.restoreTeammateContext()
       throw error
     }
+    const owner = botRef.ownerUserId
+    const chatStr = String(msg.chat.id)
     const recent = bound
       ? []
       : this.deps.recentContext.readContextItems(
@@ -270,8 +271,10 @@ export class TelegramRouter {
           msg.chat.id,
           topicId,
           msg.message_id,
-          (id) => localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, id)
+          (id) => localSenderRole(bot, 'telegram', botId, owner, id),
+          (id) => canIncludeLocalGroupAttachments(bot, 'telegram', botId, owner, chatStr, id)
         )
+    const teammateItems = decision.teammateContext.map((l) => localConnectorContextItem(l, null))
     return {
       kind: 'message',
       bot,
@@ -285,10 +288,7 @@ export class TelegramRouter {
       role: decision.role,
       isDm: false,
       isNewThread: !bound,
-      context: [
-        ...recent,
-        ...decision.teammateContext.map((line) => localConnectorContextItem(line, null))
-      ]
+      context: [...recent, ...teammateItems]
     }
   }
 
