@@ -83,7 +83,12 @@ function readRecordedFallback(raw: string): z.infer<typeof RecordedFallback> | u
   }
 }
 
-/** One move per Dispatch: while it runs, the same stop seen again stays quiet. */
+/** A usual report the move fell back to retries this often while its mail cannot be written. */
+const REPORT_RETRY_MS = 30_000
+const REPORT_RETRIES = 20
+
+/** One move per Dispatch: while it runs, or its usual report still owes the coordinator, the same
+ *  stop seen again stays quiet. */
 export class WorkerAgentFallbackHandoffs {
   private readonly moving = new Set<string>()
 
@@ -103,14 +108,36 @@ export class WorkerAgentFallbackHandoffs {
       return false
     }
     this.moving.add(dispatch.id)
-    const settle = () => this.moving.delete(dispatch.id)
+    let owed = false
+    const settle = () => {
+      if (!owed) {
+        this.moving.delete(dispatch.id)
+      }
+    }
+    const retry = (left: number) => {
+      const timer = setTimeout(() => {
+        if (report() || left <= 1) {
+          owed = false
+          settle()
+        } else {
+          retry(left - 1)
+        }
+      }, REPORT_RETRY_MS)
+      timer.unref?.()
+    }
     // After the report's transaction: the move stops this worker and starts another.
     setImmediate(() => {
       let reported = false
       const reportOnce = () => {
-        settle()
         reported = true
-        return report()
+        const sent = report()
+        // A report that could not be written stays owed until it is.
+        if (!sent && !owed) {
+          owed = true
+          retry(REPORT_RETRIES)
+        }
+        settle()
+        return sent
       }
       this.move({ ...plan, report: reportOnce })
         .catch((error: unknown) => {

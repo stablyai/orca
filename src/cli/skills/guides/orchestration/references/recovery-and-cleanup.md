@@ -23,10 +23,11 @@ fails the same way, so report it instead.
 Never retry, replace or restart work the user cancelled, such as a Task with
 result `cancelled`, unless the user asks for it again; Orca does not refuse it.
 
-A worker started with `--fallback-agent` retries itself on the next agent in
-its list when its agent hits a usage limit or waits on a sign-in. You get a
-status naming the new Dispatch; wait for that worker's report instead of
-retrying.
+A worker started with `--fallback-agent` (and no `--model`) may retry itself
+on the next agent in its list when its agent hits a usage limit or waits on a
+sign-in. Only a "Worker moved to fallback agent" status means it did: wait for
+the report of the Dispatch it names instead of retrying. A usual stop report
+or an escalation means no fallback worker started; act on that as usual.
 
 `worker-stop` exits 1 with `stop_unknown` when it cannot prove the agent
 stopped; check `worker-show` before acting again.

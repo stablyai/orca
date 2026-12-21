@@ -217,7 +217,8 @@ export function sendWorkerReport(
   if (
     target.kind === 'local' &&
     deps.agentFallback?.(db, target.dispatch, stop, () =>
-      sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined }, stored)
+      // `stored` already ran below; a later run would write back a row read before the move.
+      sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined })
     )
   ) {
     stored()

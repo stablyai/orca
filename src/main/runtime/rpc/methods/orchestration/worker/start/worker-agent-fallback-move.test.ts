@@ -5,7 +5,13 @@ import {
   stopReportId,
   type WorkerTurnStop
 } from '../../../../../orchestration/workers/turn-stops/worker-turn-stop-report'
-import { workerAgentFallbackHandOff } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import {
+  planWorkerAgentFallback,
+  workerAgentFallbackHandOff,
+  WorkerAgentFallbackHandoffs
+} from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
+import { stopWorkerAndHelpers } from '../worker-stop'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 
 const usageLimit: Pick<WorkerTurnStop, 'reason' | 'requestError'> = {
@@ -66,6 +72,10 @@ async function startWithFallback(
     throw new Error(`expected a start receipt, got ${JSON.stringify(started)}`)
   }
   return { taskId: task.id, dispatchId: started.dispatchId }
+}
+
+function limitedStop(): WorkerTurnStop {
+  return { from: 'term_worker_1', lastOutput: undefined, ...usageLimit }
 }
 
 function startOptions(db: OrchestrationDb, dispatchId: string): Record<string, unknown> {
@@ -165,6 +175,81 @@ describe('worker fallback agents', () => {
     expect(handOff(pinned.dispatchId, usageLimit)).toBe(false)
     for (const { dispatchId } of [listed, plain, pinned]) {
       expect(fixture.db.getWorkerDispatch(dispatchId)?.state).not.toBe('stopped')
+    }
+  })
+
+  it('counts a launcher alias as the agent it starts, so the move never starts that agent again', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    fixture.runtime.resolveOrchestrationAgentLauncher = (selector: string) =>
+      selector === 'mycodex' ? 'codex' : undefined
+    const first = await startWithFallback(fixture, { fallbackAgents: ['mycodex', 'claude'] })
+    expect(startOptions(fixture.db, first.dispatchId)).toMatchObject({
+      agent: 'codex',
+      fallbackAgents: ['claude']
+    })
+  })
+
+  it('leaves a worker someone else stopped before the move began where it is', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    expect(plan).not.toBeNull()
+    await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+    const report = vi.fn(() => true)
+    await moveWorkerToFallbackAgent(fixture.runtime, { ...plan, report })
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(fixture.db.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+  })
+
+  it('escalates, and starts no later agent, when a fallback start comes back failed', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude', 'gemini'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    const terminals = vi.mocked(fixture.runtime.createTerminal)
+    const startsBefore = terminals.mock.calls.length
+    terminals.mockRejectedValueOnce(new Error('terminal could not open'))
+    await moveWorkerToFallbackAgent(fixture.runtime, { ...plan, report: () => true })
+    expect(terminals.mock.calls.length).toBe(startsBefore + 1)
+    expect(
+      fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+    ).toBeUndefined()
+    expect(
+      fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback-failed'))
+    ).toBeDefined()
+  })
+
+  it('keeps retrying the usual report a refused move falls back to until its mail is written', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      let moves = 0
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        moves += 1
+        move.report()
+      })
+      const report = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), report)).toBe(true)
+      await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(1))
+      // Still owed: the same stop seen again stays quiet rather than starting a second move.
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)).toBe(true)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(moves).toBe(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(report).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })
