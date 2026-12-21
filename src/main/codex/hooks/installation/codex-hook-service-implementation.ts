@@ -16,11 +16,14 @@ import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
   ensureCodexHookHashLookupReady,
-  isCodexHookReconcileEnabled,
+  isCodexLegacyWriteAllowed,
   reconcileCodexHooks,
   waitForCodexHookStartupProof
 } from '../reconciliation/codex-hook-reconcile'
-import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
+import {
+  cleanupLegacyManagedHookRepresentations,
+  withCodexLegacyWritePermission
+} from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import {
@@ -173,12 +176,10 @@ export class CodexHookService {
     isHooksEnabled: () => boolean,
     launchesCodex: boolean,
     config?: CodexLaunchConfigPreparation,
-    isWriteAllowed: () => boolean = () => true
+    isWriteAllowed?: () => boolean
   ): Promise<AgentHookInstallStatus> {
-    if (!isWriteAllowed()) {
-      return config
-        ? await this.mirrorConfigForLaunchPrep(home ?? undefined, config)
-        : this.getStatus(home ?? undefined)
+    if (isWriteAllowed && !isWriteAllowed()) {
+      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(config)
     }
     if (isHooksEnabled()) {
       ensureCodexHookHashLookupReady()
@@ -187,6 +188,9 @@ export class CodexHookService {
       // A WSL home skipped for a stopped distro must not fall to the host writer, over UNC.
       if (!wslStatus && home && isCodexWslRuntimeHome(home, target)) {
         return skippedWslHookInstallStatus(home)
+      }
+      if (!wslStatus && isWriteAllowed && !isWriteAllowed()) {
+        return this.localLaunchPreparation.mirrorConfigForLaunchPrep(config)
       }
       const next = () =>
         this.installForLaunchPrep(
@@ -225,7 +229,7 @@ export class CodexHookService {
       await proof
     }
     const allowed = (): boolean =>
-      isCodexHookReconcileEnabled() && (!options?.shouldContinue || options.shouldContinue())
+      isCodexLegacyWriteAllowed() && (!options?.shouldContinue || options.shouldContinue())
     if (!allowed()) {
       return this.getStatus()
     }
@@ -248,7 +252,7 @@ export class CodexHookService {
     home = getOrcaManagedCodexHomePath(),
     launchesCodex = true,
     enabled: () => boolean = () => true,
-    allowed: () => boolean = () => true
+    allowed?: () => boolean
   ): Promise<AgentHookInstallStatus> {
     ensureCodexHookHashLookupReady()
     this.localLaunchPreparation.clear()
@@ -261,7 +265,7 @@ export class CodexHookService {
     launchesCodex: boolean,
     enabled: () => boolean,
     config?: CodexLaunchConfigPreparation,
-    allowed: () => boolean = () => true
+    allowed?: () => boolean
   ): Promise<AgentHookInstallStatus> {
     ensureCodexHookHashLookupReady()
     const path = home ?? getOrcaManagedCodexHomePath()
@@ -272,13 +276,6 @@ export class CodexHookService {
       config,
       allowed
     )
-  }
-  mirrorConfigForLaunchPrep(
-    home: string | undefined,
-    config: CodexLaunchConfigPreparation
-  ): Promise<AgentHookInstallStatus> {
-    const path = home ?? getOrcaManagedCodexHomePath()
-    return this.localLaunchPreparation.mirrorConfigForLaunchPrep(path, this.getStatus, config)
   }
   isConfigPreparationCurrent = (home: string): Promise<boolean> =>
     this.localLaunchPreparation.isConfigPreparationCurrent(home)
@@ -313,7 +310,10 @@ export class CodexHookService {
     this.localLaunchPreparation.clear()
     return runExclusivelyForRuntimeAndSystemTrustConfig(getOrcaManagedCodexHomePath(), () =>
       // Include older Codex versions' hashes still held by the mirror.
-      removeCodexHooksExclusively(readEveryKnownCodexHookHashes(), () => this.getStatus())
+      withCodexLegacyWritePermission(
+        () => true,
+        () => removeCodexHooksExclusively(readEveryKnownCodexHookHashes(), () => this.getStatus())
+      )
     )
   }
 }

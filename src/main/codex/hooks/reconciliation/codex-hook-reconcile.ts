@@ -10,6 +10,7 @@ import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivat
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type ReconcileConfig = {
+  isWriteAllowed?: () => boolean
   isEnabled: () => boolean
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
@@ -41,7 +42,7 @@ let findingCodexAnswer = false
 // Leave room in the launch's 3s budget to write stopgap approvals.
 const ANSWER_WAIT_MS = 500
 
-export const isCodexHookReconcileEnabled = (): boolean => (config ? config.isEnabled() : true)
+export const isCodexLegacyWriteAllowed = (): boolean => config?.isWriteAllowed?.() ?? true
 
 export const waitForCodexHookStartupProof = (): Promise<unknown> | null => startupProof
 
