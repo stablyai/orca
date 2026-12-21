@@ -14,7 +14,10 @@ import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
-import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+import {
+  nativeChatReplyAttachmentDisplay,
+  stripNativeChatAttachmentTokens
+} from '../attachments/native-chat-text-attachment-references'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 
@@ -43,7 +46,12 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
     message.drawnMarkdown ??
     agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
     nativeChatMessageCopyText(message)
-  const text = message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(raw) : raw
+  // Rows draw their `@` files as cards outside the searched prose; count each file once, by its card.
+  const text = message.from
+    ? raw
+    : message.role === 'user'
+      ? stripNativeChatAttachmentTokens(raw)
+      : nativeChatReplyAttachmentDisplay(raw).text
   return text.trim() ? text : null
 }
 

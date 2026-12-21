@@ -20,7 +20,7 @@ import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
-import { isChatAttachmentStorePath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { nativeChatReplyAttachmentDisplay } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
@@ -110,9 +110,8 @@ export function NativeChatAssistantMessageRow({
       {shownWords ? (
         <NativeChatTextAttachments
           content={shownWords}
-          // Only files in the chat's attachment store: agents also write `@/alias` imports in prose.
           structured={!isSystem && !streaming}
-          acceptPath={isChatAttachmentStorePath}
+          display={nativeChatReplyAttachmentDisplay}
           withPreviews
           runtimeContext={runtimeContext}
           renderText={(text) => (

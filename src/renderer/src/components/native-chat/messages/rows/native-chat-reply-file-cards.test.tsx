@@ -53,3 +53,9 @@ it('leaves paths outside the chat attachment store and in code as text', () => {
   expect(screen.queryByRole('button', { name: /report\.pdf|button\.tsx/ })).toBeNull()
   expect(container.textContent).toContain('@/components/ui/button.tsx')
 })
+
+it('keeps sentence punctuation after a stored path as text, not in the file name', () => {
+  const { container } = renderReply(`I attached @${STORED}. Open it below.`)
+  expect(screen.getByRole('button', { name: /report\.pdf/ }).textContent).not.toContain('pdf.')
+  expect(container.textContent).toContain('I attached. Open it below.')
+})

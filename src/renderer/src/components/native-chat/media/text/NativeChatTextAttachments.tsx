@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, useMemo, type ReactNode } from 'react'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
 import {
   isNativeChatStagedFileInScope,
@@ -156,6 +156,8 @@ function AttachmentButton({
   const t = useTranslate()
   useUiLanguageRevision()
   const [open, setOpen] = useState<'staged' | 'stored' | null>(null)
+  const [previewUnavailable, setPreviewUnavailable] = useState(false)
+  const markPreviewUnavailable = useCallback(() => setPreviewUnavailable(true), [])
   const opener = useContext(NativeChatAttachmentOpener)
   const fileOpen = useNativeChatFileOpen()
   const onLinkClick = useNativeChatLinkClick()
@@ -216,8 +218,16 @@ function AttachmentButton({
         }
         uploadState={uploadState}
         preview={
-          withPreview && !staged && stored && nativeChatThumbnailKind(path) ? (
-            <NativeChatAttachmentThumbnail path={path} target={effectiveTarget} />
+          withPreview &&
+          !previewUnavailable &&
+          !staged &&
+          stored &&
+          nativeChatThumbnailKind(path) ? (
+            <NativeChatAttachmentThumbnail
+              path={path}
+              target={effectiveTarget}
+              onUnavailable={markPreviewUnavailable}
+            />
           ) : undefined
         }
         action={
@@ -265,7 +275,7 @@ export function NativeChatTextAttachments({
   hideTokens = true,
   runtimeContext,
   stagedScope,
-  acceptPath = isAttachmentCardPath,
+  display,
   withPreviews = false,
   renderText
 }: {
@@ -274,8 +284,8 @@ export function NativeChatTextAttachments({
   hideTokens?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
-  /** Which `@` paths become cards; staged paths of this scope always do. */
-  acceptPath?: (path: string) => boolean
+  /** Picks the cards and the text left around them instead of the default `@` rule. */
+  display?: (content: string) => { text: string; paths: string[] }
   /** Draw stored images and PDFs on their cards. */
   withPreviews?: boolean
   renderText: (text: string) => ReactNode
@@ -285,17 +295,19 @@ export function NativeChatTextAttachments({
   const effectiveTarget = runtimeContext?.target ?? visualOwner?.target ?? null
   const { paths, text } = useMemo(
     () =>
-      structured
-        ? nativeChatAttachmentDisplay(
-            content,
-            stagedScope
-              ? (path) =>
-                  acceptPath(path) ||
-                  (isPairedStagedAttachmentTarget(effectiveTarget, path) && stagedPaths.has(path))
-              : acceptPath
-          )
-        : { paths: [], text: content },
-    [acceptPath, content, effectiveTarget, stagedPaths, stagedScope, structured]
+      !structured
+        ? { paths: [], text: content }
+        : display
+          ? display(content)
+          : nativeChatAttachmentDisplay(
+              content,
+              stagedScope
+                ? (path) =>
+                    isAttachmentCardPath(path) ||
+                    (isPairedStagedAttachmentTarget(effectiveTarget, path) && stagedPaths.has(path))
+                : isAttachmentCardPath
+            ),
+    [content, display, effectiveTarget, stagedPaths, stagedScope, structured]
   )
   const cards = paths.map((path) => (
     <AttachmentButton

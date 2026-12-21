@@ -25,11 +25,18 @@ export function isChatAttachmentStorePath(path: string): boolean {
 }
 
 export type ChatAttachmentPart = { text: string; path?: string }
+type AttachmentScanOptions = {
+  /** Prose writers end a sentence right after a path: an unquoted token leaves that punctuation as text. */
+  sentencePunctuation?: boolean
+}
+const SENTENCE_PUNCTUATION = /[.,;:!?)\]]+$/
+
 /** Discover exact source tokens independently of their presentation. */
 export function nativeChatTextAttachmentParts(
   text: string,
   structured: boolean,
-  acceptPath: (path: string) => boolean = isCommittedChatAttachmentCandidate
+  acceptPath: (path: string) => boolean = isCommittedChatAttachmentCandidate,
+  options: AttachmentScanOptions = {}
 ): ChatAttachmentPart[] {
   if (!structured) {
     return [{ text }]
@@ -38,17 +45,22 @@ export function nativeChatTextAttachmentParts(
   const pattern = /@"(?:\\"|[^"])*"|@'[^']*'|@[^\s]+/g
   let end = 0
   for (const match of text.matchAll(pattern)) {
-    const token = match[0]
+    let token = match[0]
     if (token.length > 8192) {
       continue
     }
     const quoted = token[1] === '"' || token[1] === "'"
-    const path = quoted
+    let path = quoted
       ? token[1] === '"'
         ? token.slice(2, -1).replace(/\\"/g, '"')
         : token.slice(2, -1)
       : token.slice(1)
-    if (!acceptPath(path)) {
+    const bare =
+      !quoted && options.sentencePunctuation ? path.replace(SENTENCE_PUNCTUATION, '') : path
+    if (bare !== path && acceptPath(bare)) {
+      path = bare
+      token = `@${bare}`
+    } else if (!acceptPath(path)) {
       continue
     }
     if (match.index > end) {
@@ -78,7 +90,8 @@ export function isAttachmentCardPath(path: string): boolean {
 
 function scanAttachmentParts(
   text: string,
-  acceptPath: (path: string) => boolean = isAttachmentCardPath
+  acceptPath: (path: string) => boolean = isAttachmentCardPath,
+  options: AttachmentScanOptions = {}
 ): ChatAttachmentPart[] | null {
   if (!text.includes('@')) {
     return null
@@ -125,7 +138,7 @@ function scanAttachmentParts(
       prose = chunks.join('')
     }
   }
-  return nativeChatTextAttachmentParts(prose, true, acceptPath)
+  return nativeChatTextAttachmentParts(prose, true, acceptPath, options)
 }
 
 export type ChatAttachmentSpan = { start: number; end: number; token: string; path: string }
@@ -154,9 +167,10 @@ export function nativeChatAttachmentSpans(
 /** Carded attachment paths and the display text with their `@` tokens dropped (single scan). */
 export function nativeChatAttachmentDisplay(
   text: string,
-  acceptPath: (path: string) => boolean = isAttachmentCardPath
+  acceptPath: (path: string) => boolean = isAttachmentCardPath,
+  options: AttachmentScanOptions = {}
 ): { text: string; paths: string[] } {
-  const parts = scanAttachmentParts(text, acceptPath)
+  const parts = scanAttachmentParts(text, acceptPath, options)
   if (!parts) {
     return { text, paths: [] }
   }
@@ -174,6 +188,10 @@ export function nativeChatAttachmentDisplay(
       justDropped = true
     } else {
       const chunk = text.slice(offset, nextOffset)
+      if (justDropped && /^[.,;:!?)\]]/.test(chunk)) {
+        // "See @path." reads "See." once the token is a card.
+        stripped = stripped.replace(/[ \t]+$/, '')
+      }
       stripped +=
         justDropped && (stripped === '' || /[ \t\n]$/.test(stripped))
           ? chunk.replace(/^[ \t]+/, '')
@@ -195,11 +213,17 @@ export function nativeChatAttachmentDisplay(
         return [entry]
       }
       const tidied = entry.replace(/\r$/, '').trim()
-      return tidied ? [tidied] : []
+      return tidied && !/^[.,;:!?)\]]+$/.test(tidied) ? [tidied] : []
     })
     .join('\n')
     .replace(EDGE_BLANK_LINES, '')
   return { text: display, paths: [...seen] }
+}
+
+/** An agent reply's cards: files of a chat attachment store only (agents also write `@/alias` imports
+ *  in prose), with sentence punctuation after a path kept as text. The transcript and Find share it. */
+export function nativeChatReplyAttachmentDisplay(text: string): { text: string; paths: string[] } {
+  return nativeChatAttachmentDisplay(text, isChatAttachmentStorePath, { sentencePunctuation: true })
 }
 
 /** Display text with every carded `@` attachment token dropped and surrounding whitespace tidied. */

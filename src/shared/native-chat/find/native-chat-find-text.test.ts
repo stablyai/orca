@@ -30,4 +30,12 @@ describe('nativeChatFindSource with carded text attachments', () => {
       'See @"/Users/alex/Downloads/quarterly report 2.pdf"'
     )
   })
+
+  it('counts a stored file an agent reply names once, by its card, and keeps other @ paths', () => {
+    const stored =
+      '/home/bot/.config/orca/agent-session-attachments/f36a7726-a8ef-4a43-be04-dc00aed42659/report.pdf'
+    expect(
+      nativeChatFindSource(message('assistant', `Attached @${stored}. Read @/src/app.ts.`))
+    ).toBe('Attached. Read @/src/app.ts.')
+  })
 })

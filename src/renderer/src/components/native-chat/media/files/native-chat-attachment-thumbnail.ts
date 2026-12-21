@@ -24,20 +24,22 @@ async function load(path: string, target: RuntimeClientTarget | null): Promise<s
     throw new Error('No thumbnail for this file')
   }
   const read = createChatAttachmentReader(target)
-  const parts: Uint8Array<ArrayBuffer>[] = []
+  const ranges: string[] = []
   for await (const range of attachmentBase64Ranges(
     (request) => read(request),
     path,
     NATIVE_CHAT_THUMBNAIL_MAX_BYTES
   )) {
-    parts.push(attachmentTextBytes(range.base64))
+    ranges.push(range.base64)
   }
+  // Ranges join into one base64 string, as the attachment preview's image and PDF viewers take them.
+  const base64 = ranges.join('')
   if (kind === 'image') {
-    return URL.createObjectURL(new Blob(parts, { type: preview.mimeType }))
+    // A data URL needs no release, so evicting it from the cache can never break a card showing it.
+    return `data:${preview.mimeType};base64,${base64}`
   }
-  const bytes = new Uint8Array(await new Blob(parts).arrayBuffer())
   const { renderPdfFirstPage } = await import('./native-chat-pdf-first-page')
-  return renderPdfFirstPage(bytes, THUMBNAIL_WIDTH)
+  return renderPdfFirstPage(attachmentTextBytes(base64), THUMBNAIL_WIDTH)
 }
 
 /** A picture of a stored chat attachment: the image itself, or a PDF's first page. */
@@ -54,13 +56,13 @@ export function loadNativeChatAttachmentThumbnail(
   }
   const loading = load(path, target)
   cache.set(key, loading)
-  loading.catch(() => cache.delete(key))
-  for (const [oldest, picture] of cache) {
+  // A newer load may have replaced an evicted one under the same key; only drop this one.
+  loading.catch(() => cache.get(key) === loading && cache.delete(key))
+  for (const oldest of cache.keys()) {
     if (cache.size <= CACHE_LIMIT) {
       break
     }
     cache.delete(oldest)
-    void picture.then((url) => url.startsWith('blob:') && URL.revokeObjectURL(url)).catch(() => {})
   }
   return loading
 }

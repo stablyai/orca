@@ -9,10 +9,13 @@ import { cn } from '@/lib/class-names'
 /** Fills its card's picture area; stays empty while loading or when the file can't be drawn. */
 export function NativeChatAttachmentThumbnail({
   path,
-  target
+  target,
+  onUnavailable
 }: {
   path: string
   target: RuntimeClientTarget | null
+  /** The file can't be drawn (too large, unreadable, not a picture): the card drops its picture area. */
+  onUnavailable: () => void
 }): React.JSX.Element | null {
   const key = JSON.stringify([path, target])
   const [picture, setPicture] = useState<{ key: string; url: string } | null>(null)
@@ -23,12 +26,12 @@ export function NativeChatAttachmentThumbnail({
       (url) =>
         live &&
         setPicture((shown) => (shown?.key === key && shown.url === url ? shown : { key, url })),
-      () => {}
+      () => live && onUnavailable()
     )
     return () => {
       live = false
     }
-  }, [key, path, target])
+  }, [key, path, target, onUnavailable])
   return picture?.key === key ? (
     <img
       src={picture.url}
