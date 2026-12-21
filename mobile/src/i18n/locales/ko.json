@@ -1754,7 +1754,10 @@
     "unknown": "알 수 없음",
     "waitingForHost": "호스트 대기 중…",
     "connectingToHost": "호스트에 연결 중…",
-    "loading": "불러오는 중…"
+    "loading": "불러오는 중…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} 및 {{last}}",
+    "listOr": "{{head}} 또는 {{last}}"
   },
   "components": {
     "accountsSnapshot": {

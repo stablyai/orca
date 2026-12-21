@@ -205,26 +205,43 @@ export async function findSshRouteDuplicates(
     ],
     resolvers
   )
-  const existingByRoute = new Map<string, { label: string; pinnedIdentity?: string }[]>()
+  type RouteLabels = {
+    first: string
+    unpinned?: string
+    byPin: Map<string, string>
+  }
+  const existingByRoute = new Map<string, RouteLabels>()
   existingTargets.forEach((target, index) => {
     const { key, pinnedIdentity } = routes[inserts.length + index]!
-    if (key) {
-      const sameRoute = existingByRoute.get(key) ?? []
-      sameRoute.push({ label: target.label, pinnedIdentity })
-      existingByRoute.set(key, sameRoute)
+    if (!key) {
+      return
+    }
+    let labels = existingByRoute.get(key)
+    if (!labels) {
+      labels = { first: target.label, byPin: new Map() }
+      existingByRoute.set(key, labels)
+    }
+    // The first unpinned target matches every pin, so later labels can never win.
+    if (labels.unpinned !== undefined) {
+      return
+    }
+    if (!pinnedIdentity) {
+      labels.unpinned = target.label
+    } else if (!labels.byPin.has(pinnedIdentity)) {
+      labels.byPin.set(pinnedIdentity, target.label)
     }
   })
   inserts.forEach(({ alias }, index) => {
     const { key, pinnedIdentity } = routes[index]!
-    // Only two different pinned keys can reach different backends behind one gateway.
-    const match = existingByRoute
-      .get(key)
-      ?.find(
-        (existing) =>
-          !pinnedIdentity || !existing.pinnedIdentity || existing.pinnedIdentity === pinnedIdentity
-      )
-    if (match) {
-      duplicates.set(alias, match.label)
+    const labels = existingByRoute.get(key)
+    if (!labels) {
+      return
+    }
+    const label = pinnedIdentity
+      ? (labels.byPin.get(pinnedIdentity) ?? labels.unpinned)
+      : labels.first
+    if (label !== undefined) {
+      duplicates.set(alias, label)
     }
   })
   return duplicates
