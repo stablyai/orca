@@ -20,6 +20,28 @@ export function parseWorkerFallbackAgents(
   return invalid === undefined ? { agents: words } : { invalid }
 }
 
+/** The list a new worker starts with, before its start agent is dropped. `requested` is the flag's list
+ *  (`[]` for `none`), undefined when no flag was given. Only a flagless start takes the shared list, and
+ *  never one Orca made to move a worker on, which carries its remaining agents explicitly. */
+export function resolveWorkerFallbackAgents(args: {
+  requested: readonly string[] | undefined
+  shared: readonly string[]
+  /** Started by Orca moving a worker to its next agent. */
+  movedByFallback: boolean
+  modelPinned: boolean
+  reusedTerminal: boolean
+  onServer: boolean
+}): readonly string[] {
+  if (args.movedByFallback) {
+    return args.requested ?? []
+  }
+  if (args.requested !== undefined) {
+    return args.requested
+  }
+  // These starts never move, so the shared list would only be noise in their start options.
+  return args.modelPinned || args.reusedTerminal || args.onServer ? [] : args.shared
+}
+
 /** The list as recorded: the agent the worker starts on and repeats dropped, first mention kept. */
 export function normalizeWorkerFallbackAgents(
   agent: string | undefined,

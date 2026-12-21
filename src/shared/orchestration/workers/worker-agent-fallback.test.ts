@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   decideWorkerAgentFallback,
   parseWorkerFallbackAgents,
+  resolveWorkerFallbackAgents,
   workerFallbackTrigger
 } from './worker-agent-fallback'
 
@@ -76,5 +77,34 @@ describe('decideWorkerAgentFallback', () => {
       switch: false,
       why: 'exhausted'
     })
+  })
+})
+
+describe('resolveWorkerFallbackAgents', () => {
+  const shared = ['codex', 'claude']
+  const start = {
+    shared,
+    movedByFallback: false,
+    modelPinned: false,
+    reusedTerminal: false,
+    onServer: false
+  }
+
+  it('uses the shared list only for a flagless start that can move', () => {
+    expect(resolveWorkerFallbackAgents({ ...start, requested: undefined })).toEqual(shared)
+    expect(resolveWorkerFallbackAgents({ ...start, requested: ['gemini'] })).toEqual(['gemini'])
+    expect(resolveWorkerFallbackAgents({ ...start, requested: [] })).toEqual([])
+    for (const pinned of [{ modelPinned: true }, { reusedTerminal: true }, { onServer: true }]) {
+      expect(resolveWorkerFallbackAgents({ ...start, ...pinned, requested: undefined })).toEqual([])
+    }
+  })
+
+  it('never gives a move the shared list back, so it cannot return to an agent it left', () => {
+    expect(
+      resolveWorkerFallbackAgents({ ...start, movedByFallback: true, requested: undefined })
+    ).toEqual([])
+    expect(
+      resolveWorkerFallbackAgents({ ...start, movedByFallback: true, requested: ['gemini'] })
+    ).toEqual(['gemini'])
   })
 })
