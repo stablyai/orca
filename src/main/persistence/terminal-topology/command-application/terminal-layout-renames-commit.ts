@@ -9,6 +9,7 @@ import { applyRenamesToSession } from '../pane-admission/pane-admission-renames'
 import { traced, type TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import { keepFrozen } from './layout-command-commit'
 import { assignWorkspaceSessionPartition } from '../pane-ownership/terminal-topology-membership'
+import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 
 /** Publish routed tab renames in one frame and return per-tab refusals. */
 export function applyLayoutRenames(
@@ -16,7 +17,8 @@ export function applyLayoutRenames(
     hostId: WorkspaceSessionPartitionId
     renames: readonly CommandOf<'renameTab'>[]
   }[],
-  context: TerminalTopologyCommitContext
+  context: TerminalTopologyCommitContext,
+  visibility?: LayoutClientVisibility
 ): () => BatchableDurableProfileStateMutation<
   { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]
 > {
@@ -25,7 +27,7 @@ export function applyLayoutRenames(
     () => {
       const changes = batches.map(({ hostId, renames }) => ({
         hostId,
-        change: applyRenamesToSession(hostId, context.getSession(hostId), renames)
+        change: applyRenamesToSession(hostId, context.getSession(hostId), renames, visibility)
       }))
       const refused = changes.flatMap(({ change }) => change.value)
       const restores = changes.flatMap(({ hostId, change }) =>

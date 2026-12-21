@@ -269,7 +269,9 @@ export const LAYOUT_APPLY_METHODS = [
         windowKey,
         visibility,
         params.durable === true,
-        windowKey === undefined && hasRemoteLayoutReader(runtime, connectionId, pairedDeviceId)
+        windowKey === undefined &&
+          ((connectionId !== undefined && !hidesGraph) ||
+            hasRemoteLayoutReader(runtime, connectionId, pairedDeviceId))
       )
     }
   }),

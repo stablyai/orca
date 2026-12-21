@@ -1,3 +1,4 @@
+import { hiddenRemoteLayoutReference } from './remote-layout-command-references'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
@@ -10,23 +11,6 @@ import type {
   WorkspaceLayoutModel
 } from '../../../shared/workspace-layout/workspace-layout-model'
 import type { WindowOwnershipState } from './window-ownership-state'
-
-const VISIBILITY_COMMANDS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
-  'createTerminalTab',
-  'openEditorTab',
-  'openSimulatorTab',
-  'openBrowserTab',
-  'openAgentSessionTab',
-  'openRoomTab',
-  'movePaneToNewTab',
-  'moveTabToWorkspace',
-  'moveTab',
-  'moveTabs',
-  'setGroupRatios',
-  'splitGroup',
-  'createEmptyGroup',
-  'applyDefaultTabs'
-])
 
 /** Only synthetic groups that still return into the owner's strip are local to the host. */
 export function remoteLayoutView(
@@ -73,33 +57,48 @@ export function remoteLayoutVisibility(
   command: WindowLayoutCommand,
   base: LayoutClientVisibility | undefined
 ): LayoutClientVisibility | undefined {
-  if (!('workspace' in command) || !VISIBILITY_COMMANDS.has(command.type)) {
+  if (!('workspace' in command) && command.type !== 'renameTabs') {
     return base
   }
-  const forWorkspace = (key: string, model?: WorkspaceLayoutModel) => {
-    const view = deps.ownership.groups.remoteView(
-      deps.resolveWorkspace(key),
-      model?.workspaces[key]
-    )
-    if (!view) {
-      return base
+  const resolve = (model?: WorkspaceLayoutModel): LayoutClientVisibility => {
+    type View = { layout: WorkspaceLayout; shown: LayoutClientVisibility } | undefined
+    const views = new Map<string, View>()
+    const hiddenTabs = new Map<string, Set<string>>()
+    function viewOf(key: string): View {
+      if (views.has(key)) {
+        return views.get(key)
+      }
+      const view = deps.ownership.groups.remoteView(
+        deps.resolveWorkspace(key),
+        model?.workspaces[key]
+      )
+      const result = view && {
+        layout: view.layout,
+        shown: layoutGroupsVisibility(view.layout, view.groupIds)
+      }
+      views.set(key, result)
+      return result
     }
-    const shown = layoutGroupsVisibility(view.layout, view.groupIds)
+    const key =
+      command.type === 'renameTabs'
+        ? undefined
+        : command.type === 'moveTabToWorkspace'
+          ? command.toWorkspace
+          : command.workspace
+    const destination = key && viewOf(key)
     return {
-      focusOtherWindows: false,
-      tab: (tab) => shown.tab(tab) && (base?.tab(tab) ?? true),
-      group: (id) => shown.group!(id) && (base?.group?.(id) ?? true)
-    } satisfies LayoutClientVisibility
+      ...base,
+      ...(destination ? { focusOtherWindows: false } : {}),
+      tab: (tab) => (!destination || destination.shown.tab(tab)) && (base?.tab(tab) ?? true),
+      group: (id) => (!destination || destination.shown.group!(id)) && (base?.group?.(id) ?? true),
+      validate: (current, result) =>
+        hiddenRemoteLayoutReference(
+          result ?? current,
+          result && current.type === 'moveTabToWorkspace' ? current.toWorkspace : current.workspace,
+          viewOf,
+          hiddenTabs
+        )
+    }
   }
-  const resolve = (model?: WorkspaceLayoutModel): LayoutClientVisibility | undefined => {
-    const destination = forWorkspace(
-      command.type === 'moveTabToWorkspace' ? command.toWorkspace : command.workspace,
-      model
-    )
-    const source = command.type === 'moveTabToWorkspace' && forWorkspace(command.workspace, model)
-    return source
-      ? { ...destination, tab: destination?.tab ?? (() => true), sourceTab: source.tab }
-      : destination
-  }
-  return { ...(resolve() ?? { tab: () => true }), resolve }
+  return { ...resolve(), resolve }
 }

@@ -1,6 +1,7 @@
 // Main's side of a split workspace for the runtime: its layout reads, in-write applies, and a sender's share.
 
 import { remoteLayoutVisibility } from './window-group-remote-projection'
+import { CREATES_WORKSPACE as OPENS } from '../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
@@ -132,15 +133,6 @@ export function senderVisibility(
   return base ? { ...shown, tab: (tab) => shown.tab(tab) && base.tab(tab) } : shown
 }
 
-const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
-  'createTerminalTab',
-  'openEditorTab',
-  'openSimulatorTab',
-  'openBrowserTab',
-  'openAgentSessionTab',
-  'openRoomTab'
-])
-
 /**
  * §4: an open that names no group, from a sender with no window (CLI, agents, phones), lands in the
  * workspace owner's groups, not in a tab window that happens to hold the layout's first group.
@@ -150,8 +142,8 @@ export function ownerPlacementVisibility(
   command: WindowLayoutCommand
 ): LayoutClientVisibility | undefined {
   if (
-    !OPENS.has(command.type) ||
     !('workspace' in command) ||
+    !OPENS.has(command.type) ||
     ('groupId' in command && command.groupId) ||
     ('split' in command && command.split) ||
     ('afterTabId' in command && command.afterTabId)
@@ -296,9 +288,7 @@ export async function applyClientLayoutCommand(
 export class RuntimeSplitWorkspaces {
   constructor(private readonly deps: SplitWorkspaceLayoutDeps) {}
 
-  layoutPort(): ReturnType<typeof splitWorkspaceLayoutPort> {
-    return splitWorkspaceLayoutPort(this.deps)
-  }
+  readonly layoutPort = () => splitWorkspaceLayoutPort(this.deps)
 
   /** `layout.apply` from a window or client: its share of a split workspace (§4, §5). */
   applyClient(
@@ -308,7 +298,17 @@ export class RuntimeSplitWorkspaces {
     durable = false,
     remote = false
   ): Promise<LayoutApplyReply> {
-    base = remote ? remoteLayoutVisibility(this.deps, command, base) : base
+    if (remote) {
+      base = remoteLayoutVisibility(
+        this.deps,
+        command,
+        base ?? ownerPlacementVisibility(this.deps, command)
+      )
+    }
+    const refusal = command.type !== 'renameTabs' && base?.validate?.(command)
+    if (refusal) {
+      return Promise.resolve({ ok: false, code: refusal })
+    }
     return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
   }
 

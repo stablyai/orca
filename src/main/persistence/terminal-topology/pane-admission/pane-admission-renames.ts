@@ -15,6 +15,7 @@ import { loadSlicedLayout, slicedRecords } from './layout-command-slice'
 import { replacedWorkspaces, touchedRecords } from './pane-admission-change'
 import { runWithSlicedOracle, shouldStartSlicedOracle } from './sliced-command-load-oracle'
 import type { PaneLayoutChange } from './terminal-pane-admission'
+import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 
 const RENAME_CONTEXT = { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
 
@@ -22,7 +23,8 @@ const RENAME_CONTEXT = { mintId: randomUUID, mintLeafId: randomUUID, now: Date.n
 export function applyRenamesToSession(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  renames: readonly CommandOf<'renameTab'>[]
+  renames: readonly CommandOf<'renameTab'>[],
+  visibility?: LayoutClientVisibility
 ): PaneLayoutChange<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
   if (renames.length === 0) {
     return { value: [], session: null, workspaces: new Set() }
@@ -32,7 +34,7 @@ export function applyRenamesToSession(
     shouldStartSlicedOracle(session)
   ) {
     return runWithSlicedOracle('sliced-renames-load', `renames(${renames.length})`, () =>
-      applyRenamesToSession(hostId, session, renames)
+      applyRenamesToSession(hostId, session, renames, visibility)
     )
   }
   const { loaded, sliced } = loadSlicedLayout(
@@ -47,9 +49,13 @@ export function applyRenamesToSession(
     'batch_rename.whole_partition_load'
   )
   let layout = loaded.layout
+  const currentVisibility = visibility?.resolve ? visibility.resolve(layout) : visibility
   const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
   for (const rename of renames) {
-    const applied = applyLayoutCommand(layout, rename, RENAME_CONTEXT)
+    const applied = applyLayoutCommand(layout, rename, {
+      ...RENAME_CONTEXT,
+      visibility: currentVisibility
+    })
     if (applied.ok) {
       layout = applied.model
     } else {
