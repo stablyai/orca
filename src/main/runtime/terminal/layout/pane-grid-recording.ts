@@ -74,6 +74,8 @@ export class PaneGridRecorder {
 
   /** An exited terminal's id may come back for a new start (cold restore reuses ids). */
   forget(ptyId: string): void {
+    clearTimeout(this.pending.get(ptyId)?.timer)
+    this.pending.delete(ptyId)
     this.resized.delete(ptyId)
   }
 

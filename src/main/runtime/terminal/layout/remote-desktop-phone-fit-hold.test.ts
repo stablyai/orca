@@ -159,6 +159,19 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
     expect(size()).toEqual({ cols: 50, rows: 27 })
   })
 
+  it('saves the desktop baseline when a pending timed hold becomes indefinite', async () => {
+    const { runtime, session } = await heldPhoneFitWithDesktopViewer(5000)
+    runtime.handleMobileUnsubscribe(PTY_A, 'phone')
+    await runtime.flushPaneGrids()
+    runtime.setMobileAutoRestoreFitMs(null)
+    await runtime.flushPaneGrids()
+    expect(session().terminalLayoutsByTabId[TAB_ID].lastGridsByLeafId?.[LEAF_A]).toEqual({
+      cols: 45,
+      rows: 20,
+      desktopBeforePhone: { cols: 120, rows: 32 }
+    })
+  })
+
   it('gives a finite hold back when its window ends, not at soft-leave', async () => {
     const { runtime, size } = await heldPhoneFitWithDesktopViewer(5_000)
 

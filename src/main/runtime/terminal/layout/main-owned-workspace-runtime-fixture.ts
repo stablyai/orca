@@ -77,6 +77,7 @@ export async function setupMainOwnedWorkspace(
     awaitLocalPtyProviderStartup?: () => Promise<void>
   } = {}
 ) {
+  let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
   let current = session(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
@@ -139,7 +140,12 @@ export async function setupMainOwnedWorkspace(
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({ mobileAutoRestoreFitMs: opts.mobileAutoRestoreFitMs ?? null }),
+      getSettings: () => ({ mobileAutoRestoreFitMs }),
+      updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
+        if (updates.mobileAutoRestoreFitMs !== undefined) {
+          mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
+        }
+      },
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })

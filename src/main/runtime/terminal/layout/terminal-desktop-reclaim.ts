@@ -8,6 +8,16 @@ const MOBILE_AUTO_RESTORE_FIT_MAX_MS = 60 * 60 * 1000
 export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRuntimeWithMobileTookFloor {
   abstract isMobileSubscriberActive(ptyId: string): boolean
   protected abstract holdMobileDisplayModeForDesktopRestore(ptyId: string): void
+  protected abstract notePaneGrid(ptyId: string, cols: number, rows: number): void
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithMobileTookFloor>) {
+    super(...args)
+    this.store?.onSettingsChanged?.((updates) => {
+      if (updates.mobileAutoRestoreFitMs !== undefined) {
+        this.syncPhoneFitPreference()
+      }
+    })
+  }
 
   // Success reflects live layout, not durability. An abrupt stop before the pane save can lose the release.
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
@@ -120,6 +130,16 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     return this.getAutoRestoreFitMs()
   }
 
+  private syncPhoneFitPreference(): void {
+    if (this.getAutoRestoreFitMs() == null) {
+      this.cancelAllPendingFitRestoreTimers()
+    }
+    // Changing the hold policy can add or remove the saved baseline without a resize.
+    for (const [ptyId, held] of this.terminalFitOverrides) {
+      this.notePaneGrid(ptyId, held.cols, held.rows)
+    }
+  }
+
   // Indefinite mode cancels pending timers; finite changes apply only to the next unsubscribe, avoiding surprise restores of already-held terminals.
   setMobileAutoRestoreFitMs(ms: number | null): number | null {
     if (!this.store?.updateSettings) {
@@ -137,8 +157,8 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       )
     }
     this.store.updateSettings({ mobileAutoRestoreFitMs: normalized }, { notifyListeners: true })
-    if (normalized == null) {
-      this.cancelAllPendingFitRestoreTimers()
+    if (!this.store.onSettingsChanged) {
+      this.syncPhoneFitPreference()
     }
     return normalized
   }
