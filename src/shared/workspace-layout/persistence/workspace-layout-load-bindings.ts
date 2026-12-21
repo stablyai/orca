@@ -134,6 +134,9 @@ export function loadLeaves(
     if (tab.panes.chatLeafId !== undefined) {
       tab.panes.chatLeafId = modelId(tab.panes.chatLeafId)
     }
+    if (tab.generatedTitleLeafId !== undefined) {
+      tab.generatedTitleLeafId = modelId(tab.generatedTitleLeafId)
+    }
     beside.view.panes[tab.entityId] = {
       activeLeafId: layout.activeLeafId === null ? null : modelId(layout.activeLeafId),
       expandedLeafId: layout.expandedLeafId === null ? null : modelId(layout.expandedLeafId)

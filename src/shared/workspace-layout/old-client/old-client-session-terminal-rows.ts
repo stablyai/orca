@@ -44,7 +44,8 @@ export function disambiguateProjectedTerminalTitles(
           ]
         : []
     ),
-    generatedTitlesEnabled
+    generatedTitlesEnabled,
+    (tab) => (tab.panes.root?.type === 'leaf' ? tab.panes.root.leafId : undefined)
   )
 }
 

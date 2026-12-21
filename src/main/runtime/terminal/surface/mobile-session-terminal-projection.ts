@@ -69,15 +69,23 @@ export function buildHeadlessMobileSessionTerminalTabs(
     session,
     fallbackActiveTabId
   )
-  const disambiguatedTitles = disambiguatePlainShellTabTitles(rows, generatedTitlesEnabled)
+  const leafIdsForTab = (tabId: string) => {
+    const ids = collectPersistedTerminalLeafIds(session.terminalLayoutsByTabId?.[tabId])
+    return ids.length > 0 ? ids : [deriveHeadlessLegacyTerminalLeafId(tabId)]
+  }
+  const disambiguatedTitles = disambiguatePlainShellTabTitles(
+    rows,
+    generatedTitlesEnabled,
+    (tab) => {
+      const ids = leafIdsForTab(tab.id)
+      return ids.length === 1 ? ids[0] : undefined
+    }
+  )
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
     .flatMap((tab, index) => {
       const layout = session.terminalLayoutsByTabId?.[tab.id]
-      const leafIds = collectPersistedTerminalLeafIds(layout)
-      if (leafIds.length === 0) {
-        leafIds.push(deriveHeadlessLegacyTerminalLeafId(tab.id))
-      }
+      const leafIds = leafIdsForTab(tab.id)
       // Tab-wide names and launch identity apply only to sole panes, matching window publications.
       const tabWide = leafIds.length === 1
       return leafIds.flatMap((leafId) => {

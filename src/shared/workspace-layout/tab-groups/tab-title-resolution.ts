@@ -165,7 +165,7 @@ export function resolveTerminalTabTitle(
 }
 
 export type PlainShellDisambiguationTab = ResolvableTerminalTab &
-  Pick<TerminalTab, 'id' | 'createdAt'>
+  Pick<TerminalTab, 'id' | 'createdAt' | 'generatedTitleLeafId'>
 
 export type PlainShellDisambiguatedLabel = {
   /** The display-only label to show (e.g. "orca" or "orca · 2"). */
@@ -179,13 +179,17 @@ export type PlainShellDisambiguatedLabel = {
  * Ordinals are stable across reorder, close, and sibling changes (from `defaultTitle` "Terminal N"
  * with creation-order fallback), while the suffix appears only while a collision exists.
  */
-export function disambiguatePlainShellTabTitles(
-  tabs: readonly PlainShellDisambiguationTab[],
-  generatedTitlesEnabled: boolean
+export function disambiguatePlainShellTabTitles<T extends PlainShellDisambiguationTab>(
+  tabs: readonly T[],
+  generatedTitlesEnabled: boolean,
+  soleLeafId?: (tab: T) => string | null | undefined
 ): Map<string, PlainShellDisambiguatedLabel> {
   const byFolderKey = new Map<string, { tab: PlainShellDisambiguationTab; folderTitle: string }[]>()
   for (const tab of tabs) {
-    const resolved = resolveTerminalTabTitleResult(tab, generatedTitlesEnabled, tab.title)
+    const showGeneratedTitle =
+      generatedTitlesEnabled &&
+      (!tab.generatedTitleLeafId || generatedTitleAppliesToLeaf(tab, soleLeafId?.(tab)))
+    const resolved = resolveTerminalTabTitleResult(tab, showGeneratedTitle, tab.title)
     if (!resolved.isPlainShellFolder) {
       continue
     }
