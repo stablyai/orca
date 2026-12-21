@@ -8,6 +8,7 @@ import { onAgentHookOutcomes, readAgentHookFailures } from './agent-hook-outcome
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import {
   applyAgentStatusHooksEnabled,
+  getManagedAgentHookStatuses,
   installManagedAgentHooks,
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
@@ -177,6 +178,25 @@ describe('agent hook install failures', () => {
     vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce(outcome({ state: 'not_installed' }))
     await setAgentHookRow(store, { agent: 'codex', enabled: false })
     expect(readAgentHookInstallFailures(store)).toEqual([])
+  })
+
+  it('drops a failed install once its hooks are found on disk, but keeps a failed removal', async () => {
+    const { store } = profile(admitted(['codex']))
+    const repaired = { ...failed, state: 'installed' as const, managedHooksPresent: true }
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce([failed])
+    await setAgentHookRow(store, { agent: 'codex', enabled: true })
+    vi.mocked(getManagedAgentHookStatuses).mockResolvedValueOnce([repaired])
+    expect(await readAgentHookRows(store, ['codex'])).toEqual([
+      { agent: 'codex', present: true, failure: undefined }
+    ])
+    vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce([failed])
+    await setAgentHookRow(store, { agent: 'codex', enabled: false })
+    vi.mocked(getManagedAgentHookStatuses).mockResolvedValueOnce([repaired])
+    expect(await readAgentHookRows(store, ['codex'])).toEqual([
+      { agent: 'codex', present: true, failure: { status: failed, removing: true } }
+    ])
+    vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce(outcome({ state: 'not_installed' }))
+    await setAgentHookRow(store, { agent: 'codex', enabled: false })
   })
 
   it('keeps a startup install failure for the Settings list', async () => {
