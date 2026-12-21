@@ -42,6 +42,7 @@ type Session = {
     pending: number
     bytes: number
     fingerprints: Map<number, string>
+    pendingResults?: Map<number, Promise<TerminalInputAdmission>>
   }
 }
 
@@ -147,10 +148,12 @@ export class TerminalInputSequenceLedger {
     if (!session || !strict || strict.token !== token) {
       return refuse()
     }
+    const pending = strict.pendingResults?.get(seq)
+    if (pending && strict.fingerprints.get(seq) === fingerprint) {
+      return pending
+    }
     const stopped = () =>
-      strict.fingerprints.get(seq) === fingerprint &&
-      (session.unknownSeqs.has(seq) ||
-        (session.closing && strict.pending > 0 && seq > session.appliedSeq))
+      strict.fingerprints.get(seq) === fingerprint && session.unknownSeqs.has(seq)
         ? Promise.resolve<TerminalInputAdmission>({ kind: 'delivery-unknown', appliedSeq: seq })
         : refuse()
     if (strict.blocked) {
@@ -193,6 +196,7 @@ export class TerminalInputSequenceLedger {
     this.strictBytes += bytes
     this.sessions.delete(key)
     this.sessions.set(key, session)
+    const pendingResults = (strict.pendingResults ??= new Map())
     const run = session.tail
       .then(async (): Promise<TerminalInputAdmission> => {
         if (strict.blocked) {
@@ -228,11 +232,16 @@ export class TerminalInputSequenceLedger {
         return { kind: outcome, appliedSeq: seq }
       })
       .finally(() => {
+        pendingResults.delete(seq)
+        if (pendingResults.size === 0) {
+          strict.pendingResults = undefined
+        }
         strict.pending -= 1
         strict.bytes -= bytes
         this.strictPending -= 1
         this.strictBytes -= bytes
       })
+    pendingResults.set(seq, run)
     session.tail = run.then(() => undefined)
     return run
   }

@@ -28,8 +28,11 @@ it('drains only the admitted strict prefix until a new subscription resumes admi
   expect(drain).toBeDefined()
   expect(ledger.openStrictSession('phone', binding)).toBeNull()
   const fresh = send(3, 'fresh')
+  const duplicate = send(1, 'text')
+  await expect(send(1, 'different')).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
   gate.resolve()
   await expect(first).resolves.toEqual({ kind: 'applied', appliedSeq: 1 })
+  await expect(duplicate).resolves.toEqual({ kind: 'applied', appliedSeq: 1 })
   await expect(interrupt).resolves.toEqual({ kind: 'applied', appliedSeq: 2 })
   await drain
   await expect(fresh).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
@@ -56,7 +59,7 @@ it('drains only the admitted strict prefix until a new subscription resumes admi
     }
   )
   const closing = ledger.drain('pty', 'phone', new AbortController().signal)
-  const duplicate = ledger.admitStrict(
+  const uncertainDuplicate = ledger.admitStrict(
     'pty',
     'phone',
     next,
@@ -71,6 +74,6 @@ it('drains only the admitted strict prefix until a new subscription resumes admi
   uncertain.resolve()
   await original
   await closing
-  await expect(duplicate).resolves.toEqual({ kind: 'delivery-unknown', appliedSeq: 1 })
+  await expect(uncertainDuplicate).resolves.toEqual({ kind: 'delivery-unknown', appliedSeq: 1 })
   ledger.resume('pty', 'phone')
 })
