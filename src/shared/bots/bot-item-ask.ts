@@ -6,6 +6,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { firstMarkdownPlainLine } from '../markdown/markdown-plain-line'
+import { parseNativeChatVisualDirectiveLine } from '../native-chat/visuals/native-chat-visual-directive'
 import { BOT_ITEM_LIMITS } from './bot-items'
 
 export const BOT_ITEM_ASK_LIMITS = {
@@ -87,6 +88,19 @@ function headCodeSpans(line: string, onCodeSpan: (code: string) => string): stri
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
   return firstMarkdownPlainLine(text, { inline: headInline, codeSpans: headCodeSpans })
+}
+
+/** Display-only counterpart to `botItemQuestionLine`: returns a leading visual directive's literal
+ *  title (or filename) without Markdown stripping, keeping durable answer-line heads untouched. */
+export function botItemQuestionDisplayLine(text: string): string {
+  for (const line of text.split('\n')) {
+    const visual = parseNativeChatVisualDirectiveLine(line)
+    const value = visual ? (visual.title ?? visual.file) : botItemQuestionLine(line)
+    if (value) {
+      return value
+    }
+  }
+  return ''
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then

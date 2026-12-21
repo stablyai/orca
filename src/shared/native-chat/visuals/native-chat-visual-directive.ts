@@ -3,6 +3,7 @@
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
+import { fencedLines } from '../input/composer/native-chat-markdown-lines'
 
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
@@ -252,6 +253,43 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     .replace(/^(?:[ \t]*\r?\n)+/, '')
     .replace(/(?:\r?\n[ \t]*)+$/, '')
     .replace(/\r$/, '')
+}
+
+/** Whether `text` contains at least one visual directive outside fenced code blocks (including list-contained fences). */
+export function hasNativeChatVisualDirective(text: string): boolean {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return false
+  }
+  const normalized = text.replace(/\r(?=\n|$)/g, '')
+  for (const { line, block } of fencedLines(normalized)) {
+    if (!block && parseNativeChatVisualDirectiveLine(line.text) !== null) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Replace visual directive lines with their display title (`title ?? file`), leaving fenced code (including list-contained fences) untouched. */
+export function withNativeChatVisualDirectiveTitles(text: string): string {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return text
+  }
+  const lines = text.split('\n')
+  const normalized = text.replace(/\r(?=\n|$)/g, '')
+  for (const { index, block } of fencedLines(normalized)) {
+    if (block) {
+      continue
+    }
+    const line = lines[index]!
+    const bare = line.replace(/\r$/, '')
+    const parsed = parseNativeChatVisualDirectiveLine(bare)
+    if (!parsed) {
+      continue
+    }
+    const trailingCr = line.endsWith('\r') ? '\r' : ''
+    lines[index] = `${parsed.title ?? parsed.file}${trailingCr}`
+  }
+  return lines.join('\n')
 }
 
 /** Collect visual filenames referenced outside fenced code blocks in message text. */

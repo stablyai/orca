@@ -14,7 +14,7 @@ import { cn } from '@/lib/class-names'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import {
   botItemPicksText,
-  botItemQuestionLine,
+  botItemQuestionDisplayLine,
   botItemSplitMultiAnswer,
   type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
@@ -48,7 +48,7 @@ export function BotItemAnswerLine({
 }): React.JSX.Element {
   const t = useTranslate()
   const line = 'block w-full text-left text-[13px] leading-[19px] text-muted-foreground'
-  const lead = `${botItemQuestionLine(question)} → `
+  const lead = `${botItemQuestionDisplayLine(question)} → `
   const answerClass = 'text-foreground/72 [overflow-wrap:anywhere]'
   return onClick ? (
     <button
@@ -303,7 +303,7 @@ export function BotItemQuestionStep({
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
               <p className="py-1 text-[13px] leading-[19px] text-muted-foreground">
-                {botItemQuestionLine(decision.question)}
+                {botItemQuestionDisplayLine(decision.question)}
               </p>
             )}
           </div>
