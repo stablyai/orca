@@ -120,6 +120,9 @@ export type BotAutomationRowDeletion = {
   request: () => void
   /** The visit and Activity authority showing this row; null before a read lands. */
   owner: AutomationOverrideOwner | null
+  saved: AutomationEnabledOverride | null
+  starting: boolean
+  setStarting: (starting: boolean) => void
   commitSaved: (rowKey: string, saved: AutomationEnabledOverride | null) => void
 }
 
@@ -142,24 +145,40 @@ function AutomationRow({
   const { automation } = row
   const { bot } = membership
   const [saving, setSaving] = useState(false)
-  const [starting, setStarting] = useState(false)
+  const [localStarting, setLocalStarting] = useState(false)
   // The saved state until the list re-reads; a newer record from the host replaces it.
-  const [saved, setSaved] = useState<AutomationEnabledOverride | null>(null)
+  const [localSaved, setLocalSaved] = useState<AutomationEnabledOverride | null>(
+    deletion?.saved ?? null
+  )
+  const saved =
+    deletion?.saved && localSaved
+      ? localSaved.owner.generation === deletion.saved.owner.generation &&
+          localSaved.owner.authorityKey === deletion.saved.owner.authorityKey &&
+          localSaved.owner.rowKey === deletion.saved.owner.rowKey
+        ? localSaved.from >= deletion.saved.from
+          ? localSaved
+          : deletion.saved
+        : deletion.saved
+      : (localSaved ?? deletion?.saved ?? null)
+  const starting = deletion?.starting ?? localStarting
   const commitSaved = deletion?.commitSaved
   const rowKey = card.key
   useLayoutEffect(() => {
     if (commitSaved && saved) {
       commitSaved(rowKey, saved)
-      return () => commitSaved(rowKey, null)
     }
-    return undefined
   }, [commitSaved, rowKey, saved])
+  useLayoutEffect(() => {
+    if (deletion?.saved && (!localSaved || deletion.saved.from > localSaved.from)) {
+      setLocalSaved(deletion.saved)
+    }
+  }, [deletion?.saved, localSaved])
   const owner = deletion?.owner ?? null
   const enabled = automationEnabled(automation, saved, owner)
   const membershipState = botAutomationMembershipState(card, membership, t, enabled)
   const trouble = isBotRowTrouble(membershipState)
   const pending = deletion?.pending === true
-  if (folded && !trouble && !(pending && deletion?.admittedAsTrouble)) {
+  if (folded && !trouble && !pending) {
     return null
   }
   const rowState: BotRowState | null = pending
@@ -172,12 +191,17 @@ function AutomationRow({
     const from = automation.updatedAt
     setSaving(true)
     void updateAutomationForTarget(automation, { enabled: next }, botTarget(bot))
-      .then((updated) => setSaved(asked ? { enabled: updated.enabled, from, owner: asked } : null))
+      .then((updated) => {
+        const next = asked ? { enabled: updated.enabled, from, owner: asked } : null
+        setLocalSaved(next)
+        deletion?.commitSaved(rowKey, next)
+      })
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))
   }
   const runNow = (): void => {
-    setStarting(true)
+    deletion?.setStarting(true)
+    setLocalStarting(true)
     void runAutomationNowForTarget(automation, botTarget(bot))
       .then(() =>
         toast.message(
@@ -185,7 +209,10 @@ function AutomationRow({
         )
       )
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
-      .finally(() => setStarting(false))
+      .finally(() => {
+        deletion?.setStarting(false)
+        setLocalStarting(false)
+      })
   }
   const open = (): void =>
     openBotAutomation(bot.hostId, automation.id, card.failed ? (row.latestRunId ?? null) : null)

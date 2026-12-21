@@ -21737,7 +21737,10 @@
         "listGroups": {
           "attention": "需要處理",
           "active": "已啟用",
-          "paused": "已暫停"
+          "paused": "已暫停",
+          "expandAll": "展開所有專案",
+          "collapseAll": "摺疊所有專案",
+          "ungrouped": "未分組"
         }
       },
       "agent": {

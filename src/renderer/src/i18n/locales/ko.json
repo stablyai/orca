@@ -20648,7 +20648,10 @@
         "listGroups": {
           "attention": "주의 필요",
           "active": "활성",
-          "paused": "일시 중지됨"
+          "paused": "일시 중지됨",
+          "expandAll": "모든 프로젝트 펼치기",
+          "collapseAll": "모든 프로젝트 접기",
+          "ungrouped": "프로젝트 없음"
         }
       },
       "agent": {

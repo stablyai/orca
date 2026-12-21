@@ -1,4 +1,5 @@
 import React from 'react'
+import { AutomationGroupButtons, type AutomationGroupActions } from './AutomationListGroupSection'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationListArrowKey } from './automation-list-keyboard-navigation'
 import { clampAutomationListSearchQueryInput } from './automation-list-search-query'
@@ -15,6 +16,7 @@ type AutomationListToolbarProps = {
   listFilter: AutomationListFilter
   onListFilterChange: (filter: AutomationListFilter) => void
   hostEntries: readonly AutomationHostCatalogEntry[]
+  groupFolds?: AutomationGroupActions
 }
 
 export function AutomationListToolbar({
@@ -25,10 +27,12 @@ export function AutomationListToolbar({
   onSearchEnter,
   listFilter,
   onListFilterChange,
-  hostEntries
+  hostEntries,
+  groupFolds
 }: AutomationListToolbarProps): React.JSX.Element {
   return (
     <>
+      {groupFolds ? <AutomationGroupButtons {...groupFolds} /> : null}
       <AutomationListFilterMenu
         filter={listFilter}
         onChange={onListFilterChange}

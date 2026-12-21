@@ -20657,7 +20657,10 @@
         "listGroups": {
           "attention": "需要处理",
           "active": "已启用",
-          "paused": "已暂停"
+          "paused": "已暂停",
+          "expandAll": "展开所有项目",
+          "collapseAll": "折叠所有项目",
+          "ungrouped": "未分组"
         }
       },
       "agent": {

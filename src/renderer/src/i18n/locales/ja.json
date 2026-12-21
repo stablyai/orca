@@ -20653,7 +20653,10 @@
         "listGroups": {
           "attention": "対応が必要",
           "active": "アクティブ",
-          "paused": "一時停止中"
+          "paused": "一時停止中",
+          "expandAll": "すべてのプロジェクトを展開",
+          "collapseAll": "すべてのプロジェクトを折りたたむ",
+          "ungrouped": "プロジェクトなし"
         }
       },
       "agent": {

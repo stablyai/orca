@@ -21750,7 +21750,10 @@
         "listGroups": {
           "attention": "Dikkat gerekiyor",
           "active": "Etkin",
-          "paused": "Duraklatıldı"
+          "paused": "Duraklatıldı",
+          "expandAll": "Tüm projeleri genişlet",
+          "collapseAll": "Tüm projeleri daralt",
+          "ungrouped": "Projesiz"
         }
       },
       "agent": {

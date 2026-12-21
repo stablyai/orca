@@ -21776,7 +21776,10 @@
         "listGroups": {
           "attention": "Needs attention",
           "active": "Active",
-          "paused": "Paused"
+          "paused": "Paused",
+          "expandAll": "Expand all projects",
+          "collapseAll": "Collapse all projects",
+          "ungrouped": "Ungrouped"
         }
       },
       "agent": {

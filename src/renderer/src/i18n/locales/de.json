@@ -21747,7 +21747,10 @@
         "listGroups": {
           "attention": "Erfordert Aufmerksamkeit",
           "active": "Aktiv",
-          "paused": "Pausiert"
+          "paused": "Pausiert",
+          "expandAll": "Alle Projekte aufklappen",
+          "collapseAll": "Alle Projekte einklappen",
+          "ungrouped": "Ohne Projekt"
         }
       },
       "agent": {

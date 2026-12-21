@@ -1,7 +1,5 @@
-// Automations in a bot's Activity panel: Tidy memory, Look around, automations and waits, failed first,
-// then running, then soonest; paused ones last. Five automations show, then "All N automations", which
-// opens the Automations page filtered to this bot. Folded, the rows
-// in trouble stay listed under the header. An automation's Delete confirms here and keeps focus near it.
+// Keep built-ins and waits visible alongside the per-project previews. Trouble stays visible
+// when the whole section folds, and Delete keeps focus near the removed row.
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,12 +8,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotAutomations } from './bot-automation-open'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  AutomationGroupButtons,
+  AutomationListGroupSection
+} from '../automations/listing/AutomationListGroupSection'
 import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { UpNextState } from '../../../../shared/bots/bot-look-around'
 import { AutomationDeleteDialog } from '../automations/authoring/AutomationDeleteDialogs'
 import { persistSkipDeleteAutomationConfirm } from '../automations/authoring/automation-delete-confirm-preference'
 import { BotPanelSection } from './BotPanelSection'
+import { useAutomationProjectGroupFolds } from '../automations/listing/use-automation-project-group-folds'
 import { useBotPanelFold } from './use-bot-panel-fold'
 import {
   AUTOMATION_CARD_CAP,
@@ -84,7 +88,25 @@ export function BotUpcomingSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const ordered = useAutomationCardOrder(rows, hiddenKeys)
-  const { shown, listed, listedPaused } = botAutomationCardView(ordered)
+  const boundName = useAppStoreKey('projects', (projects) =>
+    bot.projectId
+      ? projects.find((project) => project.id === bot.projectId)?.displayName
+      : undefined
+  )
+  const { shown, groups, listed, listedPaused } = botAutomationCardView(
+    ordered,
+    bot.projectId ? { botId: bot.id, id: bot.projectId, label: boundName } : undefined
+  )
+  const projectFolds = useAutomationProjectGroupFolds(
+    groups,
+    `orca.bots.${deletion.botKey}.automationProjectGroupFolds`
+  )
+  const previewAutomationCount = groups.reduce(
+    (count, group) =>
+      count +
+      Math.min(group.items.filter((row) => row.kind === 'automation').length, AUTOMATION_CARD_CAP),
+    0
+  )
   const shownKeys = new Set(shown.map((row) => row.key))
   const foldedRows = ordered.filter(
     (row) =>
@@ -98,6 +120,22 @@ export function BotUpcomingSection({
   const [target, setTarget] = useState<DeleteTarget | null>(null)
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const savedByRow = useRef(new Map<string, AutomationEnabledOverride>())
+  const [startingRows, setStartingRows] = useState<ReadonlySet<string>>(new Set())
+  useLayoutEffect(() => {
+    const currentKeys = new Set(rows.map((row) => row.key))
+    for (const key of savedByRow.current.keys()) {
+      if (!currentKeys.has(key)) {
+        savedByRow.current.delete(key)
+      }
+    }
+  }, [rows])
+  useLayoutEffect(() => {
+    const currentKeys = new Set(rows.map((row) => row.key))
+    setStartingRows((current) => {
+      const next = new Set([...current].filter((key) => currentKeys.has(key)))
+      return next.size === current.size ? current : next
+    })
+  }, [rows])
   const commitSaved = useCallback((rowKey: string, saved: AutomationEnabledOverride | null) => {
     if (saved) {
       savedByRow.current.set(rowKey, saved)
@@ -228,6 +266,25 @@ export function BotUpcomingSection({
             rowKey: row.key
           })
         : null,
+      saved: deletion.authority
+        ? ownedOverride(
+            savedByRow.current.get(row.key) ?? null,
+            overrideOwner({
+              generation: deletion.generation,
+              authority: deletion.authority,
+              rowKey: row.key
+            })
+          )
+        : null,
+      starting: startingRows.has(row.key),
+      setStarting: (starting) => {
+        setStartingRows((current) => {
+          const next = new Set(current)
+          if (starting) next.add(row.key)
+          else next.delete(row.key)
+          return next
+        })
+      },
       commitSaved
     }
   }
@@ -253,31 +310,53 @@ export function BotUpcomingSection({
         actionsShown={newShown}
         actions={
           // Icon-only, like the Bots header's "+": the tooltip and accessible name carry the label.
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                ref={newButton}
-                variant="ghost"
-                size="icon-xs"
-                aria-label={newLabel}
-                onBlur={() => setNewShown(false)}
-                onClick={() =>
-                  void openBotHomeTab(bot, {
-                    draft: t('bots.automations.newDraft', 'Set up an automation that ')
-                  })
-                }
-              >
-                <Plus />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {newLabel}
-            </TooltipContent>
-          </Tooltip>
+          <>
+            {fold.open && groups.length > 0 ? <AutomationGroupButtons {...projectFolds} /> : null}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={newButton}
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={newLabel}
+                  onBlur={() => setNewShown(false)}
+                  onClick={() =>
+                    void openBotHomeTab(bot, {
+                      draft: t('bots.automations.newDraft', 'Set up an automation that ')
+                    })
+                  }
+                >
+                  <Plus />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {newLabel}
+              </TooltipContent>
+            </Tooltip>
+          </>
         }
       >
-        {shown.map((row) => item(row, false))}
-        {listed > AUTOMATION_CARD_CAP ? (
+        {shown
+          .filter((row) => row.kind !== 'automation' && row.kind !== 'wait')
+          .map((row) => item(row, false))}
+        {groups.map((group) => (
+          <AutomationListGroupSection
+            key={group.id}
+            group={group}
+            sidebar
+            collapsed={projectFolds.collapsedIds.has(group.id)}
+            onToggle={() => projectFolds.toggle(group.id)}
+            collapsedContent={group.items
+              .filter(
+                (row) =>
+                  row.kind === 'automation' &&
+                  deletion.pending.has(row.row.automation.id)
+              )
+              .map((row) => item(row, true))}
+            renderItem={(row) => (shownKeys.has(row.key) ? item(row, false) : null)}
+          />
+        ))}
+        {previewAutomationCount < listed ? (
           <button
             type="button"
             className="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm pr-2 pl-8 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

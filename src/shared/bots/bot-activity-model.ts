@@ -136,6 +136,7 @@ export type BotActivityInput = {
   runs: readonly AutomationRun[]
   /** A chat's status row, live or retained, read whether or not it has a tab. */
   sessionStatus: (sessionId: string) => BotActivityStatus | null
+  projectNames?: ReadonlyMap<string, string>
 }
 
 function sessionOrigin(
@@ -347,15 +348,13 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
     ;(isLive(row.dot) ? inProgress : completed).push(row)
   }
 
+  const recurring = input.automations.filter((automation) => !automation.once)
   return {
     workers: workers.sort(byNewest),
     inProgress: inProgress.sort(byNewest),
     completed: completed.sort(byNewest).slice(0, BOT_ACTIVITY_COMPLETED_LIMIT),
-    automations: botAutomationRows(
-      input.automations.filter((automation) => !automation.once),
-      input.runs
-    ),
-    waits: botAutomationRows(pendingWaits(input.automations, input.runs), []).sort(
+    automations: botAutomationRows(recurring, input.runs, input),
+    waits: botAutomationRows(pendingWaits(input.automations, input.runs), [], input).sort(
       (a, b) => waitDueAt(a.automation) - waitDueAt(b.automation)
     )
   }

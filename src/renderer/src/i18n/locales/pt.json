@@ -18690,7 +18690,10 @@
         "listGroups": {
           "attention": "Precisam de atenção",
           "active": "Ativas",
-          "paused": "Pausadas"
+          "paused": "Pausadas",
+          "expandAll": "Expandir todos os projetos",
+          "collapseAll": "Recolher todos os projetos",
+          "ungrouped": "Sem projeto"
         }
       },
       "TaskPage": {
