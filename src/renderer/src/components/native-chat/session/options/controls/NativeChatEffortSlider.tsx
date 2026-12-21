@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Popper, Presence } from 'radix-ui/internal'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { usePortalContainer } from '@/components/ui/portal-container-context'
 
 /** `label` is the compact text beside the track; `name`, when given, is what assistive tech announces. */
 export type NativeChatEffortStop = { value: string; label: string; name?: string }
@@ -18,6 +22,8 @@ type NativeChatEffortSliderProps = {
   unsetLabel?: string
   /** Shown as the level, and announced unless `unsetLabel` says otherwise, when the value is no stop. */
   unsetText?: string
+  /** Named before the level in the tab shown while a level is being picked, such as the model. */
+  contextLabel?: string
   disabled?: boolean
   /** A mode that overrides the level (Ultracode) is on: the level shows but reads as inactive. */
   dimmed?: boolean
@@ -26,8 +32,11 @@ type NativeChatEffortSliderProps = {
   className?: string
 }
 
-/** Why 22px: the thumb's width; the first and last stops sit under its centre at each end. */
-const THUMB_PX = 22
+/** The pill thumb rides inside the track with INSET_PX on every side; the fill wraps it by the same. */
+const THUMB_W_PX = 30
+const INSET_PX = 3
+/** Track width the thumb cannot travel: the first and last stops sit under its centre at each end. */
+const TRAVEL_PX = THUMB_W_PX + 2 * INSET_PX
 const KEY_STEPS: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowUp: 1,
@@ -39,10 +48,10 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
 
 // Thumb and fill glide on the compositor, so a busy main thread (a level being applied) cannot stall them.
 const GLIDE =
-  'pointer-events-none absolute inset-y-0 left-0 w-[calc(100%-22px)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
+  'pointer-events-none absolute inset-y-0 left-[3px] w-[calc(100%-36px)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
 
-const along = (fraction: number, inset: number): string =>
-  `calc(${inset}px + ${fraction} * (100% - ${THUMB_PX}px))`
+const along = (fraction: number): string =>
+  `calc(${TRAVEL_PX / 2}px + ${fraction} * (100% - ${TRAVEL_PX}px))`
 
 export function NativeChatEffortSlider({
   stops,
@@ -53,12 +62,16 @@ export function NativeChatEffortSlider({
   labelSizers,
   unsetLabel,
   unsetText,
+  contextLabel,
   disabled,
   dimmed,
   busy,
   className
 }: NativeChatEffortSliderProps): React.JSX.Element {
   const track = useRef<HTMLDivElement>(null)
+  const thumb = useRef<HTMLSpanElement>(null)
+  const portalContainer = usePortalContainer()
+  const [keyFocus, setKeyFocus] = useState(false)
   const [drag, setDrag] = useState<{
     pointerId: number
     value: string | undefined
@@ -90,6 +103,8 @@ export function NativeChatEffortSlider({
   // Why hide rather than rest at the start: a thumb on the first stop reads as that level chosen.
   const unplaced = !empty && index < 0
   const glide = { transform: `translateX(${f * 100}%)` }
+  // The tab names the level while a pointer holds the thumb or the keyboard drives it.
+  const tabOpen = !off && current !== undefined && (drag !== null || keyFocus)
 
   const commit = (next: number): void => {
     const stop = stops[next]
@@ -101,10 +116,10 @@ export function NativeChatEffortSlider({
   }
   const pointAt = (clientX: number): { f: number; index: number } => {
     const rect = track.current?.getBoundingClientRect()
-    if (!rect || rect.width <= THUMB_PX) {
+    if (!rect || rect.width <= TRAVEL_PX) {
       return { f: 0, index: 0 }
     }
-    const raw = (clientX - rect.left - THUMB_PX / 2) / (rect.width - THUMB_PX)
+    const raw = (clientX - rect.left - TRAVEL_PX / 2) / (rect.width - TRAVEL_PX)
     const fraction = Math.min(1, Math.max(0, raw))
     return { f: fraction, index: Math.round(fraction * (count - 1)) }
   }
@@ -145,12 +160,15 @@ export function NativeChatEffortSlider({
         title={empty ? (unsetLabel ?? emptyReason) : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
+        data-held={drag ? '' : undefined}
         className={cn(
           'group/effort relative h-7 min-w-0 flex-1 touch-none select-none outline-none',
           off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
           dimmed && !off && 'opacity-50',
           'transition-opacity duration-180 ease-out motion-reduce:transition-none'
         )}
+        onFocus={() => setKeyFocus(isKeyboardOrVirtualFocus())}
+        onBlur={() => setKeyFocus(false)}
         onPointerDown={(event) => {
           if (off || busy || drag || event.button !== 0) {
             return
@@ -236,17 +254,14 @@ export function NativeChatEffortSlider({
         <span
           aria-hidden
           className={cn(
-            'absolute inset-x-0 top-1.5 h-4 overflow-hidden rounded-full bg-primary/20 transition-colors duration-150 ease-out',
-            !off && 'group-hover/effort:bg-primary/28',
-            // With no thumb to carry the focus ring, the track carries the same one.
-            unplaced &&
-              !off &&
-              'outline-ring/50 outline-offset-1 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-1 group-focus-visible/effort:ring-primary/65'
+            'absolute inset-0 overflow-hidden rounded-full bg-primary/12 outline-ring outline-offset-2 transition-colors duration-150 ease-out',
+            !off &&
+              'group-hover/effort:bg-primary/16 group-focus-visible/effort:outline-2 group-data-[held]/effort:outline-2'
           )}
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
-            {/* Ends under the thumb's centre; the track clips its far-left overhang. */}
-            <span className="absolute inset-y-0 right-[calc(100%-11px)] w-[1000%] rounded-full bg-primary" />
+            {/* Wraps the thumb by the inset at its right end; the track clips its far-left overhang. */}
+            <span className="absolute inset-y-0 right-[calc(100%-33px)] w-[1000%] rounded-full bg-primary" />
           </span>
         </span>
         {stops.map((stop, stopIndex) => (
@@ -255,22 +270,49 @@ export function NativeChatEffortSlider({
             aria-hidden
             data-effort-stop={stop.value}
             data-on={(!unplaced && fractionOf(stopIndex) <= f + 0.001) || undefined}
-            className="absolute top-3 -ml-0.5 size-1 rounded-full bg-primary/45 transition-colors duration-180 ease-out data-[on]:bg-primary-foreground/70 motion-reduce:transition-none"
-            style={{ left: along(fractionOf(stopIndex), THUMB_PX / 2) }}
+            className="absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/30 transition-colors duration-180 ease-out data-[on]:bg-primary-foreground/45 motion-reduce:transition-none"
+            style={{ left: along(fractionOf(stopIndex)) }}
           />
         ))}
         <span aria-hidden className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
           <span
+            ref={thumb}
             data-effort-thumb=""
             className={cn(
-              'absolute left-0 top-0.75 size-5.5 rounded-full bg-primary-foreground shadow-sm ring-1 ring-primary/40 outline-ring/50 outline-offset-1',
-              'transition-[box-shadow,outline-color] duration-180 ease-out motion-reduce:transition-none',
-              !off &&
-                'group-hover/effort:shadow-md group-hover/effort:ring-primary/65 group-data-[dragging]/effort:shadow-md group-data-[dragging]/effort:ring-primary/65 group-focus-visible/effort:outline-3 group-focus-visible/effort:ring-primary/65'
+              'absolute left-0 top-[3px] grid h-[22px] w-[30px] place-items-center rounded-full bg-primary-foreground shadow-sm',
+              'transition-shadow duration-180 ease-out motion-reduce:transition-none',
+              !off && 'group-hover/effort:shadow-md group-data-[dragging]/effort:shadow-md'
             )}
-          />
+          >
+            <span className="h-2.5 w-0.5 rounded-full bg-primary/30" />
+          </span>
         </span>
       </div>
+      <Popper.Root>
+        <Popper.Anchor virtualRef={thumb} />
+        {createPortal(
+          <Presence.Presence present={tabOpen}>
+            <Popper.Content
+              side="top"
+              align="center"
+              // Its foot covers the ring's top edge, so the tab and the ring read as one outline.
+              sideOffset={INSET_PX + 2}
+              collisionPadding={8}
+              updatePositionStrategy="always"
+              aria-hidden
+              data-effort-tab=""
+              data-state={tabOpen ? 'open' : 'closed'}
+              className="pointer-events-none z-[90] flex max-w-(--radix-popper-available-width) items-baseline gap-1 whitespace-nowrap rounded-t-md border-2 border-b-0 border-ring bg-popover px-2.5 pt-0.5 pb-1 text-xs font-medium text-popover-foreground animate-in fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+            >
+              {contextLabel ? <span className="truncate">{contextLabel}</span> : null}
+              <span className={cn(contextLabel && 'text-muted-foreground')}>
+                {current ? (current.name ?? current.label) : null}
+              </span>
+            </Popper.Content>
+          </Presence.Presence>,
+          portalContainer ?? document.body
+        )}
+      </Popper.Root>
     </div>
   )
 }

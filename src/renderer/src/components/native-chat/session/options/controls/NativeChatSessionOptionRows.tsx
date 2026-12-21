@@ -47,6 +47,8 @@ type NativeChatSessionOptionRowsProps = {
   divided?: boolean
   /** Settings grids provide their own inset and spacing; inline puts levels, unlabeled, left of the rest on one line. */
   layout?: 'menu' | 'settings' | 'inline'
+  /** The model these options belong to, named beside the effort level while it is picked. */
+  modelLabel?: string
 }
 
 // Retain missing rows disabled for this visit so model changes cannot slide the picker under the pointer.
@@ -269,7 +271,8 @@ export function NativeChatSessionOptionRows({
   onSet,
   onAction,
   divided = true,
-  layout = 'menu'
+  layout = 'menu',
+  modelLabel
 }: NativeChatSessionOptionRowsProps): React.JSX.Element {
   const shown = useRef(options)
   const rows = withEarlierRows(shown.current, options)
@@ -318,6 +321,7 @@ export function NativeChatSessionOptionRows({
       busy={pendingIds.has(descriptor.id)}
       reason={nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)}
       part={part}
+      modelLabel={modelLabel}
       onSet={(value) => onSet(descriptor, value)}
     />
   )

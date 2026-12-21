@@ -347,6 +347,7 @@ function SessionOptionPopover(props: {
               options={options}
               shownReason={model.settable ? null : modelReason}
               pendingIds={pendingIds}
+              modelLabel={liveModelLabel}
               onSet={set}
               onAction={act}
             />
