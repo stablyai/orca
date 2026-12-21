@@ -6,7 +6,6 @@ import {
   detachNativeChatStagedFiles,
   isNativeChatStagedFileInScope
 } from '../../../drafts/native-chat-draft-attachment-staging'
-import { updateNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
@@ -22,7 +21,10 @@ import {
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
-import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../../drafts/native-chat-draft-reset'
 import {
   returnMessageToComposer,
