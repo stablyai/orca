@@ -163,17 +163,6 @@ export async function applySettingsUpdateSideEffects(args: {
       if (birthProof && hermesOnly) {
         releaseHeldHermesRepair(birthProof, store, statuses)
       }
-      if (
-        latestSettings.agentStatusHooksEnabled &&
-        latestSettings.agentHookAdmission?.version === 3
-      ) {
-        const { sendAgentHookEnableResult } =
-          await import('../../agent-hooks/installation/agent-hook-enable-result')
-        sendAgentHookEnableResult(
-          statuses.map((status) => status.agent),
-          statuses
-        )
-      }
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)
     }

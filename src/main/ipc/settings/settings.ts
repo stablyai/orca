@@ -136,9 +136,10 @@ export function registerSettingsHandlers(
       pendingRailSaves
     )
     if (hookResult) {
-      const { sendAgentHookEnableResult } =
-        await import('../../agent-hooks/installation/agent-hook-enable-result')
-      sendAgentHookEnableResult(hookResult.targets, hookResult.statuses)
+      void import('../../agent-hooks/installation/agent-hook-enable-result').then(
+        async ({ sendSettingsHookResult }) =>
+          sendSettingsHookResult(sanitizedArgs, await hookResult)
+      )
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

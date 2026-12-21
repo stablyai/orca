@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron'
 import {
+  AGENT_HOOK_WRITE_TARGETS,
   isAgentHookInstallFailure,
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission,
@@ -7,6 +8,7 @@ import {
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 
 export function sendAgentHookEnableResult(
@@ -27,6 +29,19 @@ export function sendAgentHookEnableResult(
   }
 }
 
+/** A master command settles every agent; a Chat to CLI switch reports only the agents that failed. */
+export function sendSettingsHookResult(
+  edit: Partial<GlobalSettings>,
+  failures: readonly AgentHookInstallStatus[]
+): void {
+  sendAgentHookEnableResult(
+    'agentStatusHooksEnabled' in edit
+      ? AGENT_HOOK_WRITE_TARGETS
+      : failures.map((status) => status.agent),
+    failures
+  )
+}
+
 /** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
 export async function setAgentHookRow(
   store: Parameters<typeof saveAgentHookEdit>[0],
@@ -41,5 +56,5 @@ export async function setAgentHookRow(
     throw new Error('Invalid agent hook row')
   }
   const { hookResult } = await saveAgentHookEdit(store, {}, { agent, enabled })
-  sendAgentHookEnableResult(hookResult.targets, enabled ? hookResult.statuses : [])
+  sendAgentHookEnableResult([agent], await hookResult)
 }
