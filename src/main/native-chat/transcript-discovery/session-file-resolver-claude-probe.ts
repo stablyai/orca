@@ -106,12 +106,46 @@ async function findInLinkedBucket(
   return { path: info.isFile() ? candidate : null }
 }
 
+/** A strict lookup missed, but a linked project folder that could hold the transcript was not read. */
+export class LinkedSessionFolderUnavailableError extends Error {
+  readonly code: string
+
+  constructor(error: unknown) {
+    super('A linked Claude project folder could not be read', { cause: error })
+    this.name = 'LinkedSessionFolderUnavailableError'
+    this.code = errnoCodeOrUnknown(error)
+  }
+}
+
 // A miss after a linked folder could not be read is not proof of absence for a strict caller.
 function linkedLookupResult(lookup: LinkedLookup, options: ProbeOptions): string | null {
   if (lookup.path === null && options.strictErrors && lookup.error !== undefined) {
-    throw lookup.error
+    throw new LinkedSessionFolderUnavailableError(lookup.error)
   }
   return lookup.path
+}
+
+/**
+ * For strict callers that search several stores in turn: a linked folder that could not be read is
+ * reported only once every store has missed, so it never hides a transcript in a later store.
+ */
+export function deferLinkedFolderMisses(): { miss: (error: unknown) => null; end: () => null } {
+  let unavailable: LinkedSessionFolderUnavailableError | undefined
+  return {
+    miss: (error) => {
+      if (!(error instanceof LinkedSessionFolderUnavailableError)) {
+        throw error
+      }
+      unavailable ??= error
+      return null
+    },
+    end: () => {
+      if (unavailable) {
+        throw unavailable
+      }
+      return null
+    }
+  }
 }
 
 function addBuckets(target: Set<string>, buckets: Iterable<string>): void {

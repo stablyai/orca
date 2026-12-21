@@ -11,9 +11,15 @@ export const LINKED_SESSION_FOLDER_TIMEOUT_MS = 5_000
 const MAX_TARGET_CALLS = 2
 // Running calls by start time. One past its deadline is stuck on a mount that is not answering.
 const runningTargetCalls = new Set<{ startedAt: number }>()
-const queuedTargetCalls: { run: () => void; drop: () => void; queuedAt: number }[] = []
+type QueuedTargetCall = {
+  run: () => void
+  drop: () => void
+  queuedAt: number
+  signal?: AbortSignal
+}
+const queuedTargetCalls: QueuedTargetCall[] = []
 
-export function callTarget<T>(call: () => Promise<T>): Promise<T> {
+export function callTarget<T>(call: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const run = (): void => {
       const running = { startedAt: performance.now() }
@@ -32,7 +38,20 @@ export function callTarget<T>(call: () => Promise<T>): Promise<T> {
         reject(
           Object.assign(new Error('Linked folder call expired in the queue'), { code: 'ETIMEDOUT' })
         )
-      queuedTargetCalls.push({ run, drop, queuedAt: performance.now() })
+      const queued: QueuedTargetCall = { run, drop, queuedAt: performance.now(), signal }
+      queuedTargetCalls.push(queued)
+      // A caller that gives up leaves the queue now instead of taking a slot later.
+      signal?.addEventListener(
+        'abort',
+        () => {
+          const index = queuedTargetCalls.indexOf(queued)
+          if (index !== -1) {
+            queuedTargetCalls.splice(index, 1)
+            reject(signal.reason)
+          }
+        },
+        { once: true }
+      )
     }
   })
 }
@@ -42,7 +61,7 @@ export function callTarget<T>(call: () => Promise<T>): Promise<T> {
 function startNextTargetCall(): void {
   const expired = performance.now() - LINKED_SESSION_FOLDER_TIMEOUT_MS
   for (let next = queuedTargetCalls.shift(); next; next = queuedTargetCalls.shift()) {
-    if (next.queuedAt > expired && !hasStalledTargetCall()) {
+    if (next.queuedAt > expired && !next.signal?.aborted && !hasStalledTargetCall()) {
       next.run()
       return
     }
@@ -66,12 +85,15 @@ export function callLinkedTarget<T>(
   call: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason)
+  }
   if (hasStalledTargetCall()) {
     return Promise.reject(
       unansweredError(path, 'was not read while another linked folder is not responding')
     )
   }
-  return waitBounded(callTarget(call), LINKED_SESSION_FOLDER_TIMEOUT_MS, signal, () =>
+  return waitBounded(callTarget(call, signal), LINKED_SESSION_FOLDER_TIMEOUT_MS, signal, () =>
     timedOut(path)
   )
 }

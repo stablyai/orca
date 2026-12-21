@@ -5,6 +5,7 @@ import { AgentConversationCopyError } from '../../native-chat/conversation-adopt
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
+import { deferLinkedFolderMisses } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import {
   claudeLaunchAccountHome,
   followsDesktopClaudeSelection
@@ -48,6 +49,7 @@ export async function copyClaudeConversation(
     recordHome,
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
   ])
+  const linkedMisses = deferLinkedFolderMisses()
   for (const home of homes) {
     signal.throwIfAborted()
     const sourcePath = await resolveSessionFilePath(
@@ -55,7 +57,7 @@ export async function copyClaudeConversation(
       sourceSessionId,
       { claudeProjectsDir: join(home, 'projects'), strictErrors: true },
       signal
-    )
+    ).catch(linkedMisses.miss)
     if (!sourcePath) {
       continue
     }
@@ -70,5 +72,6 @@ export async function copyClaudeConversation(
       })) ?? Promise.reject(unavailable())
     )
   }
+  linkedMisses.end()
   throw unavailable()
 }

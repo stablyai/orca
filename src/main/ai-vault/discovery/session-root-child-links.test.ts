@@ -47,7 +47,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 const { realpath } = await import('node:fs/promises')
-const { resolveLinkedSessionFolder } = await import('./session-root-child-links')
+const { callLinkedTarget, resolveLinkedSessionFolder } = await import('./session-root-child-links')
 
 afterEach(async () => {
   vi.useRealTimers()
@@ -131,6 +131,26 @@ describe('resolveLinkedSessionFolder', () => {
 
     // b answers while a is stuck past its deadline; c, queued 1.5s ago, must not start.
     deadMount.release[1]()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(deadMount.inFlight).toBe(1)
+  })
+
+  it('drops a queued call as soon as its caller gives up', async () => {
+    vi.useFakeTimers()
+    void resolveLinkedSessionFolder(`${DEAD_LINK}a`)
+    void resolveLinkedSessionFolder(`${DEAD_LINK}b`)
+    const controller = new AbortController()
+    const queued = callLinkedTarget(
+      `${DEAD_LINK}c`,
+      () => realpath(`${DEAD_LINK}c`),
+      controller.signal
+    )
+    controller.abort(new Error('cancelled'))
+    await expect(queued).rejects.toThrow()
+
+    // a answers within its deadline; the abandoned call must not take its slot.
+    deadMount.release[0]()
     await vi.advanceTimersByTimeAsync(0)
 
     expect(deadMount.inFlight).toBe(1)
