@@ -65,6 +65,11 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
     if (renderer) {
       return { cols: renderer.cols, rows: renderer.rows }
     }
+    // A preview may first register after the last subscriber left, while the PTY is still phone-sized.
+    const held = this.terminalFitOverrides.get(ptyId)
+    if (held?.previousCols != null && held.previousRows != null) {
+      return { cols: held.previousCols, rows: held.previousRows }
+    }
     const size = this.getTerminalSize(ptyId)
     if (size) {
       return { cols: size.cols, rows: size.rows }
