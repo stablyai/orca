@@ -54,6 +54,10 @@ export function BotSidebarNewMenu({
     : t('bots.groups.newGroup', 'New group')
   const presets = useBotGroupPresets()
   const [managingPresets, setManagingPresets] = React.useState(false)
+  const blockedReason = canCreateGroup
+    ? null
+    : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+  const newGroupLabel = t('bots.groups.presets.custom', 'New group…')
   const newLabel = onNewFolder
     ? t('bots.folders.createMenu', 'New bot, group chat or folder')
     : t('bots.section.new', 'New bot or group')
@@ -84,24 +88,38 @@ export function BotSidebarNewMenu({
             <BotIcon />
             {newBotLabel}
           </DropdownMenuItem>
-          {hideNewGroupWhenUnavailable && !canCreateGroup ? null : canCreateGroup &&
-            presets.length > 0 ? (
+          {hideNewGroupWhenUnavailable && !canCreateGroup ? null : presets.length > 0 ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Users />
                 {groupLabel}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuItem onSelect={() => onNewGroup()}>
-                  <Plus />
-                  {t('bots.groups.presets.custom', 'New group…')}
-                </DropdownMenuItem>
+              <DropdownMenuSubContent scrollable>
+                <MenuItemBlockedReason
+                  reason={blockedReason}
+                  label={newGroupLabel}
+                  side="right"
+                  render={(blocked) => (
+                    <DropdownMenuItem {...blocked} onSelect={() => onNewGroup()}>
+                      <Plus />
+                      {newGroupLabel}
+                    </DropdownMenuItem>
+                  )}
+                />
                 <DropdownMenuSeparator />
                 {presets.map((preset) => (
-                  <DropdownMenuItem key={preset.id} onSelect={() => onNewGroup(preset)}>
-                    <Users />
-                    <span className="truncate">{preset.name}</span>
-                  </DropdownMenuItem>
+                  <MenuItemBlockedReason
+                    key={preset.id}
+                    reason={blockedReason}
+                    label={preset.name}
+                    side="right"
+                    render={(blocked) => (
+                      <DropdownMenuItem {...blocked} onSelect={() => onNewGroup(preset)}>
+                        <Users />
+                        <span className="truncate">{preset.name}</span>
+                      </DropdownMenuItem>
+                    )}
+                  />
                 ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setManagingPresets(true)}>
@@ -112,11 +130,7 @@ export function BotSidebarNewMenu({
             </DropdownMenuSub>
           ) : (
             <MenuItemBlockedReason
-              reason={
-                canCreateGroup
-                  ? null
-                  : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
-              }
+              reason={blockedReason}
               label={groupLabel}
               side="right"
               render={(blocked) => (

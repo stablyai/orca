@@ -51,7 +51,8 @@ export async function saveBotGroupRoster({
 }
 
 /** Starts a group from a preset in one step. False when the preset needs the dialog: some of its
- *  bots are gone or blocked, fewer than two are left, or a group across computers lacks a bot here. */
+ *  bots are gone or blocked, fewer than two are left, a group across computers lacks a bot here,
+ *  or a bot on another computer never chatted. */
 export async function startBotGroupPreset(
   preset: BotGroupPreset,
   bots: readonly Bot[]
@@ -65,6 +66,13 @@ export async function startBotGroupPreset(
   const name = preset.name.trim()
   if (order.length !== preset.botKeys.length || order.length < 2 || needsLocal || !name) {
     return false
+  }
+  if (canMix && hosts.size > 1) {
+    try {
+      remoteRoster(order, bots, undefined)
+    } catch {
+      return false
+    }
   }
   try {
     openCreatedBotGroup(await saveBotGroupRoster({ name, order, allBots: bots, canMix }))

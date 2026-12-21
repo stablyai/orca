@@ -41,6 +41,7 @@ export function BotGroupPresetsDialog({ onClose }: { onClose: () => void }): Rea
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        scrollable
         className="sm:max-w-md"
         onEscapeKeyDown={(event) => {
           if (editingId !== null) {
@@ -155,7 +156,9 @@ function PresetEditor({
   const [botKeys, setBotKeys] = useState(preset.botKeys)
   const manyHosts = new Set(bots.map((bot) => bot.hostId)).size > 1
   const unavailable = botKeys.filter((key) => !bots.some((bot) => botRefKey(bot) === key))
-  const canSave = name.trim() !== '' && botKeys.length > 0
+  const others = useBotGroupPresets().filter((other) => other.id !== preset.id)
+  const duplicate = hasBotGroupPreset(others, name.trim(), botKeys)
+  const canSave = name.trim() !== '' && botKeys.length > 0 && !duplicate
   const save = () => {
     if (!canSave) {
       return
@@ -185,6 +188,11 @@ function PresetEditor({
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
           onChange={(event) => setName(event.target.value)}
         />
+        {duplicate ? (
+          <p className="text-xs text-muted-foreground">
+            {t('bots.groups.presets.saved', 'Saved preset “{{name}}”', { name: name.trim() })}
+          </p>
+        ) : null}
       </div>
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between">
