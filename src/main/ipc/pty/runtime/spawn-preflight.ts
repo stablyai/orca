@@ -1,10 +1,9 @@
-import { stat } from 'node:fs/promises'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { applyClaudeAccountPinEnv } from '../../../../shared/agent-accounts/claude/claude-account-pin'
 import {
-  CLAUDE_ACCOUNT_PIN_ENV,
-  applyClaudeAccountPinEnv,
-  decodeClaudeAccountPin
-} from '../../../../shared/agent-accounts/claude/claude-account-pin'
+  appliesHostClaudePin,
+  prepareClaudeAuthBesidePin
+} from '../host-env/claude-account-pin-spawn'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -35,19 +34,6 @@ import {
   ensureJcodeRuntimeDir,
   JCODE_RUNTIME_DIR_ENV_KEY
 } from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
-
-/** A folder pin whose account was removed would launch Claude signed out, in a folder it recreates;
- *  such a terminal takes the selection again. */
-async function claudePinStillUsable(env: Record<string, string> | undefined): Promise<boolean> {
-  const pin = decodeClaudeAccountPin(env?.[CLAUDE_ACCOUNT_PIN_ENV])
-  if (pin?.kind !== 'config-dir') {
-    return pin !== null
-  }
-  return stat(pin.configDir).then(
-    (info) => info.isDirectory(),
-    () => false
-  )
-}
 
 export async function prepareRuntimePtySpawn(
   ctx: RuntimePtySpawnState,
@@ -128,19 +114,17 @@ export async function prepareRuntimePtySpawn(
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
-  const pinsHostClaude =
-    !args.connectionId &&
-    ctx.codexSelectionTarget.runtime === 'host' &&
-    (await claudePinStillUsable(args.env))
-  const prepareClaudeAuth = ctx.deps.prepareClaudeAuth
+  const pinsHostClaude = await appliesHostClaudePin(args.env, {
+    connectionId: args.connectionId,
+    runtime: ctx.codexSelectionTarget.runtime
+  })
   ctx.claudeAuth =
-    ctx.isClaudeLaunch && prepareClaudeAuth
-      ? await (pinsHostClaude
-          ? // The pin replaces the selection's folder, so a selected account that fails setup can't block it.
-            Promise.resolve()
-              .then(() => prepareClaudeAuth(ctx.codexSelectionTarget))
-              .catch(() => null)
-          : prepareClaudeAuth(ctx.codexSelectionTarget))
+    ctx.isClaudeLaunch && ctx.deps.prepareClaudeAuth
+      ? await prepareClaudeAuthBesidePin(
+          ctx.deps.prepareClaudeAuth,
+          ctx.codexSelectionTarget,
+          pinsHostClaude
+        )
       : null
 
   ctx.shouldPersistHostSessionBinding = args.persistHostSessionBinding === true
