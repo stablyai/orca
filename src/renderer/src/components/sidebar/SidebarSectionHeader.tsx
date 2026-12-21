@@ -3,6 +3,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { animateSidebarSectionFold, SidebarSectionFoldChevron } from './sidebar-section-fold'
 
 export type SidebarSectionFold = {
@@ -57,11 +58,16 @@ export function SidebarSectionHeader({
   const headerRef = useCombinedRefs(setNodeRef, setDropRef)
   const showChevron = fold !== undefined && !fold.disabled
   const projectHeader = sectionId === 'projects' || sectionId === 'workspaces'
+  const controlsPinned = useAppStoreKey(
+    'settings',
+    (settings) => settings?.alwaysShowSidebarHeaderControls === true
+  )
   return (
     <div
       ref={headerRef}
       data-sidebar-section-header={fold ? sectionId : undefined}
       data-sidebar-title-overlay={projectHeader && !fold?.collapsed ? '' : undefined}
+      data-sidebar-controls-pinned={controlsPinned ? '' : undefined}
       className={cn(
         'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between px-2',
         projectHeader ? 'gap-0.5 overflow-x-clip' : 'gap-1.5',
