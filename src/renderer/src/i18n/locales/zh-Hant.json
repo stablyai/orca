@@ -2821,8 +2821,7 @@
         "automation": "刪除自動化",
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
-        "chat": "刪除聊天",
-        "forcePush": "強制推送分支"
+        "chat": "刪除聊天"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -2867,8 +2866,7 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca",
-          "force_push": "強制推送"
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -3189,7 +3187,9 @@
         "notSetUp": "未設定",
         "manage": "管理",
         "setUp": "設定",
-        "cloudSandboxesConnect": "雲端沙箱："
+        "cloudSandboxesConnect": "雲端沙箱：",
+        "saveFailed": "無法儲存供應商設定。請再試一次。",
+        "disconnectFailed": "無法中斷供應商連線。請再試一次。"
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -3366,7 +3366,8 @@
           "downloadTitle": "正在下載 Bun AOT 執行環境",
           "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。",
           "readyDesc": "重新啟動 Orca，以使用預先編譯的 Bun AOT 執行環境啟動背景輔助程式。",
-          "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。"
+          "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。",
+          "pausedTitle": "Bun AOT 執行環境已暫停"
         },
         "verifying": "正在驗證檢查碼…",
         "stalled": "下載停滯：已 {{seconds}} 秒未收到資料。",
@@ -3383,7 +3384,11 @@
           "memory": "記憶體",
           "performance": "效能",
           "startup": "啟動"
-        }
+        },
+        "bundledCopy": "使用內建的原生 Bun AOT 執行環境執行背景輔助程式，加快啟動並減少記憶體用量。重新啟動後生效。關閉可切回 Electron。",
+        "killSwitched": "依遠端安全政策，已暫時停止使用 Bun AOT。Orca 會改用標準 Electron 執行環境。",
+        "disabledAfterFailure": "背景輔助程式啟動失敗，已在此版本中自動暫停使用 Bun AOT。請重新開啟此設定再試一次。",
+        "stayOnStandard": "繼續使用標準執行環境"
       },
       "slackQuestionCards": {
         "title": "Bots 的 Slack 提問卡片",
@@ -15058,7 +15063,11 @@
           "middleClickAriaLabel": "中鍵點選",
           "actionsLabelV2": "顯示操作",
           "openLinkLabel": "開啟連結",
-          "defaultBehaviorLabel": "使用預設行為"
+          "defaultBehaviorLabel": "使用預設行為",
+          "requireCmdClickForFilesLabel": "檔案需按住 ⌘ 點選",
+          "requireCtrlClickForFilesLabel": "檔案需按住 Ctrl 點選",
+          "plainClickNoneWebLinkHintMac": "終端機中的網頁連結也需要按住 ⌘ 點選。聊天中的網頁連結仍可直接點選開啟。",
+          "plainClickNoneWebLinkHintNonMac": "終端機中的網頁連結也需要按住 Ctrl 點選。聊天中的網頁連結仍可直接點選開啟。"
         },
         "PluginConsentDialog": {
           "reconsent": "自你核准後已變更",
@@ -25569,7 +25578,8 @@
           "botWorkActiveBlocker": "機器人工作進行中",
           "botWorkspaceSharedBlocker": "機器人需要使用",
           "botStorageUnverifiedBlocker": "機器人狀態未驗證",
-          "openPrBlocker": "開啟中的 PR"
+          "openPrBlocker": "開啟中的 PR",
+          "wslStoppedBlocker": "WSL 發行版無法使用"
         },
         "confirm": {
           "title_other": "刪除 {{count}} 個工作區？",
@@ -25603,7 +25613,8 @@
           "uncommittedFiles_other": "{{count}} 個未提交的檔案",
           "couldntCheck": "無法檢查變更",
           "unreachableReconnectOnly": "無法連線至 {{host}}。請重新連線以刪除。",
-          "uncommittedFiles_one": "{{count}} 個未提交的檔案"
+          "uncommittedFiles_one": "{{count}} 個未提交的檔案",
+          "wslStopped": "WSL 發行版無法使用時，無法檢查其 Git 狀態。"
         },
         "group": {
           "nothingLocal": "無本機內容"
@@ -26090,7 +26101,9 @@
             "save": "儲存"
           },
           "saveFailed": "無法儲存 AI 整理設定。",
-          "noAgent": "沒有可執行 AI 整理的代理程式。請在下方選擇一個。",
+          "noAgent": "請在下方選擇可用的代理程式。",
+          "defaultUnavailable": "預設代理程式無法使用，已保留目前的選擇。",
+          "missingCommand": "請輸入自訂命令或選擇其他代理程式。",
           "title": "整理",
           "label": "AI 整理",
           "description": "將文字傳送給 {{agent}}，修正標點、數字與口述更正，絕不傳送音訊。",
@@ -27661,11 +27674,6 @@
       "failedTitle": "有 {{count}} 個必要機密無法解析",
       "attentionTitle": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
-    },
-    "forcePushConfirm": {
-      "title": "強制推送",
-      "description": "這可能會覆寫 {{upstream}} 上其他人的提交。",
-      "descriptionRemote": "這可能會覆寫遠端上其他人的提交。"
     }
   },
   "agentsSidebarIntro": {
@@ -32196,7 +32204,6 @@
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "subWhere": "項目 {{number}} · {{chat}}",
         "showEarlier": "顯示較早的"
       },
       "activity": {
@@ -33377,7 +33384,7 @@
       "renameThreadNeedsHostUpdate": "請更新 {{host}} 上的 Orca，才能重新命名討論串。",
       "claimWindowFailed": "無法將此群組加入此視窗。",
       "attachmentsHostUnreachable": "無法連線至 {{host}}。請確認其處於線上且已連線，然後再試一次。",
-      "needsTwo": "請先建立至少兩個機器人，才能建立群組。"
+      "needsTwoBots": "群組至少需要兩個 bot。"
     },
     "googleSetup": {
       "receipt": {
@@ -36033,5 +36040,9 @@
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
     "status": "狀態指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
+    "startAndRetry": "啟動並重試"
   }
 }

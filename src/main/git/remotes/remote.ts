@@ -12,6 +12,7 @@ import {
   resolveEffectiveGitUpstream
 } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 
 import {
@@ -66,12 +67,12 @@ export async function gitPush(
     if (pushTarget) {
       await validateGitPushTarget(worktreePath, pushTarget, options)
     }
-    // Honor configured fork push targets; use origin/HEAD only for first publication.
+    const runGit: GitCommandRunner = (args) =>
+      gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    // Honor configured fork push targets; Git's default remote applies only to first publication.
     const resolution = pushTarget
       ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
-      : await resolveConfiguredGitPushTarget((args) =>
-          gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
-        )
+      : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
       throw new Error(resolution.message)
     }
@@ -87,9 +88,9 @@ export async function gitPush(
       '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? 'origin', 'HEAD'])
+        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
     ]
-    await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    await runGit(args)
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
