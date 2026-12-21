@@ -273,14 +273,17 @@ export class RuntimeHostedReviewCommands {
       draft: args.draft,
       ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
     }
-    const executionHostId = getStoredRepoExecutionHostId(repo)
     const result = executionOptions
-      ? await createHostedReview(repoPath, input, executionHostId, executionOptions)
-      : await createHostedReview(repoPath, input, executionHostId)
-    if (result.ok) {
-      this.deps.recordCreated(repo.id, result.number, result.url)
-    }
-    return result
+      ? await createHostedReview(
+          repoPath,
+          input,
+          getStoredRepoExecutionHostId(repo),
+          executionOptions
+        )
+      : await createHostedReview(repoPath, input, getStoredRepoExecutionHostId(repo))
+    return result.ok
+      ? (this.deps.recordCreated(repo.id, result.number, result.url), result)
+      : result
   }
 
   async createStackedHostedReview(
@@ -300,11 +303,11 @@ export class RuntimeHostedReviewCommands {
         ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
       },
       getStoredRepoExecutionHostId(repo),
-      executionOptions ?? {}
+      executionOptions
     )
-    if (result.ok) {
-      this.deps.recordCreated(repo.id, result.number, result.url)
-    }
-    return result
+    return result.ok
+      ? (this.deps.recordCreated(repo.id, result.number, result.url), result)
+      : result
   }
 }
+/* oxlint-disable max-lines */
