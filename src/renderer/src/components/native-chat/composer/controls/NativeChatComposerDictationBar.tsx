@@ -17,6 +17,7 @@ import { DICTATION_METER_WINDOW_MS } from '../../../../../../shared/speech/dicta
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 import { getDictationMeter, useDictationMeter } from '../../../dictation/dictation-meter-store'
 import type { DictationInlineSession } from '../../../dictation/dictation-inline-store'
+import { swallowHeldPlainEnterUntilKeyUp } from '../../../dictation/dictation-inline-guards'
 import {
   DICTATION_CLOUD_LIMIT_WARNING_SECONDS,
   DICTATION_FINISH_SPINNER_DELAY_MS,
@@ -235,6 +236,7 @@ export function NativeChatComposerDictationBar({
     event.preventDefault()
     event.stopImmediatePropagation()
     if (!event.repeat) {
+      swallowHeldPlainEnterUntilKeyUp()
       onSend()
     }
   })

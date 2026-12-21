@@ -18,8 +18,8 @@ export function NativeChatDictationButton({
   isDictating: boolean
   isHoldMode: boolean
   onToggle: () => void
-  onHoldStart: () => void
-  onHoldEnd: () => void
+  onHoldStart: (pointerId?: number) => void
+  onHoldEnd: (pointerId?: number) => void
   /** Compact 24px button for inline fields such as Needs-you "Other…" rows. */
   compact?: boolean
 }): React.JSX.Element {
@@ -44,21 +44,21 @@ export function NativeChatDictationButton({
               return
             }
             event.preventDefault()
-            onHoldStart()
+            onHoldStart(event.pointerId)
           }}
-          onPointerUp={() => {
+          onPointerUp={(event) => {
             if (holds) {
-              onHoldEnd()
+              onHoldEnd(event.pointerId)
             }
           }}
-          onPointerCancel={() => {
+          onPointerCancel={(event) => {
             if (holds) {
-              onHoldEnd()
+              onHoldEnd(event.pointerId)
             }
           }}
           onPointerLeave={(event) => {
             if (holds && event.buttons === 1) {
-              onHoldEnd()
+              onHoldEnd(event.pointerId)
             }
           }}
           className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}

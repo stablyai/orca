@@ -16,14 +16,20 @@ import {
   moveDictationDraft,
   registerDictationComposerTarget
 } from './dictation-composer-registry'
-import { DICTATION_CONTROL_EVENT, dispatchDictationControl } from './dictation-control-events'
+import {
+  DICTATION_CONTROL_EVENT,
+  dispatchDictationControl,
+  getDictationControlHoldId
+} from './dictation-control-events'
 import { DictationIndicator } from './DictationIndicator'
+import { createDictationHoldOwnership, resetDictationInlineGuards } from './dictation-inline-guards'
 import {
   captureDictationInsertionTarget,
   claimInlineDictationHost,
   IDLE_DICTATION_CLOCK,
   publishInlineDictationSession,
   resetInlineDictationStore,
+  resolveReadyDictationInsertionTarget,
   startDictationClock,
   transitionDictationClock,
   useInlineDictationSession,
@@ -68,6 +74,7 @@ function DictationHandoffHarness({ session }: { session: DictationInlineSession 
 }
 
 beforeEach(() => {
+  resetDictationInlineGuards()
   resetInlineDictationStore()
   useAppStore.setState({
     dictationState: 'idle',
@@ -77,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  resetDictationInlineGuards()
   resetInlineDictationStore()
   useAppStore.setState({
     dictationState: 'idle',
@@ -163,7 +171,7 @@ describe('inline bar to floating pill handoff timer', () => {
 })
 
 describe('hold-to-talk window release scoping', () => {
-  it('does not stop a newer recording when a cancelled hold pointer is later released', () => {
+  function enableHoldMode(): ReturnType<typeof useAppStore.getState>['settings'] {
     const prevSettings = useAppStore.getState().settings
     const defaults = getDefaultSettings('/tmp')
     useAppStore.setState({
@@ -172,7 +180,11 @@ describe('hold-to-talk window release scoping', () => {
         voice: { ...getDefaultVoiceSettings(), enabled: true, dictationMode: 'hold' }
       }
     })
+    return prevSettings
+  }
 
+  it('does not stop a newer recording when a cancelled hold pointer is later released', () => {
+    const prevSettings = enableHoldMode()
     const actions: string[] = []
     const onControl = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail === 'string') {
@@ -185,7 +197,7 @@ describe('hold-to-talk window release scoping', () => {
       const textareaRef = { current: { focus: vi.fn() } }
       const { result } = renderHook(() => useNativeChatDictation(textareaRef, false))
 
-      act(() => result.current.startHoldDictation())
+      act(() => result.current.startHoldDictation(1))
       expect(actions).toEqual(['start'])
 
       act(() => useAppStore.setState({ dictationState: 'listening' }))
@@ -200,13 +212,169 @@ describe('hold-to-talk window release scoping', () => {
       actions.length = 0
 
       act(() => {
-        window.dispatchEvent(new Event('pointerup'))
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }))
       })
       expect(actions).toEqual([])
     } finally {
       document.removeEventListener(DICTATION_CONTROL_EVENT, onControl)
       useAppStore.setState({ settings: prevSettings })
     }
+  })
+
+  it('ignores releases from other pointers and binds start/stop with matching hold IDs', () => {
+    const prevSettings = enableHoldMode()
+    const events: { action: string; holdId: number | undefined }[] = []
+    const onControl = (event: Event): void => {
+      if (event instanceof CustomEvent && typeof event.detail === 'string') {
+        events.push({ action: event.detail, holdId: getDictationControlHoldId(event) })
+      }
+    }
+    document.addEventListener(DICTATION_CONTROL_EVENT, onControl)
+
+    try {
+      const textareaRef = { current: { focus: vi.fn() } }
+      const { result } = renderHook(() => useNativeChatDictation(textareaRef, false))
+
+      act(() => result.current.startHoldDictation(7))
+      expect(events).toHaveLength(1)
+      const startHoldId = events[0].holdId
+      expect(startHoldId).toBeTypeOf('number')
+
+      // Another touch lifting elsewhere or on the button must not end pointer 7's hold.
+      act(() => {
+        result.current.stopHoldDictation(8)
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8 }))
+        window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 8 }))
+      })
+      expect(events).toHaveLength(1)
+
+      // Releasing the initiating pointer stops with the same hold ID.
+      act(() => {
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 }))
+      })
+      expect(events).toEqual([
+        { action: 'start', holdId: startHoldId },
+        { action: 'stop', holdId: startHoldId }
+      ])
+    } finally {
+      document.removeEventListener(DICTATION_CONTROL_EVENT, onControl)
+      useAppStore.setState({ settings: prevSettings })
+    }
+  })
+
+  it('keeps the hold armed when the IME owns Escape', () => {
+    const prevSettings = enableHoldMode()
+    const actions: string[] = []
+    const onControl = (event: Event): void => {
+      if (event instanceof CustomEvent && typeof event.detail === 'string') {
+        actions.push(event.detail)
+      }
+    }
+    document.addEventListener(DICTATION_CONTROL_EVENT, onControl)
+
+    try {
+      const textareaRef = { current: { focus: vi.fn() } }
+      const { result } = renderHook(() => useNativeChatDictation(textareaRef, false))
+
+      act(() => result.current.startHoldDictation(3))
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }))
+      })
+
+      act(() => {
+        result.current.stopHoldDictation(3)
+      })
+      expect(actions).toEqual(['start', 'stop'])
+    } finally {
+      document.removeEventListener(DICTATION_CONTROL_EVENT, onControl)
+      useAppStore.setState({ settings: prevSettings })
+    }
+  })
+
+  it('rejects stale hold-ID stops once a newer recording owns the controller', () => {
+    const owner = createDictationHoldOwnership()
+    owner.claim(1)
+    expect(owner.owns(1)).toBe(true)
+
+    owner.clear()
+    owner.claim(undefined)
+    expect(owner.owns(1)).toBe(false)
+    expect(owner.owns(undefined)).toBe(true)
+  })
+})
+
+describe('held Enter across inline-to-editor transition', () => {
+  it('swallows Enter repeats after the inline bar unmounts until keyup', () => {
+    const chatRoot = document.createElement('div')
+    chatRoot.setAttribute('data-native-chat-root', '')
+    chatRoot.tabIndex = 0
+    const editor = document.createElement('textarea')
+    const editorEnters: boolean[] = []
+    editor.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        editorEnters.push(event.repeat)
+      }
+    })
+    const barHost = document.createElement('div')
+    chatRoot.append(editor, barHost)
+    document.body.append(chatRoot)
+    chatRoot.focus()
+
+    const session: DictationInlineSession = {
+      scopeKey: SCOPE,
+      captureLive: true,
+      recordingStartedAt: 1_000,
+      recordingStoppedAt: null,
+      failure: null,
+      queued: null,
+      cleaning: false,
+      recordingKey: 3
+    }
+    const onSend = vi.fn()
+    useAppStore.setState({ dictationState: 'listening' })
+
+    const { unmount } = render(
+      <TooltipProvider>
+        <NativeChatComposerDictationBar session={session} sendDisabled={false} onSend={onSend} />
+      </TooltipProvider>,
+      { container: barHost }
+    )
+
+    // Initial body-focused plain Enter queues send in the inline bar.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    })
+    expect(onSend).toHaveBeenCalledTimes(1)
+
+    // Inline bar unmounts and focus returns to the editor while Enter is still held.
+    unmount()
+    editor.focus()
+
+    act(() => {
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: true,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+    })
+    expect(editorEnters).toEqual([])
+
+    // After keyup, a fresh intentional Enter reaches the editor normally.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }))
+      editor.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: false,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+    })
+    expect(editorEnters).toEqual([false])
   })
 })
 
@@ -242,7 +410,17 @@ describe('failed-recording target retention after draft handover', () => {
       const keptRef = {
         current: createDictationKeptRecording(target, createDictationTranscriptDelivery(), {})
       }
-      expect(captureDictationInsertionTarget('error', keptRef)).toBe(target)
+      const captured = captureDictationInsertionTarget('error', keptRef)
+      expect(captured).toEqual({ target, inherited: true })
+      expect(resolveReadyDictationInsertionTarget(captured, 'error', keptRef)).toBe(target)
+
+      // If focus moves to another chat while model readiness waits, drop the inherited target.
+      const otherChat = document.createElement('div')
+      otherChat.setAttribute('data-native-chat-root', '')
+      otherChat.tabIndex = 0
+      document.body.append(otherChat)
+      otherChat.focus()
+      expect(resolveReadyDictationInsertionTarget(captured, 'error', keptRef)).toBeNull()
     } finally {
       releaseHost()
       unregister()

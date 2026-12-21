@@ -145,15 +145,14 @@ function readActiveComposerScopeKey(
     : null
 }
 
-/** Preserves the owning composer only when its inline error bar is still hosted and owns focus. */
-export function captureDictationInsertionTarget(
-  phase: DictationState,
+export type CapturedDictationTarget = {
+  target: DictationInsertionTarget | null
+  inherited: boolean
+}
+
+function retainFailedComposerTarget(
   keptRef: RefObject<DictationKeptRecording | null>
 ): DictationInsertionTarget | null {
-  const captured = captureInsertionTarget()
-  if (captured || phase !== 'error') {
-    return captured
-  }
   const target = keptRef.current?.target
   if (
     target?.kind !== 'composer' ||
@@ -183,6 +182,30 @@ export function captureDictationInsertionTarget(
   }
   followDictationDraft(target)
   return target
+}
+
+/** Preserves the owning composer only when its inline error bar is still hosted and owns focus. */
+export function captureDictationInsertionTarget(
+  phase: DictationState,
+  keptRef: RefObject<DictationKeptRecording | null>
+): CapturedDictationTarget {
+  const captured = captureInsertionTarget()
+  if (captured || phase !== 'error') {
+    return { target: captured, inherited: false }
+  }
+  return { target: retainFailedComposerTarget(keptRef), inherited: true }
+}
+
+/** Revalidates an inherited failed-recording target after async model readiness completes. */
+export function resolveReadyDictationInsertionTarget(
+  initial: CapturedDictationTarget,
+  phase: DictationState,
+  keptRef: RefObject<DictationKeptRecording | null>
+): DictationInsertionTarget | null {
+  if (!initial.inherited || !initial.target) {
+    return initial.target
+  }
+  return captureDictationInsertionTarget(phase, keptRef).target
 }
 
 /** Keeps the inline dictation store synced with the active composer scope while dictation runs. */
