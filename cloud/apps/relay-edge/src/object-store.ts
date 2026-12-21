@@ -69,6 +69,18 @@ export type AssignResult = { outcome: AssignOutcome; assignmentEpoch: number }
 
 export type RunTransactionSync = <T>(operation: () => T) => T
 
+// Whether a push keeps the object's host data instead of installing its device set. Once the
+// edge director has assigned the host here (`native`: host-relay-director.ts DIRECTOR_URL_KEY),
+// the object alone holds the host's devices: phones paired and revoked since never reached the
+// legacy director's database. A legacy push for the account the row names, onto this cell while
+// the host is already here, then only sets the epoch (it still moves forward, so desktops
+// converge); the device set it carries (empty for a host the edge placed first, or a reclaim) is
+// ignored. A push for another account, a host moving onto this cell from another, and every push
+// to an object never assigned natively install the pushed set as before.
+export function keepsHostData(current: StoredAssignment | null, body: Pick<AssignBody, 'userId' | 'cellId'>, cellId: string, native: boolean): boolean {
+  return native && current !== null && current.cellId === cellId && body.cellId === cellId && current.userId === body.userId
+}
+
 export class ObjectStore implements AssignmentSource {
   readonly database: ObjectSqliteDatabase
   private readonly runTransactionSync: RunTransactionSync
@@ -117,11 +129,13 @@ export class ObjectStore implements AssignmentSource {
   }
 
   // Epochs only move forward. A host that moves onto the edge brings its full device set, which
-  // replaces the object's host data (the director exported the edge's set before any move away).
+  // replaces the object's host data (the director exported the edge's set before any move away),
+  // unless the object keeps it (keepsHostData; `native`, read by the caller before this call).
   // Stale and conflict answers carry the edge's epoch so the director can mint above it.
-  async applyAssignment(body: AssignBody, now = Date.now()): Promise<AssignResult> {
+  async applyAssignment(body: AssignBody, now = Date.now(), options: { native?: boolean } = {}): Promise<AssignResult> {
     return this.runTransactionSync(() => {
       const current = this.assignment()
+      const install = body.cellId === this.cellId && body.devices !== undefined && !keepsHostData(current, body, this.cellId, options.native === true)
       if (current && current.relayHostId !== body.relayHostId) { throw new Error('edge_assignment_host_mismatch') }
       if (current && body.assignmentEpoch < current.assignmentEpoch) { return { outcome: 'stale', assignmentEpoch: current.assignmentEpoch } }
       if (current && body.assignmentEpoch === current.assignmentEpoch) {
@@ -131,7 +145,7 @@ export class ObjectStore implements AssignmentSource {
         }
         // The move's first push may have landed without the director committing; its retry
         // carries the snapshot again. The director never re-pushes once the host is live here.
-        if (body.cellId === this.cellId && body.devices) { this.replaceHostData(body.devices) }
+        if (install && body.devices) { this.replaceHostData(body.devices) }
         this.sql.exec('DELETE FROM edge_move')
         return { outcome: 'unchanged', assignmentEpoch: current.assignmentEpoch }
       }
@@ -146,7 +160,7 @@ export class ObjectStore implements AssignmentSource {
         body.assignmentEpoch,
         now
       )
-      if (body.cellId === this.cellId && body.devices) { this.replaceHostData(body.devices) }
+      if (install && body.devices) { this.replaceHostData(body.devices) }
       this.sql.exec('DELETE FROM edge_move')
       return { outcome: 'applied', assignmentEpoch: body.assignmentEpoch }
     })
