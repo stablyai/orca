@@ -176,7 +176,7 @@ export function registerSettingsHandlers(
   ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
     const { setAgentHookRow } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
-    await setAgentHookRow(store, args)
+    return setAgentHookRow(store, args)
   })
 
   ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {

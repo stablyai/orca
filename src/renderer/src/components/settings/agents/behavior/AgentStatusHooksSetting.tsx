@@ -89,8 +89,8 @@ function DetectedAgentHookRows({
 
 type RowStates = {
   states: ReadonlyMap<string, AgentHookRowState> | null
-  /** Waits for the read a settled hook write started for this row, if any. */
-  settled: (agent: string) => Promise<void>
+  /** Shows the row a command returned, or waits for the read its settled hook write started. */
+  settled: (agent: string, row?: AgentHookRowState) => Promise<void>
 }
 
 /** Reads each row's hooks on disk while the list is open, and again for rows whose hook write settles. */
@@ -102,6 +102,10 @@ function useAgentHookRowStates(ids: string): RowStates {
     const latest = new Map<string, number>()
     const reading = new Map<string, Promise<void>>()
     let reads = 0
+    const show = (rows: readonly AgentHookRowState[]): void =>
+      setStates(
+        (current) => new Map([...(current ?? []), ...rows.map((row) => [row.agent, row] as const)])
+      )
     const read = async (agents: readonly string[]): Promise<void> => {
       if (!live) {
         return
@@ -112,13 +116,19 @@ function useAgentHookRowStates(ids: string): RowStates {
       // A later read of the same row is newer than this one.
       const fresh = rows.filter((row) => latest.get(row.agent) === ticket)
       if (live) {
-        setStates(
-          (current) =>
-            new Map([...(current ?? []), ...fresh.map((row) => [row.agent, row] as const)])
-        )
+        show(fresh)
       }
     }
-    settled.current = async (agent) => reading.get(agent)
+    settled.current = async (agent, row) => {
+      if (!row) {
+        return reading.get(agent)
+      }
+      // The command's own read supersedes any older read still in flight for this row.
+      latest.set(agent, ++reads)
+      if (live) {
+        show([row])
+      }
+    }
     const agents = ids.split(' ')
     // Every hook write, including this window's own, refreshes its rows here once.
     const unsubscribe = window.api.settings.onAgentHookOutcomes?.((outcomes) => {
@@ -134,7 +144,7 @@ function useAgentHookRowStates(ids: string): RowStates {
       unsubscribe?.()
     }
   }, [ids])
-  return { states, settled: (agent) => settled.current(agent) }
+  return { states, settled: (agent, row) => settled.current(agent, row) }
 }
 
 function AgentHookRows({
@@ -200,7 +210,7 @@ export function AgentHookRow({
         current?.id === id ? (failed ? { id, command, failed } : null) : current
       )
     void (window.api.settings.setAgentHookEnabled?.({ agent, ...command }) ?? Promise.resolve())
-      .then(() => settled(agent))
+      .then((row) => settled(agent, row))
       .then(
         () => settle(false),
         () => settle(true)

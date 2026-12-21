@@ -27,7 +27,8 @@ export const settingsApi = {
     agent: string
     enabled: boolean
     retry?: boolean
-  }): Promise<void> => ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
+  }): Promise<AgentHookRowState | undefined> =>
+    ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 
   getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>
     ipcRenderer.invoke('settings:get-agent-hook-rows', agents),

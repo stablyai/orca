@@ -29,7 +29,7 @@ export type SettingsApi = {
     agent: string
     enabled: boolean
     retry?: boolean
-  }) => Promise<void>
+  }) => Promise<AgentHookRowState | undefined>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
   /** Agents whose hook write just settled, from any window, the CLI or startup. */
   onAgentHookOutcomes?: (callback: (agents: string[]) => void) => () => void

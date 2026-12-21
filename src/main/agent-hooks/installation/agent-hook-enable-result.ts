@@ -41,7 +41,7 @@ export async function readAgentHookRows(store: HookStore, args: unknown) {
 }
 
 /** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
-export async function setAgentHookRow(store: HookStore, args: unknown): Promise<void> {
+export async function setAgentHookRow(store: HookStore, args: unknown) {
   const name = field(args, 'agent')
   const agent = typeof name === 'string' ? normalizeAgentHookWriteTarget(name) : null
   const enabled = field(args, 'enabled')
@@ -50,12 +50,20 @@ export async function setAgentHookRow(store: HookStore, args: unknown): Promise<
   }
   // Turning off an agent that is already off removes hooks still on disk, such as a removal failed before a restart.
   const alreadyOff = !enabled && !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-  const leftover =
-    alreadyOff &&
-    (await getManagedAgentHookStatuses([agent])).some((status) => status.managedHooksPresent)
+  const status = alreadyOff
+    ? (await getManagedAgentHookStatuses([agent])).find((entry) => entry.agent === agent)
+    : undefined
+  const leftover = status?.managedHooksPresent === true
   // The read yields, so the save rechecks the choice as it lands and never reverses a newer turn-on.
   const retry = field(args, 'retry') === true || alreadyOff
-  await (
+  const written = await (
     await saveAgentHookEdit(store, {}, { agent, enabled, retry, leftover })
   ).hookResult
+  // Nothing left to remove writes nothing, so no outcome refreshes the row; hand back what the read found.
+  return alreadyOff &&
+    !leftover &&
+    !written.length &&
+    !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+    ? { agent, present: status ? false : null }
+    : undefined
 }

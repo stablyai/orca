@@ -206,6 +206,14 @@ describe('agent hook install failures', () => {
     expect(heard).toEqual([['codex']])
   })
 
+  it('hands back the row when Try again finds the hooks of a turned-off agent already gone', async () => {
+    const { store } = profile(admitted(['pi']))
+    expect(await setAgentHookRow(store, { agent: 'codex', enabled: false, retry: true })).toEqual({
+      agent: 'codex',
+      present: false
+    })
+  })
+
   it('publishes only agents a hook write touched, never a skip', () => {
     const heard: string[][] = []
     const stop = onAgentHookOutcomes((agents) => heard.push(agents))
