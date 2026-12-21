@@ -56,6 +56,7 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
       <div
+        data-inactive-chat-header={entry.isFocusedGroup ? undefined : ''}
         className={cn(
           'flex shrink-0 items-center border-b p-1',
           entry.isFocusedGroup && 'bg-accent'
@@ -66,7 +67,6 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
           size="sm"
           className="h-auto min-w-0 flex-1 text-left"
           onClick={() => focusWorkspaceChatSplitPane(entry)}
-          data-pane-activation-guard={entry.isFocusedGroup ? undefined : ''}
           aria-pressed={entry.isFocusedGroup}
         >
           <span className="flex w-full min-w-0 flex-col gap-0.5">
