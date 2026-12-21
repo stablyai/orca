@@ -1,5 +1,6 @@
 import type { PluginStatusBarItemPatch } from '../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import { projectPluginPanelIcon } from '../discovery/plugin-list-projection'
 
 /** Which install of a plugin set the changes: a new folder, manifest (an update) or dev code
  *  edit (a worker restart) starts over. */
@@ -25,7 +26,13 @@ export class PluginStatusBarState {
   ): void {
     const items = this.revisions.get(pluginKey) === revision ? this.overrides[pluginKey] : {}
     this.revisions.set(pluginKey, revision)
-    const merged = { ...items?.[itemId], ...patch }
+    const { icon, ...rest } = patch
+    // Why both keys: a new icon of either kind replaces the old one of the other kind.
+    const display =
+      icon === undefined
+        ? rest
+        : { ...rest, icon: undefined, iconPath: undefined, ...projectPluginPanelIcon(icon) }
+    const merged = { ...items?.[itemId], ...display }
     // Why replace, not mutate: listeners and the renderer compare snapshots by identity.
     this.overrides = { ...this.overrides, [pluginKey]: { ...items, [itemId]: merged } }
     this.emit()
