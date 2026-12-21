@@ -24213,6 +24213,9 @@
       "runReplyLabel": "명령에 응답",
       "runReplyPlaceholder": "응답을 입력하고 Enter로 보내기",
       "runStop": "중지",
+      "runReplyRefused": "터미널이 응답을 받지 않았습니다",
+      "runStopRefused": "터미널이 중지를 받지 않았습니다",
+      "runTooLong": "이 블록은 너무 길어 여기서 실행할 수 없습니다. 터미널에 복사하세요",
       "runShowOutput": "출력 표시",
       "runHideOutput": "출력 숨기기",
       "reply": {

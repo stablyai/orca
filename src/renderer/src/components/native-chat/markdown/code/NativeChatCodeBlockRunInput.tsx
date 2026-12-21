@@ -18,16 +18,23 @@ export function NativeChatCodeBlockRunInput({
   const t = useTranslate()
   const [line, setLine] = useState('')
   const [sending, setSending] = useState(false)
+  // What the terminal did not take; a refused reply also stays in the box.
+  const [refused, setRefused] = useState<'reply' | 'stop' | null>(null)
   const send = (): void => {
     if (sending) {
       return
     }
     setSending(true)
+    setRefused(null)
     void input
       .send(line)
       .then(() => setLine(''))
-      .catch(() => {})
+      .catch(() => setRefused('reply'))
       .finally(() => setSending(false))
+  }
+  const stop = (): void => {
+    setRefused(null)
+    void input.interrupt().catch(() => setRefused('stop'))
   }
   return (
     <div className="mt-1.5 flex items-center gap-2">
@@ -59,11 +66,14 @@ export function NativeChatCodeBlockRunInput({
           className="min-w-0 flex-1 rounded-md border border-chat-code-border bg-transparent px-2 py-1 font-mono text-chat-code text-chat-code-foreground placeholder:text-chat-foreground-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       )}
-      <button
-        type="button"
-        onClick={() => void input.interrupt().catch(() => {})}
-        className={ACTION_CLASS}
-      >
+      {refused ? (
+        <span role="status" className="shrink-0 font-sans text-xs text-destructive">
+          {refused === 'reply'
+            ? t('components.native-chat.runReplyRefused', 'The terminal did not take the reply')
+            : t('components.native-chat.runStopRefused', 'The terminal did not take Stop')}
+        </span>
+      ) : null}
+      <button type="button" onClick={stop} className={ACTION_CLASS}>
         {t('components.native-chat.runStop', 'Stop')}
       </button>
     </div>

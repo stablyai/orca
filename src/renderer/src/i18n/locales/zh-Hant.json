@@ -25279,6 +25279,9 @@
       "runReplyLabel": "回覆指令",
       "runReplyPlaceholder": "輸入回覆，按 Enter 傳送",
       "runStop": "停止",
+      "runReplyRefused": "終端機未接收該回覆",
+      "runStopRefused": "終端機未接收停止",
+      "runTooLong": "此程式碼區塊太長，無法在此執行；請將其複製到終端機",
       "runShowOutput": "顯示輸出",
       "runHideOutput": "隱藏輸出",
       "reply": {

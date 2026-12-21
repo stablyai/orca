@@ -5,9 +5,9 @@ const MARK = '__orca_run_0123456789abcdef0123456789abcdef'
 
 describe('codeBlockRunHostCommand', () => {
   it('runs only what the chat would offer Play on, and only in a POSIX shell', () => {
-    expect(codeBlockRunHostCommand({ script: 'echo hi', shell: 'bash' }, 'posix', MARK)).toContain(
-      MARK
-    )
+    expect(
+      codeBlockRunHostCommand({ script: 'echo hi', shell: 'bash' }, 'posix', MARK).command
+    ).toContain(MARK)
     expect(() =>
       codeBlockRunHostCommand({ script: 'echo hi', shell: 'bash' }, 'powershell', MARK)
     ).toThrow('code_block_run_shell_unsupported')

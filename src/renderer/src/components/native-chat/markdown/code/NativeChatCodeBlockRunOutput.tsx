@@ -2,7 +2,10 @@ import React from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { CodeBlockRunState } from '../../../../../../shared/code-block-terminal-run'
+import {
+  CODE_BLOCK_RUN_TOO_LONG,
+  type CodeBlockRunState
+} from '../../../../../../shared/code-block-terminal-run'
 import { codeBlockRunOutputSegments } from '../../../../../../shared/code-block-run-output-links'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatCodeBlockRunInput } from './NativeChatCodeBlockRunInput'
@@ -104,7 +107,12 @@ export function NativeChatCodeBlockRunOutput({
           ? t('components.native-chat.runTimedOut', 'Stopped after running too long')
           : state.reason === 'closed'
             ? t('components.native-chat.runClosed', 'The terminal closed before it finished')
-            : (state.message ?? t('components.native-chat.runFailed', 'Could not run it'))
+            : state.message === CODE_BLOCK_RUN_TOO_LONG
+              ? t(
+                  'components.native-chat.runTooLong',
+                  'This block is too long to run here; copy it into a terminal'
+                )
+              : (state.message ?? t('components.native-chat.runFailed', 'Could not run it'))
   const failed = state.status === 'failed' || (state.status === 'done' && state.exitCode !== 0)
   const toggleLabel = hidden
     ? t('components.native-chat.runShowOutput', 'Show output')

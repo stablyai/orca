@@ -25262,6 +25262,9 @@
       "runReplyLabel": "Komuta yanıt ver",
       "runReplyPlaceholder": "Bir yanıt yazın, göndermek için Enter",
       "runStop": "Durdur",
+      "runReplyRefused": "Terminal yanıtı almadı",
+      "runStopRefused": "Terminal Durdur komutunu almadı",
+      "runTooLong": "Bu blok burada çalıştırmak için çok uzun; bir terminale kopyalayın",
       "runShowOutput": "Çıktıyı göster",
       "runHideOutput": "Çıktıyı gizle",
       "reply": {

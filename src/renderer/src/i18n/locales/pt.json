@@ -26697,6 +26697,9 @@
       "runReplyLabel": "Responder ao comando",
       "runReplyPlaceholder": "Digite uma resposta, Enter para enviar",
       "runStop": "Parar",
+      "runReplyRefused": "O terminal não aceitou a resposta",
+      "runStopRefused": "O terminal não aceitou Parar",
+      "runTooLong": "Este bloco é longo demais para ser executado aqui; copie-o para um terminal",
       "harnessSwitch": {
         "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
         "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",

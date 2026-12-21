@@ -24198,6 +24198,9 @@
       "runReplyLabel": "コマンドに応答",
       "runReplyPlaceholder": "応答を入力し、Enter で送信",
       "runStop": "停止",
+      "runReplyRefused": "ターミナルが応答を受け付けませんでした",
+      "runStopRefused": "ターミナルが停止を受け付けませんでした",
+      "runTooLong": "このブロックは長すぎてここでは実行できません。ターミナルにコピーしてください",
       "reply": {
         "action": "返信",
         "showOriginal": "元のメッセージを表示",

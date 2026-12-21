@@ -56,7 +56,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
       )
       // Per run and made here, so neither the block nor the client can end its read early.
       const mark = `__orca_run_${randomUUID().replaceAll('-', '')}`
-      const command = codeBlockRunHostCommand(
+      const { command, env } = codeBlockRunHostCommand(
         { script: params.script, shell: params.shell },
         shell,
         mark
@@ -72,6 +72,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
           // Spawned in the shell the script was checked for, even if the setting changes meanwhile.
           ...(windowsShell ? { shellOverride: windowsShell } : {}),
           command,
+          env,
           startupCommandDelivery: 'shell-ready',
           title: 'Code block',
           focus: false,

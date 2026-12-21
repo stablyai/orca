@@ -22872,6 +22872,9 @@
       "runReplyLabel": "回复命令",
       "runReplyPlaceholder": "输入回复，按 Enter 发送",
       "runStop": "停止",
+      "runReplyRefused": "终端未接收该回复",
+      "runStopRefused": "终端未接收停止",
+      "runTooLong": "此代码块太长，无法在此运行；请将其复制到终端",
       "runShowOutput": "显示输出",
       "runHideOutput": "隐藏输出",
       "context": {
