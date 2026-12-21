@@ -48,12 +48,17 @@ function classifyOpenCodeAgentResponse(options: {
   if (!agents.success || agents.data.location.directory !== options.directory) {
     return { kind: 'invalid' }
   }
-  const primary = agents.data.data
-    .map((item) => agent.safeParse(item))
-    .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
-  return primary?.success
-    ? { kind: 'ready', context: { primaryAgent: primary.data.id } }
-    : { kind: 'pending' }
+  const parsedEntries = agents.data.data.map((item) => agent.safeParse(item))
+  const primary = parsedEntries.find(
+    (item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden
+  )
+  if (primary?.success) {
+    return { kind: 'ready', context: { primaryAgent: primary.data.id } }
+  }
+  if (parsedEntries.length > 0 && parsedEntries.every((item) => !item.success)) {
+    return { kind: 'invalid' }
+  }
+  return { kind: 'pending' }
 }
 
 export function parseOpenCodeLaunchModelContext(options: {
@@ -108,24 +113,21 @@ export async function probeOpenCodeLaunchModelContext(options: {
     })
   })
   let failed = false
-  child.on('error', () => {
+  const childFailed = new AbortController()
+  const markFailed = (): void => {
     failed = true
-  })
+    childFailed.abort()
+  }
+  child.on('error', markFailed)
   child.once('exit', () => {
     rootExited = true
-    failed = true
+    markFailed()
   })
   child.stdout.on('data', output.write)
-  child.stdout.on('error', () => {
-    failed = true
-  })
-  child.stderr.on('error', () => {
-    failed = true
-  })
+  child.stdout.on('error', markFailed)
+  child.stderr.on('error', markFailed)
   child.stderr.resume()
-  child.stdin.on('error', () => {
-    failed = true
-  })
+  child.stdin.on('error', markFailed)
   child.stdin.end()
   let context: OpenCodeLaunchModelContext | null = null
   let stopped = false
@@ -135,6 +137,7 @@ export async function probeOpenCodeLaunchModelContext(options: {
     }
     const signal = AbortSignal.any([
       AbortSignal.timeout(10_000),
+      childFailed.signal,
       ...(options.signal ? [options.signal] : [])
     ])
     let address: string | undefined
@@ -166,7 +169,7 @@ export async function probeOpenCodeLaunchModelContext(options: {
       }
       while (!failed && !signal.aborted) {
         const agents = await readAgents()
-        if (signal.aborted) {
+        if (failed || signal.aborted) {
           break
         }
         const parsed = classifyOpenCodeAgentResponse({

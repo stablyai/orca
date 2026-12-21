@@ -170,6 +170,7 @@ describe('probeOpenCodeLaunchModelContext', () => {
         jsonResponse({
           location: { directory: '/qa/project' },
           data: [
+            { unexpected: true },
             { id: 'explore', mode: 'subagent' },
             { id: 'compaction', mode: 'primary', hidden: true },
             { id: 'build', mode: 'primary', hidden: false }
@@ -230,6 +231,11 @@ describe('probeOpenCodeLaunchModelContext', () => {
   it('fails fast without polling on permanent invalid responses', async () => {
     const invalidResponses = [
       () => jsonResponse({ location: { directory: '/other/project' }, data: [] }),
+      () =>
+        jsonResponse({
+          location: { directory: '/qa/project' },
+          data: [{ unexpected: true }, { id: '' }]
+        }),
       () => jsonResponse({ unexpected: true }),
       () => jsonResponse({ error: 'internal error' }, 500)
     ]
@@ -245,8 +251,14 @@ describe('probeOpenCodeLaunchModelContext', () => {
         cwd: '/qa/project',
         env: {}
       })
+      let settled = false
+      void probe.then(() => {
+        settled = true
+      })
       activeChild.stdout.write('server listening on http://127.0.0.1:43125\n')
 
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled).toBe(true)
       await expect(probe).resolves.toBeNull()
       expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(stopSupervisedChildProcess).toHaveBeenCalledTimes(1)
@@ -302,10 +314,48 @@ describe('probeOpenCodeLaunchModelContext', () => {
     expect(settled).toBe(false)
 
     activeChild.emit('exit', 1, null)
-    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(0)
 
+    expect(settled).toBe(true)
     await expect(probe).resolves.toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(stopSupervisedChildProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts an in-flight /api/agent poll and ignores late responses after child exit', async () => {
+    let inFlightSignal: AbortSignal | null | undefined
+    let resolveSecondFetch: ((response: Response) => void) | undefined
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ location: { directory: '/qa/project' }, data: [] }))
+      .mockImplementationOnce((_input, init) => {
+        inFlightSignal = init?.signal
+        return new Promise<Response>((resolve) => {
+          resolveSecondFetch = resolve
+        })
+      })
+
+    const probe = probeOpenCodeLaunchModelContext({
+      executable: '/usr/local/bin/opencode',
+      cwd: '/qa/project',
+      env: {}
+    })
+    activeChild.stdout.write('server listening on http://127.0.0.1:43128\n')
+
+    await vi.advanceTimersByTimeAsync(100)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(inFlightSignal?.aborted).toBe(false)
+
+    activeChild.emit('exit', 1, null)
+    expect(inFlightSignal?.aborted).toBe(true)
+
+    resolveSecondFetch?.(
+      jsonResponse({
+        location: { directory: '/qa/project' },
+        data: [{ id: 'build', mode: 'primary', hidden: false }]
+      })
+    )
+
+    await expect(probe).resolves.toBeNull()
     expect(stopSupervisedChildProcess).toHaveBeenCalledTimes(1)
   })
 })
