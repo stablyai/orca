@@ -1,3 +1,8 @@
+import {
+  isAgentHookWriteAllowed,
+  readAgentHookAdmissionPhase,
+  type AgentHookWriteSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -22,7 +27,8 @@ type NavigationSettings = Partial<
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
   >
->
+> &
+  NonNullable<AgentHookWriteSettings>
 
 type ServiceDeps = {
   reconcileConfig: typeof reconcileClaudeAgentViewConfig
@@ -65,10 +71,38 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
+  private getSettings?: () => NavigationSettings
+  private fallbackSettings?: NavigationSettings
+
+  setSettingsReader(read: () => NavigationSettings): void {
+    this.getSettings = read
+  }
+
+  private currentSettings(): NavigationSettings | undefined {
+    return this.getSettings?.() ?? this.fallbackSettings
+  }
+
+  private canEnable = (): boolean => {
+    const live = this.currentSettings()
+    return (
+      live?.claudeSubagentNavigationEnabled !== false &&
+      isAgentStatusHooksEnabledForAgent(live, 'claude') &&
+      isAgentHookWriteAllowed(live, 'claude')
+    )
+  }
+
   reconcile(settings: NavigationSettings): Promise<void> {
+    if (!this.getSettings) {
+      this.fallbackSettings = settings
+    }
     const enabled =
       settings.claudeSubagentNavigationEnabled !== false &&
       isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (enabled && !this.canEnable()) {
+      this.key = undefined
+      this.pluginRoot = undefined
+      return this.tail
+    }
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
@@ -79,6 +113,20 @@ export class ClaudeAgentViewService {
     this.pluginRoot = undefined
     const generation = ++this.generation
     return this.enqueue(async () => {
+      let cancelled = false
+      const shouldContinue = (): boolean => {
+        if (!cancelled && this.canEnable()) {
+          return true
+        }
+        cancelled = true
+        if (generation === this.generation) {
+          this.key = undefined
+        }
+        return false
+      }
+      if (enabled && !shouldContinue()) {
+        return
+      }
       const env = enabled ? await this.deps.loginEnv() : process.env
       // Without Claude, leave its config untouched: neither add the binding nor remove one.
       const writesConfig = !enabled || (await this.deps.claudeOnPath(settings).catch(() => false))
@@ -99,9 +147,21 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
+        if (enabled && !shouldContinue()) {
+          return
+        }
+        await this.deps.reconcileConfig(
+          join(dir, 'settings.json'),
+          enabled,
+          enabled && readAgentHookAdmissionPhase(this.currentSettings()) !== null
+            ? shouldContinue
+            : undefined
+        )
       }
-      const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
+      const root =
+        enabled && shouldContinue()
+          ? await this.deps.ensurePlugin(this.userDataPath, shouldContinue)
+          : undefined
       if (generation === this.generation) {
         this.pluginRoot = root
       }
@@ -115,8 +175,14 @@ export class ClaudeAgentViewService {
     }
     this.configs.add(dir)
     return this.enqueue(async () => {
-      if (this.writesConfig) {
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
+      if (this.writesConfig && (!this.enabled || this.canEnable())) {
+        await this.deps.reconcileConfig(
+          join(dir, 'settings.json'),
+          this.enabled,
+          this.enabled && readAgentHookAdmissionPhase(this.currentSettings()) !== null
+            ? this.canEnable
+            : undefined
+        )
       }
     })
   }
@@ -145,7 +211,7 @@ export class ClaudeAgentViewService {
   }
 
   read(configDir = this.defaultConfig): { pluginDir: string; configDir: string } | undefined {
-    return this.pluginRoot && this.configs.has(resolve(configDir))
+    return this.pluginRoot && this.canEnable() && this.configs.has(resolve(configDir))
       ? { pluginDir: this.pluginRoot, configDir }
       : undefined
   }

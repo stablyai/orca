@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { describeClaudeProfile, claudeProfileMarkerPath } from '../claude-profile-paths'
+import { provisionClaudeAccountProfile } from './claude-profile-setup'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -135,4 +137,119 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer account-fake'
     }
   })
+})
+
+it('keeps the original source identity across denied setup, account edits and a later CLI refresh', async () => {
+  const userHome = join(dir, 'personal')
+  const home = join(userHome, '.claude')
+  mkdirSync(home, { recursive: true })
+  const profile = describeClaudeProfile(dir, 'account', {
+    executionHostId: 'local',
+    runtime: 'host'
+  })
+  const source = join(home, 'settings.json')
+  const target = join(profile.home, 'settings.json')
+  const record = join(profile.home, '..', 'settings-sync.json')
+  const hook = (command: string) => ({ hooks: [{ type: 'command', command }] })
+  const user = hook('user-stop')
+  const managed = hook('/home/user/.orca/agent-hooks/claude-hook.sh')
+  const statusLine = {
+    type: 'command',
+    command: '/home/user/.orca/agent-hooks/claude-statusline.sh'
+  }
+  writeFileSync(
+    source,
+    JSON.stringify({ hooks: { Stop: [managed, user] }, statusLine, model: 'opus' })
+  )
+  writeFileSync(join(home, 'keybindings.json'), '{}')
+  writeFileSync(join(home, 'orca-agent-view.json'), '{}')
+  let allowed = false
+  const setup = () =>
+    provisionClaudeAccountProfile({
+      dataRoot: dir,
+      profile,
+      userHome,
+      shouldContinue: () => allowed,
+      installHooks: null
+    })
+  await setup()
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    hooks: { Stop: [user] },
+    model: 'opus'
+  })
+  expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(false)
+  expect(existsSync(join(profile.home, 'orca-agent-view.json'))).toBe(false)
+  expect(existsSync(claudeProfileMarkerPath(profile))).toBe(false)
+  const initial = readFileSync(record, 'utf8')
+  const edited = {
+    hooks: { Stop: [user, hook('account-stop')] },
+    statusLine: { type: 'command', command: 'personal' },
+    model: 'opus'
+  }
+  writeFileSync(target, JSON.stringify(edited))
+  allowed = true
+  await setup()
+  expect(readFileSync(record, 'utf8')).toBe(initial)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(edited)
+  expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(true)
+  allowed = false
+  writeFileSync(source, JSON.stringify({ hooks: { Stop: [hook('replacement')] }, model: 'opus' }))
+  await setup()
+  expect(JSON.parse(readFileSync(target, 'utf8')).hooks).toEqual({ Stop: [hook('replacement')] })
+})
+
+it('honors revocation during profile provisioning before settings publish and retries setup', async () => {
+  const userHome = join(dir, 'personal')
+  const home = join(userHome, '.claude')
+  mkdirSync(home, { recursive: true })
+  const profile = describeClaudeProfile(dir, 'account', {
+    executionHostId: 'local',
+    runtime: 'host'
+  })
+  const source = join(home, 'settings.json')
+  writeFileSync(
+    source,
+    JSON.stringify({
+      model: 'opus',
+      statusLine: { type: 'command', command: '/home/user/.orca/agent-hooks/claude-statusline.sh' }
+    })
+  )
+  let allowed = true
+  onRead.current = (file) => {
+    if (file === source) {
+      allowed = false
+    }
+  }
+  const setup = () =>
+    provisionClaudeAccountProfile({
+      dataRoot: dir,
+      profile,
+      userHome,
+      shouldContinue: () => allowed,
+      installHooks: ({ configDir }) => {
+        const configPath = join(configDir, 'settings.json')
+        writeFileSync(
+          configPath,
+          JSON.stringify({ model: 'opus', hooks: { Stop: [{ command: 'installed' }] } })
+        )
+        return {
+          agent: 'claude',
+          state: 'installed',
+          configPath,
+          managedHooksPresent: true,
+          detail: null
+        }
+      }
+    })
+  await setup()
+  const target = join(profile.home, 'settings.json')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'opus' })
+  expect(existsSync(claudeProfileMarkerPath(profile))).toBe(false)
+  onRead.current = () => {}
+  allowed = true
+  await setup()
+  expect(JSON.parse(readFileSync(target, 'utf8')).hooks).toEqual({
+    Stop: [{ command: 'installed' }]
+  })
+  expect(existsSync(claudeProfileMarkerPath(profile))).toBe(true)
 })

@@ -1,3 +1,4 @@
+import { removeManagedHooks, removeManagedStatusLine } from '../../../claude/hooks/hook-settings'
 import { randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -175,6 +176,33 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
+function preserveManagedEntries(
+  settings: Record<string, unknown>,
+  current: Record<string, unknown>
+): void {
+  for (const key of ['hooks', 'statusLine']) {
+    if (settings[key] === current[key]) {
+      continue
+    }
+    const strip = key === 'hooks' ? removeManagedHooks : removeManagedStatusLine
+    if (strip(current).changed) {
+      settings[key] = current[key]
+    } else if (Object.hasOwn(settings, key)) {
+      const filtered = strip(settings)
+      if (!filtered.changed) {
+        continue
+      }
+      if (Object.hasOwn(current, key)) {
+        settings[key] = current[key]
+      } else if (key === 'hooks' && Object.keys(filtered.config.hooks ?? {}).length) {
+        settings.hooks = filtered.config.hooks
+      } else {
+        delete settings[key]
+      }
+    }
+  }
+}
+
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
 export async function provisionClaudeProfile(args: {
   profileHome: string
@@ -184,6 +212,7 @@ export async function provisionClaudeProfile(args: {
   platform?: NodeJS.Platform
   /** Before the setup marker, a folder in the profile is one Claude made, not one the user owns. */
   firstSetup?: boolean
+  shouldContinue?: () => boolean
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -215,6 +244,15 @@ export async function provisionClaudeProfile(args: {
       if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
+      const lower = name.toLowerCase()
+      if (
+        args.shouldContinue &&
+        (lower === 'keybindings.json' || lower === 'orca-agent-view.json')
+      ) {
+        return args.shouldContinue()
+          ? copyClaudeProfileFile(source, target, undefined, args.shouldContinue)
+          : 'absent'
+      }
       return name === 'CLAUDE.md' && imported
         ? copyClaudeProfileFile(source, target, () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT))
         : copyClaudeProfileFile(source, target)
@@ -225,7 +263,14 @@ export async function provisionClaudeProfile(args: {
       join(defaultHome, 'settings.json'),
       join(args.profileHome, 'settings.json'),
       // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
+      join(dirname(args.profileHome), 'settings-sync.json'),
+      args.shouldContinue
+        ? (settings, current) => {
+            if (!args.shouldContinue?.()) {
+              preserveManagedEntries(settings, current)
+            }
+          }
+        : undefined
     )
   )
   const statePath = (configDir: string | undefined): Promise<string> =>

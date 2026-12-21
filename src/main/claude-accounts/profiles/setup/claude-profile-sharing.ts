@@ -61,7 +61,8 @@ export function linkClaudeProfileDirectory(
 export function copyClaudeProfileFile(
   source: string,
   target: string,
-  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText
+  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText,
+  shouldContinue?: () => boolean
 ): ClaudeProfileSurfaceOutcome {
   let desired: Buffer
   let mode: number
@@ -85,6 +86,9 @@ export function copyClaudeProfileFile(
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
+  }
+  if (shouldContinue?.() === false) {
+    return 'absent'
   }
   writeFileAtomically(target, desired, { mode })
   return 'synced'

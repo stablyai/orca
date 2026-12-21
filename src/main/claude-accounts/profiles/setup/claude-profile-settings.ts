@@ -150,7 +150,8 @@ function mergeSettings(
 export function syncClaudeProfileSettings(
   source: string,
   target: string,
-  record: string
+  record: string,
+  beforeWrite?: (settings: Record<string, unknown>, current: Record<string, unknown>) => void
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -167,7 +168,9 @@ export function syncClaudeProfileSettings(
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
-  let planned: { read: string; settings: Record<string, unknown> } | undefined
+  let planned:
+    | { read: string; settings: Record<string, unknown>; current: Record<string, unknown> }
+    | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -182,6 +185,12 @@ export function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
+      // Project only the destination. The record always identifies the unmodified source.
+      beforeWrite?.(planned.settings, planned.current)
+      if (beforeWrite && JSON.stringify(planned.settings) === read) {
+        outcome = 'unchanged'
+        continue
+      }
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
       })
@@ -196,7 +205,7 @@ export function syncClaudeProfileSettings(
     if (unchanged) {
       outcome = 'unchanged'
     }
-    planned = { read, settings }
+    planned = { read, settings, current: current.kind === 'present' ? current.value : {} }
   }
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
