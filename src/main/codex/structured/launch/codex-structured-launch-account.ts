@@ -109,17 +109,28 @@ export function codexRunAccount(
 
 function authFileVersion(home: string): string | null {
   let descriptor: number | undefined
+  let version: string | null = null
   try {
-    descriptor = openSync(join(home, 'auth.json'), constants.O_RDONLY | constants.O_NONBLOCK)
+    descriptor = openSync(
+      join(home, 'auth.json'),
+      constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOCTTY ?? 0)
+    )
     const file = fstatSync(descriptor, { bigint: true })
-    return file.isFile() ? fileStatSignature(file) : null
+    if (file.isFile()) {
+      version = fileStatSignature(file)
+    }
   } catch {
-    return null
+    version = null
   } finally {
     if (descriptor !== undefined) {
-      closeSync(descriptor)
+      try {
+        closeSync(descriptor)
+      } catch {
+        version = null
+      }
     }
   }
+  return version
 }
 
 type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv }
