@@ -49,18 +49,18 @@ const STRICT_ORCA_SCRIPT_PATH =
 const CMD_PANE = 'if\\s+not\\s+defined\\s+ORCA_PANE_KEY\\s+if\\s+not\\s+defined\\s+ORCA_AGENT_PANE'
 const mkW = (e: string, q: string, a: string, f: string, t: string) =>
   new RegExp(
-    `^${e}${q}\\(${CMD_PANE}\\s+(?:exit\\s+0|\\(echo\\s+${f}${a}\\s+exit\\s+0\\))\\)\\s+${a}\\s+${t}${q}$`,
+    `^${e}${q}\\(${CMD_PANE}\\s+(?:exit\\s+0|\\(echo\\s+${f}${a}\\s+exit\\s+0\\))\\)\\s+${a}[ \\t]+${t}${q}$`,
     'i'
   )
 const BC =
   '([A-Za-z]:\\\\(?:[A-Za-z0-9_.~-]+\\\\)*System32\\\\cmd\\.exe)\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+'
 const FC = '([A-Za-z]:\\/(?:[A-Za-z0-9_.~-]+\\/)*System32\\/cmd\\.exe)\\s+\\/d\\/v:off\\/c\\s+'
 const CMD_WRAPS = [
-  mkW('()', '', '&', '(\\{\\}|\\{"continue":true\\})', '(.+)'),
-  mkW(FC, '"', '&', '(\\{\\})', '([^"\\r\\n]+)'),
-  mkW(BC, '"', '&', '(\\{\\})', '([^"\\r\\n]+)'),
-  mkW(`'${BC.replace(')\\s+', ")'\\s+")}`, '', '&', '(\\{\\})', '(.+)'),
-  mkW(BC, '', '\\^&', '(\\{\\})', '(.+)')
+  mkW('()', '', '&', '(\\{\\}|\\{"continue":true\\})', '(\\S[^\\r\\n]*)'),
+  mkW(FC, '"', '&', '(\\{\\})', '([^"\\s][^"\\r\\n]*)'),
+  mkW(BC, '"', '&', '(\\{\\})', '([^"\\s][^"\\r\\n]*)'),
+  mkW(`'${BC.replace(')\\s+', ")'\\s+")}`, '', '&', '(\\{\\})', '(\\S[^\\r\\n]*)'),
+  mkW(BC, '', '\\^&', '(\\{\\})', '(\\S[^\\r\\n]*)')
 ] as const
 const LEGACY_KIRO_PS_PREFIX = /^if\s+defined\s+ORCA_PANE_KEY\s+/i
 const CANONICAL_POWERSHELL_EXE =
