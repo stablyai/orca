@@ -8,6 +8,7 @@ import type { CreateWorktreeArgsWithSystemProvenance } from '../ipc-context-sche
 import { getFolderWorkspaceInstanceId, mergeFolderWorkspace } from '../folder-workspace-model'
 import { resolveWorktreeCreateDisplayNameRequest } from '../creation/worktree-display-name'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { getCommittedStoreTrustedOrcaHooks } from '../../../runtime/client/mutate-trusted-orca-hooks'
 import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup
@@ -123,7 +124,11 @@ export async function createFolderWorkspace(
     worktree,
     settings: store.getSettings(),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo),
-    shouldUseSetupRunner: true
+    shouldUseSetupRunner: true,
+    trust: {
+      trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store),
+      repos: store.getRepos()
+    }
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
   const warning = [prepared?.warning, materializedTaskFolder?.staleBaseWarning]
