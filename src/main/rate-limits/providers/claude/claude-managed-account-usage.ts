@@ -69,27 +69,35 @@ async function readInactiveClaudeAccountUsage(
   if (await blockedWslDistroForPath(guestRoot)) {
     return claudeUsageUnavailable()
   }
-  const timeout = AbortSignal.timeout(INACTIVE_WSL_READ_TIMEOUT_MS)
-  const wslSignal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-  const read = router
-    .accountUsagePreparation(distro, account.id)
-    .then((auth) =>
-      wslSignal.aborted
-        ? claudeUsageUnavailable()
-        : readLogin(auth, { ...options, signal: wslSignal })
-    )
-    .catch(() => claudeUsageUnavailable())
-  return new Promise<ProviderRateLimits>((resolve) => {
-    const onTimeout = (): void => resolve(claudeUsageUnavailable())
-    if (timeout.aborted) {
-      return onTimeout()
-    }
-    timeout.addEventListener('abort', onTimeout, { once: true })
-    void read.then((result) => {
-      timeout.removeEventListener('abort', onTimeout)
-      resolve(result)
+  if (options.signal?.aborted) {
+    return claudeUsageUnavailable()
+  }
+  const ac = new AbortController()
+  const onAbort = () => ac.abort()
+  options.signal?.addEventListener('abort', onAbort, { once: true })
+  const timer = setTimeout(onAbort, INACTIVE_WSL_READ_TIMEOUT_MS)
+  timer.unref?.()
+  try {
+    const read = router
+      .accountUsagePreparation(distro, account.id)
+      .then((a) =>
+        ac.signal.aborted
+          ? claudeUsageUnavailable()
+          : readLogin(a, { ...options, signal: ac.signal })
+      )
+      .catch(() => claudeUsageUnavailable())
+    return await new Promise<ProviderRateLimits>((resolve) => {
+      const done = () => resolve(claudeUsageUnavailable())
+      if (ac.signal.aborted) {
+        return done()
+      }
+      ac.signal.addEventListener('abort', done, { once: true })
+      void read.then((r) => (ac.signal.removeEventListener('abort', done), resolve(r)))
     })
-  })
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onAbort)
+  }
 }
 
 /** Accounts that resolve to the same home are one login, so they share one read. */

@@ -161,12 +161,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       claude: this.withFetchingStatus(previousState.claude, 'claude')
     })
 
-    await this.watchHostCredential(
-      'claude',
-      claudeTarget.runtime,
-      this.claudeWatchConfigDir(claudeAuthPreparation),
-      claudeSignal
-    )
+    const watchDir = this.claudeWatchConfigDir(claudeAuthPreparation)
+    await this.watchHostCredential('claude', claudeTarget.runtime, watchDir, claudeSignal)
     if (
       signal.aborted ||
       (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
@@ -182,6 +178,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
+              explicit: options?.force === true,
+              previousReading: previousState.claude,
               signal: claudeSignal
             })
       )

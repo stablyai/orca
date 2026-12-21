@@ -118,6 +118,7 @@ export async function claimClaudeResetGrant(args: {
     return 'failed'
   }
   let dispatched = false
+  let transportEntered = false
   let resetSnapshot: A.ClaudeResetPostSnapshot | null = null
   try {
     const response = await requestClaudeOAuthEndpoint(
@@ -133,8 +134,11 @@ export async function claimClaudeResetGrant(args: {
         }),
         timeoutMs: CLAUDE_RESET_CLAIM_TIMEOUT_MS,
         shouldAbortBeforeSend: args.shouldAbortBeforeSend,
+        checkBeforeSend: () => {
+          H.assertClaudeEndpointAllowed(precheck.homeKey, precheck.tokenDigest, 'reset-post', true)
+          transportEntered = true
+        },
         onBeforeDispatch: () => {
-          H.assertClaudeResetPostAllowed(homeInput, args.token)
           dispatched = true
           resetSnapshot = A.invalidateClaudeUsageCacheForReset(precheck.homeKey)
         }
@@ -142,26 +146,26 @@ export async function claimClaudeResetGrant(args: {
       args.signal,
       args.account
     )
-    if (response.status === 401 || response.status === 403 || response.status === 429) {
-      await H.recordClaudeResponseDenial(
-        precheck.homeKey,
-        precheck.tokenDigest,
-        'reset-post',
-        response
-      )
-      const outcome = response.status === 429 ? 'rateLimited' : 'authError'
-      console.warn('[claude-reset-grants] redeem failed', { status: response.status, outcome })
-      return outcome
-    }
     if (!response.ok) {
-      if (response.status === 400 && resetSnapshot) {
-        A.restoreClaudeBaseCacheAfterRefusedPost(resetSnapshot)
-      }
-      console.warn('[claude-reset-grants] redeem failed', {
-        status: response.status,
-        outcome: 'failed'
-      })
-      return 'failed'
+      const s = response.status
+      const outcome: ClaudeRateLimitResetOutcome =
+        s === 429 ? 'rateLimited' : s === 401 || s === 403 ? 'authError' : 'failed'
+      await (outcome === 'failed'
+        ? response.body?.cancel().catch(() => {})
+        : H.recordClaudeResponseDenial(
+            precheck.homeKey,
+            precheck.tokenDigest,
+            'reset-post',
+            response
+          ))
+      const denyTok = s === 401 || s === 403 ? precheck.tokenDigest : undefined
+      void (
+        resetSnapshot &&
+        (s === 400 || denyTok) &&
+        A.restoreClaudeBaseCacheAfterRefusedPost(resetSnapshot, denyTok)
+      )
+      console.warn('[claude-reset-grants] redeem failed', { status: s, outcome })
+      return outcome
     }
     A.invalidateClaudeUsageCacheForReset(precheck.homeKey)
     const raw: unknown = await response.json().catch(() => null)
@@ -178,16 +182,16 @@ export async function claimClaudeResetGrant(args: {
     if (error instanceof H.ClaudeAdmissionHeldError) {
       return error.status === 429 ? 'rateLimited' : 'authError'
     }
-    if (dispatched) {
-      A.invalidateClaudeUsageCacheForReset(precheck.homeKey)
-    }
-    const outcome = dispatched
-      ? 'unconfirmed'
-      : error instanceof DOMException &&
-          error.name === 'AbortError' &&
-          (args.signal?.aborted || args.shouldAbortBeforeSend?.())
-        ? 'staleOffer'
-        : 'failed'
+    const abortedPre =
+      error instanceof DOMException &&
+      error.name === 'AbortError' &&
+      (args.signal?.aborted || args.shouldAbortBeforeSend?.())
+    const proxyPre =
+      error instanceof Error &&
+      /^(?:Proxy settings are invalid|Unsupported proxy)/.test(error.message)
+    const sent = dispatched || (transportEntered && !abortedPre && !proxyPre)
+    void (sent && A.invalidateClaudeUsageCacheForReset(precheck.homeKey))
+    const outcome = sent ? 'unconfirmed' : abortedPre ? 'staleOffer' : 'failed'
     if (outcome !== 'staleOffer') {
       console.warn('[claude-reset-grants] redeem failed', {
         outcome,
@@ -234,16 +238,27 @@ export async function executeClaudeResetGrant(args: {
       getClaudeResetOffers(r).some((o) => o.grantId === args.grantId)
     )
   }
-  const [credentials, organizationUuid] = staleOffer()
-    ? [{ token: null }, null]
-    : await Promise.all([
-        readClaudeOAuthCredentials(resolveClaudeOAuthCredentialReadOptions(auth)),
-        resolveClaudeOrganizationUuid(auth)
-      ])
   if (staleOffer()) {
     return { outcome: 'staleOffer' }
   }
-  if (!credentials.token || !organizationUuid) {
+  if (H.checkClaudeRateLimitHold(H.resolveClaudeUsageHomeKey(auth))) {
+    return args.isStopped() || !args.isChargedAccountActive()
+      ? { outcome: 'rateLimited' }
+      : { outcome: 'rateLimited', state: await args.getState() }
+  }
+  const credOpts = resolveClaudeOAuthCredentialReadOptions(auth)
+  const [credentials, organizationUuid] = await Promise.all([
+    A.readClaudeCredentialsShared(
+      JSON.stringify(credOpts ?? null),
+      (s) => readClaudeOAuthCredentials(credOpts, s),
+      args.signal
+    ),
+    resolveClaudeOrganizationUuid(auth)
+  ])
+  if (staleOffer()) {
+    return { outcome: 'staleOffer' }
+  }
+  if (!credentials?.token || !organizationUuid) {
     return { outcome: 'authError' }
   }
   const outcome = await claimClaudeResetGrant({

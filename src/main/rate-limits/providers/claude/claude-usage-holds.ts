@@ -1,295 +1,243 @@
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { claudeConfigFolderKey } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { isSameUsageSlot } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type {
   ProviderRateLimits,
-  RateLimitWindow,
-  UsageReadingAccount
+  RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCaseInsensitiveRuntimeRoot } from '../../../../shared/file-access/cross-platform-path'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { createOAuthUsageError, OAuthUsageError } from './claude-oauth-usage-error'
+import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
+import { isSameClaudeUsageReset } from './claude-usage-window'
 
 export type ClaudeUsageEndpoint = 'base' | 'grant' | 'reset-post'
-export type ClaudeUsageAdmissionOutcome =
-  | 'network-dispatched'
-  | 'cache-hit'
-  | 'coalesced'
-  | 'cached-429-hold'
-  | 'cached-auth-or-400-hold'
-  | 'fresh-http-denial'
-export type ClaudeUsageHomeInput = {
-  configDir?: string | null
-  runtime?: 'host' | 'wsl'
-  wslDistro?: string | null
-}
+type Ep = ClaudeUsageEndpoint
+type Held = 'cached-429-hold' | 'cached-auth-or-400-hold'
+type LiveOut = 'network-dispatched' | 'cache-hit' | 'coalesced' | 'fresh-http-denial'
+export type ClaudeUsageAdmissionOutcome = LiveOut | Held
+type HomeIn = { configDir?: string | null; runtime?: 'host' | 'wsl'; wslDistro?: string | null }
+export type ClaudeUsageHomeInput = HomeIn
 export class ClaudeAdmissionHeldError extends OAuthUsageError {
-  constructor(
-    msg: string,
-    status: number,
-    readonly admissionOutcome: 'cached-429-hold' | 'cached-auth-or-400-hold',
-    readonly retryAtMs?: number
-  ) {
-    super(msg, status, status !== 400, retryAtMs ? Math.max(1, retryAtMs - Date.now()) : null)
+  readonly admissionOutcome: Held
+  readonly retryAtMs?: number
+  constructor(h: { error: OAuthUsageError; outcome: Held; retryAtMs?: number }) {
+    super(h.error.message, h.error.status, h.error.status !== 400, h.error.retryAfterMs)
+    this.admissionOutcome = h.outcome
+    this.retryAtMs = h.retryAtMs
   }
 }
-
 export const REUSE_WINDOW_MS = 10_000
 export const CACHE_RETENTION_MS = 60_000
 export const MAX_HOME_SLOTS = 64
+const MAX_HOMES = 2048
+const MAX_BLK = 32
 const FLOORS = [300_000, 900_000, 1_800_000, 3_600_000] as const
 const MAX_HOLD = 86_400_000
-
-type RateHold = { retryAtMs: number; message: string }
-type BlockedEntry = { status: 400 | 401 | 403; message: string; recordedAt: number }
-type HomeHolds = { rateLimit: RateHold | null; strikes: number; blocked: Map<string, BlockedEntry> }
-
-const byHome = new Map<string, HomeHolds>()
-let overflow: { hold: RateHold | null; strikes: number } = { hold: null, strikes: 0 }
-let hostDenials = 0
-let randomFn: () => number = Math.random
-
-export function resolveClaudeUsageHomeKey(input?: ClaudeUsageHomeInput): string {
-  const raw = input?.configDir?.trim() || path.join(homedir(), '.claude')
-  const isWsl = input?.runtime === 'wsl'
-  const folded = claudeConfigFolderKey(raw) || raw
-  const foldWin = !isWsl && process.platform === 'win32' && isCaseInsensitiveRuntimeRoot(raw)
-  const dir = foldWin ? folded.toLowerCase() : folded
-  return isWsl ? `wsl:${(input?.wslDistro ?? '').trim().toLowerCase()}:${dir}` : `host:${dir}`
+const WSL_UNC = /^(?:\\\\|\/\/)(?:wsl\.localhost|wsl\$)[\\/]+([^\\/]+)([\\/][\s\S]*)?$/i
+const MSG = {
+  r: 'Claude usage is rate limited right now.',
+  v: 'OAuth token revoked.',
+  s: 'OAuth token is missing the required user:profile scope.',
+  a: 'OAuth token rejected.',
+  u: 'Claude usage is unavailable.'
+} as const
+type R = keyof typeof MSG
+type Blk = { s: 400 | 401 | 403; r: R; at: number }
+type Home = {
+  rate: { at: number; n: number; seq: number } | null
+  ovAt: number
+  blk: Map<string, Blk>
+  last?: [string, Blk]
 }
-
+const byHome = new Map<string, Home>()
+let lastPrune = -1
+let hostDenials = 0
+let rand: () => number = Math.random
 export const hashClaudeUsageToken = (t: string) => createHash('sha256').update(t).digest('hex')
 export const getClaudeUsageHostDenialCount = () => hostDenials
-
-function getHolds(key: string, now: number): HomeHolds | null {
-  if (byHome.has(key)) {
-    return byHome.get(key)!
+export const getClaudeRateLimitSeq = (k: string) => byHome.get(k)?.rate?.seq ?? 0
+export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
+  void (rand = fn ?? Math.random)
+const normP = (p: string) => path.posix.normalize(p).replace(/\/+$/, '') || '/'
+export function resolveClaudeUsageHomeKey(i?: HomeIn): string {
+  const raw = i?.configDir?.trim() ? i.configDir : path.join(homedir(), '.claude')
+  const wsl = raw.match(WSL_UNC)
+  if (wsl) {
+    const d = wsl[1].toLowerCase()
+    const g = normP((wsl[2] ?? '/').replace(/\\/g, '/'))
+    const wd = (i?.wslDistro?.trim() || d).toLowerCase()
+    return i?.runtime === 'wsl' ? `wsl:${wd}:${g}` : `host://wsl/${d}${g === '/' ? '' : g}`
   }
-  if (byHome.size >= MAX_HOME_SLOTS) {
-    for (const [k, v] of byHome) {
-      if ((v.rateLimit?.retryAtMs ?? 0) <= now && !v.blocked.size) {
-        byHome.delete(k)
-      }
-    }
-    if (byHome.size >= MAX_HOME_SLOTS) {
-      return null
-    }
+  if (i?.runtime === 'wsl') {
+    return `wsl:${(i.wslDistro ?? '').trim().toLowerCase()}:${normP(raw)}`
   }
-  const h: HomeHolds = { rateLimit: null, strikes: 0, blocked: new Map() }
-  byHome.set(key, h)
+  const win =
+    /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+\\)/.test(raw) ||
+    (process.platform === 'win32' && raw.startsWith('//'))
+  const n = win ? path.win32.normalize(raw).replace(/\\/g, '/').replace(/\/+$/, '') || '/' : null
+  return `host:${n ? (process.platform === 'win32' ? n.toLowerCase() : n) : normP(raw)}`
+}
+const cls = (s: number, m?: string): R => {
+  const a = s === 403 && m?.includes('user:profile') ? 's' : m && /revoked/i.test(m) ? 'v' : 'a'
+  return s === 429 ? 'r' : s === 400 ? 'u' : a
+}
+const mkE = (s: number, r: R, at?: number, t = Date.now()) =>
+  new OAuthUsageError(MSG[r], s, s !== 400, at ? Math.max(1, at - t) : null)
+const blkOf = (h: Home | undefined, k: string) =>
+  h?.blk.get(k) ?? (h?.last?.[0] === k ? h.last[1] : undefined)
+export const checkClaudeRateLimitHold = (k: string, t = Date.now()) => {
+  const r = byHome.get(k)?.rate
+  return r && r.at > t ? { retryAtMs: r.at, message: MSG.r } : null
+}
+export function checkClaudeEndpointHold(
+  k: string,
+  d: string,
+  ep: Ep,
+  exp: boolean,
+  t = Date.now()
+) {
+  const h = byHome.get(k)
+  const rAt = h?.rate && h.rate.at > t ? h.rate.at : 0
+  const b = !rAt ? (blkOf(h, d) ?? blkOf(h, `${ep}\0${d}`)) : undefined
+  const hit = b && (b.s !== 400 || !exp || t - b.at < REUSE_WINDOW_MS)
+  const at = rAt || (!hit && h && h.ovAt > t ? h.ovAt : 0)
+  return at
+    ? { outcome: 'cached-429-hold' as const, error: mkE(429, 'r', at, t), retryAtMs: at }
+    : hit
+      ? { outcome: 'cached-auth-or-400-hold' as const, error: mkE(b.s, b.r) }
+      : null
+}
+export function assertClaudeEndpointAllowed(k: string, d: string, ep: Ep, exp: boolean) {
+  const h = checkClaudeEndpointHold(k, d, ep, exp)
+  if (h) {
+    throw new ClaudeAdmissionHeldError(h)
+  }
+}
+export function checkClaudeResetPostAdmission(i?: HomeIn, tok = '', t = Date.now()) {
+  const homeKey = resolveClaudeUsageHomeKey(i)
+  const tokenDigest = hashClaudeUsageToken(tok)
+  const h = checkClaudeEndpointHold(homeKey, tokenDigest, 'reset-post', true, t)
+  const outcome =
+    h?.outcome === 'cached-429-hold' ? ('rateLimited' as const) : ('authError' as const)
+  return h ? { allowed: false as const, outcome } : { allowed: true as const, homeKey, tokenDigest }
+}
+const getHome = (key: string, t: number): Home => {
+  let h = byHome.get(key)
+  if (!h) {
+    const dead = (v: Home) => (v.rate?.at ?? 0) <= t && v.ovAt <= t && !v.blk.size && !v.last
+    void (
+      byHome.size >= MAX_HOMES &&
+      t > lastPrune &&
+      ((lastPrune = t), byHome.forEach((v, k) => dead(v) && byHome.delete(k)))
+    )
+    void (byHome.size >= MAX_HOMES && byHome.delete(byHome.keys().next().value!))
+    byHome.set(key, (h = { rate: null, ovAt: 0, blk: new Map() }))
+  }
   return h
 }
-
-function holdUntil(
-  prev: number,
-  strikes: number,
-  ra: string | number | null | undefined,
-  now: number
-) {
-  const floor = FLOORS[Math.min(Math.max(1, strikes) - 1, FLOORS.length - 1)]
-  const parsed =
-    typeof ra === 'number'
-      ? Number.isFinite(ra) && ra > 0
-        ? Math.min(MAX_HOLD, Math.ceil(ra))
-        : 0
-      : (parseUsageRetryAfterMs(ra ?? null, now) ?? 0)
-  const base = Math.max(parsed, floor)
-  const cap = Math.min(Math.floor(base * 0.2), 120_000)
-  const jitter = Math.floor(Math.min(1, Math.max(0, randomFn())) * cap)
-  return Math.max(prev, now + Math.min(MAX_HOLD, base + jitter))
-}
-
-const mkErr = (s: number, m: string, at?: number, now = Date.now()) =>
-  new OAuthUsageError(m, s, s !== 400, at ? Math.max(1, at - now) : null)
-
-export function checkClaudeRateLimitHold(key: string, now = Date.now()): RateHold | null {
-  const active = byHome.has(key) ? byHome.get(key)!.rateLimit : overflow.hold
-  return active && active.retryAtMs > now ? active : null
-}
-
-export function checkClaudeEndpointHold(
-  key: string,
-  digest: string,
-  ep: 'base' | 'grant',
-  explicit: boolean,
-  now = Date.now()
-) {
-  const rate = checkClaudeRateLimitHold(key, now)
-  if (rate) {
-    return {
-      outcome: 'cached-429-hold' as const,
-      error: mkErr(429, rate.message, rate.retryAtMs, now),
-      retryAtMs: rate.retryAtMs
-    }
-  }
-  const h = byHome.get(key)
-  const auth = h?.blocked.get(digest)
-  const bad = auth ? undefined : h?.blocked.get(`${ep}\0${digest}`)
-  const err = auth
-    ? mkErr(auth.status, auth.message)
-    : bad && (!explicit || now - bad.recordedAt < REUSE_WINDOW_MS)
-      ? mkErr(400, bad.message)
-      : null
-  return err ? { outcome: 'cached-auth-or-400-hold' as const, error: err } : null
-}
-
-export function checkClaudeResetPostAdmission(
-  input?: ClaudeUsageHomeInput,
-  token = '',
-  now = Date.now()
-) {
-  const homeKey = resolveClaudeUsageHomeKey(input)
-  const tokenDigest = hashClaudeUsageToken(token)
-  return checkClaudeRateLimitHold(homeKey, now)
-    ? { allowed: false as const, outcome: 'rateLimited' as const }
-    : byHome.get(homeKey)?.blocked.has(tokenDigest)
-      ? { allowed: false as const, outcome: 'authError' as const }
-      : { allowed: true as const, homeKey, tokenDigest }
-}
-
-export function assertClaudeResetPostAllowed(
-  input: ClaudeUsageHomeInput | undefined,
-  token: string
-) {
-  const r = checkClaudeResetPostAdmission(input, token)
-  if (!r.allowed) {
-    const is429 = r.outcome === 'rateLimited'
-    const outcome = is429 ? 'cached-429-hold' : 'cached-auth-or-400-hold'
-    throw new ClaudeAdmissionHeldError(r.outcome, is429 ? 429 : 401, outcome)
-  }
-}
-
+type RA = string | number | null | undefined
 export function recordClaudeHttpDenialSync(
-  key: string,
-  digest: string,
-  ep: ClaudeUsageEndpoint,
-  status: number,
-  ra?: string | number | null,
+  k: string,
+  d: string,
+  ep: Ep,
+  st: number,
+  ra?: RA,
   msg?: string,
-  now = Date.now()
-): { retryAtMs?: number; enrich: (m: string) => void } | null {
-  if (![429, 401, 403].includes(status) && !(status === 400 && ep !== 'reset-post')) {
+  t = Date.now()
+) {
+  if (![429, 401, 403].includes(st) && !(st === 400 && ep !== 'reset-post')) {
     return null
   }
   hostDenials += 1
-  const h = getHolds(key, now)
-  const enrich = (t: { message: string }) => (m: string) => void (m && (t.message = m))
-  if (status === 429) {
-    const strikes = Math.min((h ? h.strikes : overflow.strikes) + 1, FLOORS.length)
-    const prev = (h ? h.rateLimit?.retryAtMs : overflow.hold?.retryAtMs) ?? 0
-    const retryAtMs = holdUntil(prev, strikes, ra, now)
-    const hold: RateHold = { retryAtMs, message: msg || 'Claude usage is rate limited right now.' }
-    if (h) {
-      h.strikes = strikes
-      h.rateLimit = hold
-    } else {
-      overflow = { hold, strikes }
-    }
-    return { retryAtMs, enrich: enrich(hold) }
+  const h = getHome(k, t)
+  if (st === 429) {
+    const n = Math.min((h.rate?.n ?? 0) + 1, FLOORS.length)
+    const num = typeof ra === 'number' && Number.isFinite(ra) && ra > 0 ? Math.ceil(ra) : 0
+    const p =
+      typeof ra === 'number' ? Math.min(MAX_HOLD, num) : parseUsageRetryAfterMs(ra ?? null, t)
+    const b = Math.max(p ?? 0, FLOORS[n - 1])
+    const j = Math.floor(Math.min(1, Math.max(0, rand())) * Math.min(Math.floor(b * 0.2), 120_000))
+    const at = Math.max(h.rate?.at ?? 0, t + Math.min(MAX_HOLD, b + j))
+    h.rate = { at, n, seq: (h.rate?.seq ?? 0) + 1 }
+    return { retryAtMs: at, enrich: (_m: string) => {} }
   }
-  const st: 400 | 401 | 403 = status === 400 ? 400 : status === 401 ? 401 : 403
-  const entry: BlockedEntry = {
-    status: st,
-    message: msg || `OAuth API returned ${status}`,
-    recordedAt: now
-  }
-  if (h) {
-    const k = st === 400 ? `${ep}\0${digest}` : digest
-    if (!h.blocked.has(k) && h.blocked.size >= 32) {
-      h.blocked.delete(h.blocked.keys().next().value!)
-    }
-    h.blocked.set(k, entry)
-  }
-  return { enrich: enrich(entry) }
+  const s: 400 | 401 | 403 = st === 400 ? 400 : st === 401 ? 401 : 403
+  const e: Blk = { s, r: cls(s, msg), at: t }
+  const bk = s === 400 ? `${ep}\0${d}` : d
+  const drop = (v: Blk, id: string) =>
+    v.s === 400 && t - v.at >= CACHE_RETENTION_MS && h.blk.delete(id)
+  void (!h.blk.has(bk) && h.blk.size >= MAX_BLK && h.blk.forEach(drop))
+  void (h.blk.has(bk) || h.blk.size < MAX_BLK
+    ? h.blk.set(bk, e)
+    : ((h.last = [bk, e]), (h.ovAt = Math.max(h.ovAt, t + FLOORS[0]))))
+  return { enrich: (m: string) => void (s !== 400 && (e.r = cls(s, m))) }
 }
-
-export function recordClaudeResponseDenial(
-  key: string,
-  digest: string,
-  ep: ClaudeUsageEndpoint,
-  res: Response
-) {
-  const h = recordClaudeHttpDenialSync(key, digest, ep, res.status, res.headers.get('retry-after'))
-  return h
-    ? createOAuthUsageError(res).then(
-        (e) => h.enrich(e.message),
-        () => {}
-      )
-    : Promise.resolve()
+export function recordClaudeResponseDenial(k: string, d: string, ep: Ep, res: Response) {
+  const h = recordClaudeHttpDenialSync(k, d, ep, res.status, res.headers.get('retry-after'))
+  const noop = () => {}
+  return h ? createOAuthUsageError(res).then((e) => h.enrich(e.message), noop) : Promise.resolve()
 }
-
-export function resetClaudeUsageHolds(homeKey?: string): void {
-  if (homeKey) {
-    byHome.delete(homeKey)
-    return
-  }
-  byHome.clear()
-  overflow = { hold: null, strikes: 0 }
-  hostDenials = 0
-  randomFn = Math.random
-}
+export const resetClaudeUsageHolds = (k?: string) =>
+  void (k
+    ? byHome.delete(k)
+    : (byHome.clear(), (lastPrune = -1), (hostDenials = 0), (rand = Math.random)))
 export const clearClaudeBadRequestHold = (k: string, ep: 'base' | 'grant', d: string) =>
-  void byHome.get(k)?.blocked.delete(`${ep}\0${d}`)
-export const decayClaudeRateLimitStrike = (k: string) => {
-  const h = byHome.get(k)
-  if (h && h.strikes > 0) {
-    h.strikes -= 1
-  }
-}
-export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
-  void (randomFn = fn ?? Math.random)
-
+  ((h, bk) => void (h?.blk.delete(bk), h?.last?.[0] === bk && (h.last = undefined)))(
+    byHome.get(k),
+    `${ep}\0${d}`
+  )
+export const decayClaudeRateLimitStrike = (k: string, seq: number) =>
+  ((h) => void (h && ((h.ovAt = 0), h.rate?.seq === seq && h.rate.n > 0 && (h.rate.n -= 1))))(
+    byHome.get(k)
+  )
 type Win = RateLimitWindow | null | undefined
-type GrantEligOpts = {
-  includeResetGrants?: boolean
+const liveW = (x: Win, t: number) => !x?.resetsAt || x.resetsAt > t
+const sameW = (n: Win, p: Win, t: number, z = false) =>
+  Boolean(
+    n &&
+    p &&
+    liveW(p, t) &&
+    liveW(n, t) &&
+    n.usedPercent >= p.usedPercent &&
+    (n.usedPercent > 0 || (z && p.usedPercent <= 0)) &&
+    (p.resetsAt == null || n.resetsAt == null || isSameClaudeUsageReset(n.resetsAt, p.resetsAt))
+  )
+const idxLim = (l: string) =>
+  l === 'five_hour' ? 0 : l === 'seven_day' ? 1 : l === 'seven_day_overage_included' ? 2 : -1
+type ReadAcc = NonNullable<ClaudeRateLimitFetchOptions['authPreparation']>['readingAccount']
+type EligOpts = Pick<
+  ClaudeRateLimitFetchOptions,
+  'includeResetGrants' | 'explicit' | 'previousReading'
+> & {
   runtime?: 'host' | 'wsl'
-  explicit?: boolean
   authProvenance: string
-  readingAccount?: UsageReadingAccount
-  previousReading?: ProviderRateLimits | null
+  readingAccount?: ReadAcc
   now?: number
 }
-const urgent = (w: Win, now: number) =>
-  w != null && w.usedPercent >= 90 && (w.resetsAt == null || w.resetsAt > now)
-const didReset = (n: Win, p: Win, now: number): boolean =>
-  !n
-    ? Boolean(p?.resetsAt && p.resetsAt <= now)
-    : (n.resetsAt != null && n.resetsAt <= now) ||
-      (n.usedPercent <= 0 && (!p || p.usedPercent > 0)) ||
-      Boolean(
-        p &&
-        (n.usedPercent < p.usedPercent ||
-          (p.resetsAt != null && n.resetsAt != null && n.resetsAt > p.resetsAt + 60_000))
-      )
-
-export function isClaudeResetGrantEligible(base: ProviderRateLimits, o: GrantEligOpts): boolean {
-  const now = o.now ?? Date.now()
+export function isClaudeResetGrantEligible(base: ProviderRateLimits, o: EligOpts): boolean {
+  const t = o.now ?? Date.now()
   if (o.includeResetGrants === false || o.runtime === 'wsl') {
     return false
   }
-  const prev = o.previousReading
-  const wins: [Win, Win][] = [
-    [base.session, prev?.session],
-    [base.weekly, prev?.weekly],
-    [base.fableWeekly, prev?.fableWeekly]
+  const p = o.previousReading
+  const w: [Win, Win][] = [
+    [base.session, p?.session],
+    [base.weekly, p?.weekly],
+    [base.fableWeekly, p?.fableWeekly]
   ]
-  if (o.explicit === true || wins.some(([w]) => urgent(w, now))) {
+  if (o.explicit || w.some(([x]) => x && x.usedPercent >= 90 && liveW(x, t))) {
     return true
   }
-  const g = prev?.status === 'ok' ? prev.claudeResetGrants : null
-  const m = prev?.usageMetadata
-  if (
-    !prev ||
-    !g ||
-    (o.readingAccount && !isSameUsageSlot(m?.readingAccount, o.readingAccount)) ||
-    (m?.authProvenance && m.authProvenance !== o.authProvenance)
-  ) {
+  const g = p?.status === 'ok' ? p.claudeResetGrants : null
+  const m = p?.usageMetadata
+  const idOk = o.readingAccount && isSameUsageSlot(m?.readingAccount, o.readingAccount)
+  if (!g || !idOk || !m?.authProvenance || m.authProvenance !== o.authProvenance) {
     return false
   }
-  const idx = (l: string) => (l === 'five_hour' ? 0 : l === 'seven_day_overage_included' ? 2 : 1)
   return g.exhausted.length
-    ? g.exhausted.some((l) => !didReset(...wins[idx(l)], now))
-    : g.atLimit === true && wins.every(([n, p]) => !didReset(n, p, now))
+    ? g.exhausted.some((l) => idxLim(l) >= 0 && sameW(...w[idxLim(l)], t))
+    : g.atLimit === true &&
+        w.some(([n, pr]) => sameW(n, pr, t)) &&
+        w.every(([n, pr]) => !pr || (n ? sameW(n, pr, t, true) : liveW(pr, t)))
 }

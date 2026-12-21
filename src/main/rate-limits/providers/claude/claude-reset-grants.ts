@@ -200,7 +200,7 @@ export async function fetchClaudeResetGrants(
   signal?: AbortSignal,
   account?: ClaudeUsageAccount,
   cliVersion?: string | null,
-  hooks?: ClaudeDispatchHooks & { onCacheable?: () => void }
+  hooks?: ClaudeDispatchHooks & { onCacheable?: () => void; onSkipped?: () => void }
 ): Promise<ClaudeResetGrantsState | null> {
   const homeKey = H.resolveClaudeUsageHomeKey({ configDir: account?.configDir })
   if (signal?.aborted || (!hooks && H.checkClaudeRateLimitHold(homeKey))) {
@@ -211,6 +211,7 @@ export async function fetchClaudeResetGrants(
     return null
   }
   if (!userAgent) {
+    hooks?.onSkipped?.()
     console.warn('[claude-reset-grants] skipped read: Claude CLI version unknown')
     return null
   }
@@ -218,23 +219,19 @@ export async function fetchClaudeResetGrants(
     const response = await requestClaudeOAuthEndpoint(
       CLAUDE_RESET_GRANTS_URL,
       token,
-      { method: 'GET', userAgent, onBeforeDispatch: hooks?.onBeforeDispatch },
+      { method: 'GET', userAgent, checkBeforeSend: hooks?.onBeforeDispatch },
       signal,
       account
     )
     if (!response.ok) {
       const s = response.status
       const onErr = hooks?.onHttpErrorResponse(response)
-      if (onErr && [429, 401, 403, 400].includes(s)) {
-        await createOAuthUsageError(response).then(onErr, () => {})
-      } else if (!hooks) {
-        await H.recordClaudeResponseDenial(
-          homeKey,
-          H.hashClaudeUsageToken(token),
-          'grant',
-          response
-        )
-      }
+      const deny = [429, 401, 403, 400].includes(s)
+      await (onErr && deny
+        ? createOAuthUsageError(response).then(onErr, () => {})
+        : !hooks && deny
+          ? H.recordClaudeResponseDenial(homeKey, H.hashClaudeUsageToken(token), 'grant', response)
+          : response.body?.cancel().catch(() => {}))
       if (!signal?.aborted) {
         console.warn(`[claude-reset-grants] ${s === 429 ? 'read rate-limited' : 'read failed'}`, {
           status: s

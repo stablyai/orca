@@ -558,7 +558,6 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
 describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and live-usage merge', () => {
   function setupService(options: {
     sessionPercent: () => number
-    weeklyPercent?: () => number
     grantExhausted?: () => string[]
     onPost?: () => Promise<Response> | Response
   }) {
@@ -600,10 +599,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
         }
         return Response.json({
           five_hour: { utilization: options.sessionPercent(), resets_at: EARLY },
-          seven_day: {
-            utilization: options.weeklyPercent ? options.weeklyPercent() : 35,
-            resets_at: LATE
-          }
+          seven_day: { utilization: 35, resets_at: LATE }
         })
       },
       fetchThroughProxy: async () => {
@@ -632,7 +628,6 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
   it('guards account/offer validity, aborts spend across account switch during proxy prep, and blocks post-stop refresh', async () => {
     let pct = 100
-    let weeklyPct = 35
     let exhaustedList: string[] = ['five_hour']
     const postGates = [
       Promise.withResolvers<Response>(),
@@ -642,7 +637,6 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     let postIdx = 0
     const { service, setSelected, counts } = setupService({
       sessionPercent: () => pct,
-      weeklyPercent: () => weeklyPct,
       grantExhausted: () => exhaustedList,
       onPost: () => postGates[postIdx++].promise
     })
@@ -719,18 +713,16 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
     // Static 0% session window does not wipe atLimit: true when weekly is still at limit.
     pct = 0
-    weeklyPct = 94
     exhaustedList = []
     clearClaudeResetGrantBackoffForTests()
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     service.ingestLiveClaudeRateLimits({
       configDir: tempDir,
       fiveHour: { used_percentage: 0, resets_at: Date.parse(EARLY) / 1000 },
-      sevenDay: { used_percentage: 94, resets_at: Date.parse(LATE) / 1000 }
+      sevenDay: { used_percentage: 35, resets_at: Date.parse(LATE) / 1000 }
     })
     expect((await service.getState()).claude?.claudeResetGrants?.atLimit).toBe(true)
     pct = 100
-    weeklyPct = 35
 
     // Live reset to 0% also clears atLimit when server sent { at_limit: true, exhausted: [] }.
     exhaustedList = []

@@ -237,6 +237,8 @@ export function startFullCycleProviderFetches(
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
+                  explicit: args.force === true,
+                  previousReading: previousState.claude,
                   signal: args.claudeFetchSignal
                 })
         ),
