@@ -53,7 +53,8 @@ export function matchesActivityInboxStatusFilter(
     return true
   }
   if (entry.kind === 'access' || entry.kind === 'item') {
-    return filter === 'attention'
+    // A row kept only because it was opened (`gone`) was answered or decided: it needs nothing from you now.
+    return filter === 'attention' && !entry.gone
   }
   const status = activityThreadStatusId(entry.thread)
   switch (filter) {

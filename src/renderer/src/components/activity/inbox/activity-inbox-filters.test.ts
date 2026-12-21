@@ -143,6 +143,16 @@ describe('matchesActivityInboxStatusFilter', () => {
     expect(matchesActivityInboxStatusFilter(accessEntry, 'attention')).toBe(true)
     expect(matchesActivityInboxStatusFilter(accessEntry, 'failed')).toBe(false)
   })
+
+  it('drops an answered bot item kept only because it was opened from Needs attention', () => {
+    const answered = makeItemEntry('item:answered', { read: true, gone: true })
+    expect(matchesActivityInboxStatusFilter(answered, 'attention')).toBe(false)
+    expect(matchesActivityInboxStatusFilter(makeAccessEntry({ gone: true }), 'attention')).toBe(
+      false
+    )
+    // With no status filter it stays where you opened it, saying it no longer needs you.
+    expect(matchesActivityInboxStatusFilter(answered, 'all')).toBe(true)
+  })
 })
 
 describe('matchesActivityInboxSearch', () => {
@@ -290,6 +300,21 @@ describe('filterActivityInboxEntries', () => {
         searchQuery: ''
       })
     ).toHaveLength(3)
+  })
+
+  it('lists only items still in Needs you under Needs attention', () => {
+    const entries = [
+      makeItemEntry('item:waiting', { read: true }),
+      makeItemEntry('item:answered', { read: true, gone: true })
+    ]
+    expect(
+      filterActivityInboxEntries(entries, {
+        unreadsOnly: false,
+        keptWhileUnreadsOnly: new Set(),
+        statusFilter: 'attention',
+        searchQuery: ''
+      }).map((entry) => entry.key)
+    ).toEqual(['item:waiting'])
   })
 })
 
