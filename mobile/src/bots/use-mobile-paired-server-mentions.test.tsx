@@ -1,4 +1,4 @@
-import type { ContextType } from 'react'
+import { createElement, type ContextType } from 'react'
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -61,6 +61,7 @@ const flush = async (n = 6) => {
     await act(async () => new Promise<void>((r) => notifyManager.schedule(r)))
   }
 }
+const step = async (fn: () => void, n = 4) => (act(fn), await flush(n))
 type Req = FakeRpcClient['requests'][number]
 type Spec = {
   hosts?: readonly MobileRelayHost[]
@@ -69,8 +70,8 @@ type Spec = {
   roster?: { id: string; specialty: string }[]
   servers?: unknown[]
 }
-const err = (req: Req, id: string) =>
-  req.resolve({ id, ok: false, error: { code: 'timeout', message: 't' } })
+const err = (r: Req, id: string) =>
+  r.resolve({ id, ok: false, error: { code: 'timeout', message: 't' } })
 const toRes = (m: string, s: Spec) =>
   ({
     [RELAY]: { hosts: s.hosts ?? [] },
@@ -93,8 +94,7 @@ const mkClient = (
   c.sendRequest = (m, p, opt) => {
     const res = base(m, p, opt)
     const e = opt?.envelope?.executionHost
-    const id = `r-${c.requests.length}`
-    const req = c.requests.at(-1)!
+    const [id, req] = [`r-${c.requests.length}`, c.requests.at(-1)!]
     const s = fn(m, typeof e === 'string' ? e : undefined, req, id)
     if (s) {
       req.resolve(rpcSuccess(id, toRes(m, s)))
@@ -108,30 +108,28 @@ let rr: ReactTestRenderer | undefined
 function mount(pid: string, client: FakeRpcClient, exec?: ExecutionHostId) {
   const qc = new QueryClient()
   let latest: readonly MentionBot[] = []
+  const hk = hostBotsKey(pid, exec)
   const Probe = ({ open, c }: { open: boolean; c: FakeRpcClient }) => (
     (latest = useMobilePairedServerMentions({
       open,
       warmed: true,
       enabled: true,
       client: exec ? scopeExec(c, exec) : c,
-      hostKey: hostBotsKey(pid, exec),
+      hostKey: hk,
       pairedHostId: pid,
       executionHost: exec
     })),
     null
   )
-  const tree = (open: boolean, c = client) => (
-    <QueryClientProvider client={qc}>
-      <HostStatusGatesContext.Provider value={GATES}>
-        <Probe open={open} c={c} />
-      </HostStatusGatesContext.Provider>
-    </QueryClientProvider>
-  )
-  act(() => void (rr = create(tree(true))))
-  return {
-    latest: () => latest,
-    update: (open: boolean, c = client) => act(() => rr?.update(tree(open, c)))
+  const [QP, GP] = [QueryClientProvider, HostStatusGatesContext.Provider]
+  const tree = (open: boolean, c = client) => {
+    const p = createElement(Probe, { open, c })
+    return createElement(QP, { client: qc }, createElement(GP, { value: GATES }, p))
   }
+  act(() => void (rr = create(tree(true))))
+  const update = (open: boolean, c = client) => act(() => rr?.update(tree(open, c)))
+  const reopen = async (n = 6) => (update(false), await flush(2), update(true), await flush(n))
+  return { latest: () => latest, update, reopen }
 }
 afterEach(async () => {
   await act(async () => rr?.unmount())
@@ -140,9 +138,9 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-it('keeps rows offline on failed reconnect and refreshes replaced relay installations + rosters', async () => {
+it('keeps rows offline on failed reconnect and refreshes replaced or same-install reconnects', async () => {
   let state: 'connected' | 'disconnected' = 'connected'
-  let [gen, hold, v1] = [1, false, true]
+  let [gen, hold, inst, curBot, spec] = [1, false, 'i1', bot('b1', 'One'), 'Old']
   let holdRelay: (() => void) | null = null
   let hosts = [mkH('runtime:s1', 'i1')]
   const mac = mkClient(
@@ -150,13 +148,8 @@ it('keeps rows offline on failed reconnect and refreshes replaced relay installa
       if (m === RELAY && hold) {
         return ((holdRelay = () => err(req, id)), null)
       }
-      const b = v1 ? bot('b1', 'One') : bot('b2', 'Two')
-      return {
-        hosts,
-        inst: e ? (v1 ? 'i1' : 'i2') : 'im',
-        bots: [b],
-        roster: [{ id: b.id, specialty: v1 ? 'Old' : 'New' }]
-      }
+      const roster = [{ id: curBot.id, specialty: spec }]
+      return { hosts, inst: e ? inst : 'im', bots: [curBot], roster }
     },
     () => state,
     () => gen
@@ -165,12 +158,11 @@ it('keeps rows offline on failed reconnect and refreshes replaced relay installa
   const m = mount('mac', mac)
   await flush(10)
   const rows = () => m.latest().map((b) => [b.id, b.server, !!b.hostOffline, b.purpose])
-  expect(rows()).toEqual([['b1', 's1', false, 'Old']])
   const push = async (s: 'connected' | 'disconnected', n = 6) => (
     (state = s),
-    act(() => mac.pushState(s)),
-    await flush(n)
+    await step(() => mac.pushState(s), n)
   )
+  expect(rows()).toEqual([['b1', 's1', false, 'Old']])
   const n0 = mac.requests.length
   await push('disconnected')
   const off = [['b1', 's1', true, 'Old']]
@@ -178,29 +170,33 @@ it('keeps rows offline on failed reconnect and refreshes replaced relay installa
   ;[hold, gen] = [true, 2]
   await push('connected')
   const pend = rows()
-  act(() => holdRelay?.())
-  await flush()
+  await step(() => holdRelay?.(), 6)
   expect([pend, rows()]).toEqual([off, off])
-  ;[hold, v1, hosts, gen] = [false, false, [mkH('runtime:s1', 'i2')], 3]
+  ;[hold, inst, curBot, spec, gen] = [false, 'i2', bot('b2', 'Two'), 'New', 3]
+  hosts = [mkH('runtime:s1', 'i2')]
   await push('connected', 12)
   expect(rows()).toEqual([['b2', 's1', false, 'New']])
+  const lists = () => mac.requests.filter((r) => r.method === 'bots.list').length
+  const before = lists()
+  await push('disconnected')
+  expect(rows()).toEqual([['b2', 's1', true, 'New']])
+  ;[curBot, gen] = [bot('b3', 'Three'), 4]
+  await push('connected', 12)
+  expect([lists() - before, rows()]).toEqual([1, [['b3', 's1', false, undefined]]])
+  await m.reopen()
+  expect(lists() - before).toBe(1)
 })
-
 it('never assigns an old client token after reverse client replacement with fresh cache and in-flight old read', async () => {
-  const srv = {
-    environmentId: 'cloud',
-    serverName: 'C',
-    serverKey: 'k-c',
-    access: 'allowed',
-    supported: true
-  }
+  const srv = { environmentId: 'cloud', serverName: 'C', serverKey: 'k-c', access: 'allowed' }
+  const servers = [{ ...srv, supported: true }]
+  const hosts = [mkH('runtime:cloud', 'ic')]
   const holdNew: (() => void)[] = []
   let holdOld: (() => void) | null = null
   let oldCalls = 0
   const mkMac = (inst: string, name: string, mode: 'old' | 'new') =>
     mkClient((m, e, req, id) => {
       if (m === 'pairedServerAsks.servers') {
-        const done = () => req.resolve(rpcSuccess(id, { servers: [srv] }))
+        const done = () => req.resolve(rpcSuccess(id, { servers }))
         if (mode === 'old' && !e && ++oldCalls > 1) {
           return ((holdOld = done), null)
         }
@@ -208,12 +204,7 @@ it('never assigns an old client token after reverse client replacement with fres
           return (holdNew.push(done), null)
         }
       }
-      return {
-        hosts: [mkH('runtime:cloud', 'ic')],
-        inst: e ? 'ic' : inst,
-        bots: [bot('shared', name)],
-        servers: [srv]
-      }
+      return { hosts, inst: e ? 'ic' : inst, bots: [bot('shared', name)], servers }
     })
   const [a, b] = [mkMac('old-inst', 'Old', 'old'), mkMac('new-inst', 'New', 'new')]
   st.clients = [{ hostId: 'mac', client: a }]
@@ -227,17 +218,14 @@ it('never assigns an old client token after reverse client replacement with fres
   st.clients = [{ hostId: 'mac', client: b }]
   m.update(true, b)
   await flush(8)
-  act(() => holdOld?.())
-  await flush(4)
+  await step(() => holdOld?.())
   expect(m.latest()).toEqual([])
-  act(() => holdNew.forEach((fn) => fn()))
-  await flush(10)
+  await step(() => holdNew.forEach((fn) => fn()), 10)
   expect(picks()).toEqual([['shared', 'New', 'new-inst']])
 })
-
 it('retries failed peers once on reopen and indexes relay epochs O(1)', async () => {
   const hosts = Array.from({ length: 5 }, (_, i) => mkH(`runtime:c-${i}`, `ic-${i}`))
-  let [fail0, zCalls] = [true, 0]
+  let [fail0, zCalls, visits] = [true, 0, 0]
   const mac = mkClient((m, e, req, id) =>
     m === 'bots.list' && e === 'runtime:c-0' && ++zCalls && fail0
       ? (err(req, id), null)
@@ -248,12 +236,8 @@ it('retries failed peers once on reopen and indexes relay epochs O(1)', async ()
   await flush(10)
   expect([zCalls, m.latest().length]).toEqual([1, 4])
   fail0 = false
-  m.update(false)
-  await flush(2)
-  m.update(true)
-  await flush(10)
+  await m.reopen(10)
   expect([zCalls, m.latest().length]).toEqual([2, 5])
-  let visits = 0
   const raw = Array.from({ length: 50 }, (_, i) => mkH(`runtime:e-${i}`, `ie-${i}`))
   let cur: readonly MobileRelayHost[] = new Proxy(raw, {
     get: (t, p, r) => (typeof p === 'string' && /^\d+$/.test(p) && visits++, Reflect.get(t, p, r))
@@ -267,10 +251,9 @@ it('retries failed peers once on reopen and indexes relay epochs O(1)', async ()
   const feed = relayHostsFeed(base)
   await feed.read()
   visits = 0
-  const go = (i: number) => {
-    const exec = `runtime:e-${i}` as const
-    return pairedServerHostQuery.fetch(scopeExec(base, exec), { exec }, {}, undefined, QR)
-  }
+  const ex = (i: number) => `runtime:e-${i}` as const
+  const go = (i: number) =>
+    pairedServerHostQuery.fetch(scopeExec(base, ex(i)), { exec: ex(i) }, {}, undefined, QR)
   for (let i = 0; i < 49; i++) {
     await go(i)
   }

@@ -10,7 +10,10 @@ import {
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { botMentionServer } from '../../../src/shared/bots/bot-mention-targets'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -32,8 +35,7 @@ import type { MentionBot } from '../session/native-chat/composer/menus/use-mobil
 const EMPTY: readonly never[] = []
 const NO_SUB = () => () => {}
 type Kept = { scope: string; hosts: readonly MobileRelayHost[] | null; ready: boolean }
-
-export function useMobilePairedServerMentions(input: {
+type Input = {
   open: boolean
   warmed: boolean
   enabled: boolean
@@ -42,16 +44,17 @@ export function useMobilePairedServerMentions(input: {
   pairedHostId: string | null
   executionHost?: ExecutionHostId
   readActive?: boolean
-}): readonly MentionBot[] {
+  activePurposes?: string | null
+}
+
+export function useMobilePairedServerMentions(input: Input): readonly MentionBot[] {
   const { open, warmed, enabled, client, hostKey, pairedHostId: pid, executionHost: exec } = input
   const scope = enabled && hostKey && pid ? `${hostKey}\0${pid}\0${exec ?? ''}` : ''
   const live = open && scope !== ''
   const envId = exec ? botMentionServer(exec) : null
   const gates = useOptionalHostProtocolGates()
   const ctxCaps = useContext(WorkspaceServerContext)?.desktopCapabilities ?? gates?.hostCapabilities
-  const t = useMobileTranslation()
-  const qc = useQueryClient()
-
+  const [t, qc] = [useMobileTranslation(), useQueryClient()]
   const cli = useLiveMentionClients(live, pid, envId, client)
   const caps = ctxCaps ?? cli.caps ?? EMPTY
   const feed =
@@ -59,23 +62,21 @@ export function useMobilePairedServerMentions(input: {
   const subFeed = useCallback((l: () => void) => (feed ? feed.observe(l) : NO_SUB()), [feed])
   const liveRelays = useSyncExternalStore(
     subFeed,
-    () => (feed ? feed.getAllSnapshot() : null),
+    () => feed?.getAllSnapshot() ?? null,
     () => null
   )
   const [kept, setKept] = useState<Kept>({ scope: '', hosts: null, ready: false })
-  const curHosts = live ? (liveRelays ?? (feed ? feed.getLastReadSnapshot() : null)) : null
+  const curHosts = live ? (liveRelays ?? feed?.getLastReadSnapshot() ?? null) : null
   const curReady = live && cli.conn && liveRelays !== null
   if (live && (kept.scope !== scope || kept.hosts !== curHosts || kept.ready !== curReady)) {
     setKept({ scope, hosts: curHosts, ready: curReady })
   }
-  const relays = live ? curHosts : kept.hosts
-  const ready = live ? curReady : kept.ready
+  const [relays, ready] = live ? [curHosts, curReady] : [kept.hosts, kept.ready]
   useEffect(() => {
     if (live && feed && cli.conn && !feed.getAllSnapshot()) {
       void feed.read()
     }
   }, [live, feed, cli.conn, cli.epoch])
-
   const rev = envId !== null || cli.entries.some((e) => e.hostId !== pid)
   const cat = usePublicMentionCatalog(live && rev)
   const servers = useMemo<readonly paired.HostTarget[]>(
@@ -119,14 +120,12 @@ export function useMobilePairedServerMentions(input: {
     })
     return out.length ? out : EMPTY
   }, [hostKey, pid, envId, inst, servers, pairings, snaps, cat])
-
   const lists = useCrossHostBotLists(live, sources)
   const pTargets = useMemo(() => {
     const out = sources.filter((_, i) => (lists[i]?.length ?? 0) > 0)
     return out.length ? out : EMPTY
   }, [sources, lists])
   const purposes = useCrossHostQueryMap(live, pTargets, botPurposesQuery, queue.purposeInputOf)
-
   const qRef = useRef<queue.BoundedMentionQueue | null>(null)
   useEffect(() => {
     if (live) {
@@ -135,22 +134,20 @@ export function useMobilePairedServerMentions(input: {
       return () => q.setActive(false)
     }
   }, [live, scope])
-  const act = input.readActive ? client : null
+  const { readActive, activePurposes } = input
+  const act = useMemo(
+    () =>
+      client && hostKey && pid && (readActive || activePurposes != null)
+        ? { client, hostKey, pid, exec: exec ?? LOCAL_EXECUTION_HOST_ID, list: !!readActive }
+        : null,
+    [client, hostKey, pid, exec, readActive, activePurposes]
+  )
   useEffect(() => {
     if (live) {
-      queue.syncBoundedMentionQueue(
-        (qRef.current ??= queue.createBoundedMentionQueue()),
-        qc,
-        feed,
-        pairings,
-        sources,
-        lists,
-        pTargets,
-        act && hostKey ? { client: act, hostKey } : null
-      )
+      const q = (qRef.current ??= queue.createBoundedMentionQueue())
+      queue.syncBoundedMentionQueue(q, qc, feed, pairings, sources, lists, pTargets, act)
     }
-  }, [live, qc, feed, pairings, sources, lists, pTargets, snaps, purposes, act, hostKey])
-
+  }, [live, qc, feed, pairings, sources, lists, pTargets, snaps, purposes, act, cli.epoch])
   const bots = useMemo(
     () => queue.projectRemoteMentionBots(sources, lists, purposes, t),
     [sources, lists, purposes, t]

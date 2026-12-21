@@ -365,7 +365,7 @@ describe('open @ menu operation-count contract (#69245)', () => {
           const held: { k: string; run: () => void }[] = []
           let [inFlight, peak, hold, failAct] = [0, 0, false, true]
           const onSend = (m: string, exec: string | undefined, ok: () => void, err: () => void) => {
-            if (!hold || m === MOBILE_RELAY_HOSTS_LIST_METHOD || m === 'bots.roster') {
+            if (!hold || m === MOBILE_RELAY_HOSTS_LIST_METHOD) {
               return false
             }
             const actList = m === 'bots.list' && !exec
@@ -436,17 +436,15 @@ describe('open @ menu operation-count contract (#69245)', () => {
           expect([peak, inFlight, actLists()]).toEqual([4, 4, 2])
           await drain()
           hold = false
-          const nonEmpty = relays.filter((h) => !isEmpty(h.hostId)).length
+          const ne = relays.filter((h) => !isEmpty(h.hostId)).length
           const lists = client.requests.filter((r) => r.method === 'bots.list').length
           const ros = client.requests.filter((r) => r.method === 'bots.roster' && reqExec(r.args))
-          expect([peak, lists, ros.length, api?.bots.length, api?.bots[0]?.id]).toEqual([
-            4,
-            size + 2,
-            nonEmpty,
-            1 + nonEmpty,
-            'bot-1'
+          expect([peak, lists, ros.length, api?.bots.length]).toEqual([4, size + 2, ne, 1 + ne])
+          expect([api?.bots[0]?.id, api?.bots[0]?.purpose, api?.bots[1]?.purpose]).toEqual([
+            'bot-1',
+            'Reviews changes',
+            'Serves runtime:srv-1'
           ])
-          expect(api?.bots[1]?.purpose).toBe('Serves runtime:srv-1')
           const stSpies = catalogState.clients.map(({ client: c }) => vi.spyOn(c, 'getState'))
           const allSpy = vi.spyOn(rpcCtx, 'getAllClients')
           const listSpy = vi.spyOn(hostBotStore, 'readListedHostBotsForSource')
@@ -474,13 +472,13 @@ describe('open @ menu operation-count contract (#69245)', () => {
           expect([renders, stN(), api?.bots]).toEqual(closedSnap)
           const baseBots = api?.bots
           ;[client, ...extras.map((e) => e.client)].forEach((c) => io.spy('rpc', c, 'sendRequest'))
-          const done = () => {
-            ;[allSpy, listSpy, ...stSpies].forEach((s) => s.mockRestore())
-            catalogState.entries.length = catalogState.clients.length = 0
-            router.release()
-            act(() => renderer.unmount())
+          const done = () => (
+            [allSpy, listSpy, ...stSpies].forEach((s) => s.mockRestore()),
+            (catalogState.entries.length = catalogState.clients.length = 0),
+            router.release(),
+            act(() => renderer.unmount()),
             expect(obs(qc)).toBe(0)
-          }
+          )
           return { setOpen, done, srv1, listSpy, baseBots, pubAct, has, getBots: () => api?.bots }
         },
         async ({ setOpen, baseBots, getBots, srv1, listSpy, pubAct, has }) => {

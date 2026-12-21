@@ -1,10 +1,16 @@
 // Live-only observers for cross-host `@` mentions: zero subscriptions while closed, retained inputs across warm reopens.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import {
   getHostListLoadRevision,
   subscribeHostListLoadRevision
 } from '../host-catalog/host-list-load-sharing'
+import { useHostConnectionInvalidation } from '../query/host-connection-invalidation'
+import { useHostEventRouter } from '../query/host-event-router'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../query/host-query-key'
 import { connectionHostStatus, hostConnectionEpoch } from '../query/host-status-query'
@@ -25,13 +31,13 @@ import {
   type HostTarget,
   type PublicHostCatalogEntry
 } from './paired-server-host-query'
+import { botPurposesQuery } from './use-bot-purposes'
 
 const EMPTY: readonly never[] = []
 const EMPTY_CAT: ReadonlyMap<string, PublicHostCatalogEntry> = new Map()
 const EMPTY_MAP: ReadonlyMap<string, never> = new Map<string, never>()
 const NO_SUB = () => () => {}
-const firstCat = (rs: readonly { data?: ReadonlyMap<string, PublicHostCatalogEntry> }[]) =>
-  rs[0]?.data ?? EMPTY_CAT
+type KeptMap<T> = { t: readonly HostTarget[]; s: string; m: ReadonlyMap<string, T> }
 const stampOf = (
   rs: readonly { dataUpdateCount?: number; dataUpdatedAt: number; isStale?: boolean }[]
 ) =>
@@ -44,8 +50,7 @@ function readClients(
   client: RpcClient | null
 ) {
   const entries = (rpc?.getAllClients() ?? EMPTY).map((e) => ({
-    hostId: e.hostId,
-    client: e.client,
+    ...e,
     connected: e.client.getState() === 'connected',
     epoch: hostConnectionEpoch(e.client)
   }))
@@ -67,15 +72,8 @@ function readClients(
     .map((e) => `${e.hostId}:${botClientId(e.client)}:${+e.connected}:${e.epoch}`)
     .join('|')
   const pKey = paired ? `${botClientId(paired)}:${+conn}:${epoch}:${caps?.length ?? 0}` : ''
-  return {
-    entries,
-    paired,
-    conn,
-    epoch,
-    caps,
-    inst,
-    key: `${pid ?? ''}\0${envId ?? ''}\0${inst ?? ''}\0${pKey}#${parts}`
-  }
+  const key = `${pid ?? ''}\0${envId ?? ''}\0${inst ?? ''}\0${pKey}#${parts}`
+  return { entries, paired, conn, epoch, caps, inst, key }
 }
 const EMPTY_CLIENTS = readClients(null, null, null, null)
 
@@ -101,48 +99,60 @@ export function useLiveMentionClients(
       return
     }
     const bump = () => setRev((n) => n + 1)
-    const unique = new Set<RpcClient>([
-      ...cur.entries.map((e) => e.client),
-      ...(cur.paired ? [cur.paired] : [])
-    ])
-    const stops = [...unique].map((c) => c.onStateChange(bump))
+    const all = [...cur.entries.map((e) => e.client), ...(cur.paired ? [cur.paired] : [])]
+    const stops = [...new Set(all)].map((c) => c.onStateChange(bump))
     const unsub = rpc?.subscribeAllHosts?.(bump)
-    return () => {
-      stops.forEach((s) => s())
-      unsub?.()
-    }
+    return () => (stops.forEach((s) => s()), unsub?.())
   }, [live, rpc, cur])
   return cur
 }
 
 export function usePublicMentionCatalog(enabled: boolean) {
-  const [kept, setKept] = useState({ rev: -1, cat: EMPTY_CAT })
+  const [keptRev, setKeptRev] = useState(-1)
   const liveRev = useSyncExternalStore(
     enabled ? subscribeHostListLoadRevision : NO_SUB,
-    enabled ? getHostListLoadRevision : () => kept.rev,
+    enabled ? getHostListLoadRevision : () => keptRev,
     () => 0
   )
-  const rev = enabled ? liveRev : kept.rev
-  const q = useMemo(
-    () =>
-      rev < 0
-        ? EMPTY
-        : [
-            {
-              queryKey: ['orca', 'hostCatalog', 'mentions', rev] as const,
-              queryFn: loadPublicHostCatalog,
-              staleTime: 60_000,
-              gcTime: 300_000,
-              refetchOnWindowFocus: false
-            }
-          ],
-    [rev]
-  )
-  const loaded = useQueries({ queries: enabled ? q : EMPTY, combine: firstCat })
-  if (enabled && (kept.rev !== liveRev || kept.cat !== loaded)) {
-    setKept({ rev: liveRev, cat: loaded })
+  const rev = enabled ? liveRev : keptRev
+  if (enabled && keptRev !== liveRev) {
+    setKeptRev(liveRev)
   }
-  return enabled ? loaded : kept.cat
+  const q = useQuery({
+    queryKey: ['orca', 'hostCatalog', 'mentions', rev] as const,
+    queryFn: loadPublicHostCatalog,
+    staleTime: 60_000,
+    gcTime: 300_000,
+    refetchOnWindowFocus: false,
+    enabled: enabled && rev >= 0,
+    subscribed: enabled
+  })
+  return q.data ?? EMPTY_CAT
+}
+
+export function useObservedBotPurposes(
+  client: RpcClient | null,
+  pid: string | undefined,
+  exec: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  active: boolean
+): readonly [ReadonlyMap<string, string>, string | null] {
+  const on = active && client !== null && !!pid
+  const [qc, hostId] = [useQueryClient(), pid ?? '']
+  useHostConnectionInvalidation(hostId, on ? client : null)
+  useHostEventRouter(hostId, on ? client : null)
+  const opt = useMemo(() => {
+    const inp = { clientId: client ? botClientId(client) : null }
+    return {
+      ...hostObserverOptions(botPurposesQuery, client, hostId, { exec }, inp),
+      enabled: false as const
+    }
+  }, [client, hostId, exec])
+  const q = useQuery({ ...opt, subscribed: on })
+  const st = qc.getQueryState(opt.queryKey)
+  return [
+    q.data ?? EMPTY_MAP,
+    on ? `${st?.dataUpdateCount ?? 0}:${st?.isInvalidated ? 1 : 0}` : null
+  ]
 }
 
 export function useCrossHostQueryMap<TIn extends HostQueryParams, T>(
@@ -155,26 +165,19 @@ export function useCrossHostQueryMap<TIn extends HostQueryParams, T>(
   const qc = useQueryClient()
   const opts = useMemo(
     () =>
-      targets.map((t) => ({
-        ...hostObserverOptions(
-          query,
-          t.offline ? null : t.rpcClient,
-          t.pairedHostId,
-          { exec: t.exec },
-          inpOf(t)
-        ),
-        enabled: false
-      })),
+      targets.map((t) => {
+        const c = t.offline ? null : t.rpcClient
+        return {
+          ...hostObserverOptions(query, c, t.pairedHostId, { exec: t.exec }, inpOf(t)),
+          enabled: false
+        }
+      }),
     [targets, query, inpOf]
   )
   const stamp = useQueries({ queries: live ? opts : EMPTY, combine: stampOf })
-  const [kept, setKept] = useState<{
-    targets: readonly HostTarget[]
-    stamp: string
-    map: ReadonlyMap<string, T>
-  }>({ targets: EMPTY, stamp: '', map: EMPTY_MAP })
-  if (!live || (kept.targets === targets && kept.stamp === stamp)) {
-    return kept.map
+  const [kept, setKept] = useState<KeptMap<T>>({ t: EMPTY, s: '', m: EMPTY_MAP })
+  if (!live || (kept.t === targets && kept.s === stamp)) {
+    return kept.m
   }
   let out: Map<string, T> | null = null
   for (const t of stamp ? targets : EMPTY) {
@@ -185,9 +188,9 @@ export function useCrossHostQueryMap<TIn extends HostQueryParams, T>(
       ;(out ??= new Map()).set(t.hostKey, d)
     }
   }
-  const map: ReadonlyMap<string, T> = out ?? EMPTY_MAP
-  setKept({ targets, stamp, map })
-  return map
+  const m: ReadonlyMap<string, T> = out ?? EMPTY_MAP
+  setKept({ t: targets, s: stamp, m })
+  return m
 }
 
 type Lists = readonly (readonly PhoneBot[] | undefined)[]
@@ -201,8 +204,7 @@ export function useCrossHostBotLists(live: boolean, sources: readonly HostTarget
     }
     const idx = new Map(sources.map((s, i) => [s.hostKey, i]))
     const srcs = sources.map((s) => botListSource(s.rpcClient))
-    let ver = -1
-    let active = false
+    let [ver, active] = [-1, false]
     let dirty: Set<number> | null = null
     let snap: Lists = EMPTY_LISTS
     const get = () => {
@@ -210,9 +212,7 @@ export function useCrossHostBotLists(live: boolean, sources: readonly HostTarget
       if (ver === v) {
         return snap
       }
-      const next: (readonly PhoneBot[] | undefined)[] = dirty
-        ? snap.slice()
-        : sources.map(() => undefined)
+      const next = dirty ? snap.slice() : sources.map(() => undefined)
       let changed = !dirty && snap.length !== sources.length
       for (const i of dirty ?? sources.keys()) {
         const s = sources[i]!
@@ -240,11 +240,7 @@ export function useCrossHostBotLists(live: boolean, sources: readonly HostTarget
           ver = getHostBotsVersion()
         }
       })
-      return () => {
-        active = false
-        dirty = null
-        off()
-      }
+      return () => ((active = false), (dirty = null), off())
     }
     return { sub, get, kept: () => snap }
   }, [sources])

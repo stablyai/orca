@@ -18,7 +18,7 @@ import {
 } from '../../../../bots/host-bot-row-facts'
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
-import { useBotPurposes } from '../../../../bots/use-bot-purposes'
+import { useObservedBotPurposes } from '../../../../bots/use-cross-host-mention-observers'
 import { useMobilePairedServerMentions } from '../../../../bots/use-mobile-paired-server-mentions'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileBotCardHost } from '../../transcript/bot-cards/mobile-bot-card-host'
@@ -116,7 +116,7 @@ export function useMobileNativeChatMentionBots(
     [hostKey]
   )
   const warmed = listsBots && hostKey !== null && (open || warmedKey === hostKey)
-  const purposes = useBotPurposes(
+  const [purposes, activePurposes] = useObservedBotPurposes(
     client,
     target?.pairedHostId,
     target?.executionHost,
@@ -130,7 +130,8 @@ export function useMobileNativeChatMentionBots(
     hostKey,
     pairedHostId: target?.pairedHostId ?? null,
     executionHost: target?.executionHost,
-    readActive: !listing
+    readActive: !listing,
+    activePurposes
   })
 
   // Drop stale chat reads when switching hosts or clients.
