@@ -6075,6 +6075,7 @@
         "notionStatus": "Status",
         "notionNoStatus": "No status",
         "notionCommentAdded": "Comment added to Notion.",
+        "notionReadOnly": "Read-only: status changes and comments are off for this database.",
         "notionViewList": "List",
         "notionViewBoard": "Board",
         "boardQueued": "Queued",
@@ -27167,7 +27168,9 @@
     },
     "NotionMappingEditor": {
       "truncated": "Only the first databases are listed. Share fewer with the integration to see the rest.",
-      "empty": "No databases found. Share a database with your integration in Notion."
+      "empty": "No databases found. Share a database with your integration in Notion.",
+      "readOnly": "Read-only",
+      "readOnlyHelp": "Quibo reads tasks but never changes their status or adds comments in Notion."
     },
     "NotionMappingFields": {
       "notMapped": "Not mapped",

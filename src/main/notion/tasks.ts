@@ -220,7 +220,8 @@ export async function getTask(args: NotionGetTaskArgs): Promise<NotionGetTaskRes
       ok: true,
       task,
       markdown: notionBlocksToMarkdown(blocks),
-      statusControl: await readStatusControl(token, page, source),
+      statusControl: source.readOnly ? null : await readStatusControl(token, page, source),
+      ...(source.readOnly ? { readOnly: true } : {}),
       truncated: budget.truncated
     }
   } catch (error) {

@@ -7,7 +7,7 @@ import { setMainHttpClient } from '../network/http-client'
 import { connect } from './client'
 import { createFakeNotionApi, FAKE_NOTION_TOKEN } from './fake-notion-api.test-fixture'
 import { setNotionTaskMapping } from './task-mapping-store'
-import { splitNotionCommentText, updateTaskStatus } from './write-back'
+import { addTaskComment, splitNotionCommentText, updateTaskStatus } from './write-back'
 
 const PAGE_ID = '11111111-1111-1111-1111-111111111111'
 
@@ -74,6 +74,27 @@ describe('Notion write-back', () => {
     const saved = await updateTaskStatus({ repoId: null, pageId: PAGE_ID, optionId: 'o1' })
     expect(saved).toEqual({ ok: true, status: { id: 'o1', name: 'Done', bucket: 'done' } })
     expect(api.writes).toEqual([{ properties: { st: { select: { id: 'o1' } } } }])
+  })
+
+  it('sends nothing to Notion while the mapping is read-only', async () => {
+    await setNotionTaskMapping({
+      repoId: null,
+      mapping: {
+        dataSourceId: 'source-1',
+        dataSourceName: 'Tasks',
+        statusPropertyId: 'st',
+        assigneePropertyId: null,
+        priorityPropertyId: null,
+        readOnly: true,
+        statusBuckets: { o1: 'done' }
+      }
+    })
+    const status = await updateTaskStatus({ repoId: null, pageId: PAGE_ID, optionId: 'o1' })
+    const comment = await addTaskComment({ repoId: null, pageId: PAGE_ID, body: 'hi' })
+    // Clients that predate read-only mode send no repoId.
+    const legacy = await addTaskComment({ pageId: PAGE_ID, body: 'hi' })
+    expect([status.ok, comment.ok, legacy.ok]).toEqual([false, false, false])
+    expect(api.writes).toEqual([])
   })
 
   it('splits long comments without cutting a surrogate pair', () => {

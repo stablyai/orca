@@ -26,6 +26,10 @@ export type NotionUpdateTaskStatusResult =
   | { ok: true; status: NotionTaskStatusChoice }
   | { ok: false; error: string }
 
-export type NotionAddTaskCommentArgs = { pageId: string; body: string }
+/** Clients that predate read-only mode omit repoId; the workspace default then applies. */
+export type NotionAddTaskCommentArgs = { repoId?: string | null; pageId: string; body: string }
+
+export const NOTION_READ_ONLY_ERROR =
+  'This Notion database is read-only in Quibo. Change it in Settings.'
 
 export type NotionAddTaskCommentResult = { ok: true } | { ok: false; error: string }

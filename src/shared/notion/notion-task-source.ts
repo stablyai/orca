@@ -11,6 +11,8 @@ export type NotionTaskSource = {
   priorityPropertyId: string | null
   /** Only tasks whose assignee (people) property contains one of these Notion user ids; empty means all. */
   assigneeUserIds?: string[]
+  /** Blocks status changes and comments from Quibo; absent means writable. */
+  readOnly?: boolean
   /** Keyed by status option id, so renaming an option in Notion keeps its bucket. */
   statusBuckets: Record<string, NotionStatusBucket>
 }
@@ -107,6 +109,7 @@ export function normalizeNotionTaskSource(value: unknown): NotionTaskSource | nu
     assigneePropertyId: optionalId(value.assigneePropertyId),
     priorityPropertyId: optionalId(value.priorityPropertyId),
     ...assigneeUserIdsOf(value.assigneeUserIds),
+    ...(value.readOnly === true ? { readOnly: true } : {}),
     statusBuckets: Object.fromEntries(
       buckets.filter((entry): entry is [string, NotionStatusBucket] => isStatusBucket(entry[1]))
     )
@@ -128,6 +131,10 @@ export function normalizeNotionTaskMappings(value: unknown): NotionTaskMappings 
 }
 
 /** The repo's own database, else the workspace default. */
+export function isNotionTaskSourceReadOnly(source: NotionTaskSource | null): boolean {
+  return source?.readOnly === true
+}
+
 export function resolveNotionTaskSource(
   mappings: NotionTaskMappings,
   repoId: string | null

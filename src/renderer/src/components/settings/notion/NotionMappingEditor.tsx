@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type {
   NotionDataSourceSchema,
   NotionDataSourceSummary,
@@ -12,6 +12,8 @@ import {
   notionSetTaskMapping
 } from '@/runtime/notion/runtime-notion-client'
 import { useTranslate } from '@/i18n/use-translate'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { NotionMappingFields } from './NotionMappingFields'
 import { suggestNotionTaskSource } from './suggest-notion-task-source'
 
@@ -38,6 +40,7 @@ export function NotionMappingEditor({
   } | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const readOnlyId = useId()
 
   useEffect(() => {
     let cancelled = false
@@ -114,7 +117,8 @@ export function NotionMappingEditor({
         throw new Error(result.error)
       }
       setLoadedSchema({ id: dataSource.id, schema: result.schema })
-      await save(suggestNotionTaskSource(dataSource, result.schema))
+      const suggested = suggestNotionTaskSource(dataSource, result.schema)
+      await save(value?.readOnly ? { ...suggested, readOnly: true } : suggested)
     })
 
   return (
@@ -128,6 +132,30 @@ export function NotionMappingEditor({
         onSelectDataSource={selectDataSource}
         onChange={(next) => run(() => save(next))}
       />
+      {value ? (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <Label htmlFor={readOnlyId} variant="settings">
+              {t('components.NotionMappingEditor.readOnly', 'Read-only')}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'components.NotionMappingEditor.readOnlyHelp',
+                'Quibo reads tasks but never changes their status or adds comments in Notion.'
+              )}
+            </p>
+          </div>
+          <Switch
+            id={readOnlyId}
+            checked={value.readOnly === true}
+            disabled={busy}
+            onCheckedChange={(checked) => {
+              const { readOnly: _readOnly, ...rest } = value
+              run(() => save(checked ? { ...rest, readOnly: true } : rest))
+            }}
+          />
+        </div>
+      ) : null}
       {truncated ? (
         <p className="text-xs text-muted-foreground">
           {t(

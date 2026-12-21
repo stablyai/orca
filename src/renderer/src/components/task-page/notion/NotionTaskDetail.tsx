@@ -96,7 +96,16 @@ export function NotionTaskDetail({
           </article>
         )}
       </RailPageScroll>
-      {result?.ok ? <NotionTaskCommentBox onSubmit={onComment} /> : null}
+      {result?.ok && result.readOnly ? (
+        <p className="flex-none border-t border-border/50 px-(--rail-page-gutter) py-2 text-xs text-muted-foreground">
+          {t(
+            'auto.components.TaskPage.notionReadOnly',
+            'Read-only: status changes and comments are off for this database.'
+          )}
+        </p>
+      ) : result?.ok ? (
+        <NotionTaskCommentBox onSubmit={onComment} />
+      ) : null}
     </div>
   )
 }

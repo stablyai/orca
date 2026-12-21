@@ -33,5 +33,6 @@ export type NotionGetTaskResult =
       truncated: boolean
       /** Absent from hosts that predate write-back. */
       statusControl?: NotionTaskStatusControl | null
+      readOnly?: boolean
     }
   | { ok: false; error: string }

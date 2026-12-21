@@ -1,5 +1,6 @@
 import {
   isNotionObjectId,
+  isNotionTaskSourceReadOnly,
   resolveNotionTaskSource,
   type NotionStatusProperty,
   type NotionTaskSource
@@ -7,6 +8,7 @@ import {
 import {
   NOTION_COMMENT_MAX_LENGTH,
   NOTION_COMMENT_PART_LENGTH,
+  NOTION_READ_ONLY_ERROR,
   type NotionAddTaskCommentArgs,
   type NotionAddTaskCommentResult,
   type NotionTaskStatusChoice,
@@ -97,6 +99,9 @@ export async function updateTaskStatus(
   try {
     const token = await requireToken()
     const source = resolveNotionTaskSource(await readNotionTaskMappings(), args.repoId)
+    if (isNotionTaskSourceReadOnly(source)) {
+      return { ok: false, error: NOTION_READ_ONLY_ERROR }
+    }
     const property = source?.statusPropertyId ? await readStatusProperty(token, source) : null
     if (!source || !property) {
       return { ok: false, error: 'No status property is mapped. Choose one in Settings.' }
@@ -150,6 +155,10 @@ export async function addTaskComment(
     return { ok: false, error: 'That comment is too long for Notion.' }
   }
   try {
+    const mappings = await readNotionTaskMappings()
+    if (isNotionTaskSourceReadOnly(resolveNotionTaskSource(mappings, args.repoId ?? null))) {
+      return { ok: false, error: NOTION_READ_ONLY_ERROR }
+    }
     await notionRequest(await requireToken(), '/v1/comments', {
       method: 'POST',
       body: {

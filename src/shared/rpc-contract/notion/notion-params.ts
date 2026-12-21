@@ -40,6 +40,7 @@ export const UpdateTaskStatus = lazyZodSchema(() =>
 
 export const AddTaskComment = lazyZodSchema(() =>
   z.object({
+    repoId: requiredString('Repo id is required').nullable().optional(),
     pageId: requiredString('Page id is required'),
     body: requiredString('Comment is required').pipe(z.string().max(NOTION_COMMENT_MAX_LENGTH))
   })

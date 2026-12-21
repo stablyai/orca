@@ -46,7 +46,7 @@ export function useNotionWriteBack(
       }
     },
     addComment: async (body) => {
-      const result = await notionAddTaskComment(target, { pageId, body }).catch(failed)
+      const result = await notionAddTaskComment(target, { repoId, pageId, body }).catch(failed)
       if (result.ok) {
         toast.success(t('auto.components.TaskPage.notionCommentAdded', 'Comment added to Notion.'))
       } else {
