@@ -60,6 +60,7 @@ export function agentHookTransition(
   if (
     !row &&
     (admission.phase === 'waiting' ||
+      (!enabled && !(agentHookAdmission?.version === 3 && agentHookAdmission.autoOff === true)) ||
       (enabled && !admission.selectedHookIds) ||
       !('nativeChatProviders' in edit || 'agentDefaultSurface' in edit))
   ) {
