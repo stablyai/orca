@@ -42,5 +42,9 @@ describe('a "Show N more" collapse', () => {
     // Just below vs at the 3-line hidden threshold (56px vs 57px hidden).
     expect(textCollapses(113, 57, 19)).toBe(false)
     expect(textCollapses(114, 57, 19)).toBe(true)
+    // Fractional scaled line height (21 * 1.4 = 29.4) where float division yields 2.9999999999999996 hidden lines.
+    const scaled = 21 * 1.4
+    expect(textCollapses(5 * scaled, 3 * scaled, scaled)).toBe(false)
+    expect(textCollapses(6 * scaled, 3 * scaled, scaled)).toBe(true)
   })
 })

@@ -7,6 +7,8 @@ export function shownRowCount(total: number, limit: number, minHidden = 2): numb
   return count - cap < Math.max(1, minHidden) ? count : cap
 }
 
+const FLOAT_EPSILON = 1e-6
+
 /** Whether text of `fullHeight` collapses to `clampedHeight`: only when hidden height is at least `minHiddenLines` line-heights. */
 export function textCollapses(
   fullHeight: number,
@@ -19,7 +21,7 @@ export function textCollapses(
     return false
   }
   const visibleLines = Math.max(0, clampedHeight) / lineHeight
-  const totalLines = (fullHeight + Math.max(0, tolerancePx)) / lineHeight
+  const totalLines = (fullHeight + Math.max(0, tolerancePx)) / lineHeight + FLOAT_EPSILON
   return shownRowCount(totalLines, visibleLines, minHiddenLines) < totalLines
 }
 
