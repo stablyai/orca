@@ -21,13 +21,27 @@ describe('MINIMAX_CODE_LAUNCH_SPEC', () => {
   it('detects MiniMax sign-in errors in the ACP dialect', () => {
     const authRequired = MINIMAX_CODE_LAUNCH_SPEC.dialect.authenticationRequired
     expect(authRequired).toBeDefined()
-    expect(authRequired?.({ code: 401, message: 'Unauthorized' })).toBe(true)
+    expect(authRequired?.({ name: 'AcpAgentError', code: 401, message: 'Unauthorized' })).toBe(true)
     expect(
       authRequired?.({
+        name: 'AcpAgentError',
         code: -32000,
         message: 'Sign in to MiniMax to use Agent features. Run `mcode login`, then retry.'
       })
     ).toBe(true)
-    expect(authRequired?.({ code: 500, message: 'Internal error' })).toBe(false)
+    expect(authRequired?.({ name: 'AcpAgentError', code: 500, message: 'Internal error' })).toBe(
+      false
+    )
+  })
+
+  it('parses mcode resume arguments so owned sessions can be guarded', () => {
+    const parse = MINIMAX_CODE_LAUNCH_SPEC.sessionHistory?.parseResumeArgs
+    expect(parse).toBeDefined()
+    expect(parse?.(['--continue'])).toEqual({ target: null })
+    expect(parse?.(['-c'])).toEqual({ target: null })
+    expect(parse?.(['--session'])).toEqual({ target: null })
+    expect(parse?.(['--session', 'mvs_123'])).toEqual({ target: 'mvs_123' })
+    expect(parse?.(['--session=mvs_456'])).toEqual({ target: 'mvs_456' })
+    expect(parse?.(['--model', 'minimax/MiniMax-M4'])).toBeNull()
   })
 })

@@ -4,7 +4,10 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  resumeInvocationFromOptions,
+  type StructuredAgentSessionHistory
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
   authenticationRequired: (error) =>
@@ -15,7 +18,11 @@ const MINIMAX_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
   resumeAgents: ['minimax-code'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: () => null
+  parseResumeArgs: (args) =>
+    resumeInvocationFromOptions(args, {
+      targetless: ['-c', '--continue'],
+      markers: ['--session']
+    })
 }
 
 export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
