@@ -36389,7 +36389,8 @@
       "selected_one": "{{count}} de {{total}}",
       "selected_many": "{{count}} de {{total}}",
       "selected_other": "{{count}} de {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "«{{member}}» está en WSL ({{distro}}), pero la carpeta de este espacio de trabajo está en una unidad de Windows, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo dentro de {{distro}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
   },
   "orchestration": {
     "progressNote": {

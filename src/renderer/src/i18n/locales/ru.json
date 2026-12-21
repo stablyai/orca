@@ -37119,7 +37119,8 @@
       "selected_few": "{{count}} из {{total}}",
       "selected_many": "{{count}} из {{total}}",
       "selected_other": "{{count}} из {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "«{{member}}» находится в WSL ({{distro}}), но папка этого рабочего пространства расположена на диске Windows, где его checkout не будет работать. Выберите папку рабочих пространств внутри {{distro}} в настройках этого проекта или исключите «{{member}}», затем повторите попытку."
   },
   "hosts": {
     "relayedWsl": {

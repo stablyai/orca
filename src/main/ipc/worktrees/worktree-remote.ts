@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { assertNoWslGitMemberUnderWindowsDriveRoot } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
@@ -1243,6 +1244,9 @@ async function performLocalWorktreeCreate(
     }
   }
   const workspaceRoot = await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+  if (anchorMemberPlan?.companions.length) {
+    assertNoWslGitMemberUnderWindowsDriveRoot(anchorMemberPlan, () => workspaceRoot)
+  }
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
   const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup

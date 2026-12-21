@@ -27361,7 +27361,8 @@
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "“{{member}}” is in WSL ({{distro}}), but this workspace’s folder is on a Windows drive, where its checkout would not work. Choose a workspace folder inside {{distro}} in this project’s settings, or leave “{{member}}” out, then try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
