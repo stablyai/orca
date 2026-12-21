@@ -4,6 +4,7 @@ import {
   listClaudeProfileHomes,
   listClaudeProfileHomesAsync
 } from '../claude-accounts/profiles/claude-profile-homes'
+import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -35,16 +36,11 @@ import {
 import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
-import {
-  refuseProfileAtDefaultHome,
-  DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS,
-  type ClaudeHookTargetOptions,
-  type ClaudeHookServiceOptions,
-  type ClaudeHookInstallOptions
-} from './hooks/claude-profile-hook-target'
+import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
 import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
 import {
   applyManagedHooks,
+  CLAUDE_HOOK_SETTINGS,
   getManagedScriptFileName,
   getConfigPath,
   getManagedScriptPath,
@@ -55,7 +51,8 @@ import {
   getStatusLineScriptPath,
   findManagedEventHookForms,
   removeManagedHooks,
-  removeManagedStatusLine
+  removeManagedStatusLine,
+  type ClaudeCompatibleHookSettings
 } from './hooks/hook-settings'
 import { claudeAcceptsExecFormHooks } from './cli-capabilities/claude-hook-event-versions'
 import {
@@ -68,6 +65,29 @@ import {
   OPENCLAUDE_MANAGED_HOOK_PLAN,
   type ClaudeManagedHookPlan
 } from './hooks/claude-managed-hook-events'
+
+type ClaudeHookServiceOptions = {
+  agent: AgentHookInstallStatus['agent']
+  displayName: string
+  settings: ClaudeCompatibleHookSettings
+  source?: AgentHookSource
+  hookPlan?: ClaudeManagedHookPlan
+}
+
+type ClaudeHookInstallOptions = {
+  claudeVersion?: string
+  spoolClaudeToolEvents?: boolean
+}
+
+type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
+  configDir?: string
+}
+
+const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
+  agent: 'claude',
+  displayName: 'Claude',
+  settings: CLAUDE_HOOK_SETTINGS
+}
 
 export class ClaudeHookService {
   private readonly options: ClaudeHookServiceOptions
@@ -178,18 +198,7 @@ export class ClaudeHookService {
       return this.unparsableSettings(configPath)
     }
 
-    const skipped = (): AgentHookInstallStatus => ({
-      agent: this.options.agent,
-      state: 'skipped',
-      configPath,
-      managedHooksPresent: false,
-      detail: null,
-      skipReason: 'not_consented'
-    })
     const plan = this.managedHookPlan(options)
-    if (options.shouldContinue?.() === false) {
-      return skipped()
-    }
     const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
     const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
     let nextConfig = applyManagedHooks(
@@ -201,9 +210,6 @@ export class ClaudeHookService {
       process.platform !== 'win32'
     )
     const payload = this.managedScript()
-    if (options.shouldContinue?.() === false) {
-      return skipped()
-    }
     if (this.usesWindowsEntry) {
       installWindowsClaudeHookFiles(scriptPath, payload)
     } else {
@@ -223,9 +229,6 @@ export class ClaudeHookService {
       nextConfig = installClaudeManagedStatusLine(nextConfig, this.options.settings)
     } else if (options.configDir === undefined && plan.statusLine === 'retire') {
       nextConfig = retireClaudeManagedStatusLine(nextConfig, this.options.settings)
-    }
-    if (options.shouldContinue?.() === false) {
-      return skipped()
     }
     writeHooksJson(configPath, nextConfig)
     return this.getStatus(options)

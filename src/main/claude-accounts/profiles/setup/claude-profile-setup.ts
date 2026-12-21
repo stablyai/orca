@@ -27,7 +27,7 @@ export async function provisionClaudeAccountProfile(args: {
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
-  shouldContinue?: () => boolean
+  skipManagedHooks?: boolean
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
@@ -58,7 +58,7 @@ export async function provisionClaudeAccountProfile(args: {
         ...shared,
         platform,
         firstSetup,
-        shouldContinue: args.shouldContinue
+        skipManagedHooks: args.skipManagedHooks
       })
   ]) {
     try {
@@ -71,21 +71,16 @@ export async function provisionClaudeAccountProfile(args: {
   }
   const installHooks = args.installHooks
   await runClaudeProfileSurface(report, 'hooks', () => {
-    if (!installHooks || args.shouldContinue?.() === false) {
+    if (!installHooks || args.skipManagedHooks) {
       return 'absent'
     }
     const status = installHooks({ configDir: home })
-    if (status.state === 'skipped') {
-      return 'absent'
-    }
     if (status.state !== 'installed') {
       throw new Error(status.detail ?? `Claude hooks ${status.state}`)
     }
     return 'merged'
   })
   // Mark last so interrupted setup is retried before the next launch.
-  if (!args.shouldContinue || report.surfaces.hooks === 'merged') {
-    markSetUp()
-  }
+  markSetUp()
   return { outcome: 'prepared', ...report }
 }

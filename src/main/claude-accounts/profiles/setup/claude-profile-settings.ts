@@ -1,3 +1,14 @@
+import {
+  getManagedScriptFileName,
+  getStatusLineSlotState,
+  removeManagedHooks
+} from '../../../claude/hooks/hook-settings'
+import {
+  createManagedCommandMatcher,
+  hookHasManagedCommand,
+  hookDefinitionHasManagedCommand
+} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -72,6 +83,43 @@ function digestValue(entry: unknown): string {
 // Digests, not values, so proxy keys in settings are not stored a second time.
 function digestSettings(value: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
+}
+
+// Keep only the account's managed commands alongside the latest personal user commands.
+function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
+  const filtered = removeManagedHooks(settings)
+  const hooks = filtered.config.hooks ?? {}
+  const matches = createManagedCommandMatcher(getManagedScriptFileName())
+  let changed = filtered.changed
+  for (const [event, definitions] of Object.entries(current.hooks ?? {})) {
+    if (!Array.isArray(definitions)) {
+      continue
+    }
+    for (const definition of definitions) {
+      if (!hookDefinitionHasManagedCommand(definition, matches)) {
+        continue
+      }
+      const managed = { ...definition }
+      for (const key of ['command', 'bash', 'powershell'] as const) {
+        if (!matches(managed[key])) {
+          delete managed[key]
+        }
+      }
+      if (Array.isArray(managed.hooks)) {
+        managed.hooks = managed.hooks.filter((hook) => hookHasManagedCommand(hook, matches))
+      }
+      const user = hooks[event]
+      hooks[event] = [...(Array.isArray(user) ? user : []), managed]
+      changed = true
+    }
+  }
+  if (changed) {
+    if (Object.keys(hooks).length) {
+      settings.hooks = hooks
+    } else {
+      delete settings.hooks
+    }
+  }
 }
 
 function mergeSettings(
@@ -151,7 +199,7 @@ export function syncClaudeProfileSettings(
   source: string,
   target: string,
   record: string,
-  beforeWrite?: (settings: Record<string, unknown>, current: Record<string, unknown>) => void
+  skipManagedHooks = false
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -167,10 +215,14 @@ export function syncClaudeProfileSettings(
       : undefined
   const lastSync = readClaudeProfileObject(record)
   const digests = digestSettings(defaults)
+  const deferred = `deferred:${digests.statusLine}`
+  const retryStatusLine = lastSync.kind === 'present' && lastSync.value.statusLine === deferred
+  // Hooks have their own installer. Only the inherited status line needs a deferred retry.
+  if (skipManagedHooks && retryStatusLine) {
+    digests.statusLine = deferred
+  }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
-  let planned:
-    | { read: string; settings: Record<string, unknown>; current: Record<string, unknown> }
-    | undefined
+  let planned: { read: string; settings: Record<string, unknown> } | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
@@ -185,12 +237,6 @@ export function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
-      // Project only the destination. The record always identifies the unmodified source.
-      beforeWrite?.(planned.settings, planned.current)
-      if (beforeWrite && JSON.stringify(planned.settings) === read) {
-        outcome = 'unchanged'
-        continue
-      }
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
         mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
       })
@@ -198,6 +244,24 @@ export function syncClaudeProfileSettings(
       continue
     }
     const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
+    const account = current.kind === 'present' ? current.value : {}
+    if (skipManagedHooks && settings.hooks !== account.hooks) {
+      syncUserHooks(settings, account)
+    }
+    if (
+      skipManagedHooks &&
+      settings.statusLine !== account.statusLine &&
+      getStatusLineSlotState(settings) === 'managed'
+    ) {
+      digests.statusLine = deferred
+      delete settings.statusLine
+    }
+    if (
+      (digests.statusLine === deferred || retryStatusLine) &&
+      Object.hasOwn(account, 'statusLine')
+    ) {
+      settings.statusLine = account.statusLine
+    }
     const unchanged =
       current.kind === 'present'
         ? JSON.stringify(settings) === read
@@ -205,7 +269,7 @@ export function syncClaudeProfileSettings(
     if (unchanged) {
       outcome = 'unchanged'
     }
-    planned = { read, settings, current: current.kind === 'present' ? current.value : {} }
+    planned = { read, settings }
   }
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')

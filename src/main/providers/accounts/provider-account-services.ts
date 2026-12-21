@@ -162,7 +162,6 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    claudeRuntimeAuth.router.updateHookPermission(settings)
     reconcileAgentView(pendingAgentHookBirthProof(), settings)
     if (
       'disabledTuiAgents' in updates ||

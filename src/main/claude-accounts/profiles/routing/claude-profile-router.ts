@@ -262,16 +262,10 @@ export class ClaudeProfileRouter {
     return run
   }
 
-  private readonly profileSetup = new profileLifecycle.ClaudeProfileSetup()
-
-  updateHookPermission(settings: ClaudeProfileRouterSettings): void {
-    this.profileSetup.updateHookPermission(settings)
-  }
-
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
     try {
-      return await this.profileSetup.run(profile, this.args, this.envReady, this)
+      return await profileLifecycle.runClaudeProfileSetup(profile, this.args, this.envReady, this)
     } finally {
       this.homesCache.invalidateAccountHomes()
     }

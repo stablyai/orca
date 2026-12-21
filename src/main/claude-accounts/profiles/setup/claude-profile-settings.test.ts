@@ -1,7 +1,16 @@
 import { describeClaudeProfile, claudeProfileMarkerPath } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { ClaudeHookService } from '../../../claude/hook-service'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProfilePaths from '../claude-profile-paths'
@@ -25,7 +34,10 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
   onRead.current = () => {}
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 it('keeps an account edit saved between the sync’s read and its write', () => {
   const source = join(dir, 'default-settings.json')
@@ -139,7 +151,11 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
   })
 })
 
-it('keeps the original source identity across denied setup, account edits and a later CLI refresh', async () => {
+const command = (command: string) => ({ type: 'command', command })
+const managed = command('/home/user/.orca/agent-hooks/claude-hook.sh')
+const statusLine = command('/home/user/.orca/agent-hooks/claude-statusline.sh')
+
+function accountFixture() {
   const userHome = join(dir, 'personal')
   const home = join(userHome, '.claude')
   mkdirSync(home, { recursive: true })
@@ -149,107 +165,82 @@ it('keeps the original source identity across denied setup, account edits and a 
   })
   const source = join(home, 'settings.json')
   const target = join(profile.home, 'settings.json')
-  const record = join(profile.home, '..', 'settings-sync.json')
-  const hook = (command: string) => ({ hooks: [{ type: 'command', command }] })
-  const user = hook('user-stop')
-  const managed = hook('/home/user/.orca/agent-hooks/claude-hook.sh')
-  const statusLine = {
-    type: 'command',
-    command: '/home/user/.orca/agent-hooks/claude-statusline.sh'
-  }
+  const setup = (skipManagedHooks: boolean) =>
+    provisionClaudeAccountProfile({
+      dataRoot: dir,
+      profile,
+      userHome,
+      skipManagedHooks,
+      installHooks: null
+    })
+  return { userHome, home, profile, source, target, setup }
+}
+
+it('keeps account edits when an unchanged personal source becomes eligible', async () => {
+  const { home, profile, source, target, setup } = accountFixture()
+  const user = command('user-stop')
   writeFileSync(
     source,
-    JSON.stringify({ hooks: { Stop: [managed, user] }, statusLine, model: 'opus' })
+    JSON.stringify({ hooks: { Stop: [{ hooks: [managed, user] }] }, statusLine })
   )
   writeFileSync(join(home, 'keybindings.json'), '{}')
   writeFileSync(join(home, 'orca-agent-view.json'), '{}')
-  let allowed = false
-  const setup = () =>
-    provisionClaudeAccountProfile({
-      dataRoot: dir,
-      profile,
-      userHome,
-      shouldContinue: () => allowed,
-      installHooks: null
-    })
-  await setup()
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
-    hooks: { Stop: [user] },
-    model: 'opus'
-  })
+  await setup(true)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ hooks: { Stop: [{ hooks: [user] }] } })
   expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(false)
   expect(existsSync(join(profile.home, 'orca-agent-view.json'))).toBe(false)
-  expect(existsSync(claudeProfileMarkerPath(profile))).toBe(false)
-  const initial = readFileSync(record, 'utf8')
   const edited = {
-    hooks: { Stop: [user, hook('account-stop')] },
-    statusLine: { type: 'command', command: 'personal' },
-    model: 'opus'
+    hooks: { Stop: [{ hooks: [user, command('account-stop')] }] },
+    statusLine: command('personal')
   }
   writeFileSync(target, JSON.stringify(edited))
-  allowed = true
-  await setup()
-  expect(readFileSync(record, 'utf8')).toBe(initial)
+  await setup(false)
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(edited)
   expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(true)
-  allowed = false
-  writeFileSync(source, JSON.stringify({ hooks: { Stop: [hook('replacement')] }, model: 'opus' }))
-  await setup()
-  expect(JSON.parse(readFileSync(target, 'utf8')).hooks).toEqual({ Stop: [hook('replacement')] })
 })
 
-it('honors revocation during profile provisioning before settings publish and retries setup', async () => {
-  const userHome = join(dir, 'personal')
-  const home = join(userHome, '.claude')
-  mkdirSync(home, { recursive: true })
-  const profile = describeClaudeProfile(dir, 'account', {
-    executionHostId: 'local',
-    runtime: 'host'
-  })
-  const source = join(home, 'settings.json')
-  writeFileSync(
-    source,
-    JSON.stringify({
-      model: 'opus',
-      statusLine: { type: 'command', command: '/home/user/.orca/agent-hooks/claude-statusline.sh' }
-    })
-  )
-  let allowed = true
-  onRead.current = (file) => {
-    if (file === source) {
-      allowed = false
-    }
-  }
-  const setup = () =>
-    provisionClaudeAccountProfile({
-      dataRoot: dir,
-      profile,
-      userHome,
-      shouldContinue: () => allowed,
-      installHooks: ({ configDir }) => {
-        const configPath = join(configDir, 'settings.json')
-        writeFileSync(
-          configPath,
-          JSON.stringify({ model: 'opus', hooks: { Stop: [{ command: 'installed' }] } })
-        )
-        return {
-          agent: 'claude',
-          state: 'installed',
-          configPath,
-          managedHooksPresent: true,
-          detail: null
-        }
-      }
-    })
-  await setup()
-  const target = join(profile.home, 'settings.json')
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'opus' })
-  expect(existsSync(claudeProfileMarkerPath(profile))).toBe(false)
-  onRead.current = () => {}
-  allowed = true
-  await setup()
-  expect(JSON.parse(readFileSync(target, 'utf8')).hooks).toEqual({
-    Stop: [{ command: 'installed' }]
-  })
+it('updates mixed user hooks in Chat and retains only the existing managed commands', async () => {
+  const { source, target, setup } = accountFixture()
+  const mixed = (name: string) => ({ hooks: { Stop: [{ hooks: [managed, command(name)] }] } })
+  writeFileSync(source, JSON.stringify(mixed('A')))
+  await setup(false)
+  writeFileSync(source, JSON.stringify(mixed('B')))
+  await setup(true)
+  const expected = { hooks: { Stop: [{ hooks: [command('B')] }, { hooks: [managed] }] } }
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+  await setup(false)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+})
+
+it('finishes first setup in Chat so a later account directory stays private', async () => {
+  const { home, profile, setup } = accountFixture()
+  await setup(true)
   expect(existsSync(claudeProfileMarkerPath(profile))).toBe(true)
+  const plugins = join(profile.home, 'plugins')
+  mkdirSync(plugins)
+  mkdirSync(join(home, 'plugins'))
+  writeFileSync(join(plugins, 'private.json'), '{}')
+  await setup(true)
+  expect(lstatSync(plugins).isDirectory()).toBe(true)
+  expect(existsSync(join(home, 'plugins', 'private.json'))).toBe(false)
+})
+
+it('inherits the deferred status line and installs hooks on CLI refresh with unchanged defaults', async () => {
+  const { userHome, profile, source, target, setup } = accountFixture()
+  vi.stubEnv('HOME', userHome)
+  vi.stubEnv('USERPROFILE', userHome)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(userHome, '.claude'))
+  expect(homedir()).toBe(userHome)
+  writeFileSync(source, JSON.stringify({ statusLine }))
+  await setup(true)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({})
+  await provisionClaudeAccountProfile({
+    dataRoot: dir,
+    profile,
+    userHome,
+    installHooks: (options) => new ClaudeHookService().install(options)
+  })
+  const settings = JSON.parse(readFileSync(target, 'utf8'))
+  expect(settings.statusLine).toEqual(statusLine)
+  expect(settings.hooks.Stop.length).toBeGreaterThan(0)
 })

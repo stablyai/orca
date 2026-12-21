@@ -72,39 +72,38 @@ export class ClaudeAgentViewService {
   ) {}
 
   private getSettings?: () => NavigationSettings
-  private fallbackSettings?: NavigationSettings
+  private admittedSettings?: NavigationSettings
 
   setSettingsReader(read: () => NavigationSettings): void {
     this.getSettings = read
   }
 
-  private currentSettings(): NavigationSettings | undefined {
-    return this.getSettings?.() ?? this.fallbackSettings
-  }
-
-  private canEnable = (): boolean => {
-    const live = this.currentSettings()
-    return (
-      live?.claudeSubagentNavigationEnabled !== false &&
-      isAgentStatusHooksEnabledForAgent(live, 'claude') &&
-      isAgentHookWriteAllowed(live, 'claude')
-    )
+  private canEnable(): boolean {
+    if (!this.admittedSettings) {
+      return true
+    }
+    const live = this.getSettings?.() ?? this.admittedSettings
+    return live.claudeSubagentNavigationEnabled !== false && isAgentHookWriteAllowed(live, 'claude')
   }
 
   reconcile(settings: NavigationSettings): Promise<void> {
-    if (!this.getSettings) {
-      this.fallbackSettings = settings
-    }
+    const phase = readAgentHookAdmissionPhase(settings)
+    this.admittedSettings = phase !== null ? settings : undefined
     const enabled =
       settings.claudeSubagentNavigationEnabled !== false &&
       isAgentStatusHooksEnabledForAgent(settings, 'claude')
-    if (enabled && !this.canEnable()) {
-      this.key = undefined
-      this.pluginRoot = undefined
-      return this.tail
-    }
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
-    const key = JSON.stringify([enabled, customConfig])
+    const key = JSON.stringify(
+      enabled && phase !== null
+        ? [
+            enabled,
+            customConfig,
+            phase,
+            settings.agentDefaultSurface,
+            settings.nativeChatProviders?.claude
+          ]
+        : [enabled, customConfig]
+    )
     if (key === this.key) {
       return this.tail
     }
@@ -113,18 +112,11 @@ export class ClaudeAgentViewService {
     this.pluginRoot = undefined
     const generation = ++this.generation
     return this.enqueue(async () => {
-      let cancelled = false
-      const shouldContinue = (): boolean => {
-        if (!cancelled && this.canEnable()) {
-          return true
-        }
-        cancelled = true
+      if (enabled && phase !== null && !this.canEnable()) {
         if (generation === this.generation) {
           this.key = undefined
+          this.writesConfig = false
         }
-        return false
-      }
-      if (enabled && !shouldContinue()) {
         return
       }
       const env = enabled ? await this.deps.loginEnv() : process.env
@@ -147,21 +139,9 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
-        if (enabled && !shouldContinue()) {
-          return
-        }
-        await this.deps.reconcileConfig(
-          join(dir, 'settings.json'),
-          enabled,
-          enabled && readAgentHookAdmissionPhase(this.currentSettings()) !== null
-            ? shouldContinue
-            : undefined
-        )
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
       }
-      const root =
-        enabled && shouldContinue()
-          ? await this.deps.ensurePlugin(this.userDataPath, shouldContinue)
-          : undefined
+      const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
         this.pluginRoot = root
       }
@@ -176,13 +156,7 @@ export class ClaudeAgentViewService {
     this.configs.add(dir)
     return this.enqueue(async () => {
       if (this.writesConfig && (!this.enabled || this.canEnable())) {
-        await this.deps.reconcileConfig(
-          join(dir, 'settings.json'),
-          this.enabled,
-          this.enabled && readAgentHookAdmissionPhase(this.currentSettings()) !== null
-            ? this.canEnable
-            : undefined
-        )
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
       }
     })
   }
@@ -200,6 +174,7 @@ export class ClaudeAgentViewService {
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
       !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
+      !isAgentHookWriteAllowed(args.settings, 'claude') ||
       args.isWsl ||
       (args.launchAgent
         ? args.launchAgent !== 'claude'
