@@ -82,11 +82,11 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({ members }: { members: Entry[] }) {
+function FolderSize({ members, className }: { members: Entry[]; className?: string }) {
   const count = members.length
   const t = useTranslate()
   return (
-    <span className="truncate">
+    <span className={cn('truncate', className)}>
       {members.some((entry) => entry.kind === 'group')
         ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
         : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
@@ -108,11 +108,11 @@ function FoldedLine({
   const { count, waiting } = useFolderAttention(members, permissions)
   return (
     <>
-      <FolderSize members={members} />
+      <FolderSize members={members} className="shrink-0" />
       {count > 0 && (
         <button
           type="button"
-          className="shrink-0 cursor-pointer rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-semibold text-black tabular-nums outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="min-w-0 cursor-pointer truncate rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-semibold text-black tabular-nums outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
           onClick={(event) => {
             event.stopPropagation()
             onReview(waiting())
