@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { tmuxInnerSubject } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
@@ -113,6 +113,57 @@ it('retires a denied Muse poll while a selected pane still receives its question
   await vi.advanceTimersByTimeAsync(1100)
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
   expect(server.getStatusSnapshotForPane(GOOD_PANE)[0]?.state).toBe('waiting')
+})
+
+it('drops a delayed Claude Stop reply and model only for the deselected pane', async () => {
+  using data = mkdtempDisposableSync(join(tmpdir(), 'claude-hooks-'))
+  const dir = join(data.path, '.claude', 'projects', 'test')
+  mkdirSync(dir, { recursive: true })
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('claude', 'pi') })
+  const transcripts: string[] = []
+  for (const [paneKey, tabId] of [
+    [PANE, 'tab-1'],
+    [GOOD_PANE, 'tab-good']
+  ]) {
+    const transcript = join(dir, `${tabId}.jsonl`)
+    transcripts.push(transcript)
+    writeFileSync(transcript, '')
+    const session = { session_id: tabId, transcript_path: transcript }
+    for (const hook_event_name of ['UserPromptSubmit', 'Stop']) {
+      await postHookEvent(
+        server,
+        buildBody({ ...session, hook_event_name, prompt: 'test' }, { paneKey, tabId }),
+        '/hook/claude'
+      )
+    }
+    expect(server.getStatusSnapshotForPane(paneKey)[0]?.state).toBe('done')
+  }
+  const selected = select('pi')
+  server.setStatusHooksEnabled(
+    true,
+    (agent, pane) => pane === GOOD_PANE || selected?.(agent, pane) === true
+  )
+  const reply = {
+    type: 'assistant',
+    message: {
+      role: 'assistant',
+      model: 'model-x',
+      content: [{ type: 'text', text: 'late message' }]
+    }
+  }
+  for (const transcript of transcripts) {
+    appendFileSync(transcript, `${JSON.stringify(reply)}\n`)
+  }
+  await vi.waitFor(() => {
+    expect(server.getStatusSnapshotForPane(GOOD_PANE)[0]).toMatchObject({
+      lastAssistantMessage: 'late message',
+      model: 'model-x'
+    })
+  })
+  const denied = server.getStatusSnapshotForPane(PANE)[0]
+  expect(denied?.lastAssistantMessage).toBeUndefined()
+  expect(denied?.model).toBeUndefined()
 })
 
 it('blocks cached local hooks after deselection while accepting the selected sibling and relay posts', async () => {
