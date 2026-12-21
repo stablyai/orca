@@ -11,6 +11,7 @@ import {
   readFile,
   realpath,
   rm,
+  rmdir,
   symlink,
   utimes,
   writeFile
@@ -22,6 +23,10 @@ import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-l
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
+import {
+  ensureDaemonSocketDirAsync,
+  shortDaemonSocketDir
+} from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   getDaemonPidPath,
@@ -62,6 +67,17 @@ server.listen(process.argv[process.argv.indexOf('--socket') + 1], () => process.
 `
 
 type Profile = Awaited<ReturnType<typeof makeProfile>>
+
+async function prepareSocket(runtimeDir: string, protocol: number): Promise<string> {
+  const socketPath = getDaemonSocketPath(runtimeDir, protocol)
+  await ensureDaemonSocketDirAsync(socketPath)
+  const uid = process.getuid?.()
+  // The parent belongs to every daemon for this user. Only remove our empty profile directory.
+  if (uid !== undefined && dirname(socketPath) === shortDaemonSocketDir(runtimeDir, uid)) {
+    cleanups.push(() => rmdir(dirname(socketPath)).catch(() => {}))
+  }
+  return socketPath
+}
 
 async function makeProfile() {
   const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'orcad-stage-')))
@@ -107,8 +123,7 @@ async function makeProfile() {
       startedUnder = userDataPath
     ): Promise<ChildProcess> {
       const spelled = daemonRuntimeDirFor(startedUnder)
-      const socketPath = getDaemonSocketPath(spelled, protocol)
-      await mkdir(dirname(socketPath), { recursive: true })
+      const socketPath = await prepareSocket(spelled, protocol)
       const child = spawn(
         process.execPath,
         [
@@ -353,8 +368,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     'starts no PID inspection when cancelled during an outer endpoint probe',
     async () => {
       const profile = await makeProfile()
-      const socketPath = getDaemonSocketPath(profile.runtimeDir, 9001)
-      await mkdir(dirname(socketPath), { recursive: true })
+      const socketPath = await prepareSocket(profile.runtimeDir, 9001)
       publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
         pid: process.pid,
         startedAtMs: null

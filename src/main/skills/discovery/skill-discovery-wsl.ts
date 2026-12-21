@@ -5,7 +5,7 @@ import {
 } from './skill-discovery-wsl-observation'
 import { posix as pathPosix } from 'node:path'
 import type { SkillDiscoveryResult, SkillSourceKind } from '../../../shared/skills/discovery/skills'
-import { quotePosixShell as quoteBashString } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell as quoteShellString } from '../../../shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
@@ -22,10 +22,35 @@ const MAX_MARKDOWN_BYTES = 256 * 1024
 const WSL_SCAN_TIMEOUT_MS = 10_000
 const WSL_SCAN_MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 
-export function buildWslSkillDiscoveryCommand(
-  roots: readonly SkillScanRoot[],
-  names?: readonly string[]
-): string {
+// Reads a SKILL.md frontmatter `name:`; prints it only when known (ASCII, non-empty, closed block).
+const FRONTMATTER_NAME_AWK = String.raw`NR == 1 {
+  sub(/\r$/, "")
+  sub(/^\357\273\277/, "")
+  if ($0 !~ /^---[ \t\f\v]*$/) exit
+  next
+}
+{ sub(/\r$/, "") }
+/^---[ \t\f\v]*$/ { if (known) print name; exit }
+/^name:/ {
+  value = $0
+  sub(/^name:[ \t\f\v]*/, "", value)
+  sub(/[ \t\f\v]+$/, "", value)
+  known = 0
+  if (value == "" || value == "|" || value == "|-" || value == ">" || value == ">-") next
+  quote = substr(value, 1, 1)
+  if (quote == "\"" || quote == "\047") {
+    if (length(value) == 1) next
+    if (substr(value, length(value), 1) == quote) value = substr(value, 2, length(value) - 2)
+  }
+  sub(/^[ \t\f\v]+/, "", value)
+  sub(/[ \t\f\v]+$/, "", value)
+  if (value == "" || value ~ /[^ -~]/) next
+  name = value
+  known = 1
+}`
+
+/** Emits one S record per SKILL.md path in "$@"; run by `find -exec` so paths need no NUL reads. */
+function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
   const normalizedNames = names
     ?.flatMap((name) => bundledSkillNames(name.trim().toLowerCase()))
     .filter(Boolean)
@@ -36,131 +61,121 @@ export function buildWslSkillDiscoveryCommand(
     const matchBody = asciiNames.length
       ? [
           '  case "$normalized_name" in',
-          `    ${asciiNames.map(quoteBashString).join('|')}) return 0 ;;`,
+          `    ${asciiNames.map(quoteShellString).join('|')}) return 0 ;;`,
           '    *) return 1 ;;',
           '  esac'
         ]
       : ['  return 1']
     nameFilterHelpers.push(
       'is_ascii_name() {',
-      "  local LC_ALL=C non_ascii_pattern='[^ -~]'",
-      '  if [[ "$1" =~ $non_ascii_pattern ]]; then return 1; fi',
+      '  case $1 in *[!\\ -~]*) return 1 ;; esac',
       '  return 0',
       '}',
       'matches_requested_name() {',
-      '  local LC_ALL=C',
-      '  local normalized_name=${1,,}',
-      '  while [[ "$normalized_name" == \' \'* ]]; do normalized_name=${normalized_name#?}; done',
-      '  while [[ "$normalized_name" == *\' \' ]]; do normalized_name=${normalized_name%?}; done',
+      // Under LC_ALL=C only A-Z changes; skip the subshell when there is none.
+      "  case $1 in *[A-Z]*) normalized_name=$(printf '%s' \"$1\" | tr 'A-Z' 'a-z') ;; *) normalized_name=$1 ;; esac",
+      "  while :; do case $normalized_name in ' '*) normalized_name=${normalized_name#?} ;; *) break ;; esac; done",
+      "  while :; do case $normalized_name in *' ') normalized_name=${normalized_name%?} ;; *) break ;; esac; done",
       ...matchBody,
       '}',
-      'read_frontmatter_name() {',
-      '  metadata_name=',
-      '  metadata_name_known=0',
-      `  local LC_ALL=C line first_line=1 remaining=${MAX_MARKDOWN_BYTES}`,
-      "  local read_status line_length candidate_name= candidate_name_known=0 non_ascii_pattern='[^ -~]'",
-      '  while [ "$remaining" -gt 0 ]; do',
-      '    line=',
-      '    read_status=0',
-      '    IFS= read -r -n "$remaining" line || read_status=$?',
-      '    line_length=${#line}',
-      '    [ "$line_length" -ge "$remaining" ] && return',
-      '    [ "$read_status" -eq 0 ] || return',
-      '    remaining=$((remaining - line_length - 1))',
-      "    line=${line%$'\\r'}",
-      '    if [ "$first_line" -eq 1 ]; then',
-      '      first_line=0',
-      "      line=${line#$'\\xEF\\xBB\\xBF'}",
-      '      [[ "$line" =~ ^---[[:space:]]*$ ]] || return',
-      '      continue',
-      '    fi',
-      '    if [[ "$line" =~ ^---[[:space:]]*$ ]]; then',
-      '      metadata_name=$candidate_name',
-      '      metadata_name_known=$candidate_name_known',
-      '      return',
-      '    fi',
-      '    if [[ "$line" =~ ^name:[[:space:]]*(.*)$ ]]; then',
-      '      candidate_name=${BASH_REMATCH[1]}',
-      '      candidate_name_known=0',
-      '      while [[ "$candidate_name" == [[:space:]]* ]]; do candidate_name=${candidate_name#?}; done',
-      '      while [[ "$candidate_name" == *[[:space:]] ]]; do candidate_name=${candidate_name%?}; done',
-      '      case "$candidate_name" in ""|"|"|"|-"|">"|">-") continue ;; esac',
-      '      local quote=${candidate_name:0:1}',
-      `      if [ "\${#candidate_name}" -eq 1 ] && { [ "$quote" = '"' ] || [ "$quote" = "'" ]; }; then continue; fi`,
-      `      if [ "\${#candidate_name}" -ge 2 ] && { [ "$quote" = '"' ] || [ "$quote" = "'" ]; } && [ "\${candidate_name: -1}" = "$quote" ]; then`,
-      '        candidate_name=${candidate_name:1:${#candidate_name}-2}',
-      '      fi',
-      '      while [[ "$candidate_name" == [[:space:]]* ]]; do candidate_name=${candidate_name#?}; done',
-      '      while [[ "$candidate_name" == *[[:space:]] ]]; do candidate_name=${candidate_name%?}; done',
-      '      [ -n "$candidate_name" ] || continue',
-      '      [[ "$candidate_name" =~ $non_ascii_pattern ]] && continue',
-      '      candidate_name_known=1',
-      '    fi',
-      '  done < "$1"',
-      '}'
+      `frontmatter_name_awk=${quoteShellString(FRONTMATTER_NAME_AWK)}`
     )
     nameFilterBody.push(
-      '    directory_name=${directory_path##*/}',
-      '    if is_ascii_name "$directory_name" && ! matches_requested_name "$directory_name"; then',
-      '      read_frontmatter_name "$skill_file"',
-      '      if [ "$metadata_name_known" -eq 1 ]; then',
-      '        matches_requested_name "$metadata_name" || continue',
-      '      fi',
-      '    fi'
+      '  directory_name=${directory_path##*/}',
+      '  if is_ascii_name "$directory_name" && ! matches_requested_name "$directory_name"; then',
+      `    metadata_name=$(head -c ${MAX_MARKDOWN_BYTES} -- "$skill_file" 2>/dev/null | awk "$frontmatter_name_awk")`,
+      '    if [ -n "$metadata_name" ]; then',
+      '      matches_requested_name "$metadata_name" || continue',
+      '    fi',
+      '  fi'
     )
   }
+  return [
+    'LC_ALL=C',
+    'export LC_ALL',
+    '(set -o pipefail) 2>/dev/null && set -o pipefail',
+    'root_index=$1',
+    'sent_file=$2',
+    'shift 2',
+    "nl='",
+    "'",
+    // A path with a newline can't be one line of the sent list, so it is always sent.
+    'sent_before() {',
+    '  [ -n "$sent_file" ] || return 1',
+    '  case $1 in *"$nl"*) return 1 ;; esac',
+    '  grep -Fxq -- "$1" "$sent_file"',
+    '}',
+    'remember_sent() {',
+    '  [ -n "$sent_file" ] || return 0',
+    '  case $1 in *"$nl"*) return 0 ;; esac',
+    `  printf '%s\\n' "$1" >> "$sent_file"`,
+    '}',
+    ...nameFilterHelpers,
+    'for skill_file do',
+    '  directory_path=${skill_file%/*}',
+    ...nameFilterBody,
+    // No `--`: busybox realpath takes no options, and find paths always start with the absolute root.
+    `  canonical_path=$(realpath "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
+    `  updated_at=$(stat -c '%Y' -- "$skill_file" 2>/dev/null || true)`,
+    // Roots often link one library: send each file's text once, and empty text for repeats.
+    '  if sent_before "$canonical_path"; then',
+    "    encoded_markdown=''",
+    '  else',
+    '    [ -r "$skill_file" ] || continue',
+    `    encoded_markdown=$(head -c ${MAX_MARKDOWN_BYTES} -- "$skill_file" 2>/dev/null | base64 | tr -d '\\n') || continue`,
+    '    remember_sent "$canonical_path"',
+    '  fi',
+    `  printf '%s\\0%s\\0%s\\0%s\\0%s\\0' S "$root_index" "$skill_file" "$canonical_path" "$updated_at"`,
+    `  printf '%s' "$encoded_markdown"`,
+    `  printf '\\0'`,
+    'done',
+    'exit 0'
+  ].join('\n')
+}
+
+/** POSIX sh: minimal distros (e.g. Alpine) ship no Bash. */
+export function buildWslSkillDiscoveryCommand(
+  roots: readonly SkillScanRoot[],
+  names?: readonly string[]
+): string {
   const claudeScratchPrune = CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES.map(
     (name) => `-name '${name}'`
   ).join(' -o ')
   const lines = [
     'set -u',
-    'set -o pipefail',
-    ...nameFilterHelpers,
-    // Bash 4+ (every WSL distro) keys sent files exactly; older Bash sends every copy.
-    'sent_dedupe=0',
-    'if declare -A sent_canonical_paths 2>/dev/null; then sent_dedupe=1; fi',
+    `emit_skill_records=${quoteShellString(buildSkillRecordEmitter(names))}`,
+    // Without a temp file every copy is sent; the parser still reads each row.
+    "sent_file=$(mktemp 2>/dev/null) || sent_file=''",
+    `trap '[ -z "$sent_file" ] || rm -f -- "$sent_file"' EXIT`,
     'scan_root() {',
     '  root_index=$1',
     '  root_path=$2',
     '  max_depth=$3',
     '  if [ ! -d "$root_path" ]; then',
     `    printf '%s\\0%s\\0%s\\0' R "$root_index" 0`,
-    '    return',
+    '    return 0',
     '  fi',
     `  printf '%s\\0%s\\0%s\\0' R "$root_index" 1`,
-    `  while IFS= read -r -d '' skill_file; do`,
-    `    canonical_path=$(realpath -- "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
-    `    directory_path=\${skill_file%/*}`,
-    ...nameFilterBody,
-    `    updated_at=$(stat -c '%Y' -- "$skill_file" 2>/dev/null || true)`,
-    // Roots often link one library: send each file's text once, and empty text for repeats.
-    `    if [ "$sent_dedupe" -eq 1 ] && [ -n "\${sent_canonical_paths[$canonical_path]+x}" ]; then`,
-    "      encoded_markdown=''",
-    '    else',
-    `      encoded_markdown=$(head -c ${MAX_MARKDOWN_BYTES} -- "$skill_file" 2>/dev/null | base64 | tr -d '\\n') || continue`,
-    '      [ "$sent_dedupe" -eq 1 ] && sent_canonical_paths[$canonical_path]=1',
-    '    fi',
-    `    printf '%s\\0%s\\0%s\\0%s\\0%s\\0' S "$root_index" "$skill_file" "$canonical_path" "$updated_at"`,
-    `    printf '%s' "$encoded_markdown"`,
-    `    printf '\\0'`,
-    `  done < <(find -L "$root_path" -mindepth 1 -maxdepth "$max_depth" \\( \\( -name '${SKILL_STAGING_GLOB}' -o ${claudeScratchPrune} \\) -prune \\) -o \\( -type f -name 'SKILL.md' -print0 \\) 2>/dev/null)`,
+    // BusyBox find never runs a batched -exec nested in parentheses, so it stays top-level.
+    `  find -L "$root_path" -mindepth 1 -maxdepth "$max_depth" \\( -name '${SKILL_STAGING_GLOB}' -o ${claudeScratchPrune} \\) -prune -o -type f -name 'SKILL.md' -exec /bin/sh -c "$emit_skill_records" sh "$root_index" "$sent_file" {} + 2>/dev/null`,
+    // An unreadable subtree makes find exit nonzero; the rows it reached still stand.
+    '  return 0',
     '}'
   ]
   roots.forEach((root, index) => {
     const maxDepth = skillFileMaxDepth(root.sourceKind)
-    lines.push(`scan_root ${index} ${quoteBashString(root.path)} ${maxDepth}`)
+    lines.push(`scan_root ${index} ${quoteShellString(root.path)} ${maxDepth}`)
   })
   return lines.join('\n')
 }
 
 async function executeWslSkillDiscovery(distro: string, script: string): Promise<string> {
-  // Process substitution requires Bash; dash rejects it (#14292).
   const result = await runWslProcess({
     distro,
     // 'none': find/base64/head/printf/stat over $HOME roots, no bare tool.
     loginPath: 'none',
     script,
-    shell: 'bash',
+    shell: 'sh',
 
     timeoutMs: WSL_SCAN_TIMEOUT_MS,
     maxOutputBytes: WSL_SCAN_MAX_OUTPUT_BYTES
