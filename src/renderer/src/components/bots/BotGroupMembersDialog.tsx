@@ -51,7 +51,7 @@ import {
 } from '../../../../shared/bots/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import type { BotGroupPreset } from './bot-group-presets'
+import { isBotGroupPresetComplete, type BotGroupPreset } from './bot-group-presets'
 import { SaveBotGroupPresetButton, SaveBotGroupPresetLink } from './BotGroupPresetsDialog'
 
 export function BotGroupMembersDialog({
@@ -271,7 +271,7 @@ export function BotGroupMembersDialog({
           />
         </div>
         <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group}>
-          {!group && name.trim() && order.length > 0 ? (
+          {!group && isBotGroupPresetComplete(name, order) ? (
             <SaveBotGroupPresetLink name={name.trim()} botKeys={order} />
           ) : null}
         </BotNameSuggestion>

@@ -26,6 +26,7 @@ import { useBotPurposes } from './use-bot-purposes'
 import {
   deleteBotGroupPreset,
   hasBotGroupPreset,
+  isBotGroupPresetComplete,
   saveBotGroupPreset,
   updateBotGroupPreset,
   useBotGroupPresets,
@@ -160,7 +161,7 @@ function PresetEditor({
   const unavailable = botKeys.filter((key) => !bots.some((bot) => botRefKey(bot) === key))
   const others = useBotGroupPresets().filter((other) => other.id !== preset.id)
   const duplicate = hasBotGroupPreset(others, name.trim(), botKeys)
-  const canSave = name.trim() !== '' && botKeys.length > 0 && !duplicate
+  const canSave = isBotGroupPresetComplete(name, botKeys) && !duplicate
   const save = () => {
     if (!canSave) {
       return
@@ -237,6 +238,11 @@ function PresetEditor({
             >
               {t('bots.groups.presets.removeUnavailable', 'Remove them')}
             </Button>
+          </p>
+        ) : null}
+        {botKeys.length < 2 ? (
+          <p className="text-xs text-muted-foreground">
+            {t('bots.groups.needsTwoBots', 'A group needs at least two bots.')}
           </p>
         ) : null}
       </div>
@@ -355,7 +361,7 @@ export function SaveBotGroupPresetButton({
       variant="ghost"
       size="sm"
       onClick={save}
-      disabled={disabled || saved || botKeys.length === 0 || !name}
+      disabled={disabled || saved || !name || !isBotGroupPresetComplete(name, botKeys)}
     >
       {saved
         ? t('bots.groups.presets.savedButton', 'Preset saved')
