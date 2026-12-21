@@ -78,7 +78,7 @@ export function codeBlockRunCommand(block: CodeBlockScript, mark: string): strin
 }
 
 /** The lines between this run's start and done marks; exitCode once the done mark printed.
- *  `started`: an earlier read saw the start mark, so a tail without it has scrolled past it. */
+ *  `started`: the host or an earlier read saw the start mark, so a tail without it has scrolled past it. */
 export function codeBlockRunOutput(
   lines: readonly string[],
   mark: string,
@@ -104,7 +104,7 @@ export function codeBlockRunOutput(
 
 type CreatedRun = { terminal: { handle: string; ptyId?: string | null }; mark: string }
 type TerminalRead = {
-  terminal: Pick<RuntimeTerminalRead, 'tail' | 'status' | 'truncated' | 'limited'>
+  terminal: Pick<RuntimeTerminalRead, 'tail' | 'status' | 'limited'>
 }
 
 export async function runCodeBlockScript(args: {
@@ -152,22 +152,24 @@ export async function runCodeBlockScript(args: {
     const startedAt = Date.now()
     let changedAt = startedAt
     let waiting = false
+    let askHost = true
     while (
       Date.now() - startedAt < CODE_BLOCK_RUN_HARD_TIMEOUT_MS &&
       (waiting || Date.now() - changedAt < QUIET_TIMEOUT_MS)
     ) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      if (!started) {
-        // Every line the host still holds, so the shell's startup output can't stand in for the mark;
-        // only lines dropped unread (more than the host's whole buffer) count as the run's own.
-        const all = await call<TerminalRead>('terminal.read', {
+      if (!started && askHost) {
+        // The host scans the run's output stream for the mark, which a read loses past its buffer.
+        // A host that refuses the question proves nothing; the marks in the reads below still do.
+        started = await call<{ started?: boolean }>('terminal.codeBlockRunStarted', {
           terminal: handle,
-          cursor: 0,
-          limit: 2000
+          mark
         })
-        started =
-          all.terminal.truncated === true ||
-          all.terminal.tail.some((line) => line.replace(CSI, '').trimEnd() === `${mark}_start`)
+          .then((answer) => answer.started === true)
+          .catch(() => {
+            askHost = false
+            return false
+          })
       }
       const read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
       const result = codeBlockRunOutput(read.terminal.tail, mark, started)

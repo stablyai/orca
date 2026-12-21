@@ -48,7 +48,8 @@ describe('runCodeBlockScript', () => {
       const mark = `__orca_run_${'a'.repeat(32)}`
       const replies: Record<string, unknown> = {
         'terminal.runCodeBlock': { terminal: { handle: 'term-1' }, mark },
-        // Still running and quiet: neither mark is in the window, and the host dropped lines unread.
+        // The host saw the start mark in the stream; the read window holds neither mark.
+        'terminal.codeBlockRunStarted': { started: true },
         'terminal.read': {
           terminal: {
             tail: ['line 999', 'line 1000'],
@@ -82,6 +83,7 @@ describe('runCodeBlockScript', () => {
 })
 
 describe('runCodeBlockScript before the block starts', () => {
+  // Startup output overflowed the host's buffer: a truncated read is no proof the wrapper started.
   it('offers no Stop, reply or terminal until the start mark shows, past long startup output', async () => {
     vi.useFakeTimers()
     try {
@@ -92,7 +94,9 @@ describe('runCodeBlockScript before the block starts', () => {
           JSON.stringify(
             method === 'terminal.runCodeBlock'
               ? { terminal: { handle: 'term-1', ptyId: 'pty-1' }, mark }
-              : { terminal: { tail, status: 'running', truncated: false, limited: true } }
+              : method === 'terminal.codeBlockRunStarted'
+                ? { started: false }
+                : { terminal: { tail, status: 'running', truncated: true, limited: true } }
           )
         )
       const states: CodeBlockRunState[] = []

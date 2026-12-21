@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { TerminalRunCodeBlock } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import {
+  TerminalCodeBlockRunStarted,
+  TerminalRunCodeBlock
+} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { codeBlockRunHostCommand } from '../../../../../shared/code-block-terminal-run-request'
 import { CODE_BLOCK_RUN_HARD_TIMEOUT_MS } from '../../../../../shared/code-block-terminal-run'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -57,25 +61,48 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         shell,
         mark
       )
+      // Expected before the spawn: the shell types the line once ready, which may beat createTerminal's return.
+      const starts = runtime.codeBlockRunStarts
+      starts.expect(mark)
       // The workspace and directory checked above: a floating one gone meanwhile fails, not falls back.
-      const terminal = await runtime.createTerminal(`id:${workspace.id}`, {
-        wslUserAct: true,
-        cwd: workspace.path,
-        // Spawned in the shell the script was checked for, even if the setting changes meanwhile.
-        ...(windowsShell ? { shellOverride: windowsShell } : {}),
-        command,
-        startupCommandDelivery: 'shell-ready',
-        title: 'Code block',
-        focus: false,
-        activate: false,
-        presentation: 'background'
-      })
+      const terminal = await runtime
+        .createTerminal(`id:${workspace.id}`, {
+          wslUserAct: true,
+          cwd: workspace.path,
+          // Spawned in the shell the script was checked for, even if the setting changes meanwhile.
+          ...(windowsShell ? { shellOverride: windowsShell } : {}),
+          command,
+          startupCommandDelivery: 'shell-ready',
+          title: 'Code block',
+          focus: false,
+          activate: false,
+          presentation: 'background'
+        })
+        .catch((error: unknown) => {
+          starts.forget(mark)
+          throw error
+        })
+      if (terminal.ptyId) {
+        starts.bind(mark, terminal.ptyId)
+      }
       // The host's own cap: a client that reloaded or lost its link mid-run never closes the terminal.
       setTimeout(() => {
+        starts.forget(mark)
         void runtime.closeTerminal(terminal.handle).catch(() => {})
       }, CODE_BLOCK_RUN_HOST_CAP_MS).unref()
       // A local desktop views the run's PTY by its id for Interact; others go through the handle.
       return { terminal: { handle: terminal.handle, ptyId: terminal.ptyId ?? null }, mark }
+    }
+  }),
+  defineMethod({
+    name: 'terminal.codeBlockRunStarted',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: TerminalCodeBlockRunStarted,
+    handler: async (params, { runtime }) => {
+      // Resolved as terminal.read resolves it: an unknown handle is not started, a stale one throws.
+      const ptyId = runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId
+      return { started: ptyId ? runtime.codeBlockRunStarts.startedOn(params.mark, ptyId) : false }
     }
   })
 ]

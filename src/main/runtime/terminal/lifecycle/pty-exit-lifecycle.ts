@@ -80,6 +80,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       exitCode < 0 &&
       options.hostExitConfirmed !== true
     forgetAgyTerminalAuthority(ptyId)
+    this.codeBlockRunStarts.forgetPty(ptyId)
     // Why: collect before retirePtyAgentLaunchAuthority, which deletes the restored-authority
     // receipt a receipt-only pane's key comes from.
     const exitPaneKeys = this.collectAgentStatusPaneKeysForPty(ptyId)

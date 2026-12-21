@@ -27,8 +27,10 @@ import {
   type PreScannedHeadlessTerminalChunk
 } from './pty-chunk-osc-title-prescan'
 import { recordPtyExplicitAgentStatus } from './pty-explicit-agent-status'
+import { CodeBlockRunStarts } from './code-block-run-starts'
 
 export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePtyExecutionContext {
+  readonly codeBlockRunStarts = new CodeBlockRunStarts()
   protected abstract recordOsc7MetadataForPty(
     ptyId: string,
     data: string
@@ -107,6 +109,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     const outputSequence = (this.ptyOutputSequenceById.get(ptyId) ?? 0) + sequenceChars
     this.ptyOutputSequenceById.set(ptyId, outputSequence)
     this.scanProviderModeTrackers(ptyId, data)
+    this.codeBlockRunStarts.scan(ptyId, data)
     const osc7Metadata = this.recordOsc7MetadataForPty(ptyId, data)
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
