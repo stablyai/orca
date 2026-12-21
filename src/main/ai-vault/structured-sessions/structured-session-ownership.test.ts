@@ -52,19 +52,17 @@ it('blocks an Agent Teams lead from writing a chat-owned Claude session but allo
   ).rejects.toThrow('agent_session_conflict')
 })
 
-it('allows targetless claude --continue in unrelated workspaces while blocking matching dirs, symlinks, and bucket collisions', async () => {
+it('allows targetless claude --continue in unrelated workspaces while blocking matching dirs and bucket collisions', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-claude-continue-scope-'))
   try {
     const dirA = join(root, 'ws_a')
     const dirACollide = join(root, 'ws-a')
     const dirB = join(root, 'ws-b')
     const subA = join(dirA, 'sub')
-    const linkA = join(root, 'link-a')
     mkdirSync(dirA)
     mkdirSync(subA)
     mkdirSync(dirACollide)
     mkdirSync(dirB)
-    symlinkSync(dirA, linkA)
 
     installOwnership({
       provider: 'claude',
@@ -101,12 +99,6 @@ it('allows targetless claude --continue in unrelated workspaces while blocking m
     ).rejects.toThrow('agent_session_conflict')
     await expect(
       assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
-        cwd: linkA,
-        wslDistro: null
-      })
-    ).rejects.toThrow('agent_session_conflict')
-    await expect(
-      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
         cwd: dirACollide,
         wslDistro: null
       })
@@ -132,18 +124,46 @@ it('allows targetless claude --continue in unrelated workspaces while blocking m
         wslDistro: null
       })
     ).rejects.toThrow('agent_session_conflict')
-    // Extra candidate cwd (e.g. PTY live cwd alongside caller cwd) still blocks when either collides.
-    await expect(
-      assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
-        cwd: dirB,
-        additionalCwds: [dirA],
-        wslDistro: null
-      })
-    ).rejects.toThrow('agent_session_conflict')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'blocks targetless claude --continue through symlink aliases including POSIX backslashes',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-claude-continue-symlink-'))
+    try {
+      const dirA = join(root, 'ws_a')
+      const linkA = join(root, 'link-a')
+      const backslashLink = join(root, 'alias\\name')
+      mkdirSync(dirA)
+      symlinkSync(dirA, linkA)
+      symlinkSync(dirA, backslashLink)
+
+      installOwnership({
+        provider: 'claude',
+        workspaceId: `repo-a::${dirA}`
+      })
+      const ensure = async () => undefined
+
+      await expect(
+        assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+          cwd: linkA,
+          wslDistro: null
+        })
+      ).rejects.toThrow('agent_session_conflict')
+      await expect(
+        assertLegacyAiVaultResumeCommandAllowed('claude --continue', ensure, {
+          cwd: backslashLink,
+          wslDistro: null
+        })
+      ).rejects.toThrow('agent_session_conflict')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
 
 it('fails closed when cwd-changing launchers, flags, unknown scope, or non-Claude providers are used', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-claude-continue-guard-'))

@@ -30,8 +30,6 @@ import { launcherChangesCwd } from './resume-launcher-cwd'
 export type ResumeCommandScope = {
   /** Working directory where the command starts on the local host. Absent/null fails closed. */
   cwd?: string | null
-  /** Extra candidate directories (e.g. PTY live cwd alongside caller cwd) that must not collide. */
-  additionalCwds?: readonly (string | null | undefined)[]
   /** Spawn-time fallback directory if `cwd` does not exist on disk (`null` = unknown fallback, fail closed). */
   missingCwdFallback?: string | null
   /** WSL distro where the command runs (`null` for native local host). Absent skips distro filtering. */
@@ -151,34 +149,25 @@ function createCwdScopeMatcher(
     ownership: Pick<StructuredProviderSessionOwnership, 'workspaceId' | 'launchDirectory'>
   ): Promise<boolean> => {
     const primaryCwd = scope?.cwd?.trim() ?? ''
-    if (!primaryCwd || !isRuntimePathAbsolute(primaryCwd)) {
+    if (!primaryCwd || !isRuntimePathAbsolute(primaryCwd, LOCAL_PATH_FLAVOR)) {
       return true
     }
     const candidates = new Set<string>([primaryCwd])
-    for (const extra of scope?.additionalCwds ?? []) {
-      const trimmed = extra?.trim()
-      if (trimmed) {
-        if (!isRuntimePathAbsolute(trimmed)) {
-          return true
-        }
-        candidates.add(trimmed)
-      }
-    }
     if (scope && 'missingCwdFallback' in scope && !(await isExistingDir(primaryCwd))) {
       const fallback = scope.missingCwdFallback?.trim()
-      if (!fallback || !isRuntimePathAbsolute(fallback)) {
+      if (!fallback || !isRuntimePathAbsolute(fallback, LOCAL_PATH_FLAVOR)) {
         return true
       }
       candidates.add(fallback)
       if (!(await isExistingDir(fallback))) {
         const home = homedir().trim()
-        if (home && isRuntimePathAbsolute(home)) {
+        if (home && isRuntimePathAbsolute(home, LOCAL_PATH_FLAVOR)) {
           candidates.add(home)
         }
       }
     }
     const chatCwd = await resolveOwnedChatDirectory(ownership, resolveWorkspacePath, dirCache)
-    if (!chatCwd || !isRuntimePathAbsolute(chatCwd)) {
+    if (!chatCwd || !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR)) {
       return true
     }
     const [chatKeys, ...termKeySets] = await Promise.all([
@@ -226,22 +215,27 @@ async function resolveOwnedChatDirectory(
   return trimmed
 }
 
+const LOCAL_PATH_FLAVOR = process.platform === 'win32' ? 'windows' : 'posix'
+
 function canonicalizePathInput(rawPath: string): string {
   let value = rawPath.trim()
-  if (/^(?:\\\\\?\\|\/\/\?\/)UNC[\\/]/i.test(value)) {
-    const prefix = value.startsWith('\\\\') ? '\\\\' : '//'
-    value = `${prefix}${value.slice(8)}`
-  } else if (/^(?:\\\\\?\\|\/\/\?\/)[A-Za-z]:[\\/]/.test(value)) {
-    value = value.slice(4)
-  }
   if (process.platform === 'win32') {
+    if (/^(?:\\\\\?\\|\/\/\?\/)UNC[\\/]/i.test(value)) {
+      const prefix = value.startsWith('\\\\') ? '\\\\' : '//'
+      value = `${prefix}${value.slice(8)}`
+    } else if (/^(?:\\\\\?\\|\/\/\?\/)[A-Za-z]:[\\/]/.test(value)) {
+      value = value.slice(4)
+    }
     value = msysDrivePathToWindows(value)
   }
-  return isRuntimePathAbsolute(value) ? resolveRuntimePath(value, value) : value
+  return isRuntimePathAbsolute(value, LOCAL_PATH_FLAVOR)
+    ? resolveRuntimePath(value, value, LOCAL_PATH_FLAVOR)
+    : value
 }
 
 async function cwdScopeKeys(provider: StructuredAgentId, rawPath: string): Promise<Set<string>> {
-  const canonical = canonicalizePathInput(rawPath)
+  const trimmedRaw = rawPath.trim()
+  const canonical = canonicalizePathInput(trimmedRaw)
   const variants = new Set<string>()
   const keys = new Set<string>()
   const addVariant = (candidate: string) => {
@@ -259,7 +253,9 @@ async function cwdScopeKeys(provider: StructuredAgentId, rawPath: string): Promi
   }
   addVariant(canonical)
   if (!isWslUncPath(canonical)) {
-    const resolved = await realpath(canonical).catch(() => null)
+    const resolved =
+      (await realpath(trimmedRaw).catch(() => null)) ??
+      (canonical !== trimmedRaw ? await realpath(canonical).catch(() => null) : null)
     if (resolved) {
       addVariant(canonicalizePathInput(resolved))
     }

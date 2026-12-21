@@ -114,17 +114,17 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     }
   }
 
-  /** Live execution scope for targetless resume ownership checks on an existing terminal handle. */
-  resolveTerminalResumeScopeForHandle(handle: string): Promise<ResumeCommandScope | undefined> {
+  /** Execution scope for resume ownership checks on an existing terminal handle (sync, no OSC7 probe). */
+  resolveTerminalResumeScopeForHandle(handle: string): ResumeCommandScope | undefined {
     const ptyId = this.resolvePtyIdForResumeCheck(handle)
-    return ptyId ? this.resolveTerminalResumeScopeByPtyId(ptyId) : Promise.resolve(undefined)
+    return ptyId ? this.resolveTerminalResumeScopeByPtyId(ptyId) : undefined
   }
 
-  /** Live execution scope for targetless resume ownership checks on an existing PTY. */
-  async resolveTerminalResumeScopeByPtyId(
+  /** Execution host/distro scope for resume checks; cwd is accepted only when bound to the caller's own spawn. */
+  resolveTerminalResumeScopeByPtyId(
     ptyId: string,
-    cwdOverride?: string | null
-  ): Promise<ResumeCommandScope | undefined> {
+    trustedCwd?: string | null
+  ): ResumeCommandScope | undefined {
     if (getPtyExecutionHost(ptyId)) {
       return { remote: true }
     }
@@ -141,40 +141,12 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     }
     const distroScope =
       process.platform !== 'win32' || pty.isWsl === false ? { wslDistro: null } : {}
-    // Always probe the PTY's live cwd so a caller-supplied cwd can only tighten, never weaken, the check.
-    const liveCwd = await this.probeTerminalLiveCwd(ptyId)
-    if (!liveCwd) {
-      return distroScope
-    }
-    const explicitCwd = cwdOverride?.trim()
-    return {
-      cwd: liveCwd,
-      ...(explicitCwd && explicitCwd !== liveCwd ? { additionalCwds: [explicitCwd] } : {}),
-      ...distroScope
-    }
+    const cwd = trustedCwd?.trim()
+    return cwd ? { cwd, ...distroScope } : distroScope
   }
 
   private resolvePtyIdForResumeCheck(handle: string): string | null {
     return this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.handles.get(handle)?.ptyId ?? null
-  }
-
-  private async probeTerminalLiveCwd(ptyId: string): Promise<string | null> {
-    if (!this.ptyController?.getCwd) {
-      return null
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      const cwd = await Promise.race([
-        this.ptyController.getCwd(ptyId).catch(() => null),
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), 1000)
-          timer.unref?.()
-        })
-      ])
-      return cwd && cwd.trim().length > 0 ? cwd : null
-    } finally {
-      clearTimeout(timer)
-    }
   }
 
   /** The checks callers ran on the original text, run again on what a plugin wrote. */
