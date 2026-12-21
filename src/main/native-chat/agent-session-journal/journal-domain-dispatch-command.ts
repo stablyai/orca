@@ -28,11 +28,11 @@ export function applyJournalDomainDispatchCommand(
   }
   const { input } = operation
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
-  const submission = journalDomainSubmission(scope, input.clientMessageId)
+  // A queued unattended send can also have no sender. Only a personal admission carries stopped text.
+  const personal = journalDomainSubmission(scope, input.clientMessageId, 'personal') !== undefined
   const canCarry =
     input.turnScope.kind === 'thread' &&
-    submission &&
-    agentSessionSendDeliversStoppedHistory(submission, input.body) &&
+    agentSessionSendDeliversStoppedHistory(personal, input.body) &&
     agentSessionSendCarriesStoppedHistory(input.body)
   const floor = canCarry ? new JournalSqlStatusContext(scope).contextFloor() : 0
   const carried = canCarry
@@ -62,5 +62,5 @@ export function applyJournalDomainDispatchCommand(
     savedAt,
     budgetNow
   )
-  return { ...result, value: carried }
+  return { ...result, value: { carried, personal } }
 }

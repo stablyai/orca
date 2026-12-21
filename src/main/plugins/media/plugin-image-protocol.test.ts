@@ -20,4 +20,22 @@ describe('createPluginImageRequestHandler', () => {
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff')
     expect(await response.text()).toBe('456789')
   })
+
+  it('serves a listed catalog image the cache lacks from the catalog loader', async () => {
+    const sha256 = 'b'.repeat(64)
+    const loadCatalogImage = vi.fn(async () => ({
+      bytes: Buffer.from('png'),
+      mimeType: 'image/png'
+    }))
+    const handler = createPluginImageRequestHandler({
+      cache: { get: async () => null },
+      loadCatalogImage,
+      findValidPlugin: () => null,
+      findApprovedPlugin: () => null
+    })
+    const response = await handler(new Request(pluginShaImageUrl(sha256)))
+    expect(loadCatalogImage).toHaveBeenCalledWith(sha256)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('image/png')
+  })
 })

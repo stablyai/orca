@@ -16,6 +16,7 @@ import {
   type CodexPreparedAnswer
 } from './codex-structured-prompt-replies'
 import type { CodexPendingPrompt } from './codex-prompt-registry'
+import { codexRepliedItemIds } from './codex-structured-prompt-items'
 import {
   requireLiveCodexSession,
   type CodexSession
@@ -27,6 +28,7 @@ import {
 } from '../turns/codex-structured-turn-open-wait'
 import { stopCodexGoal } from '../turns/codex-structured-goal-stop'
 import { CODEX_STOP_GRACE_MS } from '../turns/codex-request-end-wait'
+import { installCodexRequestedSettings } from '../catalog/codex-structured-requested-settings'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
 type InterruptTurnInput = Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
@@ -238,7 +240,9 @@ export async function answerCodexStructuredPrompt(input: {
       throw new AgentSessionPromptUnavailableError(request.itemId)
     }
     session.translator?.resolvePrompt(request.itemId)
-    answerCodexPrompt(session.prompts, session.connection, claim, prepared)
+    if (answerCodexPrompt(session.prompts, session.connection, claim, prepared)) {
+      request.handedOff?.(codexRepliedItemIds(claim.prompt, claim.itemId))
+    }
   } catch (error) {
     session.prompts.releaseClaim(claim)
     throw error
@@ -247,10 +251,27 @@ export async function answerCodexStructuredPrompt(input: {
 
 /** The reply acknowledges receipt; the translator observes turn completion separately. */
 export async function compactCodexStructuredSession(
-  session: CodexSession,
+  sessions: Map<string, CodexSession>,
   input: Parameters<NonNullable<StructuredAgentSessionAdapter['compact']>>[0],
   requestTimeoutMs: number | undefined
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['compact']>> {
+  const session = requireLiveCodexSession(sessions, input.sessionId)
+  // thread/compact/start runs on the thread's settings; Codex replies only after committing these.
+  const settings = await installCodexRequestedSettings(
+    session,
+    { fence: input.fence, executionOptions: input.executionOptions },
+    requestTimeoutMs,
+    () => sessions.get(input.sessionId) === session,
+    false
+  )
+  if (!settings.ok) {
+    return {
+      state: 'rejected',
+      ...turnEnd.codexDispatchRejection(
+        agentSessionFailureFact('providerRejected', { detail: settings.refusal })
+      )
+    }
+  }
   session.translator?.beginCommand(input.command)
   try {
     await session.connection.request(

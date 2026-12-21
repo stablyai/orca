@@ -1,16 +1,16 @@
+import type * as historyPage from './journal-domain-history-page'
+import type * as journalIdentity from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { JournalSqlStorePrepare } from './journal-sql-store-preparation'
+export type { JournalSqlStorePreparation } from './journal-sql-store-preparation'
+export type { JournalSqlStorePrepare }
 import { receiptRow } from './journal-sql-receipt-row'
 import { writeJournalAdmissionCommand } from './journal-bot-owner-admission'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'
 import type { JournalSqlForkCopy } from './journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from './journal-store-contracts'
-import type { JournalAutomaticAnswers } from './journal-sql-automatic-submission'
 import { JournalGoalAttachmentInverse } from './writing/journal-goal-attachment-inverse'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type {
-  AgentJournalItemIdentity,
-  AgentJournalCursor,
-  AgentSessionJournalIdentity
-} from '../../../shared/agent-session/journal/agent-session-journal-identity'
+
 import { readJournalSqlWorkAnswer } from './journal-sql-work-answer'
 import { JournalEpochReplacements } from './context-epochs/journal-epoch-replacements'
 import { journalWroteBeforeOpen, sameJournalCursor } from './replay/journal-cursor'
@@ -20,42 +20,22 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
 import { journalSqlReads, type JournalSqlReads } from './journal-sql-reads'
-import type {
-  JournalOperationReceipt,
-  JournalReceiptStage,
-  JournalStagedReceipt
-} from './writing/journal-row-writer'
+import type { JournalReceiptStage, JournalStagedReceipt } from './writing/journal-row-writer'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import { SqlJournalQueuedMessages, type JournalSqlQueueWrite } from './journal-sql-queued-messages'
 import { SqlJournalReopenMarks } from './journal-sql-reopen-marks'
+import type { JournalQueueReopenCause } from './queued-messages/queued-message-pause-marks'
 import { SqlJournalStopMarks } from './journal-sql-stop-marks'
 import { SqlJournalAppends } from './journal-sql-appends'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalWorkRead, JournalWorkAnswer } from './journal-work-read'
-import type {
-  JournalDomainHistoryRequest,
-  JournalDomainHistoryWork
-} from './journal-domain-history-page'
+
 import type { JournalDomainEditLeaseOutcome } from './journal-domain-edit-leases'
 
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
-export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
-  captureBotUsageOwner?: AgentSessionJournalOptions['captureBotUsageOwner']
-  forkInstall?: JournalForkInstall
-  facts?: Omit<JournalWriterHostFacts, 'identity'>
-  receipt?: JournalOperationReceipt
-  /** Adopt host facts staged by prepare only after the writer acknowledges their commit. */
-  settle?: (commit: JournalWriterCommit | undefined) => void
-}
-
-/** Capture host facts once before admission; adopt staged state only after acknowledgement. */
-export type JournalSqlStorePrepare = (
-  context: JournalReceiptStage
-) => JournalSqlStorePreparation | Promise<JournalSqlStorePreparation>
-
-type JournalHistoryAsk = Omit<JournalDomainHistoryRequest, 'sessionId'>
+type JournalHistoryAsk = Omit<historyPage.JournalDomainHistoryRequest, 'sessionId'>
 
 /** A live ownership token and worker ports; no reduced chat or writable connection lives here. */
 export class SqlAgentSessionJournal extends SqlJournalAppends {
@@ -64,8 +44,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   readonly stopMarks: SqlJournalStopMarks
   readonly queuedMessages: SqlJournalQueuedMessages
   private readonly reopenMarks = new SqlJournalReopenMarks()
-  private readonly openedThrough: AgentJournalCursor
-  private acknowledged: AgentJournalCursor
+  private readonly openedThrough: journalIdentity.AgentJournalCursor
+  private acknowledged: journalIdentity.AgentJournalCursor
   private closed = false
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
@@ -74,7 +54,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
 
   private constructor(
     private readonly database: JournalSqlDatabase,
-    readonly identity: AgentSessionJournalIdentity,
+    readonly identity: journalIdentity.AgentSessionJournalIdentity,
     private target: JournalWriterTarget,
     private readonly now: () => number,
     opened: JournalWriterCommit,
@@ -102,41 +82,54 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     )
     // The open operation returns its physical position before ordinary recovery.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open command returns the physical cursor captured before recovery.
-    this.openedThrough = { ...(opened.value as AgentJournalCursor) }
+    this.openedThrough = { ...(opened.value as journalIdentity.AgentJournalCursor) }
     this.reopenMarks.adopt(opened.openRecovery?.reopenFloor ?? null)
     this.acknowledged = { ...opened.cursor }
     this.queuedMessages.editLeases.adoptDeadline(opened.publication?.editDeadline ?? null)
   }
 
   static async open(
-    options: Omit<AgentSessionJournalOptions, 'mintEpoch' | 'withdrawStoppedCut'>
+    options: Pick<
+      AgentSessionJournalOptions,
+      | 'database'
+      | 'identity'
+      | 'now'
+      | 'recover'
+      | 'keptWriter'
+      | 'onRecoveryFailure'
+      | 'signal'
+      | 'captureBotUsageOwner'
+    >
   ): Promise<SqlAgentSessionJournal> {
+    const { database, identity } = options
     const now = options.now ?? Date.now
-    const { target, commit } = await options.database.openSession(
-      options.identity,
+    const { target, commit } = await database.openSession(
+      identity,
       now(),
-      options.keptWriter ? 'keptWriter' : options.recover
+      options.keptWriter ? 'keptWriter' : options.recover,
+      options.signal
     )
-    const journal = new SqlAgentSessionJournal(
-      options.database,
-      options.identity,
+    for (const failure of commit.openRecovery?.failures ?? []) {
+      options.onRecoveryFailure?.(failure)
+    }
+    // The database drains admitted writes on close. An opening command takes no edit leases.
+    options.signal?.throwIfAborted()
+    return new SqlAgentSessionJournal(
+      database,
+      identity,
       target,
       now,
       commit,
       options.captureBotUsageOwner
     )
-    for (const failure of commit.openRecovery?.failures ?? []) {
-      options.onRecoveryFailure?.(failure)
-    }
-    return journal
   }
 
   /** The immutable physical position this handle opened at; never the reopen floor. */
-  openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
+  openingCursor = (): journalIdentity.AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
-  reopenFloor = (): AgentJournalCursor | null => this.reopenMarks.floor()
-  cursor = (): AgentJournalCursor => ({ ...this.acknowledged })
-  physicalCursor = (): AgentJournalCursor => ({
+  reopenFloor = (): ReturnType<SqlJournalReopenMarks['floor']> => this.reopenMarks.floor()
+  cursor = (): journalIdentity.AgentJournalCursor => ({ ...this.acknowledged })
+  physicalCursor = (): journalIdentity.AgentJournalCursor => ({
     epoch: this.target.epoch,
     sequence: this.acknowledged.sequence
   })
@@ -172,7 +165,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         identity: this.identity,
         openedThrough: this.openedThrough,
         goals: this.goalAttachments.snapshot(),
-        ...this.queuedMessages.facts(),
+        reopenFloor: this.reopenFloor(),
         ...settled(this.stopMarks.fact()),
         ...preparation.facts
       }
@@ -185,6 +178,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           }
           staged = await preparation.receipt.stage(context)
         }
+        const queue = this.queuedMessages
+        facts.releasedMailTurn = queue.releasedMailTurn
         const command = {
           target: this.target,
           operation,
@@ -198,23 +193,26 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           writer,
           command,
           preparation,
-          preparation.captureBotUsageOwner ?? this.captureBotUsageOwner
+          preparation.captureBotUsageOwner ?? this.captureBotUsageOwner,
+          queue
         )
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)
         this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
-        this.queuedMessages.adoptCommit(commit, operation.kind)
+        queue.adoptCommit(commit, operation.kind)
         if (commit.forkInstalled) {
           this.epochReplacements.notify(Promise.resolve(commit))
         }
         if (operation.kind === 'epoch-replace' || commit.forkInstalled) {
           // Public context identities need not equal the physical epoch a command targets.
-          const epoch = await this.database.sessionEpoch(this.identity.sessionId)
+          const installed = commit.forkInstalled?.epoch
+          const epoch = installed ?? (await this.database.sessionEpoch(this.identity.sessionId))
           if (epoch === null) {
             throw new Error('a committed journal replacement has no physical epoch')
           }
           this.database.rememberSessionEpoch(this.identity.sessionId, epoch)
           this.target = { ...this.target, epoch }
+          this.reopenMarks.keepEpoch(epoch)
         }
       } catch (error) {
         if (!commit) {
@@ -257,12 +255,12 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.database.requestSweep()
   }
 
-  keepGoalAttachments(identity: AgentJournalItemIdentity): Promise<void> {
+  keepGoalAttachments(identity: journalIdentity.AgentJournalItemIdentity): Promise<void> {
     return this.readInOrder(() => this.goalAttachments.keep(agentJournalItemKey(identity)))
   }
 
   /** Mark preexisting cards; failed writes retain a conservative reopenFloor and throw. */
-  markQueueReopen(fence: number, since?: number): Promise<void> {
+  markQueueReopen(fence: number, cause: JournalQueueReopenCause, since?: number): Promise<void> {
     return this.reopenMarks.mark(
       async () => {
         const answer = await this.readInOrder((reads) =>
@@ -275,13 +273,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       },
       () =>
         this.answerOf<number | null>(
-          this.write({
-            kind: 'queue-reopen-mark',
-            fence,
-            ...(since !== undefined ? { since } : {})
-          })
+          this.write({ kind: 'queue-reopen-mark', fence, cause, since })
         ),
-      since
+      since,
+      cause
     )
   }
 
@@ -292,7 +287,11 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   }
 
   /** One reader snapshot answers the page and, when asked, current work beside it. */
-  history(request: JournalHistoryAsk, work?: JournalDomainHistoryWork, signal?: AbortSignal) {
+  history(
+    request: JournalHistoryAsk,
+    work?: historyPage.JournalDomainHistoryWork,
+    signal?: AbortSignal
+  ) {
     const sessionId = this.identity.sessionId
     return this.database.readers.domainHistoryFrame({ ...request, sessionId }, work, signal)
   }

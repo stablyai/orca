@@ -50,7 +50,8 @@ class StandInInput extends Writable {
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-    this.target?.destroy()
+    // With its error: the real input's own report of a failed write is dropped once it is destroyed.
+    this.target?.destroy(error ?? undefined)
     callback(error)
   }
 }

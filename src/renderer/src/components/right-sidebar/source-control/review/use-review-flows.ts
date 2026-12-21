@@ -129,6 +129,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     effectiveBaseRef,
     fallbackGitHubPRNumber,
     getHostedReviewCreationEligibility,
+    hasHostedReviewCreation: hostedReviewCreation !== null,
     hasUncommittedEntries,
     isBranchVisible,
     isCreatePrIntentInFlight,
@@ -170,6 +171,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     prGenerating,
     prTitle,
     pullRequestFieldsInitialized: createReviewComposer.pullRequestFieldsInitialized,
+    remoteStatus,
     worktreePath
   })
 

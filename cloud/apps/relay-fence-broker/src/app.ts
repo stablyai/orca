@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import type { RelayFenceBrokerConfig } from './config.js'
 import {
@@ -73,11 +74,18 @@ type AppDependencies = {
   ) => Promise<void>
 }
 
+const MAX_REQUEST_BODY_BYTES = 16 * 1024
+
 export function createApp(
   config: RelayFenceBrokerConfig,
   dependencies: AppDependencies = {}
 ): Hono {
   const app = new Hono()
+  const limitBody = bodyLimit({
+    maxSize: MAX_REQUEST_BODY_BYTES,
+    onError: (context) => context.json({ error: 'request_too_large' }, 413)
+  })
+  app.use('/v1/*', limitBody)
   const lease =
     dependencies.lease ??
     new GoogleStorageMutationLease(

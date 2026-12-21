@@ -44,6 +44,7 @@ import {
   pendingVmCheckouts,
   publishPendingVmCheckoutRepoChanges
 } from '../../../ephemeral-vm/pending-vm-checkouts'
+import { createRecipeVmRelayLookups } from '../../mobile-desktop-relay/asleep-recipe-worktree-rows'
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getDeviceRegistry(): DeviceRegistry | null {
@@ -184,21 +185,26 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
           getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
           recipeEnvironmentsFor: (hostId) =>
             this.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          ...createRecipeVmRelayLookups(this.userDataPath, () =>
+            this.runtime.peekStore()?.getRepos()
+          ),
           pendingVmCheckouts: () => pendingVmCheckouts.current()
         })
       : null
     this.detachRelayHostsChanges?.()
+    const mobileRelayHostCatalog = this.mobileRelayHostCatalog
     const detachers = [
-      this.mobileRelayHostCatalog?.publishListChanges({
+      mobileRelayHostCatalog?.publishListChanges({
         onClientEvent: (listener) =>
           this.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
         changed: () => this.runtime.notifyRelayHostsChanged()
       }),
-      this.mobileRelayHostCatalog?.publishRowChanges((hostId) =>
+      mobileRelayHostCatalog?.publishRowChanges((hostId) =>
         this.runtime.notifyRelayHostRowsChanged(hostId)
       ),
+      mobileRelayHostCatalog && (() => mobileRelayHostCatalog.disposeProjectCatalogs()),
       // Phones filter pending VM checkouts when they read; a change makes them read again.
-      this.mobileRelayHostCatalog &&
+      mobileRelayHostCatalog &&
         publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
           this.runtime.notifyWorktreesChangedForRemoteClients(repoId)
         )

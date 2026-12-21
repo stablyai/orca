@@ -1,3 +1,4 @@
+import type * as sessionWire from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
 import * as budgetOwner from './agent-session-fork-budget-owner'
 import { settleOpeningThenRegister } from './structured-agent-session-opening-withdrawal'
@@ -19,11 +20,6 @@ import { isAgentSessionCreateAdmissionRefusal } from '../../../../shared/agent-s
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-
-import type {
-  AgentSessionAttachResult,
-  AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
 
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 
@@ -64,7 +60,7 @@ export async function foundConversation(
   { callerKey, userClient, telemetryOwnerKey }: StructuredAgentSessionCaller,
   params: AgentSessionAttachParams,
   options: StructuredAgentSessionCreateOptions
-): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
+): Promise<sessionWire.AgentSessionMutationResult<sessionWire.AgentSessionAttachResult>> {
   const { deps } = context
   const { store } = deps
   const sessionId = params.envelope.sessionId
@@ -234,8 +230,9 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
+              ...(callerKey.startsWith('bot:')
+                ? { origin: 'host' as const }
+                : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
                 ? openingMessageOptions(candidate.record.options)
                 : {})

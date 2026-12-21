@@ -25,6 +25,7 @@ export function createWindowTabTerminal(
     { tabId: params.tabId, leafId: params.leafId },
     {
       command: params.command,
+      checkResume: 'command',
       ...(params.cwd ? { cwd: params.cwd } : {}),
       ...(params.shell ? { shellOverride: params.shell } : {}),
       startupCommandDelivery: params.startupCommandDelivery,

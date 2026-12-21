@@ -11,7 +11,8 @@ export function writeJournalAdmissionCommand(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
   answers: JournalAutomaticAnswers,
-  capture?: AgentSessionJournalOptions['captureBotUsageOwner']
+  capture?: AgentSessionJournalOptions['captureBotUsageOwner'],
+  queue?: { readonly releasedMailTurn?: string }
 ) {
   const captureOwnership = () => {
     const owner = capture?.()
@@ -26,7 +27,7 @@ export function writeJournalAdmissionCommand(
   }
   const { kind } = command.operation
   if (kind === 'automatic-submission' || kind === 'send-admission') {
-    return writeJournalAutomaticSubmission(writer, command, answers, captureOwnership)
+    return writeJournalAutomaticSubmission(writer, command, answers, captureOwnership, queue)
   }
   if (
     (kind === 'submission' || kind === 'queue-batch' || kind === 'budget-check') &&

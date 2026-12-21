@@ -1,37 +1,27 @@
+import * as sessionState from './codex-structured-session-state'
+import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
+import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
 import { manageCodexSessionMcp } from './codex-session-mcp'
 import * as permission from '../turns/codex-structured-turn-permission'
 import { projectCodexSessionOptions } from '../catalog/codex-structured-service-tier'
 import type { AgentSessionBackgroundTaskState } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type {
-  AgentSessionAcquisition,
-  AgentSessionDispatchOutcome,
-  StructuredAgentSessionAcquireInput,
-  StructuredAgentSessionAdapter as SessionAdapter,
-  StructuredAgentSessionSetOptionInput
-} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionAdapter as SessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import { dispatchCodexTurn } from '../turns/codex-structured-turn-start'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 import * as opt from '../catalog/codex-structured-session-options'
+import { CODEX_SKILLS_CHANGED_METHOD } from '../catalog/codex-skill-list'
 import * as messageOptions from '../turns/codex-structured-message-options'
-import {
-  CodexAcquisitionRegistry,
-  requireLiveCodexSession,
-  type CodexAcquisitionAttempt,
-  type CodexSession,
-  type CodexStructuredSessionAdapterDeps,
-  type CodexStructuredSessionEvent
-} from './codex-structured-session-state'
 import * as ev from './codex-structured-provider-events'
 import { createCodexStructuredNotificationRetry } from './codex-structured-notification-retry'
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
-import { startCodexTerminalStopProbe } from '../background-work/codex-background-terminals'
+import { runCodexBackgroundWorkProbes } from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
@@ -39,19 +29,22 @@ import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
+import { codexSessionLaunchOutgrown } from '../launch/codex-background-compaction'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import * as cliFreshness from '../launch/codex-launched-cli-freshness'
+import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
-  private readonly sessions = new Map<string, CodexSession>()
-  private readonly acquisitions = new CodexAcquisitionRegistry()
+  private readonly sessions = new Map<string, sessionState.CodexSession>()
+  private readonly acquisitions = new sessionState.CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
 
-  constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
+  constructor(private readonly deps: sessionState.CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
@@ -85,13 +78,19 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     (id) => this.acquisitions.get(id) !== undefined
   )
   approveAutoReviewDenial = approveCodexAutoReviewDenial(this.sessions)
+  readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
+  catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
+  proveGoneRunUsageLimit = codexGoneRun.proveCodexGoneRunUsageLimit
 
-  readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
-    this.sessions.get(sessionId)?.skillReport?.read()
+  readCommands = (id: string) => this.sessions.get(id)?.skillReport?.read()
 
-  readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.sessions.get(id)?.skillReport?.pending(includeRecovery)
+  refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refreshMenu()
+
+  readonly atRestCommands: sessionState.CodexStructuredSessionAdapterDeps['atRestCommands']
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
     renameCodexProviderSession({
@@ -105,7 +104,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   settlePermissionTransition = permission.createCodexPermissionTransition(this.sessions, this)
 
-  acquire = (input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> =>
+  acquire: SessionAdapter['acquire'] = (input) =>
     acquireCodexStructuredSession({
       input,
       deps: this.deps,
@@ -132,7 +131,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   /** Buffers pre-publication events and drops events from superseded children. */
   private deliver(
-    acquisition: CodexAcquisitionAttempt['window'],
+    acquisition: sessionState.CodexAcquisitionAttempt['window'],
     sessionId: string,
     event: () => unknown,
     retainedBytes?: number
@@ -152,14 +151,15 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   /** Journal first so observers never see an event ahead of its durable row. */
   private emit(
-    session: CodexSession,
-    event: CodexStructuredSessionEvent
+    session: sessionState.CodexSession,
+    event: sessionState.CodexStructuredSessionEvent
   ): CodexJournalTranslationAdmission {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
-      if (event.method === 'skills/changed') {
-        session.skillReport?.refresh(true)
+      if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
+        session.skillReport?.invalidate()
       }
+      cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }
     const admission = session.translator?.handle(event) ?? { accepted: true }
     if (!admission.accepted) {
@@ -173,7 +173,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
       // After the journal and the parent's republished row, never ahead of either.
       session.backgroundTasks.publishChildWork()
-      startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
+      runCodexBackgroundWorkProbes(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
     }
     requestEndWait.settleCodexRequestEndWaiters(session)
@@ -186,13 +186,19 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
-  keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) => {
-    const s = this.sessions.get(id)
-    return s && !s.ended ? s.connection.relay?.launchOutgrown?.(outdated, owes) : undefined
-  }
+  keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) =>
+    codexSessionLaunchOutgrown(
+      this.sessions.get(id),
+      outdated,
+      owes,
+      this.deps.backgroundCompaction
+    )
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
+  requiresCliUpgradeRestart = cliFreshness.codexCliUpgradeRestart(this.sessions)
+  launchAuthRetired: NonNullable<SessionAdapter['launchAuthRetired']> = (sessionId) =>
+    isCodexSessionAuthRetired(this.sessions.get(sessionId))
 
   backgroundTaskStops: NonNullable<SessionAdapter['backgroundTaskStops']> = (sessionId) =>
     backgroundStops.codexBackgroundTaskStops(this.sessions.get(sessionId))
@@ -218,7 +224,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   async dispatch(
     input: Parameters<SessionAdapter['dispatch']>[0]
-  ): Promise<AgentSessionDispatchOutcome> {
+  ): ReturnType<SessionAdapter['dispatch']> {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
     try {
@@ -279,11 +285,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.acquisitions.endings.retire(id, generation)
 
   compact: NonNullable<SessionAdapter['compact']> = (input) =>
-    prompts.compactCodexStructuredSession(
-      this.session(input.sessionId),
-      input,
-      this.deps.requestTimeoutMs
-    )
+    prompts.compactCodexStructuredSession(this.sessions, input, this.deps.requestTimeoutMs)
 
   changeThreadGoal: NonNullable<SessionAdapter['changeThreadGoal']> = (input) => {
     const session = this.session(input.sessionId)
@@ -299,7 +301,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     prompts.answerCodexStructuredPrompt({ request, sessions: this.sessions })
 
   async setOption(
-    input: StructuredAgentSessionSetOptionInput
+    input: Parameters<SessionAdapter['setOption']>[0]
   ): Promise<Readonly<Record<string, string>>> {
     // Legacy fastMode maps to a service tier before dispatch.
     if (!isCodexTurnOptionKey(input.key) && input.key !== 'fastMode') {
@@ -339,5 +341,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined || this.sessions.has(sessionId)
 
-  private session = (id: string): CodexSession => requireLiveCodexSession(this.sessions, id)
+  private session = (id: string): sessionState.CodexSession =>
+    sessionState.requireLiveCodexSession(this.sessions, id)
 }

@@ -1,21 +1,39 @@
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
-import { isBunCompiledExecutable, isBunStandaloneRuntime } from './bun-compiled-executable'
+import { dirname, isAbsolute, join } from 'node:path'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable,
+  isBunStandaloneRuntime
+} from './bun-compiled-executable'
+import { ORCA_APP_RESOURCES_PATH_ENV } from './desktop-bun-aot-runtime'
 
-/** Directory containing staged siblings: the executable dir for a compiled Bun binary, else `fallbackDir`. */
-export function installSiblingDir(fallbackDir: string): string {
-  return isBunCompiledExecutable() ? dirname(process.execPath) : fallbackDir
+export { ORCA_APP_RESOURCES_PATH_ENV }
+
+function compiledSiblingBaseDir(): string {
+  const resourcesDir = process.env[ORCA_APP_RESOURCES_PATH_ENV]?.trim()
+  if (resourcesDir && isAbsolute(resourcesDir)) {
+    return resourcesDir
+  }
+  return dirname(process.execPath)
 }
 
-/** `createRequire` anchored at the physical install dir in compiled Bun builds (never the baked build-host `__filename`). */
+/** Directory containing staged siblings: the app resources/executable dir for a compiled Bun binary, else `fallbackDir`. */
+export function installSiblingDir(fallbackDir: string): string {
+  return isBunCompiledExecutable() ? compiledSiblingBaseDir() : fallbackDir
+}
+
+/** `createRequire` anchored at the physical install/resources dir in compiled Bun builds (never the baked build-host `__filename`). */
 export function installSiblingRequire(fallbackFilename: string): NodeRequire {
   return createRequire(
-    isBunCompiledExecutable() ? join(dirname(process.execPath), 'package.json') : fallbackFilename
+    isBunCompiledExecutable() ? join(compiledSiblingBaseDir(), 'package.json') : fallbackFilename
   )
 }
 
 /** Deletes env vars case-insensitively on Windows (exact-key on POSIX). */
-export function deleteEnvKeys(env: NodeJS.ProcessEnv, keys: readonly string[]): void {
+export function deleteEnvKeys(
+  env: Record<string, string | undefined>,
+  keys: readonly string[]
+): void {
   if (process.platform === 'win32') {
     const upper = new Set(keys.map((k) => k.toUpperCase()))
     for (const key of Object.keys(env)) {
@@ -31,11 +49,13 @@ export function deleteEnvKeys(env: NodeJS.ProcessEnv, keys: readonly string[]): 
 }
 
 /** Environment overrides required to run `process.execPath` as a plain JS interpreter (`-e` or script file). */
-export function nodeModeEnv(baseEnv: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv }
-  deleteEnvKeys(env, ['BUN_OPTIONS'])
+export function nodeModeEnv(
+  baseEnv: Readonly<Record<string, string | undefined>> = {}
+): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...baseEnv }
+  deleteEnvKeys(env, isBunAotExecutable() ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
   env.ELECTRON_RUN_AS_NODE = '1'
-  if (isBunStandaloneRuntime()) {
+  if (isBunStandaloneRuntime() && !isBunAotExecutable()) {
     env.BUN_BE_BUN = '1'
   }
   return env

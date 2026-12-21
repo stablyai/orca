@@ -10,7 +10,7 @@ import {
   applyGitEnvRecipe,
   gitOptionalLocksDisabledEnv,
   nonInteractiveGitEnv,
-  untranslatedGitOutputEnv
+  baseGitProcessEnv
 } from './git-process-env'
 
 describe('worker-composed Git env recipe', () => {
@@ -72,12 +72,12 @@ describe('worker-composed Git env recipe', () => {
           expectedNonInteractive
         )
 
-        const expectedUntranslated = untranslatedGitOutputEnv(baseEnv)
+        const expectedBase = baseGitProcessEnv(baseEnv)
         expect(applyGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
-          expectedUntranslated
+          expectedBase
         )
         expect(applyWorkerGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
-          expectedUntranslated
+          expectedBase
         )
       }
     }
@@ -113,7 +113,7 @@ describe('worker-composed Git env recipe', () => {
     expect(lsRemoteCall?.[2]?.env?.GIT_OPTIONAL_LOCKS).toBe('0')
 
     const resolution = await import('../host-routing/git-command-resolution')
-    const resolveSpy = vi.spyOn(resolution, 'resolveGitCommand').mockReturnValue({
+    const resolveSpy = vi.spyOn(resolution, 'resolveGitCommandAsync').mockResolvedValue({
       binary: 'wsl.exe',
       args: ['-d', 'Ubuntu', '--', 'git', 'status'],
       cwd: process.cwd(),

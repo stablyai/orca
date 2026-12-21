@@ -13,6 +13,7 @@ import React, {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -41,10 +42,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import {
-  filterActivityInboxEntries,
-  type ActivityInboxStatusFilter
-} from './activity-inbox-filters'
+import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -67,11 +65,13 @@ import {
   sameActivityInboxRanks,
   type ActivityInboxRanks
 } from './activity-inbox-order'
+import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
+const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
@@ -96,7 +96,7 @@ export default function ActivityInbox({
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
-  const itemMarks = useAppStore((s) => s.botItemActivityMarks)
+  const itemMarks = useAppStoreKey('botItemActivityMarks')
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
@@ -104,7 +104,7 @@ export default function ActivityInbox({
     worktreeId: string | null
   } | null>(null)
   const openedKey = opened?.key ?? null
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
     setPopoverItem(null)
@@ -187,13 +187,11 @@ export default function ActivityInbox({
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
   const unreadsOnly = readFilter === 'unread'
-  const [statusFilter, setStatusFilter] = useState<ActivityInboxStatusFilter>('all')
+  // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
+  const statusFilter = useAppStoreKey('activityInboxStatusFilter')
+  const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
-  const clearFilters = useCallback(() => {
-    setStatusFilter('all')
-    setSearchQuery('')
-  }, [])
-  // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
+  // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(
     (keys: readonly string[]) => {
@@ -228,6 +226,12 @@ export default function ActivityInbox({
     }
   }, [committedRanks, ordering.ranks])
   const orderedEntries = ordering.ordered
+  // Unreads is a filter too: clearing leaves nothing hiding rows.
+  const clearFilters = useCallback(() => {
+    setStatusFilter('all')
+    setSearchQuery('')
+    setUnreadsOnly(false)
+  }, [setStatusFilter, setUnreadsOnly])
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
@@ -276,12 +280,13 @@ export default function ActivityInbox({
   const hasUnread = threadActions.hasUnreadThreads || unreadItemRows.length > 0
 
   const actions = useActivityInboxActions({
-    entries,
     shownEntries,
     itemsByBot,
     unreadItemRows,
     threadActions,
     selection,
+    unreadsOnly,
+    keptWhileUnreadsOnly,
     keepListed,
     openedKey,
     setOpened,
@@ -333,9 +338,7 @@ export default function ActivityInbox({
           : current
     )
   }, [])
-  const closePopover = useCallback(() => {
-    setPopoverItem(null)
-  }, [])
+  const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
@@ -376,6 +379,8 @@ export default function ActivityInbox({
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
+  // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
+  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -383,7 +388,7 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      {hasRows ? (
+      {hasRows || statusFilter !== 'all' ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -420,7 +425,7 @@ export default function ActivityInbox({
             >
               <VirtualizedList
                 rows={shownEntries}
-                getRowKey={(entry) => entry.key}
+                getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
                 estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
@@ -431,9 +436,7 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
-            onClearFilters={
-              statusFilter !== 'all' || searchQuery.trim().length > 0 ? clearFilters : undefined
-            }
+            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}

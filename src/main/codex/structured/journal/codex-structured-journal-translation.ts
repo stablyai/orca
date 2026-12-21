@@ -1,19 +1,10 @@
+import * as historyRestore from './codex-structured-journal-translation-restore'
+import * as translationContract from './codex-structured-journal-contracts'
 import { createCodexBotBudgetMeter } from './codex-bot-budget-meter'
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
-import {
-  CODEX_JOURNAL_ADMITTED,
-  type CodexJournalTranslationAdmission,
-  type CodexJournalTranslator,
-  type CodexHistoryTranslator,
-  type CodexJournalTranslatorDeps
-} from './codex-structured-journal-contracts'
 import { settleCodexJournalSession } from './codex-structured-journal-settlement'
-import {
-  restoreCodexHistoryItem,
-  restoreCodexJournalThread
-} from './codex-structured-journal-translation-restore'
 import { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
 import { createCodexJournalTranslatorWriters } from './codex-structured-journal-translation-writers'
 import { publishCodexTurnLifecycle } from './codex-structured-journal-translation-turns'
@@ -26,22 +17,22 @@ import {
 } from '../background-work/codex-background-task-frames'
 
 export function createCodexJournalTranslator(
-  deps: CodexJournalTranslatorDeps
-): CodexJournalTranslator {
+  deps: translationContract.CodexJournalTranslatorDeps
+): translationContract.CodexJournalTranslator {
   const { restoreThread: _history, ...live } = createCodexTranslation(deps)
   return live
 }
 
 export function createCodexHistoryTranslator(
-  deps: CodexJournalTranslatorDeps
-): CodexHistoryTranslator {
+  deps: translationContract.CodexJournalTranslatorDeps
+): translationContract.CodexHistoryTranslator {
   const { restoreThread, dispose } = createCodexTranslation(deps)
   return { restoreThread, dispose }
 }
 
 function createCodexTranslation(
-  deps: CodexJournalTranslatorDeps
-): CodexJournalTranslator & CodexHistoryTranslator {
+  deps: translationContract.CodexJournalTranslatorDeps
+): translationContract.CodexJournalTranslator & translationContract.CodexHistoryTranslator {
   const writers = createCodexJournalTranslatorWriters(deps)
   const {
     activeTurns,
@@ -60,9 +51,9 @@ function createCodexTranslation(
     prompts
   } = writers
   const budget = createCodexBotBudgetMeter(deps, writers)
-  const flushStreams = (threadId?: string): CodexJournalTranslationAdmission =>
+  const flushStreams = (threadId?: string): translationContract.CodexJournalTranslationAdmission =>
     items.streams.flush(threadId)
-      ? CODEX_JOURNAL_ADMITTED
+      ? translationContract.CODEX_JOURNAL_ADMITTED
       : { accepted: false, reason: 'backpressure' }
   const turnBoundaries = new CodexJournalTurnBoundaries({
     sink: deps.sink,
@@ -99,13 +90,13 @@ function createCodexTranslation(
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
-      return restoreCodexJournalThread({
+      return historyRestore.restoreCodexJournalThread({
         threadId,
         thread,
         currentTurnIds: activeTurns.byThread,
         ordinals: items.ordinals,
         handleItem: (event) =>
-          restoreCodexHistoryItem(event, {
+          historyRestore.restoreCodexHistoryItem(event, {
             primaryThreadId: deps.primaryThreadId?.() ?? null,
             compactions,
             items,
@@ -175,18 +166,19 @@ function createCodexTranslation(
         contextUsage.sessionSettled(event.sessionId, settledTurnIds)
         clearActivity()
         items.activeItems.clear()
+        items.openText.clear()
         prompts.pending.clear()
         turnBoundaries.clear()
         compactions.clear()
         goals.clear()
-        return CODEX_JOURNAL_ADMITTED
+        return translationContract.CODEX_JOURNAL_ADMITTED
       }
       if (event.type === 'notification') {
         const metered = budget.before(event)
         if (!metered.accepted) {
           return metered
         }
-        const streamResult = items.streams.handle(event.threadId, event.method, event.params)
+        const streamResult = items.openText.handleStream(event)
         if (streamResult.handled) {
           return publishActivity(event, streamResult.admission)
         }
@@ -201,7 +193,11 @@ function createCodexTranslation(
             params,
             capturedAt
           })
-          return publishActivity(event, CODEX_JOURNAL_ADMITTED)
+          return publishActivity(event, translationContract.CODEX_JOURNAL_ADMITTED)
+        }
+        const discarded = items.openText.discardBeforeFlush(event)
+        if (!discarded.accepted) {
+          return discarded
         }
       }
       const streamAdmission = flushStreams('threadId' in event ? event.threadId : undefined)
@@ -220,7 +216,7 @@ function createCodexTranslation(
         return genericFrames.appendUnhandled(event.kind, event.payload, event.threadId)
       }
       if (event.type !== 'notification') {
-        return CODEX_JOURNAL_ADMITTED
+        return translationContract.CODEX_JOURNAL_ADMITTED
       }
       if (event.method === CODEX_RELAY_CONTINUATION_RETIRED) {
         return retireCodexRelayContinuation(items, deps.sink, event.threadId, event.params)
@@ -239,6 +235,7 @@ function createCodexTranslation(
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)
+          items.openText.forgetTurn(event.threadId, turnId)
         }
         return admission
       }

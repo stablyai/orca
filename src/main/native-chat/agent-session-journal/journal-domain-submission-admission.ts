@@ -1,3 +1,4 @@
+import type * as submissionRecords from './journal-domain-submission-records'
 import type Database from '../../sqlite/sync-database'
 import { checkBotBudgetSubmission, recordBotBudgetSubmission } from './bot-budget-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -13,11 +14,7 @@ import type { JournalWriterOperation } from './journal-writer-command'
 import { AgentSessionJournalError, assertJournalFence } from './writing/journal-write-guards'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { selectJournalDomainSubmissionCard } from './journal-domain-submission-consume'
-import type {
-  JournalDomainSubmissionCommit,
-  JournalDomainSubmissionFacts,
-  JournalDomainSubmissionTarget
-} from './journal-domain-submission-records'
+
 import {
   journalDomainAdmittedPersonal,
   journalDomainQueueRow,
@@ -30,7 +27,7 @@ import {
   retireJournalDomainEditHolds
 } from './journal-domain-edit-leases'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import * as pauses from './journal-domain-queue-pauses'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
 import {
@@ -47,12 +44,12 @@ import {
 export function applyJournalDomainSubmission(
   db: Database.Database,
   stateDirectory: string,
-  target: JournalDomainSubmissionTarget,
+  target: submissionRecords.JournalDomainSubmissionTarget,
   operation: Extract<JournalWriterOperation, { kind: 'submission' }>,
-  facts: JournalDomainSubmissionFacts,
+  facts: submissionRecords.JournalDomainSubmissionFacts,
   savedAt: number,
   batch?: readonly JournalDomainQueueRow[]
-): JournalDomainSubmissionCommit<AgentJournalCursor> {
+): submissionRecords.JournalDomainSubmissionCommit<AgentJournalCursor> {
   if (!db.isTransaction) {
     throw new Error('journal submission requires its writer transaction')
   }
@@ -97,7 +94,7 @@ export function applyJournalDomainSubmission(
     now: savedAt
   })
   const initial = { epoch: target.epoch, sequence: Number(head.last_sequence) }
-  const result: JournalDomainSubmissionCommit<AgentJournalCursor> = {
+  const result: submissionRecords.JournalDomainSubmissionCommit<AgentJournalCursor> = {
     cursor: initial,
     value: initial,
     coordinates: [],
@@ -111,7 +108,11 @@ export function applyJournalDomainSubmission(
   const floor = facts.reopenFloor
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence)
+    // Each standing floor is written with its own cause: a close part waits for the person.
+    pauses.writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
+    if (floor.held) {
+      pauses.writeJournalDomainQueueReopenMark(db, target, sequence, floor.held, 'close')
+    }
     appendJournalSqlEvent(
       db,
       target,
@@ -128,6 +129,7 @@ export function applyJournalDomainSubmission(
     })
   }
   const sequence = initial.sequence + result.coordinates.length + 1
+  pauses.protectDraftsOnMailRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const submission: AgentJournalSubmission = {

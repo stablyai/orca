@@ -16,6 +16,7 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
 import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
@@ -126,10 +127,6 @@ export class AcpToolTimeline {
   /** Orca inferred this task from a call that continued past its foreground wait. */
   backgrounds = (toolCallId: string): boolean => this.backgrounded.has(toolCallId)
 
-  /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
-  hidesBackgroundTaskFromChildWork = (taskId: string): boolean =>
-    this.backgrounded.hidesFromChildWork(taskId)
-
   /** The call belongs to a turn that already ended. */
   ended(toolCallId: string): boolean {
     return (
@@ -143,9 +140,10 @@ export class AcpToolTimeline {
   backgroundTask(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    at: number
+    at: number,
+    isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
-    return this.backgrounded.update(raw, dialect, at, outputText)
+    return this.backgrounded.update(raw, dialect, at, outputText, isKnownTask)
   }
 
   join(toolCallId: string): ProviderTimelineJoin {
@@ -264,21 +262,21 @@ export class AcpToolTimeline {
         ...(unseen ? { keepsSavedCall: true as const } : {})
       }
     ]
+    const diffCount = update.content?.filter((content) => content.type === 'diff').length ?? 0
+    const diffRepeatsCall = diffCount > 0 && dialect.diffRepeatsCall?.(body, diffCount)
     for (const content of update.content ?? []) {
+      if (content.type === 'diff' && diffRepeatsCall) {
+        continue
+      }
       if (content.type === 'diff') {
+        const oldText = content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : '')
         events.push({
           type: 'item.update',
-          item: `diff:${JSON.stringify([update.toolCallId, content.path])}`,
+          item: acpCompanionDiffKey(update.toolCallId, content.path),
           body: {
             kind: 'diff',
             path: content.path,
-            patch: journalPayload(
-              boundedPatch(
-                content.path,
-                content.oldText ?? (dialect.diffNullOldTextIsNewFile ? null : ''),
-                content.newText
-              )
-            )
+            patch: journalPayload(boundedPatch(content.path, oldText, content.newText))
           },
           join
         })
@@ -297,8 +295,9 @@ export class AcpToolTimeline {
     return events
   }
 
-  callState = (toolCallId: string): Pick<ToolSnapshot, 'pending' | 'execute'> | undefined =>
-    this.tools.get(toolCallId)
+  callState = (
+    toolCallId: string
+  ): Pick<ToolSnapshot, 'body' | 'pending' | 'execute'> | undefined => this.tools.get(toolCallId)
 
   running(turn: string): boolean {
     for (const snapshot of this.tools.values()) {
@@ -326,6 +325,7 @@ export class AcpToolTimeline {
         this.endedCalls.set(key.slice(5), true)
       }
     }
+    this.backgrounded.endTurn()
   }
 
   dispose(): void {

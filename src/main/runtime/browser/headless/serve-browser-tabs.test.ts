@@ -9,10 +9,6 @@ import type { LayoutCommand } from '../../../../shared/workspace-layout/workspac
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { ServeBrowserTabs } from './serve-browser-tabs'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const WT = 'repo-1::/work/one'
 const PAGE = { worktreeId: WT, pageId: 'page-1', url: 'https://example.test/', title: '' }
 
@@ -183,5 +179,28 @@ describe('closing a served tab', () => {
     release()
     await closing
     expect(server.savedTabIds()).toEqual([])
+  })
+
+  it('does not delete a remaining sibling page when closing the first page of a multi-page tab twice', async () => {
+    const server = windowlessServer()
+    const clientHost = { browserHostClientId: 'host-a', desktopOnly: true as const, savedAt: 1 }
+    await server.serveBrowserTabs.openThenStart(
+      { ...PAGE, pageId: 'page-1', clientHost },
+      async () => ({ browserPageId: 'page-1' })
+    )
+    await server.serveBrowserTabs.openThenStart(
+      { ...PAGE, pageId: 'page-2', browserTabId: 'page-1', clientHost },
+      async () => ({ browserPageId: 'page-2' })
+    )
+
+    expect(server.serveBrowserTabs.closed(WT, 'page-1')).toBe(true)
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual(['page-1'])
+
+    // A duplicate close of the already-removed page must not match the tab id and destroy page-2.
+    expect(server.serveBrowserTabs.closed(WT, 'page-1')).toBe(false)
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.savedTabIds()).toEqual(['page-1'])
+    expect(server.serveBrowserTabs.savedWorktreeOf('page-2')).toBe(WT)
   })
 })

@@ -65,11 +65,15 @@ export async function writeJournalAutomaticSubmission(
   writer: Pick<JournalSqlOwner, 'write'>,
   command: JournalWriterCommand,
   { custody: owed, admission: admit, owedWork }: JournalAutomaticAnswers,
-  captureOwnership?: () => AgentJournalBotUsageOwner | null
+  captureOwnership?: () => AgentJournalBotUsageOwner | null,
+  queue?: { readonly releasedMailTurn?: string }
 ) {
   for (;;) {
     if (captureOwnership && command.facts) {
       command = { ...command, facts: { ...command.facts, botUsageOwner: captureOwnership() } }
+    }
+    if (queue && command.facts) {
+      command.facts.releasedMailTurn = queue.releasedMailTurn
     }
     const commit = await writer.write(command)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automatic-submission returns its named outcome.

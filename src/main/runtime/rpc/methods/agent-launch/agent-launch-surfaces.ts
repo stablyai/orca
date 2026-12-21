@@ -1,3 +1,4 @@
+import * as launchView from './agent-launch-tab-publication'
 import { requireBotBudgetLaunchAdmission } from '../../../bot-budget-launch-admission'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
@@ -18,28 +19,28 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { createBudgetedStructuredSession } from './bot-budget-structured-launch'
+import { expectCreatorToReadPromptSuggestions } from '../structured-sessions/creation/structured-agent-session-creator-reads'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../../agent-launch/agent-launch-not-started'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
-import {
-  agentLaunchMovesHostWindow,
-  agentLaunchTabViewerRule,
-  type AgentLaunchView
-} from './agent-launch-tab-publication'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -50,9 +51,9 @@ export function agentLaunchSurfaceFactory(
   callerPresentsSurface = false,
   terminalSpawn: TerminalSpawnDispatch = trackTerminalSpawnDispatch(),
   // Read the early pane at spawn: publication and user close can finish after admission.
-  view: AgentLaunchView = { early: null, presentation: undefined }
+  view: launchView.AgentLaunchView = { early: null, presentation: undefined }
 ): AgentLaunchSurfaceFactory {
-  const movesHostWindow = agentLaunchMovesHostWindow(context)
+  const movesHostWindow = launchView.agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
   const assertActive = context.agentLaunchPolicy?.assertActive
   return {
@@ -105,7 +106,12 @@ export function agentLaunchSurfaceFactory(
           runtime: context.runtime,
           ensureHost: async () => {
             await context.runtime.ensureStructuredAgentSessionHost()
-            return requireInstalledHost()
+            const host = requireInstalledHost()
+            // An older client's create starts the agent itself, with no step between admission and launch.
+            if (!atRest && isPersonRpcCaller(context)) {
+              expectCreatorToReadPromptSuggestions(host, { sessionId, agent })
+            }
+            return host
           },
           caller: operationCallerKey
             ? { callerKey: operationCallerKey }
@@ -128,6 +134,12 @@ export function agentLaunchSurfaceFactory(
           ...(tabId ? { tabId } : {}),
           ...(atRest ? { atRest: true as const } : {}),
           ...(firstMessage ? { firstMessage } : {}),
+          ...(firstMessage && isPersonRpcCaller(context)
+            ? {
+                beforeFirstMessage: () =>
+                  expectCreatorToReadPromptSuggestions(requireInstalledHost(), { sessionId, agent })
+              }
+            : {}),
           ...(signal ? { signal } : {}),
           activate:
             !callerPresentsSurface &&
@@ -171,6 +183,7 @@ export function agentLaunchSurfaceFactory(
     }) => {
       assertActive?.()
       const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
       const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart
@@ -211,6 +224,7 @@ export function agentLaunchSurfaceFactory(
         ...(cwd ? { cwd } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
+        ...(sessionOptions ? { sessionOptions } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),
@@ -225,7 +239,7 @@ export function agentLaunchSurfaceFactory(
               agentLaunchViewer: () =>
                 earlyTab.windowOwnsPresentation()
                   ? ('none' as const)
-                  : agentLaunchTabViewerRule(context, presentation)
+                  : launchView.agentLaunchTabViewerRule(context, presentation)
             }
           : {}),
         onPtySpawnDispatched: terminalSpawn.onPtySpawnDispatched

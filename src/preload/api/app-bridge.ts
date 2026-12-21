@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from './subscribe-to-ipc'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
@@ -9,6 +10,11 @@ import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
 } from '../../shared/keybindings/keyboard-layout-events'
+import {
+  BUN_AOT_RUNTIME_ACTIVE_ARGUMENT,
+  BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
+  type BunAotRuntimeStatus
+} from '../../shared/runtime/bun-aot-runtime-contract'
 import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart-wiring'
 import {
   awaitBeforeUnloadCheckpoint,
@@ -25,8 +31,7 @@ export const appApi = {
   onProfileStateSaveDelayChanged: (callback: (delayed: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, delayed: boolean): void =>
       callback(delayed === true)
-    ipcRenderer.on('app:profileStateSaveDelayChanged', listener)
-    return () => ipcRenderer.removeListener('app:profileStateSaveDelayChanged', listener)
+    return subscribeToIpc('app:profileStateSaveDelayChanged', listener)
   },
   getIdentity: (): Promise<AppIdentity> => ipcRenderer.invoke('app:getIdentity'),
   getWindowsAdministratorStatus: (): Promise<boolean | null> =>
@@ -56,12 +61,24 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restart'),
       awaitBeforeUnloadCheckpoint
     ),
+  bunAotRuntime: {
+    activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
+    getStatus: (): Promise<BunAotRuntimeStatus> =>
+      ipcRenderer.invoke('app:bunAotRuntime:getStatus'),
+    install: (): Promise<BunAotRuntimeStatus> => ipcRenderer.invoke('app:bunAotRuntime:install'),
+    cancel: (): Promise<BunAotRuntimeStatus> => ipcRenderer.invoke('app:bunAotRuntime:cancel'),
+    remove: (): Promise<BunAotRuntimeStatus> => ipcRenderer.invoke('app:bunAotRuntime:remove'),
+    onProgress: (callback: (status: BunAotRuntimeStatus) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: BunAotRuntimeStatus): void =>
+        callback(status)
+      return subscribeToIpc(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, listener)
+    }
+  },
   isInstalledBundleReplaced: (): Promise<boolean> =>
     ipcRenderer.invoke('app:isInstalledBundleReplaced'),
   onRestartRequested: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on('app:restartRequested', listener)
-    return () => ipcRenderer.removeListener('app:restartRequested', listener)
+    return subscribeToIpc('app:restartRequested', listener)
   },
   quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),
   reload: (): Promise<void> => invokeRendererRequestedReload(),
@@ -87,8 +104,7 @@ export const appApi = {
   onStructuredAgentSessionsHeldChanged: (callback: (held: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, held: boolean): void =>
       callback(held === true)
-    ipcRenderer.on('app:structuredAgentSessionsHeldChanged', listener)
-    return () => ipcRenderer.removeListener('app:structuredAgentSessionsHeldChanged', listener)
+    return subscribeToIpc('app:structuredAgentSessionsHeldChanged', listener)
   },
   recoverLegacyWorkerTerminalsForRendererStartup: (options?: {
     afterReconnect?: boolean
@@ -106,8 +122,7 @@ export const appApi = {
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, event: KeyboardLayoutChangeEvent): void =>
       callback(event)
-    ipcRenderer.on(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(KEYBOARD_LAYOUT_CHANGED_CHANNEL, listener)
   },
   setUnreadDockBadgeCount: (count: number): Promise<void> =>
     ipcRenderer.invoke('app:setUnreadDockBadgeCount', count),

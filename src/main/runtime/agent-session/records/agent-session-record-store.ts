@@ -79,9 +79,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordBudgets {
     readonly hostId: string,
     journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    private readonly teammateHomeBots: TeammateHomeBots
+    private readonly teammateHomeBots: TeammateHomeBots,
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
-    super(transactions, journalDatabase, deletedChats)
+    super(transactions, journalDatabase, deletedChats, loadedLocalFolderWorkspaceIds)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
@@ -109,7 +110,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordBudgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
@@ -122,7 +123,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordBudgets {
       args.hostId,
       args.journalDatabase,
       args.deletedChats ?? [],
-      args.teammateHomeBots
+      args.teammateHomeBots,
+      localFolderWorkspaceIds
     )
   }
 
@@ -176,6 +178,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordBudgets {
   listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
+  hasUnreconciledLease = (): boolean => this.transactions.leaseHolders.hasUnreconciled()
+
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
 
   /** Replaced runtimes captured at load; absent for sessions this runtime created. */

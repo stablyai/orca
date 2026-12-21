@@ -1,7 +1,5 @@
 import { OrchestrationError } from '../../orchestration-error'
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
@@ -27,15 +25,7 @@ export function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
-export const StartedOnServer = lazyZodSchema(() =>
-  z.object({
-    dispatchId: z.string().min(1),
-    run: z.object({ id: z.string().min(1) }).optional(),
-    agent: z.string().nullable().optional(),
-    launch: z.unknown().optional(),
-    state: z.string().optional()
-  })
-)
+export { StartedOnServer } from './remote-owned-answers'
 
 export function assertRemoteOwnedFreshStart(params: WorkerStartInput): void {
   if (params.terminal) {

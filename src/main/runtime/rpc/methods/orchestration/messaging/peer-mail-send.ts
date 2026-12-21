@@ -3,11 +3,8 @@ import { botBudgetMailStartsWork } from '../../../../bot-budget-worker-launch'
 import { errorData } from '../../../../orchestration/federation/remote-owned/remote-owned-answers'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { prepareGroupPeerMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
-import {
-  sessionCallerOf,
-  type OrchestrationEntryCaller
-} from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -83,10 +80,7 @@ export async function sendPeerMail(args: {
     ? await requireBotBudgetLaunchAdmission(runtime, budgetScope)
     : []
   const caller = peerMailLocalCaller({ ...args, from: params.from })
-  const bindGroupPeerMail = prepareGroupPeerMailBinding(
-    runtime,
-    sessionCallerOf(args.orchestrationCaller)?.sessionId
-  )
+  const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
     ...params,
@@ -113,7 +107,20 @@ export async function sendPeerMail(args: {
         ]
       : []
   const db = runtime.getOrchestrationDb()
-  await bindGroupPeerMail(id)
+  const bindGroupMail = await groupMailBinding
+  bindGroupMail(id)
+  if (type === 'question') {
+    // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
+    // recorded first, so an answer pulled before delivery returns still settles it.
+    recordPeerQuestionOut(db, {
+      messageId: id,
+      conversationId: conversation.conversation_id,
+      environmentId: server.environmentId,
+      peerFingerprint: conversation.peer_fingerprint,
+      asker: caller.address,
+      threadId: params.threadId
+    })
+  }
   const deliveryBudgetScope = budgetScope
     ? {
         caller: args.orchestrationCaller ?? {

@@ -16,6 +16,9 @@ import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 
 export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const { worktree, repo, compactLine, renameRowKey } = props
+  const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
+  const effectiveIsActive = isWindowMarker ? false : props.isActive
+  const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
   const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
   const review = useWorktreeCardReviewDetails({
     worktree,
@@ -116,8 +119,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     worktree,
     repo,
     affiliateListMode: props.affiliateListMode,
+    isWindowMarker,
     onSelectionGesture: props.onSelectionGesture,
-    isActive: props.isActive,
+    isActive: effectiveIsActive,
     activationRowKey: props.activationRowKey,
     onActivate: props.onActivate,
     onWorktreeCardClick: props.onWorktreeCardClick,
@@ -125,8 +129,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     isDeleting: linked.isDeleting,
     isSshDisconnected: foundation.isSshDisconnected,
     updateWorktreeMeta: foundation.updateWorktreeMeta,
-    setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser,
-    openModal: foundation.openModal
+    setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser
   })
 
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
@@ -135,7 +138,10 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
-      isMainWorktree: worktree.isMainWorktree
+      isMainWorktree: worktree.isMainWorktree,
+      isRuntimeUnreachable:
+        foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable,
+      isRenaming: foundation.titleRenaming
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
@@ -189,6 +195,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 
   return {
     ...props,
+    isActive: effectiveIsActive,
+    isActiveSurface: effectiveIsActiveSurface,
     ...foundation,
     ...review,
     ...linked,

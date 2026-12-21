@@ -1,3 +1,5 @@
+import * as deliveryProgress from './structured-agent-session-delivery-progress'
+import * as budgetWait from './structured-agent-session-budget-wait'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 // Accept sends separately, then derive each delivery step from journal/child state. Wait outside
@@ -5,6 +7,8 @@ import type { StructuredAgentSessionProviderChildIdentity } from '../host/struct
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
+import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
+import { followRestartSelection } from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   oldestQueuedSubmission,
@@ -18,28 +22,24 @@ import { holdRestartedStructuredAgentSessionSends } from '../termination/structu
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { waitsForCodexTurnOptions } from '../options/structured-agent-session-message-options'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
-import {
-  DeliveryProgress,
-  type PreparedStructuredAgentSessionDelivery
-} from './structured-agent-session-delivery-progress'
+
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
-import {
-  assertStructuredAgentSessionBudget,
-  StructuredAgentSessionBudgetBlocked,
-  StructuredAgentSessionBudgetRetries
-} from './structured-agent-session-budget-wait'
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
 export class StructuredAgentSessionDeliveryLoop {
-  private readonly running = new Map<string, DeliveryProgress>()
+  private readonly running = new Map<string, deliveryProgress.DeliveryProgress>()
   private readonly runs = new Map<string, Promise<void>>()
   private disposed = false
-  private readonly budgetRetries = new StructuredAgentSessionBudgetRetries(
+  private readonly budgetRetries = new budgetWait.StructuredAgentSessionBudgetRetries(
     (id) => void this.wake(id)
   )
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
+
+  get isDisposed(): boolean {
+    return this.disposed
+  }
 
   isRunning(sessionId: string): boolean {
     return this.running.has(sessionId)
@@ -64,7 +64,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
     }
-    const progress = new DeliveryProgress()
+    const progress = new deliveryProgress.DeliveryProgress()
     this.running.set(sessionId, progress)
     this.deps.activityChanged?.(sessionId)
     const run = this.run(sessionId, progress).finally(() => {
@@ -79,7 +79,7 @@ export class StructuredAgentSessionDeliveryLoop {
     return run
   }
 
-  private async run(sessionId: string, progress: DeliveryProgress): Promise<void> {
+  private async run(sessionId: string, progress: deliveryProgress.DeliveryProgress): Promise<void> {
     // Only this run's current owner may act; a stopped or replaced run reads 'stop'.
     const owned = <T>(task: () => Promise<T>) =>
       this.deps.serialize(sessionId, async () =>
@@ -113,17 +113,13 @@ export class StructuredAgentSessionDeliveryLoop {
           }
           continue
         }
-        if (prepared.readiness) {
-          await prepared.readiness.wait()
+        const { readiness, awaited, clientMessageId } = prepared
+        if (readiness) {
+          await readiness.wait()
         }
         await prepared.before
         const handed = await owned(() =>
-          this.handOver(
-            sessionId,
-            prepared.awaited,
-            prepared.clientMessageId,
-            prepared.readiness !== null
-          )
+          this.handOver(sessionId, awaited, clientMessageId, readiness !== null)
         )
         if (handed === 'stop') {
           return
@@ -135,7 +131,7 @@ export class StructuredAgentSessionDeliveryLoop {
         }
       }
     } catch (error) {
-      if (error instanceof StructuredAgentSessionBudgetBlocked) {
+      if (error instanceof budgetWait.StructuredAgentSessionBudgetBlocked) {
         await owned(() =>
           this.budgetRetries.parkDelivery(sessionId, error, this.deps, () => this.stop(sessionId))
         )
@@ -168,8 +164,8 @@ export class StructuredAgentSessionDeliveryLoop {
 
   private async prepare(
     sessionId: string,
-    progress: DeliveryProgress
-  ): Promise<PreparedStructuredAgentSessionDelivery> {
+    progress: deliveryProgress.DeliveryProgress
+  ): Promise<deliveryProgress.PreparedStructuredAgentSessionDelivery> {
     const session = this.deps.sessions.get(sessionId)
     await this.deps.deliveryOrder.reconcile(sessionId, session?.journal)
     // A step that proved no change since the last one would repeat forever; park until a commit or wake.
@@ -192,9 +188,10 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
-    await assertStructuredAgentSessionBudget(session.journal, oldest.clientMessageId)
+    await budgetWait.assertStructuredAgentSessionBudget(session.journal, oldest.clientMessageId)
+    followRestartSelection(session, oldest)
     if (this.deps.startFlights?.get(sessionId)) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
     const failedStart = await startThatFailedWhileQueued(session, oldest)
     if (failedStart) {
@@ -207,7 +204,7 @@ export class StructuredAgentSessionDeliveryLoop {
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
     return {
       ok: true,
@@ -267,6 +264,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
+    followRestartSelection(session, next)
     if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {
@@ -287,16 +285,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    return (
-      (await beginStructuredAgentSessionInputHandover(
+    const handOver = (bound: typeof next) =>
+      beginStructuredAgentSessionInputHandover(
         this.deps,
         sessionId,
         session,
         awaitedChild,
-        next,
+        bound,
         () => this.disposed
-      )) ?? 'continue'
-    )
+      )
+    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
   }
 
   private async fail(
@@ -308,7 +306,8 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session) {
       const ctx = await this.deps.failureTextContext(sessionId)
       await recordStructuredAgentSessionDeliveryFailure(
-        { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
+        session,
+        this.deps.conversationFence(sessionId),
         failure,
         ctx,
         clientMessageId
@@ -322,6 +321,7 @@ export class StructuredAgentSessionDeliveryLoop {
     this.running.delete(sessionId)
     this.deps.activityChanged?.(sessionId)
     this.deps.deliveryOrder.parkSends(sessionId)
+    this.deps.onParked?.(sessionId)
     return 'stop'
   }
 }

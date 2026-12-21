@@ -7,6 +7,7 @@ import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-cont
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
+import { connectionHostSettingsRead } from '../../query/host-settings-query'
 import { settingsMember } from '../../settings/mobile-settings-projection'
 
 // New-tab checks the sibling's refusal before touching settings, but after its own refusal.
@@ -21,7 +22,7 @@ const newTabSettingsReader: RpcCompatibleReader<
   salvage: { droppedPaths: [], droppedCount: 0 }
 })
 
-export const newTabSettingsRead = bindDeferredRpcOperation(
+const rawNewTabSettingsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.new-tab-message-error',
     method: 'settings.get',
@@ -30,6 +31,7 @@ export const newTabSettingsRead = bindDeferredRpcOperation(
     read: newTabSettingsReader
   })
 )
+export const newTabSettingsRead = connectionHostSettingsRead(rawNewTabSettingsRead, 'in-flight')
 
 export const agentLaunchPolicyRead = bindDeferredRpcOperation(
   defineRpcOperation({

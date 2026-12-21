@@ -40,7 +40,10 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 }
 
 export type NativeChatComposerRoom = {
-  replies?: (draft: string) => React.ReactNode
+  replies?: {
+    label: (draft: string) => string
+    render: (label: string) => React.ReactNode
+  }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
   withFiles?: true
@@ -100,7 +103,7 @@ export type NativeChatComposerProps = {
   structuredTransport?: NativeChatStructuredComposerTransport
   /** Compose against the source checkout until the new workspace and session exist. */
   workspacePending?: true
-  /** The first prompt in an agent's launch panel: one line that grows, Attach as its only control,
+  /** The first prompt in an agent's launch panel: two lines that grow, Attach and dictation as its only controls,
    *  no /resume, the launch workspace's skills, and a draft kept in memory until the launch. */
   launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
@@ -141,5 +144,11 @@ export type NativeChatComposerHandle = {
    *  send it to the agent as a message. */
   notesBlocked?: () => 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null
   /** Attaches an image Orca drew as a chip, like a paste; resolves its attachment id. */
-  attachGeneratedImage?: (image: Blob) => Promise<string | null>
+  attachGeneratedImage?: (
+    image: Blob,
+    generated?: NativeChatGeneratedImageBytes
+  ) => Promise<string | null>
 }
+
+/** An image Orca drew, read ahead: its PNG bytes, and the file name it is saved under. */
+export type NativeChatGeneratedImageBytes = { png?: Uint8Array; fileName?: string }

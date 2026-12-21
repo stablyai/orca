@@ -1,3 +1,4 @@
+import * as handoffLease from './leases/agent-session-legacy-handoff-lease'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
@@ -10,13 +11,6 @@ import {
   hasValidOptionalConversationNamingFields,
   type AgentSessionProviderConversationTitle
 } from '../conversation-naming/agent-session-conversation-name'
-import {
-  isPersistedAgentSessionHandoffStage,
-  isPersistedAgentSessionRuntimeKind,
-  type PersistedAgentSessionObservationLease,
-  type PersistedAgentSessionObservationRecord,
-  type PersistedAgentSessionRecord
-} from './leases/agent-session-legacy-handoff-lease'
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
@@ -123,6 +117,9 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
+export type AgentSessionBotContextKeys = Partial<
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -162,7 +159,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   providerConversationTitle?: AgentSessionProviderConversationTitle
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
-  /** When a closed or backgrounded chat was reopened as a tab; restarts quiet-chat close. */
+  /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
+   *  task chat open. */
   reopenedAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
@@ -171,6 +169,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
@@ -280,15 +280,16 @@ function isStoredRecordObject(value: unknown): value is Record<string, unknown> 
 
 function isPersistedAgentSessionObservationLease(
   lease: unknown
-): lease is PersistedAgentSessionObservationLease {
+): lease is handoffLease.PersistedAgentSessionObservationLease {
   return (
     isStoredRecordObject(lease) &&
     isAgentSessionId(lease.sessionId) &&
-    isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
+    handoffLease.isPersistedAgentSessionRuntimeKind(lease.runtimeKind) &&
     typeof lease.runtimeFence === 'number' &&
     Number.isSafeInteger(lease.runtimeFence) &&
     lease.runtimeFence >= 0 &&
-    (lease.handoffStage === null || isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
+    (lease.handoffStage === null ||
+      handoffLease.isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
     (lease.provenHandleLinkId === null || isBoundedString(lease.provenHandleLinkId, 128)) &&
     (lease.ownerProcess === null || isAgentSessionProcessIdentity(lease.ownerProcess)) &&
     (lease.reservedSpawnToken === null ||
@@ -310,41 +311,39 @@ function isPersistedAgentSessionObservationLease(
 /** Stored identity is independent of registrations; availability is checked only at start. */
 export function isPersistedAgentSessionObservationRecord(
   value: unknown
-): value is PersistedAgentSessionObservationRecord {
+): value is handoffLease.PersistedAgentSessionObservationRecord {
   if (!isStoredRecordObject(value)) {
     return false
   }
   const record = value
-  if (
-    !(
-      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
-      isAgentSessionId(record.sessionId) &&
-      isAgentSessionExecutionLocation(record.location) &&
-      isStructuredAgentId(record.provider) &&
-      isAgentSessionAccountHome(record.accountHome) &&
-      isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
-      (record.launchDirectory === undefined ||
-        isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-      (record.options === undefined || isAgentSessionOptions(record.options)) &&
-      (record.permissionMode === undefined ||
-        isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-      isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-      (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-      (record.providerContextBoundary === undefined ||
-        isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-      (record.conversationCommand === undefined ||
-        isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-      hasValidOptionalConversationNamingFields(record) &&
-      hasValidForkBotUsageOwner(record.forkedFrom) &&
-      (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
-      hasValidOptionalProviderSwitchFields(record) &&
-      !Object.hasOwn(record, 'launchEnv') &&
-      isPersistedAgentSessionObservationLease(record.lease) &&
-      record.lease.sessionId === record.sessionId &&
-      Number.isSafeInteger(record.createdAt) &&
-      Number.isSafeInteger(record.updatedAt)
-    )
-  ) {
+  if (!(
+    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+    isAgentSessionId(record.sessionId) &&
+    isAgentSessionExecutionLocation(record.location) &&
+    isStructuredAgentId(record.provider) &&
+    isAgentSessionAccountHome(record.accountHome) &&
+    isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
+    (record.launchDirectory === undefined ||
+      isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+    (record.options === undefined || isAgentSessionOptions(record.options)) &&
+    (record.permissionMode === undefined ||
+      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
+    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
+    (record.providerContextBoundary === undefined ||
+      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
+    (record.conversationCommand === undefined ||
+      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+    hasValidOptionalConversationNamingFields(record) &&
+    hasValidForkBotUsageOwner(record.forkedFrom) &&
+    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+    hasValidOptionalProviderSwitchFields(record) &&
+    !Object.hasOwn(record, 'launchEnv') &&
+    isPersistedAgentSessionObservationLease(record.lease) &&
+    record.lease.sessionId === record.sessionId &&
+    Number.isSafeInteger(record.createdAt) &&
+    Number.isSafeInteger(record.updatedAt)
+  )) {
     return false
   }
   // The row holds stored handles; validate the chain they decode to.
@@ -368,7 +367,7 @@ export function isPersistedAgentSessionObservationRecord(
 /** Writable records require the complete observation and a safe next-grant floor. */
 export function isPersistedAgentSessionRecord(
   value: unknown
-): value is PersistedAgentSessionRecord {
+): value is handoffLease.PersistedAgentSessionRecord {
   return (
     isPersistedAgentSessionObservationRecord(value) &&
     (value.lease.minimumNextFence === undefined ||

@@ -1,8 +1,10 @@
 import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { formatUsageCost, formatUsageTokens } from './usage-overview-model'
+import { formatUsageCost } from './usage-overview-model'
+import { formatTokens } from './usage-formatters'
 import type {
+  UsageHeatmapDay,
   UsageOverviewDailyPoint,
   UsageOverviewModel,
   UsageProviderOverview
@@ -118,7 +120,7 @@ export function TokenMixBar({ overview }: { overview: UsageOverviewModel }): Rea
         </div>
         {overview.reasoningTokens > 0 ? (
           <Badge variant="outline" className="shrink-0">
-            {formatUsageTokens(overview.reasoningTokens, intlLocale)}{' '}
+            {formatTokens(overview.reasoningTokens, intlLocale)}{' '}
             {t('auto.components.stats.usage.overview.sections.e65084cb4b', 'reasoning')}
           </Badge>
         ) : null}
@@ -154,12 +156,12 @@ export function TokenMixBar({ overview }: { overview: UsageOverviewModel }): Rea
         <div className="h-3 rounded-full border border-dashed border-border/60 bg-muted/40" />
       )}
 
-      <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
         {segments.map((segment) => (
           <div key={segment.key} className="flex min-w-0 items-center gap-2">
             <span className={`size-2 shrink-0 rounded-full ${segment.className}`} />
-            <span className="min-w-0 truncate">
-              {segment.label}: {formatUsageTokens(segment.value, intlLocale)}
+            <span className="min-w-0 wrap-anywhere">
+              {segment.label}: {formatTokens(segment.value, intlLocale)}
             </span>
           </div>
         ))}
@@ -172,7 +174,7 @@ export function DailyIntensityGrid({
   days,
   bestDay
 }: {
-  days: UsageOverviewDailyPoint[]
+  days: UsageHeatmapDay[]
   bestDay: UsageOverviewDailyPoint | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -206,17 +208,28 @@ export function DailyIntensityGrid({
           'Recent token activity heatmap'
         )}
       >
-        {days.map((day) => (
-          <div
-            key={day.day}
-            className={`aspect-square min-h-3 rounded-[2px] border ${INTENSITY_CLASS[day.intensity]}`}
-            aria-label={t(
-              'auto.components.stats.usage.overview.sections.32330a6e66',
-              '{{value0}}: {{value1}} tokens',
-              { value0: day.day, value1: day.totalTokens.toLocaleString(intlLocale) }
-            )}
-          />
-        ))}
+        {days.map((day) => {
+          const unavailable = day.totalTokens === null
+          const label = unavailable
+            ? t(
+                'auto.components.stats.usage.overview.sections.usageUnavailableForDay',
+                'Usage data is unavailable for {{day}}.',
+                { day: day.day }
+              )
+            : t(
+                'auto.components.stats.usage.overview.sections.32330a6e66',
+                '{{value0}}: {{value1}} tokens',
+                { value0: day.day, value1: day.totalTokens.toLocaleString(intlLocale) }
+              )
+          return (
+            <div
+              key={day.day}
+              className={`aspect-square min-h-3 rounded-[2px] border ${unavailable ? 'border-dashed border-border' : INTENSITY_CLASS[day.intensity]}`}
+              title={unavailable ? label : undefined}
+              aria-label={label}
+            />
+          )
+        })}
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
@@ -282,7 +295,7 @@ export function ProviderUsageRow({
       <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
         <span>
           {t('auto.components.stats.usage.overview.sections.tokenTotal', '{{tokens}} tokens', {
-            tokens: formatUsageTokens(provider.totalTokens, intlLocale)
+            tokens: formatTokens(provider.totalTokens, intlLocale)
           })}
         </span>
         <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
@@ -297,8 +310,8 @@ export function ProviderUsageRow({
         />
       </div>
       {provider.lastScanError ? (
-        <p className="mt-2 flex items-center gap-1 text-xs text-destructive">
-          <AlertCircle className="size-3" />
+        <p className="mt-2 flex items-start gap-1 text-xs text-destructive wrap-anywhere">
+          <AlertCircle className="mt-0.5 size-3 shrink-0" />
           {provider.lastScanError}
         </p>
       ) : null}

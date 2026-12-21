@@ -1,8 +1,11 @@
 import { failFederatedStart, remoteFederatedFailureStage } from './federated-start-failure'
-import { federatedStartProtocol, federatedWorkerWorkspaceFields } from './federated-start-protocol'
+import { federatedWorkerWorkspaceFields } from './federated-start-protocol'
 import * as budget from '../../bot-budget-worker-launch'
 import { recordBotBudgetUnstartedWork } from '../../bot-budget-unstarted-work'
-import type { FederatedWorkerStartRequest } from './federated-worker-start-request'
+import {
+  workerFederationProtocol,
+  type FederatedWorkerStartRequest
+} from './federated-worker-start-request'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import * as capabilities from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
@@ -36,7 +39,7 @@ import {
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
-  const recordStart = prepareWorkerStartCard(runtime, args.callerSession)
+  const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -101,11 +104,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         serverName: server.name
       })
     : undefined
-  const supportsControlMail = status.capabilities?.includes(
-    capabilities.ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
-  )
-  const federationProtocolVersion = federatedStartProtocol(status, supportsControlMail)
-
+  const federationProtocolVersion = workerFederationProtocol(status.capabilities)
   const setupDecision = createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable'
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const budgetBotIds = await budget.admitBotBudgetFederatedLaunch(args)

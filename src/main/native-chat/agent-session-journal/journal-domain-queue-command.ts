@@ -1,12 +1,17 @@
+import type {
+  JournalDomainQueueCommit,
+  JournalDomainQueueResult,
+  JournalDomainQueuePlacement
+} from './journal-domain-queue-contract'
+export type {
+  JournalDomainQueueCommit,
+  JournalDomainQueueResult,
+  JournalDomainQueuePlacement
+} from './journal-domain-queue-contract'
 import type Database from '../../sqlite/sync-database'
 import { recordSystemMailWithdrawal } from './writing/mail-withdrawal-receipts'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type {
-  AgentSessionQueuedMessageMoveResult,
-  AgentSessionQueuedMessageUpdateResult
-} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { claimAgentSessionAttachmentsInTransaction } from '../agent-session-attachments/agent-session-attachment-claims'
 import {
@@ -30,6 +35,8 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { extendDraftMailHold } from './journal-domain-queue-pauses'
+import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
   withdrawJournalConnectorReplies
@@ -37,31 +44,10 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainQueueOperation = JournalSqlQueueWrite
-
-export type JournalDomainQueueResult =
-  | { kind: 'queue-insert'; card: QueuedMessageRow }
-  | { kind: 'queue-update'; update: AgentSessionQueuedMessageUpdateResult }
-  | { kind: 'queue-hold' }
-  | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
-  | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
-  | { kind: 'queue-steer'; card: QueuedMessageRow | null }
-
-export type JournalDomainQueuePlacement = { messageId: string; position: number }
-
-export type JournalDomainQueueCommit = {
-  cursor: AgentJournalCursor
-  result: JournalDomainQueueResult
-  cards: QueuedMessageRow[]
-  insertedCardIds: string[]
-  /** A move changes only these positions; card content stays as last published. */
-  placements: JournalDomainQueuePlacement[]
-  inputChanged: boolean
-  /** Present only when this command retired edit leases. */
-  editDeadline?: number | null
-  /** Uploads this card now references; the host releases their goal inverse after COMMIT. */
-  referencedUploads?: string[]
-}
+/** `queue-unsteer` is writer-internal: a steer the running turn can't take waits as a card. */
+export type JournalDomainQueueOperation =
+  | JournalSqlQueueWrite
+  | { kind: 'queue-unsteer'; messageId: string }
 
 type Change = {
   prior: JournalDomainQueueRow | null
@@ -137,9 +123,11 @@ export function applyJournalDomainQueueCommand(
         ...(options ? { options } : {}),
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+        ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
+      extendDraftMailHold(db, target, card, cursor.sequence + 1)
       changes = [{ prior: null, card }]
       result = { kind: 'queue-insert', card }
       recordJournalConnectorReplies(db, target, input.messageId, true, input.body)
@@ -176,6 +164,25 @@ export function applyJournalDomainQueueCommand(
           : []
       )
       result = { kind: 'queue-hold' }
+      break
+    case 'queue-return':
+      changes = addressed(operation.messageIds, current).flatMap((prior) =>
+        prior.card.state === 'waiting'
+          ? [
+              {
+                prior,
+                card: {
+                  ...prior.card,
+                  state: 'returned' as const,
+                  holdReason: null,
+                  returnedReason: STOP_WITHDRAWAL.reason,
+                  returnedRejection: STOP_WITHDRAWAL.rejection
+                }
+              }
+            ]
+          : []
+      )
+      result = { kind: 'queue-return' }
       break
     case 'queue-withdraw':
       changes = addressed(operation.messageIds, current).flatMap((prior) =>
@@ -234,14 +241,19 @@ export function applyJournalDomainQueueCommand(
       result = { kind: 'queue-steer', card: changes[0]?.card ?? prior?.card ?? null }
       break
     }
+    case 'queue-unsteer': {
+      const prior = current(operation.messageId)
+      const steers = prior?.card.state === 'waiting' && prior.card.deliveryMode === 'steer'
+      changes = steers ? [{ prior, card: { ...prior.card, deliveryMode: 'queue' } }] : []
+      result = { kind: 'queue-unsteer' }
+      break
+    }
   }
   const commit: JournalDomainQueueCommit = {
     cursor,
     result,
     cards: changes.map(({ card }) => card),
-    insertedCardIds: changes
-      .filter(({ prior }) => prior === null)
-      .map(({ card }) => card.messageId),
+    insertedCardIds: changes.flatMap(({ prior, card }) => (prior ? [] : [card.messageId])),
     placements,
     inputChanged: changes.length > 0 || placements.length > 0,
     ...(referencedUploads?.length ? { referencedUploads } : {})

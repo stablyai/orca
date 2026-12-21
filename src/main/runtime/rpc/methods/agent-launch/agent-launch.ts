@@ -86,8 +86,8 @@ async function runAgentLaunch(
       context,
       replaySafe?.attachOperationId,
       replaySafe?.callerKey,
-      // Worktree creation keeps host-wide chat activation, so a windowless host's other clients open the new worktree on the chat.
-      callerNavigationId !== null && intent.target.kind !== 'create-worktree',
+      // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
+      callerNavigationId !== null && intent.target.kind === 'existing',
       replaySafe?.terminalSpawn,
       view
     ),
@@ -101,7 +101,13 @@ async function runAgentLaunch(
       }
       view.early?.surfacePublished(surface)
       replaySafe?.recordSurface(withPlacement(surface, view))
-      await selectLaunchedTab(context, surface, view.presentation, callerNavigationId)
+      await selectLaunchedTab(
+        context,
+        surface,
+        view.presentation,
+        callerNavigationId,
+        intent.target.kind !== 'existing'
+      )
     }
   })
   return withPlacement(result, view)

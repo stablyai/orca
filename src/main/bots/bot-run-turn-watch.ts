@@ -6,17 +6,20 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import {
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureLine
+} from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { batchWorkSignature, batchChangesTurnEvidence } from './bot-run-turn-evidence'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
-import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { awakeNow } from '../power/awake-clock'
-import { awakeClock, type BackgroundRunPower } from './bot-background-run'
-import { resolveRunBackgroundWork } from './bot-run-background-work'
+import type { BackgroundRunPower } from './bot-background-run'
+import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { followCarriedSend } from './bot-run-send-follow'
+import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 import { botBudgetScheduledQueueFailure } from '../native-chat/agent-session-journal/bot-budget-scheduled-refusal'
 
 /** Why a run has no result of its own (result_unavailable). */
@@ -37,29 +40,18 @@ export type BotTurnEnd =
       outcome: AgentJournalTurnOutcome
       message: string
       error?: string
+      /** The provider's redacted words behind a failed turn. */
+      providerDetail?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
       refusal?: AgentJournalSubmission['rejection']
       /** True when the send was rejected before opening any turn. */
       refused?: true
       /** Run-owned background work outlasted the awake-time wait cap; settled with latest prose. */
       backgroundTimedOut?: true
+      /** Its turn was cut before recording an outcome, as when its agent exits with Orca. */
+      interrupted?: true
     }
   | { unavailable: BotRunUnavailable }
-
-/** Pre-start failure flags for a bot turn end rejected before any turn opened. */
-export function botTurnStartFailureFlags(
-  ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
-): { notStarted?: true; retryableStartFailure?: true } {
-  if (ended.refused !== true && ended.refusal === undefined) {
-    return {}
-  }
-  return {
-    notStarted: true,
-    ...(refusalIsTransientStartFailure(ended.refusal)
-      ? { retryableStartFailure: true as const }
-      : {})
-  }
-}
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -70,7 +62,7 @@ export type BotRunSend = {
 }
 
 export type BotTurnWatch = {
-  /** The end of the turn this send started; the watch ends with it. */
+  /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
   next(send: BotRunSend): Promise<BotTurnEnd>
   dispose(): void
 }
@@ -79,15 +71,15 @@ type BotTurnHost = Pick<
   StructuredAgentSessionHost,
   'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
 > & {
-  reads?: Pick<StructuredAgentSessionHost['reads'], 'readChildWork'>
+  reads?: Partial<
+    Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
+  >
 }
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
-const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({
-  unavailable: reason
-})
+const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
@@ -104,7 +96,7 @@ async function readRunTurn(
   if (refused) {
     return { outcome: 'failure', message: '', refusal: refused }
   }
-  const queued = observed.card?.state === 'waiting'
+  const queued = observed.card !== null
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
@@ -136,25 +128,30 @@ async function readRunTurn(
       break
   }
   const shared = placed.kind === 'shared'
-  const outcome = readAgentJournalTurnOutcome(sent.turn)
   if (sent.turn.state === 'running') {
     return null
   }
+  // Cut by its chat's close that it asked for: no verdict, and nothing of the chat left to wait on.
+  const verdict = readAgentJournalTurnOutcome(sent.turn)
+  const cut = !verdict && chatClosedOnItsOwnTurn(send)
+  const outcome = cut ? 'success' : verdict
   // A turn that stops on a question for the user has not finished yet; a failure still ends it.
-  if (outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
+  if (!cut && outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
     return null
   }
   if (shared && outcome === 'success') {
     return unavailable('shared')
   }
   if (!outcome) {
-    return unavailable('unread')
+    return sent.turn.state === 'interrupted'
+      ? { outcome: 'failure', message: '', interrupted: true }
+      : unavailable('unread')
   }
-  if (waitForBackground && !shared && outcome === 'success') {
+  if (waitForBackground && !shared && !cut && outcome === 'success') {
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
-      host.reads?.readChildWork(send.sessionId),
+      host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
       capExpired
     )
   }
@@ -163,22 +160,28 @@ async function readRunTurn(
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
+      ? {
+          error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
+          providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
+        }
       : {})
   }
+}
+
+type WatchOptions = {
+  waitForBackgroundWork?: boolean
+  power?: Pick<BackgroundRunPower, 'awakeNow'>
+  backgroundWaitLimitMs?: number
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still
  *  counts. The run re-reads its turn at each turn end and journal change in its session: in a busy
  *  Chat other turns end first, and a turn end is announced only once no queued send is owed. */
-export function watchBotTurnEnds(
-  host: BotTurnHost,
-  options?: {
-    waitForBackgroundWork?: boolean
-    power?: Pick<BackgroundRunPower, 'awakeNow'>
-    backgroundWaitLimitMs?: number
-  }
-): BotTurnWatch {
+export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
+  return followCarriedSend(host, () => watchSession(host, options))
+}
+
+function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
   const turnEnds = new Map<string, number>()
@@ -186,7 +189,6 @@ export function watchBotTurnEnds(
   let ended = false
   let wake = (): void => {}
   let disposeJournal = (): void => {}
-  let bgCap: { expired: () => boolean; stop: () => void } | undefined
   const stopped = () => new Error('Orca stopped watching this run before it reported completion.')
   const unsubscribeCompletions = host.subscribeTurnCompletions({
     id: `bot-run:${randomUUID()}`,
@@ -194,7 +196,6 @@ export function watchBotTurnEnds(
       if (event.type === 'end') {
         ended = true
         abort.abort(stopped())
-        bgCap?.stop()
         disposeJournal()
       } else if (event.type === 'completion') {
         const { sessionId } = event.completion
@@ -209,7 +210,6 @@ export function watchBotTurnEnds(
     ended = true
     abort.abort(stopped())
     turnEnds.clear()
-    bgCap?.stop()
     disposeJournal()
     wake()
     unsubscribeCompletions()
@@ -220,13 +220,22 @@ export function watchBotTurnEnds(
       if (ended) {
         throw stopped()
       }
+      watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
+      let waitingBackground = false
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
-      disposeJournal = () => journalChanged.dispose()
+      const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
+        enabled: waitForBackground,
+        limitMs: bgLimitMs,
+        power: options?.power,
+        onClear: () => !ended && ((changes += 1), waitingBackground && wake()),
+        onExpire: () => !ended && ((changes += 1), wake())
+      })
+      disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
         .subscribe({
@@ -247,8 +256,7 @@ export function watchBotTurnEnds(
               if (signature !== undefined) {
                 lastWorkSignature = signature
               }
-              const bgChanged = waitForBackground && event.backgroundTasks !== undefined
-              if (batchChangesTurnEvidence(event, workChanged || bgChanged)) {
+              if (batchChangesTurnEvidence(event, workChanged)) {
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -258,6 +266,7 @@ export function watchBotTurnEnds(
       disposeJournal = () => {
         disposeJournal = () => {}
         journalChanged.dispose()
+        bgWait.stop()
         unsubscribe()
       }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
@@ -270,17 +279,11 @@ export function watchBotTurnEnds(
             send,
             abort.signal,
             waitForBackground,
-            bgCap?.expired() ?? false
+            bgWait.expired()
           ).catch(() => unavailable('unread'))
+          waitingBackground = end === 'waiting-background'
           if (end === 'waiting-background') {
-            if (!bgCap) {
-              const clock = awakeClock(options?.power ?? { awakeNow })
-              const done = Promise.withResolvers<void>()
-              bgCap = { expired: () => clock.awakeFor() >= bgLimitMs, stop: () => done.resolve() }
-              void clock
-                .limit(done.promise, bgLimitMs)
-                .then((res) => res === 'timed_out' && !ended && ((changes += 1), wake()))
-            }
+            bgWait.arm()
           } else if (end && !ended) {
             return end
           }

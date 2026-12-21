@@ -1,4 +1,7 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { Translate } from '@/i18n/use-translate'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import {
   GitHubWorkItemTargetError,
@@ -33,7 +36,7 @@ export async function loadCanonicalGitHubTaskDetails(
   target: GitHubTaskTarget,
   accepts: () => boolean
 ): Promise<GitHubWorkItemDetails | null> {
-  const loaded: { details: GitHubWorkItemDetails | null } = { details: null }
+  const loaded: { details: GitHubWorkItemDetails | null; refusal?: unknown } = { details: null }
   const accepted = await cache.readCanonical(target.item, binding, async (owned) => {
     // A failed required read is a failed Refresh, never an empty conversation or a raw message.
     loaded.details = await lookupGitHubWorkItemDetailsForSource({
@@ -46,12 +49,20 @@ export async function loadCanonicalGitHubTaskDetails(
       expectedGhAccount: target.expectedGhAccount,
       canonical: true,
       accepts: () => accepts() && owned(),
-      rpcOptions: githubTaskRpcOptions(readRuntimeStatuses, binding.observation.fence)
-    }).catch(() => null)
+      rpcOptions: githubTaskRpcOptions(readRuntimeStatuses, binding.observation.fence),
+      wakeWslDistro: true
+    }).catch((error: unknown) => {
+      // Only a WSL refusal keeps its text, so Refresh can say why instead of a generic failure.
+      loaded.refusal = isWslDistroNotRunningRefusal(error) ? error : undefined
+      return null
+    })
     return loaded.details && accepts() && owned()
       ? { ...target.item, ...loaded.details.item }
       : null
   })
+  if (loaded.refusal) {
+    throw loaded.refusal
+  }
   // Stored as read; the dialog adds pending edits when it renders.
   return accepted && loaded.details
     ? withWorkItemDetailsItem(loaded.details, { ...target.item, ...loaded.details.item })
@@ -102,7 +113,7 @@ export async function settleWorkItemDetailsFetch(
   try {
     result = await inflight
   } catch (err) {
-    error = err instanceof Error ? err.message : 'Failed to load details'
+    error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
   }
   const prev = workItemDetailsCache.get(detailsCacheKey)
@@ -122,7 +133,7 @@ export async function settleWorkItemDetailsFetch(
       return { status: 'superseded' } as const
     }
   } catch (err) {
-    error = err instanceof Error ? err.message : 'Failed to load details'
+    error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
     result = null
   }
@@ -134,7 +145,11 @@ export async function settleWorkItemDetailsFetch(
       ...(targetError ? { details: null, fetchedAt: 0 } : {}),
       ...(args.userAction
         ? {}
-        : { error: error ?? (prev.details ? undefined : WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE) })
+        : error
+          ? { error, errorCode: undefined }
+          : prev.details
+            ? { error: undefined, errorCode: undefined }
+            : { error: WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE, errorCode: 'unavailable' as const })
     })
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
@@ -143,6 +158,7 @@ export async function settleWorkItemDetailsFetch(
     details: result,
     pending: undefined,
     error: undefined,
+    errorCode: undefined,
     rereadOwed: undefined,
     fetchedAt: Date.now()
   })
@@ -188,7 +204,8 @@ export function startWorkItemDetailsFetch(
     details: previous?.details ?? null,
     fetchedAt: previous?.fetchedAt ?? 0,
     pending: inflight,
-    error: previous?.error
+    error: previous?.error,
+    errorCode: previous?.errorCode
   })
   const settled = settleWorkItemDetailsFetch({ ...options, detailsCacheKey: key, inflight })
   return {
@@ -239,4 +256,30 @@ export function getAcceptedWorkItemDetails({
     ...cachedDetails,
     comments: [...cachedDetails.comments, ...missing]
   }
+}
+
+export function resolveWorkItemDetailsError(
+  invalidOrRejected: boolean,
+  resource: GitHubWorkItemTarget | null,
+  details: GitHubWorkItemDetails | null,
+  cachedEntry: WorkItemDetailsCacheEntry | undefined,
+  t: Translate
+): string | null {
+  if (invalidOrRejected) {
+    return resource
+      ? new GitHubWorkItemTargetError(resource).message
+      : t(
+          'auto.components.GitHubItemDialog.unableToIdentifyItem',
+          'Unable to identify this GitHub item. Open it again from Tasks.'
+        )
+  }
+  if (details) {
+    return null
+  }
+  return cachedEntry?.errorCode === 'unavailable'
+    ? t(
+        'auto.components.GitHubItemDialog.unableToLoadDetails',
+        'Unable to load details for this GitHub item.'
+      )
+    : (cachedEntry?.error ?? null)
 }

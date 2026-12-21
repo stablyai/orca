@@ -1,4 +1,4 @@
-import { renderImageParagraph } from './mobile-markdown-image-paragraph'
+import { renderImageHeading, renderImageParagraph } from './mobile-markdown-image-paragraph'
 import {
   mobileMarkdownBlockIsLiteral,
   mobileMarkdownNestedBlocks,
@@ -7,14 +7,7 @@ import {
 import type { Code, List, Nodes, RootContent, Table } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import { Square, SquareCheck } from 'lucide-react-native'
-import {
-  Pressable,
-  ScrollView,
-  Text as NativeText,
-  View,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
+import { Pressable, Text as NativeText, View, type StyleProp, type TextStyle } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
@@ -43,6 +36,7 @@ import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
+import { MobileMarkdownTable } from './MobileMarkdownTable'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -69,10 +63,22 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   /** Bot cards the reply's lines name, by their placeholder index. */
   cards: readonly NativeChatDirectiveBotCard[]
   /** Null or undefined leaves the image a link. */
-  renderImage?: (href: string, alt: string, width?: number) => ReactNode
+  renderImage?: MarkdownImageRender
+  /** Linked images, rows of images and images in headings draw as a document lays them out. */
+  documentImages: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
 }
+
+/** How a document draws an image: `inline` beside others in a row (its own width, no caption),
+ *  `centered` as its HTML placed it, and `onPress` for a linked image, which opens the link. */
+export type MarkdownImageLayout = { inline?: boolean; centered?: boolean; onPress?: () => void }
+export type MarkdownImageRender = (
+  href: string,
+  alt: string,
+  width?: number,
+  layout?: MarkdownImageLayout
+) => ReactNode
 
 /** How a paragraph draws in the container holding it. */
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
@@ -170,12 +176,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
   // A table keeps its own dark surface, so its spans keep the default palette.
   const cellCtx = { ...ctx, tone: DEFAULT_MARKDOWN_TONE }
   return (
-    <ScrollView
-      key={key}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.tableScroll}
-    >
+    <MobileMarkdownTable key={key} styles={styles}>
       <View style={styles.table}>
         {rows.map((cells, rowIndex) => (
           <View key={rowIndex} style={styles.tableRow}>
@@ -186,6 +187,8 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
                 style={[
                   styles.tableCell,
                   rowIndex === 0 ? styles.tableHeader : null,
+                  cellIndex === columnWidths.length - 1 ? styles.tableCellLastColumn : null,
+                  rowIndex === rows.length - 1 ? styles.tableCellLastRow : null,
                   scaledMarkdownText(styles.tableCell, ctx.textScale, ctx.lineSpacing),
                   ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
                   { width, textAlign: node.align?.[cellIndex] ?? 'left' }
@@ -197,7 +200,7 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
           </View>
         ))}
       </View>
-    </ScrollView>
+    </MobileMarkdownTable>
   )
 }
 
@@ -273,31 +276,31 @@ function renderBlock(
         </MarkdownText>
       )
     }
-    case 'heading':
+    case 'heading': {
+      const style = [
+        styles.heading,
+        depth === 0 && key > 0 ? styles.headingSpacing : null,
+        node.depth === 1 ? styles.headingTitle : node.depth === 2 ? styles.headingLarge : null,
+        scaledMarkdownText(
+          node.depth === 1
+            ? styles.headingTitle
+            : node.depth === 2
+              ? styles.headingLarge
+              : styles.heading,
+          ctx.textScale,
+          ctx.lineSpacing
+        ),
+        ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
+        ctx.tone.heading ?? ctx.tone.text
+      ]
       return (
-        <MarkdownText
-          key={key}
-          selectable
-          style={[
-            styles.heading,
-            depth === 0 && key > 0 ? styles.headingSpacing : null,
-            node.depth === 1 ? styles.headingTitle : node.depth === 2 ? styles.headingLarge : null,
-            scaledMarkdownText(
-              node.depth === 1
-                ? styles.headingTitle
-                : node.depth === 2
-                  ? styles.headingLarge
-                  : styles.heading,
-              ctx.textScale,
-              ctx.lineSpacing
-            ),
-            ctx.fontFamily ? { fontFamily: ctx.fontFamily } : null,
-            ctx.tone.heading ?? ctx.tone.text
-          ]}
-        >
-          {renderInline(node.children, ctx)}
-        </MarkdownText>
+        renderImageHeading(node.children, key, ctx, style) ?? (
+          <MarkdownText key={key} selectable style={style}>
+            {renderInline(node.children, ctx)}
+          </MarkdownText>
+        )
       )
+    }
     case 'blockquote':
       // A GitHub alert's body is ordinary text, not a muted quote.
       return node.data?.callout ? (

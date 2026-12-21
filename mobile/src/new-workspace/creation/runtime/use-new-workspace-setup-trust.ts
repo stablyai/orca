@@ -1,11 +1,15 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { OrcaHookTrustPrompt } from '../../../components/hook-trust/OrcaHookTrustDrawer'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import type { MobileComposerCreateSelection } from '../../source-selection/mobile-composer-source-types'
+import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type { NewWorktreeDrawerView } from '../modal/use-new-worktree-drawer-navigation'
+import { projectUnavailableOnHostMessage } from './new-workspace-create-copy'
 import { createdSetupRunFailed, runReviewedCreatedSetup } from '../created-worktree-setup-review'
 import {
   approvedCreateSetup,
@@ -30,6 +34,7 @@ export type SheetSetupTrustPrompt = OrcaHookTrustPrompt & {
 
 export function useNewWorkspaceSetupTrust(args: {
   client: RpcClient | null
+  selectedRepo: MobileWorkspaceRepo | null
   repos: readonly { id: string }[]
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   setTrustedOrcaHooks: (trust: PersistedTrustedOrcaHooks) => void
@@ -41,22 +46,41 @@ export function useNewWorkspaceSetupTrust(args: {
   finishCreated: (created: CreatedWorkspace, notice?: CreatedWorkspaceWarning) => void
 }) {
   const inFlightRef = useRef(false)
-  const [prompt, setPrompt] = useState<SheetSetupTrustPrompt | null>(null)
+  const [pending, setPending] = useState<{
+    prompt: SheetSetupTrustPrompt
+    repo: MobileWorkspaceRepo | null
+    finishCreated: typeof args.finishCreated
+  } | null>(null)
+  const client =
+    pending?.repo && args.selectedRepo && isSameMobileWorkspaceRepo(pending.repo, args.selectedRepo)
+      ? args.client
+      : null
 
   function ask(next: SheetSetupTrustPrompt): void {
-    setPrompt(next)
+    // The form can switch back to the desktop client while the server's review is open.
+    setPending({ prompt: next, repo: args.selectedRepo, finishCreated: args.finishCreated })
     args.transitionDrawer('trust')
   }
 
   async function approve(alwaysTrust: boolean): Promise<void> {
-    if (!args.client || !prompt || inFlightRef.current || args.createInFlight()) {
+    if (!pending || inFlightRef.current || args.createInFlight()) {
+      return
+    }
+    const { prompt, finishCreated } = pending
+    if (!client) {
+      if (prompt.created) {
+        close(createdSetupRunFailed())
+      } else {
+        close()
+        args.setError(projectUnavailableOnHostMessage())
+      }
       return
     }
     inFlightRef.current = true
     args.setCreating(true)
     try {
       const nextTrust = await persistSetupHookTrustApproval({
-        client: args.client,
+        client,
         trust: args.trustedOrcaHooks,
         repos: args.repos,
         repoId: prompt.repoId,
@@ -64,14 +88,14 @@ export function useNewWorkspaceSetupTrust(args: {
         alwaysTrust
       })
       args.setTrustedOrcaHooks(nextTrust)
-      setPrompt(null)
+      setPending(null)
       if (prompt.created) {
         const notice = await runReviewedCreatedSetup(
-          args.client,
+          client,
           prompt.created.worktreeId,
           prompt.contentHash
         )
-        args.finishCreated(prompt.created, notice)
+        finishCreated(prompt.created, notice)
         return
       }
       args.transitionDrawer('form')
@@ -83,11 +107,15 @@ export function useNewWorkspaceSetupTrust(args: {
     } catch (error) {
       if (prompt.created) {
         // The workspace exists; open it saying its setup didn't start.
-        setPrompt(null)
-        args.finishCreated(prompt.created, createdSetupRunFailed())
+        setPending(null)
+        finishCreated(prompt.created, createdSetupRunFailed())
         return
       }
-      args.setError(error instanceof Error ? error.message : 'Failed to trust setup script.')
+      args.setError(
+        error instanceof Error
+          ? error.message
+          : translate('tasks.workspaceTrustDrawers.trustFailed', 'Failed to trust setup script.')
+      )
     } finally {
       inFlightRef.current = false
       if (!args.createInFlight()) {
@@ -96,14 +124,15 @@ export function useNewWorkspaceSetupTrust(args: {
     }
   }
 
-  // Declining a created workspace's setup leaves it as is and opens it.
-  function close(): SheetSetupTrustPrompt | null {
-    if (!prompt || inFlightRef.current || args.createInFlight()) {
+  // A workspace that already exists must open on the host that created it.
+  function close(notice?: CreatedWorkspaceWarning): SheetSetupTrustPrompt | null {
+    if (!pending || inFlightRef.current || args.createInFlight()) {
       return null
     }
-    setPrompt(null)
+    const { prompt, finishCreated } = pending
+    setPending(null)
     if (prompt.created) {
-      args.finishCreated(prompt.created)
+      finishCreated(prompt.created, notice)
     } else {
       args.transitionDrawer('form')
     }
@@ -112,10 +141,15 @@ export function useNewWorkspaceSetupTrust(args: {
 
   function skip(): void {
     const closed = close()
-    if (closed && !closed.created) {
+    if (!closed || closed.created) {
+      return
+    }
+    if (client) {
       void args.create({ setupOverride: 'skip', selection: closed.selection })
+    } else {
+      args.setError(projectUnavailableOnHostMessage())
     }
   }
 
-  return { prompt, ask, approve, close: () => void close(), skip }
+  return { prompt: pending?.prompt ?? null, ask, approve, close: () => void close(), skip }
 }

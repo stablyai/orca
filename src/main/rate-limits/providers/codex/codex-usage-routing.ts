@@ -68,7 +68,10 @@ async function codexUsageConfigNeedsRpc(options?: CodexRateLimitFetchOptions): P
 
 export async function readUnselectedSystemDefaultCodexUsage(
   options: CodexRateLimitFetchOptions,
-  readViaRpc: (options: CodexRateLimitFetchOptions) => Promise<ProviderRateLimits>
+  readViaRpc: (
+    options: CodexRateLimitFetchOptions,
+    canRunLockedAttempt?: () => Promise<boolean>
+  ) => Promise<ProviderRateLimits | null>
 ): Promise<ProviderRateLimits> {
   const rpcFirst = await codexUsageConfigNeedsRpc(options)
   if (options.signal?.aborted) {

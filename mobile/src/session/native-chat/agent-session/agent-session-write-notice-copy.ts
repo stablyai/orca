@@ -1,3 +1,4 @@
+import { mobileBotBudgetNoticeSentences } from './mobile-bot-budget-notice-copy'
 import { expiredAttachmentsSentence } from '../../../../../src/shared/agent-session/failures/agent-session-attachment-failure-words'
 import { agentSessionFailureSentence } from '../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import type {
@@ -61,13 +62,7 @@ function baseWriteNoticeSentences(
   t: Translate
 ): Record<AgentSessionWriteNoticeSentence, () => string> {
   return {
-    botBudgetExhausted: () =>
-      t('session.writeNotice.botBudgetExhausted', 'This bot has reached its daily budget.'),
-    botBudgetAccountingUnavailable: () =>
-      t(
-        'session.writeNotice.botBudgetAccountingUnavailable',
-        'Usage data is not sufficient to verify this bot’s budget.'
-      ),
+    ...mobileBotBudgetNoticeSentences(t),
     checkBotBudget: () =>
       t(
         'session.writeNotice.checkBotBudget',
@@ -187,6 +182,10 @@ function baseWriteNoticeSentences(
       t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.'),
     waitForBackgroundTasks: () =>
       t('session.writeNotice.waitForBackgroundTasks', 'Wait for the background tasks to finish.'),
+    workerTaskOpen: () =>
+      t('session.writeNotice.workerTaskOpen', 'This chat still has an open worker task.'),
+    waitForWorkerTask: () =>
+      t('session.writeNotice.waitForWorkerTask', 'Try again after that task ends.'),
     messagesUnsettled: () =>
       t('session.writeNotice.messagesUnsettled', "A message you sent earlier isn't confirmed yet."),
     settleEarlierMessage: () =>

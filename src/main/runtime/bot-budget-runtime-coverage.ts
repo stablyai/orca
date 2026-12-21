@@ -1,13 +1,13 @@
 import { BotBudgetTerminalSourceEnds } from './bot-budget-terminal-source-ends'
 import { beginBotBudgetTerminalLaunch } from './bot-budget-terminal-launch'
-import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
+import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import type { OrcaRuntimeService } from './orca-runtime'
 import {
   requireBotBudgetLaunchAdmission,
   refreshBotBudgetDispatchCoverage
 } from './bot-budget-launch-admission'
 
-export abstract class OrcaRuntimeWithBotBudgetCoverage extends OrcaRuntimeWithClosedTabReopen {
+export abstract class OrcaRuntimeWithBotBudgetCoverage extends OrcaRuntimeWithWindowOwnership {
   private readonly terminalBudgetEnds = new BotBudgetTerminalSourceEnds(
     async (sourceId, now) => {
       const store = await this.openAgentSessionRecordStore()

@@ -46,6 +46,30 @@ export function applyJournalWriterStoreEffect(
     const { sessionId, fence, now } = input.command.args
     settleBotBudgetSourceGeneration(db, sessionId, fence, now, true)
   }
+  if (
+    input.kind === 'command' &&
+    input.command.kind === 'rekey-workspace-locations' &&
+    Array.isArray(resolved.value) &&
+    resolved.value.length > 0
+  ) {
+    const rekeyChatState = db.prepare(
+      'UPDATE journal_chat_state SET workspace_id = ? WHERE session_id = ? AND workspace_id = ?'
+    )
+    for (const applied of resolved.value) {
+      if (
+        applied &&
+        typeof applied === 'object' &&
+        'sessionId' in applied &&
+        'fromWorkspaceId' in applied &&
+        'toWorkspaceId' in applied &&
+        typeof applied.sessionId === 'string' &&
+        typeof applied.fromWorkspaceId === 'string' &&
+        typeof applied.toWorkspaceId === 'string'
+      ) {
+        rekeyChatState.run(applied.toWorkspaceId, applied.sessionId, applied.fromWorkspaceId)
+      }
+    }
+  }
   const forgotten =
     input.kind === 'command' && resolved.value === true
       ? input.command.kind === 'forget-idle'

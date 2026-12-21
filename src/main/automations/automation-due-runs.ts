@@ -80,13 +80,19 @@ export function automationIsDue(
   return automation.nextRunAt <= now && automation.nextRunAt + spreadMs(automation.nextRunAt) <= now
 }
 
+/** A pending or dispatching run (including a manual Run now) currently holds the automation's lane. */
+function hasInFlightLaunch(runs: readonly Pick<ReadonlyAutomationRun, 'status'>[]): boolean {
+  return runs.some((run) => run.status === 'pending' || run.status === 'dispatching')
+}
+
 /** A wait goes once its one run has finished, however it ended; true when it went. */
 async function removeFinishedWait(
   ctx: AutomationTriggerRunContext,
   automationId: string,
   prefetchedRuns?: readonly ReadonlyAutomationRun[]
 ): Promise<boolean> {
-  if (!ctx.once || !onceRunFinished(prefetchedRuns ?? ctx.store.listAutomationRuns(automationId))) {
+  const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
+  if (!ctx.once || hasInFlightLaunch(runs) || !onceRunFinished(runs)) {
     return false
   }
   try {
@@ -140,6 +146,9 @@ export async function runOnceDue(
   prefetchedRuns?: readonly ReadonlyAutomationRun[]
 ): Promise<void> {
   if (prefetchedRuns) {
+    if (hasInFlightLaunch(prefetchedRuns)) {
+      return
+    }
     const precheckRetry = onceStartRetryState(prefetchedRuns, now)
     if (
       precheckRetry.kind === 'claimed' ||
@@ -205,6 +214,7 @@ export async function runOnceDue(
     return { automation, run, target }
   })
   if (admitted) {
-    await ctx.dispatch(admitted.automation, admitted.run, admitted.target)
+    // Detached like scheduled runs so a slow once-wait launch or retry never stalls the scheduler pass.
+    ctx.launch(admitted.automation, admitted.run, admitted.target)
   }
 }

@@ -692,10 +692,15 @@ describe('a linked automation ending', () => {
       expect(dispatches).toEqual([])
 
       await vi.advanceTimersByTimeAsync(TICK_MS)
-      expect(dispatches).toHaveLength(1)
+      await vi.waitFor(() => {
+        expect(dispatches).toHaveLength(1)
+        expect(
+          store.listAutomationRuns(automation.id).some((entry) => entry.status === 'completed')
+        ).toBe(true)
+      })
 
       await vi.advanceTimersByTimeAsync(TICK_MS)
-      expect(store.listAutomations()).toEqual([])
+      await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
       expect(lines()).toEqual([
         'set wait on PR #48061',
         'Wait on PR #48061 woke when CI finished · item-chat'
@@ -726,8 +731,10 @@ describe('a linked automation ending', () => {
     service.start()
     try {
       await vi.advanceTimersByTimeAsync(2 * HOUR)
-      expect(attempts).toBe(5)
-      expect(store.listAutomations()).toEqual([])
+      await vi.waitFor(() => {
+        expect(attempts).toBe(5)
+        expect(store.listAutomations()).toEqual([])
+      })
       expect(items.events(uid, 0, 50).filter((e) => e.kind === 'wait_ended')).toEqual([])
       expect(lines()).toEqual(['set wait on PR #48061'])
 

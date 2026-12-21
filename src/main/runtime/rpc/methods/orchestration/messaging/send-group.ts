@@ -13,9 +13,9 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { resolveGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import {
   resolveBareOrchestrationRecipient,
-  type BareRecipientResolution,
-  type SendRecipientWarning
+  type BareRecipientResolution
 } from './recipient-routing'
+import type { SendReceipt, SendRecipientWarning } from './send-recipient-warning'
 import { listAddressableStructuredWorkers } from '../../../../orchestration/addressing/groups/structured-worker-group-addressing'
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessages } from './mailbox-message-receipt'
@@ -36,7 +36,6 @@ import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 // Bound retries while audience or status changes during admission.
 const MAX_AUDIENCE_READS = 3
