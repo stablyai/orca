@@ -1,6 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { RuntimeAgentLaunchSettings } from './runtime-store-agent-launch-settings'
 
 export type RuntimeStore = {
   getRepos: Store['getRepos']
@@ -146,7 +147,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): RuntimeAgentLaunchSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdatePromptSeen?: boolean
@@ -193,18 +194,8 @@ export type RuntimeStore = {
     localBaseRefSuggestionDismissed?: boolean
     branchPrefix: string
     branchPrefixCustom: string
-    defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
-    disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
-    agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
-    agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
-    agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
-    agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
-    customAcpAgents?: GlobalSettings['customAcpAgents']
-    defaultCustomAcpAgent?: GlobalSettings['defaultCustomAcpAgent']
-    agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
-    agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
     // Read by the launch-line carry rule to name the shell a local line is typed into.
     terminalDefaultShell?: GlobalSettings['terminalDefaultShell']

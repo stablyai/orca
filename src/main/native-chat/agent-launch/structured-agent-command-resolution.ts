@@ -34,12 +34,11 @@ import {
 import {
   guestNativePathEnv,
   readGuestWindowsDriveMountsAsync,
-  resolveGuestNativeProgram,
-  resolveGuestNativeProgramAsync,
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { managedAgentCommandFor } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
+import { resolveStockProgram, resolveStockProgramAsync } from './structured-agent-stock-program'
 
 export type StructuredAgentResolutionOperation = {
   deadline?: number
@@ -204,13 +203,8 @@ export function resolveStructuredAgentCommand(
 ): StructuredAgentCommand {
   // A custom agent has no Command setting: its own command is the whole definition.
   if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
-    // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
-    // A custom agent's path names one file; PATH lookup would try it under each PATH entry first.
-    const resolved =
-      !stock.resolve && isCustomAcpAgentId(agent) && /[\\/]|^[A-Za-z]:/.test(command)
-        ? (expandHomeArgs([command], options.homePath)[0] ?? command)
-        : resolveGuestNativeProgram(command, options, stock.resolve)
+    const resolved = resolveStockProgram(agent, command, options, stock.resolve)
     return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(agent, settings, options, resolveOverride(agent, settings, options))
@@ -226,10 +220,7 @@ export async function resolveStructuredAgentCommandAsync(
   // A custom agent has no Command setting: its own command is the whole definition.
   if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved =
-      isCustomAcpAgentId(agent) && /[\\/]|^[A-Za-z]:/.test(command)
-        ? ((await resolveExecutableCommandAsync(command, options)) ?? command)
-        : await resolveGuestNativeProgramAsync(command, options)
+    const resolved = await resolveStockProgramAsync(agent, command, options)
     return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(
