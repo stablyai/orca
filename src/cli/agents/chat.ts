@@ -5,12 +5,13 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
+import { readAgentSessionRefusalReference } from '../../shared/agent-session/failures/agent-session-wire-refusals'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import type { AgentShowResult } from '../../shared/agent-conversations/agent-conversation-contracts'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
-type ChatCloseResult = { sessionId: string; closed: true }
+type ChatCloseResult = { sessionId: string }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat rename': async ({ flags, client, json }) => {
@@ -34,10 +35,18 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       .catch((error: unknown) => {
         throw explainChatRefusal(error, requested, 'close')
       })
+    // A /clear between the lookup and the close moves the tab to a newer session.
+    const stillRunning = await runningChatSession(client, requested)
+    if (stillRunning !== sessionId && stillRunning !== requested) {
+      throw new RuntimeClientError(
+        'runtime_error',
+        `The chat moved to session ${stillRunning} while closing; it is still open. Run the command again.`
+      )
+    }
     printResult<ChatCloseResult>(
-      { ...response, result: { sessionId, closed: true } },
+      { ...response, result: { sessionId } },
       json,
-      (value) => `Closed chat ${value.sessionId}.`
+      (value) => `Asked Orca to close chat ${value.sessionId}.`
     )
   }
 }
@@ -99,6 +108,12 @@ function explainChatRefusal(error: unknown, sessionId: string, verb: 'rename' | 
       `No chat with session id ${sessionId} on this host.`
     )
   }
+  if (refusalReason(error) === 'hostDisabled') {
+    return new RuntimeClientError(
+      'runtime_unavailable',
+      `Orca has not started chats yet, so it cannot ${verb} this one. Try again in a moment.`
+    )
+  }
   if (
     error.message === 'structured_agent_session_unsupported' ||
     error.code === 'method_not_found'
@@ -109,4 +124,15 @@ function explainChatRefusal(error: unknown, sessionId: string, verb: 'rename' | 
     )
   }
   return error
+}
+
+function refusalReason(error: RuntimeClientError): string | undefined {
+  const data = error.data
+  if (typeof data !== 'object' || data === null || !('refusal' in data)) {
+    return undefined
+  }
+  const details = readAgentSessionRefusalReference(data.refusal)?.details
+  return details && 'reason' in details && typeof details.reason === 'string'
+    ? details.reason
+    : undefined
 }

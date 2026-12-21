@@ -24,7 +24,7 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'session'],
     notes: [
       '--session takes the chat session id `orca agent launch` prints, the `orca_session_id:` ID `orca agent list` prints, or a copied chat tab ID. Run inside a chat, it defaults to that chat; with --environment it is required.',
-      "Closes the tab the same as closing it by hand: the agent stops and the conversation stays in Session History. A bot's chat keeps running in the bot's Activity. Closing a chat that is already closed succeeds."
+      "Closes the tab the same as closing it by hand: Orca stops the agent and the conversation stays in Session History. A bot's chat keeps running in the bot's Activity. Closing a chat that is already closed succeeds."
     ],
     examples: ['orca chat close --session <sessionId> --json']
   }
