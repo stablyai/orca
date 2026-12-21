@@ -160,13 +160,16 @@ export type OrchestrationFleetPage = {
 }
 
 /** Recompute attention with newer host verdicts; liveness-only derivation lost unverifiable outcomes. */
-export function refreshOrchestrationFleetLivenessAttention(worker: OrchestrationFleetWorker): void {
+export function refreshOrchestrationFleetLivenessAttention(
+  worker: OrchestrationFleetWorker,
+  failureIsHistorical?: boolean
+): void {
   const had = (category: OrchestrationFleetAttentionCategory): boolean =>
     worker.attention.categories.includes(category)
   worker.attention = projectOrchestrationFleetAttention({
     isRoot: worker.parent === null,
     outcome: worker.outcome,
-    failureIsHistorical: had('historical_failure'),
+    failureIsHistorical,
     pendingInput: had('input'),
     pendingGuidance: had('guidance'),
     pendingApproval: had('approval'),

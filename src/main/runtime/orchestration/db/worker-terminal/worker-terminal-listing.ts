@@ -10,7 +10,6 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
-import { dispatchFailureIsHistoricalSql } from '../worker-dock-eligibility'
 import {
   getWorkerAttentionFacts,
   getWorkerAttentionFactsForDispatches
@@ -188,7 +187,11 @@ export function listWorkerTerminalResources(
               t.parent_id AS parent_task_id,
               d.task_id, d.run_id, d.status AS dispatch_status,
               d.termination_reason,
-              ${dispatchFailureIsHistoricalSql} AS failure_is_historical,
+              (t.status IS 'completed' OR EXISTS (
+                 SELECT 1 FROM dispatch_contexts follow_up
+                 JOIN tasks successor ON successor.id = follow_up.task_id
+                 WHERE follow_up.follow_up_of_dispatch_id = d.id AND successor.status = 'completed'
+               )) AS failure_is_historical,
               (SELECT home_label FROM peer_runs WHERE run_id = d.run_id) AS coordinated_from,
               EXISTS (
                 SELECT 1 FROM question_threads q

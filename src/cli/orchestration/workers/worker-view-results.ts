@@ -28,6 +28,7 @@ export type WorkerShowResult = {
     taskId: string
     runId?: string
     status: string
+    lastFailure?: string | null
     followUpOf?: string | null
     progressNote?: string | null
     progressUpdatedAt?: string | null

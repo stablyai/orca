@@ -51,6 +51,7 @@ export function projectWorkerFleet(args: {
         workerState: row.workerState,
         dispatchStatus: row.dispatchStatus
       }),
+      failureIsHistorical: row.failureIsHistorical,
       resource: row.resource
         ? {
             id: row.resource.id,

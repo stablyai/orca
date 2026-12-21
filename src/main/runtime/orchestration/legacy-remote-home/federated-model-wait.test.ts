@@ -3,6 +3,7 @@ import {
   projectOrchestrationFleet,
   type FleetDurableWorker
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import { workerListNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-next-action'
 import { applyFederatedFleetObservations } from './federated-fleet-snapshot'
 import {
   clearWorkerModelWaitStall,
@@ -14,56 +15,6 @@ const DISPATCH_ID = 'ctx_fed_stall_1'
 
 afterEach(() => {
   clearWorkerModelWaitStall(DISPATCH_ID)
-})
-
-it('replaces manual release with failure inspection when the home has an automatic deadline', () => {
-  const autoReleaseAt = '2026-11-29T19:02:00.000Z'
-  const worker: FleetDurableWorker = {
-    dispatchId: DISPATCH_ID,
-    runId: 'run_fixture',
-    taskId: 'task_fixture',
-    parentTaskId: null,
-    workerState: 'failed',
-    workerStage: 'settled',
-    dispatchStatus: 'failed',
-    worktreeId: null,
-    agentTerminalHandle: 'term_fixture',
-    paneKey: null,
-    terminalState: 'reclaimable',
-    resource: {
-      id: 'res_fixture',
-      ownerDispatchId: DISPATCH_ID,
-      worktreeId: null,
-      paneKey: null,
-      hostScope: null,
-      ownershipState: 'owned',
-      releaseState: 'not_requested',
-      updatedAt: '2026-11-29T19:00:00.000Z'
-    }
-  }
-  const fleet = projectOrchestrationFleet({ workers: [worker], statuses: [] })
-  expect(fleet.workers[0].nextAction.kind).toBe('release')
-
-  applyFederatedFleetObservations(
-    fleet,
-    {
-      observations: new Map([[DISPATCH_ID, { status: 'live', exactWorker: true }]]),
-      errors: [],
-      hosts: new Map([[DISPATCH_ID, 'env_fixture']]),
-      homeAutoReleases: new Map([[DISPATCH_ID, autoReleaseAt]])
-    },
-    new Map([[DISPATCH_ID, worker]])
-  )
-
-  expect(fleet.workers[0]).toMatchObject({
-    autoReleaseAt,
-    resource: { releaseState: 'not_requested' },
-    attention: { categories: ['failure'], requiresAction: true },
-    nextAction: {
-      kind: 'inspect',
-      argv: ['orchestration', 'dispatch-show', '--task', 'task_fixture']
-    }
-  })
 })
 
 describe('paired-host federated modelWait projection', () => {
@@ -141,4 +92,40 @@ describe('paired-host federated modelWait projection', () => {
     expect(fleet.workers[0].liveness.verdict).toBe('exited')
     expect(fleet.workers[0].stage.modelWait).toBeUndefined()
   })
+})
+
+it('keeps a failed paired worker on its existing auto-release schedule without an inspect action', () => {
+  const now = Date.parse('2026-11-29T19:00:00Z')
+  const deadline = '2026-11-29T19:05:00Z'
+  const worker: FleetDurableWorker = {
+    dispatchId: DISPATCH_ID,
+    runId: 'run_fed_1',
+    taskId: 'task_fed_1',
+    parentTaskId: null,
+    workerState: 'failed',
+    workerStage: 'released',
+    dispatchStatus: 'failed',
+    outcome: 'failed',
+    worktreeId: null,
+    agentTerminalHandle: null,
+    paneKey: null,
+    terminalState: 'released',
+    resource: null,
+    handedOn: null
+  }
+  const fleet = projectOrchestrationFleet({ workers: [worker], statuses: [], now })
+  expect(workerListNextAction(fleet.workers[0]).kind).toBe('inspect')
+  applyFederatedFleetObservations(
+    fleet,
+    {
+      observations: new Map(),
+      errors: [],
+      hosts: new Map(),
+      homeAutoReleases: new Map([[DISPATCH_ID, deadline]])
+    },
+    new Map([[DISPATCH_ID, worker]]),
+    now
+  )
+  expect(fleet.workers[0]).toMatchObject({ outcome: 'failed', autoReleaseAt: deadline })
+  expect(workerListNextAction(fleet.workers[0])).toEqual({ kind: 'none', argv: [] })
 })

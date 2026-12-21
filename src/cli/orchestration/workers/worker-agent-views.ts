@@ -36,6 +36,7 @@ type WorkerShowFields = {
   server?: string
   asOf?: string
   lastReport?: string
+  lastFailure?: string
   note?: string
   attention?: string[]
   waitingOnHuman?: string
@@ -48,6 +49,7 @@ type WorkerShowFields = {
 export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerShowFields> = {
   fields: (value) => {
     const wait = value.observation?.agentWait
+    const lastFailure = value.dispatch?.lastFailure
     // A handed-on terminal's row is its follow-up's; its release state is not this worker's.
     const ownTerminal = value.handedOnTo ? null : value.terminalResource
     return {
@@ -78,6 +80,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       server: value.server?.name,
       asOf: value.server?.asOf,
       lastReport: value.lastReport ?? undefined,
+      lastFailure: lastFailure === value.worker.lastError ? undefined : (lastFailure ?? undefined),
       note: value.server ? value.observation?.reason : undefined,
       attention: actionableAttention(value.projection),
       // Silence means checked and clear; an older host or unreadable pane never evaluated it.

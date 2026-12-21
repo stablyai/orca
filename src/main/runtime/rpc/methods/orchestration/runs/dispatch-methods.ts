@@ -1,5 +1,4 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { resolveFleetWorkerOutcome } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
@@ -297,24 +296,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch: ctx ?? null, preamble }
       }
 
-      const taskStatus = db.getTask(params.task)?.status
-      const currentFailure =
-        ctx &&
-        resolveFleetWorkerOutcome({ dispatchStatus: ctx.status }) === 'failed' &&
-        taskStatus === 'failed' &&
-        db.listWorkerTerminalResources({ dispatchIds: [ctx.id], limit: 1 })[0]
-          ?.failureIsHistorical === false
-      const next = currentFailure
-        ? [
-            `Read the failed attempt with orca orchestration worker-read --dispatch ${ctx.id}.`,
-            'If the original chat continued afterward, use orca agent read with its session ID and verify the published result before sending new work.',
-            `If the work is already complete, have its coordinator use orca orchestration task-update with --id ${ctx.task_id}, --status completed, and --result describing the verified evidence.`,
-            ctx.status === 'circuit_broken'
-              ? 'The retry limit was reached. If work remains, report the blocker to the user for a decision before retrying or starting replacement work.'
-              : 'If work still remains, use the follow-up action in the worker report. Before another send after an interruption, follow the original command’s recovery instructions. If it printed a request ID, check it with orca orchestration request-show --request <request_id> on the same host and from the same caller. An absent receipt leaves delivery unknown.'
-          ].join(' ')
-        : undefined
-      return { dispatch: ctx ?? null, taskStatus, next }
+      return { dispatch: ctx ?? null }
     }
   }),
 

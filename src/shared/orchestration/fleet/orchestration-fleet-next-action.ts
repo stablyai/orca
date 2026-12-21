@@ -1,7 +1,4 @@
-import {
-  isUnsupervisedSettledDispatch,
-  resolveFleetWorkerOutcome
-} from './orchestration-fleet-outcome-resolution'
+import { isUnsupervisedSettledDispatch } from './orchestration-fleet-outcome-resolution'
 import type {
   FleetDurableWorker,
   FleetLiveness,
@@ -12,16 +9,20 @@ import type {
 /** Worker states that carry an outcome; anything else is still supposed to be running. */
 export const SETTLED_WORKER_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned'])
 
-function projectFleetFailureInspection(taskId: string): FleetNextAction {
-  return { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
-}
-
-export function projectFleetAutoReleaseAction(
-  worker: Pick<OrchestrationFleetWorker, 'taskId' | 'attention'>
-): FleetNextAction {
-  return worker.attention.categories.includes('failure')
-    ? projectFleetFailureInspection(worker.taskId)
-    : { kind: 'none', argv: [] }
+// Inspection is advisory on the list; worker-show and the mailbox use lifecycle actions.
+export function workerListNextAction({
+  dispatchId,
+  attention,
+  autoReleaseAt,
+  nextAction
+}: Pick<
+  OrchestrationFleetWorker,
+  'dispatchId' | 'attention' | 'autoReleaseAt' | 'nextAction'
+>): FleetNextAction {
+  if (nextAction.kind === 'none' && !autoReleaseAt && attention.categories.includes('failure')) {
+    return { kind: 'inspect', argv: ['orchestration', 'worker-show', '--dispatch', dispatchId] }
+  }
+  return nextAction
 }
 
 /** Recompute after host verdicts; stale local inspect must not outrank recover for proven remote exit. */
@@ -30,24 +31,6 @@ export function projectFleetNextAction(
   liveness: FleetLiveness,
   canResume = false,
   evictedIdle = false
-): FleetNextAction {
-  const action = projectWorkerLifecycleAction(worker, liveness, canResume, evictedIdle)
-  const outcome = resolveFleetWorkerOutcome({
-    attemptOutcome: worker.outcome,
-    workerState: worker.workerState,
-    dispatchStatus: worker.dispatchStatus
-  })
-  if (action.kind === 'none' && outcome === 'failed' && !worker.failureIsHistorical) {
-    return projectFleetFailureInspection(worker.taskId)
-  }
-  return action
-}
-
-function projectWorkerLifecycleAction(
-  worker: FleetDurableWorker,
-  liveness: FleetLiveness,
-  canResume: boolean,
-  evictedIdle: boolean
 ): FleetNextAction {
   if (worker.workerStage === 'released') {
     return { kind: 'none', argv: [] }

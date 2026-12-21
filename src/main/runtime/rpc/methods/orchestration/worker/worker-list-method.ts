@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { workerListNextAction } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-next-action'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { WorkerTerminalListState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -281,6 +282,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
       // Emit only derived ownership; resource identity/release fields already live on the row.
       projection: {
         ...projection,
+        nextAction: workerListNextAction(projection),
         resource:
           projection.resource.state === 'absent'
             ? projection.resource

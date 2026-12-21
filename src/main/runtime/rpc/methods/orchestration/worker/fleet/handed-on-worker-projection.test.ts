@@ -1,20 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
-import { formatDispatchInspection } from '../../../../../../../shared/orchestration/orchestration-dispatch-inspection'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../../../../../orchestration/db/dispatch-context/dispatch-circuit-breaker'
 import { subscribeWorkerDock } from '../../../../../orchestration/dock/worker-dock-stream'
 import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { projectWorkerFleet } from './worker-list-projection'
+import { workerListNextAction } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-next-action'
 import { exposeWorkerTerminalResource } from '../release/worker-terminal-resource-presentation'
 
 const NOW = Date.parse('2026-11-24T12:00:00Z')
-const dispatchInspection = z.object({
-  dispatch: z.object({ id: z.string(), task_id: z.string(), status: z.string() }).nullable(),
-  taskStatus: z.string().optional(),
-  next: z.string().optional()
-})
 let db: OrchestrationDb
 const harness = createOrchestrationRpcHarness()
 let ctx: ReturnType<typeof harness.setup>['ctx']
@@ -103,17 +96,17 @@ it('reconciles verified work published from the original chat without another di
     expect(project(dispatchId, readLiveChat)).toMatchObject({
       outcome: 'failed',
       attention: { categories: ['failure'], requiresAction: true },
-      nextAction: { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
+      nextAction: { kind: 'none', argv: [] }
     })
-    const inspected = await harness.call('orchestration.dispatchShow', { task: taskId }, ctx)
-    expect(inspected).toMatchObject({
-      dispatch: { id: dispatchId, status: 'failed' },
-      taskStatus: 'failed'
+    expect(workerListNextAction(project(dispatchId, readLiveChat))).toEqual({
+      kind: 'inspect',
+      argv: ['orchestration', 'worker-show', '--dispatch', dispatchId]
     })
-    const output = formatDispatchInspection(dispatchInspection.parse(inspected))
-    expect(output).toContain('taskStatus=failed')
-    expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
-    expect(output).toContain('orca orchestration request-show --request')
+    expect(
+      await harness.call('orchestration.workerShow', { dispatch: dispatchId }, ctx)
+    ).toMatchObject({
+      dispatch: { id: dispatchId, lastFailure: 'Publication failed' }
+    })
 
     await harness.call(
       'orchestration.taskUpdate',
@@ -129,14 +122,10 @@ it('reconciles verified work published from the original chat without another di
     expect(current).toEqual([])
     expect(project(dispatchId)).toMatchObject({
       outcome: 'failed',
-      attention: { categories: ['historical_failure'], requiresAction: false },
+      attention: { categories: [], requiresAction: false },
       nextAction: { kind: 'none', argv: [] }
     })
-    expect(await harness.call('orchestration.dispatchShow', { task: taskId }, ctx)).toMatchObject({
-      dispatch: { id: dispatchId, status: 'failed' },
-      taskStatus: 'completed',
-      next: undefined
-    })
+    expect(workerListNextAction(project(dispatchId))).toEqual({ kind: 'none', argv: [] })
     expect(db.listWorkerTerminalResources({ limit: 10 }).map((row) => row.dispatchId)).toEqual([
       dispatchId
     ])
@@ -146,36 +135,7 @@ it('reconciles verified work published from the original chat without another di
   }
 })
 
-it('inspects a circuit-broken failure without offering another attempt', async () => {
-  const { id: taskId } = db.createTask({ spec: 'Publish a change' })
-  const { dispatch } = db.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
-    maxDepth: 10,
-    taskId,
-    startOptions: { agent: 'codex' }
-  })
-  db.db
-    .prepare('UPDATE dispatch_contexts SET failure_count = ? WHERE id = ?')
-    .run(DISPATCH_CIRCUIT_BREAK_FAILURES - 1, dispatch.id)
-  db.failWorkerStart(dispatch.id, 'launch', 'Could not start worker')
-
-  expect(project(dispatch.id)).toMatchObject({
-    outcome: 'failed',
-    attention: { requiresAction: true },
-    nextAction: { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
-  })
-  const inspected = await harness.call('orchestration.dispatchShow', { task: taskId }, ctx)
-  expect(inspected).toMatchObject({
-    dispatch: { id: dispatch.id, status: 'circuit_broken' },
-    taskStatus: 'failed'
-  })
-  const output = formatDispatchInspection(dispatchInspection.parse(inspected))
-  expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
-  expect(output).toContain('report the blocker to the user')
-  expect(output).not.toContain('use the follow-up action')
-})
-
-it('keeps the prior failure as history when a linked follow-up fails in turn', async () => {
+it('keeps both failures actionable until a linked follow-up is recorded complete', () => {
   const predecessor = settledWorker()
   const followUp = settledWorker(predecessor)
   for (const dispatchId of [predecessor, followUp]) {
@@ -183,25 +143,17 @@ it('keeps the prior failure as history when a linked follow-up fails in turn', a
     db.db
       .prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?")
       .run(dispatchId)
-    const taskId = db.getDispatchContextById(dispatchId)!.task_id
-    db.updateTaskStatus(taskId, 'failed', 'The worker reported a failure')
+    db.updateTaskStatus(db.getDispatchContextById(dispatchId)!.task_id, 'failed', 'Worker failure')
   }
-
-  expect(project(predecessor)).toMatchObject({
-    outcome: 'failed',
-    attention: { categories: ['historical_failure'], requiresAction: false }
-  })
-  expect(project(followUp)).toMatchObject({
-    outcome: 'failed',
-    attention: { requiresAction: true }
-  })
-  const predecessorTask = db.getDispatchContextById(predecessor)!.task_id
-  expect(
-    await harness.call('orchestration.dispatchShow', { task: predecessorTask }, ctx)
-  ).toMatchObject({
-    taskStatus: 'failed',
-    next: undefined
-  })
+  expect(project(predecessor).attention.requiresAction).toBe(true)
+  expect(project(followUp).attention.requiresAction).toBe(true)
+  db.updateTaskStatus(
+    db.getDispatchContextById(followUp)!.task_id,
+    'completed',
+    'Verified recovery'
+  )
+  expect(project(predecessor).attention.requiresAction).toBe(false)
+  expect(workerListNextAction(project(predecessor))).toEqual({ kind: 'none', argv: [] })
 })
 
 describe('a settled worker whose terminal went to its follow-up', () => {
