@@ -67,7 +67,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       const perAccountHome = this.prepareSelfContainedManagedHomeForLaunch(
         selfContainedAccount,
         options?.unavailableManagedHomePath,
-        options?.deferConfigSync,
+        options?.reusePreparedLaunch ? () => {} : options?.deferConfigSync,
         options?.assertHome
       )
       if (perAccountHome) {
@@ -85,6 +85,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     this.syncForCurrentSelection(target, launchEnv)
     options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     syncSystemCodexResourcesIntoManagedHome()
+    if (options?.reusePreparedLaunch) {
+      return this.getRuntimeHomePath()
+    }
     if (options?.deferConfigSync) {
       options.deferConfigSync({
         runtimeHomePath: getOrcaManagedCodexHomePath(),
@@ -135,13 +138,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
-    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (options?.reusePreparedLaunch) {
       if (target?.runtime === 'wsl') {
         throw launchAccountFencedError()
       }
       return this.prepareForCodexLaunch(target, launchEnv, options)
     }
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.

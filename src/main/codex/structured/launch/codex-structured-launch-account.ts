@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import { join } from 'node:path'
 import { openSync, fstatSync, closeSync, constants } from 'node:fs'
@@ -108,20 +109,20 @@ export function codexRunAccount(
   }
 }
 
-function authFileVersion(home: string): string | null {
+function replayFileVersion(path: string): string | null {
   let descriptor: number | undefined
   let version: string | null = null
   try {
     descriptor = openSync(
-      join(home, 'auth.json'),
+      path,
       constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOCTTY ?? 0)
     )
     const file = fstatSync(descriptor, { bigint: true })
     if (file.isFile()) {
       version = fileStatSignature(file)
     }
-  } catch {
-    version = null
+  } catch (error) {
+    version = isDefinitiveAbsence(error) ? 'absent' : null
   } finally {
     if (descriptor !== undefined) {
       try {
@@ -134,17 +135,30 @@ function authFileVersion(home: string): string | null {
   return version
 }
 
-type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv }
+type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv; cwd?: string }
 const replayHome = (launch: ReplayLaunch) =>
   launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
 export function codexReplayAccount(launch: ReplayLaunch): AgentSessionAccountHome {
   const path = replayHome(launch)
   const epoch = codexReplayAuthEpochForHome(path)
-  const version = authFileVersion(path)
+  const system = getSystemCodexHomePath()
+  const files = [
+    ...new Set([
+      join(path, 'auth.json'),
+      ...[path, system].flatMap((home) =>
+        ['config.toml', 'hooks.json'].map((leaf) => join(home, leaf))
+      )
+    ])
+  ]
+  const versions = files.map(replayFileVersion)
   return bindReplayAccountIdentity(
     agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
     () =>
-      codexAuthIdentityCurrent(path, epoch) && version !== null && authFileVersion(path) === version
+      codexAuthIdentityCurrent(path, epoch) &&
+      versions[0] !== 'absent' &&
+      versions.every((version) => version !== null) &&
+      files.every((file, index) => replayFileVersion(file) === versions[index]),
+    launch.cwd
   )
 }
 
