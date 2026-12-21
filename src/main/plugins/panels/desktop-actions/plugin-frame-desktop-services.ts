@@ -245,7 +245,8 @@ export function installPluginDesktopFrameServices(
             store,
             pluginId,
             pluginName: scope.pluginName ?? pluginId,
-            signal: scope.signal
+            signal: scope.signal,
+            assertActive: () => scope.assertActive()
           }),
         assertActive: () => scope.assertActive(),
         open: (path) => openPathWithSystemDefault(path),

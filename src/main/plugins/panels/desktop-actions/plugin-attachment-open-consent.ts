@@ -24,6 +24,8 @@ export async function confirmPluginAttachmentOpen(input: {
   fileName: string
   hostName: string | null
   signal?: AbortSignal
+  /** Throws once the plugin lost its approval, as when it was removed while the person read. */
+  assertActive: () => void
 }): Promise<PluginActionConfirmation> {
   if (granted(input.store, input.pluginId)) {
     return 'allowed'
@@ -47,7 +49,12 @@ export async function confirmPluginAttachmentOpen(input: {
     },
     input.signal
   )
-  if (answer === 'allowed' && remember && !granted(input.store, input.pluginId)) {
+  if (answer !== 'allowed') {
+    return answer
+  }
+  // Why: a grant written after removal would carry over to a later install of the same id.
+  input.assertActive()
+  if (remember && !granted(input.store, input.pluginId)) {
     const grants = input.store.getSettings().pluginAttachmentOpenGrants ?? []
     input.store.updateSettings({ pluginAttachmentOpenGrants: [...grants, input.pluginId] })
   }
