@@ -81,3 +81,12 @@ export function parseActionsRunId(url: string | null | undefined): number | unde
   const id = Number(match[1])
   return Number.isSafeInteger(id) ? id : undefined
 }
+
+export function parseActionsJobId(url: string | null, workflowRunId: number): number | undefined {
+  const match = url ? /\/actions\/runs\/(\d+)\/job\/(\d+)(?:[/?#]|$)/.exec(url) : null
+  if (!match || Number(match[1]) !== workflowRunId) {
+    return undefined
+  }
+  const id = Number(match[2])
+  return Number.isSafeInteger(id) ? id : undefined
+}

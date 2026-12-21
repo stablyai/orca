@@ -102,17 +102,18 @@ export function readJournalDomainLifecycle(
     }
     return { kind: 'execution-output-matches', matchedIndices: [...matched] }
   }
-  const { fence, nextClientMessageId } = operation.input
+  const { fence, launchFence = fence, nextClientMessageId } = operation.input
   const signedOut = Boolean(
     db
       .prepare(`SELECT 1 FROM journal_submission_attempts
-      WHERE session_id=? AND epoch=? AND current=1 AND signed_out=1 AND dispatch_fence=? LIMIT 1`)
-      .get(...prefix, fence) ||
+      WHERE session_id=? AND epoch=? AND current=1 AND signed_out=1
+        AND dispatch_fence BETWEEN ? AND ? LIMIT 1`)
+      .get(...prefix, launchFence, fence) ||
     db
       .prepare(`SELECT 1 FROM journal_items
       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND signed_out=1
-        AND COALESCE(execution_owner,owner_fence)=? LIMIT 1`)
-      .get(...prefix, fence)
+        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? LIMIT 1`)
+      .get(...prefix, launchFence, fence)
   )
   const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
   const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
@@ -124,10 +125,10 @@ export function readJournalDomainLifecycle(
     db
       .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
-          AND COALESCE(execution_owner,owner_fence)=?
+          AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
           AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
         LIMIT 1`)
-      .get(...prefix, newestTurnItem.itemId, fence)
+      .get(...prefix, newestTurnItem.itemId, launchFence, fence)
   )
   const next =
     nextClientMessageId === undefined

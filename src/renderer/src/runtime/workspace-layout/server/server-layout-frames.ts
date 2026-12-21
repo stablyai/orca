@@ -2,6 +2,7 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -287,6 +288,10 @@ function openServerFrames(
 /** Opens one stream per reachable server advertising the capability; reopens on a new runtime or
  *  pairing, and closes when the server is removed or stops advertising it. */
 export function installServerLayoutFrames(store: FramesStore): () => void {
+  // Paired web has no desktop main to fan out layout.subscribe({ environmentId }) from.
+  if (isWebClientLocation()) {
+    return () => {}
+  }
   // Before any frame: a held tab the restored session no longer has must not come back.
   pruneDesktopCreatedServerTabs(store.getState())
   const streams = createServerStreamReconciler(
@@ -317,6 +322,9 @@ let installed: (() => void) | null = null
 
 /** After restore: each capable paired server's workspaces draw from its stream from now on. */
 export function showServerLayoutFrames(): void {
+  if (isWebClientLocation()) {
+    return
+  }
   // Kept for the document's life: a re-run boot reuses the streams already open.
   installed ??= installServerLayoutFrames(useAppStore)
   if (import.meta.env.MODE === 'e2e') {
