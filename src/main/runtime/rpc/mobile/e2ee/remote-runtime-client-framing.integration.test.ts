@@ -36,6 +36,13 @@ vi.mock('./mobile-e2ee-auth-validation', async (importOriginal) => {
   }
 })
 
+import {
+  sendWebSocketRequest,
+  sendWebSocketRequestWithStatusPreflight
+} from '../../../../../cli/runtime/connection/websocket-transport'
+import { requireStructuredAgentAudience } from '../../methods/structured-sessions/creation/structured-agent-session-gate'
+import type { RpcContext } from '../../core'
+
 type HostKind = 'current' | 'v2-without-aes-gcm' | 'v2-without-token-capabilities' | 'pre-v2'
 type TestHost = {
   connection: PairedRuntimeConnection
@@ -90,6 +97,30 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     channel.onMessage((plaintext, reply) => {
       const { id, method } = JSON.parse(plaintext)
       requests.push(`${method} over ${channel.transcriptHashB64 ? 'v2' : 'legacy'}`)
+      if (method === 'agent.identity') {
+        try {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Audience admission reads only negotiated client kind/capabilities, never the omitted runtime.
+          const context = {
+            clientKind: 'runtime',
+            clientCapabilities: channel.capabilitySource.current
+          } as RpcContext
+          requireStructuredAgentAudience(context, 'pi')
+          reply(
+            JSON.stringify({ id, ok: true, result: { admitted: true }, _meta: { runtimeId: 'r' } })
+          )
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'unexpected_error'
+          reply(
+            JSON.stringify({
+              id,
+              ok: false,
+              error: { code, message: code },
+              _meta: { runtimeId: 'r' }
+            })
+          )
+        }
+        return
+      }
       const result =
         method === 'status.get' ? { runtimeId: 'r', capabilities: hostCapabilities } : 'pong'
       reply(JSON.stringify({ id, ok: true, result, _meta: { runtimeId: 'r' } }))
@@ -247,5 +278,26 @@ describe('remote runtime client E2EE framing', () => {
 
     expect(rolledBack.rejectedCiphersHellos()).toBe(1)
     expect(rolledBack.authFramings).toEqual(['v2'])
+  })
+})
+
+describe('paired CLI identity audience admission', () => {
+  it.each([
+    {
+      name: 'direct WebSocket',
+      send: (connection: PairedRuntimeConnection) =>
+        sendWebSocketRequest(connection, 'agent.identity', {}, 5_000)
+    },
+    {
+      name: 'status-preflight WebSocket',
+      send: (connection: PairedRuntimeConnection) =>
+        sendWebSocketRequestWithStatusPreflight(connection, 'agent.identity', {}, 5_000, () => {})
+    }
+  ])('negotiates identity audience over $name', async ({ send }) => {
+    const host = await startHost('current')
+    await expect(send(host.connection)).resolves.toMatchObject({
+      ok: true,
+      result: { admitted: true }
+    })
   })
 })

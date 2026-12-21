@@ -30,6 +30,19 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca agent show orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },
   {
+    path: ['agent', 'identity'],
+    summary: 'Read structured execution identity with explicit evidence sources',
+    usage: 'orca agent identity <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      'Reads only the execution host records and already loaded child observations; never starts or wakes an agent.',
+      'Unknown is not verified. Stored selection, execution handover and provider reports are separate facts.',
+      'This query names a target; it does not attest that the caller is that target. Use natural caller status separately.',
+      'Structured chats only; terminal agents and conversations on another execution host are refused.'
+    ]
+  },
+  {
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
     usage: 'orca agent read <id> [--limit <n>] [--json]',

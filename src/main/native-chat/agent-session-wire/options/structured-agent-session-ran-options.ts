@@ -19,11 +19,14 @@ type RanOptionsContext = {
   now: () => number
 }
 
+import type { AgentIdentityExecutionSnapshot } from '../../../../shared/agent-conversations/agent-identity-contracts'
+
 type RanOptions = Partial<Record<'model' | 'effort', string>>
 
 export type StructuredAgentSessionHandedOptions = {
   clientMessageId?: string
   queuedMessageId?: string
+  reportBackfill?: true
   message?: AgentSessionExecutionOptions
   executed?: Readonly<Record<string, string>>
   observeWorker?: ReturnType<NonNullable<StructuredAgentSessionHostDeps['bindWorkerRuntime']>>
@@ -35,12 +38,28 @@ const childRuns = new WeakMap<
   {
     workerInput?: string
     reported?: RanOptions
+    identityReported?: NonNullable<AgentIdentityExecutionSnapshot['reported']>
+    identityApplied?: NonNullable<AgentIdentityExecutionSnapshot['applied']>
     owed?: StructuredAgentSessionHandedOptions
     permission?: string | null
     fallbackModel?: string
     steering?: AgentSessionCapabilities['steering']
   }
 >()
+
+export function readStructuredAgentSessionExecutionIdentity(
+  child: StructuredAgentSessionProviderChild
+): AgentIdentityExecutionSnapshot | null {
+  if (child.phase !== 'ready') {
+    return null
+  }
+  const runs = childRuns.get(child)
+  return {
+    fence: child.fence,
+    reported: runs?.identityReported ? { ...runs.identityReported } : null,
+    applied: runs?.identityApplied ? { ...runs.identityApplied } : null
+  }
+}
 
 function currentChild(context: RanOptionsContext, sessionId: string, fence: number) {
   const child = context.sessions.get(sessionId)?.child
@@ -110,16 +129,31 @@ export async function noteStructuredAgentSessionReportedOptions(
 ): Promise<void> {
   const child = currentChild(context, sessionId, fence)
   const ran = reportedRan(reported)
-  if (!child || !ran) {
+  if (!child) {
     return
   }
   const runs = childRuns.get(child)
-  childRuns.set(child, { ...runs, reported: ran })
+  if (!ran) {
+    childRuns.set(child, { ...runs, identityReported: undefined })
+    return
+  }
+  childRuns.set(child, {
+    ...runs,
+    reported: ran,
+    identityReported: ran.model
+      ? {
+          model: ran.model,
+          observedAt: context.now(),
+          confirmed: reported.confirmed?.includes('model') === true
+        }
+      : undefined
+  })
   if (runs?.owed && ran.model) {
     const owed = runs.owed
     await recordStructuredAgentSessionRanOptions(context, sessionId, fence, {
       ...owed,
-      executed: { ...owed.executed, model: ran.model }
+      executed: { ...owed.executed, model: ran.model },
+      reportBackfill: true
     })
   }
 }
@@ -219,6 +253,7 @@ export async function recordStructuredAgentSessionRanOptions(
     return
   }
   const { message, executed } = handed
+  childRuns.set(child, { ...childRuns.get(child), identityApplied: undefined })
   const runs = childRuns.get(child)
   const reported = runs?.reported
   const newerModel = checkpoint && reported !== checkpoint.reported ? reported?.model : undefined
@@ -226,6 +261,16 @@ export async function recordStructuredAgentSessionRanOptions(
     handed.observeWorker(
       executed && !executed.model && newerModel ? { ...executed, model: newerModel } : executed
     )
+  }
+  if (executed?.model && !handed.reportBackfill) {
+    childRuns.set(child, {
+      ...childRuns.get(child),
+      identityApplied: {
+        model: executed.model,
+        observedAt: context.now(),
+        inputId: handed.clientMessageId ?? null
+      }
+    })
   }
   if (
     suppressRanOptionsAfterLaunchClear(

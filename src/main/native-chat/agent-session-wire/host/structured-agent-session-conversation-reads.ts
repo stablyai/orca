@@ -1,3 +1,4 @@
+import { readStructuredAgentSessionExecutionIdentity } from '../options/structured-agent-session-ran-options'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
@@ -92,6 +93,14 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
+    readExecutionIdentity: (sessionId: string) => {
+      const { deps, sessions } = context()
+      const child = sessions.get(sessionId)?.child
+      const record = deps.store.getConversation(sessionId)
+      return child && record && child.fence === record.currentFence
+        ? readStructuredAgentSessionExecutionIdentity(child)
+        : null
+    },
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()
