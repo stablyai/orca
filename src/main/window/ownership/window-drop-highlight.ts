@@ -85,7 +85,9 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     }
     try {
       entry.window.webContents.send(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, highlight)
-    } catch {}
+    } catch (error) {
+      console.warn('[drop-highlight] could not reach the target window:', error)
+    }
   }
 
   const clearActive = (notifyTarget: boolean, clearSession = false): void => {
@@ -108,12 +110,15 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     const onSourceGone = (): void => clearActive(true, true)
     const onTargetGone = (): void => clearActive(false)
     const onTargetMinimized = (): void => clearActive(true)
-    source.window.webContents.once?.('render-process-gone', onSourceGone)
-    target.window.webContents.once?.('render-process-gone', onTargetGone)
+    // A closed window throws when asked for its webContents, so detaching can't look them up again.
+    const sourceContents = source.window.webContents
+    const targetContents = target.window.webContents
+    sourceContents.once('render-process-gone', onSourceGone)
+    targetContents.once('render-process-gone', onTargetGone)
     target.window.once?.('minimize', onTargetMinimized)
     return () => {
-      source.window.webContents.off?.('render-process-gone', onSourceGone)
-      target.window.webContents.off?.('render-process-gone', onTargetGone)
+      sourceContents.off('render-process-gone', onSourceGone)
+      targetContents.off('render-process-gone', onTargetGone)
       target.window.off?.('minimize', onTargetMinimized)
     }
   }
@@ -212,13 +217,18 @@ export function registerWindowDropHighlightIpc(core: HighlightCore): () => void 
     if (!isFullTrustWindowSender(event.sender)) {
       return
     }
-    if (raw === null) {
-      coordinator.clearFromSender(event.sender.id)
-      return
-    }
-    const request = parseWindowDropHighlightRequest(raw)
-    if (request) {
-      coordinator.update(windowOfSender(event.sender), request)
+    // An outline is never worth the app: an error here would otherwise quit Orca.
+    try {
+      if (raw === null) {
+        coordinator.clearFromSender(event.sender.id)
+        return
+      }
+      const request = parseWindowDropHighlightRequest(raw)
+      if (request) {
+        coordinator.update(windowOfSender(event.sender), request)
+      }
+    } catch (error) {
+      console.error('[drop-highlight] could not update the outline:', error)
     }
   }
   ipcMain.removeAllListeners(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL)

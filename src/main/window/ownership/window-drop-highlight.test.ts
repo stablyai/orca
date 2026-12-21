@@ -61,6 +61,11 @@ function addWindow(args: {
         return
       }
       destroyed = true
+      Object.defineProperty(win, 'webContents', {
+        get: () => {
+          throw new TypeError('Object has been destroyed')
+        }
+      })
       win.emit('closed')
       webContents.emit('destroyed')
     },
