@@ -5,7 +5,10 @@ import type { BotRowLineChat } from '../../shared/bots/bot-row-line'
 import type { BotOthersWork, BotOthersWorkspace } from '../../shared/bots/bot-others-work'
 import { chatPaneKey } from '../../shared/agent-session/view/chat-pane-address'
 import { sameBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { workspaceKeyOfRow } from '../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  workspaceKeyOfRow
+} from '../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../shared/bot-types'
 import {
   buildBotChatBase,
@@ -16,6 +19,7 @@ import {
 import type { BotChatTreeHost } from './bot-chat-tree-host'
 import type { BotChatTreeDispatch } from '../../shared/bots/bot-chat-tree-model'
 import { isBotOwnChat } from './bot-own-chat'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -43,6 +47,31 @@ export type BotOwnWork = {
 
 type Built = { bot: Bot; inputs: BotChatInputs; build: BotChatBaseBuild }
 
+// One catalog projection and one run-history scan for the requested bots in this synchronous pass.
+function ownWorkInputHost(
+  host: BotChatTreeHost,
+  bots: readonly Bot[]
+): Parameters<typeof readBotChatInputs>[0] {
+  if (bots.length < 2) {
+    return host
+  }
+  const homes = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
+  const automations = host
+    .automations()
+    .filter((row) => row.workspaceId && homes.has(row.workspaceId))
+  try {
+    const runs = host.automationRuns(automations.map((row) => row.id))
+    return {
+      externalConversations: (id) => host.externalConversations(id),
+      automations: () => automations,
+      automationRuns: () => runs
+    }
+  } catch {
+    // Retry per bot so one unreadable history cannot hide another bot's runs.
+    return host
+  }
+}
+
 /** Throws while the session records can't be read: which chats are whose is not known then. */
 export async function readBotOwnWork(
   host: BotChatTreeHost,
@@ -59,8 +88,9 @@ export async function readBotOwnWork(
   if (bots.length === 0) {
     return { chats: {}, othersWork: {} }
   }
+  const inputHost = ownWorkInputHost(host, bots)
   const built: Built[] = bots.map((bot) => {
-    const inputs = readBotChatInputs(host, bot)
+    const inputs = readBotChatInputs(inputHost, bot)
     const build = host.index
       ? host.index.base(bot, inputs)
       : buildBotChatBase(
@@ -121,7 +151,8 @@ async function ownSideChats(
   const threads = new Set(inputs.links.map((link) => build.rootOf(link.sessionId)))
   const sides = [...build.chats.values()].flatMap((chat) => {
     const record = store.getRecord(build.sessionOfChat.get(chat.chatId) ?? chat.chatId)
-    return chat.origin === 'side' &&
+    // A room seat stays the bot's own even after an automation ran there.
+    return (chat.origin === 'side' || isBotGroupMemberSession(chat.chatId)) &&
       !(chat.whoseHome && sameBotHome(chat.whoseHome, reader)) &&
       !chat.closed &&
       !threads.has(chat.chatId) &&

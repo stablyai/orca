@@ -208,8 +208,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       rearm,
       timing
     })
-    const { worktree, worktreePath, includeCopyWarning, created, addResult, metadataResult } =
-      localCreate
+    const { worktree, worktreePath, created, addResult, metadataResult } = localCreate
     const { lineage, workspaceLineage } = metadataResult
     const repoHostId = getRepoExecutionHostId(repo)
     // Register the fresh row (and any new instanceId) with window ownership before terminals bind or activate.
@@ -222,10 +221,11 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       repo,
       worktreePath,
       settings: createSettings,
+      store,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
-        [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
+        [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]
           .filter(Boolean)
           .join(' ') || undefined
     })

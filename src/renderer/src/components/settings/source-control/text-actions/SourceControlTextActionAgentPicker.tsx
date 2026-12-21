@@ -5,12 +5,13 @@ import type {
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shallow, useShallow } from '@/store/shallow'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getRepoExecutionHostId,
-  parseRoutableExecutionHostId
+  parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import {
   getRepoCommitMessageModelDiscoveryHostKey,
@@ -39,7 +40,6 @@ import {
   AI_TEXT_ACTION_IDS,
   isGlobalAiTextAction
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiSettingsPatch } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import {
   agentPickerDraft,
   agentPickerEffectiveChoices,
@@ -60,17 +60,13 @@ export function SourceControlTextActionAgentPicker(props: TextActionPickerProps)
     (choice, args, edits) => current.current.onChange?.(choice, args, edits),
     []
   )
-  const write = useCallback(
-    (patch: SourceControlAiSettingsPatch) =>
-      current.current.writeSourceControlAiSettings?.(patch) ?? Promise.resolve(),
-    []
-  )
   return (
     <TextActionPicker
       {...props}
       onAgentChange={onAgentChange}
       onChange={onChange}
-      writeSourceControlAiSettings={props.writeSourceControlAiSettings ? write : undefined}
+      // Keep discovery writes bound to the originating render/host so switching between local and remote hosts never crosses catalogs (#72122).
+      writeSourceControlAiSettings={props.writeSourceControlAiSettings}
     />
   )
 }
@@ -79,7 +75,8 @@ const TextActionPicker = memo(
   function TextActionPicker(props: TextActionPickerProps) {
     const t = useTranslate()
     useUiLanguageRevision()
-    const settings = useAppStore(
+    const settings = useAppStoreFields(
+      ['settings'],
       useShallow(
         (state) =>
           state.settings && {
@@ -92,8 +89,8 @@ const TextActionPicker = memo(
     )
     const repoId = props.repoId
     // The cached index keeps store publications from rescanning every repository per card.
-    const repo = useAppStore((state) =>
-      repoId ? getIndexedReposById(state.repos, repoId)[0] : undefined
+    const repo = useAppStoreKey('repos', (repos) =>
+      repoId ? getIndexedReposById(repos, repoId)[0] : undefined
     )
     const operation = AI_TEXT_ACTION_IDS.find((id) => id === props.actionId)
     if (!operation) {
@@ -105,7 +102,11 @@ const TextActionPicker = memo(
         normalizeSourceControlAiSettings(settings?.sourceControlAi, settings?.commitMessageAi),
       [props.source, settings?.sourceControlAi, settings?.commitMessageAi]
     )
-    const executionHostId = repo ? getRepoExecutionHostId(repo) : 'local'
+    const executionHostId = repo
+      ? getRepoExecutionHostId(repo)
+      : props.remoteEnvironmentId
+        ? toRuntimeExecutionHostId(props.remoteEnvironmentId)
+        : 'local'
     const host = parseRoutableExecutionHostId(executionHostId)
     const hostKey = repo
       ? getRepoCommitMessageModelDiscoveryHostKey(repo)
@@ -115,12 +116,18 @@ const TextActionPicker = memo(
     const discovery = useTextActionModelDiscovery(
       hostKey,
       props.repoId,
-      props.writeSourceControlAiSettings
+      props.writeSourceControlAiSettings,
+      props.remoteEnvironmentId,
+      source
     )
     const choice = props.draft.modelChoice
-    const defaultAgent = settings?.defaultTuiAgent
-    const disabledAgents = settings?.disabledTuiAgents
-    const legacy = settings?.commitMessageAi
+    const defaultAgent = props.remoteEnvironmentId
+      ? props.hostDefaultTuiAgent
+      : settings?.defaultTuiAgent
+    const disabledAgents = props.remoteEnvironmentId
+      ? props.hostDisabledTuiAgents
+      : settings?.disabledTuiAgents
+    const legacy = props.remoteEnvironmentId ? undefined : settings?.commitMessageAi
     const repoAi = props.repoAi
     const catalogEntries = useMemo(() => {
       const inheritedChoices = { ...source.modelOverridesByOperation }
@@ -260,11 +267,17 @@ const TextActionPicker = memo(
       })
     }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy])
     const agentArgs = props.draft.agentArgs ?? ''
-    const ownerKey = JSON.stringify([operation, hostKey, agentArgs])
+    const ownerKey = JSON.stringify([
+      operation,
+      hostKey,
+      props.remoteEnvironmentId ?? null,
+      agentArgs
+    ])
     const { entries: detectedEntries, model: pickerModel } = useCommitMessagePickerDetection(
       catalogEntries,
       host?.id,
-      menuOpen && !(props.repoId && (!repo || !host))
+      menuOpen && !(props.repoId && (!repo || !host)),
+      props.remoteEnvironmentId ? disabledAgents : undefined
     )
     const entries = detectedEntries.map((entry) =>
       textActionPickerEntryView(entry, ownerKey, agentArgs, discovery.listing === entry.agent, t)
@@ -351,7 +364,11 @@ const TextActionPicker = memo(
               draft,
               edits: props.draft.modelEdits,
               // The preview covers today's hosts; Save covers the hosts registered when it writes.
-              hostKeys: props.repoId ? [hostKey] : registeredRepoTextModelHostKeys()
+              hostKeys: props.repoId
+                ? [hostKey]
+                : props.remoteEnvironmentId
+                  ? []
+                  : registeredRepoTextModelHostKeys()
             })
             props.onChange?.(saved.choice, saved.agentArgs, saved.edits)
           },

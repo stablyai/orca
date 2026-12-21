@@ -148,7 +148,12 @@ export abstract class HostRelayBase extends DurableObject<Env> {
   // Phase 2: this host's credential tables and pushed assignment, in the object's own SQLite.
   protected storeCache: ObjectStore | null = null
   protected get store(): ObjectStore {
-    this.storeCache ??= new ObjectStore(this.ctx.storage.sql, (operation) => this.ctx.storage.transaction(() => operation()), this.config.cellId)
+    this.storeCache ??= new ObjectStore(
+      this.ctx.storage.sql,
+      (operation) => this.ctx.storage.transaction(() => operation()),
+      this.config.cellId,
+      (operation) => this.ctx.storage.transactionSync(operation)
+    )
     return this.storeCache
   }
 

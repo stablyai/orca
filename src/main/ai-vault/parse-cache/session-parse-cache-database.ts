@@ -14,7 +14,10 @@ import type {
 } from './session-parse-cache-store'
 import { readScopeCwdRows, writeScopeCwdRows } from './session-scope-cwds-table'
 import { ensureSideTables } from './session-resume-points-table'
-import { parsePersistedSessionParseCacheRow } from './session-parse-cache-row'
+import {
+  parsePersistedSessionParseCacheRow,
+  serializeSessionDependencies
+} from './session-parse-cache-row'
 import { activeParseCacheTrace, traceUnscopedParseCacheError } from './session-parse-cache-trace'
 
 import {
@@ -96,28 +99,21 @@ export class SessionParseCacheDatabase {
         const insert = db.prepare(
           `INSERT OR ${keepExisting ? 'IGNORE' : 'REPLACE'} INTO rows(path, mtime_ms, size_bytes, platform, sidecar, session, skipped_records, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        db.exec('BEGIN IMMEDIATE')
-        try {
+        return this.inWriteTransaction(db, () => {
           for (const [path, entry] of rows) {
             insert.run(
               path,
               entry.mtimeMs,
               entry.sizeBytes,
               entry.platform,
-              entry.sidecar === undefined ? null : JSON.stringify(entry.sidecar),
+              serializeSessionDependencies(entry),
               JSON.stringify(entry.session),
               JSON.stringify(entry.skippedRecords ?? []),
               seenAt
             )
           }
-          db.exec('COMMIT')
           return true
-        } catch (error) {
-          if (db.isTransaction) {
-            db.exec('ROLLBACK')
-          }
-          throw error
-        }
+        })
       },
       false,
       rows.length
@@ -126,10 +122,11 @@ export class SessionParseCacheDatabase {
 
   delete(path: string): void {
     this.run(
-      (db) => {
-        db.prepare('DELETE FROM rows WHERE path = ?').run(path)
-        db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
-      },
+      (db) =>
+        this.inWriteTransaction(db, () => {
+          db.prepare('DELETE FROM rows WHERE path = ?').run(path)
+          db.prepare('DELETE FROM scope_cwds WHERE path = ?').run(path)
+        }),
       undefined,
       1
     )
@@ -160,42 +157,66 @@ export class SessionParseCacheDatabase {
   deleteSeenBefore(cutoff: number, glob: string): boolean {
     return this.run(
       (db) =>
-        ['rows', 'scope_cwds']
-          .map((table) =>
-            Number(
-              db.prepare(`DELETE FROM ${table} WHERE seen_at < ? AND path GLOB ?`).run(cutoff, glob)
-                .changes
-            )
-          )
-          .some((changes) => changes > 0),
+        this.inWriteTransaction(db, () => {
+          let deleted = false
+          for (const table of ['rows', 'scope_cwds']) {
+            if (
+              Number(
+                db
+                  .prepare(`DELETE FROM ${table} WHERE seen_at < ? AND path GLOB ?`)
+                  .run(cutoff, glob).changes
+              ) > 0
+            ) {
+              deleted = true
+            }
+          }
+          return deleted
+        }),
       false
     )
   }
 
   // Recheck age in each statement so a concurrent refresh wins over old stat results.
   applyTranscriptChecks(missing: string[], present: string[], cutoff: number): void {
+    if (missing.length === 0 && present.length === 0) {
+      return
+    }
     const seenAt = Date.now()
+    const missingJson = missing.length > 0 ? JSON.stringify(missing) : null
+    const presentJson = present.length > 0 ? JSON.stringify(present) : null
     this.run(
-      (db) => {
-        for (const table of ['rows', 'scope_cwds']) {
-          if (missing.length) {
-            const keys = missing.map(() => '?').join(',')
-            db.prepare(`DELETE FROM ${table} WHERE path IN (${keys}) AND seen_at < ?`).run(
-              ...missing,
-              cutoff
-            )
+      (db) =>
+        this.inWriteTransaction(db, () => {
+          for (const table of ['rows', 'scope_cwds']) {
+            if (missingJson !== null) {
+              db.prepare(
+                `DELETE FROM ${table} WHERE path IN (SELECT value FROM json_each(?)) AND seen_at < ?`
+              ).run(missingJson, cutoff)
+            }
+            if (presentJson !== null) {
+              db.prepare(
+                `UPDATE ${table} SET seen_at = ? WHERE path IN (SELECT value FROM json_each(?)) AND seen_at < ?`
+              ).run(seenAt, presentJson, cutoff)
+            }
           }
-          if (present.length) {
-            const keys = present.map(() => '?').join(',')
-            db.prepare(
-              `UPDATE ${table} SET seen_at = ? WHERE path IN (${keys}) AND seen_at < ?`
-            ).run(seenAt, ...present, cutoff)
-          }
-        }
-      },
+        }),
       undefined,
       missing.length + present.length
     )
+  }
+
+  private inWriteTransaction<T>(db: SyncDatabase, body: () => T): T {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = body()
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
+      }
+      throw error
+    }
   }
 
   reclaimSpace(): void {
