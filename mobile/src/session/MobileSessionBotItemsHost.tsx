@@ -221,6 +221,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
               : now.executionHost
           now.openMobileSession({
             hostId: resolved?.hostId ?? now.hostId,
+            ...resolved,
             worktreeId: target.worktreeId,
             ...(target.paneKey ? { paneKey: target.paneKey } : {}),
             ...(executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})

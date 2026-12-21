@@ -35,80 +35,88 @@ function client(
   } as unknown as RpcClient
 }
 it.each([
-  ['fp-original', true],
-  ['fp-replacement', true],
-  ['fp-original', false]
-] as const)('opens only the recorded peer (%s), binding=%s', async (fingerprint, binding) => {
-  let redirectedOpens = 0
-  const boundPeers: unknown[] = []
-  const home = client((method, _params, options) => {
-    if (!options?.envelope?.executionHost && method === 'orchestration.partyOpen') {
-      return {
-        location: null,
-        pairedServer: 'server-replaced',
-        pairedServerFingerprint: 'fp-original'
+  ['fp-original', true, true],
+  ['fp-replacement', true, true],
+  ['fp-original', false, true],
+  ['fp-original', true, false]
+] as const)(
+  'opens only the recorded peer (%s), binding=%s, recorded=%s',
+  async (fingerprint, binding, recorded) => {
+    let redirectedOpens = 0
+    const boundPeers: unknown[] = []
+    const home = client((method, _params, options) => {
+      if (!options?.envelope?.executionHost && method === 'orchestration.partyOpen') {
+        return {
+          location: null,
+          pairedServer: 'server-replaced',
+          pairedServerFingerprint: recorded ? 'fp-original' : undefined
+        }
       }
-    }
-    if (options?.envelope?.executionHost && method !== 'status.get') {
-      boundPeers.push(options.envelope.expectedPeerFingerprint)
-    }
-    if (method === 'status.get') {
-      return {
-        peerFingerprint: fingerprint,
-        capabilities: binding ? ['mobile.relay-peer-binding.v1'] : []
+      if (options?.envelope?.executionHost && method !== 'status.get') {
+        boundPeers.push(options.envelope.expectedPeerFingerprint)
       }
-    }
-    if (method === 'mobileRelay.hosts.list') {
-      return {
-        hosts: [
-          {
-            hostId: 'runtime:server-replaced',
-            label: 'Seed server',
-            relay: 'ready',
-            health: 'available'
-          }
-        ]
+      if (method === 'status.get') {
+        return {
+          peerFingerprint: fingerprint,
+          capabilities: binding ? ['mobile.relay-peer-binding.v1'] : []
+        }
       }
-    }
-    if (method === 'orchestration.partyOpen') {
-      redirectedOpens++
-      return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
-    }
-    if (method === 'session.tabs.list') {
-      return {
-        tabs: [{ type: 'agent-session', id: 'seed-tab', sessionId: 'seed-chat', agent: 'claude' }]
+      if (method === 'mobileRelay.hosts.list') {
+        return {
+          hosts: [
+            {
+              hostId: 'runtime:server-replaced',
+              label: 'Seed server',
+              relay: 'ready',
+              health: 'available'
+            }
+          ]
+        }
       }
-    }
-    if (method === 'session.tabs.activate') {
-      return { tabs: [] }
-    }
-    return { installations: [] }
-  })
-  const { openMobileStructuredSessionWithRedirect } =
-    await import('./mobile-paired-server-redirect')
-  const result = await openMobileStructuredSessionWithRedirect({
-    client: home,
-    current: () => true,
-    source,
-    deadline: 11000,
-    hostContext: {
-      hostId: 'seed-home',
-      getAllClients: () => [{ hostId: 'seed-home', client: home }]
-    }
-  })
-  if (fingerprint === 'fp-original' && binding) {
-    expect(result).toMatchObject({
-      worktreeId: 'folder:/seed',
-      resolvedHost: { hostId: 'seed-home', executionHost: 'runtime:server-replaced' }
+      if (method === 'orchestration.partyOpen') {
+        redirectedOpens++
+        return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
+      }
+      if (method === 'session.tabs.list') {
+        return {
+          tabs: [{ type: 'agent-session', id: 'seed-tab', sessionId: 'seed-chat', agent: 'claude' }]
+        }
+      }
+      if (method === 'session.tabs.activate') {
+        return { tabs: [] }
+      }
+      return { installations: [] }
     })
-    expect(redirectedOpens).toBe(1)
-    expect(boundPeers.length).toBeGreaterThan(0)
-    expect(boundPeers.every((peer) => peer === 'fp-original')).toBe(true)
-  } else {
-    expect('failure' in result).toBe(true)
-    expect(redirectedOpens).toBe(0)
+    const { openMobileStructuredSessionWithRedirect } =
+      await import('./mobile-paired-server-redirect')
+    const result = await openMobileStructuredSessionWithRedirect({
+      client: home,
+      current: () => true,
+      source,
+      deadline: 11000,
+      hostContext: {
+        hostId: 'seed-home',
+        getAllClients: () => [{ hostId: 'seed-home', client: home }]
+      }
+    })
+    if (fingerprint === 'fp-original' && binding && recorded) {
+      expect(result).toMatchObject({
+        worktreeId: 'folder:/seed',
+        resolvedHost: {
+          hostId: 'seed-home',
+          executionHost: 'runtime:server-replaced',
+          expectedPeerFingerprint: 'fp-original'
+        }
+      })
+      expect(redirectedOpens).toBe(1)
+      expect(boundPeers.length).toBeGreaterThan(0)
+      expect(boundPeers.every((peer) => peer === 'fp-original')).toBe(true)
+    } else {
+      expect('failure' in result).toBe(true)
+      expect(redirectedOpens).toBe(0)
+    }
   }
-})
+)
 
 it('refreshes an incomplete cached identity before opening a directly paired peer', async () => {
   const home = client(() => ({

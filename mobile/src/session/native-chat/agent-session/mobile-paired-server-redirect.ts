@@ -9,11 +9,11 @@ import { mapWithConcurrency } from '../../../../../src/shared/concurrency/map-wi
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { connectionHostStatus } from '../../../query/host-status-query'
 import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-feed'
 import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
@@ -24,7 +24,11 @@ import {
   supportsMobileRedirectRelay
 } from './mobile-redirect-peer'
 
-export type MobileResolvedSessionHost = { hostId: string; executionHost?: ExecutionHostId }
+export type MobileResolvedSessionHost = {
+  hostId: string
+  executionHost?: ExecutionHostId
+  expectedPeerFingerprint?: string
+}
 
 export type MobilePairedRedirectContext = {
   hostId: string
@@ -38,8 +42,8 @@ export type MobilePairedRedirectTarget = MobileResolvedSessionHost & {
 }
 
 export type MobilePairedRedirectHop =
-  | { kind: 'lookup'; pairedServer?: string; peerFingerprint?: string }
-  | { kind: 'terminal'; handle: string; pairedServer: string; peerFingerprint?: string }
+  | { kind: 'lookup'; peerFingerprint: string }
+  | { kind: 'terminal'; handle: string; peerFingerprint?: string }
 
 export type MobileSessionLocateOutcome =
   | { worktreeId: string; paneKey: string; resolvedHost?: MobileResolvedSessionHost }
@@ -58,11 +62,10 @@ export function selectMobilePairedRedirect(
   if (
     result.kind === 'failed' &&
     result.failure.reason === 'unknown' &&
-    (result.failure.pairedServer || result.failure.pairedServerFingerprint)
+    result.failure.pairedServerFingerprint
   ) {
     return {
       kind: 'lookup',
-      pairedServer: result.failure.pairedServer,
       peerFingerprint: result.failure.pairedServerFingerprint
     }
   }
@@ -74,52 +77,62 @@ export function selectMobilePairedRedirect(
     return {
       kind: 'terminal',
       handle: result.handle,
-      pairedServer: result.environmentId,
       peerFingerprint: result.peerFingerprint
     }
   }
   return undefined
 }
 
-/** Environment IDs belong to the answering desktop. A supplied peer identity must match. */
+/** Follow only the peer recorded by the answering host. */
 export async function resolveMobilePairedRedirectTarget(
   origin: { client: RpcClient } & MobilePairedRedirectContext,
   hop: MobilePairedRedirectHop,
   options: { current: () => boolean; deadline: number }
 ): Promise<MobilePairedRedirectTarget | null> {
-  if (!hop.peerFingerprint && !hop.pairedServer) {
+  if (!hop.peerFingerprint) {
     return null
   }
   const current = () => options.current() && Date.now() < options.deadline
   const direct = origin.getAllClients().filter((entry) => entry.client.getState() === 'connected')
   const originLocal = isLocalExecutionHost(origin.executionHost)
-  if (hop.peerFingerprint) {
-    const matches = await mapWithConcurrency(direct, 4, async (entry) => {
-      if (entry.hostId === origin.hostId && originLocal) {
-        return null
+  const cached = direct.find(
+    (entry) =>
+      !(entry.hostId === origin.hostId && originLocal) &&
+      connectionHostStatus(entry.client)?.status.peerFingerprint === hop.peerFingerprint
+  )
+  if (cached && current()) {
+    return { ...cached, generation: cached.client.getGeneration?.() }
+  }
+  let found: MobilePairedRedirectTarget | null = null
+  const match = await new Promise<MobilePairedRedirectTarget | null>((resolve) => {
+    void mapWithConcurrency(direct, 4, async (entry) => {
+      if (found || !current() || (entry.hostId === origin.hostId && originLocal)) {
+        return
       }
       const generation = entry.client.getGeneration?.()
       const fingerprint = (
         await readMobileRedirectHostStatus(entry.client, current, options.deadline)
       )?.peerFingerprint
-      return fingerprint === hop.peerFingerprint &&
+      if (
+        !found &&
+        fingerprint === hop.peerFingerprint &&
         current() &&
         entry.client.getGeneration?.() === generation
-        ? { ...entry, generation }
-        : null
-    })
-    const match = matches.find((entry) => entry !== null)
-    if (match) {
-      return match
-    }
+      ) {
+        found = { ...entry, generation }
+        resolve(found)
+      }
+    }).then(
+      () => resolve(null),
+      () => resolve(null)
+    )
+  })
+  if (match) {
+    return match
   }
   for (const entry of direct) {
     if (!current()) {
       return null
-    }
-    // Without a fingerprint, only the answering desktop's environment ID is meaningful.
-    if (!hop.peerFingerprint && (!originLocal || entry.hostId !== origin.hostId)) {
-      continue
     }
     const generation = entry.client.getGeneration?.()
     const sameConnection = () =>
@@ -147,16 +160,9 @@ export async function resolveMobilePairedRedirectTarget(
       ) {
         continue
       }
-      if (
-        !hop.peerFingerprint &&
-        host.hostId !== toRuntimeExecutionHostId(hop.pairedServer ?? '')
-      ) {
-        continue
-      }
       const routed = serverRouteRpcClient(entry.client, host.hostId)
       const routedGeneration = routed.getGeneration?.()
       const bound = await bindMobileRedirectRelay(
-        entry.client,
         routed,
         hop.peerFingerprint,
         sameConnection,
@@ -173,6 +179,7 @@ export async function resolveMobilePairedRedirectTarget(
         return {
           hostId: entry.hostId,
           executionHost: host.hostId,
+          expectedPeerFingerprint: hop.peerFingerprint,
           client: bound,
           generation: routedGeneration
         }
@@ -237,9 +244,8 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   }
   const resolvedHost: MobileResolvedSessionHost = {
     hostId: target.hostId,
-    ...(target.executionHost && target.executionHost !== LOCAL_EXECUTION_HOST_ID
-      ? { executionHost: target.executionHost }
-      : {})
+    executionHost: target.executionHost,
+    expectedPeerFingerprint: target.expectedPeerFingerprint
   }
   const targetGeneration = target.generation
   const targetCurrent = () =>

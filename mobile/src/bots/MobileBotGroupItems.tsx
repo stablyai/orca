@@ -88,7 +88,7 @@ export function MobileBotGroupItems({
   const { forget } = pager
   useEffect(() => void (visible && forget()), [visible, forget])
   // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
-  const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
+  const currentVisit = useRef(() => visible)
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(visible, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
@@ -246,15 +246,12 @@ export function MobileBotGroupItems({
               disabled={failed}
               renderItem={(item, answers) => row(item, id, answers)}
               onOpenAsk={(ask) => {
+                const current = currentVisit.current
                 const bot = askBots.get(ask.key)
                 openPhoneAsk(ask, {
                   chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
                   // Opening an item or closing the drawer meanwhile drops a late lookup.
-                  worker: (worker) =>
-                    open.worker(
-                      worker,
-                      () => showing.current.visible && showing.current.item === null
-                    ),
+                  worker: (worker) => open.worker(worker, current),
                   // The group lists no access requests.
                   access: () => {}
                 })
@@ -334,8 +331,12 @@ export function MobileBotGroupItems({
   const itemUid = shownItem?.uid ?? null
   const itemBot = itemUid ? ownerOf.get(itemUid) : undefined
   useEffect(() => {
-    showing.current = { visible, item: itemUid }
-  }, [visible, itemUid])
+    let active = visible
+    currentVisit.current = () => active
+    return () => {
+      active = false
+    }
+  }, [visible, page, itemUid, hostId, executionHost, groupId, client])
   const pageNode =
     page === 'filter' ? (
       <MobileBotGroupItemsFilter read={read} onDone={pager.close} />
@@ -355,9 +356,7 @@ export function MobileBotGroupItems({
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={openChat}
-        onOpenWorker={(worker) =>
-          open.worker(worker, () => showing.current.visible && showing.current.item === itemUid)
-        }
+        onOpenWorker={(worker) => open.worker(worker, currentVisit.current)}
         onOpenFile={(path) =>
           openBotItemFile({
             path,
@@ -369,7 +368,7 @@ export function MobileBotGroupItems({
             t,
             toast: showToast,
             onRequestClose: onClose,
-            current: () => showing.current.visible && showing.current.item === itemUid
+            current: currentVisit.current
           })
         }
         onCommentBoxHeight={setBoxHeight}

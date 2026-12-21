@@ -56,6 +56,9 @@ export function openBotItemWorker(
     hostContext?: MobilePairedRedirectContext
   }
 ): void {
+  if (!deps.current()) {
+    return
+  }
   const known =
     (worker.dispatchId && deps.loaded.find((entry) => entry.dispatchId === worker.dispatchId)) ||
     worker
@@ -68,8 +71,8 @@ export function openBotItemWorker(
     hostContext.executionHost !== LOCAL_EXECUTION_HOST_ID
       ? { hostId: hostContext.hostId, executionHost: hostContext.executionHost }
       : undefined
-  if (known.worktreeId && ((!relay && known.paneKey) || !dispatchId || !deps.client)) {
-    deps.open(known)
+  if (known.worktreeId && (known.paneKey || !dispatchId || !deps.client)) {
+    deps.open(known, relay)
     return
   }
   if (!deps.client || !dispatchId) {

@@ -141,8 +141,11 @@ export function MobileSessionActiveContent(props: {
     (senderWorktreeId: string, paneKey: string, resolvedHost?: MobileResolvedSessionHost) => {
       const targetExec = resolvedHost ? resolvedHost.executionHost : executionHost
       const execution = targetExec ? `&executionHost=${encodeURIComponent(targetExec)}` : ''
+      const peer = resolvedHost?.expectedPeerFingerprint
+        ? `&expectedPeerFingerprint=${encodeURIComponent(resolvedHost.expectedPeerFingerprint)}`
+        : ''
       controller.router.push(
-        `/h/${encodeURIComponent(resolvedHost?.hostId ?? hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
+        `/h/${encodeURIComponent(resolvedHost?.hostId ?? hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}${peer}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       )
     },
     [controller.router, hostId, executionHost]

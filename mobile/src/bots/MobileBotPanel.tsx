@@ -119,7 +119,6 @@ export function MobileBotPanel(props: {
   }
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
   const shownRef = useRef({ shown: props.shown })
-  const frontRef = useRef('')
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -334,13 +333,14 @@ export function MobileBotPanel(props: {
   const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
   useEffect(() => {
     const visit = (shownRef.current = { shown: props.shown })
-    frontRef.current = front
     return () => {
       visit.shown = false
     }
   }, [props.shown, props.open, tab, front])
-  const fileOpener = (path: string) =>
-    props.onOpenFile(path, showToast, () => shownRef.current.shown && frontRef.current === front)
+  const fileOpener = (path: string) => {
+    const visit = shownRef.current
+    props.onOpenFile(path, showToast, () => visit.shown && shownRef.current === visit)
+  }
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>

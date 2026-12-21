@@ -113,13 +113,9 @@ export function useMobileBotGroupItemOpeners({
             onClose()
             if (resolvedHost) {
               openMobileSession({
-                hostId: resolvedHost.hostId,
+                ...resolvedHost,
                 worktreeId: target.worktreeId,
-                ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-                ...(resolvedHost.executionHost &&
-                resolvedHost.executionHost !== LOCAL_EXECUTION_HOST_ID
-                  ? { executionHost: resolvedHost.executionHost }
-                  : {})
+                ...(target.paneKey ? { paneKey: target.paneKey } : {})
               })
               return
             }

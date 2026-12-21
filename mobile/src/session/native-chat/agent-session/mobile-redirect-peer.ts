@@ -7,6 +7,7 @@ import {
 import { readWhileBotLinkConnected } from '../../../bots/bot-link-connection-read'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { peerBoundRpcClient } from '../../../worktree/execution-hosts/peer-bound-rpc-client'
 
 export async function readMobileRedirectHostStatus(
   client: RpcClient,
@@ -51,29 +52,14 @@ export async function supportsMobileRedirectRelay(
 }
 
 export async function bindMobileRedirectRelay(
-  desktop: RpcClient,
   routed: RpcClient,
-  expectedPeer: string | undefined,
+  expectedPeer: string,
   current: () => boolean,
   deadline: number
 ): Promise<RpcClient | null> {
   const peer = (await readMobileRedirectHostStatus(routed, current, deadline))?.peerFingerprint
-  if (!peer || (expectedPeer && peer !== expectedPeer) || !current() || Date.now() >= deadline) {
+  if (!peer || peer !== expectedPeer || !current() || Date.now() >= deadline) {
     return null
   }
-  const bound: RpcClient = {
-    ...routed,
-    requestRoute: () => ({ client: bound, intermediary: desktop }),
-    sendRequest: (method, params, options) =>
-      routed.sendRequest(method, params, {
-        ...options,
-        envelope: { ...options?.envelope, expectedPeerFingerprint: peer }
-      }),
-    subscribe: (method, params, onData, options) =>
-      routed.subscribe(method, params, onData, {
-        ...options,
-        envelope: { ...options?.envelope, expectedPeerFingerprint: peer }
-      })
-  }
-  return bound
+  return peerBoundRpcClient(routed, peer)
 }
