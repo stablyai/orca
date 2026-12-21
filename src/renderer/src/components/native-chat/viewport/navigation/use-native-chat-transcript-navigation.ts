@@ -259,14 +259,16 @@ export function useNativeChatNavigation({
     }
   }, [isVisible, readPhase, isRestoring, startHistoryJump, subagentId, request.ownerKey])
   useNativeChatBotLinkJump({
-    isVisible,
+    // A subagent's view holds only its own rows, so the link waits for the chat itself.
+    isVisible: isVisible && subagentId === null,
     ready: readPhase === 'ready',
     sessionId,
     startHistoryJump,
     beginNavigation,
     cancelRailJump,
     releaseHistory,
-    scrollToBottom
+    scrollToBottom,
+    returnToLive
   })
   // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(

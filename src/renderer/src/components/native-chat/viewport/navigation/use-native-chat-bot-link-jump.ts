@@ -17,7 +17,8 @@ export function useNativeChatBotLinkJump({
   beginNavigation,
   cancelRailJump,
   releaseHistory,
-  scrollToBottom
+  scrollToBottom,
+  returnToLive
 }: {
   isVisible: boolean
   ready: boolean
@@ -30,6 +31,8 @@ export function useNativeChatBotLinkJump({
   cancelRailJump: () => void
   releaseHistory: () => void
   scrollToBottom: () => void
+  /** Set while an older window of the history shows. */
+  returnToLive: (() => void) | undefined
 }): void {
   const linkTarget = useBotLinkItemTarget((state) =>
     isVisible && ready && state.target?.sessionId === sessionId ? state.target : null
@@ -44,6 +47,11 @@ export function useNativeChatBotLinkJump({
     if (linkTarget) {
       beginNavigation()
       const { itemId, mailId } = linkTarget
+      // An older window can lack a newer message, so this runs again on the live rows.
+      if (mailId !== undefined && returnToLive) {
+        returnToLive()
+        return
+      }
       const id = mailId ?? itemId
       if (id === undefined) {
         consumeBotLinkItem(linkTarget)
@@ -62,5 +70,5 @@ export function useNativeChatBotLinkJump({
         }
       })
     }
-  }, [linkTarget, startHistoryJump, beginNavigation, releaseHistory, scrollToBottom])
+  }, [linkTarget, startHistoryJump, beginNavigation, releaseHistory, scrollToBottom, returnToLive])
 }

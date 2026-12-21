@@ -108,6 +108,23 @@ it('asks no host for a malformed link, an unknown host, or one that is not conne
   expect(lookups()).toEqual([])
 })
 
+it('opens nothing once the reader moved on while the host connected', async () => {
+  contact('env_b', checking)
+  const link = `orca://dispatch/ctx_0123456789ab?host=${HOST_B}`
+  const moved = openOrcaChatLink(link, LOCAL)
+  useAppStore.setState({ activeWorktreeId: 'folder:elsewhere' })
+  contact('env_b', live)
+  await moved
+  expect(lookups()).toEqual([])
+
+  contact('env_b', checking)
+  const replaced = openOrcaChatLink(link, LOCAL)
+  await openOrcaChatLink('orca://dispatch/ctx_0123456789ab', LOCAL)
+  contact('env_b', live)
+  await replaced
+  expect(lookups()).toEqual([[LOCAL, 'orchestration.partyLocation']])
+})
+
 it('waits for a connection Orca is still making, but not past its limit', async () => {
   contact('env_b', checking)
   const connected = orcaChatLinkHost(HOST_B)

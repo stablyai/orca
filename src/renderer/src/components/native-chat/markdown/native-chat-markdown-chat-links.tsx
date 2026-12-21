@@ -14,20 +14,40 @@ export const CHAT_LINK_PROPERTY = 'dataOrcaChatLink'
 type MarkdownNode = {
   type: string
   url?: string
+  identifier?: string
   data?: { hName?: string; hProperties?: Record<string, string> }
   children?: MarkdownNode[]
 }
 
-export function markChatLinks(node: MarkdownNode): void {
+/** Each label's first definition, as CommonMark resolves `[words][label]`. */
+function definitionsIn(node: MarkdownNode, found = new Map<string, string>()): Map<string, string> {
+  const label = node.type === 'definition' ? node.identifier?.toUpperCase() : undefined
+  if (label !== undefined && node.url !== undefined && !found.has(label)) {
+    found.set(label, node.url)
+  }
+  node.children?.forEach((child) => definitionsIn(child, found))
+  return found
+}
+
+export function markChatLinks(tree: MarkdownNode): void {
+  mark(tree, definitionsIn(tree))
+}
+
+function mark(node: MarkdownNode, definitions: Map<string, string>): void {
   for (const child of node.children ?? []) {
-    const url = child.type === 'link' ? child.url : undefined
+    const url =
+      child.type === 'link'
+        ? child.url
+        : child.type === 'linkReference'
+          ? definitions.get(child.identifier?.toUpperCase() ?? '')
+          : undefined
     if (url !== undefined && isOrcaChatLinkLike(url)) {
       child.data = {
         hName: 'span',
         hProperties: parseOrcaChatLink(url) ? { [CHAT_LINK_PROPERTY]: url } : {}
       }
     } else {
-      markChatLinks(child)
+      mark(child, definitions)
     }
   }
 }

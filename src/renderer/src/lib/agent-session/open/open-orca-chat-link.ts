@@ -13,13 +13,12 @@ import {
 import { defaultDeps } from './open-existing-structured-session'
 import { focusTerminal, showLookupFailure } from './open-located-agent-message-sender'
 import { targetChatMail } from './bot-link-item-target'
+import { watchChatOpenIntent } from './chat-open-intent'
 import { orcaChatLinkHost } from './orca-chat-link-host'
 import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 
 // Repeated clicks replace the notice.
 const NOTICE = { id: 'orca-chat-link' }
-
-let latestOpen = 0
 
 /** Opens the chat or worker a link names: on the host it names, else on `host`, where it is shown.
  *  The link and its words are untrusted: the target is read again here, the words never reach a
@@ -29,13 +28,15 @@ export async function openOrcaChatLink(text: string, host: RuntimeClientTarget):
   if (!link) {
     return
   }
-  const open = ++latestOpen
   if (!link.host) {
     return openOn(link, host, () => openOrcaChatLink(text, host))
   }
+  // The host may still be connecting: a later open, or a move to another workspace, wins.
+  const intent = watchChatOpenIntent()
   const owner = await orcaChatLinkHost(link.host)
-  // A later click wins over one that waited for its host.
-  if (open !== latestOpen) {
+  const moved = intent.moved()
+  intent.stop()
+  if (moved) {
     return
   }
   if (owner.kind === 'host') {
