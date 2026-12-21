@@ -81,6 +81,16 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     'function captureNativeChatUi(ctx): void {',
     '  if (process.env.ORCA_STRUCTURED_SESSION && !isOmpRuntime()) nativeChatUi = ctx?.ui ?? null',
     '}',
+    ...(kind === 'pi'
+      ? [
+          'function publishVisibleSubagents(roster: SubagentRoster, ids: Iterable<string> = roster.active): void {',
+          '  if (!nativeChatUi || nativeChatPublishQueued) return',
+          '  for (const id of ids) {',
+          '    if (isVisibleSubagent(roster, id)) return nativeChatRosterChanged()',
+          '  }',
+          '}'
+        ]
+      : []),
     // Keep native chat frames within host byte/entry caps; prioritize settling previously published ids.
     'function nativeChatRosterChanged(): void {',
     '  if (!nativeChatUi || nativeChatPublishQueued) return',
@@ -145,12 +155,13 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     '  function resetSubagentRoster(): void {',
     '    clearRunnerExitCheck()',
     '    clearHeldTurnRepostCheck()',
+    ...(kind === 'pi' ? ['    publishVisibleSubagents(lifecycleState)'] : []),
     '    lifecycleState.active.clear()',
     '    lifecycleState.exited?.clear()',
     '    subagentDetails.clear()',
     ...(kind === 'pi' ? ['    inheritedChildren.clear()'] : []),
     '    lifecycleState.waiting = false',
-    '    nativeChatRosterChanged()',
+    ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     '  }',
     ...rosterSubscriptionLines()
   ]
@@ -231,9 +242,8 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       '  }',
       '  indexInheritedChildren()'
     ),
-    kind === 'pi'
-      ? '  function forgetSubagent(id: string, publish = true): void {'
-      : '  function forgetSubagent(id: string): void {',
+    '  function forgetSubagent(id: string): void {',
+    ...piOnly('    publishVisibleSubagents(lifecycleState, [id])'),
     '    lifecycleState.active.delete(id)',
     '    lifecycleState.exited?.delete(id)',
     ...piOnly(
@@ -245,7 +255,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       '    }'
     ),
     '    subagentDetails.delete(id)',
-    kind === 'pi' ? '    if (publish) nativeChatRosterChanged()' : '    nativeChatRosterChanged()',
+    ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     ...statusOnly('    syncHeldTurnRepostCheck()'),
     '  }',
     ...(managed ? managedStatusUpdates() : []),
@@ -262,7 +272,9 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
     "      if (!subagentDetails.has(id)) subagentDetails.set(id, { agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })",
-    '      nativeChatRosterChanged()',
+    kind === 'pi'
+      ? '      publishVisibleSubagents(lifecycleState, [id])'
+      : '      nativeChatRosterChanged()',
     ...statusOnly(
       '      syncHeldTurnRepostCheck()',
       // Pi reopens only posted completions; earlier children must preserve the idle check.
@@ -278,7 +290,8 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     "    if (status !== 'completed' && status !== 'failed' && status !== 'aborted') return",
     ...statusOnly('    let wasVisible = isVisibleSubagent(lifecycleState, id)'),
     // pi-subagents reports failed and stopped async children as complete with success false; an exited runner may already be pruned.
-    "    if (nativeChatUi) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')",
+    `    if (nativeChatUi${kind === 'pi' ? ' && !subagentDetails.get(id)?.workflow' : ''}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
+    ...piOnly('    if (nativeChatEndings.has(id)) nativeChatRosterChanged()'),
     '    forgetSubagent(id)',
     // Reload loses old runner-exit delivery; finishing their parent must retire those children.
     ...(kind === 'pi'

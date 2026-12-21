@@ -246,12 +246,12 @@ async function captureRoster(pi: AgentStatusExtensionHarness) {
   return { chat, evidence }
 }
 
-it('skips native roster rebuilds on staggered expiry and publishes a late outcome', async ({
+it('skips native rebuilds for lead starts and expiry but publishes children and late outcomes', async ({
   onTestFinished
 }) => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
   const pi = await timedRoster(dir.path, onTestFinished)
-  const { evidence } = await captureRoster(pi)
+  const { chat } = await captureRoster(pi)
   const active = pi.rosterActive()
   assert.isDefined(active)
   let visits = 0
@@ -263,8 +263,23 @@ it('skips native roster rebuilds on staggered expiry and publishes a late outcom
     return undefined
   }
   for (let i = 0; i < 100; i++) {
-    startChild(pi, `live-${i}`)
+    startChild(pi, `live-${i}`, 'other')
   }
+  await Promise.resolve()
+  const siblings = chat.liveIds()
+  expect(siblings).toHaveLength(100)
+  visits = 0
+  startWorkflow(pi)
+  await Promise.resolve()
+  expect(visits).toBe(0)
+  startChild(pi, 'first')
+  await Promise.resolve()
+  expect(chat.liveIds()).toEqual([...siblings, 'first'])
+  await pi.reloadPi()
+  const resumed = await captureRoster(pi)
+  complete(pi, WORKFLOW)
+  await Promise.resolve()
+  expect(resumed.chat.liveIds()).toEqual(siblings)
   for (let i = 0; i < 12; i++) {
     startChild(pi, String(i))
     await Promise.resolve()
@@ -277,7 +292,7 @@ it('skips native roster rebuilds on staggered expiry and publishes a late outcom
   expect(pi.rosterSizes()).toEqual([101, 101, 1])
   complete(pi, '0')
   await Promise.resolve()
-  expect(evidence.at(-1)).toMatchObject({
+  expect(resumed.evidence.at(-1)).toMatchObject({
     type: 'ended',
     handle: { id: '0' },
     outcome: 'succeeded'

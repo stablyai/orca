@@ -53,7 +53,7 @@ function getPiChatRosterExtensionSource(): string {
     '    subscribe(pi.events, roster)',
     '    if (roster.exited?.size && roster.runnerExitCheck == null) roster.onRunnerExitSettled?.()',
     '    captureNativeChatUi(ctx)',
-    '    if (roster.active.size) nativeChatRosterChanged()',
+    '    publishVisibleSubagents(roster)',
     '  })',
     // Pi still delivers events during shutdown. Only a replacement factory changes the managed callback.
     "  pi.on('session_shutdown', (event) => {",
@@ -67,8 +67,8 @@ function getPiChatRosterExtensionSource(): string {
     "    if (event?.reason === 'reload') return",
     '    if (roster.runnerExitCheck != null) clearTimeout(roster.runnerExitCheck)',
     "    if (event?.reason !== 'quit') {",
+    '      publishVisibleSubagents(roster)',
     '      roster.active.clear()',
-    '      nativeChatRosterChanged()',
     '    }',
     '    delete home.__orcaPiSubagents',
     '  })',

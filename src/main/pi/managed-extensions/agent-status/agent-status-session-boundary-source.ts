@@ -76,12 +76,15 @@ export function getAgentStatusRunCloseOutSourceLines(kind: PiAgentKind): string[
     '    const parked = lifecycleState.parked?.get(file)',
     '    if (!parked) return',
     '    lifecycleState.parked?.delete(file)',
+    ...(kind === 'pi' ? ['    publishVisibleSubagents(lifecycleState, parked.keys())'] : []),
     '    for (const [id, detail] of parked) {',
     '      lifecycleState.active.add(id)',
     '      subagentDetails.set(id, detail)',
     '    }',
     ...(kind === 'pi' ? ['    indexInheritedChildren()'] : []),
-    '    nativeChatRosterChanged()',
+    kind === 'pi'
+      ? '    publishVisibleSubagents(lifecycleState, parked.keys())'
+      : '    nativeChatRosterChanged()',
     '    if (!isHeldByChildren()) return',
     '    lifecycleState.lastChildEventAt = Date.now()',
     '    syncHeldTurnRepostCheck()',
