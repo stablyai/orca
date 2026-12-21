@@ -36,6 +36,7 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { registerBackendNativeIpc } from './backend-native-ipc'
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
   disableDesktopCoreOwnerAfterBackendUnavailable,
@@ -175,6 +176,11 @@ export async function initializeBackendOwnedMainProcessReady(
   forwarder.register()
   coreIpcForwarder.register()
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
+  const disposeBackendNativeIpc = registerBackendNativeIpc({
+    nativeSettings,
+    canonicalUserDataPath,
+    onQuit: () => app.quit()
+  })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
@@ -231,6 +237,7 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
+    disposeBackendNativeIpc()
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()
     jiraImages.clear()
