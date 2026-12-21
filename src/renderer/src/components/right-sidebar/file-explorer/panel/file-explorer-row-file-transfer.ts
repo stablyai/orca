@@ -93,41 +93,58 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
       return
     }
 
-    // The editor RPC requires a line. All supported hosts put it in the fragment.
-    const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
-      relativePath: resolved.relativePath,
-      line: 1
-    })
-    if (!url || request !== latestRemoteUrlCopy) {
-      return
+    const isCurrent = () => {
+      if (request !== latestRemoteUrlCopy) {
+        return false
+      }
+      try {
+        guard.assertCurrent()
+        // A folder can keep the same host while a different child repo takes over the path.
+        const current = resolveTarget()
+        if (
+          !current ||
+          current.git.worktreeId !== resolved.git.worktreeId ||
+          current.git.worktreePath !== resolved.git.worktreePath ||
+          current.git.connectionId !== resolved.git.connectionId ||
+          current.relativePath !== resolved.relativePath
+        ) {
+          return false
+        }
+        return true
+      } catch {
+        return false
+      }
     }
-    const link = new URL(url)
-    if (link.protocol !== 'https:' || link.username || link.password) {
-      return
-    }
-    link.hash = ''
-    guard.assertCurrent()
-    // A folder can keep the same host while a different child repo takes over the path.
-    const current = resolveTarget()
-    if (
-      !current ||
-      current.git.worktreeId !== resolved.git.worktreeId ||
-      current.git.worktreePath !== resolved.git.worktreePath ||
-      current.git.connectionId !== resolved.git.connectionId ||
-      current.relativePath !== resolved.relativePath
-    ) {
-      return
-    }
-    await window.api.ui.writeClipboardText(link.href)
-  } catch {
-    if (request !== latestRemoteUrlCopy) {
-      return
-    }
-    toast.error(
-      translate(
-        'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
-        'Failed to copy link'
+    try {
+      // The editor RPC requires a line. All supported hosts put it in the fragment.
+      const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
+        relativePath: resolved.relativePath,
+        line: 1
+      })
+      if (!isCurrent()) {
+        return
+      }
+      if (!url) {
+        throw new Error('Missing remote URL')
+      }
+      const link = new URL(url)
+      if (link.protocol !== 'https:' || link.username || link.password) {
+        throw new Error('Invalid remote URL')
+      }
+      link.hash = ''
+      await window.api.ui.writeClipboardText(link.href)
+    } catch {
+      if (!isCurrent()) {
+        return
+      }
+      toast.error(
+        translate(
+          'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
+          'Failed to copy link'
+        )
       )
-    )
+    }
+  } catch {
+    // The Explorer owner changed before the request could start.
   }
 }

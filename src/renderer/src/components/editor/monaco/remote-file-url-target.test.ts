@@ -25,6 +25,36 @@ function folderFile(filePath: string, relativePath: string): OpenFile {
 }
 
 describe('resolveRemoteFileUrlTarget in a folder workspace', () => {
+  it('isolates identical child paths by selected folder host and rejects ambiguity', () => {
+    const state = folderState('/ws', '/ws/app')
+    const file = folderFile('/ws/app/a.ts', 'app/a.ts')
+    state.activeWorktreeId = file.worktreeId
+    state.folderWorkspaces[0].executionHostId = 'local'
+    state.folderWorkspaces = [
+      ...state.folderWorkspaces,
+      {
+        ...state.folderWorkspaces[0],
+        executionHostId: 'ssh:box',
+        connectionId: 'box'
+      }
+    ]
+    state.repos = [
+      ...state.repos,
+      {
+        ...state.repos[0],
+        id: 'other',
+        executionHostId: 'ssh:box',
+        connectionId: 'box'
+      }
+    ]
+    const resolve = () => resolveRemoteFileUrlTarget(state, file, file.relativePath)
+    expect(resolve()).toBeNull()
+    state.activeWorkspaceExecutionHostId = 'local'
+    expect(resolve()?.git.worktreeId).toBe('r::/ws/app')
+    state.activeWorkspaceExecutionHostId = 'ssh:box'
+    expect(resolve()?.git.connectionId).toBe('box')
+  })
+
   it.each([
     ['/ws', '/ws/app', '/ws/app/src/a.ts'],
     // The folder and the repo can name one WSL directory through different UNC hosts.
