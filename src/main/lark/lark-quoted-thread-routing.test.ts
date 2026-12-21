@@ -157,6 +157,24 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
             body: { content: JSON.stringify({ text: 'Check release checklist' }) }
           }
         ]
+      },
+      threadMessages: {
+        omt_late: [
+          {
+            message_id: 'om_fb_direct',
+            msg_type: 'text',
+            create_time: '1700000001000',
+            sender: { id: 'ou_owner_mira', sender_type: 'user' },
+            body: { content: JSON.stringify({ text: 'start direct fallback' }) }
+          },
+          {
+            message_id: 'om_fb_late_note',
+            msg_type: 'text',
+            create_time: '1700000002000',
+            sender: { id: 'ou_owner_mira', sender_type: 'user' },
+            body: { content: JSON.stringify({ text: 'late thread note' }) }
+          }
+        ]
       }
     })
     const pushMsg = (
@@ -285,48 +303,69 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
 
     // 6) Plain-reply fallback records (direct and quoted) still match main-timeline follow-ups by root_id.
     appConfig.replyInThreadUnsupported = true
-    await pushMsg('om_fb_direct', '@_user_1 start direct fallback')
+    await pushMsg('om_fb_direct', '@_user_1 start direct fallback', {
+      create_time: '1700000001000'
+    })
     await vi.waitFor(() => expect(deliveries).toHaveLength(5))
     await pushMsg(
       'om_fb_direct_followup',
       'direct follow up',
-      { parent_id: 'om_fb_direct', root_id: 'om_fb_direct' },
+      { parent_id: 'om_fb_direct', root_id: 'om_fb_direct', create_time: '1700000001500' },
       false
     )
     await vi.waitFor(() => expect(deliveries).toHaveLength(6))
     const directFbExtId = larkConversationExternalId(APP_ID, 'om_fb_direct')
     expect(deliveries.slice(4, 6).map((d) => d.externalId)).toEqual([directFbExtId, directFbExtId])
 
+    // 6b) A fallback conversation whose root later gains a real thread_id keeps its conversation and watermarked history.
+    await pushMsg(
+      'om_fb_late_followup',
+      'late thread follow up',
+      {
+        thread_id: 'omt_late',
+        parent_id: 'om_fb_direct',
+        root_id: 'om_fb_direct',
+        create_time: '1700000003000'
+      },
+      false
+    )
+    await vi.waitFor(() => expect(deliveries).toHaveLength(7))
+    expect(deliveries[6]!.externalId).toBe(directFbExtId)
+    expect(deliveries[6]!.text).toBe('late thread follow up')
+    expect(deliveries[6]!.asker?.context).toEqual([
+      { kind: 'earlier', userId: 'ou_owner_mira', name: 'Mira', text: 'late thread note' }
+    ])
+
     await pushMsg('om_fb_quoted', '@_user_1 start quoted fallback', {
       parent_id: 'om_fb_orig',
       root_id: 'om_fb_orig'
     })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(7))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(8))
     await pushMsg(
       'om_fb_quoted_followup',
       'quoted follow up',
       { parent_id: 'om_fb_quoted', root_id: 'om_fb_orig' },
       false
     )
-    await vi.waitFor(() => expect(deliveries).toHaveLength(8))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(9))
     const quotedFbExtId = larkConversationExternalId(APP_ID, 'om_fb_quoted')
-    expect(deliveries.slice(6, 8).map((d) => d.externalId)).toEqual([quotedFbExtId, quotedFbExtId])
+    expect(deliveries.slice(7, 9).map((d) => d.externalId)).toEqual([quotedFbExtId, quotedFbExtId])
 
     // 7) Fallback sharing root_id with an earlier omt_* thread is not hidden by the native record.
     await pushMsg('om_fb_same_root', '@_user_1 fallback on tracked root', {
       parent_id: 'om_tracked_root',
       root_id: 'om_tracked_root'
     })
-    await vi.waitFor(() => expect(deliveries).toHaveLength(9))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(10))
     await pushMsg(
       'om_fb_same_root_followup',
       'follow up on shared root',
       { parent_id: 'om_fb_same_root', root_id: 'om_tracked_root' },
       false
     )
-    await vi.waitFor(() => expect(deliveries).toHaveLength(10))
+    await vi.waitFor(() => expect(deliveries).toHaveLength(11))
     const sharedRootFbExtId = larkConversationExternalId(APP_ID, 'om_fb_same_root')
-    expect(deliveries.slice(8, 10).map((d) => d.externalId)).toEqual([
+    expect(deliveries.slice(9, 11).map((d) => d.externalId)).toEqual([
       sharedRootFbExtId,
       sharedRootFbExtId
     ])

@@ -119,18 +119,21 @@ export class LarkRouter {
     const mentionedBot = Boolean(
       app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
     )
-    let thread = isGroup
-      ? this.deps.stateStore.findThread(
-          app.appId,
-          event.threadId ? { threadId: event.threadId } : { rootMessageId: event.rootId }
-        )
-      : null
-    // Main-timeline quotes lack thread_id; skip omt_* threads without hiding a fallback sharing root_id.
-    if (!event.threadId && thread?.threadId.startsWith('omt_')) {
-      thread =
-        this.deps.stateStore
-          .listThreadsForApp(app.appId)
-          .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ?? null
+    let thread =
+      isGroup && event.threadId
+        ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
+        : null
+    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    if (isGroup && !thread && event.rootId) {
+      const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
+      if (byRoot) {
+        thread = !byRoot.threadId.startsWith('omt_')
+          ? byRoot
+          : (this.deps.stateStore
+              .listThreadsForApp(app.appId)
+              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
+            null)
+      }
     }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
