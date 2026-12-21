@@ -462,7 +462,8 @@
       "removeFile": "Quitar {{name}}",
       "removeImage": "Quitar imagen",
       "uploadingFile": "Subiendo {{name}}",
-      "uploadingImage": "Subiendo imagen"
+      "uploadingImage": "Subiendo imagen",
+      "imageNumber": "Imagen #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Esperando a la terminal…"
@@ -615,7 +616,10 @@
       "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar cuenta de Google",
       "googleVerificationHelp": "Ayuda de verificación de Google",
-      "harnessSwitched": "Se cambió de {{from}} a {{to}}"
+      "harnessSwitched": "Se cambió de {{from}} a {{to}}",
+      "changedFromCli": "Cambiado desde la línea de comandos · {{when}}",
+      "changedInChat": "Cambiado en este chat · {{when}}",
+      "changedAt": "Cambiado · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI fallando en",
@@ -1681,6 +1685,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "Se cambiará a {{agent}} en tu próximo mensaje",
+      "viaCli": "vía CLI",
       "queuedMessageSwitchesTo": "El mensaje en cola cambia a {{agent}}",
       "currentAgent": "Actual",
       "pillLabelWithModel": "Cambia a {{agent}} en tu próximo mensaje, {{model}}",
@@ -1805,7 +1810,10 @@
     "unknown": "Desconocido",
     "waitingForHost": "Esperando al host…",
     "connectingToHost": "Conectando con el host…",
-    "loading": "Cargando…"
+    "loading": "Cargando…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} y {{last}}",
+    "listOr": "{{head}} o {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -2901,7 +2909,6 @@
       "add": "Añadir"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} no disponible en el móvil",
       "loadFolderFailed": "No se pudo cargar la carpeta",
       "loadedOfTotal": "{{loaded}} de {{total}}",
       "loading": "Cargando…",
@@ -3146,7 +3153,7 @@
     },
     "tabs": {
       "automations": "Automatizaciones",
-      "feed": "Actividad",
+      "feed": "Feed",
       "usage": "Uso",
       "agents": "Agentes",
       "bots": "Bots",
@@ -3204,8 +3211,8 @@
       "new": "Nuevo bot o grupo",
       "loading": "Cargando bots…",
       "unavailable": "Bots no disponibles",
-      "checkComputers": "Revisa las conexiones de tus equipos en Actividad.",
-      "openFeed": "Abrir Actividad",
+      "checkComputers": "Revisa las conexiones de tus equipos en la pestaña Feed.",
+      "openFeed": "Abrir Feed",
       "pairTitle": "Bots en tu teléfono",
       "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
@@ -3234,7 +3241,9 @@
     "start": {
       "title": "Empezar",
       "sideChatWith": "Chat secundario con",
-      "allBots": "Todos los bots"
+      "allBots": "Todos los bots",
+      "search": "Buscar",
+      "noBots": "No hay bots"
     },
     "more": {
       "tasksNeedsComputer": "Conecta un equipo para ver sus tareas",
@@ -6568,6 +6577,7 @@
       "setupSubtitle": "{{name}} requiere que decidas si ejecutar la configuración antes de crear este espacio de trabajo.",
       "setupTitle": "¿Ejecutar script de configuración?",
       "skipSetupAndCreate": "Crear sin configuración",
+      "loadApprovalsFailed": "No se pudieron cargar las aprobaciones actuales de orca.yaml.",
       "trustFailed": "No se pudo marcar el script de configuración como de confianza."
     },
     "worktreeCreateRetry": {
@@ -7075,6 +7085,7 @@
       },
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
       "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
+      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "botsOff": "Los bots están desactivados en Ajustes, así que Orca omitió esta ejecución.",
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
@@ -7483,7 +7494,7 @@
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
       "seenAgo": "Visto hace {{ago}}",
       "seenJustNow": "Visto ahora mismo",
-      "clear": "Limpiar",
+      "clearAll": "Limpiar todo",
       "idle": "Inactivo",
       "results": "Resultados",
       "needYouCount_one": "{{count}} requiere tu atención",
@@ -10524,7 +10535,15 @@
     "filteredTitle": "Ningún espacio de trabajo coincide con estos filtros",
     "clearFilters": "Borrar filtros",
     "emptyBody": "Crea un espacio de trabajo y aparecerá aquí.",
-    "search": "Buscar espacios de trabajo"
+    "search": "Buscar espacios de trabajo",
+    "simple": {
+      "children_many": "{{count}} espacios de trabajo hijos",
+      "children_one": "{{count}} espacio de trabajo hijo",
+      "children_other": "{{count}} espacios de trabajo hijos",
+      "more": "{{count}} más",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Mostrar menos"
+    }
   },
   "crashReport": {
     "sent": "Informe de fallo enviado.",
@@ -10534,8 +10553,16 @@
     "closedSummary": "Envía un informe que respeta tu privacidad para que podamos solucionarlo.",
     "uiErrorNotesPlaceholder": "Opcional: ¿qué estabas haciendo antes de este error de interfaz?",
     "closedNotesQuestion": "¿Qué estabas haciendo? (opcional)",
+    "notSent": "No se envió el informe de fallo. Comprueba tu conexión e inténtalo de nuevo.",
     "details": "Detalles",
     "sendReport": "Enviar informe",
+    "test": {
+      "title": "Prueba de fallos",
+      "message": "Para comprobar los informes de fallos. Cada prueba provoca un fallo intencionado en la aplicación.",
+      "screen": "Provocar un fallo en esta pantalla",
+      "native": "Provocar un fallo en el código nativo",
+      "app": "Provocar un fallo grave en la aplicación"
+    },
     "dontSend": "No enviar"
   }
 }

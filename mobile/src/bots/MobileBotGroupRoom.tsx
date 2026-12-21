@@ -243,14 +243,13 @@ export function MobileBotGroupRoom({
             transcript.timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
-                onPostLayout={onPostLayout}
                 message={message}
                 client={client}
                 hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
                 botFolderById={botFolderById}
                 sessions={sessions}
-                fontScale={fontScale}
+                {...{ fontScale, onPostLayout }}
                 onStop={(botId) => void stop(botId)}
                 onReply={(botId) =>
                   group && setDraft(botGroupReplyDraft(botId, draft, group, bots))
@@ -392,6 +391,7 @@ export function MobileBotGroupRoom({
       ) : null}
       {menu === 'members' && group ? (
         <MobileBotGroupMembers
+          place={place}
           key={`${group.id}:${group.revision}`}
           group={group}
           bots={bots}

@@ -1,7 +1,3 @@
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
-import type { TerminalState } from './terminal-state'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -68,37 +64,3 @@ export type HydrateWorkspaceSessionOptions = {
   /** Runtime partitions the cold read loaded; omitted leaves the store's copy. */
   hydratedRuntimeSessionHostIds?: ExecutionHostId[]
 } & WorkspaceSessionHydrationOptions
-
-export type TerminalTabCreateOptions = {
-  pendingActivationSpawn?: boolean
-  initialPtyId?: string
-  executionFacts?: TerminalCreationExecutionFacts
-  /** Stable leaf identity: an already-live pane's, or a host launch's pane before its process. */
-  initialLeafId?: string
-  /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
-  pendingStartup?: TerminalState['pendingStartupByTabId'][string]
-  /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
-  initialCwd?: string
-  /** Published atomically with pendingStartup for automatic resume ownership. */
-  automaticResumeClaim?: AutomaticAgentResumeClaim
-  activate?: boolean
-  /** Let the initiating menu own focus, even when main draws this tab later. */
-  autoFocus?: boolean
-  /** Places the new tab immediately after this in-group tab on initial draw and in main. */
-  afterTabId?: string
-  /** Creates the tab in a new split group instead of targetGroupId. */
-  split?: TabSplitTarget
-  recordInteraction?: boolean
-  id?: string
-  /** `id` is a mirrored host tab's `web-terminal-` id, minted here and never taken from IPC. */
-  mirroredHostTab?: boolean
-  launchAgent?: TuiAgent
-  /** The pane a host `agent.launch` laid out before its agent existed, while its fate is open. */
-  agentLaunchPane?: TerminalTab['agentLaunchPane']
-  quickCommandLabel?: string | null
-  viewMode?: Tab['viewMode']
-  startupCwd?: string
-  forceHostRuntime?: boolean
-  /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
-  drawLocally?: boolean
-}

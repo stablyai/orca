@@ -454,7 +454,8 @@
       "removeFile": "「{{name}}」を削除",
       "uploadingImage": "画像をアップロード中",
       "removeImage": "画像を削除",
-      "uploadingFile": "「{{name}}」をアップロード中"
+      "uploadingFile": "「{{name}}」をアップロード中",
+      "imageNumber": "画像 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "ターミナルを待っています…"
@@ -607,7 +608,10 @@
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
       "verifyGoogleAccount": "Google アカウントを確認",
       "googleVerificationHelp": "Google 確認のヘルプ",
-      "harnessSwitched": "{{from}} から {{to}} に切り替えました"
+      "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+      "changedFromCli": "コマンドラインから変更 · {{when}}",
+      "changedInChat": "このチャットで変更 · {{when}}",
+      "changedAt": "変更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -1631,6 +1635,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+      "viaCli": "CLI 経由",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",
       "pillLabelWithModel": "次のメッセージで {{agent}} に切り替わります、{{model}}",
@@ -1750,7 +1755,10 @@
     "unknown": "不明",
     "waitingForHost": "ホストの接続待ち…",
     "connectingToHost": "ホストに接続中…",
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}と{{last}}",
+    "listOr": "{{head}}または{{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -2826,7 +2834,6 @@
       "add": "追加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "「{{name}}」はモバイルでは利用できません",
       "loadFolderFailed": "フォルダーを読み込めませんでした",
       "loadedOfTotal": "{{total}} 件中 {{loaded}} 件",
       "loading": "読み込み中…",
@@ -3151,7 +3158,9 @@
     "start": {
       "title": "新規作成",
       "sideChatWith": "サイドチャットを始める",
-      "allBots": "すべての Bots"
+      "allBots": "すべての Bots",
+      "search": "検索",
+      "noBots": "ボットはありません"
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
@@ -6397,6 +6406,7 @@
       "setupSubtitle": "{{name}} でこのワークスペースを作成する前に、セットアップの実行有無を選択してください。",
       "setupTitle": "セットアップスクリプトを実行しますか?",
       "skipSetupAndCreate": "セットアップなしで作成",
+      "loadApprovalsFailed": "現在の orca.yaml の承認状態を読み込めませんでした。",
       "trustFailed": "セットアップスクリプトの信頼設定に失敗しました。"
     },
     "worktreeCreateRetry": {
@@ -6897,6 +6907,7 @@
       },
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行では起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。起動中は以降の実行が行われます。",
       "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "botsOff": "設定でボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botsOffByTeam": "チームによってボットがオフになっているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
@@ -7300,7 +7311,7 @@
       "offlineSeenJustNow": "オフライン · 最終確認 たった今",
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
-      "clear": "クリア",
+      "clearAll": "すべてクリア",
       "idle": "アイドル",
       "results": "検索結果",
       "needYouCount_one": "{{count}} 件が確認待ち",
@@ -10307,7 +10318,14 @@
     "filteredTitle": "このフィルターに一致するワークスペースはありません",
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
-    "search": "ワークスペースを検索"
+    "search": "ワークスペースを検索",
+    "simple": {
+      "children_one": "子ワークスペース {{count}} 件",
+      "children_other": "子ワークスペース {{count}} 件",
+      "more": "ほか {{count}} 件",
+      "pullRequest": "プルリクエスト {{state}}",
+      "showFewer": "表示を減らす"
+    }
   },
   "crashReport": {
     "sent": "クラッシュレポートが送信されました。",
@@ -10317,8 +10335,16 @@
     "closedSummary": "修正に役立つ、プライバシーに配慮したレポートを送信してください。",
     "uiErrorNotesPlaceholder": "任意: この UI エラーの前に何をしていましたか？",
     "closedNotesQuestion": "何をしていましたか?（任意）",
+    "notSent": "クラッシュレポートが送信されませんでした。接続を確認して、もう一度お試しください。",
     "details": "詳細",
     "sendReport": "レポートを送信",
+    "test": {
+      "title": "クラッシュテスト",
+      "message": "クラッシュレポートを確認するためのテストです。どのテストでもアプリに意図的に障害を発生させます。",
+      "screen": "この画面でエラーを発生させる",
+      "native": "ネイティブコードをクラッシュさせる",
+      "app": "アプリをクラッシュさせる"
+    },
     "dontSend": "送信しない"
   }
 }

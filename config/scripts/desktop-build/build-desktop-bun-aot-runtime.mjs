@@ -24,6 +24,8 @@ import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+import { resolveBundledBunAotCliVersion } from '../../bundled-bun-aot-runtime.cjs'
+import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -85,7 +87,8 @@ const bundledWorkerEntries = [
   join(ROOT, 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts')
 ]
 
-const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
 
 const buildHashPath = join(outDir, '.build-hash')
 const sha256Path = `${runtimeBinPath}.sha256`
@@ -202,7 +205,9 @@ try {
   const fullSha256 = createHash('sha256').update(binaryBytes).digest('hex')
   const buildHash = fullSha256.slice(0, 16)
   const rawMb = (statSync(buildBinPath).size / (1024 * 1024)).toFixed(1)
-  const gzipMb = (gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)
+  const gzipInfo = isReleaseAsset
+    ? ''
+    : `, gzip=${(gzipSync(binaryBytes, { level: 6 }).length / (1024 * 1024)).toFixed(1)}MB`
 
   if (shouldSmoke || recordOrder) {
     const isolatedCwd = mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-smoke-'))
@@ -456,11 +461,7 @@ try {
       })
       const utilityMs = (performance.now() - utilityStart).toFixed(1)
       const scannerStart = performance.now()
-      const isolatedRoots = {
-        claudeDirs: [join(isolatedCwd, 'empty-claude')],
-        codexDirs: [join(isolatedCwd, 'empty-codex')],
-        wslHomeDirs: []
-      }
+      const fixture = await createScannerSmokeFixture(isolatedCwd, recordOrder)
       await new Promise((resolveScanner, rejectScanner) => {
         const child = spawn(
           buildBinPath,
@@ -468,20 +469,12 @@ try {
           {
             cwd: isolatedCwd,
             stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-            env: {
-              ...process.env,
-              HOME: isolatedCwd,
-              USERPROFILE: isolatedCwd,
-              XDG_DATA_HOME: join(isolatedCwd, 'xdg-data'),
-              XDG_CONFIG_HOME: join(isolatedCwd, 'xdg-config'),
-              APPDATA: join(isolatedCwd, 'appdata'),
-              LOCALAPPDATA: join(isolatedCwd, 'localappdata'),
-              ...orderEnv('scanner')
-            }
+            env: { ...fixture.env, ...orderEnv('scanner') }
           }
         )
         let stderr = ''
         let settled = false
+        let querySent = false
         const settle = (signal, error) => {
           if (settled) {
             return
@@ -515,25 +508,34 @@ try {
           if (settled || !raw || typeof raw !== 'object') {
             return
           }
+          const searchReady = recordOrder
+            ? raw.type === 'searchState' && raw.idle
+            : raw.type === 'ready'
           if (raw.type === 'sessionSearchRoots' && typeof raw.id === 'number') {
-            child.send({ type: 'sessionSearchRoots', id: raw.id, roots: isolatedRoots })
-          } else if (raw.type === 'ready') {
+            child.send({ type: 'sessionSearchRoots', id: raw.id, roots: fixture.roots })
+          } else if (searchReady && !querySent) {
+            if (!fixture.isComplete(raw.status)) {
+              settle('SIGKILL', new Error('Incomplete scanner profile import'))
+              return
+            }
+            querySent = true
             child.send({
               type: 'request',
               id: 1,
               operation: 'searchSessions',
-              request: { query: 'smoke-test-probe', limit: 5 }
+              request: { query: fixture.query, limit: 5 }
             })
           } else if (raw.type === 'result' && raw.id === 1) {
             if (
               raw.operation !== 'searchSessions' ||
               raw.value?.kind !== 'results' ||
-              !Array.isArray(raw.value.hits)
+              !Array.isArray(raw.value.hits) ||
+              (recordOrder && raw.value.hits.length === 0)
             ) {
               settle(
                 'SIGKILL',
                 new Error(
-                  `session-scanner-service-entry searchSessions returned non-results payload: ${JSON.stringify(raw)} stderr=${stderr}`
+                  `session-scanner-service-entry searchSessions returned unexpected results: ${JSON.stringify(raw)} stderr=${stderr}`
                 )
               )
               return
@@ -566,8 +568,8 @@ try {
           sessionParseCache: null,
           sessionSearch: {
             databasePath: join(isolatedCwd, 'search.db'),
-            settings: { enabled: true, historyDays: 30 },
-            roots: isolatedRoots
+            settings: fixture.settings,
+            roots: fixture.roots
           }
         })
       })
@@ -606,7 +608,7 @@ try {
       writeFileSync(sha256Path, `${fullSha256}  ${binaryFileName}\n`)
     }
     console.log(
-      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB, gzip=${gzipMb}MB, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
+      `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB${gzipInfo}, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`
     )
   }
 } finally {
