@@ -21,7 +21,10 @@ import {
 } from '../workers/launch/worker-dispatch-preamble'
 import type { RuntimeAgentPromptWriteOptions } from '../../terminal/input/agent-prompt-write-options'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredTurnPromptPluginHook } from './structured-turn-prompt-plugin-hook'
+import {
+  checkPromptDecisionAgent,
+  structuredTurnPromptPluginHook
+} from './structured-turn-prompt-plugin-hook'
 
 /** now steers a running turn; queue holds busy-chat input until its turn ends. */
 export type AgentTurnDelivery = 'queue' | 'now'
@@ -167,14 +170,17 @@ async function sendStructuredSessionTurn(
   send: StructuredSessionTurnSend
 ): Promise<StructuredSessionTurnOutcome> {
   const { turn } = send
-  const body = await structuredTurnPromptPluginHook({
+  const decision = {
     sessionId: send.sessionId,
     operationId: turn.operationId,
+    ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {}),
+    readRecord: (sessionId: string) =>
+      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+  }
+  const body = await structuredTurnPromptPluginHook({
+    ...decision,
     body: turn.body,
     ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
-    ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {}),
-    readRecord: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null,
     readSent: async () => {
       const reads = await getStructuredAgentSessionHost()?.journalReads(send.sessionId)
       const [sent] = reads ? await reads.historySourceItems([turn.operationId]) : []
@@ -196,7 +202,10 @@ async function sendStructuredSessionTurn(
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
-      ...(turn.admitting ? { admitting: turn.admitting } : {}),
+      admitting: () => {
+        checkPromptDecisionAgent(decision)
+        turn.admitting?.()
+      },
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})

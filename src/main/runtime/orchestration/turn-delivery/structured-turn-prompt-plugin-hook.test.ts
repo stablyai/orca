@@ -4,7 +4,10 @@ import {
   PluginHookDeniedError,
   setPluginHookRunner
 } from '../../../plugins/hooks/plugin-hook-dispatch'
-import { structuredTurnPromptPluginHook } from './structured-turn-prompt-plugin-hook'
+import {
+  checkPromptDecisionAgent,
+  structuredTurnPromptPluginHook
+} from './structured-turn-prompt-plugin-hook'
 
 const record = {
   provider: 'claude',
@@ -226,5 +229,51 @@ describe('structuredTurnPromptPluginHook', () => {
     })
 
     expect(agents).toEqual(['gemini', 'codex'])
+  })
+
+  it('refuses a send whose agent keeps changing, or changes before admission, and asks again on retry', async () => {
+    let staged = 0
+    let asked = 0
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        asked += 1
+        staged += 1
+        return Promise.resolve({ kind: 'continue', payload })
+      }
+    })
+    const restaged = {
+      sessionId: 'chat-1',
+      readRecord: () => ({ ...record, stagedTargetSelection: { agent: `agent-${staged}` } })
+    }
+
+    await expect(
+      structuredTurnPromptPluginHook({ ...restaged, operationId: 'op-spin', body: slackMessage })
+    ).rejects.toBeInstanceOf(PluginHookDeniedError)
+    expect(asked).toBe(3)
+
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        asked += 1
+        return Promise.resolve({ kind: 'continue', payload })
+      }
+    })
+    await structuredTurnPromptPluginHook({
+      ...restaged,
+      operationId: 'op-late',
+      body: slackMessage
+    })
+    expect(() => checkPromptDecisionAgent({ ...restaged, operationId: 'op-late' })).not.toThrow()
+    staged += 1
+    expect(() => checkPromptDecisionAgent({ ...restaged, operationId: 'op-late' })).toThrow(
+      PluginHookDeniedError
+    )
+    await structuredTurnPromptPluginHook({
+      ...restaged,
+      operationId: 'op-late',
+      body: slackMessage
+    })
+    expect(asked).toBe(5)
   })
 })
