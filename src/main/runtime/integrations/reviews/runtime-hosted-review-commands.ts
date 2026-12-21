@@ -44,6 +44,7 @@ import {
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { runCreateStackedHostedReview } from './create-stacked-hosted-review-command'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
 export type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
 export type RuntimeHostedReviewCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
@@ -157,20 +158,25 @@ export class RuntimeHostedReviewCommands {
       localGitOptions: lookupOptions.localGitExecOptions,
       isSelected: reason === 'swr' && userRefresh !== true && selected
     }
-    const prepared = await preparePRBranchRead(
+    const outcome = await readGitHubRepoPathUnlessWslStopped(
       repo.path,
-      branch,
-      linkedPRNumber ?? null,
-      connectionId,
-      linkedPRNumber == null ? (fallbackPRNumber ?? null) : null,
-      lookupOptions
+      lookupOptions.localGitExecOptions?.wslDistro,
+      async () => {
+        const prepared = await preparePRBranchRead(
+          repo.path,
+          branch,
+          linkedPRNumber ?? null,
+          connectionId,
+          linkedPRNumber == null ? (fallbackPRNumber ?? null) : null,
+          lookupOptions
+        )
+        return reason === 'swr' && userRefresh !== true
+          ? runHostedPRSnapshot(candidate, prepared, deadline, signal, acceptRevalidationOnly)
+          : runHostedPRRead(candidate, prepared)
+      },
+      _wakeWslDistro ? { wake: true } : {}
     )
-    if (reason === 'swr' && userRefresh !== true) {
-      return recordOutcome(
-        await runHostedPRSnapshot(candidate, prepared, deadline, signal, acceptRevalidationOnly)
-      )
-    }
-    return recordOutcome(await runHostedPRRead(candidate, prepared))
+    return recordOutcome(outcome)
   }
 
   async detectHostedReviewProvider(repoSelector: string): Promise<HostedReviewProvider> {
