@@ -66,6 +66,10 @@ function pings(): number {
   return commands.filter(([command, what]) => command === 'get' && what === 'url').length
 }
 
+function stops(): number {
+  return commands.filter(([command, what]) => command === 'record' && what === 'stop').length
+}
+
 function reply(cb: ExecFileCallback, data: unknown): void {
   cb(null, JSON.stringify({ success: true, data }), '')
 }
@@ -165,14 +169,16 @@ it('sends nothing for a take that a stop queued ahead of the renewal ended', asy
   expect(pings()).toBe(0)
 })
 
-it('stops renewing an agent take once Browser Use is turned off', async () => {
+it('stops and saves an agent take at its next renewal once Browser Use is turned off', async () => {
   let allowed = true
   setAgentBrowserUseEnabledResolver(() => allowed)
   await startTake((start) => runWithActiveRpcCaller({ kind: 'local-cli' }, start))
   allowed = false
 
+  await vi.advanceTimersByTimeAsync(IDLE_MS)
+  expect([pings(), stops()]).toEqual([0, 1])
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
-  expect(pings()).toBe(0)
+  expect([pings(), stops()]).toEqual([0, 1])
 })
 
 it('stops renewing once the page closes', async () => {
@@ -184,12 +190,15 @@ it('stops renewing once the page closes', async () => {
   expect(pings()).toBe(1)
 })
 
-it('stops renewing a take nobody stopped an hour after it started', async () => {
+it('stops and saves a take nobody stopped exactly an hour after it started', async () => {
   await startTake()
-  await vi.advanceTimersByTimeAsync(60 * 60_000)
+  await vi.advanceTimersByTimeAsync(60 * 60_000 - 1)
   const renewals = pings()
   expect(renewals).toBeGreaterThan(0)
+  expect(stops()).toBe(0)
 
+  await vi.advanceTimersByTimeAsync(1)
+  expect(stops()).toBe(1)
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
-  expect(pings()).toBe(renewals)
+  expect([pings(), stops()]).toEqual([renewals, 1])
 })

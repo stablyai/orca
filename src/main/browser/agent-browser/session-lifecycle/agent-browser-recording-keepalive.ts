@@ -2,14 +2,12 @@
 // timeout, so a take left without commands for that long would end with its daemon before
 // `record stop` saves it. While a take runs, a read-only command lands shortly before then.
 
-/**
- * Orca stops renewing a take's session this long after `record start`, so a forgotten take
- * can't record forever. This ends the renewal, not the take: the session then idles out as
- * usual, an idle timeout after the page's last command.
- */
-const RECORDING_KEEPALIVE_LIMIT_MS = 60 * 60 * 1000
+/** Orca stops and saves a take this long after `record start`, so a forgotten take can't record forever. */
+const RECORDING_LIMIT_MS = 60 * 60 * 1000
 // Lands this far ahead of retirement so a command still running on the page can finish first.
 const MAX_KEEPALIVE_MARGIN_MS = 60_000
+const RENEW: readonly string[] = ['get', 'url']
+const FINISH: readonly string[] = ['record', 'stop']
 
 /**
  * How a passthrough command ended: `ok`; `refused`, when the helper answered with an error; or
@@ -21,8 +19,11 @@ type RecordingKeepaliveHost = {
   readonly idleTimeoutMs: number | null
   /** Undefined once the session is gone. */
   lastCommandAt(sessionName: string): number | undefined
-  /** Runs `beforeSend` in the page's turn and sends nothing when it returns false. */
-  ping(sessionName: string, beforeSend: () => boolean): Promise<void>
+  /** Calls `choose` in the page's turn, sends what it returns and resolves to it; null sends nothing. */
+  send(
+    sessionName: string,
+    choose: () => readonly string[] | null
+  ): Promise<readonly string[] | null>
   /** The admission check of the command starting the take; it throws once that is withdrawn. */
   captureAdmission(): () => void
 }
@@ -65,69 +66,88 @@ export class AgentBrowserRecordingKeepalive {
 
   private start(sessionName: string): void {
     this.stop(sessionName)
-    if (this.host.idleTimeoutMs === null) {
-      return
-    }
     const take: Take = {
-      endsAt: Date.now() + RECORDING_KEEPALIVE_LIMIT_MS,
+      endsAt: Date.now() + RECORDING_LIMIT_MS,
       admit: this.host.captureAdmission()
     }
     this.takes.set(sessionName, take)
     this.arm(sessionName, take)
   }
 
+  private isCurrent(sessionName: string, take: Take): boolean {
+    return this.takes.get(sessionName) === take
+  }
+
+  /** When the next renewal is due; never without an idle timeout. */
   private dueAt(lastCommandAt: number): number {
-    const idle = this.host.idleTimeoutMs ?? 0
+    const idle = this.host.idleTimeoutMs
+    if (idle === null) {
+      return Infinity
+    }
     return lastCommandAt + idle - Math.min(MAX_KEEPALIVE_MARGIN_MS, idle / 5)
   }
 
-  // `since` counts a ping that just landed even if the session's clock did not move.
+  // `since` counts a renewal that just landed even if the session's clock did not move.
   private arm(sessionName: string, take: Take, since = 0): void {
     const last = this.host.lastCommandAt(sessionName)
     if (last === undefined) {
       this.stop(sessionName)
       return
     }
+    // Wakes at the limit too, so the take ends then rather than at the next renewal.
+    const wakeAt = Math.min(this.dueAt(Math.max(last, since)), take.endsAt)
     take.timer = setTimeout(
       () => void this.fire(sessionName, take),
-      Math.max(0, this.dueAt(Math.max(last, since)) - Date.now())
+      Math.max(0, wakeAt - Date.now())
     )
     take.timer.unref?.()
   }
 
   private async fire(sessionName: string, take: Take): Promise<void> {
-    if (this.takes.get(sessionName) !== take) {
+    if (!this.isCurrent(sessionName, take)) {
       return
     }
     const last = this.host.lastCommandAt(sessionName)
-    if (last === undefined || Date.now() >= take.endsAt) {
+    if (last === undefined) {
       this.stop(sessionName)
       return
     }
-    let since = 0
     // A command since this was armed already reset the daemon's timer.
-    if (this.dueAt(last) <= Date.now()) {
-      since = Date.now()
-      // Rechecked in the page's turn: a stop, restart or teardown queued ahead may have ended the take.
-      const beforeSend = (): boolean => {
-        if (this.takes.get(sessionName) !== take) {
-          return false
-        }
-        take.admit()
-        return true
-      }
-      try {
-        await this.host.ping(sessionName, beforeSend)
-      } catch {
-        // Browser Use was withdrawn, or the session or its daemon is gone.
-        if (this.takes.get(sessionName) === take) {
-          this.stop(sessionName)
-        }
-        return
-      }
+    if (Date.now() < take.endsAt && this.dueAt(last) > Date.now()) {
+      this.arm(sessionName, take)
+      return
     }
-    if (this.takes.get(sessionName) === take) {
-      this.arm(sessionName, take, since)
+    let sent: readonly string[] | null
+    try {
+      sent = await this.host.send(sessionName, () => this.choose(sessionName, take))
+    } catch {
+      // The session or its daemon is gone.
+      if (this.isCurrent(sessionName, take)) {
+        this.stop(sessionName)
+      }
+      return
     }
+    if (sent === FINISH) {
+      this.stop(sessionName)
+    } else if (sent === RENEW && this.isCurrent(sessionName, take)) {
+      this.arm(sessionName, take, Date.now())
+    }
+  }
+
+  // Chosen in the page's turn: a stop, restart or teardown queued ahead may have ended the take.
+  private choose(sessionName: string, take: Take): readonly string[] | null {
+    if (!this.isCurrent(sessionName, take)) {
+      return null
+    }
+    if (Date.now() >= take.endsAt) {
+      return FINISH
+    }
+    try {
+      take.admit()
+    } catch {
+      // Browser Use was withdrawn: end the capture now and keep what it recorded while allowed.
+      return FINISH
+    }
+    return RENEW
   }
 }

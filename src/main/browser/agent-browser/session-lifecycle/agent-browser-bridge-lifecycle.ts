@@ -13,15 +13,15 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
   protected readonly recordingKeepalive = new AgentBrowserRecordingKeepalive({
     idleTimeoutMs: this.agentBrowserIdleTimeoutMs,
     lastCommandAt: (sessionName) => this.sessions.get(sessionName)?.lastCommandAt,
-    ping: (sessionName, beforeSend) => this.pingRecordingSession(sessionName, beforeSend),
+    send: (sessionName, choose) => this.sendRecordingCommand(sessionName, choose),
     captureAdmission: captureBrowserUseAdmission
   })
 
-  /** A read-only command in the page's turn, which resets the daemon's idle timer; skipped when `beforeSend` says the take is gone. */
-  protected abstract pingRecordingSession(
+  /** Sends the keepalive's chosen command in the page's turn; nothing when `choose` says the take is gone. */
+  protected abstract sendRecordingCommand(
     sessionName: string,
-    beforeSend: () => boolean
-  ): Promise<void>
+    choose: () => readonly string[] | null
+  ): Promise<readonly string[] | null>
 
   async onTabClosed(webContentsId: number): Promise<void> {
     const browserPageId = this.resolveTabIdSafe(webContentsId)

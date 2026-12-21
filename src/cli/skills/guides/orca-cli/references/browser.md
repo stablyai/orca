@@ -78,7 +78,7 @@ ORCA record stop --page <browserPageId> --json
 ```
 
 - Get the page ready first, keep the take short, and always run `record stop`, even when a step fails: the video is complete only after it. It returns the `path`, `durationSeconds` and, for a local caller, `sizeBytes`.
-- Both commands need `--page`, the same id for each. While a take runs, Orca keeps that page's idle browser session from closing, so a slow or paused flow still saves. It stops doing so an hour after `record start`; the session then closes about 10 minutes after the page's last command, which ends the take unsaved, so run `record stop` before then.
+- Both commands need `--page`, the same id for each. While a take runs, Orca keeps the recording page's own browser session from closing when no commands reach it, so a slow or paused flow still saves. Orca stops the take itself and saves it to `--path` an hour after `record start`, or at the next idle check after Browser Use is turned off for an agent; a later `record stop` then reports that no recording is in progress.
 - ffmpeg must be on PATH on the machine running Orca (`brew install ffmpeg`, `apt install ffmpeg` or `winget install ffmpeg`). Ask the user before installing it.
 - The file is written on the Orca host, in a folder that already exists. With `--environment`, pass an absolute `--path` on that host.
 - Recording is not available for client-hosted pages, or from an SSH host using the desktop's browser; use `screenshot` there.
