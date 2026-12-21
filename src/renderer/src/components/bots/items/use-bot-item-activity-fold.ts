@@ -41,6 +41,10 @@ export function useBotItemBodyScroll({
 }) {
   const initialScrollPosition = useBotItemInitialScrollPosition()
   const readerMovedRef = useRef(false)
+  const [readerMoved, setReaderMoved] = useState(false)
+  const markReaderMoved = useCallback(() => {
+    setReaderMoved(true)
+  }, [])
   const follow = useBotTranscriptFollow({
     itemCount,
     isWorking: false,
@@ -59,7 +63,8 @@ export function useBotItemBodyScroll({
     follow.jumpToLatest,
     initialScrollPosition,
     shareViewer,
-    readerMovedRef
+    readerMovedRef,
+    markReaderMoved
   )
   const questionReveal = useBotItemQuestionReveal(follow.scrollRef, follow.scrollMessageToTop)
   return {
@@ -74,7 +79,7 @@ export function useBotItemBodyScroll({
       onLoadEarlier: view.loadEarlier,
       onExpandEarlier: follow.leaveEnd,
       onWindowDrawn: follow.repinIfFollowing,
-      readerMovedRef
+      readerMoved
     }
   }
 }
@@ -103,7 +108,7 @@ export function useBotItemActivityFold({
   waitingLoading,
   refreshed,
   onExpandEarlier,
-  readerMovedRef
+  readerMoved = false
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   entries: readonly BotItemActivityEntry[]
@@ -112,7 +117,7 @@ export function useBotItemActivityFold({
   waitingLoading: boolean
   refreshed: boolean
   onExpandEarlier?: () => void
-  readerMovedRef?: React.RefObject<boolean>
+  readerMoved?: boolean
 }) {
   const [foldVisit, setFoldVisit] = useState<DesktopActivityFoldVisit>({ kind: 'pending' })
   const lastReplyView = resolveBotItemLastReplyView(entries, initialScrollPosition, viewer)
@@ -120,7 +125,19 @@ export function useBotItemActivityFold({
   let nextFold: DesktopActivityFoldVisit = foldVisit
   if (initialScrollPosition === 'last-reply') {
     const canLatch = entries.length > 0 && !waitingLoading
-    if (foldVisit.kind === 'pending' && canLatch) {
+    const needsPendingLatch = foldVisit.kind === 'pending' && canLatch && !readerMoved
+    const needsFreshUpdate =
+      foldVisit.kind !== 'pending' &&
+      !foldVisit.refreshed &&
+      !(foldVisit.kind === 'open' && foldVisit.manual) &&
+      canLatch &&
+      refreshed &&
+      !readerMoved
+    if (foldVisit.kind === 'pending' && readerMoved) {
+      // Never collapse activity after the reader has already scrolled, pressed, or typed.
+      nextFold = { kind: 'open', expandBoundaryKey: null, refreshed: true, manual: true }
+    } else if (needsPendingLatch || needsFreshUpdate) {
+      // Adjust during render so Commit 1 DOM is already folded before the parent's initial scroll layout effect runs.
       const boundaryEntry = entries[lastReplyView.foldCutIndex]
       const expandEntry =
         lastReplyView.expandFromIndex !== null ? entries[lastReplyView.expandFromIndex] : undefined
@@ -141,46 +158,6 @@ export function useBotItemActivityFold({
   if (nextFold !== foldVisit) {
     setFoldVisit(nextFold)
   }
-
-  useLayoutEffect(() => {
-    if (initialScrollPosition !== 'last-reply') {
-      return
-    }
-    const canLatch = entries.length > 0 && !waitingLoading
-    const needsFreshUpdate =
-      canLatch &&
-      foldVisit.kind !== 'pending' &&
-      !foldVisit.refreshed &&
-      !(foldVisit.kind === 'open' && foldVisit.manual) &&
-      refreshed &&
-      !readerMovedRef?.current
-    if (!needsFreshUpdate) {
-      return
-    }
-    const boundaryEntry = entries[lastReplyView.foldCutIndex]
-    const expandEntry =
-      lastReplyView.expandFromIndex !== null ? entries[lastReplyView.expandFromIndex] : undefined
-    const expandBoundaryKey = expandEntry?.key ?? null
-    setFoldVisit(
-      lastReplyView.foldCutIndex > 0 && boundaryEntry
-        ? {
-            kind: 'before-entry',
-            boundaryKey: boundaryEntry.key,
-            expandBoundaryKey,
-            refreshed: true
-          }
-        : { kind: 'open', expandBoundaryKey, refreshed: true, manual: false }
-    )
-  }, [
-    initialScrollPosition,
-    entries,
-    waitingLoading,
-    foldVisit,
-    refreshed,
-    readerMovedRef,
-    lastReplyView.foldCutIndex,
-    lastReplyView.expandFromIndex
-  ])
 
   const boundaryIndex =
     initialScrollPosition === 'last-reply' && nextFold.kind === 'before-entry'

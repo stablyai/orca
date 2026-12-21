@@ -71,6 +71,7 @@ export function resolveMobileActivityFold({
   initialScrollPosition,
   initialScrollPositionReady,
   waitingLoading,
+  readerMoved = false,
   viewer,
   foldVisit
 }: {
@@ -79,6 +80,7 @@ export function resolveMobileActivityFold({
   initialScrollPosition: BotItemInitialScrollPosition
   initialScrollPositionReady: boolean
   waitingLoading: boolean
+  readerMoved?: boolean
   viewer?: BotItemScrollViewer
   foldVisit: MobileActivityFoldVisit
 }) {
@@ -100,6 +102,9 @@ export function resolveMobileActivityFold({
       initialScrollPosition === 'last-reply'
         ? foldVisit
         : { kind: 'open', expandBoundaryKey: foldVisit.expandBoundaryKey }
+  } else if (readerMoved) {
+    // Never collapse activity after the reader has already scrolled or jumped during this visit.
+    nextFold = { kind: 'open', expandBoundaryKey: null }
   } else if (initialScrollPositionReady && entries.length > 0 && !waitingLoading) {
     if (initialScrollPosition === 'last-reply') {
       const boundaryEntry = entries[lastReplyView.foldCutIndex]

@@ -198,7 +198,8 @@ export function useScrollToInitialBotItemQuestion(
   jumpToLatest?: () => void,
   initialScrollPositionOverride?: BotItemInitialScrollPosition,
   shareViewer?: Bot['shareViewer'],
-  externalReaderMovedRef?: RefObject<boolean>
+  externalReaderMovedRef?: RefObject<boolean>,
+  onReaderMoved?: () => void
 ): RefObject<HTMLDivElement | null> {
   const storedScroll = useAppStoreKey('settings', (s) => s?.botItemInitialScrollPosition)
   const viewerAccountId = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.userId)
@@ -222,6 +223,7 @@ export function useScrollToInitialBotItemQuestion(
   // Set once the reader scrolls, presses or types in the item; a fresh read then never moves them.
   const ownReaderMoved = useRef(false)
   const readerMoved = externalReaderMovedRef ?? ownReaderMoved
+  const notifyReaderMoved = useLatestHandler(() => onReaderMoved?.())
   // Where a scroll while the question shows alone left its card, below the header. Null at the end, with
   // the card below the pane, and with the fields above the Activity in view: nothing to keep in place.
   const leftAt = useRef<number | null>(null)
@@ -243,7 +245,10 @@ export function useScrollToInitialBotItemQuestion(
     const scrolled = (): void => noteScroll(scroller)
     scroller.addEventListener('scroll', scrolled, { passive: true })
     const moved = (): void => {
-      readerMoved.current = true
+      if (!readerMoved.current) {
+        readerMoved.current = true
+        notifyReaderMoved()
+      }
     }
     // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
     const pane = scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ?? scroller
@@ -258,7 +263,7 @@ export function useScrollToInitialBotItemQuestion(
       pane.removeEventListener('pointerdown', moved)
       pane.removeEventListener('keydown', moved)
     }
-  }, [scrollRef, readerMoved, noteScroll])
+  }, [scrollRef, readerMoved, noteScroll, notifyReaderMoved])
   useLayoutEffect(() => {
     const done = settled.current
     if (done?.final || !eventsRead || !activityMounted) {
@@ -289,14 +294,9 @@ export function useScrollToInitialBotItemQuestion(
         settled.current = { targetKey, final: refreshed }
         return
       }
-      if (initialTarget.kind === 'bottom') {
+      if (initialTarget.kind !== 'entry') {
         settled.current = { targetKey, final: refreshed }
-        jumpToLatest?.()
-        return
-      }
-      if (initialTarget.kind === 'top') {
-        settled.current = { targetKey, final: refreshed }
-        scrollToTop?.()
+        ;(initialTarget.kind === 'bottom' ? jumpToLatest : scrollToTop)?.()
         return
       }
       const slot = scrollRef.current?.querySelector<HTMLElement>(

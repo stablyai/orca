@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { botItemActivity } from './bot-item-activity'
-import { makeTestBotItem } from './bot-item.test-fixture'
-import type { BotItemEvent } from './bot-items'
+import { botItemActivity } from './items/bot-item-activity'
+import { makeTestBotItem } from './items/bot-item.test-fixture'
+import type { BotItemEvent } from './items/bot-items'
 import {
   isOwnBotItemComment,
   normalizeBotItemInitialScrollPosition,

@@ -192,7 +192,7 @@ export function BotItemActivityList({
   earlierFailed = false,
   onLoadEarlier,
   onExpandEarlier,
-  readerMovedRef
+  readerMoved = false
 }: {
   bot: Bot
   item: BotItem
@@ -217,7 +217,7 @@ export function BotItemActivityList({
   /** Called when folded earlier rows are expanded so tail-follow stops pulling the reader down. */
   onExpandEarlier?: () => void
   /** Shared reader-movement flag so cached->fresh reads never refold after user interaction. */
-  readerMovedRef?: React.RefObject<boolean>
+  readerMoved?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const offline = useBotItemOffline()
@@ -264,7 +264,7 @@ export function BotItemActivityList({
     waitingLoading,
     refreshed,
     onExpandEarlier,
-    readerMovedRef
+    readerMoved
   })
   const wait = item.status === 'waiting' ? item.wait : null
   const rows = shownEntries.map((entry) => ({

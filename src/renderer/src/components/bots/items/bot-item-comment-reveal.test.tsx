@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
+  BOT_ITEM_COMMENT_ATTRIBUTE,
   useBotItemQuestionReveal,
   useScrollToInitialBotItemQuestion
-} from './bot-item-comment-reveal'
+} from './comments/bot-item-comment-reveal'
 import {
   BOT_ITEM_ACTIVITY_EXPAND_EVENT,
   BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE,
   BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE
-} from './use-bot-item-activity-window'
-import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
+} from './activity/use-bot-item-activity-window'
 import type { BotItemViewRead } from './use-bot-item-view'
 
 vi.mock('@/store/use-app-store-keys', () => ({
@@ -104,6 +104,7 @@ it('does not call jumpToLatest on cached entry to fresh bottom transition if the
   const scrollMessageToTop = vi.fn()
   const scrollToTop = vi.fn()
   const jumpToLatest = vi.fn()
+  const onReaderMoved = vi.fn()
 
   const cachedEvents: BotItemEvent[] = [
     { id: 'e1', kind: 'commented', actor: OWNER, at: 1, data: { text: 'Owner first reply' } },
@@ -124,7 +125,10 @@ it('does not call jumpToLatest on cached entry to fresh bottom transition if the
         scrollMessageToTop,
         scrollToTop,
         jumpToLatest,
-        'last-reply'
+        'last-reply',
+        undefined,
+        undefined,
+        onReaderMoved
       ),
     { initialProps: { view: makeView(cachedEvents, false) } }
   )
@@ -134,7 +138,9 @@ it('does not call jumpToLatest on cached entry to fresh bottom transition if the
 
   act(() => {
     scroller.dispatchEvent(new WheelEvent('wheel'))
+    scroller.dispatchEvent(new WheelEvent('wheel'))
   })
+  expect(onReaderMoved).toHaveBeenCalledTimes(1)
 
   rerender({ view: makeView(freshEvents, true) })
 

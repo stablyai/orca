@@ -1,5 +1,5 @@
 import type { Bot } from '../bot-types'
-import type { BotItemActivityEntry } from './bot-item-activity'
+import type { BotItemActivityEntry } from './items/bot-item-activity'
 
 /** Where a bot item's Activity opens: at the bottom (default) or right after the owner's last reply. */
 export type BotItemInitialScrollPosition = 'bottom' | 'last-reply'
