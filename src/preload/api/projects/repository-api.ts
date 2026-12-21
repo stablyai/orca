@@ -96,6 +96,8 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      importedExternalWorktreePathsBase?: string[]
+      forgottenWorktreePathsRestore?: string[]
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>

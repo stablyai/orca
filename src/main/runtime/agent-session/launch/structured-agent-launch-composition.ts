@@ -19,6 +19,8 @@ import {
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
+import { createLaunchProject, type PinSessionProject } from '../../../bots/bot-launch-project'
+import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
   sealStructuredLaunchChildAsync,
@@ -38,23 +40,14 @@ export type StructuredAgentLaunchSources = {
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
-  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionEnv?: StructuredAgentSessionRuntimeDeps['resolveSessionEnv']
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
-  resolveInstructions?: (
-    record: AgentSessionRecord,
-    launchDirectory: string,
-    /** How to use the linked projects' skills, as `linkedSkillsSection` writes it; null for none. */
-    linkedSkills: string | null,
-    /** See `StructuredAgentDefinition.instructionsEachStart`. */
-    eachStart: boolean,
-    /** Pin the same binding's defaults when supplying project guidance for a spawn. */
-    pinSessionEnv?: (env: Record<string, string>) => void
-  ) => Promise<string | null>
+  resolveInstructions?: StructuredAgentSessionRuntimeDeps['resolveSessionInstructions']
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
@@ -63,13 +56,7 @@ export type StructuredAgentLaunchSources = {
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
-  resolveToolServers?: (
-    record: AgentSessionRecord,
-    launchDirectory: string,
-    /** The launch's agent runs under the terminal daemon, so its tools may reach a daemon front. */
-    relays: boolean,
-    spawnToken?: string
-  ) => Promise<SessionMcpTools>
+  resolveToolServers?: StructuredAgentSessionRuntimeDeps['resolveSessionToolServers']
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** A bot's own skill folders (skills/<name> in its home), for an agent to load directly; absent: none. */
@@ -126,7 +113,7 @@ export type StructuredLaunchRequest = {
 type ComposedLaunchFields = 'cwd' | 'env' | 'envToDelete' | 'commandEnv'
 
 export type StructuredAgentLaunchPart<L> = {
-  launch: Omit<L, ComposedLaunchFields>
+  launch: Omit<L, ComposedLaunchFields> & { release?: () => Promise<void> }
   /** The agent's environment, before the seal names the child. */
   env: Record<string, string>
   /** Agent-specific inherited keys to strip; composition adds the shared pane-identity keys. */
@@ -174,7 +161,7 @@ async function composedPart<L>(
   input: Pick<StructuredLaunchRequest, 'identity' | 'permissionMode' | 'start'> & {
     spawnToken?: string
   },
-  pinSessionEnv?: (env: Record<string, string>) => void
+  pinProject?: PinSessionProject
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
@@ -214,7 +201,7 @@ async function composedPart<L>(
             await launchDirectory(),
             linkedSkills,
             definition.instructionsEachStart,
-            pinSessionEnv
+            pinProject
           )
         : linkedSkills
     ),
@@ -224,7 +211,13 @@ async function composedPart<L>(
       const tools =
         readOnly || !sources.resolveToolServers
           ? SessionMcpTools.none
-          : await sources.resolveToolServers(record, cwd, relays && mayFront, spawnToken)
+          : await sources.resolveToolServers(
+              record,
+              cwd,
+              relays && mayFront,
+              spawnToken,
+              pinProject
+            )
       // An agent given a daemon start's tool front may only run under that start.
       pin(tools.front)
       return tools
@@ -273,33 +266,34 @@ export function composeStructuredLaunch<L>(
 ): StructuredAgentLaunchResolver<L> {
   return async (input) => {
     const { identity, spawnToken } = input
-    // Scope the snapshot to this spawn, including concurrent launches of the same session.
-    let pinnedEnv: Record<string, string> | undefined
-    const resolved = await composedPart(definition, sources, part, input, (env) => {
-      pinnedEnv = env
-    })
-    const record = admittedRecord(definition, sources.store, identity.sessionId)
-    const sessionEnv =
-      pinnedEnv ?? (sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null)
-    const child = await sealStructuredLaunchChildAsync({
-      agent: definition.agent,
-      sessionId: identity.sessionId,
-      spawnToken,
-      env: resolved.env,
-      inheritedEnvToDelete: resolved.inheritedEnvToDelete,
-      explicitLaunchEnv: resolved.explicitLaunchEnv,
-      sessionEnv,
-      cliRuntimeCommand: resolved.cliRuntimeCommand,
-      prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
-      logger: sources.logger
-    })
-    admittedRecord(definition, sources.store, identity.sessionId)
-    return {
-      ...resolved.launch,
-      cwd: resolved.cwd,
-      env: child.env,
-      envToDelete: child.envToDelete,
-      commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
+    const project = createLaunchProject()
+    const resolved = await composedPart(definition, sources, part, input, project.pin)
+    try {
+      const record = admittedRecord(definition, sources.store, identity.sessionId)
+      const sessionEnv = project.env ?? (await sources.resolveSessionEnv?.(record, project.pin))
+      const child = await sealStructuredLaunchChildAsync({
+        agent: definition.agent,
+        sessionId: identity.sessionId,
+        spawnToken,
+        env: resolved.env,
+        inheritedEnvToDelete: resolved.inheritedEnvToDelete,
+        explicitLaunchEnv: resolved.explicitLaunchEnv,
+        sessionEnv: sessionEnv ?? null,
+        cliRuntimeCommand: resolved.cliRuntimeCommand,
+        prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
+        logger: sources.logger
+      })
+      admittedRecord(definition, sources.store, identity.sessionId)
+      return {
+        ...resolved.launch,
+        cwd: resolved.cwd,
+        env: child.env,
+        envToDelete: child.envToDelete,
+        commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
+      }
+    } catch (error) {
+      await resolved.launch.release?.().catch(() => undefined)
+      throw error
     }
   }
 }
@@ -310,12 +304,8 @@ export function composeStructuredLaunchRead<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchReader<L> {
   return async (identity) => {
-    const { launch, cwd, env, inheritedEnvToDelete } = await composedPart(
-      definition,
-      sources,
-      part,
-      { identity }
-    )
+    const resolved = await composedPart(definition, sources, part, { identity })
+    const { launch, cwd, env, inheritedEnvToDelete } = resolved
     admittedRecord(definition, sources.store, identity.sessionId)
     return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
   }

@@ -4,6 +4,7 @@ import { getDefaultPersistedState } from '../../../../shared/orca-profiles/const
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
@@ -28,7 +29,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
-  orcaChatHistoryNoticeEligible: false
+  orcaChatHistoryNoticeEligible: false,
+  workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
 
 /** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */

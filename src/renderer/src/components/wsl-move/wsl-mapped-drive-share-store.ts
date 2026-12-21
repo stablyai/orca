@@ -117,6 +117,12 @@ export function useWslMappedDriveShare(path: string | null): string | null {
   return current
 }
 
+/** The share a drive-letter `path` maps to, as last answered, read outside render; never asks main. */
+export function readWslMappedDriveShare(path: string | null): string | null {
+  const letter = path ? wslMappedDriveLetterOf(path) : null
+  return letter ? (entries.get(letter)?.share ?? null) : null
+}
+
 /** The drive letter a drive-letter `path` sits on, upper-cased; null for any other path. */
 export function wslMappedDriveLetterOf(path: string): string | null {
   return DRIVE_PATH.exec(path)?.[1].toUpperCase() ?? null

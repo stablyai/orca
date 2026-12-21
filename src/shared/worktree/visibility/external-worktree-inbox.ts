@@ -59,6 +59,53 @@ export function forgottenPathsReleasedByImport(
     : {}
 }
 
+/**
+ * The import list a client read before choosing paths: main then applies only its change. A rollback
+ * names the forgotten paths its import released, so any it un-imports are forgotten again.
+ */
+export type ExternalWorktreeImportBase = {
+  importedExternalWorktreePathsBase?: string[]
+  forgottenWorktreePathsRestore?: string[]
+}
+
+/**
+ * Applies an import-list write to the saved row. With its base, only the paths the write adds or
+ * drops apply, so a stale copy cannot re-add a checkout forgotten since. Newly imported paths
+ * leave the forgotten list.
+ */
+export function applyExternalWorktreeImport(
+  repo: Pick<Repo, 'forgottenWorktreePaths' | 'importedExternalWorktreePaths'>,
+  updates: Pick<Repo, 'importedExternalWorktreePaths' | 'forgottenWorktreePaths'> &
+    ExternalWorktreeImportBase
+): void {
+  const base = updates.importedExternalWorktreePathsBase
+  const restore = updates.forgottenWorktreePathsRestore
+  delete updates.importedExternalWorktreePathsBase
+  delete updates.forgottenWorktreePathsRestore
+  const next = updates.importedExternalWorktreePaths
+  if (base && next) {
+    updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
+      mergeExternalWorktreeInboxPaths(
+        repo.importedExternalWorktreePaths,
+        subtractExternalWorktreeInboxPaths(next, base)
+      ),
+      subtractExternalWorktreeInboxPaths(base, next)
+    )
+  }
+  Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+  // Merged, so a forget made since is kept; a path imported again since stays imported.
+  const reForgotten = subtractExternalWorktreeInboxPaths(
+    restore ?? [],
+    updates.importedExternalWorktreePaths ?? repo.importedExternalWorktreePaths ?? []
+  )
+  if (reForgotten.length > 0) {
+    updates.forgottenWorktreePaths = mergeExternalWorktreeInboxPaths(
+      updates.forgottenWorktreePaths ?? repo.forgottenWorktreePaths,
+      reForgotten
+    )
+  }
+}
+
 export function getHiddenExternalWorktrees(
   detected: DetectedWorktreeListResult | undefined
 ): DetectedWorktree[] {

@@ -45,6 +45,7 @@ import {
 } from './bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
+  botMcpScope,
   getBotMcpWorkspaceKey,
   type BotSessionStore
 } from './bot-project-session-context'
@@ -199,21 +200,20 @@ export function botStructuredSessionWiring(
     }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
+  const getStore = () => deps.store()
   const baseInstructions = createBotSessionInstructionsResolver(turnContext, deps.imessageBotId)
   return {
-    resolveSessionInstructions: async (record, cwd, linkedSkills, eachStart, pinEnv) => {
+    resolveSessionInstructions: async (record, cwd, linkedSkills, eachStart, pin) => {
       const bot = ownSkills.noteSession(record)
       const base = await baseInstructions(bot, record, cwd, linkedSkills, eachStart)
-      return appendBotBoundProjectInstructions(
-        base,
-        bot,
-        deps.store,
-        record,
-        deps.rootOfSession,
-        pinEnv
-      )
+      return appendBotBoundProjectInstructions(base, bot, getStore, record, deps.rootOfSession, pin)
     },
-    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
+    resolveSessionEnv: (record, pin) => {
+      const bot = botOfRecord(record)
+      const store = getStore()
+      pin?.(bot, bot ? botMcpScope(bot, store).primary : undefined)
+      return resolveBotSessionEnv(bot, store)
+    },
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -231,13 +231,17 @@ export function botStructuredSessionWiring(
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
+    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken, pin) => {
       const bot = botOfRecord(record)
+      const scope = bot && botMcpScope(bot, getStore())
+      if (!bot || bot.hostMcpServers) {
+        pin?.(bot, scope?.primary)
+      }
       const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
+        ...(scope ? { workspaceKey: scope.workspaceKey } : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {

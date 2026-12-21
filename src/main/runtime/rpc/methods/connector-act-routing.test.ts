@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  registerLocalChatActions,
+  type LocalChatActions
+} from '../../../local-connectors/chat-actions'
 
 const { postConnectorAction } = vi.hoisted(() => ({ postConnectorAction: vi.fn() }))
 let sessionBot: { id: string; name: string } | null = { id: 'bot-1', name: 'Scout' }
@@ -42,6 +46,8 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
   } as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
 }
 
+const cleanups: (() => void)[] = []
+
 beforeEach(() => {
   sessionBot = { id: 'bot-1', name: 'Scout' }
   tidyUp = false
@@ -49,6 +55,12 @@ beforeEach(() => {
   wakingTarget = null
   postConnectorAction.mockReset()
   postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
+})
+
+afterEach(() => {
+  while (cleanups.length > 0) {
+    cleanups.pop()?.()
+  }
 })
 
 describe('connector.act scoped routing', () => {
@@ -205,6 +217,137 @@ describe('connector.act scoped routing', () => {
       )
     ).rejects.toMatchObject({
       code: 'cloud_lacks_actions',
+      message: expect.stringContaining('Nothing sent.')
+    })
+    expect(postConnectorAction).not.toHaveBeenCalled()
+  })
+
+  it('routes local desktop connectors locally without Orca Cloud and keeps session/look-around/tidy-up/wake context checks', async () => {
+    const act = vi.fn<LocalChatActions['act']>(async () => ({
+      ok: true,
+      result: { target: { ref: 'lark:cli_1:oc_2', label: 'Ops' } }
+    }))
+    cleanups.push(
+      registerLocalChatActions({
+        source: 'lark',
+        places: async () => [],
+        capabilities: async () => null,
+        act
+      })
+    )
+
+    const ok = await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'lark',
+        verb: 'post',
+        ref: 'lark:cli_1:oc_2',
+        args: { text: 'hello' }
+      },
+      makeContext({ features: null })
+    )
+    expect(ok).toEqual({ ok: true, result: { target: { ref: 'lark:cli_1:oc_2', label: 'Ops' } } })
+    expect(postConnectorAction).not.toHaveBeenCalled()
+
+    wakingTarget = { key: { source: 'lark', externalId: 'cli_1:oc_1' }, place: 'Ops' }
+    await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'lark',
+        verb: 'post',
+        ref: 'lark:cli_1:oc_2',
+        args: { text: 'from teammate' }
+      },
+      makeContext({ features: null })
+    )
+    expect(act.mock.calls[1]?.[1]).toMatchObject({ wakingTarget })
+
+    lookAround = true
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        {
+          sessionId: 's1',
+          source: 'lark',
+          verb: 'post',
+          ref: 'lark:cli_1:oc_2',
+          args: { text: 'nope' }
+        },
+        makeContext({ features: null })
+      )
+    ).rejects.toMatchObject({ code: 'look_around_reads_only' })
+    await CONNECTOR_ACT_METHOD.handler(
+      { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+      makeContext({ features: null })
+    )
+    expect(act).toHaveBeenCalledTimes(3)
+
+    lookAround = false
+    tidyUp = true
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+        makeContext({ features: null })
+      )
+    ).rejects.toMatchObject({ code: 'look_around_reads_only' })
+
+    tidyUp = false
+    sessionBot = null
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+        makeContext({ features: null })
+      )
+    ).rejects.toMatchObject({ code: 'not_a_bot_session' })
+  })
+
+  it('forwards context.signal to local chat adapters and short-circuits already-aborted requests', async () => {
+    const act = vi.fn(async () => ({ ok: true as const, result: {} }))
+    cleanups.push(
+      registerLocalChatActions({
+        source: 'lark',
+        places: async () => [],
+        capabilities: async () => null,
+        act
+      })
+    )
+    const controller = new AbortController()
+    await CONNECTOR_ACT_METHOD.handler(
+      { sessionId: 's1', source: 'lark', verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+      { ...makeContext({ features: null }), signal: controller.signal }
+    )
+    expect(act).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal: controller.signal })
+    )
+
+    controller.abort()
+    const aborted = await CONNECTOR_ACT_METHOD.handler(
+      {
+        sessionId: 's1',
+        source: 'lark',
+        verb: 'post',
+        ref: 'lark:cli_1:oc_2',
+        args: { text: 'x' }
+      },
+      { ...makeContext({ features: null }), signal: controller.signal }
+    )
+    expect(aborted).toMatchObject({ ok: false, refusal: 'request_aborted' })
+    expect(act).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a bare cross-app ref like ENG-42 against an explicit lark workspace even when source is omitted', async () => {
+    await expect(
+      CONNECTOR_ACT_METHOD.handler(
+        {
+          sessionId: 's1',
+          verb: 'find',
+          ref: 'ENG-42',
+          args: { workspace: 'lark:cli_1:workspace' }
+        },
+        makeContext({ features: ['actions', 'actions.source'] })
+      )
+    ).rejects.toMatchObject({
+      code: 'wrong_source',
       message: expect.stringContaining('Nothing sent.')
     })
     expect(postConnectorAction).not.toHaveBeenCalled()

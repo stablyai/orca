@@ -1,3 +1,4 @@
+import type { PinSessionProject } from '../../../bots/bot-launch-project'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -84,8 +85,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
-  /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */
-  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  /** Optional per-session defaults. A bot session only receives permitted project envVars. */
+  resolveSessionEnv?: (
+    record: AgentSessionRecord,
+    pinProject?: PinSessionProject
+  ) => Promise<Record<string, string>>
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   /** See `StructuredAgentLaunchSources.resolveInstructions`. */
@@ -94,18 +98,19 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     launchDirectory: string,
     linkedSkills: string | null,
     eachStart: boolean,
-    pinSessionEnv?: (env: Record<string, string>) => void
+    pinProject?: PinSessionProject
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
   prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
-  /** See `StructuredAgentLaunchSources.resolveToolServers`. */
+  /** The bot’s own tools and the host list. Only terminal daemon launches may use relays. */
   resolveSessionToolServers?: (
     record: AgentSessionRecord,
     launchDirectory: string,
     relays: boolean,
-    spawnToken?: string
+    spawnToken?: string,
+    pinProject?: PinSessionProject
   ) => Promise<SessionMcpTools>
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>

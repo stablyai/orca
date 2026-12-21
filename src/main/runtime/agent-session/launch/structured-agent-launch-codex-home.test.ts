@@ -5,6 +5,8 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -59,6 +61,35 @@ function makeSources(
   }
   return { definition, sources, identity }
 }
+
+it('refuses to combine project guidance with another host MCP scope in either launch order', async () => {
+  const bot = makeTestBot({ projectId: 'project-a' })
+  const { definition, sources, identity } = makeSources('codex', {
+    resolveInstructions: async (_record, _cwd, _skills, _eachStart, pin) => {
+      pin?.(bot, undefined, {})
+      return 'Project A'
+    },
+    resolveToolServers: async (_record, _cwd, _relays, _token, pin) => {
+      pin?.({ ...bot, projectId: 'project-b' })
+      return SessionMcpTools.none
+    }
+  })
+  for (const toolsFirst of [false, true]) {
+    const launch = composeStructuredLaunch(definition, sources, async (basis) => {
+      if (toolsFirst) {
+        await basis.toolServers()
+        await basis.instructions()
+      } else {
+        await basis.instructions()
+        await basis.toolServers()
+      }
+      return { launch: {}, env: {}, inheritedEnvToDelete: [] }
+    })
+    await expect(launch({ identity, spawnToken: 'spawn' })).rejects.toThrow(
+      'project changed during launch'
+    )
+  }
+})
 
 describe('structured chat selected CODEX_HOME (#63518)', () => {
   it('injects selected CODEX_HOME for non-Codex spawns, honors explicit overrides, and scrubs stale PTY markers', async () => {

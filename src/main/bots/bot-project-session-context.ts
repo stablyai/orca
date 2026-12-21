@@ -16,6 +16,7 @@ import {
   readBoundedProjectInstructions
 } from './bot-project-agents-md'
 import { projectEnvironmentDefaults } from '../runtime/project-context/project-runtime-context-resolver'
+import type { PinSessionProject } from './bot-launch-project'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 export type BotSessionStore = BotProjectRuntimeEnvStore & {
@@ -71,16 +72,13 @@ function collectProjectLocalRepos(
   return repos
 }
 
-/** Primary local repo ID of a bot's bound Project (used for project-scoped MCP server lookup). */
-export function getBotPrimaryProjectRepoId(
-  bot: Pick<Bot, 'projectId'>,
+export function botMcpScope(
+  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined
-): string | null {
+) {
   const project = findBoundProject(bot, store)
-  if (!project) {
-    return null
-  }
-  return collectProjectLocalRepos(project, store)[0]?.id ?? null
+  const primary = project ? collectProjectLocalRepos(project, store)[0] : undefined
+  return { primary, workspaceKey: primary?.id ?? folderWorkspaceKey(bot.folderWorkspaceId) }
 }
 
 /** Effective host-list MCP workspace key for a bot: its bound project's primary local repo ID, else `folder:<id>`. */
@@ -88,7 +86,7 @@ export function getBotMcpWorkspaceKey(
   bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): string {
-  return getBotPrimaryProjectRepoId(bot, store) ?? folderWorkspaceKey(bot.folderWorkspaceId)
+  return botMcpScope(bot, store).workspaceKey
 }
 
 /** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
@@ -244,6 +242,8 @@ function projectContext(bot: Bot, store: BotSessionStore) {
   const repos = collectProjectLocalRepos(project, store)
   const [primary] = repos
   return {
+    bot,
+    primary,
     projectId: project.id,
     env: store.getRepo && store.getProjectHostSetups ? projectEnvironmentDefaults(project) : {},
     guidance: projectGuidance(project, repos),
@@ -260,7 +260,7 @@ export async function appendBotBoundProjectInstructions(
   getStore: () => BotSessionStore,
   record: HomeLaunch,
   rootOfSession?: (id: string) => string,
-  pinSessionEnv?: (env: Record<string, string>) => void
+  pinProject?: PinSessionProject
 ): Promise<string | null> {
   if (!base || !snapshot) {
     return base
@@ -273,7 +273,7 @@ export async function appendBotBoundProjectInstructions(
   }
   // Pin even an empty environment. A later rebind must not supply another project's defaults.
   const finish = (selected: NonNullable<ReturnType<typeof projectContext>>, section = '') => {
-    pinSessionEnv?.(selected.env)
+    pinProject?.(selected.bot, selected.primary, selected.env)
     return `${base}\n\n${selected.guidance}${section}`
   }
   const checkoutId = bot.loadProjectAgentsMd ? bot.loadProjectAgentsMd.checkoutId : undefined
