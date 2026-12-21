@@ -250,11 +250,12 @@ export class LarkStateStore {
       .sort((a, b) => a.createdAt - b.createdAt)
   }
 
-  purgeApp(appId: string): void {
+  purgeApp(appId: string, options: { preservePendingStatusCards?: boolean } = {}): void {
+    const maps = options.preservePendingStatusCards
+      ? [this.threads, this.seenPeople, this.seenMessages]
+      : [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
     if (
-      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
-        .map((m) => deleteForApp(m, appId))
-        .some(Boolean)
+      maps.map((m) => deleteForApp(m, appId)).some(Boolean)
     ) {
       this.schedulePersist()
     }

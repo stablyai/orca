@@ -130,9 +130,14 @@ export class LarkBridge {
     this.drainer.clearApp(appId)
   }
 
+  resumeApp(appId: string): void {
+    this.drainer.resumeApp(appId)
+  }
+
   async disconnectApp(appId: string): Promise<void> {
     const seam = this.deps.seam()
-    const slots = [...this.turnUi.turns.values()].flat().filter((slot) => slot.accountId === appId)
+    const slots = this.turnUi.activeSlots(appId)
+    this.drainer.retireApp(appId, slots.flatMap((slot) => slot.deliveryIds))
     const conversations = new Map(slots.map((slot) => [slot.externalId, slot]))
     for (const [externalId, slot] of conversations) {
       const parsed = parseLarkConversationExternalId(externalId)

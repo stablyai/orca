@@ -104,6 +104,11 @@ export class LocalTurnUi<M, R = string> {
     return undefined
   }
 
+  activeSlots(accountId?: string): ActiveTurnSlot<M, R>[] {
+    const slots = [...this.opening, ...[...this.turns.values()].flat()]
+    return slots.filter((slot) => !accountId || slot.accountId === accountId)
+  }
+
   async joinSlot(slot: ActiveTurnSlot<M, R>, deliveryId: string): Promise<boolean> {
     if (!slot.active || slot.statusRef === undefined) {
       return false

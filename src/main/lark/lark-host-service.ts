@@ -44,6 +44,7 @@ export class LarkHostService {
   private readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
+  private readonly disconnectingApps = new Set<string>()
   private readonly approvalRecheckAt = new Map<string, number>()
   private stateLoaded = false
   private started = false
@@ -196,7 +197,7 @@ export class LarkHostService {
   }
 
   async connectApp(credential: LarkAppCredential): Promise<boolean> {
-    if (this.closed || !this.isEnabled()) {
+    if (this.closed || !this.isEnabled() || this.disconnectingApps.has(credential.appId)) {
       return false
     }
     const { appId, appSecret, region } = credential
@@ -208,6 +209,7 @@ export class LarkHostService {
       this.router.ensurePairingCode(appId)
     }
     this.clients.set(appId, client)
+    this.bridge.resumeApp(appId)
     this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
@@ -221,11 +223,19 @@ export class LarkHostService {
   }
 
   async disconnectApp(appId: string, options: { deleteCredentials?: boolean } = {}): Promise<void> {
-    await this.bridge.disconnectApp(appId)
-    this.teardownAppMemory(appId)
-    if (options.deleteCredentials) {
-      await this.credentialStore.deleteApp(appId)
-      this.stateStore.purgeApp(appId)
+    this.disconnectingApps.add(appId)
+    this.appsCache.delete(appId)
+    try {
+      await this.bridge.disconnectApp(appId).catch((error: unknown) => {
+        console.warn('[lark] disconnect cleanup incomplete', error)
+      })
+    } finally {
+      this.teardownAppMemory(appId)
+      if (options.deleteCredentials) {
+        await this.credentialStore.deleteApp(appId)
+        this.stateStore.purgeApp(appId, { preservePendingStatusCards: true })
+      }
+      this.disconnectingApps.delete(appId)
     }
     this.deps.onStateChanged?.()
   }

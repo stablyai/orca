@@ -62,6 +62,8 @@ export class LarkReplyDrainer {
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
   private readonly drainTokens = new Map<string, object>()
+  private readonly retiredApps = new Set<string>()
+  private readonly blockedDeliveryIds = new Map<string, Set<string>>()
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
@@ -71,6 +73,8 @@ export class LarkReplyDrainer {
   stop(): void {
     this.retryTimers.forEach((timer) => clearTimeout(timer))
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
+    this.retiredApps.clear()
+    this.blockedDeliveryIds.clear()
   }
 
   clearApp(appId: string): void {
@@ -80,8 +84,21 @@ export class LarkReplyDrainer {
     )
   }
 
+  retireApp(appId: string, deliveryIds: readonly string[] = []): void {
+    this.retiredApps.add(appId)
+    this.drainTokens.delete(appId)
+    const blocked = this.blockedDeliveryIds.get(appId) ?? new Set<string>()
+    deliveryIds.forEach((id) => blocked.add(id))
+    this.blockedDeliveryIds.set(appId, blocked)
+  }
+
+  resumeApp(appId: string): void {
+    this.retiredApps.delete(appId)
+  }
+
   /** Drops filled replies for an explicitly disconnected app instead of replaying them later. */
   async discardApp(appId: string): Promise<void> {
+    this.retireApp(appId)
     const journal = this.deps.replyJournal?.() ?? null
     if (!journal) {
       return
@@ -131,6 +148,9 @@ export class LarkReplyDrainer {
   }
 
   private async drainApp(journal: ConnectorReplyJournal, appId: string): Promise<void> {
+    if (this.retiredApps.has(appId)) {
+      return
+    }
     const client = this.deps.getClient(appId)
     if (!client || this.pauseIfQuota(appId, client)) {
       return
@@ -151,6 +171,16 @@ export class LarkReplyDrainer {
           this.scheduleRetry(appId)
         }
         return
+      }
+      const blocked = this.blockedDeliveryIds.get(appId)
+      if (blocked?.size) {
+        const stale = page.filter(
+          (row) => blocked.has(row.deliveryId) || blocked.has(row.fill?.answerDeliveryId ?? '')
+        )
+        if (stale.length) {
+          await journal.sent(stale.map(({ account, deliveryId }) => ({ account, deliveryId })))
+          page = page.filter((row) => !stale.includes(row))
+        }
       }
       after = page.at(-1)?.deliveryId ?? after
       await drainLocalReplies(

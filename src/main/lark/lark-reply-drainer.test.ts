@@ -73,6 +73,17 @@ describe('LarkReplyDrainer', () => {
     store.close()
   })
 
+  it('fences a late row from the disconnected turn after reconnect', async () => {
+    const { drainer, sent, store } = createDrainer([quietRow(0)])
+
+    drainer.retireApp(APP, ['d0000'])
+    drainer.resumeApp(APP)
+    await drainer.drain(APP)
+
+    expect(sent.has(sentKey('d0000'))).toBe(true)
+    store.close()
+  })
+
   it('keeps draining past the first page of owed rows in one drain call', async () => {
     const { drainer, sent, store } = createDrainer(
       Array.from({ length: 60 }, (_, i) => quietRow(i))
