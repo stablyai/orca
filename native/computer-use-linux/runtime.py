@@ -2679,6 +2679,9 @@ def load_libei():
     if hasattr(lib, "ei_event_keyboard_get_xkb_group"):
         lib.ei_event_keyboard_get_xkb_group.restype = u32
         lib.ei_event_keyboard_get_xkb_group.argtypes = [pointer]
+    if hasattr(lib, "ei_event_keyboard_get_xkb_mods_locked"):
+        lib.ei_event_keyboard_get_xkb_mods_locked.restype = u32
+        lib.ei_event_keyboard_get_xkb_mods_locked.argtypes = [pointer]
     return lib
 
 
@@ -3037,10 +3040,14 @@ def load_xkbcommon():
             fn.argtypes = argtypes
     except AttributeError:
         return None
+    if hasattr(lib, "xkb_keymap_mod_get_index"):
+        lib.xkb_keymap_mod_get_index.restype = u32
+        lib.xkb_keymap_mod_get_index.argtypes = [pointer, ctypes.c_char_p]
     return lib
 
 
-def verify_us_xkb_keymap(keymap_bytes, group, expected_checks, redirect_hint="use paste_text instead"):
+def verify_us_xkb_keymap(keymap_bytes, group, expected_checks, mods_locked=None, check_caps_lock=False,
+                         redirect_hint="use paste_text instead"):
     xkb = load_xkbcommon()
     if xkb is None:
         raise RuntimeError(
@@ -3076,6 +3083,12 @@ def verify_us_xkb_keymap(keymap_bytes, group, expected_checks, redirect_hint="us
             raise RuntimeError(
                 f"unsupported capability: cannot determine the active Wayland keyboard layout across {num_layouts} layouts; {redirect_hint}"
             )
+        if check_caps_lock and mods_locked is not None and hasattr(xkb, "xkb_keymap_mod_get_index"):
+            caps_idx = int(xkb.xkb_keymap_mod_get_index(keymap, b"Lock"))
+            if caps_idx != 0xFFFFFFFF and (int(mods_locked) & (1 << caps_idx)) != 0:
+                raise RuntimeError(
+                    f"unsupported capability: Caps Lock is active on the Wayland keyboard; turn off Caps Lock or {redirect_hint}"
+                )
         for label, evdev_code, needs_shift, expected_keysym in expected_checks:
             level = 1 if needs_shift else 0
             syms_ptr = ctypes.POINTER(ctypes.c_uint32)()
@@ -3087,6 +3100,7 @@ def verify_us_xkb_keymap(keymap_bytes, group, expected_checks, redirect_hint="us
                 raise RuntimeError(
                     f"unsupported capability: active Wayland keyboard layout does not match US layout for {label!r}; {redirect_hint}"
                 )
+        return active_group, num_layouts
     finally:
         if keymap:
             xkb.xkb_keymap_unref(keymap)
@@ -3121,6 +3135,7 @@ class LibeiSender:
         self._disconnected = False
         self._pongs = set()
         self._xkb_group = {}
+        self._xkb_mods_locked = {}
 
     def __enter__(self):
         return self
@@ -3167,14 +3182,17 @@ class LibeiSender:
                     self._resumed.discard(dev)
                     self._started.discard(dev)
                     self._xkb_group.pop(dev, None)
+                    self._xkb_mods_locked.pop(dev, None)
                     if dev in self._devices:
                         self._devices.remove(dev)
                         self._lib.ei_device_unref(dev)
                 elif etype == EI_EVENT_KEYBOARD_MODIFIERS:
-                    if hasattr(self._lib, "ei_event_keyboard_get_xkb_group"):
-                        dev = self._lib.ei_event_get_device(event)
-                        if dev:
+                    dev = self._lib.ei_event_get_device(event)
+                    if dev:
+                        if hasattr(self._lib, "ei_event_keyboard_get_xkb_group"):
                             self._xkb_group[dev] = int(self._lib.ei_event_keyboard_get_xkb_group(event))
+                        if hasattr(self._lib, "ei_event_keyboard_get_xkb_mods_locked"):
+                            self._xkb_mods_locked[dev] = int(self._lib.ei_event_keyboard_get_xkb_mods_locked(event))
                 elif etype == EI_EVENT_PONG:
                     if hasattr(self._lib, "ei_event_pong_get_ping"):
                         ping = self._lib.ei_event_pong_get_ping(event)
@@ -3221,7 +3239,11 @@ class LibeiSender:
         if not ready:
             raise RuntimeError("unsupported capability: Wayland compositor did not provide the requested libei input device")
 
-    def ensure_us_layout(self, expected_checks, redirect_hint="use paste_text instead"):
+    def active_xkb_group(self, dev):
+        self._drain_events()
+        return self._xkb_group.get(dev)
+
+    def ensure_us_layout(self, expected_checks, check_caps_lock=False, redirect_hint="use paste_text instead"):
         dev = self._find_device(EI_DEVICE_CAP_KEYBOARD)
         if dev is None:
             raise RuntimeError("unsupported capability: no resumed libei keyboard device available")
@@ -3232,7 +3254,7 @@ class LibeiSender:
             raise RuntimeError(
                 f"unsupported capability: libei keymap APIs are unavailable to verify the active Wayland keyboard layout; {redirect_hint}"
             )
-        if dev not in self._xkb_group and self._has_ping_api():
+        if (dev not in self._xkb_group or (check_caps_lock and dev not in self._xkb_mods_locked)) and self._has_ping_api():
             attempt(self.sync)
             self._drain_events()
         keymap = self._lib.ei_device_keyboard_get_keymap(dev)
@@ -3248,7 +3270,15 @@ class LibeiSender:
             )
         with mmap.mmap(fd, size, access=mmap.ACCESS_READ) as mapping:
             keymap_bytes = mapping[:]
-        verify_us_xkb_keymap(keymap_bytes, self._xkb_group.get(dev), expected_checks, redirect_hint=redirect_hint)
+        active_group, num_layouts = verify_us_xkb_keymap(
+            keymap_bytes,
+            self._xkb_group.get(dev),
+            expected_checks,
+            mods_locked=self._xkb_mods_locked.get(dev),
+            check_caps_lock=check_caps_lock,
+            redirect_hint=redirect_hint,
+        )
+        return dev, active_group, num_layouts
 
     def _ensure_emulating(self, dev):
         if dev not in self._started:
@@ -3326,6 +3356,7 @@ class LibeiSender:
             self._devices.clear()
             self._resumed.clear()
             self._xkb_group.clear()
+            self._xkb_mods_locked.clear()
             self._lib.ei_unref(self._ei)
             self._ei = None
 
@@ -3350,9 +3381,11 @@ def wayland_remote_desktop_sender(required_devices, require_caps=None, deadline=
         close_remote_desktop_session(bus, session_handle)
 
 
-def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-US layouts"):
+def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-US layouts", window=None):
     modifiers, key_code = evdev_hotkey_sequence(raw)
     sender.ensure_us_layout(evdev_hotkey_layout_checks(raw), redirect_hint=redirect_hint)
+    if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError("window_not_focused: the target window lost focus before the key was sent; nothing was sent")
     pressed = []
     try:
         for mod in modifiers:
@@ -3366,8 +3399,8 @@ def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-U
             attempt(lambda c=code: sender.send_key(c, False))
 
 
-def ei_press_key(sender, raw):
-    ei_hotkey(sender, raw)
+def ei_press_key(sender, raw, window=None):
+    ei_hotkey(sender, raw, window=window)
 
 
 def ei_type_text(sender, value, window=None):
@@ -3377,10 +3410,15 @@ def ei_type_text(sender, value, window=None):
         (ch, keycode, needs_shift, evdev_char_expected_keysym(ch))
         for ch, (keycode, needs_shift) in zip(text, events)
     ))
-    sender.ensure_us_layout(checks)
+    dev, verified_group, num_layouts = sender.ensure_us_layout(checks, check_caps_lock=True)
+    if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError("text_input_incomplete: the target window lost focus before the first character; nothing was typed")
     for idx, (keycode, needs_shift) in enumerate(events):
-        if idx and idx % TYPE_CHUNK_CHARACTERS == 0 and window is not None and not has_state(window, Atspi.StateType.ACTIVE):
-            raise RuntimeError(f"text_input_incomplete: the target window lost focus after {idx} of {len(text)} characters; the rest was not typed; inspect state before retrying")
+        if idx and idx % TYPE_CHUNK_CHARACTERS == 0:
+            if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+                raise RuntimeError(f"text_input_incomplete: the target window lost focus after {idx} of {len(text)} characters; the rest was not typed; inspect state before retrying")
+            if num_layouts > 1 and sender.active_xkb_group(dev) != verified_group:
+                raise RuntimeError(f"text_input_incomplete: the active Wayland keyboard layout changed after {idx} of {len(text)} characters; the rest was not typed; inspect state before retrying")
         pressed = []
         try:
             if needs_shift:
@@ -3530,7 +3568,7 @@ def wayland_pointer_point(app, window, placed, saved_element=None, x=None, y=Non
     return px, py
 
 
-def paste_text(value, send_hotkey=None):
+def paste_text(value, send_hotkey=None, abort_on_mismatch=False):
     text = str(value)
     previous = read_clipboard()
     wrote = False
@@ -3541,6 +3579,10 @@ def paste_text(value, send_hotkey=None):
         observed = read_clipboard()
         if observed in (text, text + "\n"):
             written = observed
+        elif abort_on_mismatch:
+            raise RuntimeError(
+                "clipboard_changed: the clipboard no longer holds the requested text, so paste was aborted; retry"
+            )
         (hotkey if send_hotkey is None else send_hotkey)("ctrl+v")
         # Why: X11/Wayland paste consumers may read the selection after the key event
         # returns, so keep the pasted text as the owner briefly before restore.
@@ -3793,7 +3835,7 @@ def run_operation(operation):
                     deadline=portal_deadline(),
                 ) as sender:
                     require_post_consent_focus(window, "press-key")
-                    ei_press_key(sender, key)
+                    ei_press_key(sender, key, window=window)
                 action = {"path": "portal-libei", "actionName": "pressKey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
             else:
                 press_key(key, window)
@@ -3809,7 +3851,7 @@ def run_operation(operation):
                 deadline=portal_deadline(),
             ) as sender:
                 require_post_consent_focus(window, "hotkey")
-                ei_hotkey(sender, key)
+                ei_hotkey(sender, key, window=window)
             action = {"path": "portal-libei", "actionName": "hotkey", "fallbackReason": None, "verification": {"state": "unverified", "reason": "synthetic_input"}}
         else:
             hotkey(key, window)
@@ -3831,9 +3873,14 @@ def run_operation(operation):
 
                     def send_paste_hotkey(spec):
                         require_post_consent_focus(window, "paste-text")
-                        ei_hotkey(sender, spec, redirect_hint="paste_text cannot send ctrl+v safely on a non-US layout")
+                        ei_hotkey(
+                            sender,
+                            spec,
+                            redirect_hint="paste_text cannot send ctrl+v safely on a non-US layout",
+                            window=window,
+                        )
 
-                    paste_text(text, send_hotkey=send_paste_hotkey)
+                    paste_text(text, send_hotkey=send_paste_hotkey, abort_on_mismatch=True)
                 action = {"path": "portal-libei", "actionName": "paste", "fallbackReason": None, "verification": {"state": "unverified", "reason": "clipboard_paste"}}
             else:
                 paste_text(text)
@@ -3855,7 +3902,7 @@ def run_operation(operation):
     except Exception:
         if operation.get("windowId") is None and operation.get("windowIndex") is None:
             raise
-        action.setdefault("verification", {"state": "unverified", "reason": "window_changed"})
+        action["verification"] = {"state": "unverified", "reason": "window_changed"}
         snapshot = make_snapshot(operation.get("app", ""), screenshot_request, None, None)
 
     # Why measured: synthetic input needs the window in front, and an app can activate itself after an AT-SPI action.

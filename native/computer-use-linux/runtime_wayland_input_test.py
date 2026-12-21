@@ -827,7 +827,7 @@ class WaylandRemoteDesktopTest(unittest.TestCase):
         def staying_sender(_devices, require_caps=None, deadline=None):
             yield object()
 
-        def lose_focus_before_hotkey(_text, send_hotkey=None):
+        def lose_focus_before_hotkey(_text, send_hotkey=None, **_kwargs):
             active["value"] = False
             send_hotkey("ctrl+v")
 
@@ -846,6 +846,118 @@ class WaylandRemoteDesktopTest(unittest.TestCase):
             with self.assertRaises(RuntimeError) as ctx:
                 runtime.run_operation({"tool": "paste_text", "app": "fake", "text": "hello", "noScreenshot": True})
             self.assertIn("window_not_focused:", str(ctx.exception))
+
+    def test_window_changed_overrides_portal_verification_on_snapshot_fallback(self):
+        fake_window = object()
+        fake_app = object()
+
+        @contextmanager
+        def fake_sender(_devices, require_caps=None, deadline=None):
+            yield object()
+
+        def fail_first_snapshot(_app, _shot, window_id, window_index):
+            if window_index is not None:
+                raise RuntimeError("window closed")
+            return {"window": {"index": 0}}
+
+        with mock.patch.object(runtime, "wayland_session", return_value=True), \
+             mock.patch.object(runtime, "wayland_remote_desktop_ready", return_value=True), \
+             mock.patch.object(runtime, "find_app", return_value=fake_app), \
+             mock.patch.object(runtime, "choose_window", return_value=(1, fake_window)), \
+             mock.patch.object(runtime, "find_element", return_value=None), \
+             mock.patch.object(runtime, "any_window_active", return_value=True), \
+             mock.patch.object(runtime, "has_state", return_value=True), \
+             mock.patch.object(runtime, "preferred_action", return_value=None), \
+             mock.patch.object(runtime, "select_in_parent", return_value=None), \
+             mock.patch.object(runtime, "restore_pointer_window"), \
+             mock.patch.object(runtime, "wayland_verified_window_rect", return_value=runtime.Rect(10, 10, 400, 300)), \
+             mock.patch.object(runtime, "wayland_remote_desktop_sender", side_effect=fake_sender), \
+             mock.patch.object(runtime, "ei_click_at"), \
+             mock.patch.object(runtime, "make_snapshot", side_effect=fail_first_snapshot):
+            result = runtime.run_operation({
+                "tool": "click", "app": "fake", "windowIndex": 1, "x": 10, "y": 20,
+                "restoreWindow": True, "noScreenshot": True,
+            })
+        self.assertEqual(result["action"]["path"], "portal-libei")
+        self.assertEqual(result["action"]["verification"], {"state": "unverified", "reason": "window_changed"})
+
+    def test_post_sync_focus_loss_blocks_first_key_in_type_text_and_hotkey(self):
+        fake_window = object()
+        active = {"value": True}
+
+        class SyncLosingFocusSender:
+            def ensure_us_layout(self, _checks, **_kwargs):
+                active["value"] = False
+                return ("dev", 0, 1)
+
+            def send_key(self, *_args):
+                raise AssertionError("must not emit any key")
+
+        with mock.patch.object(runtime, "has_state", side_effect=lambda *_: active["value"]):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.ei_type_text(SyncLosingFocusSender(), "hi", window=fake_window)
+            self.assertIn("text_input_incomplete:", str(ctx.exception))
+
+            active["value"] = True
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.ei_hotkey(SyncLosingFocusSender(), "ctrl+f", window=fake_window)
+            self.assertIn("window_not_focused:", str(ctx.exception))
+
+    def test_type_text_aborts_if_xkb_group_changes_mid_typing(self):
+        sent = []
+        groups = [0, 1]
+
+        class GroupSwitchingSender:
+            def ensure_us_layout(self, _checks, **_kwargs):
+                return ("dev", 0, 2)
+
+            def active_xkb_group(self, _dev):
+                return groups.pop(0) if groups else 1
+
+            def send_key(self, code, is_press):
+                sent.append((code, is_press))
+
+        with mock.patch.object(runtime.time, "sleep"):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.ei_type_text(GroupSwitchingSender(), "a" * 90)
+        self.assertIn("layout changed after 80 of 90 characters", str(ctx.exception))
+        self.assertEqual(len(sent), 160)
+
+    def test_verify_us_xkb_keymap_rejects_caps_lock_when_requested(self):
+        keymap_bytes = build_xkb_keymap_bytes("us")
+        if keymap_bytes is None:
+            self.skipTest("libxkbcommon keymap unavailable")
+        checks = [("a", 30, False, ord("a"))]
+        # Lock modifier is bit 1 in standard XKB US keymap.
+        with self.assertRaises(RuntimeError) as ctx:
+            runtime.verify_us_xkb_keymap(keymap_bytes, 0, checks, mods_locked=0x2, check_caps_lock=True)
+        self.assertIn("Caps Lock", str(ctx.exception))
+        self.assertEqual(runtime.verify_us_xkb_keymap(keymap_bytes, 0, checks, mods_locked=0x0, check_caps_lock=True), (0, 1))
+        self.assertEqual(runtime.verify_us_xkb_keymap(keymap_bytes, 0, checks, mods_locked=0x2, check_caps_lock=False), (0, 1))
+
+    def test_paste_text_aborts_before_ctrl_v_on_clipboard_mismatch(self):
+        clipboard = {"value": "before"}
+        writes = []
+
+        def fake_read():
+            return clipboard["value"]
+
+        def fake_write(val):
+            writes.append(val)
+            clipboard["value"] = "user-overwrote" if val == "pasted" else val
+
+        with mock.patch.object(runtime, "read_clipboard", side_effect=fake_read), \
+             mock.patch.object(runtime, "write_clipboard", side_effect=fake_write), \
+             mock.patch.object(runtime.time, "sleep"):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.paste_text(
+                    "pasted",
+                    send_hotkey=lambda _spec: (_ for _ in ()).throw(AssertionError("must not send ctrl+v")),
+                    abort_on_mismatch=True,
+                )
+        self.assertIn("clipboard_changed:", str(ctx.exception))
+        self.assertEqual(clipboard["value"], "user-overwrote")
+        self.assertEqual(writes, ["pasted"])
 
 
 if __name__ == "__main__":
