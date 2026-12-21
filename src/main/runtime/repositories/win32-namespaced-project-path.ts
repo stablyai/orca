@@ -1,7 +1,7 @@
 import { win32 } from 'node:path'
 
 const NAMESPACED_UNC = /^[\\/]{2}[?.][\\/]UNC[\\/]/i
-const NAMESPACED_DRIVE = /^[\\/]{2}[?.][\\/](?=[a-z]:)/i
+const NAMESPACED_DRIVE = /^[\\/]{2}[?.][\\/](?=[a-z]:[\\/])/i
 
 /** `\\?\UNC\wsl.localhost\…` (or `\\.\`, either slash) is stored as `\\wsl.localhost\…`: every WSL path check knows that spelling. */
 export function withoutWin32Namespace(path: string): string {
