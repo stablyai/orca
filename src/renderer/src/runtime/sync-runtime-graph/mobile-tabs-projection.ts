@@ -13,6 +13,7 @@ function projectTerminalTabBucket(tabs: NonNullable<AppState['tabsByWorktree'][s
       quickCommandLabel: tab.quickCommandLabel,
       aiVaultTitle: tab.aiVaultTitle,
       generatedTitle: tab.generatedTitle,
+      generatedTitleLeafId: tab.generatedTitleLeafId,
       customTitle: tab.customTitle,
       launchAgent: tab.launchAgent
     }))
