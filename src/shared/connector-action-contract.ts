@@ -188,6 +188,10 @@ export const CONNECTOR_ACT_ERROR_CODES = [
   'bot_not_in_cloud',
   'connector_invalid_request',
   'connector_refused',
+  // A per-app command received a ref, link, or workspace belonging to a different app.
+  'wrong_source',
+  // A per-app command received a ref belonging to a non-chat tool (GitHub or Linear).
+  'invalid_argument',
   // A look-around run asked for something other than a read.
   'look_around_reads_only',
   // `bot reply --react` in a run no message woke, or where reactions aren't available.

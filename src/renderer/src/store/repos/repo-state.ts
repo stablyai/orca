@@ -83,6 +83,8 @@ export type RepoUpdate = Partial<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  /** The import list the write started from, so main applies only its change. */
+  importedExternalWorktreePathsBase?: string[]
 }
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
