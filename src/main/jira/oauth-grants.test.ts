@@ -275,7 +275,7 @@ it('bounds rotations from a repeatedly refused site and retries it after cooldow
     const originalsArrived = Promise.withResolvers<void>()
     let originals = 0
     let retryCalls = 0
-    const seen: string[] = []
+    const seen: (string | null)[] = []
     const owner = createJiraOAuthGrants(directory, config, async (url) => {
       if (String(url).endsWith('/accessible-resources')) {
         ++resourceReads
