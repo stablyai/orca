@@ -6,6 +6,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from './native-chat-turn-diff-setting-target'
 import { NATIVE_CHAT_OPENED_PULL_REQUESTS_SETTING_SECTION_ID } from './native-chat-opened-pull-requests-setting-target'
 import { NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID } from './native-chat-ci-result-lines-setting-target'
+import { NATIVE_CHAT_EXPAND_TURN_DETAILS_SETTING_SECTION_ID } from './native-chat-expand-turn-details-setting-target'
 
 export const getChatTurnActivityTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.turnActivityTitle', 'Turn activity')
@@ -62,6 +63,27 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
             'checks'
           ),
           ...translateSearchKeyword('components.settings.nativeChat.ciResultLinesSearchPr', 'PR')
+        ]
+      },
+      expandTurnDetails: {
+        targetSectionId: NATIVE_CHAT_EXPAND_TURN_DETAILS_SETTING_SECTION_ID,
+        title: translate(
+          'components.settings.nativeChat.expandTurnDetailsTitle',
+          'Expand turn details'
+        ),
+        description: translate(
+          'components.settings.nativeChat.expandTurnDetailsCopy',
+          'Shows each turn’s tool calls and thinking expanded instead of folded. You can still fold any of them.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.expandTurnDetailsSearchCollapse',
+            'collapse'
+          ),
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.expandTurnDetailsSearchToolCalls',
+            'tool calls'
+          )
         ]
       }
     }) satisfies Record<string, SettingsSearchEntry>

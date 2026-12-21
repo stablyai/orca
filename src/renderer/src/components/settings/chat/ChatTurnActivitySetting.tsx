@@ -33,6 +33,7 @@ export function ChatTurnActivitySetting({
   const turnDiffsShown = nativeChatShowsTurnDiffSummary(settings)
   const openedPullRequestsShown = settings.nativeChatOpenedPullRequests !== false
   const ciResultLinesShown = nativeChatShowsCiResultLines(settings)
+  const turnDetailsExpanded = settings.nativeChatExpandTurnDetails === true
   return (
     <SettingsGroup id="chat-turn-activity" title={getChatTurnActivityTitle(t)}>
       <SearchableSetting
@@ -77,6 +78,20 @@ export function ChatTurnActivitySetting({
           checked={ciResultLinesShown}
           ariaLabel={entries.ciResultLines.title}
           onChange={() => updateSettings({ nativeChatCiResultLines: !ciResultLinesShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.expandTurnDetails}
+        id={entries.expandTurnDetails.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.expandTurnDetails.title}
+          description={entries.expandTurnDetails.description}
+          checked={turnDetailsExpanded}
+          ariaLabel={entries.expandTurnDetails.title}
+          onChange={() => updateSettings({ nativeChatExpandTurnDetails: !turnDetailsExpanded })}
         />
       </SearchableSetting>
     </SettingsGroup>

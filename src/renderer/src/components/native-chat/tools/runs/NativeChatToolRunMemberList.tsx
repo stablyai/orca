@@ -4,6 +4,7 @@ import type {
   NativeChatToolCallBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatDiffCard } from '../diffs/NativeChatDiffCard'
+import { useNativeChatTurnDetailsOpen } from '../../messages/disclosure/use-native-chat-turn-details-open'
 import { NativeChatTaskList } from '../tasks/NativeChatTaskList'
 import { NativeChatToolLine } from '../lines/NativeChatToolLine'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
@@ -46,6 +47,8 @@ export function NativeChatToolRunMemberList({
     [asides, blocks, headerBlocks, previousTodoWrite, previousUpdatePlan]
   )
 
+  // Why: file edits are turn details too, so they open with the setting like the run's other rows.
+  const editsOpen = useNativeChatTurnDetailsOpen()
   const renderRow = useCallback(
     (row: NativeChatToolRunRow): React.ReactNode => {
       switch (row.kind) {
@@ -71,6 +74,7 @@ export function NativeChatToolRunMemberList({
                   : undefined
               }
               onReveal={onRevealDiff}
+              initialOpen={editsOpen}
               disclosureKey={
                 disclosureId === undefined
                   ? undefined
@@ -90,7 +94,7 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [disclosureId, onRevealDiff, revealedDiff]
+    [disclosureId, editsOpen, onRevealDiff, revealedDiff]
   )
 
   return (
