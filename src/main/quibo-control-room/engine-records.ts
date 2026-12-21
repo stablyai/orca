@@ -3,7 +3,9 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 // Only the fields the control room reads; engines of other versions may omit the nullish ones.
 export const EngineConnectInfoSchema = lazyZodSchema(() =>
-  z.object({ actor: z.object({ kind: z.string().nullish() }).nullish() })
+  z.object({
+    actor: z.object({ kind: z.string().nullish(), role: z.string().nullish() }).nullish()
+  })
 )
 
 export const EngineTicketsSchema = lazyZodSchema(() =>

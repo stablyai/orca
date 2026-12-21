@@ -48,6 +48,7 @@ export function priorityBadgeClass(priority: string | null): string {
 export function TaskPreviewPane({
   preview,
   sourceLabel,
+  action,
   onClose,
   onReload,
   onOpenExternal,
@@ -56,6 +57,7 @@ export function TaskPreviewPane({
 }: {
   preview: TaskPreviewData
   sourceLabel: string
+  action?: React.ReactNode
   onClose: () => void
   onReload?: () => void
   onOpenExternal: (url: string) => void
@@ -98,6 +100,7 @@ export function TaskPreviewPane({
               })}
             </Button>
           ) : null}
+          {action}
           {onStartWorkspace ? (
             <Button size="sm" className="h-7 px-2 text-xs" onClick={() => onStartWorkspace(task)}>
               {t('auto.components.TaskPage.splitStart', 'Start')}

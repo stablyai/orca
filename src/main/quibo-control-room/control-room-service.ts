@@ -158,6 +158,7 @@ export async function getQuiboOrgSnapshot(
     return mapOnlineSnapshot({
       org,
       actorKind: connectInfo.actor?.kind ?? null,
+      actorRole: connectInfo.actor?.role ?? null,
       notionConnected,
       rawTickets,
       rawApprovals,

@@ -82,6 +82,8 @@ export const QuiboOrgSnapshotSchema = lazyZodSchema(() =>
     online: z.boolean(),
     error: z.string().nullable(),
     actorKind: z.string().nullable(),
+    // Older hosts do not send it.
+    actorRole: z.string().nullish(),
     notionConnected: z.boolean(),
     notionDataSourceName: z.string().nullable(),
     tickets: z.array(QuiboEngineTicketSchema),

@@ -379,6 +379,9 @@ export function QuiboShell({
               target={state.target}
               activeOrg={state.activeOrg}
               snapshot={state.snapshot}
+              busyActionId={state.busyActionId}
+              actionNotice={state.actionNotice}
+              onLaunchTicket={(ticketId) => void state.launchTicket(ticketId)}
               onOpenExternal={handleOpenExternal}
               onRefreshEngine={() => void state.refreshAll()}
             />

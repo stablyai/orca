@@ -30,6 +30,7 @@ export function offlineSnapshot(
     online: false,
     error: org.error,
     actorKind: null,
+    actorRole: null,
     notionConnected,
     notionDataSourceName: null,
     tickets: [],
@@ -44,6 +45,7 @@ export function offlineSnapshot(
 export function mapOnlineSnapshot(input: {
   org: ConfiguredQuiboOrg
   actorKind: string | null
+  actorRole: string | null
   notionConnected: boolean
   rawTickets: RawEngineTicket[]
   rawApprovals: RawEngineApproval[]
@@ -140,6 +142,7 @@ export function mapOnlineSnapshot(input: {
     online: true,
     error: null,
     actorKind: input.actorKind,
+    actorRole: input.actorRole,
     notionConnected: input.notionConnected,
     notionDataSourceName: null,
     tickets,

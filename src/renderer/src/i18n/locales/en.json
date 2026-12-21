@@ -36520,7 +36520,10 @@
         "previewError": "Could not load this ticket preview right now. Try refreshing.",
         "noDescription": "No description yet.",
         "statusNote": "Status note:",
-        "noTicketDescription": "No description written for this ticket yet."
+        "noTicketDescription": "No description written for this ticket yet.",
+        "launchViewer": "Viewers cannot launch tickets in this organisation.",
+        "launchNotReady": "Only tickets that have not started can be launched.",
+        "launch": "Launch"
       },
       "topBar": {
         "brand": "Quibo",

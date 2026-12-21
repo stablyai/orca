@@ -15,11 +15,15 @@ import type {
   NormalizedTaskItem,
   TaskPreviewData
 } from '../task-page/split-list/types'
+import { QuiboLaunchTicketButton } from './QuiboLaunchTicketButton'
 
 type QuiboTasksViewProps = {
   target: RuntimeClientTarget
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
+  busyActionId: string | null
+  actionNotice: string | null
+  onLaunchTicket: (ticketId: string) => void
   onOpenExternal: (url: string) => void
   onRefreshEngine: () => void
 }
@@ -86,6 +90,9 @@ export function QuiboTasksView({
   target,
   activeOrg,
   snapshot,
+  busyActionId,
+  actionNotice,
+  onLaunchTicket,
   onOpenExternal,
   onRefreshEngine
 }: QuiboTasksViewProps): React.JSX.Element {
@@ -165,6 +172,10 @@ export function QuiboTasksView({
     [items, selectedId]
   )
 
+  const selectedTicket = selectedId?.startsWith('engine:')
+    ? snapshot?.tickets.find((ticket) => `engine:${ticket.id}` === selectedId)
+    : undefined
+
   const preview = useMemo<TaskPreviewData>(() => {
     if (!selectedItem) {
       return { state: 'idle' }
@@ -192,14 +203,14 @@ export function QuiboTasksView({
         truncated: notionDetail.result.truncated
       }
     }
-    const rawId = selectedItem.id.replace(/^engine:/, '')
-    const ticket = snapshot?.tickets.find((candidate) => candidate.id === rawId)
     const sections: string[] = []
-    if (ticket?.reason) {
-      sections.push(`**${t('quibo.shell.tasks.statusNote', 'Status note:')}** ${ticket.reason}`)
+    if (selectedTicket?.reason) {
+      sections.push(
+        `**${t('quibo.shell.tasks.statusNote', 'Status note:')}** ${selectedTicket.reason}`
+      )
     }
-    if (ticket?.body) {
-      sections.push(ticket.body)
+    if (selectedTicket?.body) {
+      sections.push(selectedTicket.body)
     }
     return {
       state: 'ready',
@@ -208,7 +219,7 @@ export function QuiboTasksView({
         sections.join('\n\n') ||
         `_${t('quibo.shell.tasks.noTicketDescription', 'No description written for this ticket yet.')}_`
     }
-  }, [selectedItem, useNotionSource, notionDetail.result, snapshot?.tickets, t])
+  }, [selectedItem, useNotionSource, notionDetail.result, selectedTicket, t])
 
   const sourceLabel = useNotionSource
     ? notionList.dataSourceName ||
@@ -226,6 +237,14 @@ export function QuiboTasksView({
       aria-busy={listLoading || undefined}
       className="dark flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0b0b0c] text-[#ececef]"
     >
+      {actionNotice ? (
+        <div
+          role="status"
+          className="m-2 rounded-lg border border-border bg-card px-3.5 py-2 text-xs text-card-foreground"
+        >
+          {actionNotice}
+        </div>
+      ) : null}
       <TaskSplitList
         title={t('quibo.shell.nav.tasks', 'Tasks')}
         sourceLabel={sourceLabel}
@@ -246,6 +265,16 @@ export function QuiboTasksView({
         }}
         onLoadMore={useNotionSource ? notionList.loadMore : undefined}
         preview={preview}
+        previewAction={
+          selectedTicket ? (
+            <QuiboLaunchTicketButton
+              ticket={selectedTicket}
+              actorRole={snapshot?.actorRole ?? null}
+              busyActionId={busyActionId}
+              onLaunch={onLaunchTicket}
+            />
+          ) : null
+        }
         onClosePreview={() => setSelectedId(null)}
         onReloadPreview={useNotionSource ? notionDetail.reload : onRefreshEngine}
         onOpenExternal={onOpenExternal}

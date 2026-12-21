@@ -1,7 +1,7 @@
 import { expect, test } from '@stablyai/playwright-test'
 import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 
-test('Layout B: control room, launch a ticket, approve another in Needs you @golden', async () => {
+test('Layout B: control room, launch from Tasks, resume and approve in Needs you @golden', async () => {
   const testInfo = test.info()
   // Dynamic: Playwright compiles static imports to CommonJS, where import.meta fails.
   const { startSmokeEngine, writeSmokeProfile } =
@@ -42,7 +42,13 @@ test('Layout B: control room, launch a ticket, approve another in Needs you @gol
       await expect(taskGroup('In progress')).not.toContainText('T-104')
     })
 
-    // Needs you holds Layout B's only launch control; Tasks has none.
+    await test.step('Launch in Tasks starts an open ticket', async () => {
+      await tasks.getByText('Document the release checklist').click()
+      await tasks.getByRole('button', { name: 'Launch', exact: true }).click()
+      await expect(tasks.getByText('Launched ticket.')).toBeVisible()
+      await expect(taskGroup('In progress')).toContainText('T-105 · Document the release checklist')
+    })
+
     await test.step('Resume launches the ticket and it leaves Needs you', async () => {
       await page.getByTestId('quibo-nav-needs-you').click()
       await expect(needsYou.getByText('Rotate staging API keys')).toBeVisible()
@@ -51,7 +57,7 @@ test('Layout B: control room, launch a ticket, approve another in Needs you @gol
       await expect(needsYou.getByText('Rotate staging API keys')).toBeHidden()
     })
 
-    await test.step('Tasks shows the launched ticket in progress', async () => {
+    await test.step('Tasks shows the resumed ticket in progress', async () => {
       await page.getByTestId('quibo-nav-tasks').click()
       await expect(taskGroup('In progress')).toContainText('T-104 · Rotate staging API keys')
     })

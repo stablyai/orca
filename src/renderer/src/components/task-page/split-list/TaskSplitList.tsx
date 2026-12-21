@@ -38,6 +38,7 @@ export function TaskSplitList({
   onReload,
   onLoadMore,
   preview,
+  previewAction,
   onClosePreview,
   onReloadPreview,
   onOpenExternal,
@@ -59,6 +60,7 @@ export function TaskSplitList({
   onReload: () => void
   onLoadMore?: () => void
   preview?: TaskPreviewData
+  previewAction?: React.ReactNode
   onClosePreview?: () => void
   onReloadPreview?: () => void
   onOpenExternal: (url: string) => void
@@ -391,6 +393,7 @@ export function TaskSplitList({
           <TaskPreviewPane
             preview={preview}
             sourceLabel={sourceLabel}
+            action={previewAction}
             onClose={onClosePreview}
             onReload={onReloadPreview}
             onOpenExternal={onOpenExternal}
