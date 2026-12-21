@@ -127,7 +127,7 @@ describe('claude usage host admission', () => {
     const cPs = acs.map((ac, i) => at(`/tmp/k-${i}`, { signal: ac.signal }))
     await flush()
     await (acs.forEach((ac) => ac.abort()), Promise.all(cPs))
-    eq([hc.length, (await rB()).usageMetadata?.failureKind], [8, 'keychain-unavailable'])
+    eq([(await rB()).usageMetadata?.failureKind, hc.length], ['keychain-unavailable', 8])
     await ((cred.fn = null), hc[0].resolve(null), flush())
     eq((await rB()).status, 'ok')
     void (hc.slice(1).forEach((p) => p.resolve(null)), reset())
@@ -140,7 +140,7 @@ describe('claude usage host admission', () => {
       await (pending.push(at(`/tmp/rf-${i % 3}`)), wait)
       A.invalidateClaudeUsageCacheForReset(hk(`/tmp/rf-${i % 3}`))
     }
-    eq([gates.length, await claim('req-129'), postCalls], [128, 'failed', 0])
+    eq([await claim('req-129'), gates.length, postCalls], ['failed', 128, 0])
     await (gates.forEach((g) => g.resolve(ok5(5))), Promise.all(pending))
   })
 
@@ -150,7 +150,7 @@ describe('claude usage host admission', () => {
     const s1 = (setRand(() => 1), await rB())
     eq([s1.usageMetadata?.retryAtMs, s1.error], [START + 360_000, H.CLAUDE_USAGE_MSG.r])
     const [c0] = [cred.reads, (cred.token = 'tok-rotated')]
-    eq([fetches, cred.reads, (await rB({ explicit: true })).error], [1, c0, H.CLAUDE_USAGE_MSG.r])
+    eq([(await rB({ explicit: true })).error, fetches, cred.reads], [H.CLAUDE_USAGE_MSG.r, 1, c0])
     let t = (setRand(() => 0), START + 360_001)
     for (const s of ['0:900000', 'bad:1800000', '200000:86400000']) {
       const [hdr, d] = [s.split(':')[0], Number(s.split(':')[1])]

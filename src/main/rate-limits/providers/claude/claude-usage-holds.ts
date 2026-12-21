@@ -185,9 +185,10 @@ export const decayClaudeRateLimitStrike = (k: string, seq: number, h = byHome.ge
   void (h?.rate?.seq === seq && h.rate.n > 0 && ((h.rate.n -= 1), syncHome(k, h)))
 type Win = RateLimitWindow | null | undefined
 const liveW = (x: Win, t: number) => !x?.resetsAt || x.resetsAt > t
+const futW = (x: Win, t: number) => Boolean(x?.resetsAt && x.resetsAt > t)
 const sameW = (n: Win, p: Win, t: number, z = false) => {
-  const ok = n && p && liveW(p, t) && liveW(n, t) && n.usedPercent >= p.usedPercent
-  const rst = !p?.resetsAt || !n?.resetsAt || isSameClaudeUsageReset(n.resetsAt, p.resetsAt)
+  const ok = n && p && futW(p, t) && futW(n, t) && n.usedPercent >= p.usedPercent
+  const rst = Boolean(n && p && isSameClaudeUsageReset(n.resetsAt, p.resetsAt))
   return Boolean(ok && (n.usedPercent > 0 || (z && p.usedPercent <= 0)) && rst)
 }
 const LIM = ['five_hour', 'seven_day', 'seven_day_overage_included']
@@ -213,5 +214,5 @@ export const isClaudeResetGrantEligible = (base: ProviderRateLimits, o: Elig): b
         ? g.exhausted.some((l) => ((i) => i >= 0 && sameW(cur[i], prev[i], t))(LIM.indexOf(l)))
         : g.atLimit === true &&
           cur.some((n, i) => sameW(n, prev[i], t)) &&
-          prev.every((pr, i) => !pr || (cur[i] ? sameW(cur[i], pr, t, true) : liveW(pr, t)))
+          prev.every((pr, i) => !pr || (cur[i] ? sameW(cur[i], pr, t, true) : futW(pr, t)))
 }
