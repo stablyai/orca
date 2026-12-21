@@ -89,18 +89,23 @@ function DetectedAgentHookRows({
 
 type RowStates = {
   states: ReadonlyMap<string, AgentHookRowState> | null
-  refresh: (agents: readonly string[]) => Promise<void>
+  /** Waits for the read a settled hook write started for this row, if any. */
+  settled: (agent: string) => Promise<void>
 }
 
 /** Reads each row's hooks on disk while the list is open, and again for rows whose hook write settles. */
 function useAgentHookRowStates(ids: string): RowStates {
   const [states, setStates] = useState<ReadonlyMap<string, AgentHookRowState> | null>(null)
-  const refresh = useRef<RowStates['refresh']>(async () => {})
+  const settled = useRef<RowStates['settled']>(async () => {})
   useEffect(() => {
     let live = true
     const latest = new Map<string, number>()
+    const reading = new Map<string, Promise<void>>()
     let reads = 0
     const read = async (agents: readonly string[]): Promise<void> => {
+      if (!live) {
+        return
+      }
       const ticket = ++reads
       agents.forEach((agent) => latest.set(agent, ticket))
       const rows = (await window.api.settings.getAgentHookRows?.([...agents]).catch(() => [])) ?? []
@@ -113,12 +118,14 @@ function useAgentHookRowStates(ids: string): RowStates {
         )
       }
     }
-    refresh.current = read
+    settled.current = async (agent) => reading.get(agent)
     const agents = ids.split(' ')
-    const unsubscribe = window.api.settings.onAgentHookOutcomes?.((settled) => {
-      const affected = agents.filter((agent) => settled.includes(agent))
+    // Every hook write, including this window's own, refreshes its rows here once.
+    const unsubscribe = window.api.settings.onAgentHookOutcomes?.((outcomes) => {
+      const affected = agents.filter((agent) => outcomes.includes(agent))
       if (affected.length) {
-        void read(affected)
+        const pending = read(affected)
+        affected.forEach((agent) => reading.set(agent, pending))
       }
     })
     void read(agents)
@@ -127,7 +134,7 @@ function useAgentHookRowStates(ids: string): RowStates {
       unsubscribe?.()
     }
   }, [ids])
-  return { states, refresh: (agents) => refresh.current(agents) }
+  return { states, settled: (agent) => settled.current(agent) }
 }
 
 function AgentHookRows({
@@ -143,7 +150,7 @@ function AgentHookRows({
       normalizeAgentHookWriteTarget(entry.id) === entry.id &&
       isTuiAgentEnabled(entry.id, settings.disabledTuiAgents)
   )
-  const { states, refresh } = useAgentHookRowStates(agents.map((entry) => entry.id).join(' '))
+  const { states, settled } = useAgentHookRowStates(agents.map((entry) => entry.id).join(' '))
   if (!states) {
     return null
   }
@@ -156,7 +163,7 @@ function AgentHookRows({
           label={entry.label}
           selected={isAgentStatusHooksEnabledForAgent(settings, entry.id)}
           state={states.get(entry.id)}
-          refresh={refresh}
+          settled={settled}
         />
       ))}
     </SettingsGroupNestedRows>
@@ -171,13 +178,13 @@ export function AgentHookRow({
   label,
   selected,
   state,
-  refresh
+  settled
 }: {
   agent: ReturnType<typeof getAgentCatalog>[number]['id']
   label: string
   selected: boolean
   state: AgentHookRowState | undefined
-  refresh: RowStates['refresh']
+  settled: RowStates['settled']
 }): React.JSX.Element {
   const t = useTranslate()
   const requests = useRef(0)
@@ -193,7 +200,7 @@ export function AgentHookRow({
         current?.id === id ? (failed ? { id, command, failed } : null) : current
       )
     void (window.api.settings.setAgentHookEnabled?.({ agent, ...command }) ?? Promise.resolve())
-      .then(() => refresh([agent]))
+      .then(() => settled(agent))
       .then(
         () => settle(false),
         () => settle(true)

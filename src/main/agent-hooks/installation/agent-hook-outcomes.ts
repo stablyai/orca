@@ -16,17 +16,21 @@ export function recordAgentHookOutcomes(
   statuses: readonly AgentHookInstallStatus[],
   removing: boolean
 ): void {
+  const agents: string[] = []
   for (const status of statuses) {
+    // A skip changed nothing on disk, so an earlier failure still stands and no row needs a read.
+    if (status.state === 'skipped') {
+      continue
+    }
+    agents.push(status.agent)
     // Removal that finds nothing succeeded; an enable that leaves nothing installed did not.
     if (isAgentHookInstallFailure(status) || (!removing && status.state === 'not_installed')) {
       failures.set(status.agent, { status, removing })
-    } else if (status.state !== 'skipped') {
-      // A skip changed nothing on disk, so an earlier failure still stands.
+    } else {
       failures.delete(status.agent)
     }
   }
-  if (statuses.length) {
-    const agents = statuses.map((status) => status.agent)
+  if (agents.length) {
     for (const listener of listeners) {
       listener(agents)
     }

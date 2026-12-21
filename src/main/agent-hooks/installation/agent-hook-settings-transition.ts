@@ -31,7 +31,13 @@ import { recordManagedHookInstallFailure } from './install-telemetry'
 import { readAgentHookFailures, recordAgentHookOutcomes } from './agent-hook-outcomes'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
-type RowCommand = { agent: AgentHookWriteTarget; enabled: boolean; retry?: boolean }
+type RowCommand = {
+  agent: AgentHookWriteTarget
+  enabled: boolean
+  retry?: boolean
+  /** Its hooks are on disk though it is off, so turning it off removes them again. */
+  leftover?: boolean
+}
 type HookChange = {
   patch: Partial<GlobalSettings>
   targets: AgentHookWriteTarget[]
@@ -96,7 +102,7 @@ export function agentHookTransition(
       return { patch: {}, targets }
     }
     // A failed turn-off left its hooks on disk, so turning it off again retries the removal.
-    if (failed.has(row.agent)) {
+    if (failed.has(row.agent) || row.leftover) {
       return { patch: {}, targets, remove: true }
     }
     return enabled || selected.length

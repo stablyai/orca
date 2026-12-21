@@ -2,6 +2,7 @@ import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { readAgentHookFailures } from './agent-hook-outcomes'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { getManagedAgentHookStatuses } from './managed-agent-hook-controls'
@@ -15,16 +16,28 @@ const field = (args: unknown, key: string): unknown =>
 export async function readAgentHookRows(store: HookStore, args: unknown) {
   const settings = store.getSettings()
   const names = readAgentHookAdmission(settings) && Array.isArray(args) ? args : []
-  const agents = names.flatMap((name) =>
-    typeof name === 'string' ? (normalizeAgentHookWriteTarget(name) ?? []) : []
-  )
+  const agents = [
+    ...new Set(
+      names.flatMap((name) =>
+        typeof name === 'string' ? (normalizeAgentHookWriteTarget(name) ?? []) : []
+      )
+    )
+  ]
   const failures = readAgentHookFailures(settings)
   const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
-  return agents.map((agent) => ({
-    agent,
-    present: live.find((status) => status.agent === agent)?.managedHooksPresent ?? null,
-    failure: failures.find(({ status }) => status.agent === agent)
-  }))
+  return agents.map((agent) => {
+    const status = live.find((entry) => entry.agent === agent)
+    // Hooks still on disk for a turned-off agent read as a failed removal, even after a restart.
+    const leftover =
+      status?.managedHooksPresent && !isAgentStatusHooksEnabledForAgent(settings, agent)
+        ? { status, removing: true }
+        : undefined
+    return {
+      agent,
+      present: status?.managedHooksPresent ?? null,
+      failure: failures.find((failure) => failure.status.agent === agent) ?? leftover
+    }
+  })
 }
 
 /** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
@@ -36,7 +49,12 @@ export async function setAgentHookRow(store: HookStore, args: unknown): Promise<
     throw new Error('Invalid agent hook row')
   }
   const retry = field(args, 'retry') === true
+  // Turning off an agent that is already off removes hooks still on disk, such as a removal failed before a restart.
+  const leftover =
+    !enabled &&
+    !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent) &&
+    (await getManagedAgentHookStatuses([agent])).some((status) => status.managedHooksPresent)
   await (
-    await saveAgentHookEdit(store, {}, { agent, enabled, retry })
+    await saveAgentHookEdit(store, {}, { agent, enabled, retry, leftover })
   ).hookResult
 }

@@ -43,7 +43,7 @@ it('resubmits a failed Try again as a retry, so it cannot undo a newer choice', 
       label="Cursor"
       selected={false}
       state={{ agent: 'cursor', present: true, failure: { status, removing: true } }}
-      refresh={async () => {}}
+      settled={async () => {}}
     />
   )
   fireEvent.click(screen.getByRole('button', { name: 'Couldn’t remove CLI hooks for Cursor' }))

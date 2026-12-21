@@ -17,9 +17,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as CodexHookHashLookup from '../../trust/hooks/codex-hook-hash-lookup'
 import type * as HookTrustBlocks from '../../trust/toml/config-toml-hook-trust-blocks'
+import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 
 const testState = vi.hoisted(() => ({
   homeDir: '',
+  codexMissing: false,
   hashes: {
     session_start: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     stop: 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
@@ -27,6 +29,13 @@ const testState = vi.hoisted(() => ({
 }))
 
 const scanHookTrustBlocksSpy = vi.hoisted(() => vi.fn())
+
+const answer = vi.hoisted(
+  () => (): CodexHookAnswer =>
+    testState.codexMissing
+      ? { kind: 'pending', failure: 'Codex CLI not found', codexMissing: true }
+      : { kind: 'hashes', codexVersion: '0.158.0', hashes: testState.hashes }
+)
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof Os>()
@@ -39,16 +48,8 @@ vi.mock('../../trust/hooks/codex-hook-hash-lookup', async (importOriginal) => {
     ...actual,
     startCodexHookHashLookup: vi.fn(),
     resolveAppCodexPath: vi.fn(async () => '/usr/local/bin/codex'),
-    resolveCodexHookAnswer: vi.fn(async () => ({
-      kind: 'hashes' as const,
-      codexVersion: '0.158.0',
-      hashes: testState.hashes
-    })),
-    readKnownCodexHookAnswerAsync: vi.fn(async () => ({
-      kind: 'hashes' as const,
-      codexVersion: '0.158.0',
-      hashes: testState.hashes
-    }))
+    resolveCodexHookAnswer: vi.fn(async () => answer()),
+    readKnownCodexHookAnswerAsync: vi.fn(async () => answer())
   }
 })
 
@@ -90,6 +91,7 @@ beforeEach(() => {
   process.env.ORCA_USER_DATA_PATH = join(rootDir, 'user-data')
   reconcileInternals.resetForTesting()
   scanHookTrustBlocksSpy.mockClear()
+  testState.codexMissing = false
 })
 
 afterEach(() => {
@@ -142,6 +144,20 @@ describe('codex real-home hook reconciliation per new terminal', () => {
       await reconcileInternals.settledForTesting()
     }
     expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(8)
+  })
+
+  it('reports a startup pass without a Codex CLI as no work, so startup reads no Codex status after it', async () => {
+    testState.codexMissing = true
+    const start = {
+      pathReady: Promise.resolve(),
+      startAfter: Promise.resolve(),
+      isEnabled: () => true,
+      resolveLaunchHome: () => null
+    }
+    await expect(startCodexHooks(start)).resolves.toBe(false)
+    expect(scanHookTrustBlocksSpy).toHaveBeenCalledTimes(0)
+    testState.codexMissing = false
+    await expect(startCodexHooks(start)).resolves.toBe(true)
   })
 
   it('uses a single TOML scan on an already-installed home and 0 scans on repeat terminals', async () => {

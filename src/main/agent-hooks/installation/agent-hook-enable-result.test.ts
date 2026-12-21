@@ -4,10 +4,15 @@ import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/c
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
-import { onAgentHookOutcomes, readAgentHookFailures } from './agent-hook-outcomes'
+import {
+  onAgentHookOutcomes,
+  readAgentHookFailures,
+  recordAgentHookOutcomes
+} from './agent-hook-outcomes'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import {
   applyAgentStatusHooksEnabled,
+  getManagedAgentHookStatuses,
   installManagedAgentHooks,
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
@@ -163,6 +168,36 @@ describe('agent hook install failures', () => {
     await setAgentHookRow(store, { agent: 'codex', enabled: false })
     expect(removeManagedAgentHooks).toHaveBeenCalledTimes(2)
     expect(readAgentHookInstallFailures(store)).toEqual([])
+  })
+
+  it('shows hooks a turned-off agent left on disk as a failed removal after a restart, and turning it off removes them', async () => {
+    const { store } = profile(admitted(['pi']))
+    const present = outcome({ state: 'installed', managedHooksPresent: true, detail: null })
+    vi.mocked(getManagedAgentHookStatuses)
+      .mockResolvedValueOnce(present)
+      .mockResolvedValueOnce(present)
+    expect(await readAgentHookRows(store, ['codex'])).toEqual([
+      { agent: 'codex', present: true, failure: { status: present[0], removing: true } }
+    ])
+    const heard: string[][] = []
+    const stop = onAgentHookOutcomes((agents) => heard.push(agents))
+    vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce(outcome({ state: 'not_installed' }))
+    await setAgentHookRow(store, { agent: 'codex', enabled: false })
+    stop()
+    expect(heard).toEqual([['codex']])
+  })
+
+  it('publishes only agents a hook write touched, never a skip', () => {
+    const heard: string[][] = []
+    const stop = onAgentHookOutcomes((agents) => heard.push(agents))
+    const skipped = outcome({ state: 'skipped', skipReason: 'cli_not_found', detail: null })
+    recordAgentHookOutcomes(
+      [...skipped, ...outcome({ agent: 'cursor', state: 'installed', detail: null })],
+      false
+    )
+    recordAgentHookOutcomes(skipped, false)
+    stop()
+    expect(heard).toEqual([['cursor']])
   })
 
   it('shows an enable that installs nothing as off with its reason, and a removal that finds nothing as done', async () => {

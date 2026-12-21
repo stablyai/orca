@@ -92,9 +92,9 @@ export function startDesktopAgentHooks(host: {
       (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
-  // Codex installs outside the registry, so its result is read once its pass settles.
-  const recordCodex = () =>
-    readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
+  // Codex installs outside the registry, so its result is read once a pass that did work settles.
+  const recordCodex = (reconciled: boolean) =>
+    reconciled && readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
       ? import('../../codex/hooks/installation/hook-service')
           .then(({ codexHookService }) =>
             recordAgentHookOutcomes([codexHookService.getStatus()], false)

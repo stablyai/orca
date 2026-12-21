@@ -32,10 +32,17 @@ export const settingsApi = {
   getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>
     ipcRenderer.invoke('settings:get-agent-hook-rows', agents),
 
-  onAgentHookOutcomes: (callback: (agents: string[]) => void): (() => void) =>
-    subscribeToIpc('agentHooks:outcomes', (_event: Electron.IpcRendererEvent, agents: string[]) =>
-      callback(agents)
-    ),
+  onAgentHookOutcomes: (callback: (agents: string[]) => void): (() => void) => {
+    const unsubscribe = subscribeToIpc(
+      'agentHooks:outcomes',
+      (_event: Electron.IpcRendererEvent, agents: string[]) => callback(agents)
+    )
+    ipcRenderer.send('agentHooks:watchOutcomes', true)
+    return () => {
+      unsubscribe()
+      ipcRenderer.send('agentHooks:watchOutcomes', false)
+    }
+  },
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),
