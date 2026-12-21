@@ -40,10 +40,11 @@ async function setup() {
 const open = { ok: true, result: { openPane: { worktreeId } } }
 const refused = { ok: true, result: { openPane: null } }
 
-it("follows a chat's own sleep mark, not its workspace's terminal hold", async () => {
-  const { current, locate } = await setup()
+it('refuses a chat while its workspace or the chat itself sleeps', async () => {
+  const { current, locate, sleep } = await setup()
   const { store } = current.host.deps
   await current.host.setSessionTabVisibility(CHAT, true)
+  sleep.host = 'runtime:other'
   expect(await locate(CHAT)).toMatchObject(open)
   const running = vi.spyOn(current.host, 'agentRunning').mockReturnValue(false)
   const fence = store.getRecord(CHAT)!.lease.runtimeFence
@@ -51,9 +52,8 @@ it("follows a chat's own sleep mark, not its workspace's terminal hold", async (
   expect(await locate(CHAT)).toMatchObject(refused)
   running.mockReturnValue(true)
   expect(await locate(CHAT)).toMatchObject(open)
-  running.mockReturnValue(false)
-  await current.workingSend()
-  expect(await locate(CHAT)).toMatchObject(open)
+  sleep.host = 'local'
+  expect(await locate(CHAT)).toMatchObject(refused)
 })
 
 it('only the answering host can sleep an open terminal shortcut', async () => {

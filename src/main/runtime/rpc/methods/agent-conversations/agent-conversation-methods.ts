@@ -58,13 +58,15 @@ export const AGENT_CONVERSATION_METHODS = [
           orcaSessionId: resolved.orcaSessionId,
           kind: resolved.kind,
           places: [],
-          // The workspace hold covers terminals and outlives a chat's wake; a chat has its own mark.
+          // A slept workspace refuses every shortcut, so opening one never wakes its terminals.
           openPane:
-            resolved.kind === 'chat'
-              ? pane
-              : pane && ptyId && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId, 'local')
-                ? { ...pane, ptyId }
-                : null
+            pane && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId, 'local')
+              ? resolved.kind === 'chat'
+                ? pane
+                : ptyId
+                  ? { ...pane, ptyId }
+                  : null
+              : null
         }
       }
       return {

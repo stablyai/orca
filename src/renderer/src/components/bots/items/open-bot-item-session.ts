@@ -11,10 +11,7 @@ import { requestNativeChatComposerFocus } from '@/components/native-chat/compose
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import {
-  hasWorktreeSleepIntent,
-  isWorktreeSleepTearingDown
-} from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { useAppStore } from '@/store/index'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
@@ -38,10 +35,8 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
   }
   const openPane = clientItemPane(result.openPane, bot.hostId)
   const { worktreeId, paneKey } = openPane
-  const slept = hasWorktreeSleepIntent(worktreeId)
   if (
-    // The host already refused a slept chat; one woken by a message can sit in a slept workspace.
-    (slept && (result.kind !== 'chat' || isWorktreeSleepTearingDown(worktreeId))) ||
+    hasWorktreeSleepIntent(worktreeId) ||
     itemPaneSleeping(state.sleepingAgentSessionsByPaneKey, openPane) ||
     state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping' ||
     state.agentStatusByPaneKey.get(paneKey)?.paneSleep
@@ -86,8 +81,7 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
   if (
     !tabId ||
     !isTabOwnedByThisWindow(worktreeId, tabId, bot.hostId) ||
-    // Opening a slept workspace wakes it, so its dead terminals must remount as on any open.
-    !state.setActiveWorktree(worktreeId, bot.hostId, { skipActivationSpawn: !slept })
+    !state.setActiveWorktree(worktreeId, bot.hostId, { skipActivationSpawn: true })
   ) {
     return false
   }
