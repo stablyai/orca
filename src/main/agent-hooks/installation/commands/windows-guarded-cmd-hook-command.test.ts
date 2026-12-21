@@ -61,8 +61,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       scriptPath: copilotPath,
       args: ['SessionStart'],
       quoting: 'quoted',
-      hasPaneGuard: true,
-      hasFallback: true
+      hasPaneGuard: true
     })
     expect(createManagedCommandMatcher('copilot-hook.cmd')(quotedWithArg!)).toBe(true)
 
@@ -90,8 +89,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       scriptPath: jcodePath,
       args: [],
       quoting: 'argv',
-      hasPaneGuard: true,
-      hasFallback: false
+      hasPaneGuard: true
     })
     expect(createManagedCommandMatcher('jcode-hook.cmd')(argvCmd!)).toBe(true)
 

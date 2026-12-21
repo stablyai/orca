@@ -38,24 +38,6 @@ export function buildPosixPaneEarlyExitCommand(options: PaneGuardOptions = {}): 
   return `${test} || { printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; exit 0; }`
 }
 
-/** Windows `cmd.exe` condition checking pane identity without expanding values. */
-export function buildWindowsCmdPaneGuardCondition(
-  options: Pick<PaneGuardOptions, 'acceptScrubSafeAlias'> = {}
-): string {
-  return options.acceptScrubSafeAlias
-    ? `if not defined ${ORCA_PANE_ENV} if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
-    : `if not defined ${ORCA_PANE_ENV}`
-}
-
-/** Windows `.cmd` early exit outside Orca, placed before endpoint load or stdin reads. */
-export function buildWindowsCmdPaneEarlyExitLine(options: PaneGuardOptions = {}): string {
-  const check = buildWindowsCmdPaneGuardCondition(options)
-  if (options.fallbackStdout === undefined) {
-    return `${check} exit /b 0`
-  }
-  return `${check} (echo ${options.fallbackStdout}& exit /b 0)`
-}
-
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`

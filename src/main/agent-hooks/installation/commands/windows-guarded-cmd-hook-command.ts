@@ -1,6 +1,5 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
-import { buildWindowsCmdPaneGuardCondition } from '../scripts/hook-stdin-contract'
 import { isSafeUnicodeWindowsBatchHookPath, wrapWindowsHookCommand } from './windows-hook-command'
 
 // Strict ASCII drive-letter file path with no spaces, quotes, wildcards, double backslashes,
@@ -13,7 +12,7 @@ const SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH =
 const SAFE_WINDOWS_CMD_ARG = /^[A-Za-z0-9_.-]+$/
 const ORCA_AGENT_HOOKS_SEGMENT = /(?:^|[\\/])\.orca[\\/]agent-hooks[\\/][^\\/\s"']+$/i
 
-const PANE_CHECK_SOURCE = buildWindowsCmdPaneGuardCondition({ acceptScrubSafeAlias: true })
+const PANE_CHECK_SOURCE = `if not defined ORCA_PANE_KEY if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
 const PATH_TOKEN = '([^\\s;&|<>\\r\\n"\'()^%!]+)'
 const OPT_ARG_TOKEN = '(?:\\s+([A-Za-z0-9_.-]+))?'
 
@@ -44,7 +43,6 @@ export type ParsedWindowsGuardedCmd = {
   args: string[]
   quoting: WindowsGuardedCmdQuoting
   hasPaneGuard: boolean
-  hasFallback: boolean
 }
 
 function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -183,13 +181,7 @@ function matchPaneGuardedCmd(
   ) {
     return null
   }
-  return {
-    scriptPath: checkPath,
-    args: arg ? [arg] : [],
-    quoting,
-    hasPaneGuard: true,
-    hasFallback: elseHasFallback
-  }
+  return { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
 }
 
 function matchLegacyGuardedCmd(
@@ -209,13 +201,7 @@ function matchLegacyGuardedCmd(
   ) {
     return null
   }
-  return {
-    scriptPath: checkPath,
-    args: [],
-    quoting,
-    hasPaneGuard: false,
-    hasFallback: /else \(echo \{\}\)"?$/i.test(command)
-  }
+  return { scriptPath: checkPath, args: [], quoting, hasPaneGuard: false }
 }
 
 /** Recovers script path, args, and guard form when the entire command is Orca's guarded cmd wrapper. */

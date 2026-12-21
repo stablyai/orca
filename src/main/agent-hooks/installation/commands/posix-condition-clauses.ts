@@ -2,8 +2,10 @@ import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-
 import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from '../scripts/hook-stdin-contract'
 
 // Pane, hook-root, hook-port, and HOME guards Orca emits, e.g. [ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ].
-const POSIX_ENV_GUARD_CLAUSE =
-  /^\[ -(?:n|z) "(?:\$\{(?:ORCA_PANE_KEY|ORCA_AGENT_PANE|ORCA_AGENT_HOOK_ROOT|ORCA_AGENT_HOOK_PORT|HOME)-\})+" \]$/
+const CODEX_POSIX_ENV_GUARD_CLAUSE =
+  /^(?:\[ -n "(?:\$\{(?:ORCA_PANE_KEY|ORCA_AGENT_PANE|ORCA_AGENT_HOOK_ROOT|ORCA_AGENT_HOOK_PORT|HOME)-\})+" \]|\[ -z "\$\{ORCA_AGENT_HOOK_ROOT-\}" \])$/
+const NON_CODEX_POSIX_ENV_GUARD_CLAUSE =
+  /^\[ -n "(?:\$\{ORCA_PANE_KEY-\}\$\{ORCA_AGENT_PANE-\}|\$\{HOME-\})" \]$/
 const POSIX_SCRIPT_FILE_TEST_PREFIX = /^\[ -[frx] /
 // One `[ ... ]` test; quoted operands are whole tokens, so `]` or ` && ` inside a path stays put.
 const POSIX_TEST_CLAUSE = /^\[ (?:'[^']*'|"[^"]*"|\\.|[^'"\\\]])* \]/
@@ -85,14 +87,18 @@ export function unquoteSinglePosixToken(token: string): string | null {
 /** True when every clause is a guard Orca emits: a pane/HOME check or a test of the managed script. */
 export function isOrcaPosixCondition(
   condition: string,
-  isManagedScriptPathToken: (token: string) => boolean
+  isManagedScriptPathToken: (token: string) => boolean,
+  options: { allowBarePaneKey?: boolean } = {}
 ): boolean {
+  const envClause = options.allowBarePaneKey
+    ? CODEX_POSIX_ENV_GUARD_CLAUSE
+    : NON_CODEX_POSIX_ENV_GUARD_CLAUSE
   const clauses = splitPosixTestConjunction(condition)
   return (
     clauses !== null &&
     clauses.every(
       (clause) =>
-        POSIX_ENV_GUARD_CLAUSE.test(clause) ||
+        envClause.test(clause) ||
         (POSIX_SCRIPT_FILE_TEST_PREFIX.test(clause) &&
           isManagedScriptPathToken(clause.slice('[ -f '.length, -' ]'.length)))
     )

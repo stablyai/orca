@@ -1,7 +1,6 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
-import { ORCA_PANE_ENV } from '../scripts/hook-stdin-contract'
 
 // Absolute forward-slash paths prevent PATH hijacking and survive cmd.exe and Git Bash.
 export function getWindowsSystem32Path(relativePath: string): string {
@@ -32,7 +31,7 @@ export type WindowsPowerShellHookOptions = {
 export function buildWindowsPowerShellPaneGuard(fallbackStdout?: string): string {
   const fallback =
     fallbackStdout === undefined ? '' : `Write-Output ${quotePowerShellLiteral(fallbackStdout)}; `
-  return `if (-not ($env:${ORCA_PANE_ENV} -or $env:${ORCA_SCRUB_SAFE_PANE_ENV})) { ${fallback}exit 0 }; `
+  return `if (-not ($env:ORCA_PANE_KEY -or $env:${ORCA_SCRUB_SAFE_PANE_ENV})) { ${fallback}exit 0 }; `
 }
 
 // Encoding prevents cmd.exe and MSYS from rewriting paths and switches.
