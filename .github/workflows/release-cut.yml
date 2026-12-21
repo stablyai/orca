@@ -951,6 +951,7 @@ jobs:
     outputs:
       tag_object: ${{ steps.draft.outputs.tag_object }}
       release_sha: ${{ steps.draft.outputs.release_sha }}
+      javascript_source_sha: ${{ steps.shared-js.outputs.supported == 'true' && steps.draft.outputs.release_sha || '' }}
       windows_arm64_source_tag: ${{ steps.draft.outputs.windows_arm64_source_tag }}
       windows_arm64_version: ${{ steps.draft.outputs.windows_arm64_version }}
     steps:
@@ -963,17 +964,32 @@ jobs:
             /config/scripts/release/publication/
           sparse-checkout-cone-mode: false
 
+      # Match release-javascript.yml's official build support check on the exact tag.
+      - name: Check shared JavaScript support for Mac preparation
+        id: shared-js
+        run: |
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const { scripts } = require('./package.json')
+          const supported = Boolean(scripts['build:release:javascript'] && scripts['build:release:host'])
+          console.log('supported=' + supported)
+          NODE
+
       - name: Restore draft-release scripts from the workflow ref
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            config/scripts/release/publication/create-draft-release.mjs \
-            config/scripts/release/publication/assert-github-release-is-draft.mjs \
-            config/scripts/release/publication/windows-arm64-carry-forward.mjs \
+          helpers=(
+            config/scripts/release/publication/create-draft-release.mjs
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+            config/scripts/release/publication/windows-arm64-carry-forward.mjs
             config/scripts/release/publication/windows-arm64-manifest.mjs
+          )
+          # A blobless fetch can leave checkout unable to read changed helpers on Windows.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Create draft release with bounded generated notes
         id: draft
@@ -1021,10 +1037,14 @@ jobs:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts \
-            tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts \
+          helpers=(
+            tests/e2e/golden-journeys/golden-source-control-open-diff.spec.ts
+            tests/e2e/golden-journeys/golden-worktree-create-switch.spec.ts
             tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Install native build tools
         if: runner.os == 'Linux'
@@ -1331,7 +1351,13 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs
+          helpers=(
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+            config/scripts/release/operations/run-release-mac-build-workflow.mjs
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Restore composite actions from the workflow ref
         shell: bash
@@ -1362,10 +1388,14 @@ jobs:
           git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "Cut ref predates ${missing[*]}; restoring from $WORKFLOW_SHA."
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- .github/actions |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
             git checkout "$WORKFLOW_SHA" -- .github/actions
           fi
           if [ "${#always_restore[@]}" -gt 0 ]; then
             echo "Restoring ${always_restore[*]} from $WORKFLOW_SHA."
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${always_restore[@]}" |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
             git checkout "$WORKFLOW_SHA" -- "${always_restore[@]}"
           fi
           for action_path in "${required[@]}"; do
@@ -1430,7 +1460,7 @@ jobs:
             ~\AppData\Local\electron-builder\Cache
           key: electron-builder-${{ matrix.platform }}-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-${{ matrix.platform }}-
+            electron-builder-${{ matrix.platform }}-electron
 
       - name: Cache electron-builder downloads (Linux)
         if: "!startsWith(matrix.platform, 'win')"
@@ -1458,7 +1488,7 @@ jobs:
           # The release cache above restores the same tools, so this only needs to save on a miss.
           lookup-only: true
 
-      # Retry transient Electron CDN 504s during install; keep host-scoped native dependencies for this platform’s package.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         if: "!startsWith(matrix.platform, 'win')"
         uses: nick-fields/retry@v4
@@ -1466,7 +1496,12 @@ jobs:
           timeout_minutes: 20
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile
+            fi
 
       # Windows skips unconditional postinstall MSVC rebuilds and reuses the compact (~15MB) prepare-native-runtime cache.
       - name: Install dependencies (Windows)
@@ -1517,6 +1552,13 @@ jobs:
           fi
           echo "identity=$identity" >>"$GITHUB_OUTPUT"
           echo "Classified $TAG as $identity"
+
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset
+        id: bun-aot
+        background: true
+        if: "!startsWith(matrix.platform, 'win') || github.run_attempt == 1"
+        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       # Consumers verify the same official build configuration before restoring the bundle.
       - name: Download release JavaScript
@@ -1570,10 +1612,19 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
           ORCA_POSTHOG_WRITE_KEY: ${{ secrets.ORCA_POSTHOG_WRITE_KEY }}
 
-      # Run Bun AOT build before waiting on release-preflight/orcad-template so it overlaps the wait.
-      - name: Build Bun AOT runtime asset
-        if: "!startsWith(matrix.platform, 'win') || github.run_attempt == 1"
-        uses: ./.github/actions/build-bun-aot-runtime-asset
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: "(!startsWith(matrix.platform, 'win') || github.run_attempt == 1) && hashFiles('config/bundled-bun-aot-runtime.cjs') != ''"
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ startsWith(matrix.platform, 'win') && format('.build/bun-aot-runtime/orca-runtime-win32-{0}.exe', matrix.platform == 'win-arm64' && 'arm64' || 'x64') || format('.build/bun-aot-runtime/orca-runtime-{0}', matrix.platform) }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
 
       # Overlap checkout/install/build with release-preflight and orcad-template; gate here before packaging/signing.
       - name: Wait for release preflight and orcad template
@@ -1633,6 +1684,8 @@ jobs:
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
           # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
           git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "$HARNESS" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- "$HARNESS"
           node "$HARNESS"
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
@@ -1718,6 +1771,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('.build/bun-aot-runtime/orca-runtime-{0}', matrix.platform) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           # FPM sets the Debian compression level via XZ_OPT. Larger parallel blocks limit the size increase.
           XZ_DEFAULTS: --threads=4 --block-size=64MiB
 
@@ -1752,6 +1807,8 @@ jobs:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
           # The release command prepares and verifies this host's Electron native modules first.
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('.build/bun-aot-runtime/orca-runtime-win32-{0}.exe', matrix.platform == 'win-arm64' && 'arm64' || 'x64') || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           # Stamp build-time signing provider marker for first-launch telemetry (app_opened.signing_provider).
           ORCA_WINDOWS_SIGNING_PROVIDER: signpath
           # Capture NSIS uninstaller in sign hook before builder embeds/deletes it, including it in inner-binary signing. Keep capture under runner.temp: all-negation files includes checkout leftovers, and retry would pack unsigned uninstaller into app.asar.
@@ -1816,6 +1873,9 @@ jobs:
           }
           if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
             throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
+          }
+          if ((Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') -and -not ($list -contains 'resources\runtime\bun-aot\orca-runtime.exe')) {
+            throw 'resources\runtime\bun-aot\orca-runtime.exe was not staged for signing; bundled Bun AOT runtime missing or unpacked layout changed?'
           }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
@@ -2138,7 +2198,23 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/publication/windows-arm64-carry-forward.mjs config/scripts/release/publication/windows-arm64-manifest.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+          helpers=(
+            config/scripts/release/publication/assert-github-release-is-draft.mjs
+            config/scripts/release/publication/windows-arm64-carry-forward.mjs
+            config/scripts/release/publication/windows-arm64-manifest.mjs
+            config/scripts/release/operations/run-release-mac-build-workflow.mjs
+            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs
+            config/scripts/desktop-distribution/windows/preflight-windows-signing.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs
+            config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
+            config/scripts/desktop-distribution/windows/windows-signed-pe-r2-cache.mjs
+            config/scripts/desktop-distribution/windows/windows-signed-pe-r2-http.mjs
+            .github/actions/install-signpath-module
+            .github/actions/wait-for-run-artifact
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Setup pnpm
         if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.carry_forward_arm64 == 'true' || steps.rerun-gate.outputs.verify_draft_arm64 == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
@@ -2265,7 +2341,7 @@ jobs:
             ~\AppData\Local\electron-builder\Cache
           key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-win-
+            electron-builder-win-electron
 
       - name: Install dependencies for repack and verification
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -2888,6 +2964,7 @@ jobs:
 
             $env:ORCA_WINDOWS_ARM64_BUILD = $t.Arm64Env
             $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
+            $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
             $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $t.Unpacked
             $ebArgs = @('exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--win') + $t.BuilderArgs + @('--publish', 'never', '--prepackaged', $prepackagedDir)
             & pnpm @ebArgs
@@ -2944,15 +3021,6 @@ jobs:
             $global:LASTEXITCODE = 0
           }
           Add-Content -Path $env:GITHUB_OUTPUT -Value ("r2_upload_ok=" + ($(if ($uploadOk) { 'true' } else { 'false' })))
-
-      # Preserve today's GitHub Actions cache behavior if R2 upload was skipped or failed.
-      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.stage-inner.outputs.needs_inner_signing == 'true' && steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v5
-        with:
-          path: ~\AppData\Local\orca-signpath-pe-cache
-          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
       # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
@@ -3112,6 +3180,20 @@ jobs:
           } | ConvertTo-Json -Depth 5
 
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
+
+      # Save during installer approval and keep the fallback even if a submission failed.
+      - name: Save SignPath-signed Windows PE cache (GitHub Actions fallback)
+        if: >-
+          ${{ !cancelled() &&
+          steps.rerun-gate.outputs.run_signing == 'true' &&
+          steps.rebuild-nsis-signed.outcome == 'success' &&
+          steps.stage-inner.outputs.needs_inner_signing == 'true' &&
+          steps.upload-r2-pe-cache.outputs.r2_upload_ok != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ~\AppData\Local\orca-signpath-pe-cache
+          key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Download signed Windows installers from SignPath
         if: steps.rerun-gate.outputs.run_signing == 'true' && (steps.rerun-gate.outputs.sign_x64 != 'true' || steps.submit-signing-request.outcome == 'success') && (steps.rerun-gate.outputs.sign_arm64 != 'true' || steps.submit-signing-request-arm64.outcome == 'success')
@@ -3487,29 +3569,39 @@ jobs:
           TAG: ${{ needs.cut.outputs.tag }}
         run: node config/scripts/release/publication/assert-github-release-is-draft.mjs "${{ needs.cut.outputs.tag }}"
 
-  build-mac:
+  # The isolated build waits for the parent bundle before download or signing.
+  prepare-mac:
     needs:
       - cut
       - create-release
-      - release-javascript
     if: >-
-      !cancelled() &&
+      !cancelled() && github.run_attempt == 1 &&
       needs.cut.result == 'success' &&
       needs.cut.outputs.should_release == 'true' &&
-      needs.create-release.result == 'success' &&
-      needs.release-javascript.result == 'success'
+      needs.create-release.result == 'success'
     # Keep release-mac-build isolated from SignPath's Windows signing workflow.
     runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: read
+    env:
+      RELEASE_MAC_BUILD_PREPARE_ATTEMPT: ${{ github.run_attempt }}
+      RELEASE_MAC_BUILD_TIMEOUT_MINUTES: '135'
+      RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
     outputs:
       run_id: ${{ steps.dispatch.outputs.run_id }}
       workflow_sha: ${{ steps.dispatch.outputs.workflow_sha }}
       run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
       wait_deadline_ms: ${{ steps.dispatch.outputs.wait_deadline_ms }}
-    steps:
+    steps: &dispatch_mac
+      - name: Confirm the prepared Mac build matches the JavaScript producer
+        if: env.REUSE_MAC_BUILD == 'true'
+        env:
+          PREPARED_SHA: ${{ needs.create-release.outputs.javascript_source_sha }}
+        run: test "$PREPARED_SHA" = "$RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA"
+
       - name: Checkout
+        if: env.REUSE_MAC_BUILD != 'true'
         uses: actions/checkout@v6
         with:
           filter: blob:none
@@ -3520,22 +3612,69 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
+        if: env.REUSE_MAC_BUILD != 'true'
         id: setup-node
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
           package-manager-cache: false
 
+      # Only spend Mac minutes on the overlap once the producer has a runner.
+      - name: Check for a running JavaScript build
+        if: env.RELEASE_MAC_BUILD_PREPARE_ATTEMPT != '' && !github.event.repository.private
+        id: producer
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          retries: 2
+          script: |
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+            })
+            return jobs.some(job =>
+              job.name === 'release-javascript / bundle' && job.status === 'in_progress' && job.runner_id > 0
+            )
+
       - name: Run isolated macOS release build
+        if: >-
+          env.REUSE_MAC_BUILD != 'true' &&
+          (env.RELEASE_MAC_BUILD_PREPARE_ATTEMPT == '' || steps.producer.outputs.result == 'true')
         id: dispatch
         run: node config/scripts/release/operations/run-release-mac-build-workflow.mjs dispatch
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
           RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
-          RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
+
+  # On a failed-jobs retry, the original child may already have stopped on a failed bundle.
+  build-mac:
+    needs:
+      - cut
+      - create-release
+      - prepare-mac
+      - release-javascript
+    if: >-
+      !cancelled() &&
+      needs.cut.result == 'success' &&
+      needs.cut.outputs.should_release == 'true' &&
+      needs.create-release.result == 'success' &&
+      needs.release-javascript.result == 'success' &&
+      (github.run_attempt != 1 || needs.prepare-mac.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    env:
+      REUSE_MAC_BUILD: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_id != '' }}
+      RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+    outputs:
+      run_id: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_id || steps.dispatch.outputs.run_id }}
+      workflow_sha: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.workflow_sha || steps.dispatch.outputs.workflow_sha }}
+      run_attempt: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.run_attempt || steps.dispatch.outputs.run_attempt }}
+      wait_deadline_ms: ${{ github.run_attempt == 1 && needs.prepare-mac.outputs.wait_deadline_ms || steps.dispatch.outputs.wait_deadline_ms }}
+    steps: *dispatch_mac
 
   verify-mac-build:
     needs:
@@ -3549,8 +3688,8 @@ jobs:
       needs.cut.outputs.should_release == 'true' &&
       needs.build-mac.result == 'success'
     runs-on: ubuntu-latest
-    # Outlast the 110m dispatch deadline so the script, not the runner, reports a late build.
-    timeout-minutes: 120
+    # Early dispatch allows 135m including the JavaScript gate and runner queue.
+    timeout-minutes: 145
     permissions:
       actions: read
       contents: read

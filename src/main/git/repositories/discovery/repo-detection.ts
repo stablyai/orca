@@ -163,7 +163,9 @@ function* inspectGitRepoForRegistrationCommands(
             insideWorkTree: true,
             ...location
           })
-          mainRepoPath = mainCheckout ? yield* getGitRepoRootCommands(mainCheckout) : null
+          mainRepoPath = mainCheckout
+            ? yield* getGitRepoRootCommands(mainCheckout, { outsideWorkTree: true })
+            : null
         } else {
           rootPath = rootPathFromMarker(path)
         }
@@ -179,12 +181,15 @@ function* inspectGitRepoForRegistrationCommands(
   return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
 }
 
-function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
+function* getGitRepoRootCommands(
+  path: string,
+  options?: { outsideWorkTree?: boolean }
+): GitRepoCommands<string> {
   try {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       return path
     }
-    const root = yield* readGitWorktreeRootCommands(path)
+    const root = yield* readGitWorktreeRootCommands(path, options)
     if (root) {
       return normalizeGitRepoRootForInputPath(path, root)
     }
