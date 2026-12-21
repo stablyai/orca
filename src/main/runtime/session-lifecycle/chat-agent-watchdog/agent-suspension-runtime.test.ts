@@ -9,6 +9,7 @@ import { once } from 'node:events'
 import type * as HostProcessReader from '../../../agent-hooks/server/windows-hook-agent-process'
 import { readAgentProcess } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import type { AgentProcessIdentity } from '../../../../shared/agent-status/process/agent-process-presence'
+import { agentProcessStartedBefore, stopMomentNow } from './agent-process-start-order'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -348,6 +349,13 @@ it.skipIf(process.platform === 'win32')(
       stateStartedAt: 1
     }
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    // Its start must read as before the stop: the clock steps (macOS: one second) cannot order a start within one.
+    await vi.waitFor(
+      () => expect(agentProcessStartedBefore(agent.identity, stopMomentNow())).toBe(true),
+      {
+        timeout: 3000
+      }
+    )
     await stopAgent(host, handle)
     reported = agent.identity
     host.onPtyData(PTY, '\x1b]133;C\x07', 3)
@@ -357,5 +365,35 @@ it.skipIf(process.platform === 'win32')(
     await once(agent.child, 'exit')
     host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), agent.identity)
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+  }
+)
+
+// One agent stopped before its hooks named a process; another of its type started since in the same shell names its
+// own and stops: its exit leaves the first one stopped.
+it.skipIf(process.platform === 'win32')(
+  'keeps the earlier stop when a later agent of the same type names its process, stops and exits',
+  async () => {
+    let reported: AgentProcessIdentity | null = null
+    const liveAgentRow: AgentStatusIpcPayload = {
+      paneKey: makePaneKey('tab-1', LEAF),
+      tabId: 'tab-1',
+      worktreeId: 'repo::/wt',
+      connectionId: null,
+      state: 'working',
+      prompt: '',
+      agentType: 'claude',
+      receivedAt: 1,
+      stateStartedAt: 1
+    }
+    const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
+    await stopAgent(host, handle)
+    const later = await stoppedAgentProcess()
+    reported = later.identity
+    host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+    host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+    later.child.kill('SIGKILL')
+    await once(later.child, 'exit')
+    host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), later.identity)
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )

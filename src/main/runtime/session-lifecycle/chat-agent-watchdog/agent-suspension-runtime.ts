@@ -15,6 +15,11 @@ import {
 } from '../../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import { readHostAgentProcess } from '../../../agent-hooks/server/windows-hook-agent-process'
+import {
+  agentProcessStartedBefore,
+  stopMomentNow,
+  type StopMoment
+} from './agent-process-start-order'
 type Runtime = OrcaRuntimeWithWindowOwnership
 
 /** `fg`'s start mark comes before the job takes the terminal, so a read that misses it looks once more. */
@@ -22,8 +27,14 @@ const FG_REREAD_MS = 1_000
 
 /** `process`: the stopped agent's own process (pid and start time) its hooks reported, which alone tells stopped,
  *  running again and gone apart. Without one (SSH, WSL, a hookless agent) marks and names decide:
- *  `commandSince` says a command started after the stop, so an exit proven now is no longer the stop's own mark. */
-type StoppedAgent = { agent: TuiAgent; process: AgentProcessIdentity | null; commandSince: boolean }
+ *  `commandSince` says a command started after the stop, so an exit proven now is no longer the stop's own mark.
+ *  `stoppedAt`: when the stop was recorded. */
+type StoppedAgent = {
+  agent: TuiAgent
+  process: AgentProcessIdentity | null
+  commandSince: boolean
+  stoppedAt: StopMoment
+}
 
 /** Which local agent terminals hold a stopped (Ctrl+Z) agent, in chat view or terminal view alike: its session is
  *  still taken, so a Resume would run it twice and a client must not offer one. */
@@ -236,14 +247,19 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       return null
     }
     const process = paneKey ? (this.readHookAgentProcess?.(paneKey) ?? null) : null
-    return { agent, process, commandSince: false }
+    return { agent, process, commandSince: false, stoppedAt: stopMomentNow() }
   }
 }
 
-/** Its own process tells a job apart; an earlier record without one is taken for the same agent stopped again,
- *  which may now name its process. */
+/** Its own process tells a job apart. An earlier record without one is the same agent stopped again, which may
+ *  now name its process, only if that process already ran when it stopped: a later one is another job. */
 function isSameJob(earlier: StoppedAgent, later: StoppedAgent): boolean {
-  return earlier.process && later.process
-    ? isSameAgentProcess(earlier.process, later.process)
-    : !earlier.process && earlier.agent === later.agent
+  if (earlier.process && later.process) {
+    return isSameAgentProcess(earlier.process, later.process)
+  }
+  return (
+    !earlier.process &&
+    earlier.agent === later.agent &&
+    (!later.process || agentProcessStartedBefore(later.process, earlier.stoppedAt))
+  )
 }
