@@ -27,7 +27,7 @@ const result: AgentSessionContextReportResult = {
         tokens: 4_000,
         items: [
           { name: 'release-notes', tokens: 2_300, source: 'projectSettings' },
-          { name: 'design:critique', tokens: 1_200, source: 'design' },
+          { name: 'design:critique', tokens: 1_200, source: 'design-system-review-toolkit' },
           { name: 'pdf', tokens: 500, source: 'built-in' }
         ]
       },

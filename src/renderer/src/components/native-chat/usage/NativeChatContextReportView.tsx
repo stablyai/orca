@@ -245,9 +245,19 @@ function CategoryItems({
                   <span className="min-w-0 wrap-anywhere">
                     {contextLabelText(item.name, item.nameLabel, t)}
                   </span>
-                  <span className="flex shrink-0 gap-3 text-muted-foreground">
-                    {item.source ? <span>{contextItemSourceLabel(item.source, t)}</span> : null}
-                    <span className="tabular-nums">{formatContextTokenCount(item.tokens)}</span>
+                  {/* A long plugin name truncates so it never squeezes the item's name. */}
+                  <span className="flex min-w-0 max-w-1/2 shrink-0 gap-3 text-muted-foreground">
+                    {item.source ? (
+                      <span
+                        className="min-w-0 truncate"
+                        title={contextItemSourceLabel(item.source, t)}
+                      >
+                        {contextItemSourceLabel(item.source, t)}
+                      </span>
+                    ) : null}
+                    <span className="shrink-0 tabular-nums">
+                      {formatContextTokenCount(item.tokens)}
+                    </span>
                   </span>
                 </li>
               ))}
