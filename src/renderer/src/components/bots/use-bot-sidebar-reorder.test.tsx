@@ -1,0 +1,331 @@
+// @vitest-environment happy-dom
+
+import { act, render } from '@testing-library/react'
+import { useRef } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import type { Bot } from '../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '../sidebar/worktree-list/drag/project-group-header-drop'
+import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
+
+type BotEntry = Extract<BotSidebarSelectionEntry, { kind: 'bot' }>
+
+function makeEntry(id: string, name: string, order: number): BotEntry {
+  const folderId = `fw-${id}`
+  const bot: Bot = {
+    id,
+    name,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    folder: id,
+    folderWorkspaceId: folderId,
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    sidebarOrder: order,
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const home: BotEntry['home'] = {
+    id: folderId,
+    projectGroupId: 'pg-bots',
+    name,
+    folderPath: `/tmp/${id}`,
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: order,
+    lastActivityAt: 1,
+    createdAt: 1,
+    updatedAt: 1
+  }
+  return { id: `local/${id}`, kind: 'bot', bot, home }
+}
+
+const ENTRIES: readonly BotEntry[] = [
+  makeEntry('bot-1', 'Alpha', 0),
+  makeEntry('bot-2', 'Beta', 1),
+  makeEntry('bot-3', 'Gamma', 2)
+]
+
+function Harness({
+  selectedEntries,
+  clearSelection
+}: {
+  selectedEntries: readonly BotSidebarSelectionEntry[]
+  clearSelection: () => void
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const reorder = useBotSidebarReorder(ENTRIES, listRef, true, true, undefined, {
+    selectedEntries,
+    clearSelection
+  })
+  return (
+    <div ref={listRef} data-testid="bot-list">
+      {ENTRIES.map((entry, index) => (
+        <div
+          key={entry.id}
+          data-testid={`row-${entry.bot.id}`}
+          data-project-group-header-drag-handle="true"
+          data-project-group-header-bucket={ROOT_PROJECT_GROUP_HEADER_BUCKET}
+          data-project-group-header-id={entry.id}
+          data-project-group-header-index={index}
+          onPointerDown={(event) => reorder.onHandlePointerDown(event, entry.id)}
+        >
+          {entry.bot.name}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function setRect(
+  el: HTMLElement,
+  rect: { left: number; top: number; width: number; height: number }
+) {
+  el.getBoundingClientRect = () => ({
+    ...rect,
+    right: rect.left + rect.width,
+    bottom: rect.top + rect.height,
+    x: rect.left,
+    y: rect.top,
+    toJSON: () => ({})
+  })
+}
+
+describe('useBotSidebarReorder without folders (folders off / secondary bot window)', () => {
+  let unmount: (() => void) | null = null
+  const rpcCalls: { method: string; params: unknown }[] = []
+
+  beforeEach(() => {
+    rpcCalls.length = 0
+    vi.stubGlobal('innerWidth', 1200)
+    vi.stubGlobal('innerHeight', 800)
+    setBotHostListing({
+      hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+      updateNeeded: []
+    })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    vi.stubGlobal('api', {
+      ...window.api,
+      ownership: {
+        windowKey: MAIN_WINDOW_KEY,
+        windowKind: 'main',
+        dropTarget: vi.fn(async () => null)
+      },
+      runtime: {
+        call: vi.fn(async (req: { method: string; params: unknown }) => {
+          rpcCalls.push(req)
+          if (req.method === 'bots.list') {
+            return { ok: true, result: { bots: [], botsEnabled: true } }
+          }
+          return { ok: true, result: { ok: true, bot: ENTRIES[0].bot } }
+        })
+      }
+    })
+  })
+
+  afterEach(() => {
+    unmount?.()
+    unmount = null
+    for (const el of document.querySelectorAll('[data-worktree-sidebar-drag-preview]')) {
+      el.remove()
+    }
+    setBotHostListing({ hosts: [], updateNeeded: [] })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+    vi.unstubAllGlobals()
+  })
+
+  function mountList(clearSelection = vi.fn()) {
+    const view = render(
+      <Harness selectedEntries={[ENTRIES[0], ENTRIES[1]]} clearSelection={clearSelection} />
+    )
+    unmount = view.unmount
+    const list = view.getByTestId('bot-list')
+    setRect(list, { left: 0, top: 0, width: 260, height: 600 })
+    Object.defineProperty(list, 'scrollHeight', { value: 600, configurable: true })
+    Object.defineProperty(list, 'clientHeight', { value: 600, configurable: true })
+    ENTRIES.forEach((entry, index) => {
+      const row = view.getByTestId(`row-${entry.bot.id}`)
+      setRect(row, { left: 10, top: index * 60, width: 240, height: 50 })
+    })
+    return { view, clearSelection }
+  }
+
+  it('hides the count badge inside the list and reorders only the grabbed row on in-list drop', async () => {
+    const { view } = mountList()
+    const row0 = view.getByTestId('row-bot-1')
+
+    await act(async () => {
+      row0.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 100,
+          clientY: 25
+        })
+      )
+    })
+
+    // Move past threshold inside the sidebar list (below Gamma).
+    await act(async () => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 100,
+          clientY: 170
+        })
+      )
+    })
+
+    const badge = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-count]')
+    expect(badge).not.toBeNull()
+    expect(badge?.style.display).toBe('none')
+
+    // Release inside the list: only the grabbed bot (Alpha) moves past Gamma; Beta stays untouched at index 0.
+    await act(async () => {
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: 100,
+          clientY: 170
+        })
+      )
+    })
+
+    const updates = rpcCalls
+      .filter((call) => call.method === 'bots.update')
+      .map((call) => call.params)
+    // Order shifts from [bot-1(0), bot-2(1), bot-3(2)] to [bot-2(0), bot-3(1), bot-1(2)] (only bot-1 moved).
+    expect(updates).toEqual([
+      { botId: 'bot-2', updates: { sidebarOrder: 0 } },
+      { botId: 'bot-3', updates: { sidebarOrder: 1 } },
+      { botId: 'bot-1', updates: { sidebarOrder: 2 } }
+    ])
+    expect(rpcCalls.some((call) => call.method === 'window.claim')).toBe(false)
+  })
+
+  it('shows the count badge once the pointer moves outside the list and moves all selected bots on outside drop', async () => {
+    const clearSelection = vi.fn()
+    const { view } = mountList(clearSelection)
+    const row0 = view.getByTestId('row-bot-1')
+
+    await act(async () => {
+      row0.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 2,
+          pointerType: 'mouse',
+          clientX: 100,
+          clientY: 25
+        })
+      )
+    })
+
+    // First promote drag inside list: badge is hidden.
+    await act(async () => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 2,
+          pointerType: 'mouse',
+          clientX: 110,
+          clientY: 40
+        })
+      )
+    })
+    const badge = document.querySelector<HTMLElement>('[data-worktree-sidebar-drag-count]')
+    expect(badge?.style.display).toBe('none')
+
+    // Move outside the sidebar list: badge becomes visible with count 2.
+    await act(async () => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 1,
+          pointerId: 2,
+          pointerType: 'mouse',
+          clientX: 400,
+          clientY: 120
+        })
+      )
+    })
+    expect(badge?.textContent).toBe('2')
+    expect(badge?.style.display).toBe('')
+
+    // Drop past the window detach margin: all selected bots are claimed into a new window.
+    await act(async () => {
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          buttons: 0,
+          pointerId: 2,
+          pointerType: 'mouse',
+          clientX: 1300,
+          clientY: 120,
+          screenX: 1300,
+          screenY: 120
+        })
+      )
+    })
+
+    await vi.waitFor(() => {
+      expect(rpcCalls.some((call) => call.method === 'window.claim')).toBe(true)
+    })
+    const claimCall = rpcCalls.find((call) => call.method === 'window.claim')
+    expect(claimCall?.params).toMatchObject({
+      target: 'new-window',
+      items: [
+        {
+          kind: 'bot',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          homeWorkspaceKey: folderWorkspaceKey('fw-bot-1'),
+          botId: 'bot-1'
+        },
+        {
+          kind: 'bot',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          homeWorkspaceKey: folderWorkspaceKey('fw-bot-2'),
+          botId: 'bot-2'
+        }
+      ]
+    })
+    expect(clearSelection).toHaveBeenCalledTimes(1)
+  })
+})
