@@ -231,7 +231,9 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       '  }',
       '  indexInheritedChildren()'
     ),
-    '  function forgetSubagent(id: string): void {',
+    kind === 'pi'
+      ? '  function forgetSubagent(id: string, publish = true): void {'
+      : '  function forgetSubagent(id: string): void {',
     '    lifecycleState.active.delete(id)',
     '    lifecycleState.exited?.delete(id)',
     ...piOnly(
@@ -243,7 +245,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       '    }'
     ),
     '    subagentDetails.delete(id)',
-    '    nativeChatRosterChanged()',
+    kind === 'pi' ? '    if (publish) nativeChatRosterChanged()' : '    nativeChatRosterChanged()',
     ...statusOnly('    syncHeldTurnRepostCheck()'),
     '  }',
     ...(managed ? managedStatusUpdates() : []),

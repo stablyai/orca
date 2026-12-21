@@ -59,7 +59,7 @@ export function runnerExitHandlers(
           '        scheduleRunnerExitCheck(remaining)',
           '        return',
           '      }',
-          '      forgetSubagent(id)',
+          '      forgetSubagent(id, false)',
           '    }'
         ]
       : []),
@@ -80,7 +80,8 @@ export function runnerExitHandlers(
           '    if (detail) detail.exitDeadline ??= Date.now() + RUNNER_EXIT_GRACE_MS',
           '    if (lifecycleState.runnerExitCheck == null) scheduleRunnerExitCheck(RUNNER_EXIT_GRACE_MS)',
           '  }',
-          '  function scheduleRunnerExitCheck(delay: number): void {'
+          '  function scheduleRunnerExitCheck(delay: number): void {',
+          ...statusOnly('    if (!lifecycleState.waiting) return')
         ]
       : ['    if (!lifecycleState.waiting) return', '    clearRunnerExitCheck()']),
     '    lifecycleState.runnerExitCheck = setTimeout(() => {',

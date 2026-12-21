@@ -13,7 +13,10 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
 import { getPiAgentStatusExtensionSource } from '../../managed-extensions/agent-status/agent-status-extension-source'
-import { createAgentStatusExtensionHarness } from '../../managed-extensions/agent-status/agent-status-extension-test-harness'
+import {
+  type AgentStatusExtensionHarness,
+  createAgentStatusExtensionHarness
+} from '../../managed-extensions/agent-status/agent-status-extension-test-harness'
 import {
   complete,
   exitRunner,
@@ -226,11 +229,7 @@ async function timedRoster(root: string, onTestFinished: (cleanup: () => void) =
   })
 }
 
-it('retires exited workflow children and accepts late outcomes and reused IDs', async ({
-  onTestFinished
-}) => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const pi = await timedRoster(dir.path, onTestFinished)
+async function captureRoster(pi: AgentStatusExtensionHarness) {
   const evidence: AgentChildWorkEvidence[] = []
   const chat = new PiRpcChildWorkRoster((rows) => evidence.push(...rows), PI_RPC_SUBAGENTS_CHANNEL)
   await pi.callHook(
@@ -244,6 +243,53 @@ it('retires exited workflow children and accepts late outcomes and reused IDs', 
       }
     }
   )
+  return { chat, evidence }
+}
+
+it('skips native roster rebuilds on staggered expiry and publishes a late outcome', async ({
+  onTestFinished
+}) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const pi = await timedRoster(dir.path, onTestFinished)
+  const { evidence } = await captureRoster(pi)
+  const active = pi.rosterActive()
+  assert.isDefined(active)
+  let visits = 0
+  active[Symbol.iterator] = function* () {
+    for (const id of active.values()) {
+      visits++
+      yield id
+    }
+    return undefined
+  }
+  for (let i = 0; i < 100; i++) {
+    startChild(pi, `live-${i}`)
+  }
+  for (let i = 0; i < 12; i++) {
+    startChild(pi, String(i))
+    await Promise.resolve()
+    exitRunner(pi, String(i))
+    await Promise.resolve()
+    visits = 0
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(visits).toBe(0)
+  }
+  expect(pi.rosterSizes()).toEqual([101, 101, 1])
+  complete(pi, '0')
+  await Promise.resolve()
+  expect(evidence.at(-1)).toMatchObject({
+    type: 'ended',
+    handle: { id: '0' },
+    outcome: 'succeeded'
+  })
+})
+
+it('retires exited workflow children and accepts late outcomes and reused IDs', async ({
+  onTestFinished
+}) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const pi = await timedRoster(dir.path, onTestFinished)
+  const { chat, evidence } = await captureRoster(pi)
   for (let i = 1; i <= 1000; i++) {
     const id = `p${i}`
     pi.emitPiEvent('subagent:async-started', { id, mode: 'workflow' })

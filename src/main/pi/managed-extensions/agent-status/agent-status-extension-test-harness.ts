@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { createContext, runInContext } from 'node:vm'
 // TypeScript 7 is a native CLI; transpile tests still need the legacy JavaScript API.
 import ts from 'typescript-api'
-import { vi } from 'vitest'
+import { assert, vi } from 'vitest'
 
 import { getPiAgentStatusExtensionSource } from './agent-status-extension-source'
 
@@ -65,6 +65,7 @@ export type AgentStatusExtensionHarness = {
   // /reload also reevaluates the module, preserving globalThis.
   reloadPi: (sources?: string[]) => Promise<void>
   rosterSizes: () => number[]
+  rosterActive: () => Set<string> | undefined
   rosterDetails: () => Map<string, unknown> | undefined
   // OMP task children share the module factory but use independent event buses.
   registerTaskChild: () => (name: string, event: unknown) => void
@@ -311,12 +312,11 @@ export function createAgentStatusExtensionHarness(args: {
       handlerLists = leadHandlerLists
       return (name, event) => childBus.emit(name, event)
     },
+    rosterActive: () => context.__orcaPiSubagents?.active,
     rosterDetails: () => context.__orcaPiSubagents?.details,
     rosterSizes: () => {
       const roster = context.__orcaPiSubagents
-      if (!roster) {
-        throw new Error('Missing Pi roster')
-      }
+      assert.isDefined(roster, 'Missing Pi roster')
       return [roster.active.size, roster.details?.size ?? 0, roster.exited?.size ?? 0]
     },
     reloadPi: async (sources) => {
