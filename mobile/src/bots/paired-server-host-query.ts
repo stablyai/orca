@@ -18,16 +18,22 @@ import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/m
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { defineHostQuery } from '../query/host-query'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
+import { readViewBase } from '../query/host-read-client'
 import {
+  connectionHostStatus,
   decodeHostStatusReply,
   hostConnectionEpoch,
   readHostStatusReply
 } from '../query/host-status-query'
+import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import {
+  relaysToServers,
+  scopeRpcClientToExecutionHost
+} from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { pairedServerAsksServersRead } from './host-bots-operations'
-import { hostBotsKey } from './host-bots-read'
+import { botClientId, hostBotsKey } from './host-bots-read'
 
 export type PublicHostCatalogEntry = Pick<
   HostCatalogEntry,
@@ -74,6 +80,8 @@ export function fingerprintPublicKeyB64(b64: string): string | null {
 const labelOf = (id: string, e?: PublicHostCatalogEntry, m: string | null = null) =>
   e?.personalName || e?.lastKnownMachineName || m || e?.name || id
 
+const snapshotSources = new WeakMap<PairedServerHostSnapshot, number>()
+
 export const pairedServerHostQuery = defineHostQuery<
   Record<string, never>,
   PairedServerHostSnapshot
@@ -84,8 +92,31 @@ export const pairedServerHostQuery = defineHostQuery<
   refetchOnWindowFocus: false,
   retry: (n, err) => n < 1 && err instanceof ReadCrossedReconnectError,
   signal: { events: ['relayHostsChanged'], floorMs: 3000 },
-  fetch: async (client, _t, _i, prev) => {
-    const epoch = hostConnectionEpoch(client)
+  fetch: async (client, target, _i, prev) => {
+    const base = readViewBase(client)
+    const intermediary = base.requestRoute?.(undefined)?.intermediary
+    if (target.exec !== LOCAL_EXECUTION_HOST_ID) {
+      const intermediaryCaps = intermediary
+        ? connectionHostStatus(intermediary)?.status.capabilities
+        : undefined
+      if (
+        client.carriesRpcEnvelope?.() === false ||
+        (intermediary && intermediaryCaps && !relaysToServers(intermediary, intermediaryCaps))
+      ) {
+        throw new Error('paired_server_host_unreadable')
+      }
+    }
+    const feed = intermediary ? relayHostsFeed(intermediary) : null
+    const readEpoch = () => {
+      if (!feed || target.exec === LOCAL_EXECUTION_HOST_ID) {
+        return hostConnectionEpoch(client)
+      }
+      const install =
+        feed.getAllSnapshot()?.find((s) => s.hostId === target.exec)?.installationId ?? ''
+      const returns = feed.getServerReturns(target.exec)?.count ?? 0
+      return `${hostConnectionEpoch(client)}|${install}|${returns}`
+    }
+    const epoch = readEpoch()
     const [status, servers] = await Promise.all([
       readHostStatusReply(client)
         .then((r) => decodeHostStatusReply(r)?.status ?? null)
@@ -93,7 +124,7 @@ export const pairedServerHostQuery = defineHostQuery<
       pairedServerAsksServersRead
         .request(client)
         .then((r) => {
-          if (!r.ok && r.error?.code === 'method_not_found') {
+          if (!r.ok && isMobileMethodUnavailableError(r.error?.code, r.error?.message)) {
             return []
           }
           const res = pairedServerAsksServersRead.interpret(r)
@@ -101,23 +132,39 @@ export const pairedServerHostQuery = defineHostQuery<
         })
         .catch(() => null)
     ])
-    if (epoch !== hostConnectionEpoch(client)) {
+    if (epoch !== readEpoch()) {
       throw new ReadCrossedReconnectError()
     }
     if (!status && !servers) {
       throw new Error('paired_server_host_unreadable')
     }
-    const read: PairedServerHostRead = {
-      installationId: status
-        ? (status.hostDescriptor?.installationId ?? null)
-        : (prev?.read.installationId ?? null),
-      servers: servers ?? prev?.read.servers ?? []
+    const source = botClientId(client)
+    if (!status) {
+      const snapshot: PairedServerHostSnapshot = {
+        read: { installationId: null, servers: [] },
+        machineName: null,
+        complete: false
+      }
+      snapshotSources.set(snapshot, source)
+      return snapshot
     }
-    return {
-      read,
-      machineName: status ? (status.machineName ?? null) : (prev?.machineName ?? null),
-      complete: Boolean(status && servers) && !read.servers.some((e) => e.supported === null)
+    const verifiedInstallationId = status.hostDescriptor?.installationId ?? null
+    const sameIdentity =
+      prev !== undefined &&
+      snapshotSources.get(prev) === source &&
+      verifiedInstallationId !== null &&
+      prev.read.installationId === verifiedInstallationId
+    const nextServers = servers ?? (sameIdentity ? prev.read.servers : [])
+    const snapshot: PairedServerHostSnapshot = {
+      read: {
+        installationId: verifiedInstallationId,
+        servers: nextServers
+      },
+      machineName: status.machineName ?? null,
+      complete: servers !== null && !nextServers.some((e) => e.supported === null)
     }
+    snapshotSources.set(snapshot, source)
+    return snapshot
   }
 })
 
@@ -125,9 +172,15 @@ export function buildRelayedServerTargets(
   pairedHostId: string,
   pairedClient: RpcClient | null,
   relayHosts: readonly MobileRelayHost[] | null,
-  connected = pairedClient?.getState() === 'connected'
+  connected = pairedClient?.getState() === 'connected',
+  hostCapabilities?: readonly string[]
 ): HostTarget[] {
   if (!pairedClient || !relayHosts?.length) {
+    return []
+  }
+  const capabilities =
+    hostCapabilities ?? connectionHostStatus(pairedClient)?.status.capabilities ?? []
+  if (!relaysToServers(pairedClient, capabilities)) {
     return []
   }
   const out: HostTarget[] = []

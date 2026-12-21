@@ -5,6 +5,8 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))
 
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { makeTestBot } from '../../../src/shared/bots/bot.test-fixture'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
 import {
   dropSharedHostListLoad,
@@ -12,7 +14,6 @@ import {
 } from '../host-catalog/host-list-load-sharing'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
-import { makeTestBot } from '../../../src/shared/bots/bot.test-fixture'
 import { publishHostBots, readListedHostBotsForSource } from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
 import { hostBotsKey } from './host-bots-read'
@@ -34,8 +35,50 @@ vi.mock('../host-catalog/host-store', () => ({
 
 const PUB_KEY_B64 = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc='
 const PUB_KEY_FINGERPRINT = 'S7Bvjk46dxXSAdVz0KpCN2LlXavWGiwCJ4-lbMbSlOA'
-
 const queryRead = { live: false, previousFromStore: false, hostId: 'host-mac' }
+const RELAY_CAPS = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
+
+const srv = (environmentId: string, serverName: string, serverKey: string) => ({
+  environmentId,
+  serverName,
+  serverKey,
+  access: 'allowed' as const,
+  supported: true as const
+})
+
+const relayRow = (
+  hostId: `runtime:${string}`,
+  label: string,
+  installationId: string,
+  ready = true
+) => ({
+  hostId,
+  label,
+  health: ready ? ('available' as const) : ('disconnected' as const),
+  relay: ready ? ('ready' as const) : ('unavailable' as const),
+  installationId
+})
+
+const statusOk = (machineName: string, installationId: string) => ({
+  id: 's',
+  ok: true as const,
+  result: { machineName, hostDescriptor: { installationId } }
+})
+
+function runFetch(
+  client: ReturnType<typeof createFakeRpcClient>,
+  prev: PairedServerHostSnapshot | undefined,
+  onStatus: (req: ReturnType<typeof createFakeRpcClient>['requests'][number]) => void,
+  onServers: (req: ReturnType<typeof createFakeRpcClient>['requests'][number]) => void
+) {
+  client.requests.length = 0
+  const pending = pairedServerHostQuery.fetch(client, { exec: 'local' }, {}, prev, queryRead)
+  const sReq = client.requests.find((r) => r.method === 'status.get')!
+  const pReq = client.requests.find((r) => r.method === 'pairedServerAsks.servers')!
+  onStatus(sReq)
+  onServers(pReq)
+  return pending
+}
 
 describe('paired-server-host-query and Part 2a mobile plumbing', () => {
   beforeEach(() => {
@@ -54,20 +97,12 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
       lastConnected: 1_700_000_000_000
     }
     catalogRows.push({
-      id: profile.id,
-      name: profile.name,
-      personalName: profile.personalName,
-      lastKnownMachineName: profile.lastKnownMachineName,
-      endpoint: profile.endpoint,
-      publicKeyB64: profile.publicKeyB64,
-      lastConnected: profile.lastConnected,
+      ...profile,
       credentialStatus: 'ready',
       profile
     })
 
-    const map = await loadPublicHostCatalog()
-    const entry = map.get('host-mac')
-
+    const entry = (await loadPublicHostCatalog()).get('host-mac')
     expect(entry).toEqual({
       id: 'host-mac',
       name: 'Mac',
@@ -103,7 +138,6 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     const bot = phoneBotSchema.parse(makeTestBot({ id: 'bot-1', name: 'Devex' }))
     const sourcedKey = 'host-source-check\nlocal'
     publishHostBots(sourcedKey, { bots: [bot], hideBotCreated: false }, 42)
-
     expect(readListedHostBotsForSource(sourcedKey, 42)).toEqual([bot])
     expect(readListedHostBotsForSource(sourcedKey, 99)).toBeUndefined()
     expect(readListedHostBotsForSource(sourcedKey)).toEqual([bot])
@@ -120,159 +154,193 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     expect(fingerprintPublicKeyB64('%%%not-base64%%%')).toBeNull()
   })
 
-  it('fetches pairing identity, degrades on method_not_found, and detects reconnects', async () => {
+  it('fetches pairing identity, handles partial failures/forbidden safely, and detects reconnects', async () => {
     let generation = 1
+    let lastConnectedAt = 100
     const client = createFakeRpcClient({
       getGeneration: () => generation,
-      getLastConnectedAt: () => 100
+      getLastConnectedAt: () => lastConnectedAt
     })
-
-    const pending = pairedServerHostQuery.fetch(client, { exec: 'local' }, {}, undefined, queryRead)
-    const statusReq = client.requests.find((r) => r.method === 'status.get')
-    const serversReq = client.requests.find((r) => r.method === 'pairedServerAsks.servers')
-    statusReq?.resolve({
-      id: '1',
-      ok: true,
-      result: {
-        machineName: 'Mac Studio',
-        hostDescriptor: { installationId: 'inst-mac' }
-      }
-    })
-    serversReq?.resolve({
-      id: '2',
-      ok: true,
-      result: {
-        servers: [
-          {
-            environmentId: 'env-lin',
-            serverName: 'Linux',
-            serverKey: 'key-lin',
-            access: 'allowed',
-            supported: true
-          }
-        ]
-      }
-    })
-
-    await expect(pending).resolves.toEqual({
-      read: {
-        installationId: 'inst-mac',
-        servers: [
-          {
-            environmentId: 'env-lin',
-            serverName: 'Linux',
-            serverKey: 'key-lin',
-            access: 'allowed',
-            supported: true
-          }
-        ]
-      },
-      machineName: 'Mac Studio',
+    const serverK = srv('env-k', 'Server K', 'key-k')
+    const cachedA = await runFetch(
+      client,
+      undefined,
+      (r) => r.resolve(statusOk('Host A', 'inst-a')),
+      (r) => r.resolve({ id: '2', ok: true, result: { servers: [serverK] } })
+    )
+    expect(cachedA).toEqual({
+      read: { installationId: 'inst-a', servers: [serverK] },
+      machineName: 'Host A',
       complete: true
     })
 
-    // Older hosts without pairedServerAsks.servers settle cleanly as complete with empty servers.
-    const olderClient = createFakeRpcClient({
-      getGeneration: () => 1,
-      getLastConnectedAt: () => 200
-    })
-    const olderPending = pairedServerHostQuery.fetch(
-      olderClient,
-      { exec: 'local' },
-      {},
-      undefined,
-      queryRead
-    )
-    olderClient.requests
-      .find((r) => r.method === 'status.get')
-      ?.resolve({
-        id: '3',
-        ok: true,
-        result: { machineName: 'Old Mac', hostDescriptor: { installationId: 'inst-old' } }
-      })
-    olderClient.requests
-      .find((r) => r.method === 'pairedServerAsks.servers')
-      ?.resolve({ id: '4', ok: false, error: { code: 'method_not_found', message: 'unknown' } })
-
-    await expect(olderPending).resolves.toEqual({
+    // Older hosts returning method_not_found or forbidden settle complete with empty servers.
+    generation = 2
+    lastConnectedAt = 200
+    await expect(
+      runFetch(
+        client,
+        cachedA,
+        (r) => r.resolve(statusOk('Old Mac', 'inst-old')),
+        (r) => r.resolve({ id: '3', ok: false, error: { code: 'method_not_found', message: 'no' } })
+      )
+    ).resolves.toEqual({
       read: { installationId: 'inst-old', servers: [] },
       machineName: 'Old Mac',
       complete: true
     })
 
-    // Reconnect mid-flight throws ReadCrossedReconnectError.
-    const reconnectClient = createFakeRpcClient({
-      getGeneration: () => generation,
-      getLastConnectedAt: () => 300
+    generation = 3
+    lastConnectedAt = 300
+    await expect(
+      runFetch(
+        client,
+        cachedA,
+        (r) => r.resolve(statusOk('Old Mac', 'inst-a')),
+        (r) =>
+          r.resolve({
+            id: '4',
+            ok: false,
+            error: { code: 'forbidden', message: 'Method not available to mobile clients' }
+          })
+      )
+    ).resolves.toEqual({
+      read: { installationId: 'inst-a', servers: [] },
+      machineName: 'Old Mac',
+      complete: true
     })
-    const reconnectPending = pairedServerHostQuery.fetch(
-      reconnectClient,
-      { exec: 'local' },
-      {},
-      undefined,
-      queryRead
-    )
-    generation = 2
-    reconnectClient.requests
-      .find((r) => r.method === 'status.get')
-      ?.resolve({ id: '5', ok: true, result: { hostDescriptor: { installationId: 'inst-mac' } } })
-    reconnectClient.requests
-      .find((r) => r.method === 'pairedServerAsks.servers')
-      ?.resolve({ id: '6', ok: true, result: { servers: [] } })
 
+    // Same client & verified installation A: partial servers timeout preserves A's servers (stale).
+    generation = 4
+    lastConnectedAt = 400
+    await expect(
+      runFetch(
+        client,
+        cachedA,
+        (r) => r.resolve(statusOk('Host A', 'inst-a')),
+        (r) => r.reject(new Error('timeout'))
+      )
+    ).resolves.toEqual({
+      read: { installationId: 'inst-a', servers: [serverK] },
+      machineName: 'Host A',
+      complete: false
+    })
+
+    // Partial failure dir 1: status B + servers timeout drops A's cached servers.
+    generation = 5
+    lastConnectedAt = 500
+    await expect(
+      runFetch(
+        client,
+        cachedA,
+        (r) => r.resolve(statusOk('Host B', 'inst-b')),
+        (r) => r.reject(new Error('timeout'))
+      )
+    ).resolves.toEqual({
+      read: { installationId: 'inst-b', servers: [] },
+      machineName: 'Host B',
+      complete: false
+    })
+
+    // Partial failure dir 2: status timeout + fresh servers drops unconfirmed old identity and servers.
+    generation = 6
+    lastConnectedAt = 600
+    await expect(
+      runFetch(
+        client,
+        cachedA,
+        (r) => r.reject(new Error('timeout')),
+        (r) => r.resolve({ id: '5', ok: true, result: { servers: [srv('env-b', 'B', 'key-b')] } })
+      )
+    ).resolves.toEqual({
+      read: { installationId: null, servers: [] },
+      machineName: null,
+      complete: false
+    })
+
+    // Client replacement drops cached servers even with same installation id.
+    const replacedClient = createFakeRpcClient({
+      getGeneration: () => 1,
+      getLastConnectedAt: () => 700
+    })
+    await expect(
+      runFetch(
+        replacedClient,
+        cachedA,
+        (r) => r.resolve(statusOk('Host A', 'inst-a')),
+        (r) => r.reject(new Error('timeout'))
+      )
+    ).resolves.toEqual({
+      read: { installationId: 'inst-a', servers: [] },
+      machineName: 'Host A',
+      complete: false
+    })
+
+    // Reconnect mid-flight throws ReadCrossedReconnectError.
+    generation = 7
+    lastConnectedAt = 800
+    const reconnectPending = runFetch(
+      client,
+      undefined,
+      (r) => {
+        generation = 8
+        r.resolve(statusOk('Host A', 'inst-a'))
+      },
+      (r) => r.resolve({ id: '6', ok: true, result: { servers: [] } })
+    )
     await expect(reconnectPending).rejects.toBeInstanceOf(ReadCrossedReconnectError)
+  })
+
+  it('guards relay targets and reads on relaysToServers capability and RPC envelope support', async () => {
+    const relayRows = [relayRow('runtime:env-lin', 'Linux Box', 'inst-lin')]
+    const noEnvelopeBridge = Object.assign(createFakeRpcClient({ getState: () => 'connected' }), {
+      carriesRpcEnvelope: () => false
+    })
+    expect(
+      buildRelayedServerTargets('host-mac', noEnvelopeBridge, relayRows, true, RELAY_CAPS)
+    ).toEqual([])
+
+    const capableClient = createFakeRpcClient({ getState: () => 'connected' })
+    expect(buildRelayedServerTargets('host-mac', capableClient, relayRows, true, [])).toEqual([])
+    expect(
+      buildRelayedServerTargets('host-mac', capableClient, relayRows, true, RELAY_CAPS)
+    ).toHaveLength(1)
+
+    await expect(
+      pairedServerHostQuery.fetch(
+        noEnvelopeBridge,
+        { exec: 'runtime:env-lin' },
+        {},
+        undefined,
+        queryRead
+      )
+    ).rejects.toThrow('paired_server_host_unreadable')
+    expect(noEnvelopeBridge.requests).toHaveLength(0)
   })
 
   it('plans cross-host sources using live connected flags and server key matching', () => {
     const macClient = createFakeRpcClient({ getState: () => 'connected' })
     const wslClient = createFakeRpcClient({ getState: () => 'reconnecting' })
+    const relayRows = [
+      relayRow('runtime:env-lin', 'Linux Box', 'inst-lin', true),
+      relayRow('runtime:env-off', 'Sleepy Box', 'inst-off', false)
+    ]
 
-    const serverTargets = buildRelayedServerTargets(
-      'host-mac',
-      macClient,
-      [
-        {
-          hostId: 'runtime:env-lin',
-          label: 'Linux Box',
-          health: 'available',
-          relay: 'ready',
-          installationId: 'inst-lin'
-        },
-        {
-          hostId: 'runtime:env-off',
-          label: 'Sleepy Box',
-          health: 'disconnected',
-          relay: 'unavailable',
-          installationId: 'inst-off'
-        }
-      ],
-      false
-    )
-    expect(serverTargets.map((t) => [t.server, t.offline])).toEqual([
+    expect(
+      buildRelayedServerTargets('host-mac', macClient, relayRows, false, RELAY_CAPS).map((t) => [
+        t.server,
+        t.offline
+      ])
+    ).toEqual([
       ['env-lin', true],
       ['env-off', true]
     ])
-
     const onlineServerTargets = buildRelayedServerTargets(
       'host-mac',
       macClient,
-      [
-        {
-          hostId: 'runtime:env-lin',
-          label: 'Linux Box',
-          health: 'available',
-          relay: 'ready',
-          installationId: 'inst-lin'
-        },
-        {
-          hostId: 'runtime:env-off',
-          label: 'Sleepy Box',
-          health: 'disconnected',
-          relay: 'unavailable',
-          installationId: 'inst-off'
-        }
-      ],
-      true
+      relayRows,
+      true,
+      RELAY_CAPS
     )
     expect(onlineServerTargets.map((t) => [t.server, t.offline])).toEqual([
       ['env-lin', false],
@@ -282,23 +350,10 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     const catalogById = new Map<string, PublicHostCatalogEntry>([
       [
         'host-mac',
-        {
-          id: 'host-mac',
-          name: 'Mac',
-          personalName: 'My Mac',
-          publicKeyB64: PUB_KEY_B64
-        }
+        { id: 'host-mac', name: 'Mac', personalName: 'My Mac', publicKeyB64: PUB_KEY_B64 }
       ],
-      [
-        'host-wsl',
-        {
-          id: 'host-wsl',
-          name: 'WSL',
-          publicKeyB64: ''
-        }
-      ]
+      ['host-wsl', { id: 'host-wsl', name: 'WSL', publicKeyB64: '' }]
     ])
-
     const pairingTargets = buildPairingTargets(
       'host-mac',
       macClient,
@@ -307,23 +362,11 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
       catalogById,
       true
     )
-
     const snapshots = new Map<string, PairedServerHostSnapshot>([
       [
         hostBotsKey('host-mac'),
         {
-          read: {
-            installationId: 'inst-mac',
-            servers: [
-              {
-                environmentId: 'env-lin',
-                serverName: 'Linux',
-                serverKey: 'key-lin',
-                access: 'allowed',
-                supported: true
-              }
-            ]
-          },
+          read: { installationId: 'inst-mac', servers: [srv('env-lin', 'Linux', 'key-lin')] },
           machineName: 'Mac Studio',
           complete: true
         }
@@ -334,20 +377,8 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
           read: {
             installationId: 'inst-wsl',
             servers: [
-              {
-                environmentId: 'env-wsl-mac',
-                serverName: 'Mac',
-                serverKey: PUB_KEY_FINGERPRINT,
-                access: 'allowed',
-                supported: true
-              },
-              {
-                environmentId: 'env-wsl-lin',
-                serverName: 'Linux',
-                serverKey: 'key-lin',
-                access: 'allowed',
-                supported: true
-              }
+              srv('env-wsl-mac', 'Mac', PUB_KEY_FINGERPRINT),
+              srv('env-wsl-lin', 'Linux', 'key-lin')
             ]
           },
           machineName: 'WSL Machine',
@@ -357,18 +388,17 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     ])
 
     // Direct chat on host-mac: includes relayed server + paired client matched via publicKey fingerprint.
-    const directSources = resolveMobileCrossHostSources({
-      hostKey: hostBotsKey('host-mac'),
-      pairedHostId: 'host-mac',
-      activeEnvId: null,
-      activeInstallId: 'inst-mac',
-      serverTargets: onlineServerTargets,
-      pairingTargets,
-      snapshots,
-      catalogById
-    })
     expect(
-      directSources.map((s) => [s.hostKey, s.server, s.client, s.hostLabel, s.offline])
+      resolveMobileCrossHostSources({
+        hostKey: hostBotsKey('host-mac'),
+        pairedHostId: 'host-mac',
+        activeEnvId: null,
+        activeInstallId: 'inst-mac',
+        serverTargets: onlineServerTargets,
+        pairingTargets,
+        snapshots,
+        catalogById
+      }).map((s) => [s.hostKey, s.server, s.client, s.hostLabel, s.offline])
     ).toEqual([
       [hostBotsKey('host-mac', 'runtime:env-lin'), 'env-lin', undefined, 'Linux Box', false],
       [hostBotsKey('host-mac', 'runtime:env-off'), 'env-off', undefined, 'Sleepy Box', true],
@@ -376,17 +406,18 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     ])
 
     // Relayed server chat on env-lin: omits serverTargets (no double-hop) and includes paired clients.
-    const relayedSources = resolveMobileCrossHostSources({
-      hostKey: hostBotsKey('host-mac', 'runtime:env-lin'),
-      pairedHostId: 'host-mac',
-      activeEnvId: 'env-lin',
-      activeInstallId: 'inst-lin',
-      serverTargets: onlineServerTargets,
-      pairingTargets,
-      snapshots,
-      catalogById
-    })
-    expect(relayedSources.map((s) => [s.hostKey, s.server, s.client, s.hostLabel])).toEqual([
+    expect(
+      resolveMobileCrossHostSources({
+        hostKey: hostBotsKey('host-mac', 'runtime:env-lin'),
+        pairedHostId: 'host-mac',
+        activeEnvId: 'env-lin',
+        activeInstallId: 'inst-lin',
+        serverTargets: onlineServerTargets,
+        pairingTargets,
+        snapshots,
+        catalogById
+      }).map((s) => [s.hostKey, s.server, s.client, s.hostLabel])
+    ).toEqual([
       [hostBotsKey('host-mac'), undefined, 'inst-mac', 'My Mac'],
       [hostBotsKey('host-wsl'), undefined, 'inst-wsl', 'WSL Machine']
     ])

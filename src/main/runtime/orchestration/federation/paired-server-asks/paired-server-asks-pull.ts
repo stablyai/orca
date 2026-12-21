@@ -54,6 +54,8 @@ type Runtime = Pick<
 /** What the server said it can do under one pairing: null when it can't send asks. */
 export type ServerAsksSupport = { serverInstallationId: string } | null
 
+const MAX_CONCURRENT_SUPPORT_PROBES = 4
+
 type SupportRead = {
   pairing: string
   read: Promise<ServerAsksSupport>
@@ -62,18 +64,79 @@ type SupportRead = {
   platform?: string
 }
 
+type QueuedSupportProbe = {
+  run: () => Promise<ServerAsksSupport>
+  resolve: (value: ServerAsksSupport) => void
+  reject: (error: unknown) => void
+}
+
+type RuntimeSupportState = {
+  reads: Map<string, SupportRead>
+  active: number
+  queue: QueuedSupportProbe[]
+}
+
 const pairingKey = (server: OrchestrationWorkerServer): string =>
   `${server.pairingRevision ?? ''}\0${peerMailPairing(server)}`
 
 // Per runtime, per server: shared by the announce step and every loop, so neither reads it again.
-const supportByRuntime = new WeakMap<object, Map<string, SupportRead>>()
+const supportByRuntime = new WeakMap<object, RuntimeSupportState>()
+
+function runtimeSupportState(runtime: Runtime): RuntimeSupportState {
+  let state = supportByRuntime.get(runtime)
+  if (!state) {
+    state = { reads: new Map(), active: 0, queue: [] }
+    supportByRuntime.set(runtime, state)
+  }
+  return state
+}
+
+function drainSupportProbes(state: RuntimeSupportState): void {
+  while (state.active < MAX_CONCURRENT_SUPPORT_PROBES && state.queue.length > 0) {
+    const task = state.queue.shift()
+    if (!task) {
+      break
+    }
+    state.active += 1
+    let pending: Promise<ServerAsksSupport>
+    try {
+      pending = task.run()
+    } catch (error) {
+      state.active -= 1
+      task.reject(error)
+      continue
+    }
+    pending.then(
+      (value) => {
+        state.active -= 1
+        task.resolve(value)
+        drainSupportProbes(state)
+      },
+      (error) => {
+        state.active -= 1
+        task.reject(error)
+        drainSupportProbes(state)
+      }
+    )
+  }
+}
+
+function enqueueSupportProbe(
+  state: RuntimeSupportState,
+  run: () => Promise<ServerAsksSupport>
+): Promise<ServerAsksSupport> {
+  return new Promise<ServerAsksSupport>((resolve, reject) => {
+    state.queue.push({ run, resolve, reject })
+    drainSupportProbes(state)
+  })
+}
 
 /** The server's answer as read already under its current pairing; undefined when not read yet. */
 export function knownServerAsksSupport(
   runtime: Runtime,
   server: OrchestrationWorkerServer
 ): ServerAsksSupport | undefined {
-  const known = supportByRuntime.get(runtime)?.get(server.environmentId)
+  const known = supportByRuntime.get(runtime)?.reads.get(server.environmentId)
   return known && known.pairing === pairingKey(server) ? known.value : undefined
 }
 
@@ -82,7 +145,7 @@ export function knownServerPlatform(
   runtime: Runtime,
   server: OrchestrationWorkerServer
 ): string | null {
-  const known = supportByRuntime.get(runtime)?.get(server.environmentId)
+  const known = supportByRuntime.get(runtime)?.reads.get(server.environmentId)
   return (known && known.pairing === pairingKey(server) && known.platform) || null
 }
 
@@ -92,27 +155,29 @@ export function readServerAsksSupport(
   server: OrchestrationWorkerServer,
   options: { fresh?: boolean } = {}
 ): Promise<ServerAsksSupport> {
-  const known = supportByRuntime.get(runtime) ?? new Map<string, SupportRead>()
-  supportByRuntime.set(runtime, known)
-  const current = known.get(server.environmentId)
-  if (current && current.pairing === pairingKey(server) && !options.fresh) {
+  const state = runtimeSupportState(runtime)
+  const key = pairingKey(server)
+  const current = state.reads.get(server.environmentId)
+  if (current && current.pairing === key && !options.fresh) {
     return current.read
   }
   const entry: SupportRead = {
-    pairing: pairingKey(server),
+    pairing: key,
     // Called after the status read resolves, so `entry` is set by then.
-    read: statusSupport(runtime, server, (platform) => {
-      entry.platform = platform
-    })
+    read: enqueueSupportProbe(state, () =>
+      statusSupport(runtime, server, (platform) => {
+        entry.platform = platform
+      })
+    )
   }
-  known.set(server.environmentId, entry)
+  state.reads.set(server.environmentId, entry)
   entry.read.then(
     (value) => {
       entry.value = value
     },
     () => {
-      if (known.get(server.environmentId) === entry) {
-        known.delete(server.environmentId)
+      if (state.reads.get(server.environmentId) === entry) {
+        state.reads.delete(server.environmentId)
       }
     }
   )

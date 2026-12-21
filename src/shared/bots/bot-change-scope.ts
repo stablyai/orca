@@ -97,8 +97,7 @@ export const doesBotNoticeAffectCatalog = (scope: BotChangeScope | undefined): b
 
 export const doesBotNoticeAffectPurposes = (
   scope: Pick<BotChangeScope, 'kinds'> | undefined
-): boolean =>
-  !scope?.kinds?.length || scope.kinds.some((k) => BOT_PURPOSES_CHANGE_KINDS.includes(k))
+): boolean => !scope?.kinds || scope.kinds.some((k) => BOT_PURPOSES_CHANGE_KINDS.includes(k))
 
 /** Whether a notice can change what the reader shows. A kind this build does not know counts, so a
  *  newer host's notice never goes unread. */
