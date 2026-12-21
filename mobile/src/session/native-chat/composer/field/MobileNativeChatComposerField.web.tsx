@@ -4,7 +4,6 @@ import type { EditorView } from '@tiptap/pm/view'
 import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
-import { promptDocument } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   MESSAGE_MAX_HEIGHT,
@@ -15,7 +14,7 @@ import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifi
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { MobileBotMentionPill } from './MobileBotMentionPill.web'
+import { MobilePromptPill } from './MobileBotMentionPill.web'
 import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDictationCopy.web'
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
@@ -64,7 +63,7 @@ function revealCaret(view: EditorView): void {
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
-  const { selection, editable, minHeight, maxHeight, placeholderTextColor } = props
+  const { selection, editable, minHeight, maxHeight, placeholderTextColor, imageCount = 0 } = props
   const colors = useMobileColors()
   const allocation = useMobileNativeChatComposerAllocation()
   const mountRef = useRef<HTMLDivElement>(null)
@@ -76,7 +75,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const compositionOpen = useRef(false)
   const stateBeforeLateCommit = useRef<EditorState | null>(null)
   const draftScope = useRef(draftScopeKey)
-  const initialValue = useRef(value)
+  const initial = useRef({ value, imageCount })
 
   const endActiveComposition = (view: EditorView): void => {
     const wasFocused = document.activeElement === view.dom
@@ -154,7 +153,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         view.dispatch(
           view.state.tr
             .replaceSelection(
-              promptDoc.promptSlice(view.state.schema, text.replace(/\r\n?/g, '\n'))
+              promptDoc.promptSlice(view.state.schema, text.replace(/\r\n?/g, '\n'), imageCount)
             )
             .scrollIntoView()
             .setMeta('uiEvent', 'paste')
@@ -201,7 +200,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const instance = new Editor({
       element,
       extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView),
-      content: promptDocument(initialValue.current),
+      content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {
         attributes: {
           'data-native-chat-prompt-editor': 'true',
@@ -291,10 +290,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     const switched = draftScope.current !== draftScopeKey
     draftScope.current = draftScopeKey
-    let sync = promptDoc.draftSyncTransaction(view.state, value)
+    let sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
     if (view.composing && (sync || switched)) {
       endActiveComposition(view)
-      sync = promptDoc.draftSyncTransaction(view.state, value)
+      sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
     }
     if (sync) {
       view.dispatch(sync)
@@ -321,7 +320,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (applied) {
       reportSelection(view)
     }
-  }, [editor, value, selection?.start, selection?.end, draftScopeKey])
+  }, [editor, value, imageCount, selection?.start, selection?.end, draftScopeKey])
 
   const visibleHeight = Math.min(
     useWindowDimensions().height,
@@ -403,15 +402,12 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
           preview={dictationPreview}
           skillToken={skillToken}
           bots={mentionBots}
+          imageCount={imageCount}
           maxHeight={resolvedMaxHeight}
         />
       )}
       {pillViews.map((p) =>
-        createPortal(
-          <MobileBotMentionPill attrs={p.attrs} selected={p.selected} bots={mentionBots} />,
-          p.dom,
-          p.key
-        )
+        createPortal(<MobilePromptPill pill={p} bots={mentionBots} />, p.dom, p.key)
       )}
       {offersSuggestion && <PromptSuggestionSwipeOverflow />}
     </div>
