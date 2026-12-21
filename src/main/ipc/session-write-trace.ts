@@ -1,27 +1,26 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { PureClientDesktopOverlayPatch } from '../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import { markAgentLaunchesClosedByUser } from '../agent-launch/agent-launch-pane-attachment'
-import { startSpan } from '../observability/tracer'
 import {
-  windowWriteTraceAttributes,
-  type WindowWriteAttribution
-} from '../observability/window-write-attribution'
+  recordSessionWriteTrace,
+  type SessionWriteTraceOp
+} from '../observability/session-write-trace'
+import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
-import { visibleSessionHostIds } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import {
+  isHiddenRetainedSourceSessionHostId,
+  visibleSessionHostIds
+} from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 
 export function isSessionPartitionFenced(
   store: Store,
@@ -38,12 +37,7 @@ export function isSessionPartitionFenced(
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 
-export type SessionWriteTraceOp =
-  | 'set'
-  | 'patch'
-  | 'patch-entries'
-  | 'close-terminal-surface'
-  | 'shutdown-stage'
+export { recordSessionWriteTrace, type SessionWriteTraceOp }
 
 export function resolveFullWindowSender(event: IpcMainInvokeEvent): WindowWriteAttribution | null {
   const sender = event?.sender ? windowOfSender(event.sender) : null
@@ -63,29 +57,6 @@ export function resolveFullWindowSender(event: IpcMainInvokeEvent): WindowWriteA
         windowKey: MAIN_WINDOW_KEY,
         ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
       }
-}
-
-export function recordSessionWriteTrace(params: {
-  readonly op: SessionWriteTraceOp
-  readonly hostId?: string | null
-  readonly outcome: 'applied' | 'unchanged' | 'skipped' | 'refused'
-  readonly sender: WindowWriteAttribution | null
-  readonly rejectedForeign?: boolean
-}): void {
-  const partitionKind =
-    parseExecutionHostId(normalizeExecutionHostId(params.hostId) ?? LOCAL_EXECUTION_HOST_ID)
-      ?.kind ?? 'local'
-  const span = startSpan('persistence.session-write', {
-    attributes: {
-      kind: 'persistence',
-      'session.op': params.op,
-      'session.partitionKind': partitionKind,
-      'session.outcome': params.outcome,
-      ...(params.rejectedForeign ? { 'session.rejectedForeign': true } : {}),
-      ...windowWriteTraceAttributes(params.sender ?? undefined)
-    }
-  })
-  span.end()
 }
 
 // Window saves cannot shrink main-owned membership; closes must commit explicitly from the owning window.
@@ -161,7 +132,7 @@ export function registerSessionReadAndFlushHandlers(
 
       await runtime.remoteServerLayouts?.partitions.ready()
 
-      if (refusesWindowWrites(hostId)) {
+      if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
         return getDefaultWorkspaceSession()
       }
       const stored = store.getWorkspaceSession(hostId)
@@ -208,7 +179,7 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:set-pure-client-frozen',
-    (event, environmentId: string, frozen: boolean): boolean => {
+    async (event, environmentId: string, frozen: boolean): Promise<boolean> => {
       if (typeof environmentId !== 'string' || !environmentId) {
         return false
       }
@@ -216,6 +187,7 @@ export function registerSessionReadAndFlushHandlers(
       if (!sender) {
         return false
       }
+      await runtime.remoteServerLayouts?.partitions.ready()
       const hostId = toRuntimeExecutionHostId(environmentId)
       return (
         runtime.remoteServerLayouts?.setHandoverSettled(
@@ -245,16 +217,19 @@ export function registerSessionReadAndFlushHandlers(
           return
         }
         await runtime.remoteServerLayouts?.partitions.ready()
-        runtime.remoteServerLayouts?.partitions.applyDesktopOverlayPatch(
-          environmentId,
-          sender.windowKey,
-          patch
-        )
+        if (runtime.remoteServerLayouts) {
+          applyRemoteDesktopOverlayPatch(
+            runtime.remoteServerLayouts,
+            environmentId,
+            sender.windowKey,
+            patch
+          )
+        }
       }
     }
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
-  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
+  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync({ trackedOnly: true }))
   ipcMain.handle(
     'session:confirm-rehydration',
     (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {

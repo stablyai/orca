@@ -2,6 +2,7 @@ import { Mic, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 
 /** The composer's mic: a tap toggles dictation, or in hold mode it records while pressed. */
 export function NativeChatDictationButton({
@@ -26,6 +27,7 @@ export function NativeChatDictationButton({
   const label = isDictating
     ? t('components.native-chat.composer.stopDictation', 'Stop dictation')
     : t('components.native-chat.composer.startDictation', 'Start dictation')
+  const shortcut = useOptionalShortcutLabel('voice.dictation')
   const holds = isHoldMode && !disabled
   return (
     <Tooltip>
@@ -70,6 +72,7 @@ export function NativeChatDictationButton({
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {label}
+        {shortcut ? <span className="ml-2 opacity-60">{shortcut}</span> : null}
       </TooltipContent>
     </Tooltip>
   )

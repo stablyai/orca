@@ -1,4 +1,4 @@
-import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
+import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 import {
@@ -22,6 +22,7 @@ import {
   shouldRetainStructuredAgentSessionLaunchTab
 } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
 import {
   structuredAgentSessionFocusOwner,
@@ -53,9 +54,12 @@ export function createTabsCloseActions(
         return null
       }
       const { tab, worktreeId } = found
+      clearPendingFrameDrawnFollow(worktreeId)
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
-        : editorTabRetirement(set, get, state, tab)
+        : editorTabRetirement(set, get, state, tab, {
+            discardUnsavedDraft: opts?.discardUnsavedDraft
+          })
       forgetDesktopCreatedServerTab(tab.id)
       forgetDesktopCreatedServerTab(tab.entityId)
       const group = findGroupForTab(state.groupsByWorktree, worktreeId, tab.groupId)
@@ -227,7 +231,7 @@ export function createTabsCloseActions(
             }
           })
         )
-      // Main closes an editor, browser, chat or simulator tab first; its frame drops it.
+      // Main closes an editor, browser, chat, room or simulator tab first; its frame drops it.
       if (
         closeContentTabThroughLayoutOwner(get, tab, {
           nextActiveTabId,
@@ -291,12 +295,10 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
     )
 }
 
-/** As the window's own reopen list: an unedited untitled placeholder or a rendered preview is not kept. */
 function editorTabReopenRecord(
   state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
   tab: Pick<Tab, 'entityId'>
 ): 'user' | 'cleanup' {
   const file = state.openFiles.find((entry) => entry.id === tab.entityId)
-  const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
-  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
+  return file && !shouldRememberEditorTab(file, state.editorDrafts) ? 'cleanup' : 'user'
 }
