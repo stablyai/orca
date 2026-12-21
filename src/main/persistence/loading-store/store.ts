@@ -270,6 +270,10 @@ export class Store {
     return this.runtime.automationRunsChanges.isLoadUnverified()
   }
 
+  isWritesFrozen(): boolean {
+    return this.runtime.quitFlushStarted || this.runtime.writesFrozen
+  }
+
   freezeWrites(): void {
     freezeProfileStateWrites(this.runtime)
   }
