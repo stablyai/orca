@@ -22,10 +22,18 @@ export type ClaudeUsageLocationBreakdown = {
   longContext?: ClaudeUsageTokenTotals
 }
 
+export type ClaudeUsageModelTokens = ClaudeUsageTokenTotals & {
+  model: string | null
+  worktreeId: string | null
+  longContext?: ClaudeUsageTokenTotals
+}
+
 export type ClaudeUsageSession = {
   sessionId: string
   firstTimestamp: string
   lastTimestamp: string
+  /** Present only if the last known model predates the latest turn. */
+  modelTimestamp?: string
   model: string | null
   lastCwd: string | null
   lastGitBranch: string | null
@@ -38,6 +46,8 @@ export type ClaudeUsageSession = {
   totalCacheWriteTokens: number
   totalCacheWrite1hTokens: number
   locationBreakdown: ClaudeUsageLocationBreakdown[]
+  /** Only mixed-model sessions need a separate pricing breakdown. */
+  locationModelBreakdown?: ClaudeUsageModelTokens[]
 }
 
 export type ClaudeUsageDailyAggregate = {
@@ -90,8 +100,10 @@ export type ClaudeUsagePersistedFile = ClaudeUsageProcessedFile & {
   /** Set on mid-scan checkpoints so interrupted scans still run deferred maxima reconciliation. */
   deferredReconcilePending?: boolean
   parseResumeState?: ClaudeUsageParseResumeState | null
-  /** Reparse if this differs from CLAUDE_USAGE_PROJECTION_VERSION. */
+  /** Reparse when the scanner can no longer reuse this projection. */
   projectionVersion?: number
+  /** Mixed-model attribution corresponds to this checkpoint, or a complete small file. */
+  modelBreakdownFor?: string
 }
 
 export type ClaudeUsageParsedTurn = {

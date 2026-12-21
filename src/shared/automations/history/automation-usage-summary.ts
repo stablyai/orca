@@ -39,6 +39,7 @@ export function summarizeAutomationRunUsage(
   let totalTokens = 0
   let estimatedCostUsd = 0
   let hasKnownCost = false
+  let hasUnpricedTokens = false
   let latest: AutomationRun | null = null
 
   for (const run of runs) {
@@ -59,6 +60,8 @@ export function summarizeAutomationRunUsage(
     if (usage.estimatedCostUsd !== null) {
       estimatedCostUsd += usage.estimatedCostUsd
       hasKnownCost = true
+    } else if ((usage.totalTokens ?? 0) > 0) {
+      hasUnpricedTokens = true
     }
   }
 
@@ -70,7 +73,7 @@ export function summarizeAutomationRunUsage(
     cacheTokens,
     reasoningOutputTokens,
     totalTokens,
-    estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
+    estimatedCostUsd: hasKnownCost && !hasUnpricedTokens ? estimatedCostUsd : null,
     lastRunStatus: latest?.status ?? null,
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,

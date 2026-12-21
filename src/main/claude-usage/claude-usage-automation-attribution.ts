@@ -1,6 +1,6 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
-import type { ClaudeUsagePersistedState } from './types'
+import type { ClaudeUsageModelTokens, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
@@ -43,6 +43,22 @@ function waitWithAbort(delayMs: number, signal?: AbortSignal): Promise<boolean> 
     timer.unref?.()
     signal?.addEventListener('abort', onAbort, { once: true })
   })
+}
+
+function estimateRunCost(rows: ClaudeUsageModelTokens[], worktreeId: string | null): number | null {
+  let total: number | null = null
+  for (const row of rows) {
+    if (worktreeId !== null && !isRunWorktreeEntry(worktreeId, row)) {
+      continue
+    }
+    const cost = estimateCostUsd(row.model, row)
+    // Run history has no way to mark a partial estimate.
+    if (cost === null) {
+      return null
+    }
+    total = (total ?? 0) + cost
+  }
+  return total
 }
 
 export async function resolveAutomationRunUsage(
@@ -171,7 +187,10 @@ export async function resolveAutomationRunUsage(
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
-  const estimatedCostUsd = estimateCostUsd(session.model, totals)
+  const models = session.locationModelBreakdown
+  const estimatedCostUsd = models
+    ? estimateRunCost(models, scopedLocations.length ? input.worktreeId : null)
+    : estimateCostUsd(session.model, totals)
 
   return {
     status: 'known',

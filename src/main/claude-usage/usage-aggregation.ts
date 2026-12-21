@@ -4,12 +4,15 @@ import type {
   ClaudeUsageLocationBreakdown,
   ClaudeUsageSession
 } from './types'
-import { addLongContext } from './claude-billable-tokens'
+import {
+  addBillableTokens,
+  addLongContext,
+  NO_TOKENS,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { longContextTurnTokens } from './claude-model-pricing'
 
-function cloneClaudeLocationBreakdown(
-  location: ClaudeUsageLocationBreakdown
-): ClaudeUsageLocationBreakdown {
+function cloneClaudeTokens<T extends ClaudeBillableTokens>(location: T): T {
   return location.longContext
     ? { ...location, longContext: { ...location.longContext } }
     : { ...location }
@@ -18,7 +21,65 @@ function cloneClaudeLocationBreakdown(
 function cloneClaudeSession(session: ClaudeUsageSession): ClaudeUsageSession {
   return {
     ...session,
-    locationBreakdown: session.locationBreakdown.map(cloneClaudeLocationBreakdown)
+    locationBreakdown: session.locationBreakdown.map(cloneClaudeTokens),
+    ...(session.locationModelBreakdown && {
+      locationModelBreakdown: session.locationModelBreakdown.map(cloneClaudeTokens)
+    })
+  }
+}
+
+function addModelUsage(
+  session: ClaudeUsageSession,
+  model: string | null,
+  tokens: ClaudeBillableTokens & { worktreeId: string | null }
+): void {
+  // Until a second model appears, the location totals already describe every turn.
+  if (!session.locationModelBreakdown) {
+    session.locationModelBreakdown = []
+    for (const location of session.locationBreakdown) {
+      addModelUsage(session, session.model, location)
+    }
+  }
+  const { worktreeId } = tokens
+  const prior = session.locationModelBreakdown.find(
+    (row) => row.model === model && row.worktreeId === worktreeId
+  )
+  if (prior) {
+    Object.assign(prior, addBillableTokens(prior, tokens))
+  } else {
+    session.locationModelBreakdown.push({
+      model,
+      worktreeId,
+      ...addBillableTokens(NO_TOKENS, tokens)
+    })
+  }
+}
+
+function mergeSessionMetadata(
+  target: ClaudeUsageSession,
+  source: ClaudeUsageSession | ClaudeUsageAttributedTurn
+): void {
+  const turn = 'timestamp' in source
+  const first = turn ? source.timestamp : source.firstTimestamp
+  const last = turn ? source.timestamp : source.lastTimestamp
+  const modelAt = turn ? source.timestamp : (source.modelTimestamp ?? last)
+  let knownAt = target.modelTimestamp ?? target.lastTimestamp
+  if (source.model !== null && (target.model === null || modelAt > knownAt)) {
+    target.model = source.model
+    knownAt = modelAt
+  }
+  if (first < target.firstTimestamp) {
+    target.firstTimestamp = first
+  }
+  if (last > target.lastTimestamp) {
+    target.lastTimestamp = last
+    target.lastCwd = turn ? source.cwd : source.lastCwd
+    target.lastGitBranch = turn ? source.gitBranch : source.lastGitBranch
+  }
+  if (target.model !== null && knownAt !== target.lastTimestamp) {
+    target.modelTimestamp = knownAt
+  } else if (target.modelTimestamp !== undefined) {
+    delete target.modelTimestamp
   }
 }
 
@@ -33,15 +94,16 @@ export function mergeClaudeSessions(
       continue
     }
 
-    if (session.firstTimestamp < existing.firstTimestamp) {
-      existing.firstTimestamp = session.firstTimestamp
+    if (session.locationModelBreakdown) {
+      for (const row of session.locationModelBreakdown) {
+        addModelUsage(existing, row.model, row)
+      }
+    } else if (existing.locationModelBreakdown || existing.model !== session.model) {
+      for (const location of session.locationBreakdown) {
+        addModelUsage(existing, session.model, location)
+      }
     }
-    if (session.lastTimestamp > existing.lastTimestamp) {
-      existing.lastTimestamp = session.lastTimestamp
-      existing.lastCwd = session.lastCwd
-      existing.lastGitBranch = session.lastGitBranch
-    }
-    existing.model = session.model ?? existing.model
+    mergeSessionMetadata(existing, session)
     existing.turnCount += session.turnCount
     existing.totalInputTokens += session.totalInputTokens
     existing.totalOutputTokens += session.totalOutputTokens
@@ -62,7 +124,7 @@ export function mergeClaudeSessions(
         existingLocation.cacheWrite1hTokens += location.cacheWrite1hTokens
         addLongContext(existingLocation, location.longContext)
       } else {
-        existing.locationBreakdown.push(cloneClaudeLocationBreakdown(location))
+        existing.locationBreakdown.push(cloneClaudeTokens(location))
       }
     }
   }
@@ -104,6 +166,11 @@ export function finalizeClaudeSessions(
       const rightTotal = right.inputTokens + right.outputTokens
       return rightTotal - leftTotal
     })
+    session.locationModelBreakdown?.sort(
+      (left, right) =>
+        (left.model ?? '').localeCompare(right.model ?? '') ||
+        (left.worktreeId ?? '').localeCompare(right.worktreeId ?? '')
+    )
     const primaryLocation = session.locationBreakdown[0] ?? null
     if (primaryLocation) {
       session.primaryRepoId = primaryLocation.repoId
@@ -147,15 +214,10 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
 
     const session = sessionsById.get(turn.sessionId)!
     const longContext = longContextTurnTokens(turn.model, turn)
-    if (turn.timestamp < session.firstTimestamp) {
-      session.firstTimestamp = turn.timestamp
+    if (session.locationModelBreakdown || session.model !== turn.model) {
+      addModelUsage(session, turn.model, { ...turn, longContext })
     }
-    if (turn.timestamp > session.lastTimestamp) {
-      session.lastTimestamp = turn.timestamp
-      session.lastCwd = turn.cwd
-      session.lastGitBranch = turn.gitBranch
-    }
-    session.model = turn.model ?? session.model
+    mergeSessionMetadata(session, turn)
     session.turnCount++
     session.totalInputTokens += turn.inputTokens
     session.totalOutputTokens += turn.outputTokens
