@@ -2,7 +2,7 @@
 // the hub, until the hub removes it; the hub's own WSL-host entries are never offered or reached.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +32,7 @@ import {
 } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createPairedServerRelayHosts } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
 import { createOrcadRelayHosts } from './orcad-relay-hosts'
+import { isHostStillSaved } from '../../ipc/runtime-environments/catalog/runtime-environment-saved-host-keys'
 import { syncDelegatedPhoneGrants } from '../../runtime/mobile-desktop-relay/delegated-phone-grants'
 import { DELEGATED_MOBILE_DEVICE_SYNC_METHOD } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { prepareRecipeVm } from '../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'
@@ -112,7 +113,8 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     hub.setMobileDesktopRelayHosts(relayHosts.hosts)
     cleanups.push(() => hub.setMobileDesktopRelayHosts(null))
     const serverPort = Number(new URL(parsePairingCode(offer.pairingUrl)!.endpoint).port)
-    return { server, serverPort, hub, registry, relayHosts, environmentId: saved.id }
+    const { publicKeyB64: hostKey } = parsePairingCode(offer.pairingUrl)!
+    return { server, serverPort, hostKey, hub, registry, relayHosts, environmentId: saved.id }
   }
 
   it('answers a phone from the saved server, and stops once the hub removes it', async () => {
@@ -191,6 +193,19 @@ describe('a headless hub relays its phones to the servers it saved', () => {
         ).toMatchObject({ status: { runtimeId: server['runtime'].getRuntimeId() } }),
       { timeout: 15_000 }
     )
+  })
+
+  it('cannot rule a host out while a saved record is unreadable', async () => {
+    const { hostKey, registry } = await startHub()
+    expect(await isHostStillSaved(registry, hostKey)).toBe(true)
+    expect(await isHostStillSaved(registry, 'another-host-key')).toBe(false)
+    // A record this version can't read may be that host, saved again.
+    const file = join(registry, 'orca-environments.json')
+    const store = JSON.parse(readFileSync(file, 'utf8'))
+    store.environments.push({ id: 'from-a-newer-orca', endpoints: 'unreadable' })
+    writeFileSync(file, JSON.stringify(store))
+    expect(await isHostStillSaved(registry, hostKey)).toBe(true)
+    await expect(isHostStillSaved(registry, 'another-host-key')).rejects.toThrow()
   })
 
   it('tells its phones when a saved server goes away and when it is back', async () => {

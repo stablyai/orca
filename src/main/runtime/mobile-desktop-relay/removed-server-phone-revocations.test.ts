@@ -1,6 +1,6 @@
 // A removed server's pairing is the only thing that can still drop the phones relayed to it, so it
 // must reach that server once, survive a restart until then, and never outlive its purpose.
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -63,6 +63,8 @@ type HubState = {
   now: number
   rosters: unknown[]
   dials: number
+  /** Runs while the server answers its status. */
+  duringStatus: () => void
 }
 
 /** A hub whose removed server answers through `reach`; each `launch` is a restart on the same data. */
@@ -81,7 +83,14 @@ function hub(options: { holdsPhones?: boolean } = {}) {
   if (options.holdsPhones !== false) {
     writeFileSync(join(userData, 'relayed-phone-servers.json'), JSON.stringify([removedServer.id]))
   }
-  const state: HubState = { reach: 'up', savedAgain: false, now: 1_000, rosters: [], dials: 0 }
+  const state: HubState = {
+    reach: 'up',
+    savedAgain: false,
+    now: 1_000,
+    rosters: [],
+    dials: 0,
+    duringStatus: () => {}
+  }
   const launch = () =>
     createRemovedServerPhoneRevocations({
       userDataPath: userData,
@@ -97,6 +106,7 @@ function hub(options: { holdsPhones?: boolean } = {}) {
           throw new RemoteRuntimeClientError('unauthorized', 'Pair this client again.')
         }
         if (method === 'status.get') {
+          state.duringStatus()
           return answer({ capabilities: [DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY] })
         }
         expect(method).toBe(DELEGATED_MOBILE_DEVICE_SYNC_METHOD)
@@ -108,7 +118,7 @@ function hub(options: { holdsPhones?: boolean } = {}) {
     JSON.parse(readFileSync(join(userData, 'relayed-phone-revocations.json'), 'utf8')).map(
       (entry: { environmentId: string }) => entry.environmentId
     )
-  return { state, launch, kept }
+  return { state, launch, kept, userData }
 }
 
 describe('removed server phone revocations', () => {
@@ -134,10 +144,69 @@ describe('removed server phone revocations', () => {
   })
 
   it('never dials a server that held none of its phones', async () => {
-    const { state, launch } = hub({ holdsPhones: false })
+    const { state, launch, kept } = hub({ holdsPhones: false })
     const revocations = launch()
     await revocations.add(removedServer)
+    await vi.waitFor(() => expect(kept()).toEqual([]))
     expect(state.dials).toBe(0)
+    revocations.stop()
+  })
+
+  it('keeps the pairing while the record of servers holding phones cannot be read', async () => {
+    vi.useFakeTimers(BACKOFF_ONLY)
+    const { state, launch, kept, userData } = hub({ holdsPhones: false })
+    // Unreadable, not absent: a folder where the record should be.
+    const record = join(userData, 'relayed-phone-servers.json')
+    mkdirSync(record)
+    const revocations = launch()
+    await revocations.add(removedServer)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(state.dials).toBe(0)
+    expect(kept()).toEqual(['build-box'])
+
+    rmSync(record, { recursive: true })
+    writeFileSync(record, JSON.stringify([removedServer.id]))
+    await afterBackoff(() => expect(kept()).toEqual([]))
+    expect(state.rosters).toEqual([{ phones: [] }])
+    revocations.stop()
+  })
+
+  it('writes nothing over pairings it could not read yet', async () => {
+    vi.useFakeTimers(BACKOFF_ONLY)
+    const { state, launch, kept, userData } = hub()
+    state.reach = 'down'
+    const first = launch()
+    await first.add(removedServer)
+    first.stop()
+    const file = join(userData, 'relayed-phone-revocations.json')
+    const earlier = readFileSync(file, 'utf8')
+    rmSync(file)
+    mkdirSync(file)
+
+    writeFileSync(
+      join(userData, 'relayed-phone-servers.json'),
+      JSON.stringify([removedServer.id, 'gpu-box'])
+    )
+    const second = launch()
+    const added = second.add({ ...removedServer, id: 'gpu-box' })
+    await vi.advanceTimersByTimeAsync(1_000)
+    rmSync(file, { recursive: true })
+    writeFileSync(file, earlier)
+    await afterBackoff(() => expect(kept().toSorted()).toEqual(['build-box', 'gpu-box']))
+    await added
+    second.stop()
+  })
+
+  it('sends no roster to a host saved again while it answered', async () => {
+    const { state, launch, kept } = hub()
+    state.duringStatus = () => {
+      state.savedAgain = true
+    }
+    const revocations = launch()
+    await revocations.add(removedServer)
+    await vi.waitFor(() => expect(kept()).toEqual([]))
+    expect(state.dials).toBe(1)
+    expect(state.rosters).toEqual([])
     revocations.stop()
   })
 

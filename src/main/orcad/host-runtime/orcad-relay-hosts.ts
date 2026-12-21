@@ -12,6 +12,7 @@ import {
   getRuntimeEnvironmentStatusOwner
 } from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { isHostStillSaved } from '../../ipc/runtime-environments/catalog/runtime-environment-saved-host-keys'
 import { readSavedRuntimeEnvironmentIds } from '../../ipc/runtime-environments/catalog/runtime-environment-saved-ids'
 import type { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import { findRelayableEnvironment } from '../../ipc/runtime-environments/mobile-relay/relayable-runtime-environments'
@@ -46,10 +47,7 @@ export function createOrcadRelayHosts(userDataPath: string): {
   let live = true
   const revocations = createRemovedServerPhoneRevocations({
     userDataPath,
-    isHostSaved: async (hostPublicKeyB64) =>
-      (await listEnvironments(userDataPath)).some((environment) =>
-        environment.endpoints.some((endpoint) => endpoint.publicKeyB64 === hostPublicKeyB64)
-      )
+    isHostSaved: (hostPublicKeyB64) => isHostStillSaved(userDataPath, hostPublicKeyB64)
   })
   const watch = watchSavedServers({
     read: () => listEnvironments(userDataPath),
