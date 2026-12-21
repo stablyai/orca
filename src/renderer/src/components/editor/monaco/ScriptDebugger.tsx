@@ -1,6 +1,7 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useEffect, useRef, useState } from 'react'
-import { editor } from 'monaco-editor'
+import { useScriptBreakpoints } from './use-script-breakpoints'
+import type { editor } from 'monaco-editor'
 import {
   Bug,
   ChevronDown,
@@ -70,7 +71,6 @@ export function ScriptDebugger({
   const commands = useAppStoreKey('settings', (settings) => settings?.terminalQuickCommands)
   const python = /\.py$/i.test(file)
   const [expanded, setExpanded] = useState(false)
-  const [lines, setLines] = useState<number[]>([])
   const [runtime, setRuntime] = useState<ScriptLaunch['runtime']>(python ? 'python3' : 'node')
   const [cwd, setCwd] = useState(root?.worktreePath ?? '')
   const [args, setArgs] = useState('')
@@ -79,6 +79,7 @@ export function ScriptDebugger({
   const [running, setRunning] = useState(false)
   const [output, setOutput] = useState('')
   const session = useRef<string | null>(null)
+  const { getLines, toggle } = useScriptBreakpoints(instance, expanded, session)
   const top = paused?.stack[0]
   const currentLine = top?.file === file ? top.line : undefined
 
@@ -113,58 +114,32 @@ export function ScriptDebugger({
   useEffect(() => {
     return () => {
       if (session.current) {
-        void api.control(session.current, 'stop')
+        void api
+          .control(session.current, 'stop')
+          .catch((error) => console.error('[script-debug] Failed to stop script', error))
         release()
       }
     }
   }, [api])
 
-  function toggle(line: number) {
-    setLines((previous) =>
-      previous.includes(line) ? previous.filter((n) => n !== line) : [...previous, line]
-    )
-  }
   useEffect(() => {
-    if (!expanded) {
+    if (!expanded || !currentLine) {
       return
     }
-    const previous = instance.getOption(editor.EditorOption.glyphMargin)
-    instance.updateOptions({ glyphMargin: true })
-    const listener = instance.onMouseDown(({ target, event }) => {
-      if (
-        !session.current &&
-        target.type === editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
-        target.position &&
-        event.leftButton
-      ) {
-        toggle(target.position.lineNumber)
+    const decorations = instance.createDecorationsCollection([
+      {
+        range: {
+          startLineNumber: currentLine,
+          endLineNumber: currentLine,
+          startColumn: 1,
+          endColumn: 1
+        },
+        options: { isWholeLine: true, className: 'orca-script-paused' }
       }
-    })
-    return () => {
-      listener.dispose()
-      instance.updateOptions({ glyphMargin: previous })
-    }
-  }, [expanded, instance])
-
-  useEffect(() => {
-    if (!expanded) {
-      return
-    }
-    const decorations = instance.createDecorationsCollection(
-      [...new Set([...lines, ...(currentLine ? [currentLine] : [])])].map((line) => ({
-        range: { startLineNumber: line, endLineNumber: line, startColumn: 1, endColumn: 1 },
-        options: {
-          glyphMarginClassName: lines.includes(line) ? 'orca-breakpoint' : undefined,
-          isWholeLine: true,
-          className: line === currentLine ? 'orca-script-paused' : undefined
-        }
-      }))
-    )
-    if (currentLine) {
-      instance.revealLineInCenterIfOutsideViewport(currentLine)
-    }
+    ])
+    instance.revealLineInCenterIfOutsideViewport(currentLine)
     return () => decorations.clear()
-  }, [expanded, lines, currentLine, instance])
+  }, [expanded, currentLine, instance])
 
   const environment = parseEnvironment(env)
   const argv = parseScriptArguments(args)
@@ -188,7 +163,7 @@ export function ScriptDebugger({
         args: argv,
         env: environment,
         debug,
-        breakpoints: lines
+        breakpoints: getLines()
       })
     } catch (error) {
       if (session.current === id) {

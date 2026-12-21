@@ -10,7 +10,8 @@ import type {
   ScriptPause
 } from '../../shared/editor/script-debug'
 import { pythonBridge } from './python-bridge'
-import { connectInspector } from './node-inspector'
+import { Duplex } from 'node:stream'
+import { nodeInspectorFlags } from './node-inspector'
 
 const pauseSchema = lazyZodSchema(() =>
   z.object({
@@ -34,17 +35,19 @@ export function startScriptSession(request: ScriptLaunch, emit: (event: ScriptEv
   const flags = !debug
     ? []
     : node
-      ? ['--inspect-brk=127.0.0.1:0']
+      ? nodeInspectorFlags(breakpoints)
       : ['-I', '-u', '-c', pythonBridge]
   const child = spawnProcess({
     program: runtime,
     cwd,
+    stdio: debug && node ? ['pipe', 'pipe', 'pipe', 'pipe'] : 'pipe',
     env: { ...process.env, ...env },
     detached: process.platform !== 'win32',
     args: [...flags, file, ...(debug && !node ? [JSON.stringify(breakpoints)] : []), ...args]
   })
-  let buffer = ''
-  let inspector: ReturnType<typeof connectInspector> | undefined
+  const channel = child.stdio[3]
+  const inspector = channel instanceof Duplex ? channel : null
+  let termination: Promise<void> | undefined
   let paused = false
   let stopped = false
   let outputLeft = 128 * 1024
@@ -55,17 +58,29 @@ export function startScriptSession(request: ScriptLaunch, emit: (event: ScriptEv
       emit({ type: 'output', text: slice + (outputLeft ? '' : '\n…') })
     }
   }
-  function stop() {
+  function stop(): Promise<void> {
+    stopped = true
+    termination ??= forceTerminateProcessTree(child)
+      .then((confirmed) => {
+        if (!confirmed) {
+          throw new Error('Could not confirm that the script process tree stopped. Retry Stop.')
+        }
+      })
+      .catch((error) => {
+        termination = undefined
+        throw error
+      })
+    return termination
+  }
+  function fail(error: Error) {
     if (stopped) {
       return
     }
-    stopped = true
-    inspector?.close()
-    void forceTerminateProcessTree(child)
-  }
-  function fail(error: Error) {
     output(error.message)
-    stop()
+    void stop().then(
+      () => emit({ type: 'exit', code: null }),
+      (reason) => emit({ type: 'output', text: String(reason) })
+    )
   }
   function pause(data: ScriptPause) {
     if (!stopped) {
@@ -75,19 +90,22 @@ export function startScriptSession(request: ScriptLaunch, emit: (event: ScriptEv
   }
   child.once('error', fail)
   child.once('close', (code) => {
-    if (buffer) {
-      output(buffer)
+    // An exiting root is not proof that a pending tree termination succeeded.
+    if (!stopped) {
+      stopped = true
+      emit({ type: 'exit', code })
     }
-    stopped = true
-    inspector?.close()
-    emit({ type: 'exit', code })
   })
-  for (const stream of [child.stdin, child.stdout, child.stderr]) {
-    stream.on('error', fail)
+  for (const stream of [child.stdin, child.stdout, child.stderr, inspector]) {
+    stream?.on('error', fail)
   }
+  child.stderr.setEncoding('utf8').on('data', output)
   child.stdout.setEncoding('utf8')
-  child.stderr.setEncoding('utf8')
-  if (debug && !node) {
+  if (!debug || node) {
+    child.stdin.end()
+    child.stdout.on('data', output)
+  }
+  if (debug) {
     const parser = createNdjsonParser(
       (value) => {
         const result = pauseSchema.safeParse(value)
@@ -100,47 +118,9 @@ export function startScriptSession(request: ScriptLaunch, emit: (event: ScriptEv
       fail,
       { maxLineBytes: 1024 * 1024 }
     )
-    child.stdout.on('data', (text: string) => parser.feed(text))
-  } else {
-    child.stdin.end()
-    child.stdout.on('data', output)
+    const events = inspector ?? child.stdout
+    events.setEncoding('utf8').on('data', (text: string) => parser.feed(text))
   }
-  child.stderr.on('data', (text: string) => {
-    if (!debug || !node || stopped) {
-      output(text)
-      return
-    }
-    buffer += text
-    while (buffer.includes('\n')) {
-      const end = buffer.indexOf('\n') + 1
-      const line = buffer.slice(0, end)
-      buffer = buffer.slice(end)
-      const match = /^Debugger listening on (ws:\/\/127\.0\.0\.1:\d+\/[a-f0-9-]{36})$/.exec(
-        line.trimEnd()
-      )
-      if (!inspector && match) {
-        inspector = connectInspector(match[1], file, breakpoints, pause, fail)
-      } else if (
-        inspector &&
-        line.trimEnd().endsWith('Waiting for the debugger to disconnect...')
-      ) {
-        const tail = line.slice(0, line.lastIndexOf('Waiting for the debugger to disconnect...'))
-        if (tail) {
-          output(tail)
-        }
-        inspector?.close()
-      } else if (
-        !line.startsWith('For help, see: https://nodejs.org/') &&
-        !line.startsWith('Debugger attached.')
-      ) {
-        output(line)
-      }
-    }
-    if (buffer.length > 4096) {
-      output(buffer)
-      buffer = ''
-    }
-  })
   return {
     stop,
     step(action: DebugStep) {
@@ -148,11 +128,8 @@ export function startScriptSession(request: ScriptLaunch, emit: (event: ScriptEv
         return
       }
       paused = false
-      if (node) {
-        inspector?.step(action)
-      } else {
-        child.stdin.write(`${action}\n`)
-      }
+      const control = inspector ?? child.stdin
+      control.write(`${action}\n`)
     }
   }
 }

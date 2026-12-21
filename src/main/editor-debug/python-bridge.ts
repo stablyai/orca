@@ -44,7 +44,7 @@ class Driver(bdb.Bdb):
 driver = Driver()
 for line in lines:
     error = driver.set_break(source, line)
-    if error: raise ValueError(error)
+    if error: print(error, file=sys.stderr)
 module = types.ModuleType('__main__')
 module.__file__ = source
 sys.modules['__main__'] = module

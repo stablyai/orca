@@ -1,3 +1,4 @@
+import { stopScriptSessions } from '../../editor-debug/script-owners'
 import { app, type Event } from 'electron'
 import {
   closeBrowserHubLoader,
@@ -250,6 +251,7 @@ function installWillQuitHandler(): void {
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
             ...coreTeardowns,
+            { name: 'editor-scripts', promise: stopScriptSessions() },
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             {

@@ -1,108 +1,69 @@
+// The worker can process commands while the main thread is paused. Only the parent has the other end of fd 3.
+const inspectorWorker = String.raw`
+import { Session } from 'node:inspector/promises'
+import { parentPort, workerData } from 'node:worker_threads'
+import { Socket } from 'node:net'
+import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import WebSocket from 'ws'
-import type { DebugStep, ScriptPause } from '../../shared/editor/script-debug'
-import type { Debugger, Runtime } from 'node:inspector'
 
-const methods: Record<DebugStep, string> = {
-  continue: 'Debugger.resume',
-  next: 'Debugger.stepOver',
-  in: 'Debugger.stepInto',
-  out: 'Debugger.stepOut'
-}
-
-export function connectInspector(
-  url: string,
-  file: string,
-  lines: number[],
-  pause: (data: ScriptPause) => void,
-  fail: (error: Error) => void
-) {
-  const socket = new WebSocket(url, { maxPayload: 8 * 1024 * 1024 })
-  const scripts = new Map<string, string>()
-  let id = 0
-  let closed = false
-  const pending = new Map<number, (result: { result?: Runtime.PropertyDescriptor[] }) => void>()
-  function send(
-    method: string,
-    params = {},
-    done?: (result: { result?: Runtime.PropertyDescriptor[] }) => void
-  ) {
-    if (closed || socket.readyState !== WebSocket.OPEN) {
+const pipe = new Socket({ fd: 3, readable: true, writable: true })
+const session = new Session()
+session.connectToMainThread()
+const scripts = new Map()
+const methods = new Map([
+  ['continue','Debugger.resume'], ['next','Debugger.stepOver'],
+  ['in','Debugger.stepInto'], ['out','Debugger.stepOut']
+])
+const url = pathToFileURL(workerData.file).href
+let entry=true
+session.on('Debugger.scriptParsed', ({params}) => {
+  if (params.url.startsWith('file:')) scripts.set(params.scriptId, fileURLToPath(params.url))
+})
+session.on('Debugger.paused', async ({params}) => {
+  if (entry) {
+    if (scripts.get(params.callFrames[0].location.scriptId) !== workerData.file) {
+      await session.post('Debugger.stepInto')
       return
     }
-    id++
-    if (done) {
-      pending.set(id, done)
-    }
-    socket.send(JSON.stringify({ id, method, params }))
+    await session.post('Debugger.setBlackboxPatterns', {patterns:[]})
+    entry = false
   }
-  socket.on('error', (error) => {
-    if (!closed) {
-      fail(error)
-    }
-  })
-  socket.on('close', () => {
-    if (!closed) {
-      fail(new Error('Inspector disconnected'))
-    }
-  })
-  socket.on('open', () => {
-    send('Runtime.enable')
-    send('Debugger.enable')
-    for (const line of lines) {
-      send('Debugger.setBreakpointByUrl', { url: pathToFileURL(file).href, lineNumber: line - 1 })
-    }
-    send('Runtime.runIfWaitingForDebugger')
-  })
-  socket.on('message', (raw) => {
-    try {
-      const message = JSON.parse(raw.toString())
-      if (message.error) {
-        throw new Error(message.error.message)
-      }
-      if (message.id) {
-        pending.get(message.id)?.(message.result)
-        pending.delete(message.id)
-      } else if (message.method === 'Debugger.scriptParsed') {
-        const { scriptId, url } = message.params
-        if (url.startsWith('file:')) {
-          scripts.set(scriptId, fileURLToPath(url))
-        }
-      } else if (message.method === 'Debugger.paused') {
-        const frames: Debugger.CallFrame[] = message.params.callFrames
-        const stack = frames.slice(0, 32).map((frame) => ({
-          file: scripts.get(frame.location.scriptId) ?? frame.url,
-          line: frame.location.lineNumber + 1,
-          name: frame.functionName || '<module>'
-        }))
-        const scope = frames[0]?.scopeChain.find(
-          (entry) => entry.type === 'local' || entry.type === 'script' || entry.type === 'module'
-        )
-        if (!scope?.object.objectId) {
-          pause({ stack, variables: [] })
-          return
-        }
-        send(
-          'Runtime.getProperties',
-          { objectId: scope.object.objectId, ownProperties: true },
-          ({ result }) => {
-            const variables = (result ?? []).slice(0, 80).map(({ name, value }) => {
-              const display = value?.description ?? value?.value ?? value?.type ?? '…'
-              return `${name.slice(0, 100)} = ${String(display).slice(0, 240)}`
-            })
-            pause({ stack, variables })
-          }
-        )
-      }
-    } catch (error) {
-      fail(error instanceof Error ? error : new Error(String(error)))
-    }
-  })
-  return {
-    step: (action: DebugStep) => send(methods[action]),
-    close() {
-      closed = true
-      socket.terminate()
-    }
-  }
+  const frames = params.callFrames
+  const stack = frames.slice(0,32).map(frame => ({
+    file: (scripts.get(frame.location.scriptId) ?? frame.url).slice(0,4096),
+    line: frame.location.lineNumber + 1,
+    name: (frame.functionName || '<module>').slice(0,200)
+  }))
+  const scope = frames[0].scopeChain.find(item => ['local','script','module'].includes(item.type))
+  const objectId = scope?.object.objectId
+  const { result } = objectId ? await session.post('Runtime.getProperties', { objectId, ownProperties: true }) : {result:[]}
+  const variables = result.slice(0,80).map(({name,value}) =>
+    name.slice(0,100) + ' = ' + String(value?.description ?? value?.value ?? value?.type ?? '…').slice(0,240))
+  pipe.write(JSON.stringify({stack,variables}) + '\n')
+})
+createInterface({input:pipe}).on('line', action => {
+  if (methods.has(action)) session.post(methods.get(action))
+})
+await session.post('Debugger.enable')
+await session.post('Debugger.setBlackboxPatterns', {patterns:['^(?!file:|data:)']})
+for (const line of new Set(workerData.lines)) {
+  await session.post('Debugger.setBreakpointByUrl', {url, lineNumber: line-1})
+}
+parentPort.postMessage('ready')
+`
+
+export function nodeInspectorFlags(lines: number[]): string[] {
+  const worker = Buffer.from(inspectorWorker).toString('base64')
+  const preload = `
+    import { Worker } from 'node:worker_threads'
+    import { once } from 'node:events'
+    process.execArgv.splice(0, 2)
+    const worker = new Worker(new URL('data:text/javascript;base64,${worker}'), {
+      workerData: {file:process.argv[1], lines:${JSON.stringify(lines)}}, execArgv:[]
+    })
+    await once(worker, 'message')
+    worker.unref()
+    debugger
+  `
+  return ['--import', `data:text/javascript;base64,${Buffer.from(preload).toString('base64')}`]
 }

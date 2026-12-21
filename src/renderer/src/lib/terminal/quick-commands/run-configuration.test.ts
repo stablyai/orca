@@ -17,6 +17,20 @@ describe('run configuration command round trips', () => {
     expect(parseRunConfiguration(commands!.run)?.config).toEqual(config)
   })
 
+  it('quotes PowerShell splats without changing quoted arguments', () => {
+    const commands = buildRunCommands({
+      runtime: 'node',
+      program: 'app.js',
+      args: '@hello "a @b" "@c"'
+    })
+    expect(commands?.run).toBe('node app.js "@hello" "a @b" "@c"')
+    expect(parseScriptArguments(parseRunConfiguration(commands!.run)!.config.args)).toEqual([
+      '@hello',
+      'a @b',
+      '@c'
+    ])
+  })
+
   it('retains the Python interpreter and a Windows path', () => {
     const config = { runtime: 'python', program: 'C:\\my app\\main.py', args: '42' } as const
     expect(parseRunConfiguration('python "C:\\my app\\main.py" 42')?.config).toEqual(config)

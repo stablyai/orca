@@ -25,11 +25,14 @@ export function buildRunCommands({ runtime, program, args }: RunConfiguration) {
   if (!(runtime === 'node' ? /\.[cm]?js$/i : /\.py$/i).test(program)) {
     return null
   }
-  const tail = args.trim()
   if (!parseScriptArguments(args)) {
     return null
   }
   const script = /[ \\]/.test(program) ? `"${program}"` : program
+  // PowerShell treats an unquoted leading @ as splatting.
+  const tail = args
+    .trim()
+    .replace(/"[^"]*"|[^ ]+/g, (arg) => (arg.startsWith('@') ? `"${arg}"` : arg))
   const target = tail ? `${script} ${tail}` : script
   const run = `${runtime} ${target}`
   const debug =

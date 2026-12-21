@@ -1,6 +1,8 @@
+import { isActiveManagedAuthBlocked } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { isHostStoppingOrShuttingDown } from '../startup/quit/host-shutdown-state'
 import { isAbsolute, resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
-import { app, type WebContents } from 'electron'
+import { owners, stop, type Owned } from '../editor-debug/script-owners'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { Store } from '../persistence/loading-store/store'
@@ -27,36 +29,44 @@ const launch = lazyZodSchema(() => {
   })
 })
 
-type Owned = { id: string; session?: ReturnType<typeof startScriptSession> }
-export function registerScriptDebug(store: Store, ipc: IpcHandleRegistrar) {
-  const owners = new Map<WebContents, Owned>()
-  function stop(owner: WebContents) {
-    owners.get(owner)?.session?.stop()
-    owners.delete(owner)
+function requireAccess() {
+  if (isActiveManagedAuthBlocked() || isHostStoppingOrShuttingDown()) {
+    throw new Error('Script execution is blocked by organization policy or host shutdown.')
   }
-  app.on('before-quit', () => {
-    for (const owner of owners.keys()) {
-      stop(owner)
-    }
-  })
-  ipc.handle('scriptDebug:start', async ({ sender }, input: unknown) => {
+}
+
+export function registerScriptDebug(store: Store, ipc: IpcHandleRegistrar) {
+  ipc.handle('scriptDebug:start', async ({ sender, senderFrame }, input: unknown) => {
+    requireAccess()
     const request = launch.parse(input)
+    const previous = owners.get(sender)
+    if (previous?.retiring) {
+      await stop(previous)
+      if (sender.isDestroyed() || !senderFrame || senderFrame !== sender.mainFrame) {
+        return
+      }
+    }
     if (owners.has(sender)) {
       throw new Error('A script is already running in this window')
     }
-    const owned: Owned = { id: request.id }
-    owners.set(sender, owned)
-    const cleanup = () => {
+    function cleanup() {
       if (owners.get(sender) === owned) {
-        stop(sender)
+        owners.delete(sender)
       }
-      sender.off('did-navigate', cleanup)
-      sender.off('render-process-gone', cleanup)
-      sender.off('destroyed', cleanup)
+      sender.off('did-navigate', retire)
+      sender.off('render-process-gone', retire)
+      sender.off('destroyed', retire)
     }
-    sender.once('did-navigate', cleanup)
-    sender.once('render-process-gone', cleanup)
-    sender.once('destroyed', cleanup)
+    function retire() {
+      void stop(owned).catch((error) =>
+        console.error('[script-debug] Failed to stop script', error)
+      )
+    }
+    const owned: Owned = { id: request.id, cleanup, retiring: false }
+    owners.set(sender, owned)
+    sender.once('did-navigate', retire)
+    sender.once('render-process-gone', retire)
+    sender.once('destroyed', retire)
     try {
       const file = await resolveDesktopAuthorizedPath(request.file, store)
       const cwd = await resolveDesktopAuthorizedPath(resolve(request.cwd), store)
@@ -71,8 +81,9 @@ export function registerScriptDebug(store: Store, ipc: IpcHandleRegistrar) {
         cleanup()
         return
       }
+      requireAccess()
       owned.session = startScriptSession({ ...request, file, cwd }, (event) => {
-        if (owners.get(sender) === owned && !sender.isDestroyed()) {
+        if (owners.get(sender) === owned && !owned.retiring && !sender.isDestroyed()) {
           if (event.type === 'pause') {
             for (const frame of event.data.stack) {
               if (frame.file === file) {
@@ -91,16 +102,19 @@ export function registerScriptDebug(store: Store, ipc: IpcHandleRegistrar) {
       throw error
     }
   })
-  ipc.handle('scriptDebug:control', ({ sender }, id: string, value: unknown) => {
+  ipc.handle('scriptDebug:control', async ({ sender }, id: string, value: unknown) => {
     const action = z.enum(['stop', 'continue', 'next', 'in', 'out']).parse(value)
     const owned = owners.get(sender)
     if (!owned || id !== owned.id) {
       return
     }
     if (action === 'stop') {
-      stop(sender)
+      await stop(owned)
     } else {
-      owned.session?.step(action)
+      requireAccess()
+      if (!owned.retiring) {
+        owned.session?.step(action)
+      }
     }
   })
 }
