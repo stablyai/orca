@@ -274,8 +274,6 @@ export function claudeStructuredLaunchPart(
       )
     }
     const botOptions = await claudeBotSessionOptions(basis, linked.projects, delivered, flags)
-    // Last: nothing after this can fail, so a start that failed earlier leaves the chat unbound.
-    await bindClaudeChatAccount(record, pin)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -319,6 +317,8 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
+      // Saved only by a launch that resolved in full: a failed start or a read binds nothing.
+      beforeSpawn: () => bindClaudeChatAccount(record, pin),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

@@ -29,12 +29,9 @@ export function claudeChatAccountChoice(chat: {
   if (!login || account === CLAUDE_CHAT_ACCOUNT_SYSTEM || saved.some((a) => a.id === account)) {
     return account
   }
-  // A login saved before Claude reported its organization matches by email; a known one never
-  // crosses to another organization.
-  const emailOnly = login.startsWith(':')
-  const again = saved.filter(
-    (a) => claudeAccountLoginKey(emailOnly ? { email: a.email } : a) === login
-  )
+  // Exact only: a login stored without its organization could be any organization's, so it
+  // never matches an account that has one.
+  const again = saved.filter((a) => claudeAccountLoginKey(a) === login)
   return again.length === 1 ? again[0].id : account
 }
 
@@ -53,4 +50,10 @@ export function withClaudeProjectAccount(
 ): Record<string, string> {
   const rest = Object.fromEntries(Object.entries(current ?? {}).filter(([id]) => id !== projectId))
   return account === null ? rest : { ...rest, [projectId]: account }
+}
+
+/** A chat's stored login was saved before Claude reported its account's organization: `now`,
+ *  the same account's login, names the same email with the organization. */
+export function claudeAccountLoginGainedOrganization(stored: string | undefined, now: string) {
+  return stored !== undefined && stored !== now && stored.startsWith(':') && now.endsWith(stored)
 }

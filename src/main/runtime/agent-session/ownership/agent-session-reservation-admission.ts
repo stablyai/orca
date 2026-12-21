@@ -43,6 +43,7 @@ import {
   type AgentSessionStoreState
 } from '../records/agent-session-store-state'
 import { agentSessionRecordIdentityFields } from '../records/agent-session-record-founding'
+import { withForkSourceClaudeAccount } from '../records/agent-session-record-launch-directory'
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
@@ -188,7 +189,8 @@ export function applyAgentSessionReservation(
       throw agentSessionRefusalError('agent_session_checkpoint_stale', { reason: 'recordMissing' })
     }
     assertReservedTabUnheld(state, request, legacyIds)
-    return { record: createAgentSessionRecord(request, reservation), disposition: 'created' }
+    const created = createAgentSessionRecord(request, reservation)
+    return { record: withForkSourceClaudeAccount(created, state.records), disposition: 'created' }
   }
   const existing = selected.record
   if (

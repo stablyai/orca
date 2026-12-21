@@ -14,14 +14,17 @@ import {
 import { CLAUDE_PINNED_ACCOUNT_MISSING_MESSAGE } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import {
+  pinAgentSessionRecordClaudeAccount,
+  withForkSourceClaudeAccount
+} from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { claudeChatAccount, claudeChatAccountPin } from './claude-chat-account-pin'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
-const sourceRecord = vi.fn()
 const updateRecord = vi.fn()
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({
-    deps: { store: { getRecord: sourceRecord, updateRecord } }
+    deps: { store: { updateRecord } }
   })
 }))
 
@@ -114,34 +117,25 @@ describe('a chat bound to a Claude account', () => {
     expect(claudeChatAccount(chat(BUSINESS, { providerContextBoundary: boundary }))).toBeUndefined()
   })
 
-  it("forks onto its source chat's account, not the project default or the selection", () => {
+  it("gives a fork its source chat's account when the fork is created, so deleting the source keeps it", () => {
     router([account('personal'), account('business')])
-    const forkedFrom = {
-      sessionId: 'source',
-      itemId: 'item',
-      childBoundary: { kind: 'start' as const }
+    const fork = {
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'fork' })),
+      ...chat(BUSINESS),
+      forkedFrom: { sessionId: 'source', itemId: 'item', childBoundary: { kind: 'start' as const } }
     }
-    sourceRecord.mockReturnValue(chat(BUSINESS, { claudeAccount: 'personal' }))
-    expect(claudeChatAccount(chat(BUSINESS, { forkedFrom }))).toBe('personal')
+    const source = { ...fork, sessionId: 'source', forkedFrom: undefined }
+    const bound = { ...source, claudeAccount: 'personal', claudeAccountLogin: ':me@example.com' }
 
-    sourceRecord.mockReturnValue(chat(BUSINESS))
-    expect(claudeChatAccount(chat(BUSINESS, { forkedFrom }))).toBeUndefined()
-  })
-
-  it("forks of a fork that has not started reach the first chat's account, and loops end", () => {
-    router([account('personal'), account('business')])
-    const from = (sessionId: string) => ({
-      forkedFrom: { sessionId, itemId: 'item', childBoundary: { kind: 'start' as const } }
+    const created = withForkSourceClaudeAccount(fork, new Map([['source', bound]]))
+    expect(created).toMatchObject({
+      claudeAccount: 'personal',
+      claudeAccountLogin: ':me@example.com'
     })
-    const records: Record<string, Chat> = {
-      first: chat(BUSINESS, { claudeAccount: 'personal' }),
-      middle: chat(BUSINESS, from('first')),
-      loop: chat(BUSINESS, from('loop'))
-    }
-    sourceRecord.mockImplementation((id: string) => records[id])
-
-    expect(claudeChatAccount(chat(BUSINESS, from('middle')))).toBe('personal')
-    expect(claudeChatAccount(chat(BUSINESS, from('loop')))).toBeUndefined()
+    expect(claudeChatAccount(created)).toBe('personal')
+    // A source that follows the selection: so does its fork, not the project default.
+    const unbound = withForkSourceClaudeAccount(fork, new Map([['source', source]]))
+    expect(claudeChatAccount(unbound)).toBeUndefined()
   })
 
   it('refuses a removed account rather than run under the selected one', async () => {
@@ -163,17 +157,33 @@ describe('a chat bound to a Claude account', () => {
     expect(claudeChatAccount(chat(BUSINESS, own))).toBe('business')
   })
 
-  it('matches a login saved before its organization was known by email, never across organizations', () => {
+  it('never matches a login stored without its organization to an account that has one', () => {
     const again = { ...account('business-2', 'boss@acme.example'), organizationUuid: 'org-a' }
     router([account('personal'), again])
 
     const early = { claudeAccount: 'business', claudeAccountLogin: ':boss@acme.example' }
-    expect(claudeChatAccount(chat(BUSINESS, early))).toBe('business-2')
+    expect(claudeChatAccount(chat(BUSINESS, early))).toBe('business')
     const other = { claudeAccount: 'business', claudeAccountLogin: 'org-b:boss@acme.example' }
     expect(claudeChatAccount(chat(BUSINESS, other))).toBe('business')
   })
 
-  it('binds nothing when the first start fails while it is still being prepared', async () => {
+  it('completes a stored login once its own account reports an organization, and nothing else', () => {
+    const record = {
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'bound' })),
+      claudeAccount: 'business',
+      claudeAccountLogin: ':boss@acme.example'
+    }
+    const pinned = (claudeAccount: string, claudeAccountLogin: string) =>
+      pinAgentSessionRecordClaudeAccount(record, { claudeAccount, claudeAccountLogin }, 2)
+
+    expect(pinned('business', 'org-a:boss@acme.example').claudeAccountLogin).toBe(
+      'org-a:boss@acme.example'
+    )
+    expect(pinned('business', 'org-a:other@acme.example')).toBe(record)
+    expect(pinned('business-2', 'org-a:boss@acme.example')).toBe(record)
+  })
+
+  it('saves the account only in the step run before the spawn, never while preparing', async () => {
     router([account('personal'), account('business')])
     const record = {
       ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'new-chat' })),
@@ -183,9 +193,10 @@ describe('a chat bound to a Claude account', () => {
     const failed = { ...launch, instructions: () => Promise.reject(new Error('no instructions')) }
 
     await expect(resolveClaudeLaunchPartFixture(record, failed)).rejects.toThrow('no instructions')
+    const part = await resolveClaudeLaunchPartFixture(record, launch)
     expect(updateRecord).not.toHaveBeenCalled()
 
-    await resolveClaudeLaunchPartFixture(record, launch)
+    await part.beforeSpawn?.()
     expect(updateRecord).toHaveBeenCalledWith(
       'new-chat',
       expect.objectContaining({ kind: 'claude-account', claudeAccount: 'business' })

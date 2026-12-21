@@ -133,6 +133,8 @@ export type StructuredAgentLaunchPart<L> = {
   cliRuntimeCommand?: string
   /** Added to the commands' environment (`SealedStructuredSessionChild.commandEnv`); the seal's identity wins. */
   commandEnv?: Readonly<Record<string, string>>
+  /** Run once the whole launch has resolved, just before its child spawns; a read never runs it. */
+  beforeSpawn?: () => Promise<void>
 }
 
 /** An agent's own part of a launch; it sees the session, never the spawn token. */
@@ -288,6 +290,7 @@ export function composeStructuredLaunch<L>(
       logger: sources.logger
     })
     admittedRecord(definition, sources.store, identity.sessionId)
+    await resolved.beforeSpawn?.()
     return {
       ...resolved.launch,
       cwd: resolved.cwd,

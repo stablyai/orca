@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionOperationKey } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { foundAgentSessionRecord } from './agent-session-record-founding'
+import { withForkSourceClaudeAccount } from './agent-session-record-launch-directory'
 import {
   assertAdoptedConversationUnowned,
   evaluateAgentSessionReserveOperation,
@@ -62,7 +63,10 @@ export function commitAgentSessionFounding(
     throw error
   }
   assertReservedTabUnheld(state, request, legacyIds)
-  const founded = foundAgentSessionRecord(request, request)
+  const founded = withForkSourceClaudeAccount(
+    foundAgentSessionRecord(request, request),
+    state.records
+  )
   const record = request.adoptedHandleLink
     ? { ...founded, providerHandleChain: [request.adoptedHandleLink] }
     : founded

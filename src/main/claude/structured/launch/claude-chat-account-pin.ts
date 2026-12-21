@@ -1,5 +1,6 @@
 import {
   CLAUDE_CHAT_ACCOUNT_SYSTEM,
+  claudeAccountLoginGainedOrganization,
   claudeAccountLoginKey,
   claudeAccountPinFromStored,
   claudeChatAccountChoice,
@@ -40,22 +41,11 @@ export function claudeChatAccount(record: ChatAccountRecord): string | undefined
   if (!router || record.provider !== 'claude' || !isNativeLocalLocation(record.location)) {
     return undefined
   }
-  // A fork runs on its source's account until its own first start saves it; the source may
-  // itself be a fork that has not started.
-  let own: ChatAccountRecord = record
-  const seen = new Set<string>()
-  while (own.claudeAccount === undefined && own.forkedFrom && !seen.has(own.forkedFrom.sessionId)) {
-    seen.add(own.forkedFrom.sessionId)
-    const source = getStructuredAgentSessionHost()?.deps.store.getRecord(own.forkedFrom.sessionId)
-    if (!source) {
-      break
-    }
-    own = source
-  }
   return claudeChatAccountChoice({
-    account: own.claudeAccount,
-    login: own.claudeAccountLogin,
-    // A cleared chat has no handle yet is not new, and a fork never takes the project default.
+    account: record.claudeAccount,
+    login: record.claudeAccountLogin,
+    // A cleared chat has no handle yet is not new. A fork got its source's account when it was
+    // created and never takes the project default.
     started:
       record.providerHandleChain.length > 0 ||
       record.providerContextBoundary !== undefined ||
@@ -69,21 +59,23 @@ export function claudeChatAccountPin(record: ChatAccountRecord): ClaudeAccountPi
   return claudeAccountPinFromStored(claudeChatAccount(record))
 }
 
-/** Saves the account a first start is about to run under: once a chat has started, nothing but
- *  its own record names its account, so a later start can never fall back to the selection.
- *  Called once the launch is prepared, so a start that failed earlier binds nothing. */
+/** Saves the account a start is about to run under: once a chat has started, nothing but its
+ *  own record names its account, so a later start can never fall back to the selection. The
+ *  record keeps its first account; only its login is completed (see the record command). */
 export async function bindClaudeChatAccount(
-  record: Pick<AgentSessionRecord, 'sessionId' | 'claudeAccount'>,
+  record: Pick<AgentSessionRecord, 'sessionId' | 'claudeAccount' | 'claudeAccountLogin'>,
   pin: ClaudeAccountPin | undefined
 ): Promise<void> {
-  if (!pin || record.claudeAccount !== undefined) {
+  const saved = claudeSavedHostAccounts().find((account) => account.id === pin?.accountId)
+  const login = saved && claudeAccountLoginKey(saved)
+  const completes = login && claudeAccountLoginGainedOrganization(record.claudeAccountLogin, login)
+  if (!pin || (record.claudeAccount !== undefined && !completes)) {
     return
   }
-  const saved = claudeSavedHostAccounts().find((account) => account.id === pin.accountId)
   await getStructuredAgentSessionHost()?.deps.store.updateRecord(record.sessionId, {
     kind: 'claude-account',
     claudeAccount: pin.accountId ?? CLAUDE_CHAT_ACCOUNT_SYSTEM,
-    ...(saved ? { claudeAccountLogin: claudeAccountLoginKey(saved) } : {}),
+    ...(login ? { claudeAccountLogin: login } : {}),
     now: Date.now()
   })
 }
