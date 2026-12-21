@@ -28,6 +28,10 @@ type MarkdownNode = {
 export const PLUGIN_CHAT_LINK_PROPERTY = 'dataOrcaPluginLink'
 
 const WORD = '[\\p{L}\\p{N}_]'
+/** Matching time one rendered block may spend; text after it stays plain. */
+const BLOCK_TIME_BUDGET_MS = 8
+
+type MatchBudget = { left: number; until: number }
 
 export function compilePluginChatLink(
   pluginKey: string,
@@ -47,15 +51,20 @@ export function compilePluginChatLink(
 
 function hitsIn(
   value: string,
-  matchers: readonly PluginChatLinkMatcher[]
+  matchers: readonly PluginChatLinkMatcher[],
+  limit: number
 ): { index: number; end: number; matcher: PluginChatLinkMatcher }[] {
   const hits: { index: number; end: number; matcher: PluginChatLinkMatcher }[] = []
   for (const matcher of matchers) {
     matcher.regex.lastIndex = 0
+    let found = 0
     for (const match of value.matchAll(matcher.regex)) {
       const text = match[0]
       if (text.length > 0 && text.length <= PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH) {
         hits.push({ index: match.index, end: match.index + text.length, matcher })
+      }
+      if (++found >= limit) {
+        break
       }
     }
   }
@@ -77,7 +86,10 @@ function hitsIn(
 export function markPluginChatLinks(
   node: MarkdownNode,
   matchers: readonly PluginChatLinkMatcher[],
-  budget = { left: PLUGIN_CHAT_LINK_MATCH_LIMIT }
+  budget: MatchBudget = {
+    left: PLUGIN_CHAT_LINK_MATCH_LIMIT,
+    until: performance.now() + BLOCK_TIME_BUDGET_MS
+  }
 ): void {
   if (
     matchers.length === 0 ||
@@ -92,6 +104,7 @@ export function markPluginChatLinks(
   for (const child of node.children) {
     if (
       budget.left <= 0 ||
+      performance.now() > budget.until ||
       child.type !== 'text' ||
       child.value === undefined ||
       child.data !== undefined
@@ -102,7 +115,7 @@ export function markPluginChatLinks(
     }
     const value = child.value
     let cursor = 0
-    for (const hit of hitsIn(value, matchers)) {
+    for (const hit of hitsIn(value, matchers, budget.left)) {
       if (budget.left <= 0) {
         break
       }

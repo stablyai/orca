@@ -17,12 +17,125 @@ export const PLUGIN_CHAT_LINK_MATCH_LIMIT = 100
 export const PLUGIN_CHAT_LINK_RESOLVE_LIMIT = 100
 export const PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH = 64
 
-const REPEATS = /^(?:[*+]|\{(\d+)(?:(,)(\d*))?\})/
+/** Longest text a pattern may match; longer matches are never links anyway. */
+const PATTERN_MAX_MATCH = PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH
+/** Upper bound on backtracking steps per start position: choice paths × longest match. */
+const PATTERN_MAX_WORK = 2000
+
+type PatternCost = { paths: number; length: number }
+
+class PatternRefused extends Error {}
+
+const ZERO_WIDTH_ESCAPES = new Set(['b', 'B'])
 
 /**
- * Why a subset: the pattern runs over every chat message as it streams, so it must not backtrack
- * catastrophically. Refused: lookaround, backreferences, anchors, and a repeated group that holds
- * a quantifier or an alternation (`(a+)+`, `(a|ab)*`).
+ * Why bounded quantifiers only: with no `*`, `+` or `{m,}` the regex has a finite choice tree, so
+ * the steps one start position can take are at most (choice paths × longest match), whatever the
+ * text. That bound is computed here and capped, which rules out catastrophic backtracking (nested,
+ * adjacent or alternated repeats) by construction rather than by listing bad shapes.
+ */
+function patternCost(source: string): PatternCost {
+  let i = 0
+  const refuse = (message: string): never => {
+    throw new PatternRefused(message)
+  }
+  const atom = (): PatternCost => {
+    const char = source[i]
+    if (char === '^' || char === '$') {
+      refuse('must not use anchors; Orca matches whole words itself')
+    }
+    if (char === '[') {
+      for (i++; i < source.length && source[i] !== ']'; i++) {
+        if (source[i] === '\\') {
+          i++
+        }
+      }
+      i++
+      return { paths: 1, length: 1 }
+    }
+    if (char === '\\') {
+      const next = source[i + 1] ?? ''
+      if (/[1-9k]/.test(next)) {
+        refuse('must not use backreferences')
+      }
+      const braced = (next === 'p' || next === 'P' || next === 'u') && source[i + 2] === '{'
+      i = braced ? source.indexOf('}', i) + 1 : i + 2
+      return { paths: 1, length: ZERO_WIDTH_ESCAPES.has(next) ? 0 : 1 }
+    }
+    if (char === '(') {
+      i++
+      if (/^\?(?:=|!|<=|<!)/.test(source.slice(i))) {
+        refuse('must not use lookahead or lookbehind')
+      }
+      if (source.startsWith('?:', i)) {
+        i += 2
+      } else if (source.startsWith('?<', i)) {
+        i = source.indexOf('>', i) + 1
+      }
+      const inner = alternation()
+      i++
+      return inner
+    }
+    i++
+    return { paths: 1, length: 1 }
+  }
+  const quantified = (): PatternCost => {
+    const base = atom()
+    const char = source[i]
+    let min = 1
+    let max = 1
+    if (char === '*' || char === '+') {
+      refuse('must use bounded quantifiers such as `?` or `{1,5}`, not `*` or `+`')
+    } else if (char === '?') {
+      min = 0
+      i++
+    } else if (char === '{') {
+      const repeat = /^\{(\d+)(?:(,)(\d*))?\}/.exec(source.slice(i))
+      if (repeat) {
+        if (repeat[2] && !repeat[3]) {
+          refuse('must use bounded quantifiers such as `{1,5}`, not `{m,}`')
+        }
+        min = Number(repeat[1])
+        max = repeat[2] ? Number(repeat[3]) : min
+        i += repeat[0].length
+      }
+    }
+    if (char === '?' || char === '{') {
+      i += source[i] === '?' ? 1 : 0
+    }
+    let paths = 0
+    for (let count = min; count <= max && paths <= PATTERN_MAX_WORK; count++) {
+      paths += base.paths ** count
+    }
+    return { paths, length: base.length * max }
+  }
+  const sequence = (): PatternCost => {
+    const cost = { paths: 1, length: 0 }
+    while (i < source.length && source[i] !== '|' && source[i] !== ')') {
+      const part = quantified()
+      cost.paths = Math.min(cost.paths * part.paths, PATTERN_MAX_WORK + 1)
+      cost.length += part.length
+    }
+    return cost
+  }
+  const alternation = (): PatternCost => {
+    const cost = sequence()
+    while (source[i] === '|') {
+      i++
+      const branch = sequence()
+      cost.paths = Math.min(cost.paths + branch.paths, PATTERN_MAX_WORK + 1)
+      cost.length = Math.max(cost.length, branch.length)
+    }
+    return cost
+  }
+  return alternation()
+}
+
+/**
+ * Why a subset: the pattern runs on the renderer thread over every chat message as it streams, so
+ * its work per position must be small and bounded. Refused: unbounded quantifiers, lookaround,
+ * backreferences, anchors, matches longer than 64 characters, and patterns whose choice paths ×
+ * longest match exceed a small budget.
  */
 export function pluginChatLinkPatternProblem(source: string): string | null {
   try {
@@ -33,58 +146,20 @@ export function pluginChatLinkPatternProblem(source: string): string | null {
   if (new RegExp(`^(?:${source})$`, 'u').test('')) {
     return 'must not match empty text'
   }
-  const groups: { quantified: boolean; alternation: boolean }[] = [
-    { quantified: false, alternation: false }
-  ]
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i]
-    const top = groups.at(-1)!
-    if (char === '\\') {
-      const next = source[i + 1] ?? ''
-      if (/[1-9k]/.test(next)) {
-        return 'must not use backreferences'
-      }
-      i += next === 'p' || next === 'P' ? source.indexOf('}', i) - i : 1
-      continue
+  let cost: PatternCost
+  try {
+    cost = patternCost(source)
+  } catch (error) {
+    if (error instanceof PatternRefused) {
+      return error.message
     }
-    if (char === '[') {
-      for (i++; i < source.length && source[i] !== ']'; i++) {
-        if (source[i] === '\\') {
-          i++
-        }
-      }
-      continue
-    }
-    if (char === '^' || char === '$') {
-      return 'must not use anchors; Orca matches whole words itself'
-    }
-    if (char === '(') {
-      if (/^\(\?(?:=|!|<=|<!)/.test(source.slice(i))) {
-        return 'must not use lookahead or lookbehind'
-      }
-      groups.push({ quantified: false, alternation: false })
-      continue
-    }
-    if (char === '|') {
-      top.alternation = true
-      continue
-    }
-    if (char === ')') {
-      const group = groups.pop()!
-      const parent = groups.at(-1)!
-      const repeat = REPEATS.exec(source.slice(i + 1))
-      const repeats =
-        repeat !== null &&
-        (repeat[1] === undefined || Number(repeat[2] ? repeat[3] || Infinity : repeat[1]) > 1)
-      if (repeats && (group.quantified || group.alternation)) {
-        return 'must not repeat a group that holds a quantifier or an alternation'
-      }
-      parent.quantified ||= group.quantified || repeat !== null || source[i + 1] === '?'
-      continue
-    }
-    if (char === '*' || char === '+' || char === '?' || char === '{') {
-      top.quantified = true
-    }
+    throw error
+  }
+  if (cost.length > PATTERN_MAX_MATCH) {
+    return `must not match more than ${PATTERN_MAX_MATCH} characters`
+  }
+  if (cost.paths * cost.length > PATTERN_MAX_WORK) {
+    return 'has too many ways to match; use fewer optional parts or smaller ranges'
   }
   return null
 }
@@ -114,7 +189,7 @@ export const pluginChatLinkContributionSchema = lazyZodSchema(() =>
       ),
       pattern: patternSchema.meta(
         pluginFieldDoc(
-          'JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. No anchors, lookaround, backreferences, or repeated groups that hold a quantifier or alternation.',
+          'JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.',
           SINCE,
           ['Q\\d{1,5}']
         )

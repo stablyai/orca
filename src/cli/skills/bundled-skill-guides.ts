@@ -4348,7 +4348,7 @@ const ORCA_PLUGIN_AUTHORING_MANIFEST_REFERENCE_MARKDOWN = [
   "Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile.",
   "",
   "- `id` (string, required, since 1.4.317): Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it.",
-  "- `pattern` (string, required, since 1.4.317): JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. No anchors, lookaround, backreferences, or repeated groups that hold a quantifier or alternation.",
+  "- `pattern` (string, required, since 1.4.317): JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.",
   "- `title` (string, since 1.4.317): What the links stand for, shown on the plugin page.",
   "",
   "## Capability",
