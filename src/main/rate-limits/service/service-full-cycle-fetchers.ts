@@ -90,6 +90,7 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
   explicit?: boolean
+  requestedAt?: number
   previousState: InternalRateLimitState
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
@@ -239,6 +240,7 @@ export function startFullCycleProviderFetches(
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
                   explicit: args.explicit === true,
+                  requestedAt: args.requestedAt,
                   previousReading: previousState.claude,
                   signal: args.claudeFetchSignal
                 })

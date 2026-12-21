@@ -83,6 +83,13 @@ const getSlot = (key: string, t: number): Slot => {
   }
   return s
 }
+const clearDeniedCache = (k: string, d: string, ep: Ep, st: number) => {
+  const s = slots.get(k)
+  if (s) {
+    void ((st === 429 || (s.b?.d === d && (st !== 400 || ep === 'base'))) && (s.b = null))
+    void ((st === 429 || (s.g?.d === d && (st !== 400 || ep === 'grant'))) && (s.g = null))
+  }
+}
 const tryDecay = (c: Cy) =>
   void (!c.f && c.ok && c.n <= 0 && ((c.f = true), H.decayClaudeRateLimitStrike(c.k, c.s)))
 export const finishClaudeBaseCycleGrant = (c: Cy | null | undefined, ok: boolean) =>
@@ -125,8 +132,13 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
     const f: Fl<T> = { k, id: ++fid, fenced: false, cy, join: null! }
     const run = async (sig: AbortSignal): Promise<Res<T>> => {
       const st: { s: ReturnType<typeof H.recordClaudeHttpDenialSync> } = { s: null }
+      const deny = (status: number, o?: { ra?: string | number | null; msg?: string }) => {
+        const rec = H.recordClaudeHttpDenialSync(k, d, e, status, o)
+        void (rec && clearDeniedCache(k, d, e, status))
+        return rec
+      }
       const onHttpErrorResponse = (r: Response) => {
-        st.s = H.recordClaudeHttpDenialSync(k, d, e, r.status, { ra: r.headers.get('retry-after') })
+        st.s = deny(r.status, { ra: r.headers.get('retry-after') })
         return (err: OAuthUsageError) => st.s?.enrich(err.message)
       }
       const hooks = {
@@ -154,8 +166,7 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
           return { kind: 'failed', outcome, error: err, retryAtMs }
         }
         if (!st.s && err instanceof OAuthUsageError) {
-          const o = { ra: err.retryAfterMs, msg: err.message }
-          st.s = H.recordClaudeHttpDenialSync(k, d, e, err.status, o)
+          st.s = deny(err.status, { ra: err.retryAfterMs, msg: err.message })
         }
         const outcome: Out = st.s ? 'fresh-http-denial' : 'network-dispatched'
         return { kind: 'failed', outcome, error: err, retryAtMs: st.s?.retryAtMs }
