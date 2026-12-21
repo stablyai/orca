@@ -13,7 +13,7 @@ import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import {
   CODEX_ANSWER_AWAITED,
-  readEveryKnownCodexHookHashes,
+  readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswer,
   resolveCodexHookAnswerForLaunch
@@ -142,7 +142,7 @@ export class CodexHookLaunchPreparation {
           await runCodexHookPassEffectsOffMain({
             mode: 'strip',
             runtimeHomePath,
-            codexHashes: readEveryKnownCodexHookHashes()
+            codexHashes: await readEveryKnownCodexHookHashesAsync()
           }),
           getStatus
         )

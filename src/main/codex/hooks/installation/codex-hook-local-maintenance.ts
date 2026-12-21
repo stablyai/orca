@@ -1,5 +1,5 @@
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
-import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
+import { readEveryKnownCodexHookHashesAsync } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -37,16 +37,18 @@ export async function removeCodexHooksExclusively(
   codexHashes: readonly CodexHookHashes[],
   getStatus: () => AgentHookInstallStatus
 ): Promise<AgentHookInstallStatus> {
-  const configPath = getConfigPath()
+  const runtimeHomePath = getOrcaManagedCodexHomePath()
+  const configPath = getConfigPath(runtimeHomePath)
   if (existsSync(configPath)) {
     // Rebuild first to move user approvals back from slots shifted by Orca's group.
-    await refreshCodexRuntimeUserHooksExclusively(getOrcaManagedCodexHomePath(), getStatus)
+    await refreshCodexRuntimeUserHooksExclusively(runtimeHomePath, getStatus)
   }
   // Rebuild leaves runtime hooks untouched when system hooks are unreadable, so strip them here too.
-  if (!stripCodexManagedHooksFromHome(getOrcaManagedCodexHomePath(), codexHashes)) {
-    // A malformed runtime file must not strand real-home or legacy hooks after disabling.
-    await removeRealHomeCodexHookForOptOut(codexHashes)
-    await cleanupLegacyManagedHookRepresentations()
+  const stripped = stripCodexManagedHooksFromHome(runtimeHomePath, codexHashes)
+  // A malformed runtime file must not strand real-home or legacy hooks after disabling.
+  await removeRealHomeCodexHookForOptOut(codexHashes)
+  await cleanupLegacyManagedHookRepresentations()
+  if (!stripped) {
     return {
       agent: 'codex',
       state: 'error',
@@ -55,10 +57,6 @@ export async function removeCodexHooksExclusively(
       detail: 'Could not parse Codex hooks.json'
     }
   }
-
-  // Shared real-home hooks may be removed only on explicit opt-out.
-  await removeRealHomeCodexHookForOptOut(codexHashes)
-  await cleanupLegacyManagedHookRepresentations()
 
   return getStatus()
 }
@@ -96,7 +94,7 @@ export async function removeCodexAccountHooks(
       const effects = await runCodexHookPassEffectsOffMain({
         mode: 'strip',
         runtimeHomePath,
-        codexHashes: readEveryKnownCodexHookHashes()
+        codexHashes: await readEveryKnownCodexHookHashesAsync()
       })
       return effects.kind === 'status' ? effects.status : undefined
     }).catch((error: unknown) => errorStatus('codex', error))

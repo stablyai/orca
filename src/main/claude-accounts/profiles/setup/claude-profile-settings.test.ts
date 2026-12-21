@@ -21,7 +21,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProfilePaths from '../claude-profile-paths'
 
 vi.mock('../../../codex-cli/command', () => ({
-  resolveClaudeCommand: () => join(dir, 'no-claude')
+  resolveClaudeCommandAsync: async () => join(dir, 'no-claude')
 }))
 
 const onRead = vi.hoisted(() => ({ current: (_file: string) => {} }))
