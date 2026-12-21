@@ -102,11 +102,14 @@ export function firstLocalCliHookListener(
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
   before: NoticeSettings,
-  after: NoticeSettings
+  after: NoticeSettings,
+  explicitlyEnabledHooks = false
 ): (statuses: readonly AgentHookInstallStatus[], send: Send) => Promise<boolean> {
   const toCli = before.agentDefaultSurface === 'chat' && after.agentDefaultSurface !== 'chat'
   const hooksOn =
-    before.agentStatusHooksEnabled === false && after.agentStatusHooksEnabled !== false
+    explicitlyEnabledHooks &&
+    before.agentStatusHooksEnabled === false &&
+    after.agentStatusHooksEnabled !== false
   // A later surface or hooks edit supersedes this one, so an older result never looks current.
   const edit =
     before.agentDefaultSurface !== after.agentDefaultSurface || hooksOn ? ++globalEdits : 0

@@ -191,15 +191,20 @@ it('reports failed installs only for a switch to CLI or hooks turned on', async 
   }
   const sent: AgentHookNotice[] = []
   const send = (notice: AgentHookNotice) => sent.push(notice) > 0
-  const edits: [Settings, Settings][] = [
-    [{ ...cli, agentDefaultSurface: 'chat' }, cli],
-    [{ ...cli, agentStatusHooksEnabled: false }, cli],
-    [cli, cli]
-  ]
-  for (const [before, after] of edits) {
-    await noteAgentHookSettingsEdit(store, before, after)([installed, broken], send)
-  }
   const failed: AgentHookNotice = { kind: 'failed', statuses: [broken] }
+  const chat: Settings = { ...cli, agentDefaultSurface: 'chat' }
+  const off = { ...chat, agentStatusHooksEnabled: false }
+  store.settings = { ...chat, nativeChatProviders: { claude: false } }
+  await noteAgentHookSettingsEdit(store, off, store.settings, false)([broken], send)
+  expect(sent).toEqual([])
+
+  store.settings = chat
+  await noteAgentHookSettingsEdit(store, off, chat, true)([installed, broken], send)
+  expect(sent).toEqual([failed])
+
+  store.settings = cli
+  await noteAgentHookSettingsEdit(store, chat, cli)([installed, broken], send)
+  await noteAgentHookSettingsEdit(store, cli, cli)([broken], send)
   expect(sent).toEqual([failed, failed])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
 })

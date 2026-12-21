@@ -148,7 +148,12 @@ export function registerSettingsHandlers(
     if (hookResult) {
       void import('../../agent-hooks/installation/first-cli-launch-hook-notice').then(
         async (notice) => {
-          const finish = notice.noteAgentHookSettingsEdit(store, before, result)
+          const finish = notice.noteAgentHookSettingsEdit(
+            store,
+            before,
+            result,
+            sanitizedArgs.agentStatusHooksEnabled === true
+          )
           const statuses = await hookResult
           await finish(statuses, (next) => {
             if (!event.sender.isDestroyed()) {
