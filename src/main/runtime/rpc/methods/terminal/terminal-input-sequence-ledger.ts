@@ -79,8 +79,8 @@ export class TerminalInputSequenceLedger {
     resumeTerminalInputSequence(this.sessions.get(this.strictKey(ptyId, owner)))
   }
 
-  finishLeave(ptyId: string, owner: string): void {
-    finishTerminalInputSequenceLeave(this.sessions.get(this.strictKey(ptyId, owner)))
+  finishLeave(ptyId: string, owner: string, drained: Promise<void> | undefined): void {
+    finishTerminalInputSequenceLeave(this.sessions.get(this.strictKey(ptyId, owner)), drained)
   }
 
   drain(ptyId: string, owner: string, signal: AbortSignal): Promise<void> | undefined {

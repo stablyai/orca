@@ -38,7 +38,6 @@ export type PendingSoftLeaverEntry = {
   timer: ReturnType<typeof setTimeout>
   record: {
     presenceOwner?: AbortSignal
-    inputClosing?: boolean
     reportFocusLost?: () => void
     clientId: string
     viewport: { cols: number; rows: number } | null

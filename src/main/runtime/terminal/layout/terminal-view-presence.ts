@@ -18,6 +18,7 @@ import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { assertTerminalInputWithinLimitWithYield } from '../input/terminal-send-payload'
 import { TerminalViewerDevices } from './terminal-viewer-devices'
+import { getTerminalInputSequenceLedger } from '../../rpc/methods/terminal/terminal-input-sequence-ledger'
 
 // Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
 const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
@@ -69,7 +70,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
           ? this.mobileSubscribers.get(ptyId)?.get(driver.clientId)
           : undefined
       // Subscription grace still authorizes queued mobile input; blur when that grace ends.
-      if (draining?.inputClosing) {
+      if (draining && getTerminalInputSequenceLedger(this).isClosing(ptyId, draining.clientId)) {
         draining.reportFocusLost = reportFocusLost
       } else if (soft && driver.kind === 'mobile' && driver.clientId === soft.clientId) {
         soft.reportFocusLost = reportFocusLost

@@ -10,7 +10,6 @@ type RegistrationRuntime = Pick<
   | 'holdHeadlessTerminalThroughExit'
   | 'getDriver'
   | 'subscribeToDriverChanges'
-  | 'markMobileInputClosing'
   | 'canReleaseMobilePresence'
 >
 
@@ -67,6 +66,7 @@ export function registerTerminalSubscription({
   let stopWatchingExit = (): void => {}
   let presence: { ptyId: string; clientId: string } | null = null
   let leaving = false
+  let inputDrain: Promise<void> | undefined
   const presenceOwner = controller.signal
 
   const end = (): void => {
@@ -89,14 +89,19 @@ export function registerTerminalSubscription({
         teardown?.({ ptyExited })
       } finally {
         // The latch prevents retries, so teardown failure must still release presence.
-        if (
-          presence &&
-          runtime.canReleaseMobilePresence(presence.ptyId, presence.clientId, presenceOwner)
-        ) {
+        if (presence) {
           try {
-            runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+            if (
+              runtime.canReleaseMobilePresence(presence.ptyId, presence.clientId, presenceOwner)
+            ) {
+              runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+            }
           } finally {
-            getTerminalInputSequenceLedger(runtime).finishLeave(presence.ptyId, presence.clientId)
+            getTerminalInputSequenceLedger(runtime).finishLeave(
+              presence.ptyId,
+              presence.clientId,
+              inputDrain
+            )
           }
         }
       }
@@ -117,7 +122,6 @@ export function registerTerminalSubscription({
     if (!ledger.hasPendingStrict(ptyId, clientId)) {
       return
     }
-    runtime.markMobileInputClosing(ptyId, clientId)
     const ownership = new AbortController()
     const floor = runtime.getDriver(ptyId)
     const stop = runtime.subscribeToDriverChanges(ptyId, (next) => {
@@ -128,9 +132,12 @@ export function registerTerminalSubscription({
     if (floor.kind !== 'mobile' || floor.clientId !== clientId) {
       ownership.abort()
     }
-    return ledger
-      .drain(ptyId, clientId, AbortSignal.any([controller.signal, ownership.signal]))!
-      .finally(stop)
+    inputDrain = ledger.drain(
+      ptyId,
+      clientId,
+      AbortSignal.any([controller.signal, ownership.signal])
+    )!
+    return inputDrain.finally(stop)
   }
   // Dead sockets provide pre-aborted signals; do not evict a live slot for one.
   const registryEntry = requestSignal?.aborted

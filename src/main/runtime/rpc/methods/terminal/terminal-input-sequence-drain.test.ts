@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest'
-import {
-  TerminalInputSequenceLedger,
-  type TerminalInputAdmission
-} from './terminal-input-sequence-ledger'
+import { TerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 it.each([
   { limit: 'session waiters', counts: [128], bytes: 1 },
@@ -41,12 +38,14 @@ it.each([
           },
           signal
         )
-      const receipts: Promise<TerminalInputAdmission>[] = []
-      let canceled: Promise<TerminalInputAdmission> | undefined
+      const receipts: ReturnType<typeof send>[] = []
+      let canceled: ReturnType<typeof send> | undefined
       let cancelOwner = 0
       for (const [owner, count] of counts.entries()) {
         receipts.push(send(owner))
-        ledger.drain(`pty${owner}`, `phone${owner}`, new AbortController().signal)
+        const drain = ledger.drain(`pty${owner}`, `phone${owner}`, new AbortController().signal)
+        expect(drain).toBeDefined()
+        expect(ledger.drain(`pty${owner}`, `phone${owner}`, abort.signal)).toBe(drain)
         await expect(send(owner, undefined, 2)).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
         for (let n = 1; n < count; n += 1) {
           if (!canceled) {

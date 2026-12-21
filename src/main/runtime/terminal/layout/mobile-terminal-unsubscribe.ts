@@ -7,13 +7,6 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     return !subscriber || subscriber.presenceOwner === owner
   }
 
-  markMobileInputClosing(ptyId: string, clientId: string): void {
-    const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
-    if (subscriber) {
-      subscriber.inputClosing = true
-    }
-  }
-
   // Only the last subscriber schedules restore; surviving peers retain the floor and elect their most recent actor. Debounce avoids tab-switch resize thrashing.
   handleMobileUnsubscribe(ptyId: string, clientId: string): void {
     const inner = this.mobileSubscribers.get(ptyId)

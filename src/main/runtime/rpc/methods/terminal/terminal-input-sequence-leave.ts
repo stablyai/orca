@@ -19,9 +19,12 @@ export function resumeTerminalInputSequence(session: DrainableSequence | undefin
   }
 }
 
-export function finishTerminalInputSequenceLeave(session: DrainableSequence | undefined): void {
+export function finishTerminalInputSequenceLeave(
+  session: DrainableSequence | undefined,
+  drained: Promise<void> | undefined
+): void {
   const closing = session?.closing
-  if (session && closing && closing.timer === undefined) {
+  if (session && closing && closing.drained === drained && closing.timer === undefined) {
     // Unsubscribe schedules the host's grace first; retain the admission fence until it expires.
     closing.timer = setTimeout(() => {
       if (session.closing === closing) {
