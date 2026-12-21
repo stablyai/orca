@@ -9,7 +9,8 @@ import {
   AGENT_SESSION_ATTACHMENT_STREAM_METHOD,
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_STALL_MS,
-  ATTACHMENT_STREAM_WINDOW_BYTES
+  ATTACHMENT_STREAM_WINDOW_BYTES,
+  ATTACHMENT_STREAM_WINDOW_FRAMES
 } from '../../../shared/agent-session/agent-session-attachment-upload-stream'
 import type { CopyTranslate } from '../../../shared/i18n/english-translate'
 import type {
@@ -40,7 +41,7 @@ type WriteSlice = (bytes: Buffer, offset: number) => Promise<void>
 export type AttachmentUploadBody = (
   writeSlice: WriteSlice,
   signal?: AbortSignal,
-  streamed?: true
+  frames?: { byteLength: number; window: number }
 ) => Promise<unknown>
 
 function canAvoidFullSshBridge(environment: KnownRuntimeEnvironment): boolean {
@@ -213,7 +214,7 @@ export async function streamAgentSessionAttachmentUpload(
         }
       },
       signal,
-      true
+      { byteLength: ATTACHMENT_STREAM_FRAME_BYTES, window: ATTACHMENT_STREAM_WINDOW_FRAMES }
     )
     await waitFor(() => ended)
     return 'streamed'
