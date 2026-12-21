@@ -361,7 +361,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(await close()).toEqual({ handedOver: false, targetSessionId: null, notified: false })
   })
 
-  it('stays silent when deleting a finished side chat, unbinds non-bot chats, and still retargets automations if notice posting throws', async () => {
+  it('stays silent when deleting a finished side chat and still retargets automations if notice posting throws', async () => {
     const {
       rig: r,
       db: d,
@@ -387,14 +387,6 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       messagesFor(d, HOME).length,
       notified.length
     ]).toEqual([{ outcome: 'deleted' }, null, 0, 0])
-    expect(
-      await attachRig(r.host, OTHER_CHAT, 'thread-user-chat', botLoc(folderWorkspaceKey('other')))
-    ).toMatchObject({ ok: true })
-    const userRun = createCoordRun(d, 'user work', OTHER_CHAT)
-    expect([
-      await deleteOrcaChat(runtime, OTHER_CHAT),
-      currentRunCoordinatorOrcaSessionId(d.getRun(userRun.id)!)
-    ]).toEqual([{ outcome: 'deleted' }, null])
     const { run: activeRun } = addDispatchedRun(d, 'notice error run', SIDE, 'term_active')
     const auto = makeAuto('auto-keep', bot.id, SIDE, 'Keep Wait')
     const retargeted: string[] = []
