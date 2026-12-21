@@ -1089,8 +1089,7 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天",
-        "forcePush": "强制推送分支"
+        "chat": "删除聊天"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -1135,8 +1134,7 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
-          "nonOrca": "非 Orca",
-          "force_push": "强制推送"
+          "nonOrca": "非 Orca"
         }
       },
       "cli": {
@@ -2120,7 +2118,9 @@
         "notSetUp": "未设置",
         "manage": "管理",
         "setUp": "设置",
-        "cloudSandboxesConnect": "云沙箱："
+        "cloudSandboxesConnect": "云沙箱：",
+        "saveFailed": "无法保存提供方设置。请重试。",
+        "disconnectFailed": "无法断开提供方连接。请重试。"
       },
       "env": {
         "keyPlaceholder": "ENV_NAME",
@@ -2297,7 +2297,8 @@
           "downloadTitle": "正在下载 Bun AOT 运行时",
           "disableDesc": "Orca 将在重启后切回标准 Electron 辅助运行时。",
           "readyDesc": "重启 Orca 以使用预编译的 Bun AOT 运行时启动后台辅助进程。",
-          "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。"
+          "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。",
+          "pausedTitle": "Bun AOT 运行时已暂停"
         },
         "verifying": "正在验证校验和…",
         "stalled": "下载停滞——已 {{seconds}} 秒未收到数据。",
@@ -2314,7 +2315,11 @@
           "memory": "内存",
           "performance": "性能",
           "startup": "启动"
-        }
+        },
+        "bundledCopy": "使用内置的原生 Bun AOT 运行时运行后台辅助进程，以加快启动并降低内存占用。重启后生效。关闭可切回 Electron。",
+        "killSwitched": "已被远程安全策略暂时暂停。Orca 将使用标准 Electron 运行时。",
+        "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
+        "stayOnStandard": "继续使用标准运行时"
       },
       "slackQuestionCards": {
         "title": "Bots 的 Slack 提问卡片",
@@ -4918,6 +4923,7 @@
         "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
         "gitlabSearchMrs": "搜索 GitLab 合并请求",
         "blockedBadge": "已阻塞",
+        "blockedByOpenIssues_one": "被 {{count}} 个未关闭的议题阻塞",
         "blockedByOpenIssues_other": "被 {{count}} 个未关闭的议题阻塞"
       },
       "Terminal": {
@@ -6234,6 +6240,7 @@
           "nativeChatCliFork": {
             "cannotOpenInCli": "无法在 CLI 中打开此会话",
             "queuedPromptsTitle": "排队中的提示词不会移至终端",
+            "queuedPromptsDescription_one": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
             "queuedPromptsDescription_other": "此聊天有 {{count}} 条排队中的提示词。终端会话无法带走 Orca 的提示词队列，这些提示词会留在聊天中，之后仍可能在聊天中运行。",
             "queuedPromptsUnknownDescription": "Orca 无法确认此聊天是否有排队中的提示词。终端会话无法带走 Orca 的提示词队列，排队中的提示词会留在聊天中，之后仍可能在聊天中运行。"
           },
@@ -14384,7 +14391,11 @@
           "middleClickAriaLabel": "中键单击",
           "actionsLabelV2": "显示操作",
           "openLinkLabel": "打开链接",
-          "defaultBehaviorLabel": "使用默认行为"
+          "defaultBehaviorLabel": "使用默认行为",
+          "requireCmdClickForFilesLabel": "文件需要 ⌘+点击",
+          "requireCtrlClickForFilesLabel": "文件需要 Ctrl+点击",
+          "plainClickNoneWebLinkHintMac": "终端中的网页链接同样需要 ⌘+点击。聊天中的网页链接仍可单击打开。",
+          "plainClickNoneWebLinkHintNonMac": "终端中的网页链接同样需要 Ctrl+点击。聊天中的网页链接仍可单击打开。"
         },
         "ReleaseChannelSection": {
           "switchFailed": "无法切换到此版本",
@@ -19926,7 +19937,9 @@
             "3ccd29d771": "切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
+            "c5f0e4d3b2a1_one": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
             "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
+            "d6a1f5e4c3b2_one": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
@@ -24373,7 +24386,8 @@
           "botWorkActiveBlocker": "bot 工作进行中",
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
-          "openPrBlocker": "未关闭的拉取请求"
+          "openPrBlocker": "未关闭的拉取请求",
+          "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -24407,7 +24421,8 @@
           "uncommittedFiles_other": "{{count}} 个未提交的文件",
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
-          "uncommittedFiles_one": "{{count}} 个未提交的文件"
+          "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
           "nothingLocal": "无本地内容"
@@ -25022,7 +25037,9 @@
             "save": "保存"
           },
           "saveFailed": "无法保存 AI 整理设置",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "noAgent": "请在下方选择可用的智能体。",
+          "defaultUnavailable": "默认智能体不可用，已保留当前选择。",
+          "missingCommand": "请输入自定义命令或选择其他智能体。",
           "title": "整理",
           "label": "AI 整理",
           "description": "仅将文本发送给 {{agent}}，从不发送音频，以修正标点、数字和口头更正。",
@@ -26452,6 +26469,7 @@
     "import": {
       "unavailableInWeb": "网页客户端无法导入浏览器数据",
       "menuItem": "导入浏览器数据…",
+      "fileImported_one": "已从文件导入 {{count}} 个 Cookie",
       "fileImported_other": "已从文件导入 {{count}} 个 Cookie",
       "category": {
         "passwords": "已保存的密码",
@@ -26484,10 +26502,13 @@
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
+        "undecryptable_one": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "undecryptable_other": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
         "partitionSkipped": "有 {{count}} 个 Cookie 的站点分区无法读取",
+        "partitionSkipped_one": "有 {{count}} 个 Cookie 的站点分区无法读取。",
         "partitionSkipped_other": "有 {{count}} 个 Cookie 的站点分区无法读取。",
         "writeRejected": "无法将 {{count}} 个 Cookie 写入会话",
+        "writeRejected_one": "无法将 {{count}} 个 Cookie 写入会话。",
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
@@ -26520,12 +26541,16 @@
       "canceled": "导入已取消。",
       "closeBrowserFirst": "请确保 {{browser}} 已完全关闭",
       "cookiesAppBound": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
+      "cookiesAppBound_one": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesAppBound_other": "{{count}} 个 Cookie 使用了应用绑定加密，无法解密。",
       "cookiesKeyringUnavailable": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
+      "cookiesKeyringUnavailable_one": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesKeyringUnavailable_other": "系统钥匙串不可用，{{count}} 个 Cookie 无法解密。",
       "cookiesPartitionSkipped": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
+      "cookiesPartitionSkipped_one": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesPartitionSkipped_other": "{{count}} 个 Cookie 的站点分区无法读取，已跳过。",
       "cookiesUndecryptable": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
+      "cookiesUndecryptable_one": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "cookiesUndecryptable_other": "{{count}} 个 Cookie 无法解密。请确保浏览器已完全关闭。",
       "extensions": {
         "cantImportFromBrowser": "无法从 {{browser}} 导入扩展。",
@@ -26544,6 +26569,7 @@
       "passwordsFailed": "无法导入密码。",
       "passwordsFailedShort": "无法导入密码",
       "passwordsUndecryptableCsvHint": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
+      "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。"
     },
@@ -27643,11 +27669,6 @@
       "failedTitle": "有 {{count}} 个必需密钥解析失败",
       "attentionTitle": "有 {{count}} 个必需密钥需要处理",
       "configure": "配置"
-    },
-    "forcePushConfirm": {
-      "title": "强制推送",
-      "description": "这可能会覆盖 {{upstream}} 上其他人的提交。",
-      "descriptionRemote": "这可能会覆盖远端上其他人的提交。"
     }
   },
   "rendererRecovery": {
@@ -32044,7 +32065,6 @@
         "links": "链接",
         "showLess": "收起",
         "showMore": "展开",
-        "subWhere": "事项 {{number}} · {{chat}}",
         "showEarlier": "显示更早的",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
@@ -33152,7 +33172,7 @@
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
       "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
-      "needsTwo": "请先创建至少两个 bot，再创建群组。"
+      "needsTwoBots": "群组至少需要两个 bot。"
     },
     "settingsView": {
       "project": "项目",
@@ -34964,6 +34984,7 @@
       "down": "下移",
       "one": "1 个需要你",
       "many": "{{count}} 个需要你",
+      "size_one": "{{count}} 个机器人",
       "items_other": "{{count}} 项",
       "items_one": "{{count}} 项",
       "size_other": "{{count}} 个机器人",
@@ -36033,5 +36054,9 @@
     "agentIcon": "智能体图标",
     "timestamp": "最后活动时间",
     "status": "状态指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
+    "startAndRetry": "启动并重试"
   }
 }

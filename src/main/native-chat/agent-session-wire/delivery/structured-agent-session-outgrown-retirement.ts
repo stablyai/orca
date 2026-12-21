@@ -72,7 +72,8 @@ function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
       return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
     },
     launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
-    launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true
+    launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true,
+    launchAuthSwitched: () => deps.adapter.launchAuthSwitched?.(sessionId) === true
   }
 }
 
