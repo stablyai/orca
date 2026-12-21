@@ -278,6 +278,7 @@ export class RemoteLayoutSubscriptionPool {
         throw error
       }
       this.deps.logFailure('remote owner change', error)
+      this.invalidate()
       return []
     }
   }
