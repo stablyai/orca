@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, win32 } from 'node:path'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -23,6 +23,17 @@ import {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
+import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+
+/** `\\?\UNC\wsl.localhost\…` is stored as `\\wsl.localhost\…`: every WSL path check knows that spelling. */
+function withoutWin32Namespace(path: string): string {
+  if (process.platform !== 'win32') {
+    return path
+  }
+  const stripped = stripWin32LongPathPrefix(path)
+  // Windows leaves a namespaced path's `..` as written; resolve it the way the plain spelling is.
+  return stripped === path ? path : win32.normalize(stripped)
+}
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -35,13 +46,14 @@ export class RuntimeRepositoryRegistrationController {
   constructor(private readonly deps: RuntimeRepositoryRegistrationDependencies) {}
 
   async add(
-    path: string,
+    requestedPath: string,
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
     options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
   ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
+    const path = withoutWin32Namespace(requestedPath)
     if (!isAbsolute(path)) {
       throw new Error('Project path must be an absolute path')
     }
