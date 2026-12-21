@@ -30,6 +30,10 @@ import {
   projectionBesideStreamedText,
   rowsBesideStreamedText
 } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import {
+  noteRevisedInPlace,
+  positionsRevisedFrom
+} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
 import { reuseUnits } from './native-chat-message-list-reuse'
 import { subagentTurnKeys } from './native-chat-message-list-turns'
 import {
@@ -204,20 +208,73 @@ function sameTurnJournalBesideStreamedText(
   )
 }
 
-function filterVisibleMessages(
-  messages: readonly NativeChatMessage[]
-): readonly NativeChatMessage[] {
-  // Keep the original array reference when nothing is hidden so weak revision caches hold.
-  return messages.some(isVisuallyEmptyNativeChatAssistantMessage)
-    ? messages.filter((message) => !isVisuallyEmptyNativeChatAssistantMessage(message))
-    : messages
+type VisibleProjectionInput = {
+  raw: readonly NativeChatMessage[]
+  visible: readonly NativeChatMessage[]
+  hiddenIndices: ReadonlySet<number> | null
 }
 
-function sameVisibleRows(
-  next: readonly NativeChatMessage[],
-  prior: readonly NativeChatMessage[]
-): boolean {
-  return next.every((message, index) => message.id === prior[index]!.id)
+function reviseVisibleMessages(
+  messages: readonly NativeChatMessage[],
+  previous: VisibleProjectionInput,
+  revisedAt: readonly number[]
+): VisibleProjectionInput | null {
+  const hidden = previous.hiddenIndices
+  if (!hidden) {
+    return revisedAt.some((index) => isVisuallyEmptyNativeChatAssistantMessage(messages[index]!))
+      ? null
+      : { raw: messages, visible: messages, hiddenIndices: null }
+  }
+  let nextVisible: NativeChatMessage[] | null = null
+  const visibleRevisedAt: number[] = []
+  for (const rawIndex of revisedAt) {
+    const wasHidden = hidden.has(rawIndex)
+    if (isVisuallyEmptyNativeChatAssistantMessage(messages[rawIndex]!) !== wasHidden) {
+      return null
+    }
+    if (wasHidden) {
+      continue
+    }
+    let visibleIndex = rawIndex
+    for (const hiddenIndex of hidden) {
+      visibleIndex -= Number(hiddenIndex < rawIndex)
+    }
+    ;(nextVisible ??= previous.visible.slice())[visibleIndex] = messages[rawIndex]!
+    visibleRevisedAt.push(visibleIndex)
+  }
+  if (!nextVisible) {
+    return { raw: messages, visible: previous.visible, hiddenIndices: hidden }
+  }
+  noteRevisedInPlace(nextVisible, previous.visible, visibleRevisedAt)
+  return { raw: messages, visible: nextVisible, hiddenIndices: hidden }
+}
+
+function collectVisibleMessages(
+  messages: readonly NativeChatMessage[],
+  previous: VisibleProjectionInput | null
+): VisibleProjectionInput {
+  if (messages === previous?.raw) {
+    return previous
+  }
+  // Check only revised slots during streaming instead of rescanning the full transcript.
+  const revisedAt = previous && positionsRevisedFrom(messages, previous.raw)
+  const revised = revisedAt && reviseVisibleMessages(messages, previous, revisedAt)
+  if (revised) {
+    return revised
+  }
+  let hiddenIndices: Set<number> | null = null
+  let visible: NativeChatMessage[] | null = null
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]!
+    if (isVisuallyEmptyNativeChatAssistantMessage(message)) {
+      hiddenIndices ??= new Set()
+      hiddenIndices.add(index)
+      visible ??= messages.slice(0, index)
+    } else if (visible) {
+      visible.push(message)
+    }
+  }
+  return { raw: messages, visible: visible ?? messages, hiddenIndices }
 }
 
 export function createNativeChatMessageListProjection(): (
@@ -225,28 +282,28 @@ export function createNativeChatMessageListProjection(): (
   journal?: NativeChatTurnJournal | null
 ) => NativeChatTranscriptProjection {
   let state: NativeChatListState | null = null
-  let previousRawMessages: readonly NativeChatMessage[] | null = null
+  let previousVisible: VisibleProjectionInput | null = null
   return (messages, journal) => {
     const previous = state
-    const visibleMessages = filterVisibleMessages(messages)
-    const reused = state && reuseUnits(state, visibleMessages, journal)
-    state = reused ?? projectFully(visibleMessages, journal, state)
+    const nextVisible = collectVisibleMessages(messages, previousVisible)
+    const reused = state && reuseUnits(state, nextVisible.visible, journal)
+    state = reused ?? projectFully(nextVisible.visible, journal, state)
     // A subagent's streaming reply changes only text, so scans that read none (turn diffs, opened
     // pull requests) keep what they built for the rows it revised.
     if (
       previous &&
-      previousRawMessages &&
-      visibleMessages.length === previous.input.length &&
-      ((visibleMessages === messages && previous.input === previousRawMessages) ||
+      previousVisible &&
+      nextVisible.visible.length === previous.input.length &&
+      ((!nextVisible.hiddenIndices && !previousVisible.hiddenIndices) ||
         reused !== null ||
-        sameVisibleRows(visibleMessages, previous.input)) &&
+        nextVisible.visible.every((message, index) => message.id === previous.input[index]!.id)) &&
       projectionBesideStreamedText(messages) ===
-        projectionBesideStreamedText(previousRawMessages) &&
+        projectionBesideStreamedText(previousVisible.raw) &&
       sameTurnJournalBesideStreamedText(journal, previous.journal)
     ) {
       noteStreamedTextStage(state.projection.subagentRows, previous.projection.subagentRows)
     }
-    previousRawMessages = messages
+    previousVisible = nextVisible
     return state.projection
   }
 }
