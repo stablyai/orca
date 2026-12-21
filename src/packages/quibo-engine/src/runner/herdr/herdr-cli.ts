@@ -83,6 +83,19 @@ export function createHerdrCli(program: string, session: string | undefined, exe
     // Returning only once the agent has taken the prompt is what makes a later `idle` mean finished.
     prompt: (name: string, text: string) =>
       run('agent', 'prompt', name, text, '--wait', ...UNTIL_TAKEN, '--timeout', '60000'),
+    // Unwrapped, so a secret split over two screen lines is still whole when it is redacted.
+    readPane: (paneId: string, lines: number) =>
+      run(
+        'pane',
+        'read',
+        paneId,
+        '--source',
+        'recent-unwrapped',
+        '--lines',
+        String(lines),
+        '--format',
+        'text'
+      ),
     closePane: (paneId: string) => run('pane', 'close', paneId)
   }
 }

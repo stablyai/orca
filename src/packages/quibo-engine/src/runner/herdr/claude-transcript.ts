@@ -29,7 +29,10 @@ const line = z.object({
     .optional()
 })
 
-export type RunReport = { summary: string; cost: number }
+type PendingTool = { toolName: string; toolInput: string }
+
+/** `pending` is a tool call still without a result: what a blocked agent is waiting on. */
+export type RunReport = { summary: string; cost: number; pending?: PendingTool }
 
 const roundUsd = (usd: number) => Math.round(usd * 1_000_000) / 1_000_000
 
@@ -56,6 +59,38 @@ function questionOf(block: unknown): string[] {
     : []
 }
 
+const toolUse = z.object({
+  type: z.literal('tool_use'),
+  id: z.string(),
+  name: z.string(),
+  input: z.record(z.string(), z.unknown()).catch({})
+})
+const toolResult = z.object({ type: z.literal('tool_result'), tool_use_id: z.string() })
+
+const INPUT_KEYS = ['command', 'file_path', 'notebook_path', 'url', 'query', 'pattern']
+// A subagent runs while its call is pending; the call itself is not what needs an answer.
+const SUBAGENT_TOOLS = new Set(['Agent', 'Task'])
+
+function trackPending(pending: Map<string, PendingTool>, content: unknown): void {
+  for (const block of Array.isArray(content) ? content : []) {
+    const result = toolResult.safeParse(block)
+    if (result.success) {
+      pending.delete(result.data.tool_use_id)
+      continue
+    }
+    const call = toolUse.safeParse(block)
+    if (!call.success || SUBAGENT_TOOLS.has(call.data.name)) {
+      continue
+    }
+    const { id, name, input } = call.data
+    const detail = INPUT_KEYS.map((key) => input[key]).find((value) => typeof value === 'string')
+    pending.set(id, {
+      toolName: name,
+      toolInput: questionOf(block).join('\n') || String(detail ?? '')
+    })
+  }
+}
+
 function textOf(content: unknown): string {
   if (typeof content === 'string') {
     return content
@@ -75,6 +110,7 @@ function textOf(content: unknown): string {
 /** Summary is the last thing the agent said; cost counts each API response once. */
 export function parseClaudeTranscript(text: string): RunReport {
   const costs = new Map<string, number>()
+  const pending = new Map<string, PendingTool>()
   let summary = ''
   for (const raw of text.split('\n')) {
     let parsed
@@ -83,10 +119,16 @@ export function parseClaudeTranscript(text: string): RunReport {
     } catch {
       continue
     }
-    if (!parsed.success || parsed.data.type !== 'assistant' || !parsed.data.message) {
+    if (!parsed.success || !parsed.data.message) {
       continue
     }
-    const { message, requestId, isSidechain } = parsed.data
+    const { type, message, requestId, isSidechain } = parsed.data
+    if (!isSidechain) {
+      trackPending(pending, message.content)
+    }
+    if (type !== 'assistant') {
+      continue
+    }
     const said = textOf(message.content).trim()
     if (said && !isSidechain) {
       summary = said
@@ -113,7 +155,8 @@ export function parseClaudeTranscript(text: string): RunReport {
     )
   }
   const cost = [...costs.values()].reduce((sum, value) => sum + value, 0)
-  return { summary, cost: roundUsd(cost) }
+  const [waitingOn] = pending.values()
+  return { summary, cost: roundUsd(cost), ...(waitingOn ? { pending: waitingOn } : {}) }
 }
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/
@@ -160,6 +203,6 @@ export async function readClaudeReport(sessionId: string, cwd: string): Promise<
   if (!transcript || text === null) {
     return { summary: '', cost: 0 }
   }
-  const { summary, cost } = parseClaudeTranscript(text)
-  return { summary, cost: roundUsd(cost + (await subagentCost(transcript))) }
+  const report = parseClaudeTranscript(text)
+  return { ...report, cost: roundUsd(report.cost + (await subagentCost(transcript))) }
 }

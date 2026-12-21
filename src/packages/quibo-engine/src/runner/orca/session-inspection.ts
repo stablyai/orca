@@ -4,7 +4,7 @@ import type { createOrcaCli } from './orca-cli'
 import type { SessionRecord } from './session-records'
 import { stateOf, terminalOf } from './session-view'
 
-async function workspaceOf(path: string): Promise<SessionInspection['workspace']> {
+export async function workspaceOf(path: string): Promise<SessionInspection['workspace']> {
   try {
     await stat(path)
     return 'present'

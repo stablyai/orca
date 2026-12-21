@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -8,18 +7,21 @@ import {
   type RunnerHost,
   type RunOutcome,
   type RunRequest,
-  type SessionInspection,
   type SessionState
 } from '../../contracts'
+import { waitingRun } from '../orca/agent-question'
 import { writeDefinitions } from '../orca/definition-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
+import { workspaceOf } from '../orca/session-inspection'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
 import { promptFor, ticketBranch, ticketSlug, toSession } from '../orca/session-view'
+import { rememberAgentSession, reportOf } from './agent-session'
 import { cleanupSession } from './cleanup-session'
-import { readClaudeReport, type RunReport } from './claude-transcript'
 import { createHerdrCli, type AgentRow, type HerdrExec } from './herdr-cli'
 import { herdrRunnerOptions } from './runner-options'
 import { isInside, ticketWorktree } from './worktree'
+
+const TAIL_LINES = 200
 
 const sessionId = ({ ticket, claimNumber, step }: RunRequest) =>
   `herdr-${ticket.id}-${claimNumber}-${step.name}`
@@ -161,16 +163,9 @@ export function createHerdrRunnerWith(
     }
   }
 
-  async function reportOf(record: SessionRecord, agent: AgentRow): Promise<RunReport> {
-    const session = agent.agent_session
-    return session?.agent === 'claude'
-      ? readClaudeReport(session.value, record.workspacePath)
-      : { summary: '', cost: 0 }
-  }
-
-  async function finish(record: SessionRecord, agent: AgentRow): Promise<RunOutcome> {
+  async function finish(record: SessionRecord): Promise<RunOutcome> {
     const request = claimChecks.get(record.id)
-    const { summary, cost } = await reportOf(record, agent)
+    const { summary, cost } = await reportOf(record)
     const done: RunOutcome = { kind: 'done', cost, summary }
     if (record.kind === 'folder' || !record.branch) {
       return done
@@ -191,17 +186,27 @@ export function createHerdrRunnerWith(
   /** Null while the run is still going, or while nothing can be proven. */
   async function settle(record: SessionRecord): Promise<RunOutcome | null> {
     const { state, agent } = await look(record)
+    if (agent) {
+      await rememberAgentSession(setup().records, record, agent)
+    }
     // Herdr reports `done` until someone views the pane, and `idle` from then on.
     if (agent?.agent_status === 'done' || agent?.agent_status === 'idle') {
-      return finish(record, agent)
+      return finish(record)
     }
     if (agent?.agent_status === 'blocked') {
-      const { summary, cost } = await reportOf(record, agent)
-      return { kind: 'blocked', cost, reason: 'needs input', question: summary }
+      const { summary, cost, pending } = await reportOf(record)
+      return { ...waitingRun({ lastAssistantMessage: summary, ...pending }), cost }
     }
-    return state === 'dead'
-      ? { kind: 'crash', cost: 0, reason: 'the agent exited before finishing' }
-      : null
+    if (state !== 'dead') {
+      return null
+    }
+    const { summary, cost } = await reportOf(record)
+    return {
+      kind: 'crash',
+      cost,
+      reason: 'the agent exited before finishing',
+      message: summary || undefined
+    }
   }
 
   /** Concurrent callers share one settle so the branch is pushed once. */
@@ -222,18 +227,6 @@ export function createHerdrRunnerWith(
       .finally(() => settling.delete(record.id))
     settling.set(record.id, attempt)
     return attempt
-  }
-
-  async function workspaceOf(path: string): Promise<SessionInspection['workspace']> {
-    try {
-      await stat(path)
-      return 'present'
-    } catch (error) {
-      // Only "it is not there" counts; a permission or mount error proves nothing.
-      return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-        ? 'missing'
-        : 'unknown'
-    }
   }
 
   return {
@@ -285,6 +278,18 @@ export function createHerdrRunnerWith(
         workspace: record ? await workspaceOf(record.workspacePath) : 'unknown',
         lastProgressAt: null
       }
+    },
+
+    async tail(session) {
+      const { cli, records } = setup()
+      const record = await records.read(session.id)
+      // A pane id can be reissued, so read it only once a probe proves the pane is still ours.
+      if (!record || record.closed || (await probe(record)) === 'cannot-tell') {
+        return null
+      }
+      return record.terminalHandle
+        ? cli.readPane(record.terminalHandle, TAIL_LINES).catch(() => null)
+        : null
     },
 
     async sessions() {
