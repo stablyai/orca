@@ -5,6 +5,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 
@@ -52,7 +53,7 @@ export async function prepareCodexPinnedLaunchHome(
             }
             mirrored = result.value
           },
-          run: () => mirrored ?? false,
+          run: () => (mirrored ??= syncSystemConfigIntoManagedCodexHome(homes)),
           complete: () => {}
         },
         true

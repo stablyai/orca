@@ -74,7 +74,6 @@ vi.mock('node:os', async (importOriginal) => {
     homedir: () => mockedHome.current || actual.homedir()
   }
 })
-
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
     if (request.mode === 'mirror' && mirrorGate) {
@@ -125,7 +124,6 @@ describe('managed hook selection', () => {
       ['claude', ...TEST_AGENTS].map((agent) => [agent, createFakeBin(binDir, agent)])
     )
   })
-
   afterEach(() => {
     hashes._internals.resetForTesting()
     reconciliation.resetForTesting()
@@ -141,7 +139,6 @@ describe('managed hook selection', () => {
     testHome = ''
     mockedHome.current = ''
   })
-
   const admitted: AgentHookConsentGlobalSettings = {
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi', 'openclaude'] }
   }
