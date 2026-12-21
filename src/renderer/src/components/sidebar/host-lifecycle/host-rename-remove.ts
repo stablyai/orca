@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import {
   parseExecutionHostId,
@@ -6,7 +5,6 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeStatusByEnvironmentId } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import {
   clearHostSettingOverride,
   getHostSettingOverride,
@@ -15,12 +13,6 @@ import {
 } from '../../../../../shared/execution-host/host-setting-overrides'
 import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { relayedWslDirectCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
-import {
-  relayedWslHostOf,
-  relayedWslHostsSnapshot,
-  subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -29,25 +21,19 @@ import {
   runtimeEnvironmentById,
   runtimeEnvironmentByManagedSshTargetId
 } from '@/runtime/hosts/runtime-environment-catalog-index'
-import {
-  appRuntimeStatusSubscriptions,
-  readRuntimeStatuses
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type OverridesSlice = Pick<GlobalSettings, 'hostSettingOverrides'>
 type OverridesMap = Partial<Record<ExecutionHostId, HostSettingOverrides>>
 
 export type HostDisplayLabelIdentity = {
   canonicalHostId: ExecutionHostId
-  aliasHostIds: readonly ExecutionHostId[]
+  legacyRuntimeHostId?: ExecutionHostId
   present: boolean
 }
 
 export type HostDisplayLabelIdentityState = {
   runtimeEnvironments?: readonly PublicKnownRuntimeEnvironment[]
   sshTargetLabels?: ReadonlyMap<string, string>
-  runtimeStatusByEnvironmentId?: RuntimeStatusByEnvironmentId
 }
 
 /** Undefined means the host uses its derived label. */
@@ -74,44 +60,22 @@ export function clearHostRename(
   return clearHostSettingOverride(settings, hostId, 'displayLabel')
 }
 
-// Managed twins key on ssh:<targetId>; folded relayed WSL copies key on their direct pairing (or its SSH twin).
+// Managed twins key on ssh:<targetId> and fall back to runtime:<envId>; orphans keep runtime:<envId>.
 export function resolveHostDisplayLabelIdentity(
   hostId: ExecutionHostId,
   state: HostDisplayLabelIdentityState,
   fallback?: PublicKnownRuntimeEnvironment
 ): HostDisplayLabelIdentity {
   const parsed = parseExecutionHostId(hostId)
-  const views = relayedWslHostsSnapshot()
-  const baseEnvs = state.runtimeEnvironments ?? []
-  const copies =
-    parsed && parsed.kind !== 'local' && views.size && state.runtimeStatusByEnvironmentId?.size
-      ? relayedWslDirectCopies(
-          [...views.values()],
-          fallback && !runtimeEnvironmentById(baseEnvs, fallback.id)
-            ? [...baseEnvs, fallback]
-            : baseEnvs,
-          state.runtimeStatusByEnvironmentId
-        )
-      : null
-  const relayedOf = (directId: string): ExecutionHostId[] =>
-    [...(copies ?? [])]
-      .filter(([, direct]) => direct === directId)
-      .map(([id]) => toRuntimeExecutionHostId(id))
   if (parsed?.kind === 'runtime') {
-    const foldedDirectId = copies?.get(parsed.environmentId)
-    const directEnvId = foldedDirectId ?? parsed.environmentId
-    const directHostId = foldedDirectId ? toRuntimeExecutionHostId(foldedDirectId) : hostId
-    const storeEnv = runtimeEnvironmentById(state.runtimeEnvironments, directEnvId)
-    const env = storeEnv ?? (fallback?.id === directEnvId ? fallback : undefined)
+    const storeEnv = runtimeEnvironmentById(state.runtimeEnvironments, parsed.environmentId)
+    const env = storeEnv ?? (fallback?.id === parsed.environmentId ? fallback : undefined)
     const targetId = env ? getManagedOrcadSshTargetId(env) : null
     const hasTwin = Boolean(targetId && state.sshTargetLabels?.has(targetId))
     return {
-      canonicalHostId: hasTwin && targetId ? toSshExecutionHostId(targetId) : directHostId,
-      aliasHostIds: [
-        ...(hasTwin ? [directHostId] : []),
-        ...(foldedDirectId ? [hostId] : relayedOf(directEnvId))
-      ],
-      present: storeEnv !== undefined || (!foldedDirectId && relayedWslHostOf(hostId) !== null)
+      canonicalHostId: hasTwin && targetId ? toSshExecutionHostId(targetId) : hostId,
+      ...(hasTwin ? { legacyRuntimeHostId: hostId } : {}),
+      present: storeEnv !== undefined
     }
   }
   if (parsed?.kind === 'ssh') {
@@ -121,35 +85,11 @@ export function resolveHostDisplayLabelIdentity(
       : undefined
     return {
       canonicalHostId: hostId,
-      aliasHostIds: env ? [toRuntimeExecutionHostId(env.id), ...relayedOf(env.id)] : [],
+      ...(env ? { legacyRuntimeHostId: toRuntimeExecutionHostId(env.id) } : {}),
       present
     }
   }
-  return { canonicalHostId: hostId, aliasHostIds: [], present: true }
-}
-
-const subscribeNone = (): (() => void) => () => {}
-const readNone = (): undefined => undefined
-
-export function useHostDisplayLabelIdentity(
-  hostId: ExecutionHostId,
-  fallback?: PublicKnownRuntimeEnvironment
-): HostDisplayLabelIdentity {
-  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
-  const hasRelayed =
-    useSyncExternalStore(subscribeRelayedWslHosts, relayedWslHostsSnapshot, relayedWslHostsSnapshot)
-      .size > 0
-  const runtimeStatusByEnvironmentId = useSyncExternalStore(
-    hasRelayed ? appRuntimeStatusSubscriptions().subscribeStatuses : subscribeNone,
-    hasRelayed ? readRuntimeStatuses : readNone,
-    readNone
-  )
-  return resolveHostDisplayLabelIdentity(
-    hostId,
-    { runtimeEnvironments, sshTargetLabels, runtimeStatusByEnvironmentId },
-    fallback
-  )
+  return { canonicalHostId: hostId, present: true }
 }
 
 export const hasHostDisplayLabelIdentityChanged = (
@@ -157,60 +97,53 @@ export const hasHostDisplayLabelIdentityChanged = (
   current: HostDisplayLabelIdentity
 ): boolean =>
   current.canonicalHostId !== opened.canonicalHostId ||
-  current.aliasHostIds.length !== opened.aliasHostIds.length ||
-  current.aliasHostIds.some((id, i) => id !== opened.aliasHostIds[i]) ||
+  current.legacyRuntimeHostId !== opened.legacyRuntimeHostId ||
   (opened.present && !current.present)
 
 export const resolveHostDisplayLabelOverride = (
   settings: OverridesSlice | null | undefined,
-  identity: Pick<HostDisplayLabelIdentity, 'canonicalHostId' | 'aliasHostIds'>
+  identity: Pick<HostDisplayLabelIdentity, 'canonicalHostId' | 'legacyRuntimeHostId'>
 ): string | undefined =>
   getHostDisplayLabelOverride(settings, identity.canonicalHostId) ??
-  identity.aliasHostIds.map((id) => getHostDisplayLabelOverride(settings, id)).find(Boolean)
-
-const clearHostRenames = (overrides: OverridesMap, ids: readonly ExecutionHostId[]): OverridesMap =>
-  ids.reduce((hostSettingOverrides, id) => clearHostRename({ hostSettingOverrides }, id), overrides)
+  (identity.legacyRuntimeHostId
+    ? getHostDisplayLabelOverride(settings, identity.legacyRuntimeHostId)
+    : undefined)
 
 export function applyResolvedHostRename(
   settings: OverridesSlice | null | undefined,
-  identity: Pick<HostDisplayLabelIdentity, 'canonicalHostId' | 'aliasHostIds'>,
+  identity: Pick<HostDisplayLabelIdentity, 'canonicalHostId' | 'legacyRuntimeHostId'>,
   nextLabel: string
 ): { nextOverrides: OverridesMap; changed: boolean } {
   const existing = getHostDisplayLabelOverride(settings, identity.canonicalHostId) ?? ''
-  const hasAlias = identity.aliasHostIds.some(
-    (id) => getHostDisplayLabelOverride(settings, id) !== undefined
+  const hasLegacy = Boolean(
+    identity.legacyRuntimeHostId &&
+    getHostDisplayLabelOverride(settings, identity.legacyRuntimeHostId) !== undefined
   )
-  if (existing === nextLabel.trim() && !hasAlias) {
+  if (existing === nextLabel.trim() && !hasLegacy) {
     return { nextOverrides: settings?.hostSettingOverrides ?? {}, changed: false }
   }
-  return {
-    nextOverrides: clearHostRenames(
-      applyHostRename(settings, identity.canonicalHostId, nextLabel),
-      identity.aliasHostIds
-    ),
-    changed: true
+  let next = applyHostRename(settings, identity.canonicalHostId, nextLabel)
+  if (identity.legacyRuntimeHostId) {
+    next = clearHostRename({ hostSettingOverrides: next }, identity.legacyRuntimeHostId)
   }
+  return { nextOverrides: next, changed: true }
 }
 
-/** Drop departed host displayLabel overrides (preserving surviving SSH twins); awaits a throwing write and surfaces failure when `notice` is passed. */
+/** Drop only the departed host's displayLabel override; awaits a throwing write and surfaces failure when `notice` is passed. */
 export async function clearRemovedHostDisplayLabel(
   state: {
     settings: OverridesSlice | null | undefined
     updateSettingsOrThrow: (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => Promise<void>
-  } & HostDisplayLabelIdentityState,
+  },
   hostId: ExecutionHostId,
-  notice?: { displayName?: string; t?: Translate; identity?: HostDisplayLabelIdentity }
+  notice?: { displayName?: string; t?: Translate }
 ): Promise<boolean> {
-  const identity = notice?.identity ?? resolveHostDisplayLabelIdentity(hostId, state)
-  const ids = [identity.canonicalHostId, ...identity.aliasHostIds].filter(
-    (id) => id === hostId || !id.startsWith('ssh:')
-  )
-  if (!ids.some((id) => getHostDisplayLabelOverride(state.settings, id) !== undefined)) {
+  if (getHostDisplayLabelOverride(state.settings, hostId) === undefined) {
     return false
   }
   try {
     await state.updateSettingsOrThrow({
-      hostSettingOverrides: clearHostRenames(state.settings?.hostSettingOverrides ?? {}, ids)
+      hostSettingOverrides: clearHostRename(state.settings, hostId)
     })
     return true
   } catch (err) {

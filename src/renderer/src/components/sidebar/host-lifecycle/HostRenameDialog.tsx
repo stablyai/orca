@@ -21,8 +21,7 @@ import {
   applyResolvedHostRename,
   hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
-  resolveHostDisplayLabelOverride,
-  useHostDisplayLabelIdentity
+  resolveHostDisplayLabelOverride
 } from './host-rename-remove'
 import { appStoreActions } from '@/store/actions'
 
@@ -46,7 +45,12 @@ export function HostRenameDialog({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const hostSettingOverrides = useAppStoreKey('settings', (s) => s?.hostSettingOverrides)
-  const liveIdentity = useHostDisplayLabelIdentity(hostId)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const liveIdentity = resolveHostDisplayLabelIdentity(hostId, {
+    runtimeEnvironments,
+    sshTargetLabels
+  })
   const [openedIdentity] = useState(() => liveIdentity)
   const identityChanged = hasHostDisplayLabelIdentityChanged(openedIdentity, liveIdentity)
   const currentOverride = resolveHostDisplayLabelOverride({ hostSettingOverrides }, liveIdentity)

@@ -25,10 +25,9 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
 
-/** Override-only lookup for screens with their own defaults; resolves managed SSH twins and folded WSL hosts. */
+/** Override-only lookup for screens with their own defaults; resolves managed SSH twins in O(1). */
 export const selectExecutionHostDisplayLabelOverride = (
-  state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'sshTargetLabels'> &
-    Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
+  state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'sshTargetLabels'>,
   hostId: ExecutionHostId
 ): string | undefined =>
   resolveHostDisplayLabelOverride(state.settings, resolveHostDisplayLabelIdentity(hostId, state))
