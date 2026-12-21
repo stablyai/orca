@@ -208,15 +208,6 @@ export async function reconcileDaemonPidOwnership(
   const record = observed === null ? null : parseDaemonPidFile(observed)
   if (
     record &&
-    Number.isSafeInteger(record.pid) &&
-    record.pid > 0 &&
-    !incarnation.sameEndpointIdentity(record, endpointIdentity) &&
-    procInspect.inspectProcessLiveness(record.pid).status !== 'exited'
-  ) {
-    onLiveOwnerObserved?.(record)
-  }
-  if (
-    record &&
     incarnation.sameEndpointIdentity(record, endpointIdentity) &&
     (!endpointIdentity.launchSocketPath ||
       record.launchSocketPath === endpointIdentity.launchSocketPath) &&

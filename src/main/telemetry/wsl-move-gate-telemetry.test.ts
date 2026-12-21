@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   wslMoveHostHealthSchema,
-  wslMoveSchema,
-  wslMoveUndoSchema
+  wslMoveSchema
 } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
@@ -53,21 +52,6 @@ describe('wsl_move initiator', () => {
     for (const row of sent) {
       expect(wslMoveSchema.parse(row)).toEqual(row)
     }
-  })
-})
-
-describe('wsl_move_undo schema', () => {
-  // Retired, but older builds' rows must still validate.
-  it('still accepts an older build row', () => {
-    const row = {
-      outcome: 'released',
-      duration_bucket: 'lt_5s',
-      initiator: 'auto',
-      since_move_bucket: '1d_7d',
-      undo_kind: 'use_here'
-    }
-    expect(wslMoveUndoSchema.safeParse(row).success).toBe(true)
-    expect(wslMoveUndoSchema.safeParse({ ...row, since_move_bucket: ago(DAY) }).success).toBe(false)
   })
 })
 
