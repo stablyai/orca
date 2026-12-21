@@ -12,8 +12,12 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag
+  getRepeatedStringFlag,
+  getRequiredStringFlag
 } from '../arguments/flags'
+import { BOT_AGENTS } from '../../shared/bots/bot-agents'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import type { AgentSendResult } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -135,6 +139,34 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats new': async ({ flags, client, json }) => {
+    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    const agent = getOptionalStringFlag(flags, 'agent')
+    if (agent !== undefined && !BOT_AGENTS.some((known) => known === agent)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Unknown --agent ${agent}. A bot can run on: ${BOT_AGENTS.join(', ')}`
+      )
+    }
+    const prompt = getOptionalStringFlag(flags, 'prompt')
+    const started = await callBots<{ sessionId: string }>(client, 'bots.session.start', {
+      botId: bot.id,
+      ...(agent ? { agent } : {})
+    })
+    const id = started.result.sessionId.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+      ? started.result.sessionId
+      : `${ORCA_SESSION_ADDRESS_PREFIX}${started.result.sessionId}`
+    if (prompt) {
+      const sent = await client.call<AgentSendResult>('agent.send', { id, text: prompt })
+      if (sent.result.status === 'refused') {
+        throw new RuntimeClientError(
+          sent.result.code,
+          `${sent.result.message} The chat ${id} was started, but the prompt was not sent.`
+        )
+      }
+    }
+    printResult(started, json, () => `Started a new chat with ${bot.name}: ${id}`)
   },
   'bot chats close': async ({ flags, client, json }) => {
     const chatIds = getRepeatedStringFlag(flags, 'chat')
