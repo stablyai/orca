@@ -181,3 +181,21 @@ it.each(['github', 'gitlab'] as const)(
     expect(useAppStore.getState().consumeTaskOpenAct('github')).toBe('github')
   }
 )
+
+it('ends an entry whose read was still pending when the page left GitLab', async () => {
+  let release: () => void = () => {}
+  listIssues.mockImplementationOnce(
+    () => new Promise((resolve) => (release = () => resolve({ items: [] })))
+  )
+  enterTasks('gitlab')
+  const view = renderHook(
+    ({ taskSource }: { taskSource: Source }) =>
+      useTaskPageGitLabLoading(model('repo-a', 'issues', taskSource)),
+    { initialProps: atSource('gitlab') }
+  )
+  await waitFor(() => expect(wakes()).toEqual([true]))
+  view.rerender(atSource('github'))
+  release()
+  view.rerender(atSource('gitlab'))
+  await waitFor(() => expect(wakes()).toEqual([true, undefined]))
+})

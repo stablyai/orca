@@ -126,3 +126,16 @@ it.each(['github', 'gitlab'] as const)(
     expect(useAppStore.getState().consumeTaskOpenAct('github')).toBe('github')
   }
 )
+
+it('ends an entry whose todos read was still pending when the page left GitLab', async () => {
+  let release: () => void = () => {}
+  todos.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve([]))))
+  enterTasks('gitlab')
+  const props: Props = { taskSource: 'gitlab', gitlabView: 'todos', primaryRepo: repoRow() }
+  const view = renderTodos(props)
+  await waitFor(() => expect(wakes()).toEqual([true]))
+  view.rerender({ ...props, taskSource: 'github' })
+  release()
+  view.rerender(props)
+  await waitFor(() => expect(wakes()).toEqual([true, undefined]))
+})
