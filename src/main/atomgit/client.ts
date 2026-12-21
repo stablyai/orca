@@ -126,6 +126,13 @@ async function findOwnedBranchPullRequest(
     connectionId,
     localGitOptions: getHostedReviewLocalGitOptions(options)
   })
+  // A capped scan cannot prove absence: surface unavailable so caches keep last-known state
+  // and creation eligibility does not authorize a duplicate PR. This must run before the
+  // default-branch hiding path returns null — a hidden result is still not an authoritative
+  // absence when newer PRs may exist beyond the scan window.
+  if (!scanComplete && throwOnFailure && candidates.length > 0 && !owned) {
+    throw new Error('AtomGit pull request scan is incomplete')
+  }
   if (owned) {
     const hideOnDefaultBranch =
       !creationBase &&
@@ -139,11 +146,6 @@ async function findOwnedBranchPullRequest(
         localGitOptions: getHostedReviewLocalGitOptions(options)
       }))
     return hideOnDefaultBranch ? null : mapAtomGitPullRequest(owned, 'neutral')
-  }
-  if (!scanComplete && throwOnFailure && candidates.length > 0) {
-    // A capped scan cannot prove absence: surface unavailable so caches keep last-known state
-    // and creation eligibility does not authorize a duplicate PR.
-    throw new Error('AtomGit pull request scan is incomplete')
   }
   return null
 }

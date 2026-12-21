@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -75,7 +77,27 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          // Conditional write: a selection the user saved while creation was pending wins
+          // over this completion's number; only an unlinked worktree adopts the new review.
+          const saved = await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            shouldApply: (existing) =>
+              !existing ||
+              (existing.linkedAtomGitPR == null &&
+                existing.linkedGiteaPR == null &&
+                existing.linkedBitbucketPR == null &&
+                existing.linkedAzureDevOpsPR == null &&
+                existing.linkedGitLabMR == null &&
+                existing.linkedPR == null)
+          })
+          if (!saved.ok) {
+            // The link did not persist; the user must know the review is not linked.
+            toast.warning(
+              translate(
+                'auto.components.checksPanel.review.linkSaveFailed',
+                'Review created, but linking it to this workspace failed.'
+              )
+            )
+          }
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,

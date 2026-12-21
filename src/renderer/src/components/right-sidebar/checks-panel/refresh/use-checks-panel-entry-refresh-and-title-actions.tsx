@@ -111,7 +111,13 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         return
       }
       // Tab entry is automatic: preserve rate-limit guards and force only panes already known stale.
-      if (isGitLabReviewContext || linkedAtomGitPR != null) {
+      const nonGitHubReviewContext =
+        isGitLabReviewContext ||
+        linkedAtomGitPR != null ||
+        (activeReview !== null &&
+          activeReview.provider !== 'github' &&
+          activeReview.provider !== 'unsupported')
+      if (nonGitHubReviewContext) {
         void fetchHostedReviewForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
@@ -151,6 +157,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
       isGitLabReviewContext,
+      activeReview,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,
