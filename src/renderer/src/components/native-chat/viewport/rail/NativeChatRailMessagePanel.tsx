@@ -144,7 +144,10 @@ export function NativeChatRailMessagePanel({
 
   const highlighted = highlightIndex < 0 ? undefined : results[highlightIndex]
 
-  const replyRowId = hoveredId ?? highlighted?.item.id ?? null
+  // A hovered row that filtering removed no longer supplies the preview.
+  const hoveredResultId =
+    hoveredId !== null && results.some(({ item }) => item.id === hoveredId) ? hoveredId : null
+  const replyRowId = hoveredResultId ?? highlighted?.item.id ?? null
   const replyText =
     replyPreview && replyRowId !== null && results.some(({ item }) => item.id === replyRowId)
       ? replyPreview(replyRowId)
@@ -155,6 +158,8 @@ export function NativeChatRailMessagePanel({
     const next = results[Math.min(results.length - 1, Math.max(0, highlightIndex + step))]
     if (next) {
       setHighlightId(next.item.id)
+      // Keyboard navigation takes over the reply preview from the row under the pointer.
+      setHoveredId(null)
     }
   }
   // Enter acts on what the reader can see: an offscreen highlight is scrolled in first.

@@ -326,10 +326,11 @@ describe("a room worker's follow-up reports", () => {
     const current = { ...recent, hasEarlier: true }
     const first = readEarlier(current)
     await started.promise
-    await readEarlier(current)
+    // A duplicate load waits for the page already on its way instead of starting another read.
+    const duplicate = readEarlier(current)
     open = false
     batch.resolve({ ...recent, messages: [], nextReply: { anchor: wake.sequence, id: 1 } })
-    await first
+    await Promise.all([first, duplicate])
     expect(ranges).toHaveLength(1)
     expect(applied).toEqual([])
   })
