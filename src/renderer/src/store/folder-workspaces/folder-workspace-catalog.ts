@@ -34,6 +34,7 @@ import {
   mergeByIdentity,
   unchangedMergeSource
 } from '../../lib/catalog-reconciliation/catalog-identity'
+import { preserveLocalSharedUnread } from '../slices/workspace-attention/shared-workspace-unread'
 
 export type FetchedFolderWorkspaceCatalog = {
   folderWorkspaces: FolderWorkspace[]
@@ -130,13 +131,17 @@ function mergeFetchedFolderWorkspacesForHost({
       removedFolderWorkspaces.push(workspace)
     }
   }
+  const incoming = preserveLocalSharedUnread(
+    hostId,
+    fetched,
+    preserved,
+    (w) => resolveHostId(w) === hostId
+  )
   return {
     folderWorkspaces: unchangedMergeSource(
       previous,
       preserved,
-      mergeByIdentity(preserved, fetched, (workspace) =>
-        getFolderWorkspaceHostIdentity(workspace, resolveHostId)
-      )
+      mergeByIdentity(preserved, incoming, (w) => getFolderWorkspaceHostIdentity(w, resolveHostId))
     ),
     removedFolderWorkspaces
   }

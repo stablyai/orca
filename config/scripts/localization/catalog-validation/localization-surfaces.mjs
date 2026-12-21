@@ -103,14 +103,18 @@ export const LOCALIZATION_SURFACES = {
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
-      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts')
+      path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
+      path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English (pinned equal to
-    // en.json by bot-template-text.test.ts); omit from boot JSON.
+    // en.json by bot-template-text.test.ts and native-chat-slash-command-descriptions.test.ts);
+    // omit from boot JSON.
     sourceDefaultedKeys: [
       /^bots\.templates\.(?!category\.)[^.]+\./,
-      /^bots\.templateSkills\.lines\./
+      /^bots\.templateSkills\.lines\./,
+      /^components\.native-chat\.slashCommandDescriptions\.(?:omp|opencode)[A-Z]/,
+      /^components\.native-chat\.builtinSkillDescriptions\./
     ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
     fillsPluralForms: true,

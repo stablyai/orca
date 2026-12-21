@@ -15,6 +15,7 @@ import {
   RepoSelector,
   ResolveMRDiscussion,
   RetryJob,
+  Todos,
   UpdateIssue,
   UpdateMr,
   UpdateMrReviewers,
@@ -37,7 +38,8 @@ export const GITLAB_METHODS = [
         params.page,
         params.perPage,
         params.query,
-        params.involvement
+        params.involvement,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
@@ -51,7 +53,8 @@ export const GITLAB_METHODS = [
         params.state,
         params.page,
         params.perPage,
-        params.query
+        params.query,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
@@ -68,7 +71,8 @@ export const GITLAB_METHODS = [
         normalized.limit,
         normalized.page,
         // Raw, so the runtime command can reject an oversized query.
-        params.query
+        params.query,
+        params.wakeWslDistro === true
       )
     }
   }),
@@ -76,8 +80,9 @@ export const GITLAB_METHODS = [
     name: 'gitlab.todos',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoTodos(params.repo)
+    params: Todos,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoTodos(params.repo, params.wakeWslDistro === true)
   }),
   defineMethod({
     name: 'gitlab.diagnoseAuth',
@@ -232,7 +237,8 @@ export const GITLAB_METHODS = [
         params.type,
         params.projectRef,
         params.includeReviewDetails,
-        params.markViewerComments
+        params.markViewerComments,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
