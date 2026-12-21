@@ -4,10 +4,7 @@ import {
   pluginChatLinkPressResultSchema,
   pluginChatLinkRequestSchema,
   PLUGIN_CHAT_LINK_RESOLVE_LIMIT,
-  type PluginChatLinkAction,
   type PluginChatLinkAnswer,
-  type PluginChatLinkCard,
-  type PluginChatLinkPressResult,
   type PluginChatLinkRequestKind
 } from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
 import { normalizePluginErrorCode } from '../../../shared/plugins/frames/plugin-protocol'
@@ -53,24 +50,21 @@ function answerOf(
             : { kind, result: {} }
     }
   }
-  const schema =
-    kind === 'card'
-      ? pluginChatLinkCardSchema
-      : kind === 'open'
-        ? pluginChatLinkActionSchema
-        : pluginChatLinkPressResultSchema
-  const parsed = schema.safeParse(raw)
-  if (!parsed.success) {
-    return { error: `${kind} answer is malformed: ${parsed.error.issues[0]?.message ?? ''}` }
+  const malformed = (issues: readonly { message: string }[]) => ({
+    error: `${kind} answer is malformed: ${issues[0]?.message ?? ''}`
+  })
+  if (kind === 'card') {
+    const parsed = pluginChatLinkCardSchema.safeParse(raw)
+    return parsed.success ? { answer: { kind, card: parsed.data } } : malformed(parsed.error.issues)
   }
-  return {
-    answer:
-      kind === 'card'
-        ? { kind, card: parsed.data as PluginChatLinkCard }
-        : kind === 'open'
-          ? { kind, action: parsed.data as PluginChatLinkAction }
-          : { kind, result: parsed.data as PluginChatLinkPressResult }
+  if (kind === 'open') {
+    const parsed = pluginChatLinkActionSchema.safeParse(raw)
+    return parsed.success
+      ? { answer: { kind, action: parsed.data } }
+      : malformed(parsed.error.issues)
   }
+  const parsed = pluginChatLinkPressResultSchema.safeParse(raw)
+  return parsed.success ? { answer: { kind, result: parsed.data } } : malformed(parsed.error.issues)
 }
 
 /** One chat link request from a chat, through the plugin's worker. */

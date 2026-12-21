@@ -89,16 +89,18 @@ export function pluginChatLinkPatternProblem(source: string): string | null {
   return null
 }
 
-const patternSchema = z
-  .string()
-  .min(1)
-  .max(PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH)
-  .superRefine((source, ctx) => {
-    const problem = pluginChatLinkPatternProblem(source)
-    if (problem) {
-      ctx.addIssue({ code: 'custom', message: `pattern ${problem}` })
-    }
-  })
+const patternSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH)
+    .superRefine((source, ctx) => {
+      const problem = pluginChatLinkPatternProblem(source)
+      if (problem) {
+        ctx.addIssue({ code: 'custom', message: `pattern ${problem}` })
+      }
+    })
+)
 
 export const pluginChatLinkContributionSchema = lazyZodSchema(() =>
   z

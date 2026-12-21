@@ -7,7 +7,7 @@ import { compilePluginChatLink, markPluginChatLinks } from './plugin-chat-link-m
 type Node = { type: string; value?: string; children?: Node[] }
 
 function linkedTexts(markdown: string): string[] {
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown) as Node
+  const tree: Node = unified().use(remarkParse).use(remarkGfm).parse(markdown)
   markPluginChatLinks(tree, [compilePluginChatLink('acme.coord', 'question', 'Q\\d{1,5}')!])
   const found: string[] = []
   const walk = (node: Node): void => {

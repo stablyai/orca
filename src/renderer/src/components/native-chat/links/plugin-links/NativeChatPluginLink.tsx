@@ -70,8 +70,8 @@ function PluginLinkCardBody({
       {card.text ? <p className="whitespace-pre-wrap leading-relaxed">{card.text}</p> : null}
       {card.items?.length ? (
         <ul className="ms-4 list-disc space-y-0.5 text-sm">
-          {card.items.map((item, index) => (
-            <li key={index}>{item}</li>
+          {card.items.map((item) => (
+            <li key={item}>{item}</li>
           ))}
         </ul>
       ) : null}
@@ -220,7 +220,7 @@ export function NativeChatPluginLink({
           onClick={open}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
-              open(event as unknown as React.MouseEvent<HTMLElement>)
+              event.currentTarget.click()
             }
           }}
         >

@@ -1,5 +1,6 @@
 // Text a plugin's `contributes.chatLinks` pattern matches becomes a link its worker answers.
 import type { ComponentPropsWithoutRef, ElementType } from 'react'
+import type { Root } from 'mdast'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import {
@@ -47,7 +48,7 @@ export function withNativeChatPluginLinks(
     ...base,
     remarkPlugins: [
       ...base.remarkPlugins,
-      () => (tree: unknown) => markPluginChatLinks(tree as never, matchers)
+      () => (tree: Root) => markPluginChatLinks(tree, matchers)
     ],
     sanitizeAttributes: {
       ...base.sanitizeAttributes,

@@ -25545,6 +25545,12 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "pluginLink": {
+        "loading": "Loading…",
+        "failed": "Preview unavailable.",
+        "pressFailed": "The plugin could not do that.",
+        "openFailed": "Could not open {{text}}."
       }
     },
     "tab": {
