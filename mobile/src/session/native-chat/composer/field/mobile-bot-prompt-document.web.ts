@@ -6,44 +6,65 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-text'
 import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
+import { sentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const DRAFT_SYNC = 'mobileDraftSync'
 export const IMAGE_REFERENCE_NODE = 'mobileImageReference'
 
 const imageMarker = (number: unknown): string => `[Image #${String(number)}]`
 
-/** Each `[Image #N]` in `text` that names one of the `imageCount` attached photos. */
-export function imageMarkersAt(text: string, imageCount: number) {
-  return [...text.matchAll(/\[Image #([1-9]\d*)\]/g)].flatMap((found) => {
-    const number = Number(found[1])
-    return number <= imageCount
-      ? [{ number, start: found.index, end: found.index + found[0].length }]
-      : []
+type Marker = { number: number; start: number; end: number }
+
+/** Each `[Image #N]` in `text` that names one of the `imageCount` attached photos, outside code. */
+export const imageMarkersAt = (text: string, imageCount: number): Marker[] =>
+  sentImagePromptMarkers(text).filter(
+    ({ number, start, end }) =>
+      number >= 1 && number <= imageCount && text.slice(start, end) === imageMarker(number)
+  )
+
+const lineInline = (line: string, markers: readonly Marker[]): JSONContent[] => {
+  let offset = 0
+  return botMention.botMentionContent(line).flatMap((part) => {
+    const from = offset
+    const text = part.type === 'text' ? (part.text ?? '') : ''
+    offset += part.type === 'text' ? text.length : botMention.botMentionText(part.attrs).length
+    const parts: JSONContent[] = []
+    let at = 0
+    for (const { number, start, end } of markers) {
+      if (start >= from && end <= from + text.length) {
+        parts.push(
+          ...(start - from > at ? [{ type: 'text', text: text.slice(at, start - from) }] : []),
+          { type: IMAGE_REFERENCE_NODE, attrs: { number } }
+        )
+        at = end - from
+      }
+    }
+    return at === 0
+      ? [part]
+      : [...parts, ...(at < text.length ? [{ type: 'text', text: text.slice(at) }] : [])]
   })
 }
 
-/** A line's bot tokens and the `[Image #N]` of its attached photos as pills; the rest stays text. */
-export const promptInline =
-  (imageCount: number) =>
-  (line: string): JSONContent[] =>
-    botMention.botMentionContent(line).flatMap((part) => {
-      const text = part.type === 'text' ? (part.text ?? '') : ''
-      const parts: JSONContent[] = []
-      let at = 0
-      for (const { number, start, end } of imageMarkersAt(text, imageCount)) {
-        parts.push(...(start > at ? [{ type: 'text', text: text.slice(at, start) }] : []), {
-          type: IMAGE_REFERENCE_NODE,
-          attrs: { number }
-        })
-        at = end
-      }
-      return at === 0
-        ? [part]
-        : [...parts, ...(at < text.length ? [{ type: 'text', text: text.slice(at) }] : [])]
-    })
+/** Each line's bot tokens and attached photos' `[Image #N]` as pills; code and the rest stay text. */
+export function promptLines(text: string, imageCount: number): JSONContent[][] {
+  const markers = imageMarkersAt(text, imageCount)
+  let lineStart = 0
+  return text.split('\n').map((line) => {
+    const start = lineStart
+    lineStart += line.length + 1
+    return lineInline(
+      line,
+      markers
+        .filter((m) => m.start >= start && m.end <= lineStart)
+        .map((m) => ({ ...m, start: m.start - start, end: m.end - start }))
+    )
+  })
+}
 
-export const mobilePromptDocument = (text: string, imageCount = 0): JSONContent =>
-  botMention.promptDocument(text, promptInline(imageCount))
+export const mobilePromptDocument = (text: string, imageCount = 0): JSONContent => ({
+  type: 'doc',
+  content: promptLines(text, imageCount).map((content) => ({ type: 'paragraph', content }))
+})
 
 const leafText = (node: ProseMirrorNode): string =>
   node.type.name === botMention.BOT_MENTION_NODE
@@ -186,12 +207,12 @@ export function syncFieldState(view: EditorView, token: string | null, locked: b
 export const promptSlice = (schema: Schema, text: string, imageCount = 0): Slice =>
   new Slice(schema.nodeFromJSON(mobilePromptDocument(text, imageCount)).content, 1, 1)
 
-const sameLine = (block: ProseMirrorNode, line: string, imageCount: number): boolean => {
+const sameLine = (block: ProseMirrorNode, line: string, content: JSONContent[]): boolean => {
   let pills = 0
   block.forEach((child) => void (child.isText || pills++))
   return (
     block.textBetween(0, block.content.size, '\n', leafText) === line &&
-    pills === promptInline(imageCount)(line).filter((part) => part.type !== 'text').length
+    pills === content.filter((part) => part.type !== 'text').length
   )
 }
 
@@ -211,11 +232,13 @@ export function draftSyncTransaction(
 ): Transaction | null {
   const { doc, schema, selection } = state
   const lines = text.split('\n')
+  const content = promptLines(text, imageCount)
   const blocks = doc.childCount
-  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), lines[i], imageCount))
-  const tail = commonRun(blocks - head, lines.length - head, (i) =>
-    sameLine(doc.child(blocks - 1 - i), lines[lines.length - 1 - i], imageCount)
-  )
+  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), lines[i], content[i]))
+  const tail = commonRun(blocks - head, lines.length - head, (i) => {
+    const line = lines.length - 1 - i
+    return sameLine(doc.child(blocks - 1 - i), lines[line], content[line])
+  })
   if (head + tail === blocks && head + tail === lines.length) {
     return null
   }
@@ -237,9 +260,9 @@ export function draftSyncTransaction(
     from += i < head ? c.nodeSize : 0
     to += i < blocks - tail ? c.nodeSize : 0
   })
-  const nodes = lines
+  const nodes = content
     .slice(head, lines.length - tail)
-    .map((line) => schema.nodeFromJSON(mobilePromptDocument(line, imageCount)).child(0))
+    .map((parts) => schema.nodeFromJSON({ type: 'paragraph', content: parts }))
   const tr = closeHistory(state.tr).replaceWith(from, to, nodes)
   const [a, h] = [anchor, caretHead].map((o) => promptTextPosition(tr.doc, o, 'after'))
   return tr.setSelection(TextSelection.create(tr.doc, a, h)).setMeta(DRAFT_SYNC, true)

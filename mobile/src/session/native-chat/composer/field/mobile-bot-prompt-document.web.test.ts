@@ -113,6 +113,17 @@ describe('mobile bot prompt document', () => {
     )
   })
 
+  it('keeps [Image #N] inside inline code and fences as plain text', () => {
+    const draft = 'a `[Image #1]` b [Image #1]\n```\n[Image #2]\n```\n[Image #2]'
+    const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
+    expect([images(doc), promptDoc.promptText(doc)]).toEqual([[1, 2], draft])
+    const state = EditorState.create({ schema, doc })
+    expect(promptDoc.draftSyncTransaction(state, draft, 2)).toBeNull()
+    const unfenced = draft.replaceAll('```', 'x')
+    const synced = state.apply(promptDoc.draftSyncTransaction(state, unfenced, 2)!)
+    expect(images(synced.doc)).toEqual([1, 2, 2])
+  })
+
   it('deletes an image pill whole and follows a thumbnail removal that renumbers', () => {
     const draft = 'look [Image #1] and [Image #2]'
     const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))

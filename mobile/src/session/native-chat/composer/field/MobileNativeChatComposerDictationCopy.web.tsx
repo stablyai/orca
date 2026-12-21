@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobilePromptPill } from './MobileBotMentionPill.web'
-import { promptInline } from './mobile-bot-prompt-document.web'
+import { promptLines } from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 
 export const FIELD_TEXT_STYLE: CSSProperties = {
@@ -38,17 +38,19 @@ export function DictationCopy(props: {
   })
   const skill = skillToken && preview.before.startsWith(skillToken) ? skillToken : ''
   const draft = (text: string): ReactNode[] =>
-    promptInline(imageCount)(text).map((part, at) =>
-      part.type === 'text' ? (
-        part.text
-      ) : (
-        <MobilePromptPill
-          key={at}
-          pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
-          bots={bots}
-        />
+    promptLines(text, imageCount)
+      .flatMap((parts, line) => (line ? [{ type: 'text', text: '\n' }, ...parts] : parts))
+      .map((part, at) =>
+        part.type === 'text' ? (
+          part.text
+        ) : (
+          <MobilePromptPill
+            key={at}
+            pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
+            bots={bots}
+          />
+        )
       )
-    )
   return (
     <div
       ref={frame}
