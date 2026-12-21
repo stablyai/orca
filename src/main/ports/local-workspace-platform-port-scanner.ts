@@ -58,11 +58,19 @@ const NETSTAT_LISTENER_FOREIGN_ADDRESSES = new Set(['0.0.0.0:0', '[::]:0'])
 
 export function parseNetstatListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
-  for (const line of output.split('\n')) {
-    // Why: `-ano` can be MBs of connection rows; skip any row without a ":0 " foreign port before tokenizing.
-    if (!line.includes(':0 ')) {
+  // Find the next candidate listener, then slice just that row.
+  let offset = 0
+  let marker = output.indexOf(':0 ')
+  while (marker !== -1) {
+    const newline = output.indexOf('\n', offset)
+    const end = newline === -1 ? output.length : newline
+    if (end < marker) {
+      offset = end + 1
       continue
     }
+    const line = output.slice(offset, end)
+    offset = end + 1
+    marker = output.indexOf(':0 ', offset)
     const fields = getProcessOutputFields(line, 8)
     if (
       fields.length < 5 ||
@@ -79,9 +87,15 @@ export function parseNetstatListeningOutput(output: string): RawListeningPort[] 
     ports.push({ ...parsed, pid: Number.isFinite(pid) ? pid : undefined })
   }
   // Why: a server bound to "localhost" listens on 127.0.0.1 and ::1; keep one row per pid+port like the IPv4-only scan did.
-  const ipv4Listeners = new Set(
-    ports.filter((port) => !port.host.includes(':')).map((port) => `${port.pid}:${port.port}`)
-  )
+  if (!ports.some((port) => port.host.includes(':'))) {
+    return dedupeRawPorts(ports)
+  }
+  const ipv4Listeners = new Set<string>()
+  for (const port of ports) {
+    if (!port.host.includes(':')) {
+      ipv4Listeners.add(`${port.pid}:${port.port}`)
+    }
+  }
   return dedupeRawPorts(
     ports.filter(
       (port) => !port.host.includes(':') || !ipv4Listeners.has(`${port.pid}:${port.port}`)
