@@ -7,7 +7,7 @@ export function normalizeComputerActionResult(result: ComputerActionResult): Com
     return result
   }
   const verificationReason =
-    action.path === 'synthetic'
+    action.path === 'synthetic' || action.path === 'portal-libei'
       ? ('synthetic_input' as const)
       : action.path === 'clipboard'
         ? ('clipboard_paste' as const)
