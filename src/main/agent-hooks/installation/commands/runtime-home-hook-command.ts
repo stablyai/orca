@@ -13,8 +13,7 @@ import {
 } from './windows-powershell-hook-launcher'
 
 const MANAGED_SCRIPT_BASE_NAME = /^[A-Za-z0-9_-]+$/
-export const WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE =
-  '*\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*'
+const WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE = '*\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*'
 
 function assertManagedScriptBaseName(scriptBaseName: string): void {
   if (!MANAGED_SCRIPT_BASE_NAME.test(scriptBaseName)) {
@@ -28,10 +27,10 @@ function buildPosixBranch(
   options: { requireHome?: boolean; requirePane?: boolean } = {}
 ): string {
   const posixScript = `"\${HOME-}/.orca/agent-hooks/${scriptBaseName}.sh"`
+  const homeGuard = options.requireHome ? '[ -n "${HOME-}" ] && ' : ''
   const paneGuard = options.requirePane
     ? `${buildPosixPaneGuardTest({ acceptScrubSafeAlias: true })} && `
     : ''
-  const homeGuard = options.requireHome ? '[ -n "${HOME-}" ] && ' : ''
   const parentCapture =
     scriptBaseName === 'claude-hook' || scriptBaseName === 'openclaude-hook'
       ? HOOK_PARENT_CAPTURE
@@ -54,7 +53,12 @@ export function usesPosixExecHookDrain(scriptBaseName: string): boolean {
 
 export function wrapRuntimeHomeHookCommand(
   scriptBaseName: string,
-  options: { neutralJsonWhenMissing?: boolean; posixExecDrain?: boolean } = {}
+  options: {
+    neutralJsonWhenMissing?: boolean
+    posixExecDrain?: boolean
+    stdinMayStayOpen?: boolean
+    includeWindowsPaneGuard?: boolean
+  } = {}
 ): string {
   assertManagedScriptBaseName(scriptBaseName)
   // Grok rejects unresolved bare variables even in untaken platform branches.
@@ -70,24 +74,31 @@ export function wrapRuntimeHomeHookCommand(
       : neutralJson
         ? `${drain}; ${neutralJson}`
         : drain
-  const windowsMissingScriptFallback = [
-    ...(neutralJson ? [neutralJson] : []),
-    WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
-    drain
-  ].join('; ')
+  const windowsMissingScriptFallback = options.stdinMayStayOpen
+    ? neutralJson || ':'
+    : [...(neutralJson ? [neutralJson] : []), WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD, drain].join(
+        '; '
+      )
   // Stdin ownership follows the caller platform even when HOME is missing.
   const missingScriptFallback = `case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${windowsMissingScriptFallback} ;; *) ${posixMissingScriptFallback} ;; esac`
   const powershell = '"${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe"'
   const powershellFallback = options.neutralJsonWhenMissing ? "; Write-Output '{}'" : ''
-  const powershellCommand = `$homePath = $env:HOME -replace '^/([A-Za-z])/', '$1:/'; $scriptPath = Join-Path $homePath '.orca\\agent-hooks\\${scriptBaseName}.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }${powershellFallback}; ${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null; exit 0`
-  // Silent runtime-home hooks exit before platform dispatch, so omitting inner guards keeps v1.4.316/main recognition.
-  const encodedCommand = options.neutralJsonWhenMissing
-    ? encodeWindowsPowerShellHookCommand(powershellCommand, { paneGuardFallback: '{}' })
-    : encodeWindowsPowerShellHookCommand(powershellCommand)
+  const powershellDrain = options.stdinMayStayOpen
+    ? ''
+    : `; ${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null`
+  const powershellCommand = `$homePath = $env:HOME -replace '^/([A-Za-z])/', '$1:/'; $scriptPath = Join-Path $homePath '.orca\\agent-hooks\\${scriptBaseName}.cmd'; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }${powershellFallback}${powershellDrain}; exit 0`
+  // Silent hooks exit before dispatch. Older matchers require the inner branches without pane guards.
+  const includeWindowsPaneGuard = neutralJson && options.includeWindowsPaneGuard !== false
+  const encodedCommand = encodeWindowsPowerShellHookCommand(
+    powershellCommand,
+    includeWindowsPaneGuard
+      ? { paneGuardFallback: options.neutralJsonWhenMissing ? '{}' : null }
+      : {}
+  )
   // Match native launcher switches to preserve AV compatibility across both entry paths.
   const powershellInvocation = `${powershell} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodedCommand}`
   const encodedWindowsBranch = `if [ -f ${powershell} ]; then ${powershellInvocation}; else ${windowsMissingScriptFallback}; fi`
-  const windowsPanePrefix = options.neutralJsonWhenMissing
+  const windowsPanePrefix = includeWindowsPaneGuard
     ? `${buildPosixPaneGuardTest({ acceptScrubSafeAlias: true })} && `
     : ''
   const windowsBranch = `if ${windowsPanePrefix}[ -f ${windowsScript} ]; then case "\${HOME-}" in ${WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE}) ${encodedWindowsBranch} ;; *) ${windowsScript} ;; esac; else ${windowsMissingScriptFallback}; fi`
@@ -101,4 +112,57 @@ export function wrapRuntimeHomeHookCommand(
   }
   const paneExit = buildPosixPaneEarlyExitCommand({ acceptScrubSafeAlias: true })
   return `${paneExit}; ${runtimeWrapper}`
+}
+
+const WINDOWS_BRANCH_MARKERS = [
+  ' ]; then case "${HOME-}" in ',
+  ') if [ -f "${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then ',
+  '; else ',
+  '; fi ;; *) ',
+  ' ;; esac; else '
+] as const
+const WINDOWS_SCRIPT_OPERAND = /^"\$\{HOME-\}\/\.orca\/agent-hooks\/[A-Za-z0-9_-]+\.cmd"$/
+
+/** Monotonic O(N) parser for Orca's runtime-home shell wrapper; avoids backtracking on malformed input. */
+export function parseOrcaRuntimeHomeCommand(
+  command: string
+): [string, string, string, string, string, string] | null {
+  const pre = 'if [ -z "${HOME-}" ]; then '
+  const mid = '; else case "${OSTYPE-}" in msys*|cygwin*|win32*) '
+  const suf = ' ;; esac; fi'
+  if (!command.startsWith(pre) || !command.endsWith(suf)) {
+    return null
+  }
+  const ostypeIdx = command.indexOf(mid, pre.length)
+  const end = command.length - suf.length
+  const posixIdx = ostypeIdx === -1 ? -1 : command.lastIndexOf(' ;; *) ', end)
+  if (ostypeIdx === -1 || posixIdx <= ostypeIdx + mid.length) {
+    return null
+  }
+  const win = command.slice(ostypeIdx + mid.length, posixIdx).trim()
+  const guard = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] && '
+  let pos = 3 + (win.startsWith(guard, 3) ? guard.length : 0)
+  if (!win.startsWith('if ') || !win.endsWith('; fi') || !win.startsWith('[ -f ', pos)) {
+    return null
+  }
+  pos += 5
+  const body = win.slice(0, -4)
+  const parts: string[] = []
+  for (const marker of WINDOWS_BRANCH_MARKERS) {
+    const idx = body.indexOf(marker, pos)
+    if (idx === -1) {
+      return null
+    }
+    parts.push(body.slice(pos, idx))
+    pos = idx + marker.length
+  }
+  parts.push(body.slice(pos))
+  if (parts[0] !== parts[4] || !parts[3].trim() || !WINDOWS_SCRIPT_OPERAND.test(parts[0])) {
+    return null
+  }
+  const missing = command.slice(pre.length, ostypeIdx)
+  if (parts[1] !== WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE) {
+    return null
+  }
+  return [missing, parts[0], parts[2], parts[3], parts[5], command.slice(posixIdx + 7, end)]
 }

@@ -1,7 +1,7 @@
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
-import { WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE } from './runtime-home-hook-command'
+import { parseOrcaRuntimeHomeCommand } from './runtime-home-hook-command'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
   buildPosixPaneEarlyExitCommand,
@@ -14,10 +14,12 @@ import {
 import {
   HISTORICAL_FALLBACK_STDOUT_LITERALS,
   isAllowedManagedHookReply,
-  parseManagedPowerShellEncodedCommand,
-  type ManagedHookEnvPair,
-  type ManagedPathOwnershipContext
-} from './windows-hook-command-ownership'
+  type ManagedHookEnvPair
+} from './managed-hook-reply'
+import {
+  isManagedPowerShellEncodedCommand,
+  type PowerShellOwnershipDeps
+} from './windows-powershell-hook-launcher'
 
 const CODEX_FORM_MARKER_PREFIX = /^:\s+orca-agent-hook-form=\d+;\s*/
 const ALIAS_PANE_GUARD_CLAUSE = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ]'
@@ -38,15 +40,6 @@ const POSIX_FALLBACK_PRINTF_PREFIXES = [
   { prefix: "printf '{}\\n';", reply: '{}', isHistorical: false }
 ] as const
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const RUNTIME_HOME_WINDOWS_BRANCH_PATTERN = new RegExp(
-  `^if\\s+(?:\\[\\s+-n\\s+"\\$\\{ORCA_PANE_KEY-\\}\\$\\{ORCA_AGENT_PANE-\\}"\\s+\\]\\s+&&\\s+)?\\[\\s+-f\\s+("\\$\\{HOME-\\}/\\.orca/agent-hooks/[^"]+")\\s+\\];\\s+then\\s+case\\s+"\\$\\{HOME-\\}"\\s+in\\s+${escapeRegExp(WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE)}\\)\\s+if\\s+\\[\\s+-f\\s+"\\$\\{SYSTEMROOT-\\}/System32/WindowsPowerShell/v1\\.0/powershell\\.exe"\\s+\\];\\s+then\\s+([\\s\\S]+?);\\s+else\\s+([\\s\\S]+?);\\s+fi\\s+;;\\s+\\*\\)\\s+("\\$\\{HOME-\\}/\\.orca/agent-hooks/[^"]+")\\s+;;\\s+esac;\\s+else\\s+([\\s\\S]+?);\\s+fi$`
-)
-const RUNTIME_HOME_WRAPPER_PATTERN =
-  /^if\s+\[\s+-z\s+"\$\{HOME-\}"\s+\];\s+then\s+([\s\S]+?);\s+else\s+case\s+"\$\{OSTYPE-\}"\s+in\s+msys\*\|cygwin\*\|win32\*\)\s+([\s\S]+?)\s+;;\s+\*\)\s+(if\s+[\s\S]+?)\s+;;\s+esac;\s+fi$/
-const RUNTIME_HOME_FALLBACK_PATTERN =
-  /^case\s+"\$\{OSTYPE-\}"\s+in\s+msys\*\|cygwin\*\|win32\*\)\s+([\s\S]+?)\s+;;\s+\*\)\s+([\s\S]+?)\s+;;\s+esac$/
-
 type ParsedPosixFallback = {
   reply: string | undefined
   isHistorical: boolean
@@ -56,7 +49,7 @@ export type PosixCommandParsers = {
   isManagedScriptPath: (rawPath: string, scriptNames: ReadonlySet<string>) => boolean
   parseDirectShell: (
     command: string,
-    ctx: ManagedPathOwnershipContext,
+    ctx: PowerShellOwnershipDeps,
     options?: { runtimeHome?: boolean }
   ) => { env: ManagedHookEnvPair | null } | null
 }
@@ -114,26 +107,21 @@ function sameRuntimeHomeFallbacks(
     : null
 }
 
-function parseOrcaRuntimeHomeWindowsBranch(
-  branch: string,
-  ctx: ManagedPathOwnershipContext,
-  parsers: PosixCommandParsers
-) {
-  const outer = branch.trim().match(RUNTIME_HOME_WINDOWS_BRANCH_PATTERN)
-  if (!outer || outer[1] !== outer[4] || !parsers.isManagedScriptPath(outer[1], ctx.scriptNames)) {
-    return null
-  }
-  const encodedPs = parseManagedPowerShellEncodedCommand(outer[2], ctx)
-  const fb = sameRuntimeHomeFallbacks(
-    parseOrcaPosixFallback(outer[3]),
-    parseOrcaPosixFallback(outer[5])
-  )
-  return encodedPs && fb && encodedPs.reply === fb.reply ? fb : null
+function parseRuntimeHomeFallback(fallback: string) {
+  const s = fallback.trim()
+  const pre = 'case "${OSTYPE-}" in msys*|cygwin*|win32*) '
+  const i = s.startsWith(pre) && s.endsWith(' ;; esac') ? s.indexOf(' ;; *) ', pre.length) : -1
+  return i === -1
+    ? null
+    : sameRuntimeHomeFallbacks(
+        parseOrcaPosixFallback(s.slice(pre.length, i)),
+        parseOrcaPosixFallback(s.slice(i + 7, -8))
+      )
 }
 
 function parseManagedPosixIfWrapper(
   command: string,
-  ctx: ManagedPathOwnershipContext,
+  ctx: PowerShellOwnershipDeps,
   parsers: PosixCommandParsers,
   options: { runtimeHome?: boolean } = {}
 ) {
@@ -193,7 +181,7 @@ function parseManagedPosixIfWrapper(
     : null
 }
 
-function stripLeadingPosixWrapperPrefixes(command: string, ctx: ManagedPathOwnershipContext) {
+function stripLeadingPosixWrapperPrefixes(command: string, ctx: PowerShellOwnershipDeps) {
   const stripOpt = (value: string, prefix: string) =>
     value.startsWith(prefix)
       ? { rest: value.slice(prefix.length), ok: true }
@@ -229,7 +217,7 @@ function stripLeadingPosixWrapperPrefixes(command: string, ctx: ManagedPathOwner
 
 export function isManagedPosixWrapperCommand(
   command: string,
-  ctx: ManagedPathOwnershipContext,
+  ctx: PowerShellOwnershipDeps,
   parsers: PosixCommandParsers
 ): boolean {
   let rest = command.trim()
@@ -244,25 +232,25 @@ export function isManagedPosixWrapperCommand(
   if (!stripped) {
     return false
   }
-  const rt = stripped.rest.match(RUNTIME_HOME_WRAPPER_PATTERN)
+  const rt = parseOrcaRuntimeHomeCommand(stripped.rest)
   if (rt) {
-    const homeMatch = stripped.nonRuntimeHomeOnly
-      ? null
-      : rt[1].trim().match(RUNTIME_HOME_FALLBACK_PATTERN)
-    const homeFb = homeMatch
-      ? sameRuntimeHomeFallbacks(
-          parseOrcaPosixFallback(homeMatch[1]),
-          parseOrcaPosixFallback(homeMatch[2])
-        )
-      : null
-    const winFb = parseOrcaRuntimeHomeWindowsBranch(rt[2], ctx, parsers)
-    const posixBranch = parseManagedPosixIfWrapper(rt[3], ctx, parsers, { runtimeHome: true })
+    const [missing, winScript, psInv, psFb, winFallback, posix] = rt
+    if (stripped.nonRuntimeHomeOnly || !parsers.isManagedScriptPath(winScript, ctx.scriptNames)) {
+      return false
+    }
+    const homeFb = parseRuntimeHomeFallback(missing)
+    const winFb = sameRuntimeHomeFallbacks(
+      parseOrcaPosixFallback(psFb),
+      parseOrcaPosixFallback(winFallback)
+    )
+    const posixBranch = parseManagedPosixIfWrapper(posix, ctx, parsers, { runtimeHome: true })
     const fb = sameRuntimeHomeFallbacks(
       sameRuntimeHomeFallbacks(homeFb, winFb),
       posixBranch?.fallback ?? null
     )
     return (
       fb !== null &&
+      isManagedPowerShellEncodedCommand(psInv, ctx, fb.reply ?? null) &&
       posixBranch !== null &&
       (!stripped.hasPaneExit || (stripped.paneExitReply === fb.reply && !fb.isNoDrainExit)) &&
       (!fb.isNoDrainExit || posixBranch.hasPaneGuard) &&

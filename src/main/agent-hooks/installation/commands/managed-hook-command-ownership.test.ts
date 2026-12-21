@@ -257,6 +257,84 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         )}; echo user`
       )
     ).toBe(false)
+
+    // Edited extra args, unknown Copilot events, mismatched/non-.orca PS, sibling args, and adversarial runtime-home inputs stay user-owned.
+    const matchesGrok = createManagedCommandMatcher('grok-hook.cmd')
+    const matchesClaudeCmd = createManagedCommandMatcher('claude-hook.cmd')
+    const grokPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\grok-hook.cmd'
+    for (const edited of [
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& if exist ${grokPath} (call ${grokPath} mine 2^>nul ^|^| exit /b 0)`,
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
+      `C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
+      `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist '${grokPath}' (call '${grokPath}' mine 2>nul || exit /b 0)`,
+      `C:\\Windows\\System32\\cmd.exe /d /c ${grokPath} mine`,
+      wrapWindowsHookCommand(grokPath, {}, { args: ['mine'] }),
+      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath '${grokPath}' -PathType Leaf) { & 'C:\\Users\\dev\\.orca\\agent-hooks\\other.cmd'; exit $LASTEXITCODE }`,
+      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
+    ]) {
+      expect(matchesGrok(edited), edited).toBe(false)
+      expect(removeManagedCommands([{ command: edited }], matchesGrok), edited).toHaveLength(1)
+    }
+    expect(
+      matchesCopilot(
+        'C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd (call C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd mine 2>nul || exit /b 0) else (echo {})"'
+      )
+    ).toBe(false)
+    const directPreserved = [
+      { command: grokPath, args: ['--custom'] },
+      { command: 'sh', args: ['-c', '/opt/team/agent-hooks/claude-hook.sh'] },
+      { command: 'C:\\Tools\\agent-hooks\\orca-agent-hook.exe', args: ['claude'] }
+    ]
+    expect(removeManagedCommands(directPreserved, matchesGrok)).toEqual(directPreserved)
+    expect(removeManagedCommands(directPreserved, matchesClaudeCmd)).toEqual(directPreserved)
+    const cSp = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
+    const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
+    const badClaude = [
+      wrapWindowsHookCommand(cSp, {}, { fallbackStdout: '{}' }).replace(
+        /^[^\s]+/,
+        'X:/Tools/pwsh.exe'
+      ),
+      wrapWindowsHookCommand(cSp, { ORCA_MY_TEAM: 'X' }, { fallbackStdout: '{}' }),
+      "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }",
+      rt.replaceAll(
+        '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
+        '/tmp/agent-hooks/claude-hook.cmd'
+      ),
+      `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`,
+      rt
+        .replace('win32*) ', `win32*) ${' ;; *) x'.repeat(2000)}`)
+        .replace(' ;; esac; else case', ' ;; bad; else case'),
+      `${rt.slice(0, rt.lastIndexOf(' ;; *) ') + 7)}if ${'[ -n "${HOME-}" ]; then /agent-hooks/claude-hook.sh; elif '.repeat(2000)}bad; then bad; fi ;; esac; fi`,
+      `${rt.slice(0, rt.indexOf('; else ', rt.indexOf('-EncodedCommand ')) + 7)}${rt.slice(rt.indexOf('; fi; else '))}`
+    ]
+    expect(badClaude.some(matchesClaudeCmd)).toBe(false)
+    const cs = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\cursor-hook.cmd'
+    const cP = getCursorWindowsManagedCommand(cs, 'beforeSubmitPrompt')
+    const cS = getCursorWindowsManagedCommand(cs, 'stop')
+    const editE = (cmd: string, a: string, b: string) =>
+      cmd.replace(/([A-Za-z0-9+/=]+)$/, (x) =>
+        Buffer.from(Buffer.from(x, 'base64').toString('utf16le').replace(a, b), 'utf16le').toString(
+          'base64'
+        )
+      )
+    const ct = '{"continue":true}'
+    expect(matchesCursor(cP) && matchesCursor(cS)).toBe(true)
+    expect(
+      [
+        wrapWindowsHookCommand(
+          cs,
+          { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":false}' },
+          { fallbackStdout: ct }
+        ),
+        cP.replace(`echo ${ct}`, 'echo {}'),
+        editE(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
+        editE(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
+        editE(cP, `LASTEXITCODE }; Write-Output '${ct}'`, "LASTEXITCODE }; Write-Output '{}'"),
+        editE(cS, "RESPONSE = '{}'", `RESPONSE = '${ct}'`),
+        editE(cS, "$env:ORCA_CURSOR_HOOK_RESPONSE = '{}'; ", ''),
+        editE(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
+      ].some(matchesCursor)
+    ).toBe(false)
   })
 
   it('keeps v1.4.316 downgrade compatibility and handler count 1 across new->old->new', () => {
@@ -318,6 +396,13 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ['silent POSIX', 'grok-hook.sh', oldG, wrapPosixHookCommand(gp), M('grok-hook.sh')],
       ['PostCompact', 'claude-hook.sh', oldPc, nPc, M('claude-hook.sh')],
       ['statusline', 'claude-statusline.sh', oldSl, nSl, M('claude-statusline.sh')],
+      [
+        'statusline held stdin',
+        'claude-statusline.sh',
+        oldSl,
+        wrapRuntimeHomeHookCommand('claude-statusline', { stdinMayStayOpen: true }),
+        M('claude-statusline.sh')
+      ],
       ['agy PreToolUse', 'antigravity-hook.sh', oldA, getAgyPosix(ap, preEv), mAgy],
       ['agy TUI', 'antigravity-tui-state.sh', oldT, getAgyTui(tp), M('antigravity-tui-state.sh')]
     ]
@@ -412,7 +497,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       expect(removeManagedCommands(list, matcher)[0]?.hooks, l).toEqual([u])
     }
 
-    const cCmd = 'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd'
+    const cCmd = 'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd'
     const cWin = getCursorWindowsManagedCommand(cCmd, 'beforeSubmitPrompt')
     const [, cPfx, cB64] = cWin.match(/^(.*-EncodedCommand\s+)([A-Za-z0-9+/=]+)$/i)!
     const moved = `${cPfx}${Buffer.from(Buffer.from(cB64, 'base64').toString('utf16le').replace(`; Write-Output '{"continue":true}'; if (`, '; if (').replace('[Console]::In.ReadToEnd() | Out-Null; ', `[Console]::In.ReadToEnd() | Out-Null; Write-Output '{"continue":true}'; `), 'utf16le').toString('base64')}`

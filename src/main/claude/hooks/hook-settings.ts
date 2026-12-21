@@ -106,7 +106,7 @@ function getScriptBaseName(scriptPath: string): string {
 
 export function getManagedCommand(
   scriptPath: string,
-  options: { neutralJsonWhenMissing?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean; stdinMayStayOpen?: boolean } = {}
 ): string {
   return wrapRuntimeHomeHookCommand(getScriptBaseName(scriptPath), options)
 }
@@ -133,11 +133,11 @@ export function getManagedLifecycleHook(
     if (guard) {
       return guard
     }
-    // Unsafe exec paths (e.g. space + `%`) or non-exec string hooks use the cross-shell encoded guard.
+    // Pre-exec or non-exec string hooks use the shell-neutral cmd guard (Git Bash + PowerShell) without PowerShell startup.
     return {
       type: 'command',
       command: wrapWindowsGuardedBatchHookCommand(nativeHookPath, {
-        quoting: 'encoded-only',
+        quoting: 'shell-neutral',
         args: [agent],
         fallbackStdout: '{}'
       }),
@@ -155,12 +155,12 @@ export function getManagedLifecycleHook(
   return getWindowsManagedLifecycleHook(scriptPath)
 }
 
-// Some compatible consumers ignore args, so keep the invocation self-contained.
+// Some compatible consumers ignore args, so keep the invocation self-contained across Git Bash and PowerShell.
 export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandConfig {
   return {
     type: 'command',
     command: wrapWindowsGuardedBatchHookCommand(scriptPath, {
-      quoting: 'quoted',
+      quoting: 'shell-neutral',
       fallbackStdout: '{}'
     }),
     timeout: MANAGED_HOOK_TIMEOUT_SECONDS
@@ -170,7 +170,7 @@ export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandC
 function getWindowsPowerShellLifecycleCommand(scriptPath: string): string {
   const scriptFileName = win32.basename(scriptPath)
   const quotedRelativePath = quotePowerShellLiteral(`.orca\\agent-hooks\\${scriptFileName}`)
-  return `${buildWindowsPowerShellPaneGuard('{}')}$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; [Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0`
+  return `${buildWindowsPowerShellPaneGuard('{}')}$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
 }
 
 export function hasSameManagedHookInvocation(

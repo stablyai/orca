@@ -329,6 +329,16 @@ describe('wrapWindowsHookCommand', () => {
       })
 
       expect(result.code).toBe(7)
+
+      const noPaneEnv = buildIsolatedEnv(tmpDir, { ORCA_WRAP_TEST: 'expanded' })
+      const noPaneResult = runProcessSync({
+        program: 'cmd.exe',
+        args: ['/d', '/c', wrapWindowsHookCommand(scriptPath)],
+        env: noPaneEnv,
+        timeoutMs: 5000
+      })
+
+      expect(noPaneResult.code).toBe(0)
     }
   )
 })

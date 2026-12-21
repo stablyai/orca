@@ -11,20 +11,21 @@ import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import { wrapWindowsGuardedBatchHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { buildWindowsGuardedCmdHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import { getManagedCommand } from './hook-settings'
 
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
 const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 
-// Encoded pane guard survives Claude's Git Bash and PowerShell statusLine hosts without starting the script outside Orca.
+// Guard cmd-safe paths across Git Bash and PowerShell without per-tick PowerShell startup; unsafe paths stay non-draining on runtime-home.
 export function getManagedStatusLineCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsGuardedBatchHookCommand(scriptPath, {
-        quoting: 'encoded-only',
-        stdinMayStayOpen: true
-      })
-    : getManagedCommand(scriptPath)
+  if (process.platform !== 'win32') {
+    return getManagedCommand(scriptPath)
+  }
+  return (
+    buildWindowsGuardedCmdHookCommand(scriptPath, { quoting: 'shell-neutral' }) ??
+    getManagedCommand(scriptPath, { stdinMayStayOpen: true })
+  )
 }
 
 // Forward live usage without OAuth polling; emit no stdout to preserve the terminal statusline.
