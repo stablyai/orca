@@ -208,7 +208,14 @@ export function recoverGoogleSetupCards(
     Object.values(run.cardWrites).some((write) => write.chat === chat)
   ) {
     try {
-      restoreGoogleSetupCard(chat, run)
+      if (run.state === 'running') {
+        restoreGoogleSetupCard(chat, run)
+      } else if (run.state === 'done' || run.state === 'failed') {
+        const card = run.state === 'done' ? 'connected' : 'progress'
+        if (run.cardWrites[card]?.chat === chat) {
+          postCards(chat, run, [{ botId: run.botId, runId: run.id, card }])
+        }
+      }
     } catch (error) {
       console.warn('[bots] could not recover Google setup delivery', error)
     }
@@ -274,7 +281,12 @@ export function writeGoogleSetupCards(
 ): GoogleSetupCardRef[] {
   const due = googleSetupCardsDue(prev, next)
   if (due.length === 0) {
-    restoreGoogleSetupCard(chatSessionId, next)
+    // Repairing an older delivery must not interrupt notification of an already saved answer.
+    try {
+      restoreGoogleSetupCard(chatSessionId, next)
+    } catch (error) {
+      console.warn('[bots] could not restore Google setup card', error)
+    }
   } else if (chatSessionId) {
     postCards(chatSessionId, next, due)
   }
