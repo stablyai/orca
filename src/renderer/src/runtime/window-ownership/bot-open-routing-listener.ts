@@ -199,6 +199,10 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
+  if (target.kind === 'home' || target.kind === 'item') {
+    // A window main just opened takes this at boot, before the home's folder is in the store.
+    await waitForWorkspaceSessionReady()
+  }
   const bot = await resolveTargetBot(request)
   if (!bot) {
     return
@@ -229,11 +233,11 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         )
       )
       return
+    case 'home':
     case 'item':
-      runFromOwnerRouting(() => {
-        openBotHome(bot)
-        openBotItem(bot, target.uid)
-      })
+      if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
+        runFromOwnerRouting(() => openBotItem(bot, target.uid))
+      }
       return
     case 'itemNumber': {
       const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
@@ -251,7 +255,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
       return
-    case 'people': {
+    case 'people':
       runFromOwnerRouting(() => {
         if (openBotHome(bot)) {
           const store = useAppStore.getState()
@@ -259,7 +263,6 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
           store.setRightSidebarOpen(true)
         }
       })
-    }
   }
 }
 

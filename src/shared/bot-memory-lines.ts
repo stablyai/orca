@@ -227,22 +227,24 @@ export function onlyBotMemoryFactsChanged(before: string, after: string): boolea
 
 /** The facts `after` has that `before` hasn't, and the reverse. */
 export function botMemoryChange(before: string, after: string): BotMemoryChange {
-  const only = (from: string, other: string): BotMemoryLine[] => {
-    const keys = new Set(lineKeys(splitLines(other).lines))
+  const afterKeys = new Set<string | null>()
+  const only = (from: string, other: string | typeof afterKeys, collect?: typeof afterKeys) => {
+    const keys = typeof other === 'string' ? new Set(lineKeys(splitLines(other).lines)) : other
     const lines: BotMemoryLine[] = []
     let previous: string | null = null
     const rows = splitLines(from).lines
     const rowKeys = lineKeys(rows)
-    for (const [index, raw] of rows.entries()) {
+    for (let index = 0; index < rows.length; index++) {
       const key = rowKeys[index]
+      collect?.add(key)
       if (key !== null && !keys.has(key)) {
-        lines.push({ line: raw, after: previous })
+        lines.push({ line: rows[index], after: previous })
       }
-      previous = raw.trim() === '' ? previous : raw
+      previous = rows[index].trim() === '' ? previous : rows[index]
     }
     return lines
   }
-  return { added: only(after, before), removed: only(before, after) }
+  return { added: only(after, before, afterKeys), removed: only(before, afterKeys) }
 }
 
 /** `text` with `change` made: its removed facts gone, and each added one not already there where
