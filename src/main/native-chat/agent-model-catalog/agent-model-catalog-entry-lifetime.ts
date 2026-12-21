@@ -1,4 +1,4 @@
-import { confirmedObservationEntry, withObservationFrom } from './agent-model-catalog-observation'
+import { observedScopeEntry } from './agent-model-catalog-observation'
 import {
   isPersistedAgentModelCatalogEntryFresh,
   withAgentModelCatalogVerification
@@ -41,46 +41,6 @@ export function agentModelCatalogEntryIsStale(
     now >= (entry.seen?.relistAfter ?? Infinity) ||
     agentModelListingExpired(entry, now)
   )
-}
-
-export function evictAgentModelCatalogEntries(
-  entries: Map<string, AgentModelCatalogEntry>,
-  dueEntries: Set<string>,
-  partialAttempts: Map<string, { agent: string; at: number }>,
-  cap: number,
-  retiredObservations: Set<string>
-): boolean {
-  const before = entries.size
-  for (const key of entries.keys()) {
-    if (entries.size <= cap) {
-      break
-    }
-    entries.delete(key)
-    dueEntries.delete(key)
-    partialAttempts.delete(key)
-    retiredObservations.delete(key)
-  }
-  return entries.size < before
-}
-
-export function retireAgentModelCatalogObservations(
-  entries: ReadonlyMap<string, AgentModelCatalogEntry>,
-  dueEntries: Set<string>,
-  retiredObservations: Set<string>,
-  partialAttempts: Map<string, { agent: string; at: number }>,
-  agent: string
-): void {
-  for (const entry of entries.values()) {
-    if (entry.agent === agent) {
-      dueEntries.add(entry.fingerprint)
-      retiredObservations.add(entry.fingerprint)
-    }
-  }
-  for (const [key, attempt] of partialAttempts) {
-    if (attempt.agent === agent) {
-      partialAttempts.delete(key)
-    }
-  }
 }
 
 export function agentModelCatalogLaunchAgents(
@@ -133,8 +93,8 @@ function writeAgentModelCatalogSuccess(
     inputStampFor: (fingerprint: string) => string | null | undefined
     persistence: AgentModelCatalogPersistence | null
     evict: () => void
-    // Per-scope sequence high-water mark; survives eviction of the listing that carried it.
-    observationSeqs: Map<string, number>
+    // Strictly above every sequence issued before, by any scope or earlier run; undefined when none can be.
+    nextObservationSeq: (floor?: number) => number | undefined
   },
   fingerprint: string,
   agent: string,
@@ -188,6 +148,14 @@ function writeAgentModelCatalogSuccess(
       agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(observed))
   const stamp = state.inputStampFor(fingerprint) ?? undefined
   const now = state.now()
+  // A complete, settled, non-fallback listing. A cached read, an incomplete listing, a failure or an
+  // offline fallback is none.
+  const completeListing =
+    settled &&
+    accountKnown &&
+    !offlineFallback &&
+    !success.unavailable &&
+    (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
   let entry = observed
   if (source === 'live') {
     entry = withAgentModelCatalogVerification(observed, previous?.inputStamp, previous?.verifiedAt)
@@ -198,13 +166,7 @@ function writeAgentModelCatalogSuccess(
       previous !== undefined &&
       !agentModelListingExpired(previous, now) &&
       isPersistedAgentModelCatalogEntryFresh(previous, now, state.persistenceTtlMs)
-    const verified =
-      settled &&
-      accountKnown &&
-      !offlineFallback &&
-      success.canPersistVerification !== false &&
-      !success.unavailable &&
-      (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
+    const verified = completeListing && success.canPersistVerification !== false
     if (verified && stamp !== undefined) {
       // Renew against the last admitted save, not the latest in-memory listing.
       const last = keepPreviousVerification ? previous?.verifiedAt : undefined
@@ -219,28 +181,14 @@ function writeAgentModelCatalogSuccess(
       entry = withAgentModelCatalogVerification(observed)
     }
   }
-  // The observation belongs to the scope: a retired or rebuilt listing keeps the scope's history.
-  entry = withObservationFrom(entry, previous) ?? entry
-  // Only a complete, settled, non-fallback discovery probe is an observation. A cached read,
-  // an incomplete listing, a failure or an offline fallback never reaches this point as one.
-  const confirmed =
-    source === 'discovery' &&
-    settled &&
-    accountKnown &&
-    !offlineFallback &&
-    !success.unavailable &&
-    (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
-  // A seeded copy of another listing describes the scope without probing it, so it never confirms.
-  if (confirmed && probed) {
-    const lastSequence = Math.max(
-      previous?.observationSeq ?? 0,
-      state.observationSeqs.get(fingerprint) ?? 0
-    )
-    entry = confirmedObservationEntry(entry, lastSequence, state.now())
-  }
-  if (entry?.observationSeq !== undefined) {
-    state.observationSeqs.set(fingerprint, entry.observationSeq)
-  }
+  // Only a complete discovery probe of the scope itself is an observation; a seeded copy of
+  // another listing describes the scope without probing it, so it never confirms.
+  entry = observedScopeEntry(
+    entry,
+    previous,
+    source === 'discovery' && completeListing && probed,
+    state
+  )
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)

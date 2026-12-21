@@ -24,17 +24,29 @@ export function withObservationFrom(
 }
 
 /**
- * Records one confirmed observation of the scope. The sequence advances from the scope's own
- * recorded value, so it cannot run backwards across concurrent probes or restarts.
+ * Records one confirmed observation of the scope under a sequence the store issued for it, which is
+ * above any the scope or an earlier run carried, so it cannot run backwards across probes or restarts.
  */
 export function confirmedObservationEntry(
   entry: AgentModelCatalogEntry,
-  lastSequence: number | undefined,
+  observationSeq: number,
   now: number
 ): AgentModelCatalogEntry {
-  return {
-    ...entry,
-    confirmedAt: now,
-    observationSeq: (lastSequence ?? 0) + 1
-  }
+  return { ...entry, confirmedAt: now, observationSeq }
+}
+
+/**
+ * The entry as the scope's history leaves it: a retired or rebuilt listing keeps the scope's
+ * observation, and a confirmed probe records a new one. Without a sequence nothing can prove the
+ * observation, so it is not recorded as one.
+ */
+export function observedScopeEntry(
+  entry: AgentModelCatalogEntry,
+  previous: AgentModelCatalogEntry | undefined,
+  confirmed: boolean,
+  clock: { now: () => number; nextObservationSeq: (floor?: number) => number | undefined }
+): AgentModelCatalogEntry {
+  const kept = withObservationFrom(entry, previous) ?? entry
+  const sequence = confirmed ? clock.nextObservationSeq(previous?.observationSeq) : undefined
+  return sequence === undefined ? kept : confirmedObservationEntry(kept, sequence, clock.now())
 }

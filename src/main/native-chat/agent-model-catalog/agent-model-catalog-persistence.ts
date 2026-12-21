@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import { KeyedJsonRowCache } from '../../sqlite/row-cache/keyed-json-row-cache'
 import { nextRetryDelayMs } from '../../sqlite/row-cache/row-cache-failure'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import { createAgentModelCatalogObservationLedger } from './agent-model-catalog-observation-ledger'
+import type { AgentModelCatalogObservationLedger } from './agent-model-catalog-observation-sequence'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import {
   catalogRow,
@@ -27,6 +29,8 @@ export type AgentModelCatalogPersistence = {
   ) => void
   /** Flush at quit because the delayed-save timer is unref'd. */
   flush: () => Promise<void>
+  /** Where observation sequences are reserved; without one a durable store issues none. */
+  observationLedger?: AgentModelCatalogObservationLedger
 }
 
 /** One row per catalog entry, so a save writes only the entries whose listing changed. */
@@ -179,6 +183,7 @@ export function createAgentModelCatalogFilePersistence(
       schedule(SAVE_COALESCE_MS)
     },
     flush,
+    observationLedger: createAgentModelCatalogObservationLedger(directory),
     /** Saves what is pending once and releases the database; a later save writes per call. */
     async close() {
       await flush()

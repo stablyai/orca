@@ -1,13 +1,15 @@
 import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
+import {
+  evictAgentModelCatalogEntries,
+  retireAgentModelCatalogObservations
+} from './agent-model-catalog-scope-retirement'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
-  evictAgentModelCatalogEntries,
   invalidateAgentModelCatalogVerification,
   recordAgentModelCatalogConfiguredDefault,
   recordAgentModelCatalogProbeFailure,
   createAgentModelCatalogSuccessWriter,
-  retireAgentModelCatalogObservations,
   agentModelCatalogLaunchAgents,
   agentModelCatalogEntryIsStale
 } from './agent-model-catalog-entry-lifetime'
@@ -16,7 +18,6 @@ import {
   hydratePersistedAgentModelCatalogEntries
 } from './agent-model-catalog-hydration'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-export type { AgentModelCatalogProbe } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type {
   AgentModelCatalogConfiguredChoice,
@@ -25,30 +26,12 @@ import type {
   AgentModelCatalogSuccess
 } from './agent-model-catalog-entry'
 
-export type {
-  AgentModelCatalogEntry,
-  AgentModelCatalogListing,
-  AgentModelCatalogLiveListing,
-  AgentModelCatalogSource,
-  AgentModelCatalogSuccess
-} from './agent-model-catalog-entry'
-export { withLiveCatalogListing } from './agent-model-catalog-entry'
+export * from './agent-model-catalog-store-exports'
 import {
-  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   AgentModelCatalogFailures,
   type AgentModelCatalogFailure
 } from './agent-model-catalog-failures'
-import {
-  AGENT_MODEL_CATALOG_PICKER_WAIT_MS,
-  AgentModelCatalogListingWaiters
-} from './agent-model-catalog-listing-waiters'
-
-export {
-  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
-  AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
-  AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-}
-export type { AgentModelCatalogFailure }
+import { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 
 export const AGENT_MODEL_CATALOG_MAX_ENTRIES = 256
 
@@ -59,11 +42,14 @@ import {
   type AgentModelCatalogListingBudget,
   type InFlightListing
 } from './agent-model-catalog-lister'
-export type { AgentModelCatalogSessionAccess } from './agent-model-catalog-lister'
+import {
+  createAgentModelCatalogObservationSequence,
+  type AgentModelCatalogObservationSequence
+} from './agent-model-catalog-observation-sequence'
 
 export class AgentModelCatalogStore {
   private readonly entries = new Map<string, AgentModelCatalogEntry>()
-  private readonly observationSeqs = new Map<string, number>()
+  private readonly observationSequence: AgentModelCatalogObservationSequence
   readonly failures: AgentModelCatalogFailures
   private readonly refreshes = new Map<string, InFlightListing>()
   private readonly listingWaiters = new AgentModelCatalogListingWaiters(
@@ -84,8 +70,9 @@ export class AgentModelCatalogStore {
   readonly now: () => number
   private readonly persistenceTtlMs: number
 
-  constructor(options?: { now?: () => number; persistenceTtlMs?: number }) {
+  constructor(options?: { now?: () => number; persistenceTtlMs?: number; durable?: boolean }) {
     this.now = options?.now ?? Date.now
+    this.observationSequence = createAgentModelCatalogObservationSequence(options?.durable === true)
     this.persistenceTtlMs = options?.persistenceTtlMs ?? AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
     this.failures = new AgentModelCatalogFailures(this.now)
     this.inputs = new AgentModelCatalogInputs({
@@ -114,6 +101,7 @@ export class AgentModelCatalogStore {
   /** In-process listings take precedence over hydrated entries. */
   async attachPersistence(persistence: AgentModelCatalogPersistence): Promise<void> {
     this.persistence = persistence
+    this.observationSequence.attach(persistence.observationLedger)
     const loaded = await persistence.load()
     if (
       this.persistence === persistence &&
@@ -239,7 +227,7 @@ export class AgentModelCatalogStore {
 
   private readonly lifetimeState = () => ({
     entries: this.entries,
-    observationSeqs: this.observationSeqs,
+    nextObservationSeq: (floor?: number) => this.observationSequence.next(floor),
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,
     failures: this.failures,
@@ -358,4 +346,4 @@ export class AgentModelCatalogStore {
   }
 }
 
-export const agentModelCatalogStore = new AgentModelCatalogStore()
+export const agentModelCatalogStore = new AgentModelCatalogStore({ durable: true })

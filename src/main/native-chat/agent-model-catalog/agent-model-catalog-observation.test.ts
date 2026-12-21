@@ -63,7 +63,8 @@ it('the observation survives a restart and the sequence continues from it', asyn
   expect(restarted.get(FINGERPRINT)?.observationSeq).toBe(2)
   restarted.relistScope(FINGERPRINT)
   await probe(restarted, complete())
-  expect(restarted.get(FINGERPRINT)?.observationSeq).toBe(3)
+  // A restart resumes above the earlier run's whole reservation, skipping but never reusing numbers.
+  expect(restarted.get(FINGERPRINT)?.observationSeq).toBeGreaterThan(2)
 })
 
 it('a cached read is not an observation', async () => {
@@ -150,5 +151,5 @@ it('the sequence keeps increasing after its listing is evicted from the catalog'
   }
   expect(store.observation('scope-evict')).toBeNull()
   await store.refresh('scope-evict', 'codex', async () => listing)
-  expect(store.observation('scope-evict')?.observationSeq).toBe(3)
+  expect(store.observation('scope-evict')?.observationSeq).toBeGreaterThan(2)
 })
