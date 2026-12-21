@@ -1,3 +1,4 @@
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionEndedChild } from '../host/structured-agent-session-host-types'
 import { endedProviderRelayCursor } from '../../../provider-relay/provider-relay-ended-cursor'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
@@ -7,6 +8,7 @@ export type ReplayProgress = {
   submissionId: string
   cursor: string
   ending: StructuredAgentSessionEndedChild
+  stopWatching?: () => void
 }
 
 export async function stalledStructuredAgentReplay(
@@ -27,8 +29,9 @@ export async function stalledStructuredAgentReplay(
     return false
   }
   const record = context.deps.store.getRecord(sessionId)
-  const cursor = record ? await lock.wait(endedProviderRelayCursor(record)) : null
-  return lock.commit(async () => {
+  const observed = record ? await lock.wait(endedProviderRelayCursor(record)) : null
+  const cursor = observed?.cursor ?? null
+  const stalled = await lock.commit(async () => {
     if (
       context.sessions.get(sessionId) !== session ||
       session.child ||
@@ -37,6 +40,7 @@ export async function stalledStructuredAgentReplay(
       return false
     }
     const previous = session.replayProgress
+    previous?.stopWatching?.()
     const stalled =
       cursor !== null &&
       previous?.submissionId === submissionId &&
@@ -49,4 +53,75 @@ export async function stalledStructuredAgentReplay(
     }
     return stalled
   })
+  const previous = session.replayProgress
+  if (!stalled || !observed || !previous) {
+    return false
+  }
+  const current = () =>
+    context.sessions.get(sessionId) === session &&
+    session.replayProgress === previous &&
+    session.lastEndedChild === ended &&
+    !session.child
+  let stopRelay = () => {}
+  let stopJournal = () => {}
+  let stopped = false
+  const stop = () => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    stopRelay()
+    stopJournal()
+    if (previous.stopWatching === stop) {
+      previous.stopWatching = undefined
+    }
+  }
+  const wake = () => {
+    stop()
+    if (current()) {
+      context.wakeDelivery?.(sessionId)
+    }
+  }
+  previous.stopWatching = stop
+  stopJournal = context.sessions.observeConversationPublications(sessionId, {
+    next: (hint) => {
+      if (!current() || hint.kind === 'detach' || hint.kind === 'end') {
+        stop()
+        return
+      }
+      if (hint.kind === 'commit' && hint.commit?.inputChanged) {
+        void context
+          .serialize(sessionId, async () => {
+            const entry = await session.journal.reads.submission(submissionId)
+            if (!current() || !entry || !isQueuedAgentJournalSubmission(entry)) {
+              stop()
+            }
+          })
+          .catch(stop)
+      }
+    },
+    error: stop
+  })
+  if (stopped) {
+    stopJournal()
+    return false
+  }
+  const watch = observed.watch(wake)
+  stopRelay = watch.stop
+  try {
+    const ready = await lock.wait(watch.ready)
+    return await lock.commit(async () => {
+      if (ready && !stopped && current()) {
+        return true
+      }
+      stop()
+      if (current()) {
+        previous.ending = ended
+      }
+      return false
+    })
+  } catch (error) {
+    stop()
+    throw error
+  }
 }

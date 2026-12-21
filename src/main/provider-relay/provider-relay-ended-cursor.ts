@@ -1,3 +1,4 @@
+import { watchProviderRelayProgress } from './provider-relay-progress-watch'
 import { currentPlacement } from './provider-relay-placed-records'
 import { providerRelayRoute } from './provider-relay-route'
 import { providerRelayInstanceClient } from './provider-relay-instance-signals'
@@ -7,9 +8,10 @@ import {
 } from './provider-relay-launch-inventory'
 import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
-export async function endedProviderRelayCursor(
-  record: ProviderRelayRunRecord
-): Promise<string | null> {
+export async function endedProviderRelayCursor(record: ProviderRelayRunRecord): Promise<{
+  cursor: string
+  watch: (wake: () => void) => { stop: () => void; ready: Promise<boolean> }
+} | null> {
   const route = providerRelayRoute()
   const placement = currentPlacement(record)
   if (!route || placement?.kind !== 'relayed') {
@@ -21,6 +23,7 @@ export async function endedProviderRelayCursor(
     client && (await lookupProviderRelayInstance(client, instance, placement.relayId, true, true))
   const info = observed?.info
   if (
+    !client?.getDaemonIdentity()?.providerRelayProgress ||
     !observed?.fresh ||
     !observed.sameStart ||
     !info?.exit ||
@@ -28,5 +31,20 @@ export async function endedProviderRelayCursor(
   ) {
     return null
   }
-  return JSON.stringify([instance, placement.relayId, info.ackedSeq, info.nextSeq])
+  return {
+    cursor: JSON.stringify([
+      instance,
+      placement.relayId,
+      info.ackedSeq,
+      info.nextSeq,
+      info.outputEnded === true
+    ]),
+    watch: (wake) =>
+      watchProviderRelayProgress(
+        client,
+        placement.relayId,
+        [info.ackedSeq, info.nextSeq, info.outputEnded === true],
+        wake
+      )
+  }
 }

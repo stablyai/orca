@@ -1,5 +1,9 @@
+import { jsonObject } from '../../../../../shared/json-stream/json-value-property'
+import { Socket } from 'node:net'
+import { watchRelayProgress } from '../../../../daemon/provider-relay/provider-relay-progress-watch'
+import type { ProviderRelay } from '../../../../daemon/provider-relay/provider-relay'
 import { AgentSessionAcquisitionExitProvenError } from '../../acquisition/structured-agent-session-acquisition-errors'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   installProviderRelayRoute,
   registerReattachableProviderRelayAgent,
@@ -26,7 +30,7 @@ afterEach(async () => {
   installProviderRelayRoute(null)
 })
 
-it.each(['none', 'before-publish', 'parked-recovery'] as const)(
+it.each(['none', 'before-publish', 'parked-recovery', 'lease-release'] as const)(
   'retains one send across replay and advancement (transient acquisition failure: %s)',
   async (transient) => {
     let retained = false
@@ -40,6 +44,53 @@ it.each(['none', 'before-publish', 'parked-recovery'] as const)(
       outputEnded: true as const
     }
     const client = daemon(INSTANCE, () => (retained ? [tail] : []))
+    const events = new Set<(event: unknown) => void>()
+    const disconnects = new Set<(explicit: boolean) => void>()
+    const controlSocket = new Socket()
+    const streamSocket = new Socket()
+    const request = client.request.bind(client)
+    const identity = client.getDaemonIdentity()!
+    client.getDaemonIdentity = () => ({ ...identity, providerRelayProgress: true })
+    client.getAuthenticatedConnectionGeneration = () => 1
+    client.onEvent = (listener) => {
+      events.add(listener)
+      return () => {
+        events.delete(listener)
+      }
+    }
+    client.onConnectionClosed = (listener) => {
+      disconnects.add(listener)
+      return () => {
+        disconnects.delete(listener)
+      }
+    }
+    // No transport simulation of progress: daemon's one-shot registry sends the actual event.
+    streamSocket.write = (data) => {
+      const event: unknown = JSON.parse(String(data))
+      for (const listener of events) {
+        listener(event)
+      }
+      return true
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the progress registry reads only info/stdoutEnded and installs progressChanged.
+    const watched = { info: () => tail, stdoutEnded: true } as unknown as ProviderRelay
+    const relays = new Map([[tail.relayId, watched]])
+    client.request = async <T>(
+      type: string,
+      payload: unknown,
+      timeoutMs?: number,
+      signal?: AbortSignal
+    ): Promise<T> => {
+      if (type === 'relayWatch') {
+        watchRelayProgress(
+          relays,
+          { clientId: 'fixture', controlSocket, streamSocket, authenticatedPairEstablished: true },
+          jsonObject(payload) ?? {}
+        )
+        return request<T>(type, payload, timeoutMs, signal)
+      }
+      return request<T>(type, payload, timeoutMs, signal)
+    }
     registerReattachableProviderRelayAgent(tail.agent!, { provider: 'codex', opensEnded: true })
     installProviderRelayRoute({
       current: async () => client,
@@ -99,10 +150,24 @@ it.each(['none', 'before-publish', 'parked-recovery'] as const)(
       )
     }
     await exit(true)
+    let blockRelease = transient === 'lease-release'
+    const update = rig.store.updateRecord.bind(rig.store)
+    const release = vi.spyOn(rig.store, 'updateRecord').mockImplementation((id, transition) => {
+      if (blockRelease && transition.kind === 'release-surface') {
+        throw new Error('synthetic persistence unavailable')
+      }
+      return update(id, transition)
+    })
     await exit(true)
+    if (blockRelease) {
+      expect(rig.store.getRecord(SESSION)?.lease.claimStatus).toBe('live')
+      blockRelease = false
+    }
     expect(acquisitions).toBe(2)
     await conversationDelivery.loop.wake(SESSION)
     expect(acquisitions).toBe(2)
+    expect(rig.store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
+    release.mockRestore()
     expect(sessions.get(SESSION)?.child).toBeNull()
     expect(await rig.submission(queued.id)).toMatchObject({ dispatchState: 'pending' })
     expect((await rig.submission(queued.id))?.rejection).toBeUndefined()
@@ -137,8 +202,10 @@ it.each(['none', 'before-publish', 'parked-recovery'] as const)(
           Object.assign(new Error('temporary launch pressure'), { code: 'EAGAIN' })
         )
       )
-      await conversationDelivery.loop.wake(SESSION)
-      expect(recoveringFromPark).toBe(false)
+      for (const disconnected of disconnects) {
+        disconnected(false)
+      }
+      await eventually(() => expect(recoveringFromPark).toBe(false))
       expect(sessions.get(SESSION)!.lastEndedChild).toBe(ending)
       await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
       expect(acquisitions).toBe(3)
@@ -148,22 +215,28 @@ it.each(['none', 'before-publish', 'parked-recovery'] as const)(
     }
 
     tail.ackedSeq++
-    await conversationDelivery.loop.wake(SESSION)
-    expect(acquisitions).toBe(3 + recovered)
+    watched.progressChanged?.()
+    await eventually(() => expect(acquisitions).toBe(3 + recovered))
     await exit(true)
     expect(acquisitions).toBe(3 + recovered)
     tail.nextSeq++
-    await conversationDelivery.loop.wake(SESSION)
-    expect(acquisitions).toBe(4 + recovered)
+    watched.progressChanged?.()
+    await eventually(() => expect(acquisitions).toBe(4 + recovered))
     await exit(true)
     expect(acquisitions).toBe(4 + recovered)
     retained = false
-    await conversationDelivery.loop.wake(SESSION)
+    relays.delete(tail.relayId)
+    watched.progressChanged?.()
     await eventually(async () =>
       expect((await rig!.submission(queued.id))?.handedOverAt).toBeDefined()
     )
     await eventually(() => expect(delivered()).toEqual([other.id, queued.id]))
     await conversationDelivery.loop.wake(SESSION)
     expect(delivered()).toEqual([other.id, queued.id])
+    expect(watched.progressChanged).toBeUndefined()
+    expect(events.size).toBe(1)
+    expect(disconnects.size).toBe(0)
+    controlSocket.destroy()
+    streamSocket.destroy()
   }
 )

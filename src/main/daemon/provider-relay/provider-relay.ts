@@ -1,13 +1,6 @@
 import { ProviderRelayCloseState } from './provider-relay-close-state'
 import type { ProviderRelayOptions as RelayOptions } from './provider-relay-options'
-import type {
-  ProviderRelayAttachResult,
-  ProviderRelayDetachPolicy,
-  ProviderRelayExit,
-  ProviderRelayFailure,
-  ProviderRelayInfo,
-  ProviderRelayRecord
-} from '../protocol/daemon-provider-relay-protocol'
+import type * as protocol from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayPendingRequests } from './provider-relay-pending-requests'
 import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay-cut'
 import { providerRelayExit, type ProviderRelayStop } from './provider-relay-detached-cap'
@@ -22,13 +15,14 @@ const RELAY_TAKEN_OVER = 'Relay attach superseded by a detach or another attach'
 
 /** One daemon-owned agent: its stdout spool, unanswered requests, and the one client attached. */
 export class ProviderRelay {
+  progressChanged?: () => void
   readonly relayId: string
   readonly chatKey: string
   readonly spawnedAtMs = Date.now()
   readonly pending = new ProviderRelayPendingRequests(() => this.spool.ackedSeq)
   private readonly spool: ProviderRelaySpool
   private attachment: ProviderRelayAttachment | null = null
-  private exitStatus: ProviderRelayExit | null = null
+  private exitStatus: protocol.ProviderRelayExit | null = null
   /** Set by the idle stop or the detached cap before it closes the agent; its exit says which. */
   stoppedBy: ProviderRelayStop = null
   /** The client's own acks that gave up an open kept span (the daemon's ask at its file cap). */
@@ -41,7 +35,7 @@ export class ProviderRelay {
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
   private spoolPaused = false
-  private failure: ProviderRelayFailure | null = null
+  private failure: protocol.ProviderRelayFailure | null = null
   private readonly input: ProviderRelayInput
   /** The relay is kept until a client was actually sent its exit, so no outcome goes unseen. */
   private exitDelivered = false
@@ -139,7 +133,7 @@ export class ProviderRelay {
     clientId: string,
     stream: ProviderRelayStream,
     fromSeq: number
-  ): Promise<ProviderRelayAttachResult> {
+  ): Promise<protocol.ProviderRelayAttachResult> {
     void (this.closeRequested && (await this.closeState.waitForClose()))
     if (stream.socket.destroyed) {
       throw new Error('Relay attach stream closed')
@@ -194,7 +188,7 @@ export class ProviderRelay {
     }
   }
 
-  detach(clientId?: string, policy?: ProviderRelayDetachPolicy | null): Promise<void> {
+  detach(clientId?: string, policy?: protocol.ProviderRelayDetachPolicy | null): Promise<void> {
     if (clientId !== undefined && this.attachedClientId !== clientId) {
       return Promise.resolve()
     }
@@ -230,6 +224,7 @@ export class ProviderRelay {
     this.cut.record(seq, keepFrom, options)
     const ackedThrough = this.spool.ack(seq, keepFrom, options.held === true)
     this.stdoutPipe.syncReading()
+    this.progressChanged?.()
     return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
   }
 
@@ -253,7 +248,7 @@ export class ProviderRelay {
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 
-  info(): ProviderRelayInfo {
+  info(): protocol.ProviderRelayInfo {
     return {
       relayId: this.relayId,
       chatKey: this.chatKey,
@@ -272,6 +267,7 @@ export class ProviderRelay {
   }
 
   async dispose(): Promise<void> {
+    this.progressChanged?.()
     this.disposed = true
     this.idleStopPolicy.disarm()
     this.release()
@@ -283,7 +279,7 @@ export class ProviderRelay {
   }
 
   /** Output was lost, so the agent is ended with the reason rather than left to a chat that waits forever. */
-  private fail(reason: ProviderRelayFailure): void {
+  private fail(reason: protocol.ProviderRelayFailure): void {
     this.failure ??= reason
     // The agent may have exited already; its exit must still say why output stopped.
     if (this.exitStatus && !this.exitStatus.error) {
@@ -302,6 +298,7 @@ export class ProviderRelay {
       this.announceExitIfDone()
       void (!this.live && !this.attachment && this.spool.closeHandle())
       this.options.onSettled()
+      this.progressChanged?.()
     }
   }
 
@@ -313,6 +310,7 @@ export class ProviderRelay {
       this.idleStopPolicy.observeAgentLine(line)
     }
     this.spool.append(line, bytes)
+    this.progressChanged?.()
     this.stdoutPipe.syncReading()
   }
 
@@ -324,7 +322,7 @@ export class ProviderRelay {
     this.stdoutPipe.syncReading()
   }
 
-  private deliver(record: ProviderRelayRecord): void {
+  private deliver(record: protocol.ProviderRelayRecord): void {
     this.attachment?.sendLine('relayData', this.pending.answered.replayed(record))
   }
 

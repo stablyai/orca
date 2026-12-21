@@ -40,6 +40,15 @@ const SHIPPED: Record<number, string[]> = {
     'toolRelayFront',
     'providerRelayTypedDialogs',
     'providerRelayUnendableCap'
+  ],
+  76: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs',
+    'providerRelayUnendableCap',
+    'providerRelayProgress'
   ]
 }
 
