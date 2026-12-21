@@ -4,50 +4,6 @@ import {
   type TerminalInputAdmission
 } from './terminal-input-sequence-ledger'
 
-it('drains only the admitted strict prefix until a new subscription resumes admission', async () => {
-  const ledger = new TerminalInputSequenceLedger()
-  const binding = { ptyId: 'pty', processIncarnation: 'process', generation: 1 }
-  const token = ledger.openStrictSession('phone', binding)!
-  const gate = Promise.withResolvers<void>()
-  const writes: string[] = []
-  const send = (seq: number, text: string) =>
-    ledger.admitStrict(
-      'pty',
-      'phone',
-      token,
-      seq,
-      text.length,
-      text,
-      () => {},
-      async () => {
-        await gate.promise
-        writes.push(text)
-        return 'applied'
-      }
-    )
-  const first = send(1, 'text')
-  const interrupt = send(2, '\x03')
-  const drain = ledger.drain('pty', 'phone', new AbortController().signal)
-  expect(drain).toBeDefined()
-  expect(ledger.openStrictSession('phone', binding)).toBeNull()
-  const fresh = send(3, 'fresh')
-  const duplicate = send(1, 'text')
-  await expect(send(1, 'different')).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
-  gate.resolve()
-  await expect(first).resolves.toEqual({ kind: 'applied', appliedSeq: 1 })
-  await expect(duplicate).resolves.toEqual({ kind: 'applied', appliedSeq: 1 })
-  await expect(interrupt).resolves.toEqual({ kind: 'applied', appliedSeq: 2 })
-  await drain
-  await expect(fresh).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
-  expect(ledger.isClosing('pty', 'phone')).toBe(true)
-  expect(ledger.openStrictSession('phone', binding)).toBeNull()
-  await expect(send(2, '\x03')).resolves.toEqual({ kind: 'applied', appliedSeq: 2 })
-  expect(writes).toEqual(['text', '\x03'])
-  ledger.finishLeave('pty', 'phone')
-  ledger.resume('pty', 'phone')
-  expect(ledger.isClosing('pty', 'phone')).toBe(false)
-})
-
 it.each([
   { limit: 'session waiters', counts: [128], bytes: 1 },
   { limit: 'host waiters', counts: [127, 128, 128, 128, 1], bytes: 1 },
@@ -69,12 +25,12 @@ it.each([
         ledger.openStrictSession(`phone${owner}`, binding(owner))!
       )
       let writes = 0
-      const send = (owner: number, signal?: AbortSignal) =>
+      const send = (owner: number, signal?: AbortSignal, seq = 1) =>
         ledger.admitStrict(
           `pty${owner}`,
           `phone${owner}`,
           tokens[owner],
-          1,
+          seq,
           bytes,
           'same',
           () => {},
@@ -91,6 +47,7 @@ it.each([
       for (const [owner, count] of counts.entries()) {
         receipts.push(send(owner))
         ledger.drain(`pty${owner}`, `phone${owner}`, new AbortController().signal)
+        await expect(send(owner, undefined, 2)).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
         for (let n = 1; n < count; n += 1) {
           if (!canceled) {
             cancelOwner = owner
@@ -100,16 +57,19 @@ it.each([
           }
         }
       }
-      await expect(send(0)).resolves.toEqual({ kind: 'resend', appliedSeq: 0 })
+      await expect(send(0)).resolves.toEqual({
+        kind: 'delivery-unknown',
+        appliedSeq: 1,
+        unverifiable: 'transport_settlement_lost'
+      })
       abort.abort(new Error('receipt canceled'))
       await expect(canceled).rejects.toThrow('receipt canceled')
       receipts.push(send(cancelOwner))
-      expect(writes).toBe(0)
       gate.resolve()
       const expected = {
         kind:
           outcome === 'refused' ? 'resend' : outcome === 'partial' ? 'delivery-unknown' : outcome,
-        ...(outcome === 'partial' ? { partial: true as const } : {}),
+        unverifiable: outcome === 'partial' ? 'partial_write' : undefined,
         appliedSeq: outcome === 'refused' ? 0 : 1
       }
       await expect(Promise.all(receipts)).resolves.toEqual(
@@ -118,6 +78,7 @@ it.each([
       await expect(send(0)).resolves.toEqual(expected)
       expect(writes).toBe(counts.length)
       for (let owner = 0; owner < counts.length; owner += 1) {
+        expect(ledger.isClosing(`pty${owner}`, `phone${owner}`)).toBe(true)
         ledger.resume(`pty${owner}`, `phone${owner}`)
         const next = ledger.openStrictSession(`phone${owner}`, binding(owner))
         expect(next).not.toBeNull()

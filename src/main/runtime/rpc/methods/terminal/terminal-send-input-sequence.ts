@@ -136,14 +136,14 @@ export function withTerminalInputSequence(
         signal
       )
       .then((admission) => {
-        if (admission.partial) {
+        if (admission.unverifiable) {
           return {
             send: {
               handle: params.terminal,
               bytesWritten: 0,
               ...result?.send,
               accepted: false,
-              writeSettlement: writeUnverifiable('partial_write', true)
+              writeSettlement: writeUnverifiable(admission.unverifiable, true)
             }
           }
         }

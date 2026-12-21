@@ -19,7 +19,7 @@ export type TerminalInputWriteOutcome = 'applied' | 'refused' | 'delivery-unknow
 export type TerminalInputAdmission = {
   kind: 'applied' | 'delivery-unknown' | 'resend'
   appliedSeq: number
-  partial?: true
+  unverifiable?: 'partial_write' | 'transport_settlement_lost'
 }
 
 // Remember bounded unknown outcomes; duplicates older than that window also remain unknown.
@@ -138,26 +138,27 @@ export class TerminalInputSequenceLedger {
     const key = this.strictKey(ptyId, owner)
     const session = this.sessions.get(key)
     const strict = session?.strict
-    const refuse = () =>
-      Promise.resolve<TerminalInputAdmission>({
-        kind: 'resend',
-        appliedSeq: session?.appliedSeq ?? 0
-      })
+    const appliedSeq = session?.appliedSeq ?? 0
+    const refuse = () => Promise.resolve<TerminalInputAdmission>({ kind: 'resend', appliedSeq })
     if (!session || !strict || strict.token !== token) {
       return refuse()
     }
+    const uncertain = (unverifiable?: TerminalInputAdmission['unverifiable']) =>
+      Promise.resolve<TerminalInputAdmission>({
+        kind: 'delivery-unknown',
+        appliedSeq: seq,
+        unverifiable
+      })
     const pending = strict.pendingResults?.get(seq)
     if (pending && strict.fingerprints.get(seq) === fingerprint) {
       const release = reserveTerminalInputSequenceBudget(strict, this.strictBudget, bytes)
-      return release ? waitForPromiseWithSignal(pending, signal).finally(release) : refuse()
+      return release
+        ? waitForPromiseWithSignal(pending, signal).finally(release)
+        : uncertain('transport_settlement_lost')
     }
     const stopped = () =>
       strict.fingerprints.get(seq) === fingerprint && session.unknownSeqs.has(seq)
-        ? Promise.resolve<TerminalInputAdmission>({
-            kind: 'delivery-unknown',
-            appliedSeq: seq,
-            ...(strict.partialSeq === seq ? { partial: true as const } : {})
-          })
+        ? uncertain(strict.partialSeq === seq ? 'partial_write' : undefined)
         : refuse()
     if (strict.blocked) {
       return stopped()
@@ -226,16 +227,14 @@ export class TerminalInputSequenceLedger {
           return { kind: 'resend', appliedSeq: session.appliedSeq }
         }
         session.appliedSeq = seq
-        if (outcome === 'partial') {
-          strict.partialSeq = seq
-        }
         if (outcome !== 'applied') {
+          strict.partialSeq = outcome === 'partial' ? seq : undefined
           rememberUnknown(session, seq)
         }
         return {
           kind: outcome === 'partial' ? 'delivery-unknown' : outcome,
           appliedSeq: seq,
-          ...(outcome === 'partial' ? { partial: true as const } : {})
+          unverifiable: outcome === 'partial' ? 'partial_write' : undefined
         }
       })
       .finally(() => {
