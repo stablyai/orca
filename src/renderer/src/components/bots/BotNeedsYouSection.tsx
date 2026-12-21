@@ -120,11 +120,10 @@ function SessionNeedRow({
 }
 
 /** "Permission · Bash" when the tool is known, else what any approval says. */
-function permission(t: Translate, tool: string | null): string {
-  return tool
+const permission = (t: Translate, tool: string | null): string =>
+  tool
     ? t('bots.needs.permissionTool', 'Permission · {{tool}}', { tool })
     : t('bots.needs.permission', 'Permission needed')
-}
 
 /** A worker's terminal or a terminal run asks in its own pane. */
 const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
@@ -300,12 +299,9 @@ type GroupRow =
 
 /** A worker's own dot says it waits on a permission; a chat's prompt says so once read; a paired
  *  server's card always asks for one. */
-function knownApproval(need: BotNeedView): boolean {
-  return (
-    need.kind === 'paired-ask' ||
-    (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
-  )
-}
+const knownApproval = (need: BotNeedView): boolean =>
+  need.kind === 'paired-ask' ||
+  (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
 const itemKey = (item: BotItem): string => `item:${item.uid}`
 const NO_ITEMS: readonly BotItem[] = []
 
@@ -316,7 +312,7 @@ export function BotNeedsYouSection({
   renderItem,
   revealUid = null,
   offline = false,
-  showAll = false,
+  expansion,
   focusFallback,
   backRow = null
 }: {
@@ -330,8 +326,8 @@ export function BotNeedsYouSection({
   revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
-  /** Shows every row without the 5-row cap, e.g. while searching. */
-  showAll?: boolean
+  /** Controlled expansion state so a parent can keep it across unmounts (e.g. active search). */
+  expansion?: { open: boolean; onOpenChange: (open: boolean) => void }
   /** Takes focus when the focused row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
@@ -339,10 +335,12 @@ export function BotNeedsYouSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
-  const [expanded, setExpanded] = useState(() => {
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState(() => {
     const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
     return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
   })
+  const expanded = expansion ? expansion.open : uncontrolledExpanded
+  const setExpanded = expansion?.onOpenChange ?? setUncontrolledExpanded
   const { approvals, report: onApproval } = useApprovalReports()
   const rows = useMemo<GroupRow[]>(
     () => [
@@ -364,15 +362,16 @@ export function BotNeedsYouSection({
   const { cardRef, onFocus, onBlur } = focus
   // Only a group panel's row faces read whether their row is folded.
   const faces = useContext(BotGroupFacePicturesContext) !== null
-  const uncapped = offline || showAll
-  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: uncapped })
+  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
   const rowKeys = fold.ordered.map((r) => r.key)
   const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
-  if (!fold.folds && expanded && !uncapped) {
-    // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
-    // every row for now, so an opened group stays open for when the host is back.
-    setExpanded(false)
-  }
+  const resetExpanded = !fold.folds && expanded && !offline
+  // Too few rows to fold (including approval-adjusted cap): when they grow back, start folded again.
+  useLayoutEffect(() => {
+    if (resetExpanded) {
+      setExpanded(false)
+    }
+  }, [resetExpanded, setExpanded])
   if (rows.length === 0) {
     return null
   }

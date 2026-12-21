@@ -16,6 +16,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemTitleSnippet,
+  sameBotItemSearchMatch,
   type BotItemSearchMatch
 } from '../../../../../shared/bots/bot-items-search'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -126,7 +127,11 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   return (
     keys.length === Object.keys(before).length &&
     keys.every((key) =>
-      key === 'item' ? sameItem(prev.item, next.item, next.now) : Object.is(before[key], after[key])
+      key === 'item'
+        ? sameItem(prev.item, next.item, next.now)
+        : key === 'searchMatch'
+          ? sameBotItemSearchMatch(prev.searchMatch, next.searchMatch)
+          : Object.is(before[key], after[key])
     )
   )
 }

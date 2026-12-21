@@ -240,8 +240,8 @@
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/runtime-home-service-legacy-migration.ts
 9 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
-8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts
-2 src/main/codex-accounts/runtime-home/routing/runtime-home-service-pinned-home.ts # +2: a pinned Codex launch reuses the existing sync managed-home preparation the selected account runs; moved unchanged from runtime-home-service-launch.ts
+7 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts
+3 src/main/codex-accounts/runtime-home/routing/runtime-home-service-pinned-home.ts # +2: a pinned Codex launch reuses the existing sync managed-home preparation the selected account runs; +1: the read-only launch home resolution moved here from runtime-home-service-launch.ts (net 0)
 8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
@@ -318,7 +318,7 @@
 3 src/main/codex/structured/session-lifecycle/codex-provider-session-rename.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-mcp.ts
-2 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts # acquisition captures original auth/config/hooks evidence before opening Codex; same reviewed descriptor sequence, no additional IO
+1 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts
 4 src/main/codex/trust/grants/codex-hook-trust-grant.ts
 4 src/main/codex/trust/grants/codex-managed-trust-grant-plan.ts
 11 src/main/codex/trust/grants/codex-managed-trust-reconciliation.ts
@@ -1471,5 +1471,3 @@
 10 src/shared/shell/command-resolution/node-cli-command-resolution.ts
 1 src/shared/shell/command-resolution/nvm-version-directories.ts
 1 src/shared/shell/launch/startup-command-staging.ts
-2 src/main/codex/structured/launch/codex-structured-launch-account.ts # exact auth/config/hooks metadata capture/check helper references at capture and guarded replay boundaries; detects cross-process replacement without reading credentials; no idle work
-1 src/main/codex/structured/acquisition/codex-structured-session-acquire.ts # original auth/config/hooks metadata capture before opening Codex; required to retain original permission across a no-spawn failure; no idle work

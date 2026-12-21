@@ -66,7 +66,7 @@ export async function resolveStructuredClaudeAccountHomePath(
 
 /** A Codex chat home lookup; the workspace lets it or its project pin an account. */
 export type StructuredCodexLaunchHomeInput = {
-  assertHome?: (home: string | null) => void
+  assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   launchEnv: NodeJS.ProcessEnv
   worktreeId?: string

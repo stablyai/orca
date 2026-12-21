@@ -127,7 +127,6 @@
 1 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts
 2 src/main/codex/hooks/reconciliation/codex-hook-status.ts
 1 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
-3 src/main/codex/structured/launch/codex-structured-launch-account.ts # read-only auth/config/hooks open/fstat/close at original-identity capture and replay guards; no credential bytes read, no idle work; necessary synchronous boundary reviewed by Fable and fresh Codex
 2 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 2 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
