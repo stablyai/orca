@@ -128,6 +128,36 @@ describe('visible dialogue snapshot', () => {
     ).rejects.toThrow('Full dialogue snapshot')
   })
 
+  it('masks canonical credential-shaped fixtures and applies the same Unicode no-text policy', async () => {
+    const vault = ['hvs', 'Z'.repeat(24)].join('.')
+    const labeled = ['client_passwd', 'mixed'.repeat(5)].join(': ')
+    const message = `${vault}\n${labeled}\n한글 😺`
+    const reader = {
+      cursor: async () => head,
+      sourceProof: async () => proofRows([['user', message]]),
+      item: async () => null,
+      page: async () => ({
+        ok: true as const,
+        page: page(
+          [
+            row('unicode-space', 1, 'assistant', '\u0085\ufeff'),
+            row('message', 2, 'user', message)
+          ],
+          false
+        )
+      })
+    }
+    const snapshot = await captureVisibleDialogue('sample-chat', reader)
+    expect(snapshot.manifest).toMatchObject({
+      visible_count: 1,
+      redacted_visible_count: 1,
+      excluded: { no_text: 1 }
+    })
+    expect(snapshot.rows[1][4]).toBe('[REDACTED]\n[REDACTED]\n한글 😺')
+    expect(JSON.stringify(snapshot)).not.toContain(vault)
+    expect(JSON.stringify(snapshot)).not.toContain(labeled)
+  })
+
   it('fails closed when native text was not captured, page replays or output exceeds its cap', async () => {
     const ordinary = row('message', 2, 'user', 'original')
     const reader = {

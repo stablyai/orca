@@ -9,12 +9,30 @@ const MAX_NATIVE_BYTES = 32 * 1024 * 1024
 const MAX_ENTRIES = 50_000
 type JsonRecord = Record<string, unknown>
 type Role = 'user' | 'assistant'
+type ExcludedBlocks = { image: number; thinking: number; toolCall: number }
 
 export type PiDialogueSourceProof = {
   provider_binding_sha256: string
   native_entry_count: number
+  native_excluded_blocks: ExcludedBlocks
   visible: string[]
   stability: string
+}
+
+export function hasDialogueText(text: string): boolean {
+  // Protocol whitespace: Unicode White_Space, U+001C–001F and U+FEFF.
+  for (const character of text) {
+    const n = character.charCodeAt(0)
+    if (!(
+      (n >= 9 && n <= 13) ||
+      (n >= 28 && n <= 32) ||
+      (n >= 0x2000 && n <= 0x200a) ||
+      [0x85, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff].includes(n)
+    )) {
+      return true
+    }
+  }
+  return false
 }
 
 export function dialogueDigest(value: unknown): string {
@@ -35,7 +53,7 @@ function id(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z0-9_-]{1,128}$/i.test(value)
 }
 
-function nativeText(message: JsonRecord, role: Role): string {
+function nativeText(message: JsonRecord, role: Role, excluded: ExcludedBlocks): string {
   if (role === 'user' && typeof message.content === 'string') {
     return message.content
   }
@@ -50,7 +68,14 @@ function nativeText(message: JsonRecord, role: Role): string {
       if (block.type === 'text') {
         return typeof block.text === 'string' ? block.text : unavailable()
       }
-      return ''
+      if (
+        block.type === 'image' ||
+        (role === 'assistant' && (block.type === 'thinking' || block.type === 'toolCall'))
+      ) {
+        excluded[block.type]++
+        return ''
+      }
+      return unavailable()
     })
     .join('')
 }
@@ -75,6 +100,7 @@ export function provePiDialogueSource(
   }
   const seen = new Set<string>()
   const visible: string[] = []
+  const native_excluded_blocks: ExcludedBlocks = { image: 0, thinking: 0, toolCall: 0 }
   let parent: string | null = null
   for (const line of lines.slice(1)) {
     const entry: unknown = JSON.parse(line)
@@ -94,8 +120,8 @@ export function provePiDialogueSource(
       }
       const role = entry.message.role
       if (role === 'user' || role === 'assistant') {
-        const words = nativeText(entry.message, role)
-        if (words.trim()) {
+        const words = nativeText(entry.message, role, native_excluded_blocks)
+        if (hasDialogueText(words)) {
           visible.push(dialogueDigest([role, words]))
         }
       } else if (!['toolResult', 'system', 'custom', 'bashExecution'].includes(role)) {
@@ -131,6 +157,7 @@ export function provePiDialogueSource(
       parent
     ]),
     native_entry_count: lines.length - 1,
+    native_excluded_blocks,
     visible,
     stability: createHash('sha256').update(text).digest('hex')
   }

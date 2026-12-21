@@ -4,6 +4,7 @@ import type { AgentSessionHistoryResult } from '../../../../../shared/agent-sess
 
 import {
   dialogueDigest as digest,
+  hasDialogueText,
   type PiDialogueSourceProof
 } from '../../../../pi/rpc/history/rpc-dialogue-source-proof'
 
@@ -68,6 +69,19 @@ function redactedText(words: string): string {
     )
     .replace(
       /\b(?:authorization|api[_ -]?key|token|password|secret|cookie)\s*[:=][^\r\n]*/gi,
+      '[REDACTED]'
+    )
+    .replace(/hv[sb]\.[A-Za-z0-9._-]{16,}/g, '[REDACTED]')
+    .replace(/\b(?:sk|pk)-[A-Za-z0-9._-]{20,}/g, '[REDACTED]')
+    .replace(
+      /\b(?:plane_api_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}\b|glpat-[A-Za-z0-9_-]{16,})/g,
+      '[REDACTED]'
+    )
+    .replace(
+      new RegExp(
+        String.raw`(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_.-])*(?:token|secret|password|passwd|pat|api[_.-]?key|unseal[_.-]?key)(?:[_.-][A-Za-z0-9]+)*"?[\s\p{White_Space}]*[:=][^\r\n]*`,
+        'giu'
+      ),
       '[REDACTED]'
     )
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, '[REDACTED]')
@@ -170,7 +184,7 @@ export async function captureVisibleDialogue(sessionId: string, reader: Reader) 
               .join('')
           : ''
       const role =
-        words.trim() &&
+        hasDialogueText(words) &&
         full.body.kind === 'message' &&
         (full.body.role === 'user' || full.body.role === 'assistant')
           ? full.body.role
@@ -229,7 +243,7 @@ export async function captureVisibleDialogue(sessionId: string, reader: Reader) 
   const finalProof = await reader.sourceProof(boundary)
   if (
     !visible.length ||
-    visible.some((row) => !row[4]?.trim()) ||
+    visible.some((row) => !row[4] || !hasDialogueText(row[4])) ||
     !sameCursor(await reader.cursor(), boundary) ||
     proof.stability !== finalProof.stability ||
     proof.provider_binding_sha256 !== finalProof.provider_binding_sha256 ||
@@ -243,7 +257,11 @@ export async function captureVisibleDialogue(sessionId: string, reader: Reader) 
   const origin = {
     method: 'orca-pi-linear-history/v1',
     provider_binding_sha256: proof.provider_binding_sha256,
-    native_entry_count: proof.native_entry_count
+    native_entry_count: proof.native_entry_count,
+    coverage: 'present-linear-visible',
+    historical_deletions: 'unknown',
+    non_visible_journal_integrity: 'not_verified',
+    native_excluded_blocks: proof.native_excluded_blocks
   }
   const binding = [
     SCHEMA,
@@ -253,7 +271,15 @@ export async function captureVisibleDialogue(sessionId: string, reader: Reader) 
     capturedAt,
     origin.method,
     origin.provider_binding_sha256,
-    origin.native_entry_count
+    origin.native_entry_count,
+    origin.coverage,
+    origin.historical_deletions,
+    origin.non_visible_journal_integrity,
+    [
+      origin.native_excluded_blocks.image,
+      origin.native_excluded_blocks.thinking,
+      origin.native_excluded_blocks.toolCall
+    ]
   ]
   const excluded = Object.fromEntries(
     EXCLUSIONS.map((reason) => [reason, rows.filter((row) => row[5] === reason).length])
@@ -263,7 +289,7 @@ export async function captureVisibleDialogue(sessionId: string, reader: Reader) 
     source,
     origin,
     manifest: {
-      complete: true as const,
+      complete: true as const, // Complete only for origin.coverage.
       captured_at: capturedAt,
       last_visible: visible.at(-1)?.slice(0, 3),
       source_count: rows.length,

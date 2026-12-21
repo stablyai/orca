@@ -42,6 +42,7 @@ describe('Pi native dialogue proof', () => {
     const proof = provePiDialogueSource(source, last.id, 'sample-chat', boundary)
     expect(proof.native_entry_count).toBe(3)
     expect(proof.visible).toHaveLength(2)
+    expect(proof.native_excluded_blocks).toEqual({ image: 0, thinking: 1, toolCall: 0 })
     for (const incomplete of [
       tree(compact, last),
       tree(first, { ...compact, firstKeptEntryId: 'missing' }, last),
@@ -53,6 +54,37 @@ describe('Pi native dialogue proof', () => {
         'Complete Pi source proof unavailable'
       )
     }
+  })
+
+  it('counts supported exclusions and refuses unknown selected message blocks', () => {
+    const internal = {
+      ...last,
+      message: {
+        role: 'assistant',
+        content: [...last.message.content, { type: 'toolCall', id: 'fixture-call' }]
+      }
+    }
+    const image = {
+      ...first,
+      message: {
+        role: 'user',
+        content: [{ type: 'text', text: first.message.content }, { type: 'image' }]
+      }
+    }
+    expect(
+      provePiDialogueSource(tree(image, compact, internal), last.id, 'sample-chat', boundary)
+        .native_excluded_blocks
+    ).toEqual({ image: 1, thinking: 1, toolCall: 1 })
+    const unknown = {
+      ...last,
+      message: {
+        role: 'assistant',
+        content: [...last.message.content, { type: 'future-protocol-block' }]
+      }
+    }
+    expect(() =>
+      provePiDialogueSource(tree(first, compact, unknown), last.id, 'sample-chat', boundary)
+    ).toThrow('Complete Pi source proof unavailable')
   })
 
   it('rejects provider-lineage changes and stale epoch/cursor/leaf claims without exposing local paths', async () => {
