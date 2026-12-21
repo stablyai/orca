@@ -134,6 +134,11 @@ export async function removeLocalSharedSkill(
       ...input.allowedProviderRoots,
       ...historicalSuccessfulProviderRoots(receipt)
     ]
+    filesystem.authorizeReadRoots?.(
+      receipt.placements.flatMap((placement) =>
+        placement.topology === 'canonical-copy' ? [] : [dirname(placement.path)]
+      )
+    )
 
     const removedPlacements: SkillPlacementResult[] = []
     const skippedPlacements: SkillPlacementResult[] = []

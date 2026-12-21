@@ -26,6 +26,8 @@ export type SkillPathInspection = {
 
 export type SkillInstallFilesystem = {
   authorizeRoots?(paths: readonly string[]): void
+  /** Authorizes read-only inspection without granting mutation access. */
+  authorizeReadRoots?(paths: readonly string[]): void
   /** Optional batch enumeration bounds guest/remote round trips. Delete refuses absent primitives rather than guessing. */
   listEntries?(directories: readonly string[]): Promise<Map<string, SkillDirectoryEntry[]>>
   inspectPaths?(paths: readonly string[]): Promise<Map<string, SkillPathInspection>>

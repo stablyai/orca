@@ -182,7 +182,9 @@ it('inspects canonical state and skipped provider placements through filesystem.
   const digest = 'a'.repeat(64)
   const canonicalPath = join(stateDirectory, 'virtual-wsl', '.agents', 'skills', 'demo')
   const providerRoot = join(stateDirectory, 'virtual-wsl', '.claude', 'skills')
+  const skippedHistoricalRoot = join(stateDirectory, 'virtual-wsl', '.old-claude', 'skills')
   const providerPath = join(providerRoot, 'demo')
+  const skippedHistoricalPath = join(skippedHistoricalRoot, 'demo')
   const receipt: SkillInstallReceiptV1 = {
     schemaVersion: 1,
     packageId: 'package_1',
@@ -198,6 +200,12 @@ it('inspects canonical state and skipped provider placements through filesystem.
         path: providerPath,
         topology: 'provider-alias',
         status: 'installed'
+      },
+      {
+        provider: 'claude',
+        path: skippedHistoricalPath,
+        topology: 'provider-alias',
+        status: 'skipped'
       },
       {
         provider: 'agent-skills',
@@ -242,6 +250,8 @@ it('inspects canonical state and skipped provider placements through filesystem.
   ).rejects.toThrow('wsl unreachable')
   expect(await readSkillInstallReceipt(stateDirectory, canonicalPath)).not.toBeNull()
 
+  const authorizedMutationRoots: string[] = []
+  const authorizedReadRoots: string[] = []
   const renamed: [string, string][] = []
   const removed: string[] = []
   const result = await removeLocalSharedSkill({
@@ -251,13 +261,19 @@ it('inspects canonical state and skipped provider placements through filesystem.
     allowedProviderRoots: [providerRoot],
     filesystem: {
       ...nativeSkillInstallFilesystem,
+      authorizeRoots: (paths) => {
+        authorizedMutationRoots.push(...paths)
+      },
+      authorizeReadRoots: (paths) => {
+        authorizedReadRoots.push(...paths)
+      },
       inspectPaths: async (paths) =>
         new Map(
           paths.map((path) => {
             if (path === canonicalPath) {
               return [path, { kind: 'directory', realpath: path, mtimeMs: null }]
             }
-            if (path === providerPath) {
+            if (path === providerPath || path === skippedHistoricalPath) {
               return [path, { kind: 'symlink', realpath: null, mtimeMs: null }]
             }
             return [path, { kind: 'missing', realpath: null, mtimeMs: null }]
@@ -274,6 +290,8 @@ it('inspects canonical state and skipped provider placements through filesystem.
     }
   })
 
+  expect(authorizedMutationRoots).not.toContain(skippedHistoricalRoot)
+  expect(authorizedReadRoots).toContain(skippedHistoricalRoot)
   expect(result.status).toBe('partial')
   expect(renamed).toHaveLength(1)
   expect(renamed[0]?.[0]).toBe(canonicalPath)
@@ -281,7 +299,8 @@ it('inspects canonical state and skipped provider placements through filesystem.
   expect(result.placements).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ path: canonicalPath, status: 'removed' }),
-      expect.objectContaining({ path: providerPath, status: 'skipped' })
+      expect.objectContaining({ path: providerPath, status: 'skipped' }),
+      expect.objectContaining({ path: skippedHistoricalPath, status: 'skipped' })
     ])
   )
 })
