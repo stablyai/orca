@@ -284,6 +284,7 @@ function BotItemGroup({
   const row = (item: BotItem, tabbable?: boolean): React.JSX.Element => (
     <BotItemRow
       key={item.uid}
+      bot={owner.botOf(item)}
       item={item}
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
