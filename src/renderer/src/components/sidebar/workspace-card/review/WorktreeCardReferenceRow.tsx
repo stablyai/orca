@@ -93,7 +93,9 @@ export function WorktreeCardReferenceRow({
       ) : null}
       <div className="mt-0.5 flex w-3.5 shrink-0 items-center">
         {review ? (
-          <StateGlyph label={reviewStateLabel(review.state, getReviewLabel(review), t)}>
+          <StateGlyph
+            label={reviewStateLabel(review.state, getReviewLabel(review), t, review.inMergeQueue)}
+          >
             <ReviewIcon review={review} className="size-3.5" showChecks={false} />
           </StateGlyph>
         ) : taskState ? (

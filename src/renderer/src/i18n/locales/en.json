@@ -9528,6 +9528,7 @@
         },
         "WorktreeCardMetadataStatusBadges": {
           "fe188062a1": "State: Open",
+          "inMergeQueue": "State: In merge queue",
           "2931b42b09": "State: Draft {{value0}}",
           "e888362def": "State: Closed",
           "f394b3e86e": "State: Merged",

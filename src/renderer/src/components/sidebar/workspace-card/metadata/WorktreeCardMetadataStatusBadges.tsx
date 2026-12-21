@@ -156,7 +156,8 @@ export function ReviewChecksBadge({
 export function reviewStateLabel(
   state: WorktreeCardPrDisplay['state'],
   label: 'MR' | 'PR',
-  t: Translate = translate
+  t: Translate = translate,
+  inMergeQueue = false
 ): string {
   if (state === 'merged') {
     return t('auto.components.sidebar.WorktreeCardMetadataStatusBadges.f394b3e86e', 'State: Merged')
@@ -172,6 +173,12 @@ export function reviewStateLabel(
     )
   }
   if (state === 'open') {
+    if (inMergeQueue) {
+      return t(
+        'auto.components.sidebar.WorktreeCardMetadataStatusBadges.inMergeQueue',
+        'State: In merge queue'
+      )
+    }
     return t('auto.components.sidebar.WorktreeCardMetadataStatusBadges.fe188062a1', 'State: Open')
   }
   return t('workspace.links.checksUnknown', 'Unknown')
