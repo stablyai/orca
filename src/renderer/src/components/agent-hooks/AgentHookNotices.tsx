@@ -179,12 +179,12 @@ function InstallFailedCard({
             statuses.length > 1 ? (
               t(
                 'agentHooks.liveStatusFailedBodyManyGeneric',
-                'Orca uses hooks to show CLI agents’ statuses live. Open Details to see what went wrong, then try again.'
+                'Orca uses hooks to show CLI agents’ statuses live.'
               )
             ) : (
               t(
                 'agentHooks.liveStatusFailedBodyGeneric',
-                'Orca uses hooks to show {{agent}} CLI agents’ statuses live. Open Details to see what went wrong, then try again.',
+                'Orca uses hooks to show {{agent}} CLI agents’ statuses live.',
                 { agent }
               )
             )
