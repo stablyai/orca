@@ -99,13 +99,13 @@ export function isOrcaPosixCondition(
   )
 }
 
+const CODEX_POSIX_MANAGED_SCRIPT_NAME = 'codex-hook.sh'
+const CODEX_POSIX_MANAGED_SCRIPT_SUFFIX = `/.orca/agent-hooks/${CODEX_POSIX_MANAGED_SCRIPT_NAME}`
+
 /** Matches only the exact unmarked Codex readable (WSL/redirected SSH) and ordinary SSH wrappers. */
 export function isExactUnmarkedCodexPosixWrapper(
   body: string,
-  ctx: {
-    scriptNames: ReadonlySet<string>
-    isManagedScriptPathValue: (pathValue: string, scriptNames: ReadonlySet<string>) => boolean
-  }
+  ctx: { scriptNames: ReadonlySet<string> }
 ): boolean {
   const pathMatch = body.match(/^if \[ -f ('[^']*'(?:\\''[^']*')*) \]/)
   if (!pathMatch) {
@@ -116,7 +116,8 @@ export function isExactUnmarkedCodexPosixWrapper(
   if (
     unquoted === null ||
     quotePosixShell(unquoted) !== quoted ||
-    !ctx.isManagedScriptPathValue(unquoted, ctx.scriptNames)
+    !ctx.scriptNames.has(CODEX_POSIX_MANAGED_SCRIPT_NAME) ||
+    !unquoted.endsWith(CODEX_POSIX_MANAGED_SCRIPT_SUFFIX)
   ) {
     return false
   }

@@ -307,7 +307,11 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         `then /bin/sh '${codexScriptPath}'`,
         "then /bin/sh '/other/.orca/agent-hooks/codex-hook.sh'"
       ),
-      readableCurrent.replaceAll(`'${codexScriptPath}'`, `"${codexScriptPath}"`)
+      readableCurrent.replaceAll(`'${codexScriptPath}'`, `"${codexScriptPath}"`),
+      readableCurrent.replaceAll('/home/dev/.orca/', '/opt/my-tools/'),
+      sshOrdinaryCurrent.replaceAll('/home/dev/.orca/', '/opt/my-tools/'),
+      readableCurrent.replaceAll('codex-hook.sh', 'codex-hook.ps1'),
+      sshOrdinaryCurrent.replaceAll('codex-hook.sh', 'codex-hook.ps1')
     ]
     for (const edited of editedCodexWrappers) {
       expect(matchesCodex(edited), edited).toBe(false)
