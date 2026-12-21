@@ -3,6 +3,16 @@ import type {
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import {
+  readCodexLogin,
+  readCodexRefillIdentity
+} from '../../../codex/structured/launch/codex-refill-login'
+import {
+  codexReadingOwners,
+  carryCodexDenials,
+  codexWindowProbe,
+  discardCodexProbe
+} from './codex-rate-limit-window-mapper'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -145,7 +155,44 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  const account = options?.readingAccount
+  const home = options?.codexHomePath
+  const identity = await readCodexRefillIdentity(home, account?.accountId)
+  const holds = options?.holds
+  const until = identity && (await holds?.restore(identity))
+  const reading =
+    until && until > Date.now() && !options?.explicit
+      ? {
+          ...codexUnavailable('Codex usage is temporarily rate limited.', 'error'),
+          usageMetadata: { failureKind: 'rate-limited' as const, retryAtMs: until }
+        }
+      : await readCodexRateLimits(options)
+  const result = withUsageReadingAccount(reading, account)
+  if (
+    identity &&
+    identity.login === (await readCodexLogin(home, account?.accountId)) &&
+    !options?.signal?.aborted
+  ) {
+    const { login, subject } = identity
+    carryCodexDenials(result, reading)
+    codexReadingOwners.set(result, login)
+    const window = result.session ?? result.weekly
+    if (window) {
+      codexReadingOwners.set(window, login)
+    }
+    const probe = codexWindowProbe(reading)
+    if (probe) {
+      probe.login = login
+      // A sibling fetch can delay publication after this login's next 429 is already known.
+      if (holds) {
+        probe.retryAt = () => holds.deadline(result)
+      }
+    }
+    holds?.observe(result, subject, login)
+  } else {
+    discardCodexProbe(reading)
+  }
+  return result
 }
 
 async function readCodexRateLimits(

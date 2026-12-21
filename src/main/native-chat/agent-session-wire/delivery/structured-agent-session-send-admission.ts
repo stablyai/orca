@@ -1,5 +1,8 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -55,11 +58,11 @@ export type StructuredSendAdmissionParams = {
   continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
-  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+  usageLimitContinuation?: AgentJournalSubmission['usageLimitContinuation']
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
-  admitting?: () => void
+  admitting?: () => void | Promise<void>
 }
 
 export type StructuredSendHostParams = Pick<
@@ -239,9 +242,12 @@ export async function admitStructuredAgentSessionSend(
           : {}),
         ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
-      () => {
+      async () => {
         try {
-          params.admitting?.()
+          const pending = params.admitting?.()
+          if (pending) {
+            await pending
+          }
         } catch (error) {
           refused = { error }
           throw error

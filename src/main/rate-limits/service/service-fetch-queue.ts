@@ -1,3 +1,4 @@
+import type { FullFetchOptions } from './service-state'
 import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
 import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -41,7 +42,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
 
   protected onFetchQueueSettled(): void {}
 
-  protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
+  protected async fetchAll(options?: FullFetchOptions): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (
@@ -53,7 +54,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     if (this.isFetching) {
       if (options?.force) {
-        this.fullFetchQueued = { force: true }
+        const explicitCodex = options.explicitCodex || this.fullFetchQueued?.explicitCodex
+        this.fullFetchQueued = { force: true, explicitCodex }
         return this.waitForFetchIdle()
       }
       return
@@ -69,10 +71,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         this.lastActiveFailureRetryAtByProvider[provider] = startedAt
       }
     }
-    // Only user-forced refreshes bypass Retry-After.
-    return this.runFetchQueue((signal) =>
-      this.runFetchAllCycle(signal, { force: options?.force ?? false })
-    )
+    return this.runFetchQueue((signal) => this.runFetchAllCycle(signal, options))
   }
 
   private fetchGatedProvider(
@@ -95,7 +94,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected fetchCodexOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
     return this.fetchGatedProvider(
       'codexOnlyFetchQueued',
-      (s) => this.runFetchCodexOnlyCycle(s, { allowDisabled: options?.allowDisabled ?? false }),
+      (s) => this.runFetchCodexOnlyCycle(s, options),
       options
     )
   }
@@ -290,7 +289,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.codexOnlyFetchQueued) {
       const allowDisabled = this.codexOnlyFetchQueued === 'allow-disabled'
       this.codexOnlyFetchQueued = false
-      return (signal) => this.runFetchCodexOnlyCycle(signal, { allowDisabled })
+      return (signal) => this.runFetchCodexOnlyCycle(signal, { allowDisabled, force: true })
     }
     if (this.claudeOnlyFetchQueued) {
       const allowDisabled = this.claudeOnlyFetchQueued === 'allow-disabled'

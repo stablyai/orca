@@ -24,6 +24,9 @@ import {
 export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
+  pendingRefill?: (
+    id: string
+  ) => Promise<Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> | undefined>
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
   unopenedRoots?: UnopenedRootRecovery
   stopRootCommits?: () => void
@@ -85,6 +88,22 @@ export function start(
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: readLoaded,
+    pendingRefill: async (id) => {
+      const session = context.sessions.get(id)
+      const pin = session?.restartSelection
+      if (!session || !pin?.current.codexRefill) {
+        return
+      }
+      const row = await session.journal.reads.submission(pin.messageId)
+      const tag = row?.usageLimitContinuation
+      return row?.origin === 'host' &&
+        row.dispatchState === 'pending' &&
+        row.handoverRecorded &&
+        !row.answeredInTurn &&
+        tag?.resetFromSwitch === false
+        ? tag
+        : undefined
+    },
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),

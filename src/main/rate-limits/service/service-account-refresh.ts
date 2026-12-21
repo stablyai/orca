@@ -16,6 +16,9 @@ import type {
   RuntimeTargetUsageProvider,
   CodexRateLimitResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { currentCodexLogin } from '../../codex/structured/launch/codex-refill-login'
+
+type AutomaticRead = { at: number; source: { home: string; provenance: string } | undefined }
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCursorRefresh {
   /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
@@ -28,15 +31,15 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   }
 
   async refresh(
-    displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
+    displayedAccounts?: readonly RuntimeTargetUsageProvider[]
   ): Promise<RateLimitState> {
-    // User refresh must bypass recent poll/focus throttles.
+    // Only desktop and mobile user refreshes supply displayed accounts. Settings sync also forces a cycle.
     const refreshClaude =
-      displayedAccounts.includes('claude') && !this.isProviderUsageEnabled('claude')
+      displayedAccounts?.includes('claude') && !this.isProviderUsageEnabled('claude')
     const refreshCodex =
-      displayedAccounts.includes('codex') && !this.isProviderUsageEnabled('codex')
+      displayedAccounts?.includes('codex') && !this.isProviderUsageEnabled('codex')
     await Promise.all([
-      this.fetchAll({ force: true }),
+      this.fetchAll({ force: true, explicitCodex: displayedAccounts !== undefined }),
       refreshClaude && this.fetchClaudeOnly({ force: true, allowDisabled: true }),
       refreshCodex && this.fetchCodexOnly({ force: true, allowDisabled: true })
     ])
@@ -79,12 +82,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   /** When an automatic read of each provider was last admitted, and which account's reading
    *  source the service held then; it counts only for that account. */
-  private readonly automaticReadingAt: Partial<
-    Record<
-      'claude' | 'codex',
-      { at: number; source: { home: string; provenance: string } | undefined }
-    >
-  > = {}
+  private readonly automaticReadingAt: Partial<Record<'claude' | 'codex', AutomaticRead>> = {}
 
   /** An automatic, non-forced read of one provider's selected account. It waits out Retry-After
    *  and the failure backoff the poller keeps; with `notWithinMs` it also waits while a reading
@@ -92,7 +90,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
    *  Returns whether it started a read. */
   requestUsageReading(
     provider: 'claude' | 'codex',
-    options: { notWithinMs?: number } = {}
+    options: { notWithinMs?: number; allowDisabled?: boolean } = {}
   ): boolean {
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
@@ -125,7 +123,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     void (
       provider === 'claude'
         ? this.fetchClaudeOnly({ allowDisabled: true })
-        : this.fetchCodexOnly({ allowDisabled: true })
+        : this.fetchCodexOnly({ allowDisabled: options.allowDisabled ?? true })
     ).catch(() => {})
     return true
   }
@@ -274,6 +272,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     }
     try {
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
+      const login = currentCodexLogin(codexHomePath)
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
         idempotencyKey: options.idempotencyKey,
@@ -283,7 +282,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
         codexTarget,
         codexHomePath,
         scopedStateBeforeReset,
-        outcome
+        outcome,
+        { login }
       )
       return { outcome, state }
     } catch (error) {

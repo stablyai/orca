@@ -1,3 +1,4 @@
+import { noteCodexRefusal } from '../../../codex/structured/catalog/codex-refill-events'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structured-agent-session-host-types'
 import * as retryPolicy from './structured-agent-session-recovery-retry'
@@ -16,6 +17,7 @@ export type UsageLimitCutReads = {
 type Deps = UsageLimitCutReads & {
   logger: HostDeps['logger']
   now?: () => number
+  pool?: (id: string) => string | undefined
   isOpen?: (id: string) => boolean
   /** The cut with a switch standing in for its unknown reset (UsageLimitAccountHolds). */
   switchReset: (id: string, cut: HostUsageLimitCut) => HostUsageLimitCut
@@ -25,6 +27,7 @@ type PointRetry = retryPolicy.RecoveryRetry & { promoted: boolean }
 
 /** The cuts of chats that aren't loaded, read from history a few per pass. */
 export class UsageLimitColdCuts {
+  private readonly unknown = new Set<string>(['*'])
   private readonly cuts = new Map<string, HostUsageLimitCut | null | 'damage'>()
   /** Unopened chats already classified as candidates, drained three per pass without re-querying. */
   private readonly candidates = new Set<string>()
@@ -37,6 +40,22 @@ export class UsageLimitColdCuts {
   private readonly points = new Map<string, Promise<HostUsageLimitCut | null>>()
 
   constructor(private readonly deps: Deps) {}
+
+  // A later cold candidate may contain a newer refusal for the same pool.
+  canVerifyRefill(id: string): boolean {
+    if (!this.unknown.size) {
+      return true
+    }
+    const pool = this.deps.pool?.(id)
+    return !!pool && pool !== '*' && !this.unknown.has('*') && !this.unknown.has(pool)
+  }
+
+  private markUnknown(id: string): void {
+    const pool = this.deps.pool?.(id)
+    if (pool) {
+      this.unknown.add(pool)
+    }
+  }
 
   private now = () => (this.deps.now ?? Date.now)()
 
@@ -96,6 +115,9 @@ export class UsageLimitColdCuts {
         if (!current()) {
           return null
         }
+        if (cut) {
+          noteCodexRefusal(cut, cut.turnEndedAt)
+        }
         if (!loaded && shown) {
           this.cuts.set(id, cut)
         }
@@ -134,6 +156,7 @@ export class UsageLimitColdCuts {
     try {
       return await this.readJournal(id, cold, true)
     } catch (error) {
+      this.markUnknown(id)
       if (!this.sweepFailures.has(id)) {
         this.sweepFailures.add(id)
         this.deps.logger.warn('usage-limit continue could not read a chat', {
@@ -214,6 +237,17 @@ export class UsageLimitColdCuts {
         }
       }
     } finally {
+      if (!recovered) {
+        this.unknown.clear()
+        for (const id of visible) {
+          if (
+            !this.deps.sessions.has(id) &&
+            (!this.cuts.has(id) || this.cuts.get(id) === 'damage')
+          ) {
+            this.markUnknown(id)
+          }
+        }
+      }
       this.activeReads.delete(forgotten)
     }
   }
@@ -250,6 +284,8 @@ export class UsageLimitColdCuts {
   ]
 
   clear(): void {
+    this.unknown.clear()
+    this.unknown.add('*')
     this.activeReads.clear()
     this.filterRetry = undefined
     this.caches.forEach((cache) => cache.clear())

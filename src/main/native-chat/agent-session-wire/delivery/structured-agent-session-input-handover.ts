@@ -22,8 +22,9 @@ import {
 } from './structured-agent-session-handover'
 import {
   assertStructuredAgentSessionInputReady,
+  neverReachedAgent,
   rejectUnreadyInput,
-  settleRestartSelection
+  restartChecks
 } from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
@@ -34,10 +35,6 @@ import {
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
-
-const neverReachedAgent = () => ({
-  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-})
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -121,7 +118,9 @@ export async function beginStructuredAgentSessionInputHandover(
           failedStructuredAgentSessionInputContinuation(
             session.journal,
             failureTextContext,
-            cause,
+            next.usageLimitContinuation?.resetFromSwitch === false
+              ? neverReachedAgent(cause)
+              : cause,
             fence,
             startKey
           )
@@ -295,7 +294,7 @@ export async function beginStructuredAgentSessionInputHandover(
       workChanged: () => deps.workChanged?.(sessionId),
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
-      settled: (id) => settleRestartSelection(session, id),
+      ...restartChecks(session, next),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

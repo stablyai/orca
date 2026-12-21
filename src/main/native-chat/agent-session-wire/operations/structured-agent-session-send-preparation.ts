@@ -237,12 +237,16 @@ export async function beforeSend(
     return blocked
   }
   const session =
-    params.continuation &&
-    caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
-    record?.provider === 'antigravity'
+    (params.continuation &&
+      caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
+      record?.provider === 'antigravity') ||
+    (record?.provider === 'codex' && params.restartAccount?.codexRefill)
       ? context.sessions.get(record.sessionId)
       : undefined
   const current = session && (params.restartAccount ?? captureRestartAccount())
+  if (params.restartAccount?.codexRefill && !session) {
+    throw new RestartContinuationSupersededError()
+  }
   if (session?.restartSelection) {
     const { messageId, cardId } = session.restartSelection
     const card = await session.journal.queuedMessages.get(cardId ?? messageId)

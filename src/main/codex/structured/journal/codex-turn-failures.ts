@@ -1,3 +1,4 @@
+import type { CodexRefillTurn } from '../launch/codex-refill-login'
 import { createHash } from 'node:crypto'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -62,12 +63,14 @@ function terminalSignature(payload: unknown): TerminalSignature {
 
 export class CodexTurnFailures {
   private readonly usageLimits: CodexUsageLimits
+  private primary?: { threadId: string; turnId: string; rerouted: boolean }
   private readonly evidence = new Map<string, FailureEvidence>()
 
   constructor(
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
       localClock?: boolean
+      refillTurn?: (threadId: string, turnId: string) => CodexRefillTurn | undefined
       activeTurn: (threadId: string) => string | null
       /** When the frame being handled was received. */
       receivedAt?: () => number
@@ -79,7 +82,7 @@ export class CodexTurnFailures {
       onAuthFailure?: () => void
     }
   ) {
-    this.usageLimits = new CodexUsageLimits(Date.now, deps.localClock === true)
+    this.usageLimits = new CodexUsageLimits(Date.now, deps.localClock === true, deps.refillTurn)
   }
 
   appendTerminal(
@@ -151,7 +154,26 @@ export class CodexTurnFailures {
     return admission
   }
 
-  observe(kind: string, payload: unknown): boolean {
+  start(threadId: string, turnId: string | null): void {
+    if (this.primary?.threadId === threadId && this.primary.turnId === turnId) {
+      return
+    }
+    this.usageLimits.endTurn()
+    this.primary = turnId ? { threadId, turnId, rerouted: false } : undefined
+  }
+
+  observe(kind: string, payload: unknown, threadId?: string): boolean {
+    const turn = this.primary
+    if (turn) {
+      const id = readCodexTurnId(payload)
+      const matches = threadId === turn.threadId && (!id || id === turn.turnId)
+      if (kind === 'notification:model/rerouted' && matches) {
+        turn.rerouted = true
+      }
+      if (kind === 'notification:account/rateLimits/updated' && !matches) {
+        return true
+      }
+    }
     return this.usageLimits.observe(kind, payload)
   }
 
@@ -192,9 +214,18 @@ export class CodexTurnFailures {
         codexErrorInfo: info ? { [info.error]: { httpStatusCode: info.status } } : undefined
       }
     }
+    const turnId = readCodexTurnId(payload) ?? this.deps.activeTurn(threadId)
+    const knownRoute =
+      this.primary?.threadId === threadId &&
+      this.primary.turnId === turnId &&
+      !this.primary.rerouted
     const existing =
-      this.usageLimits.failure(effective, failureAt) ??
-      codexAuthenticationFailure(effective, this.deps.account?.())
+      this.usageLimits.failure(
+        effective,
+        failureAt,
+        knownRoute ? threadId : undefined,
+        turnId ?? ''
+      ) ?? codexAuthenticationFailure(effective, this.deps.account?.())
     if (existing) {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
@@ -247,6 +278,10 @@ export class CodexTurnFailures {
   }
 
   forget(threadId: string, turnId: string): void {
+    if (this.primary?.threadId === threadId && this.primary.turnId === turnId) {
+      this.usageLimits.endTurn()
+      this.primary = undefined
+    }
     const key = scopeKey(threadId, turnId)
     if (key) {
       this.evidence.delete(key)

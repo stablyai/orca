@@ -9,6 +9,6 @@ export function isUsageLimitContinuationRow(value: unknown): boolean {
     value.turnItemId.length > 0 &&
     typeof value.resetsAt === 'number' &&
     Number.isFinite(value.resetsAt) &&
-    value.resetFromSwitch === true
+    typeof value.resetFromSwitch === 'boolean'
   )
 }

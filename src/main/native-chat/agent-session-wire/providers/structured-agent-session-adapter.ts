@@ -1,3 +1,4 @@
+import type { RefillGuard } from '../../../codex/structured/launch/codex-refill-login'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -387,6 +388,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
 
-export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
+export type RestartAccountCheck = ((key: string | undefined, apiKey?: boolean) => boolean) &
+  RefillGuard
 /** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
 export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }

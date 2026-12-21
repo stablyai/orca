@@ -1,4 +1,7 @@
+import { CodexReadingOrder, deferCodexReading } from './codex-reading-order'
 import { RateLimitServiceResultPolicy } from './service-result-policy'
+import { noteCodexReset } from '../../codex/structured/catalog/codex-refill-events'
+import { currentCodexLogin } from '../../codex/structured/launch/codex-refill-login'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import {
   isSystemDefaultClaudeAuth,
@@ -24,34 +27,22 @@ import { ApiKeyFileUnreadableError } from '../../credentials/api-key-file-unread
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { CredentialWatchedProvider } from './credential-change-fingerprint'
 import { getHostKimiHome } from '../../kimi/kimi-runtime-home'
-
-const CODEX_RESET_REFRESH_RETRIES = 3
-const CODEX_RESET_REFRESH_DELAY_MS = 250
-
-function waitForCodexResetRefresh(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, CODEX_RESET_REFRESH_DELAY_MS))
-}
-
-function codexResetUsageVisible(
-  fresh: ProviderRateLimits,
-  previous: ProviderRateLimits | null
-): boolean {
-  if (fresh.status !== 'ok') {
-    return false
-  }
-  if (!previous) {
-    return (fresh.session?.usedPercent ?? 0) <= 0 && (fresh.weekly?.usedPercent ?? 0) <= 0
-  }
-  const sessionImproved =
-    fresh.session !== null &&
-    (previous.session === null || fresh.session.usedPercent < previous.session.usedPercent)
-  const weeklyImproved =
-    fresh.weekly !== null &&
-    (previous.weekly === null || fresh.weekly.usedPercent < previous.weekly.usedPercent)
-  return sessionImproved || weeklyImproved
-}
+import {
+  CODEX_RESET_REFRESH_RETRIES,
+  waitForCodexResetRefresh,
+  codexResetUsageVisible
+} from './codex-reset-refresh'
 
 export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResultPolicy {
+  protected readonly codexReads = new CodexReadingOrder(
+    () => this.codexFetchGeneration,
+    (until) => {
+      const { codex } = this.state
+      if (codex) {
+        this.updateState({ ...this.state, codex: deferCodexReading(codex, until) })
+      }
+    }
+  )
   protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
     skip: boolean
     homePath: string | null
@@ -164,28 +155,32 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     target: NormalizedCodexAccountSelectionTarget,
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
-    outcome: CodexRateLimitResetOutcome
+    outcome: CodexRateLimitResetOutcome,
+    before?: { login?: string }
   ): Promise<RateLimitState> {
-    let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
-      provider: 'codex',
-      session: null,
-      weekly: null,
-      updatedAt: 0,
-      error: null,
-      status: 'fetching'
+    const startedAt = Date.now()
+    const provenance = this.getCodexProvenance(target, codexHomePath)
+    let order = this.codexReads.start()
+    const generation = this.codexFetchGeneration
+    if (outcome === 'reset' && before?.login && before.login === currentCodexLogin(codexHomePath)) {
+      noteCodexReset(before.login, startedAt)
     }
-    for (
-      let attempt = 0;
-      attempt <= (outcome === 'reset' ? CODEX_RESET_REFRESH_RETRIES : 0);
-      attempt += 1
-    ) {
+    let fresh = stateBeforeReset.codex ?? this.withFetchingStatus(null, 'codex')
+    const retries = outcome === 'reset' ? CODEX_RESET_REFRESH_RETRIES : 0
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
       if (attempt > 0) {
         await waitForCodexResetRefresh()
+        if (this.codexReads.held(provenance, before?.login)) {
+          break
+        }
+        order = this.codexReads.start()
       }
       const controller = this.beginFetchCycle()
       try {
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
         fresh = await fetchCodexRateLimits({
+          holds: this.codexReads.holds,
+          explicit: attempt === 0,
           codexHomePath,
           networkProxySettings: this.networkProxySettingsResolver?.(),
           signal: controller.signal
@@ -202,7 +197,11 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       } finally {
         this.finishFetchCycle(controller)
       }
-      if (outcome !== 'reset' || codexResetUsageVisible(fresh, stateBeforeReset.codex)) {
+      if (
+        outcome !== 'reset' ||
+        (fresh.usageMetadata?.retryAtMs ?? 0) > Date.now() ||
+        codexResetUsageVisible(fresh, stateBeforeReset.codex)
+      ) {
         break
       }
     }
@@ -212,16 +211,15 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     const stillActive =
       !currentCodexHome.skip &&
       this.isSameCodexTarget(this.codexFetchTarget, target) &&
-      this.getCodexProvenance(target, currentCodexHome.homePath) ===
-        this.getCodexProvenance(target, codexHomePath)
+      this.getCodexProvenance(target, currentCodexHome.homePath) === provenance
     // Still the redeemed home, so its account (if it is that account's own home) took this reading.
+    const accepted = stillActive && this.codexReads.accept(order, provenance, fresh, generation)
     const attributed = stillActive
-      ? withUsageReadingAccount(fresh, currentCodexHome.readingAccount)
+      ? withUsageReadingAccount(accepted || fresh, currentCodexHome.readingAccount)
       : fresh
     const scopedCodex = this.applyStalePolicy(attributed, stateBeforeReset.codex)
-    if (stillActive) {
-      // Redemption is newer than prior reads; invalidate their generations before publishing.
-      this.codexFetchGeneration += 1
+    if (accepted) {
+      this.rememberUsageReadingAccount('codex', target, codexHomePath, provenance)
       this.trackActiveFailureStreak('codex', fresh)
       this.updateState({
         ...this.state,

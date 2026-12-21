@@ -223,6 +223,11 @@ function createCodexTranslation(
       }
       if (event.method === 'turn/started' || event.method === 'turn/completed') {
         if (event.method === 'turn/started') {
+          if (event.threadId === primaryThreadId) {
+            const id = readCodexTurnId(event.params)
+            genericFrames.failures.start(event.threadId, id)
+            deps.onRefillTurnStarted?.(id)
+          }
           return turnBoundaries.start(event)
         }
         const turnId = readCodexTurnId(event.params) ?? activeTurns.current(event.threadId)

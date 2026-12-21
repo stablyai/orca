@@ -1,3 +1,4 @@
+import type { FullFetchOptions } from './service-state'
 import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
@@ -14,7 +15,7 @@ import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options?: FullFetchOptions
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
@@ -83,7 +84,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGen0 !== this.minimaxFetchGeneration ||
       zcodeGen0 !== this.zcodeFetchGeneration
     if (generationChanged) {
-      this.fullFetchQueued ??= { force: options?.force ?? false }
+      if (!this.fullFetchQueued?.force || options?.explicitCodex) {
+        this.fullFetchQueued = options ?? {}
+      }
       return null
     }
     const settleCredentialProbe = (
@@ -128,7 +131,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         isBlocked('mistral-vibe') ||
         (!force && this.shouldSkipAutomatedFetch('mistral-vibe', this.state.mistralVibe))
     }
-    const codexFetchGated = codexDisabled || codexHome.skip
+    const codexFetchGated =
+      codexDisabled ||
+      codexHome.skip ||
+      (!options?.explicitCodex && this.shouldSkipAutomatedFetch('codex', this.state.codex))
     const codexHomePath = codexHome.homePath
     const codexProvenance = codexFetchGated
       ? null
@@ -216,6 +222,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     }
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
+      explicitCodex: options?.explicitCodex,
       previousState,
       ...siblingGates,
       cycleSignal: signal,
@@ -235,6 +242,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       codexFetchGated,
       codexHomePath,
       codexReadingAccount: codexHome.readingAccount,
+      codexHolds: this.codexReads.holds,
       missingWslCodexHome,
       opencodeSkipped,
       openCodeGoApiKey: openCodeGoConfig.apiKey,

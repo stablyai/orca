@@ -7,7 +7,11 @@ import {
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
-import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
+import {
+  checkDispatchAuthority,
+  refuseRefill,
+  restoreCodexOptions
+} from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
@@ -38,6 +42,10 @@ export async function startCodexTurn(
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
   }
+  // A new turn already owns this chat. An automatic refill never steers it.
+  if (input.canStartRefill && input.liveTurnId !== undefined) {
+    refuseRefill(host, input.clientMessageId)
+  }
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
@@ -59,6 +67,9 @@ export async function startCodexTurn(
     host.dispatchEchoes.disarm(input.clientMessageId)
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     throw error
+  }
+  if (input.canStartRefill && (runningTurnId || host.activeTurnIds?.size)) {
+    refuseRefill(host, input.clientMessageId)
   }
   let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
   // Retry steering once if another turn opened during the refused request.
@@ -128,6 +139,13 @@ export async function startCodexTurn(
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
+    if (
+      input.canStartRefill &&
+      (codexStopTarget(host) !== null || !input.canStartRefill(requestControls.model))
+    ) {
+      restoreCodexOptions(host, previousOptions)
+      refuseRefill(host, input.clientMessageId)
+    }
     const known = { ...previousApplied }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
@@ -149,6 +167,7 @@ export async function startCodexTurn(
       ...open,
       ...opening
     ])
+    const threadId = host.threadId
     const previousMode = host.permissions?.appliedMode
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
@@ -159,7 +178,7 @@ export async function startCodexTurn(
         .request(
           'turn/start',
           {
-            threadId: host.threadId,
+            threadId,
             clientUserMessageId: input.clientMessageId,
             input: turnInputFor(host, body, input.mcpAppContext),
             ...permission,
@@ -172,6 +191,7 @@ export async function startCodexTurn(
               // Record before the rest of the reply's stdout chunk is translated.
               const turnId = readCodexTurnId(reply)
               if (turnId) {
+                host.refillTurn = { threadId, turnId, model: requestControls.model }
                 host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
               }
               input.onReply?.()
@@ -212,12 +232,7 @@ export async function startCodexTurn(
       discardSettingsAttempt?.()
       host.appliedTurnOptions = previousApplied
       host.appliedTurnInputOptions = previousInput
-      if (previousOptions) {
-        host.options.clear()
-        for (const [key, value] of previousOptions) {
-          host.options.set(key, value)
-        }
-      }
+      restoreCodexOptions(host, previousOptions)
     }
     throw error
   }

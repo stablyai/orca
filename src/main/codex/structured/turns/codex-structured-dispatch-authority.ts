@@ -31,3 +31,22 @@ export function checkDispatchAuthority(
     })
   }
 }
+
+export function refuseRefill(host: CodexTurnHost, id: string): never {
+  host.dispatchEchoes.disarm(id)
+  throw new StructuredAgentSessionInputNotAdmitted({
+    state: 'rejected',
+    ...codexDispatchRejection(agentSessionFailureFact('notDelivered', { neverReachedAgent: true }))
+  })
+}
+export function restoreCodexOptions(
+  host: CodexTurnHost,
+  saved: Map<string, string> | null | undefined
+): void {
+  if (saved) {
+    host.options.clear()
+    for (const [key, value] of saved) {
+      host.options.set(key, value)
+    }
+  }
+}

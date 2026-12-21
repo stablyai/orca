@@ -25,6 +25,7 @@ import {
   usageLimitAttributionBindingHolds,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
+import { codexRefillScope } from './structured-agent-session-usage-limit-codex-refill'
 import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import {
   isFreeMove,
@@ -156,7 +157,7 @@ export class UsageLimitAccountHolds {
           const key = JSON.stringify([binding.witness, record.provider, path])
           const reading = this.readings.get(key) ?? auto.accountUsage(record.provider, home)
           this.readings.set(key, reading)
-          scope = await reading
+          scope = codexRefillScope(await reading, () => host.store.getRecord(id), hit, limited)
         }
       }
     } catch {
@@ -233,7 +234,7 @@ export class UsageLimitAccountHolds {
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
   verdict(
     id: string,
-    limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+    limited: NativeChatUsageLimitCut & { resetsAt: number } & SwitchReset,
     now: number
   ): UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
@@ -298,10 +299,11 @@ export class UsageLimitAccountHolds {
       resetsAt: number
     } & SwitchReset,
     now: number,
-    notBefore = 0
+    notBefore = 0,
+    hold = this.verdict(id, cut, now)
   ): boolean {
     return isAccountHoldReady({
-      hold: this.verdict(id, cut, now),
+      hold,
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,

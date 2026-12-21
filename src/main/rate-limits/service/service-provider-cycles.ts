@@ -7,7 +7,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
   protected async runFetchCodexOnlyCycle(
     signal: AbortSignal,
-    options?: { allowDisabled?: boolean }
+    options?: { allowDisabled?: boolean; force?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
@@ -20,6 +20,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const codexProviderSignal = this.providerUsageAbortSignal('codex')
     const codexSignal = allowDisabled ? signal : AbortSignal.any([signal, codexProviderSignal])
     const codexTarget = this.codexFetchTarget
+    const codexOrder = this.codexReads.start()
     const codexGeneration = this.codexFetchGeneration
     const codexHome = await this.resolveCodexHome(codexTarget)
     // Why: return before the "fetching" mark — a skipped cycle never settles it (#STA-4422).
@@ -37,7 +38,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex'))) {
       return
     }
-    const codexHomePath = codexHome.homePath
+    const { homePath: codexHomePath, readingAccount } = codexHome
     const codexProvenance = this.getCodexProvenance(codexTarget, codexHomePath)
     const previousState = this.state
 
@@ -47,10 +48,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
 
     await this.watchHostCredential('codex', codexTarget.runtime, codexHomePath, codexSignal)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
-    ) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
     const missingWslCodexHome = codexHomePath
@@ -64,7 +62,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               ? providerDisabledUsageSnapshot('codex')
               : fetchCodexRateLimits({
                   codexHomePath,
-                  readingAccount: codexHome.readingAccount,
+                  readingAccount,
+                  holds: this.codexReads.holds,
+                  explicit: options?.force && allowDisabled,
                   networkProxySettings: this.networkProxySettingsResolver?.(),
                   signal: codexSignal
                 })
@@ -78,18 +78,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       status: 'error'
     }))
 
-    if (
-      signal.aborted ||
-      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
-    ) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
 
     const latestCodexHome = await this.resolveCodexHome(codexTarget)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')))
-    ) {
+    if (codexSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('codex'))) {
       return
     }
     if (latestCodexHome.skip && codexGeneration === this.codexFetchGeneration) {
@@ -99,18 +93,19 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       })
       return
     }
-    const shouldApplyCodex =
+    const accepted =
       !latestCodexHome.skip &&
-      codexGeneration === this.codexFetchGeneration &&
-      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
+      this.isSameCodexTarget(codexTarget, this.codexFetchTarget) &&
+      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath) &&
+      this.codexReads.accept(codexOrder, codexProvenance, codex, codexGeneration)
 
-    if (shouldApplyCodex) {
+    if (accepted) {
       this.trackWatchedProviderSettlement('codex', codex)
       this.rememberUsageReadingAccount('codex', codexTarget, codexHomePath, codexProvenance)
     }
     this.updateState({
       ...this.state,
-      codex: shouldApplyCodex ? this.applyStalePolicy(codex, previousState.codex) : this.state.codex
+      codex: accepted ? this.applyStalePolicy(accepted, previousState.codex) : this.state.codex
     })
   }
 

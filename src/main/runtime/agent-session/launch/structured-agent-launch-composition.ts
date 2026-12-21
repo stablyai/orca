@@ -1,5 +1,6 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import type { RefillGuard } from '../../../codex/structured/launch/codex-refill-login'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -116,7 +117,7 @@ export type StructuredLaunchRequest = {
   identity: AgentSessionJournalIdentity
   /** The reservation's token, which the seal hands the child. */
   spawnToken: string
-  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
+  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean } & RefillGuard
   permissionMode?: AgentChatPermissionChoice
 }
 

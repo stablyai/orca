@@ -26,6 +26,7 @@ import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycl
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
+import { codexRefillSource } from './codex-refill-source'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
@@ -70,6 +71,10 @@ type AccountSettings = Partial<
     GlobalSettings,
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
+    | 'activeCodexManagedAccountId'
+    | 'activeCodexManagedAccountIdsByRuntime'
+    | 'nativeChatAutoContinueAfterUsageLimit'
+    | 'pausedAccounts'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
     | 'agentDefaultEnv'
@@ -84,10 +89,10 @@ type WitnessedSource =
   | NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
 
 export type UsageLimitAccountSourceDeps = {
-  rateLimits: () => Pick<
-    RateLimitService,
-    'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
-  > | null
+  rateLimits: () =>
+    | (Pick<RateLimitService, 'usageReadingAccount' | 'usageReading' | 'requestUsageReading'> &
+        Partial<Pick<RateLimitService, 'canCheckCodexRefill'>>)
+    | null
   /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
   /** The cached login-shell capture launches start from; never starts a shell. */
@@ -150,27 +155,36 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         }
       }
       const scope = JSON.stringify([home, 'subscription'])
+      const codexRefill =
+        provider === 'codex' ? codexRefillSource(deps, settings, service, path) : undefined
       if (!reading) {
         // No reading has said where it was taken yet (a headless start polls nothing on its own).
         return {
           scope,
+          codexRefill,
           bootstrap: (notWithinMs) =>
             service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
         }
       }
       if ((await canonicalHome(reading.home)) !== home) {
-        return { scope }
+        return { scope, codexRefill }
       }
       const identity = readingIdentity(provider, reading, settings)
       return {
         scope,
+        codexRefill,
         account: {
           key: JSON.stringify([home, identity]),
           // Only while the reading still comes from the source this attribution saw.
-          read: () =>
-            service.usageReadingAccount(provider) === reading
+          read: () => {
+            const source = service.usageReadingAccount(provider)
+            return source === reading ||
+              (codexRefill &&
+                source?.home === reading.home &&
+                source.provenance === reading.provenance)
               ? service.usageReading(provider)
-              : null,
+              : null
+          },
           refresh: (notWithinMs) =>
             service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
         }

@@ -1,4 +1,7 @@
-import { readAgentSessionFailureFact } from '../failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  readWholeAgentSessionFailureFact
+} from '../failures/agent-session-failure'
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 
@@ -29,8 +32,38 @@ export function agentJournalSubmissionProvenUnwritten(
 
 export type AgentJournalCardSubmission = Pick<
   AgentJournalSubmission,
-  'clientMessageId' | 'dispatchState' | 'queuedMessageId' | 'keptAsQueuedMessageId'
+  | 'clientMessageId'
+  | 'dispatchState'
+  | 'queuedMessageId'
+  | 'keptAsQueuedMessageId'
+  | 'origin'
+  | 'usageLimitContinuation'
+  | 'handoverRecorded'
+  | 'handedOverAt'
+  | 'answeredInTurn'
+  | 'rejection'
 >
+
+/** Only a rejected host refill with delivery ruled out may expose its original usage cut. */
+export function refusedUsageLimitRefill(send: AgentJournalCardSubmission) {
+  const tag = send.usageLimitContinuation
+  if (
+    send.origin === 'host' &&
+    tag?.resetFromSwitch === false &&
+    tag.turnItemId &&
+    Number.isFinite(tag.resetsAt) &&
+    tag.resetsAt > 0 &&
+    send.dispatchState === 'rejected' &&
+    send.handoverRecorded === true &&
+    !send.answeredInTurn &&
+    !agentJournalSubmissionReturnedToCard(send) &&
+    (send.handedOverAt === undefined ||
+      readWholeAgentSessionFailureFact(send.rejection)?.neverReachedAgent === true)
+  ) {
+    return tag
+  }
+  return undefined
+}
 
 /** A refused send its queued card took back: the card, not this row, now holds the request. */
 export function agentJournalSubmissionReturnedToCard(

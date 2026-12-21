@@ -38,7 +38,7 @@ function isMappableCodexRateWindowSnapshot(
   return typeof raw?.usedPercent === 'number' && Number.isFinite(raw.usedPercent)
 }
 
-function classifyWindowDuration(raw: MappableCodexRateWindowSnapshot): CodexRateLimitWindowKind {
+export function classifyWindowDuration(raw: CodexRateWindowSnapshot): CodexRateLimitWindowKind {
   const duration = raw.windowDurationMins
   if (typeof duration !== 'number' || !Number.isFinite(duration)) {
     return null

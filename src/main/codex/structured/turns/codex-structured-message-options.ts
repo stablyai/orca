@@ -1,3 +1,4 @@
+import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
@@ -116,6 +117,16 @@ export async function prepareCodexMessageDispatch(
   return {
     ...input,
     turnOptions,
+    canStartRefill:
+      input.codexRefill &&
+      ((model: string | undefined) =>
+        !session.connection.relay?.reattached &&
+        !session.connection.relay?.rebuilt &&
+        !session.connection.relay?.replaying?.() &&
+        !session.auth?.unverified &&
+        !isCodexSessionAuthRetired(session) &&
+        input.codexRefill?.(session.connection.launchAccount ?? session.launchAccount, model) ===
+          true),
     isCurrent: () =>
       registered() &&
       !session.ended &&

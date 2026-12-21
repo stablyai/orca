@@ -9,6 +9,7 @@ import {
   sanitizeAgentFailureDetail
 } from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
+import { startCodexObservation, type CodexObservation } from './codex-rate-limit-window-mapper'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
 import {
   classifyCodexProbeContact,
@@ -61,7 +62,7 @@ type CodexAppServerBaseOptions = {
 }
 
 type CodexAppServerRpcResult =
-  | { kind: 'ok'; result: unknown }
+  | { kind: 'ok'; result: unknown; observation?: CodexObservation }
   | { kind: 'rpc-error'; code: number; message: string; stderr: string }
   | { kind: 'spawn-error'; error: Error; stderr: string }
   | { kind: 'exit'; code: number | null; signal: NodeJS.Signals | null; stderr: string }
@@ -78,6 +79,7 @@ function runCodexAppServerRequest(
     let resolved = false
     let rpcId = 0
     let requestId: number | null = null
+    let observation: CodexObservation | undefined
     let timeout: ReturnType<typeof setTimeout> | null = null
 
     function cleanupListeners(): void {
@@ -182,6 +184,7 @@ function runCodexAppServerRequest(
               child.stdin.write(
                 `${JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} })}\n`
               )
+              observation = startCodexObservation()
               requestId = sendRpc(options.method, options.params)
             } catch (error) {
               onStdinError(error instanceof Error ? error : new Error(String(error)))
@@ -195,7 +198,7 @@ function runCodexAppServerRequest(
             settleRpcError(message.error)
             return
           }
-          settle({ kind: 'ok', result: message.result }, true)
+          settle({ kind: 'ok', result: message.result, observation }, true)
         } catch {
           // Non-JSON output from the RPC server is not part of the protocol stream.
         }
@@ -265,7 +268,7 @@ export async function readCodexRateLimitsViaRpc(
   })
   if (response.kind === 'ok') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared mapper reads only optional fields from the Codex rate-limit reply.
-    return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse)
+    return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse, response.observation)
   }
   if (response.kind === 'aborted') {
     return abortedCodexRateLimitResult()

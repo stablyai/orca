@@ -164,7 +164,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     limits: ProviderRateLimits | null
   ): boolean {
     return (
-      (provider === 'claude' || provider === 'antigravity' || provider === 'mistral-vibe') &&
+      ['claude', 'codex', 'antigravity', 'mistral-vibe'].includes(provider) &&
       this.isRetryAfterActive(limits)
     )
   }

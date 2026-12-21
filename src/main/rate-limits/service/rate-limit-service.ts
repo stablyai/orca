@@ -56,6 +56,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return this.refreshIfWatched()
   }
 
+  canCheckCodexRefill = (): boolean =>
+    this.codexReads.holds.healthy &&
+    !this.publicationStopped &&
+    this.codexFetchTarget.runtime === 'host' &&
+    this.isProviderUsageEnabled('codex')
+
   setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
     this.codexHomePathResolver = resolver
   }

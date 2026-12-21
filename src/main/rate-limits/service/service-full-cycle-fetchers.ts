@@ -1,3 +1,4 @@
+import type { CodexRefillHolds } from './codex-refill-holds'
 import { createHash } from 'node:crypto'
 import type {
   ProviderRateLimits,
@@ -89,6 +90,7 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
+  explicitCodex?: boolean
   previousState: InternalRateLimitState
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
@@ -103,6 +105,7 @@ export type StartFullCycleProviderFetchesArgs = {
   codexFetchGated: boolean
   codexHomePath: string | null
   codexReadingAccount: UsageReadingAccount | undefined
+  codexHolds?: CodexRefillHolds
   missingWslCodexHome: ProviderRateLimits | null
   opencodeSkipped: boolean
   openCodeGoApiKey: string
@@ -254,6 +257,8 @@ export function startFullCycleProviderFetches(
             : fetchCodexRateLimits({
                 codexHomePath: args.codexHomePath,
                 readingAccount: args.codexReadingAccount,
+                holds: args.codexHolds,
+                explicit: args.explicitCodex,
                 networkProxySettings: args.networkProxySettings,
                 signal: codexSignal
               })

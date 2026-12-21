@@ -1,3 +1,6 @@
+import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
+import { currentCodexLogin } from '../launch/codex-refill-login'
+import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -8,6 +11,7 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type {
   CodexAcquisitionAttempt,
+  CodexSession,
   CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import {
@@ -19,6 +23,7 @@ export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
   localClock: boolean
+  session?: () => CodexSession | undefined
   sessionId: string
   acquisitionId: string
   deps: CodexStructuredSessionAdapterDeps
@@ -31,11 +36,55 @@ export function createCodexSessionJournalTranslator(input: {
   onAuthFailure?: () => void
 }): CodexJournalTranslator | null {
   const { sink, account, sessionId, acquisitionId, deps, dispatchEchoes, prompts } = input
+  let started: { turnId: string | null; model?: string | null } | undefined
   return sink
     ? createCodexJournalTranslator({
         sink,
         account,
         localClock: input.localClock,
+        onRefillTurnStarted: (turnId) => {
+          started = { turnId, model: input.session?.()?.appliedTurnOptions?.model }
+        },
+        refillTurn: (threadId, turnId) => {
+          const session = input.session?.()
+          const reply = session?.refillTurn
+          // An explicit model is temporarily absent from applied options in the reply's stdout batch.
+          const model = session?.appliedTurnOptions?.model ?? reply?.model
+          if (
+            !threadId ||
+            !turnId ||
+            !model ||
+            started?.turnId !== turnId ||
+            (started.model && started.model !== model) ||
+            (reply
+              ? reply.threadId !== threadId || reply.turnId !== turnId || reply.model !== model
+              : !started.model) ||
+            !session ||
+            session.ended ||
+            session.threadId !== threadId ||
+            session.acquisitionGeneration !== acquisitionId ||
+            session.connection !== input.connection() ||
+            session.connection.relay?.reattached ||
+            session.connection.relay?.rebuilt ||
+            session.connection.relay?.replaying?.() ||
+            session.auth?.unverified ||
+            isCodexSessionAuthRetired(session)
+          ) {
+            return
+          }
+          const launch = session.launchAccount
+          return launch?.refill &&
+            launch.route === 'managed' &&
+            launch.refill.login === currentCodexLogin(launch.codexHome, launch.accountId)
+            ? {
+                ...launch.refill,
+                model,
+                listed: codexAcquireCatalogListing(session.catalogAccess, true)?.models.some(
+                  (m) => m.id === model
+                )
+              }
+            : undefined
+        },
         sessionId,
         acquisitionId,
         ...(deps.now ? { now: deps.now } : {}),

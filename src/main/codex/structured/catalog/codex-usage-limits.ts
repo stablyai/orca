@@ -12,6 +12,9 @@ import {
   readCodexErrorInfo,
   readCodexErrorMessage
 } from '../../app-server/codex-structured-thread-facts'
+import { CODEX_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import type { CodexRefillTurn } from '../launch/codex-refill-login'
+import { noteCodexRefusal } from './codex-refill-events'
 
 const RATE_LIMITS_UPDATED = 'notification:account/rateLimits/updated'
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -77,11 +80,15 @@ function record(value: unknown): Record<string, unknown> | null {
 
 export class CodexUsageLimits {
   private snapshot: CodexRolloutRateLimitsSnapshot = {}
+  private rejectedPool = false
+  private otherPool = false
+  private readonly reportedResets = new Map<number, number>()
 
   constructor(
     private readonly now: () => number = Date.now,
     /** Codex's text names a time in its own zone: read it only when that zone is this machine's. */
-    private readonly localClock = false
+    private readonly localClock = false,
+    private readonly refillTurn?: (threadId: string, turnId: string) => CodexRefillTurn | undefined
   ) {}
 
   /** Consume usage reports without journaling them as generic frames. */
@@ -89,16 +96,36 @@ export class CodexUsageLimits {
     if (kind !== RATE_LIMITS_UPDATED) {
       if (kind === 'notification:account/updated') {
         this.snapshot = {}
+        this.endTurn()
       }
       return false
     }
     const update = record(record(payload)?.rateLimits)
+    this.reportedResets.clear()
     if (!update || (update.limitId != null && update.limitId !== 'codex')) {
+      this.otherPool = true
       return true
     }
     for (const position of ['primary', 'secondary'] as const) {
       const raw = record(update[position])
       if (raw) {
+        const minutes = raw.windowDurationMins
+        if (update.limitId === 'codex' && raw.usedPercent === 100) {
+          this.rejectedPool = true
+        }
+        if (
+          update.limitId === 'codex' &&
+          raw.usedPercent === 100 &&
+          typeof minutes === 'number' &&
+          typeof raw.resetsAt === 'number' &&
+          Number.isSafeInteger(raw.resetsAt)
+        ) {
+          if (this.reportedResets.has(minutes)) {
+            this.reportedResets.delete(minutes)
+          } else {
+            this.reportedResets.set(minutes, raw.resetsAt * 1000)
+          }
+        }
         this.snapshot[position] = {
           ...this.snapshot[position],
           ...('usedPercent' in raw && { usedPercent: raw.usedPercent }),
@@ -118,7 +145,13 @@ export class CodexUsageLimits {
     return true
   }
 
-  failure(payload: unknown, failureAt?: number) {
+  endTurn(): void {
+    this.rejectedPool = false
+    this.otherPool = false
+    this.reportedResets.clear()
+  }
+
+  failure(payload: unknown, failureAt?: number, threadId = '', turnId = '') {
     const info = readCodexErrorInfo(payload)
     if (info?.error !== 'usageLimitExceeded') {
       return null
@@ -134,6 +167,28 @@ export class CodexUsageLimits {
       now,
       this.localClock ? codexUsageLimitResetFromText(text, now, failureAt) : undefined
     )
+    // Partial reports, inferred durations and text-only resets can schedule a timer, but cannot prove a refill.
+    const turn = this.refillTurn?.(threadId, turnId)
+    if (
+      limit &&
+      'blockers' in limit &&
+      turn &&
+      (turn.listed || CODEX_SESSION_OPTION_CATALOG.models.some((m) => m.id === turn.model)) &&
+      !/^(?:auto|default)$|(?:^|-)spark(?:-|$)/i.test(turn.model)
+    ) {
+      for (const blocker of limit.blockers ?? []) {
+        if (blocker.provider === 'codex' && blocker.scope === 'window' && this.rejectedPool) {
+          blocker.reported = {
+            binding: turn.binding,
+            model: turn.model,
+            ...((!blocker.resetsAt ||
+              this.otherPool ||
+              this.reportedResets.get(blocker.minutes) !== blocker.resetsAt) && { inexact: true })
+          }
+        }
+      }
+      noteCodexRefusal(limit, failureAt ?? now, turn.epoch)
+    }
     return agentSessionFailureFact('usageLimitReached', {
       ...(limit ? { usageLimit: limit } : {}),
       detail: providerDiagnostic(text, 'person')

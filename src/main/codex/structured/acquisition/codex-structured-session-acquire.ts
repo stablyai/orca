@@ -57,6 +57,7 @@ export async function acquireCodexStructuredSession(input: {
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
   const start = {
     startedFor: acquireInput.startedFor,
+    codexRefill: acquireInput.restartAccountCurrent?.codexRefill,
     passive: acquireInput.startedFor === undefined && acquireInput.passiveRelayRebind === true,
     current: () => !attempt.cancelled && !acquireInput.signal?.aborted
   }
@@ -85,6 +86,7 @@ export async function acquireCodexStructuredSession(input: {
   const translator = createCodexSessionJournalTranslator({
     sink: acquireInput.events,
     account: () => account,
+    session: () => sessions.get(sessionId),
     localClock:
       acquireInput.launch?.location.executionHostId === 'local' &&
       acquireInput.launch.location.wslDistro === null,

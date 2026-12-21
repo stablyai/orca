@@ -5,7 +5,7 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
 import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
-import { followRestartSelection } from './structured-agent-session-input-readiness'
+import * as readiness from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -186,7 +186,11 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
-    followRestartSelection(session, oldest)
+    readiness.followRestartSelection(session, oldest)
+    if (readiness.refillNoLongerCurrent(session, oldest)) {
+      await readiness.rejectRefill(session, oldest, this.deps.conversationFence(sessionId))
+      return 'continue'
+    }
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
@@ -261,7 +265,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    followRestartSelection(session, next)
+    readiness.followRestartSelection(session, next)
     if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {

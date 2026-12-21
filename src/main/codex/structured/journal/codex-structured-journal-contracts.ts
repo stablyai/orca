@@ -1,3 +1,4 @@
+import type { CodexRefillTurn } from '../launch/codex-refill-login'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -34,6 +35,8 @@ export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
+  onRefillTurnStarted?: (turnId: string | null) => void
+  refillTurn?: (threadId: string, turnId: string) => CodexRefillTurn | undefined
   sink: StructuredAgentSessionEventSink
   /** Prevent later connections from revising this connection's frame rows. */
   acquisitionId?: string

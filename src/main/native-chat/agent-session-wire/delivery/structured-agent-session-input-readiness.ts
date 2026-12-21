@@ -5,7 +5,11 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
-import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
+import {
+  structuredAgentSessionStartFailure,
+  structuredAgentSessionStartFailureFact,
+  type StructuredAgentSessionStartFailureCause
+} from '../startup/structured-agent-session-failure-text'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
@@ -38,6 +42,54 @@ export function followRestartSelection(
     selection.messageId = submission.clientMessageId
   }
   return cardId
+}
+
+export function refillNoLongerCurrent(
+  session: StructuredAgentSessionHostSession,
+  next: AgentJournalSubmission
+): boolean {
+  const pin = session.restartSelection
+  return (
+    next.usageLimitContinuation?.resetFromSwitch === false &&
+    (pin?.messageId !== next.clientMessageId || !pin.current.codexRefill || !pin.current(undefined))
+  )
+}
+
+// The first child refused before enqueue, and its replacement never took the input.
+export function neverReachedAgent(cause?: StructuredAgentSessionStartFailureCause) {
+  const fact = cause
+    ? structuredAgentSessionStartFailureFact(cause)
+    : agentSessionFailureFact('restartFailed')
+  return { failure: { ...fact, neverReachedAgent: true as const } }
+}
+
+export function undeliveredRefill() {
+  return {
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('notDelivered', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  }
+}
+
+export function rejectRefill(
+  session: StructuredAgentSessionHostSession,
+  next: AgentJournalSubmission,
+  fence: number
+) {
+  return rejectUnreadyInput(session, next.clientMessageId, fence, undeliveredRefill())
+}
+
+export function restartChecks(
+  session: StructuredAgentSessionHostSession,
+  next: AgentJournalSubmission
+) {
+  const pin = session.restartSelection
+  return {
+    ...(pin?.messageId === next.clientMessageId && { codexRefill: pin.current.codexRefill }),
+    settled: (id: string) => settleRestartSelection(session, id)
+  }
 }
 
 /** A settled restart send needs no account check and no journal read on the next restart. */
@@ -152,11 +204,12 @@ export async function assertStructuredAgentSessionInputReady(input: {
   }
   const selection = session.restartSelection
   if (
-    selection?.messageId === next.clientMessageId &&
-    !selection.current(
-      binding.accountTarget ?? binding.accountKey,
-      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-    )
+    refillNoLongerCurrent(session, next) ||
+    (selection?.messageId === next.clientMessageId &&
+      !selection.current(
+        binding.accountTarget ?? binding.accountKey,
+        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+      ))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

@@ -20,6 +20,10 @@ export const usageLimitContinueIdentity = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => JSON.stringify([cut.turnItemId, cut.resetsAt])
 
+export function usageLimitRetryAt(failure?: { at: number; count: number }): number {
+  return failure && failure.count > 0 ? failure.at + 60_000 * 2 ** (failure.count - 1) : 0
+}
+
 /** Set on a cut whose reset is the time its chat moved accounts (see `withSwitchReset`). */
 export type SwitchReset = { resetFromSwitch?: true }
 
@@ -55,6 +59,7 @@ export type HostUsageLimitFailedContinue = {
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  refillRetry?: { at: number; count: number }
   fence?: number
   /** Immutable host-only launch account pinned to this root turn at first execution. */
   launchAccount?: AgentSessionLaunchedAccount

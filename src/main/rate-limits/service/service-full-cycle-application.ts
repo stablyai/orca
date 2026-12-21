@@ -1,3 +1,4 @@
+import type { FullFetchOptions } from './service-state'
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
@@ -9,10 +10,8 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { GatedUsageProvider } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
+  protected async runFetchAllCycle(signal: AbortSignal, options?: FullFetchOptions): Promise<void> {
+    const codexOrder = this.codexReads.start()
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -94,9 +93,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const isCurrent = (provider: GatedUsageProvider): boolean =>
       !providerSignals[provider].aborted && this.isProviderUsageEnabled(provider)
     const latestCodexHome =
-      !codexFetchGated && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
-        ? await this.resolveCodexHome(codexTarget)
-        : null
+      !codexFetchGated && isCurrent('codex') ? await this.resolveCodexHome(codexTarget) : null
     const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -114,12 +111,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
-    const shouldApplyCodex =
+    const accepted =
       latestCodexHome !== null &&
       isCurrent('codex') &&
+      this.isSameCodexTarget(codexTarget, this.codexFetchTarget) &&
       !latestCodexHome.skip &&
-      codexGeneration === this.codexFetchGeneration &&
-      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath)
+      codexProvenance === this.getCodexProvenance(codexTarget, latestCodexHome.homePath) &&
+      this.codexReads.accept(codexOrder, codexProvenance, codex, codexGeneration)
     const codexBecameUnavailable =
       latestCodexHome?.skip && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
     // Gated Claude made no attempt; passthrough must not advance failure or stale-policy clocks.
@@ -148,7 +146,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         claudeProvenance
       )
     }
-    if (shouldApplyCodex) {
+    if (accepted) {
       this.trackWatchedProviderSettlement('codex', codex)
       this.rememberUsageReadingAccount(
         'codex',
@@ -173,8 +171,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       claude: shouldApplyClaude
         ? this.resolveClaudeFetchApply(claude, previousState.claude)
         : this.state.claude,
-      codex: shouldApplyCodex
-        ? this.applyStalePolicy(codex, previousState.codex)
+      codex: accepted
+        ? this.applyStalePolicy(accepted, previousState.codex)
         : codexBecameUnavailable
           ? codexStateBeforeFetch
           : this.state.codex,

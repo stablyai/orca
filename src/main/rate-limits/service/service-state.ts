@@ -36,6 +36,8 @@ import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
 
+export type FullFetchOptions = { force?: boolean; explicitCodex?: boolean; startedAt?: number }
+
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
     claude: null,
@@ -104,7 +106,7 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
+  protected fullFetchQueued: FullFetchOptions | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected grokOnlyFetchQueued = false

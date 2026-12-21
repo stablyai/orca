@@ -14,8 +14,10 @@ import type {
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
+import { codexRefillLogin, currentCodexLogin } from './codex-refill-login'
 
 export type CodexPreparedLaunchAccount = {
+  refill?: CodexLaunchAccountBinding['refill']
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
@@ -43,7 +45,9 @@ export function classifyPreparedCodexLaunchAccount(
   const owners = hostAccounts.filter((a) => same(a.managedHomePath))
   if (hostId !== null && hostId === hostIdBefore) {
     if (owners.length === 1 && owners[0].id === hostId) {
-      return { home, route: 'managed', accountId: hostId }
+      const refill = codexRefillLogin(owners[0])
+      const verified = refill && currentCodexLogin(path, hostId) === refill.login
+      return { home, route: 'managed', accountId: hostId, ...(verified && { refill }) }
     }
   } else if (
     hostId === null &&
@@ -69,6 +73,7 @@ export function verifyCodexLaunchAccountBinding(
   ) {
     return {
       route: prepared.route,
+      ...(prepared.refill && { refill: prepared.refill }),
       ...(prepared.accountId ? { accountId: prepared.accountId } : {}),
       codexHome
     }

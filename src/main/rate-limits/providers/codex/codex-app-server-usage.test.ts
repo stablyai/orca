@@ -1,4 +1,10 @@
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import * as environment from '../../../../shared/app-lifecycle/app-environment'
+import { RateLimitService } from '../../service/rate-limit-service'
+import { codexReadingDenials } from '../../../codex/structured/catalog/codex-refill-events'
+import { retireCodexAuthForHome } from '../../../codex/structured/launch/codex-auth-retirement'
+import { readCodexLogin } from '../../../codex/structured/launch/codex-refill-login'
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -65,6 +71,73 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   httpFetch.mockReset()
+})
+
+it('retains the same-pool weekly refusal when the supplemental read is throttled without a deadline', async () => {
+  using root = mkdtempDisposableSync(join(tmpdir(), 'codex-denial-'))
+  using _env = vi.spyOn(environment, 'getAppEnvironment').mockReturnValue({
+    ...environment.getAppEnvironment(),
+    getPath: () => root.path
+  })
+  const accountId = 'fixture'
+  const home = join(root.path, 'codex-accounts', accountId, 'home')
+  mkdirSync(home, { recursive: true })
+  writeFileSync(join(home, '.orca-managed-home'), accountId)
+  const profile = Buffer.from(JSON.stringify({ email: 'fixture@example.test' })).toString(
+    'base64url'
+  )
+  const login = JSON.parse(chatgptAuth(NOW_SECONDS + 3600))
+  login.tokens.id_token = `fixture.${profile}.test`
+  writeFileSync(join(home, 'auth.json'), JSON.stringify(login))
+  const open = () => {
+    const service = new RateLimitService()
+    service.setCodexHomePathResolver(() => ({
+      kind: 'ready',
+      codexHomePath: home,
+      readingAccount: { accountId, runtime: 'host', wslDistro: null }
+    }))
+    return service
+  }
+  const weekly = { usedPercent: 100, windowDurationMins: 10079, resetsAt: NOW_SECONDS + 86400 }
+  spawn.mockImplementation(() =>
+    createFakeAppServerChild((request, emit) => {
+      const result =
+        request.method === 'initialize'
+          ? {}
+          : {
+              rateLimits: {
+                limitId: 'other',
+                primary: null,
+                secondary: { ...weekly, usedPercent: 1 }
+              },
+              rateLimitsByLimitId: { codex: { limitId: 'codex', secondary: weekly } },
+              rateLimitResetCredits: { availableCount: 0 }
+            }
+      emit(JSON.stringify({ id: request.id, result }))
+    })
+  )
+  httpFetch.mockImplementation(async () => new Response(null, { status: 429 }))
+  let service = open()
+  try {
+    await service.refreshCodexForTarget(undefined, true)
+    expect(service.usageReading('codex')?.usageMetadata?.failureKind).toBe('rate-limited')
+    const subject = await readCodexLogin(home, accountId)
+    expect(codexReadingDenials(subject!, NOW_MS)?.get(10080)).toMatchObject({
+      at: NOW_MS,
+      resetsAt: 1800086400000
+    })
+    service.stop()
+    retireCodexAuthForHome(home)
+    weekly.usedPercent = 1
+    vi.setSystemTime(NOW_MS + 300_000)
+    service = open()
+    await service.refreshCodexForTarget(undefined, true)
+    const reopened = await readCodexLogin(home, accountId)
+    expect(reopened).not.toBe(subject)
+    expect(codexReadingDenials(reopened!, Date.now())?.get(10080)?.at).toBe(NOW_MS)
+  } finally {
+    service.stop()
+  }
 })
 
 it('reads WSL usage over HTTP with Orca headers without starting app-server', async () => {

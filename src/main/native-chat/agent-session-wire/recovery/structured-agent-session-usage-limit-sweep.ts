@@ -11,6 +11,7 @@ import {
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   attemptIdentity,
+  usageLimitRetryAt,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -71,15 +72,16 @@ export async function updateUsageLimitCancel(args: {
     const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
     const cut = read && holds.withSwitchReset(input.sessionId, read)
     const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
-    if (!cut || (identity(cut) !== identity(input) && !switched)) {
-      return
+    // A pending refill hides the cut until delivery settles. Cancel only its future retries.
+    const target = cut ?? (!allowSwitch && (await deps.pendingRefill?.(input.sessionId)))
+    if (target && (switched || identity(target) === identity(input))) {
+      await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+      if (allowSwitch && cut) {
+        const provider = deps.host.store.getRecord(input.sessionId)?.provider
+        deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
+      }
+      deps.publish(input.sessionId)
     }
-    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
-    if (allowSwitch) {
-      const provider = deps.host.store.getRecord(input.sessionId)?.provider
-      deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
-    }
-    deps.publish(input.sessionId)
   })
 }
 
@@ -140,15 +142,12 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
-export function sendSwitchedUsageLimitContinue(args: {
-  deps: UsageLimitSweepDeps
-  holds: UsageLimitAccountHolds
-  cold: UsageLimitColdCuts
-  attempts: Map<string, Attempt>
-  eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
-  id: string
-  cut: Cut & { resetFromSwitch?: true }
-}): Promise<void> {
+export function sendSwitchedUsageLimitContinue(
+  args: Parameters<typeof sendUsageLimitContinue>[0] & {
+    deps: UsageLimitSweepDeps
+    cut: Cut & { resetFromSwitch?: true }
+  }
+): Promise<'superseded' | void> {
   const { deps, holds, id, cut } = args
   const switchCut = cutRefForMovedCheck(cut)
   return sendUsageLimitContinue({
@@ -207,7 +206,7 @@ export async function runUsageLimitContinueSweep(args: {
     attributionCurrent,
     scopedIds
   )
-  const due: { id: string; cut: Cut; at: number }[] = []
+  const due: Parameters<typeof sendDueUsageLimitContinues>[0]['due'] = []
   for (const id of candidates) {
     if (!deps.sessions.has(id) && !cold.has(id)) {
       continue
@@ -275,11 +274,15 @@ export async function runUsageLimitContinueSweep(args: {
       }
       continue
     }
-    const retryAt =
-      attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
+    const retryAt = usageLimitRetryAt(attempt)
     const now = deps.now()
-    if (holds.ready(id, cut, now, retryAt)) {
-      due.push({ id, cut, at: attempt?.at ?? 0 })
+    const verdict = holds.verdict(id, cut, now)
+    if (holds.ready(id, cut, now, retryAt, verdict)) {
+      if (!verdict.verifyCodexRefill || cold.canVerifyRefill(id)) {
+        const check = () =>
+          cold.canVerifyRefill(id) && !!holds.verdict(id, cut, deps.now()).verifyCodexRefill
+        due.push({ id, cut, at: attempt?.at ?? 0, early: verdict.verifyCodexRefill && check })
+      }
     } else if (now >= retryAt && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
       await deps.accountSwitch.releaseSwitched(id, read)
     }

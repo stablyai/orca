@@ -8,6 +8,7 @@ import type {
   AgentJournalResolution,
   AgentJournalRenderItem,
   AgentJournalMessageItem,
+  AgentJournalSubmission,
   AgentJournalNotAnswered,
   AgentJournalProducerLinkage,
   AgentJournalResetReason,
@@ -204,7 +205,7 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
-  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+  usageLimitContinuation?: AgentJournalSubmission['usageLimitContinuation']
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
   options?: AgentSessionExecutionOptions

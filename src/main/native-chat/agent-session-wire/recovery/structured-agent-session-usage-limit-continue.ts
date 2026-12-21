@@ -76,6 +76,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
       this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
     this.cold = new UsageLimitColdCuts({
+      pool: (id) => {
+        const record = deps.host.store.getRecord(id)
+        return !record || record.provider === 'codex'
+          ? (record?.launchedAccount?.accountId ?? '*')
+          : undefined
+      },
       ...deps,
       logger: deps.host.logger,
       switchReset,
@@ -274,6 +280,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed &&
+    !this.cancelling.has(JSON.stringify([id, identity(cut)])) &&
     usageLimitCutContinuable(this.deps.host, id, cut) &&
     (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)

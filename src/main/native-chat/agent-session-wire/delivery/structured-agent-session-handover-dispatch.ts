@@ -44,6 +44,7 @@ export async function dispatchSafely(
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
+      ...(ctx.codexRefill && { codexRefill: ctx.codexRefill }),
       ...(liveTurnId !== undefined ? { liveTurnId } : {}),
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),

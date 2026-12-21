@@ -9,10 +9,14 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { JournalStatusItem } from './journal-status-items'
+import {
+  collectRefillRetries,
+  nonRequestUserSubmission,
+  type JournalStatusItem
+} from './journal-status-items'
+export { nonRequestUserSubmission } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
@@ -31,21 +35,6 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
 
-/** A refused send returned to its card or a steer answered inside a turn is not a request boundary. */
-export function nonRequestUserSubmission(
-  state: JournalSqlStatusContext,
-  item: JournalStatusItem['item']
-): boolean {
-  if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return false
-  }
-  const send = state.inputForItem(item.itemId)
-  return (
-    send !== undefined &&
-    (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
-  )
-}
-
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
@@ -55,6 +44,7 @@ export function latestRequestBoundary(
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
       kind: 'turn'
+      refillRetry?: ReturnType<typeof collectRefillRetries>['retry']
       item: JournalStatusItem['item']
       position: JournalStatusItem['position']
       lifecycle: NonNullable<ReturnType<typeof readAgentJournalTurn>>
@@ -73,6 +63,7 @@ export function latestRequestBoundary(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   const maxRows = budget?.remaining
+  const retries = collectRefillRetries()
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
@@ -83,7 +74,7 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       isStructuredAgentSessionNonRequestRow(item, commands) ||
-      nonRequestUserSubmission(state, item) ||
+      nonRequestUserSubmission(state, item, retries.collect) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -95,15 +86,18 @@ export function latestRequestBoundary(
     return { kind: 'user', candidate: hit.candidate }
   }
   const lifecycle = readAgentJournalTurn(item.body)!
+  const { retry: refillRetry } = retries
+  const outcome = readAgentJournalTurnOutcome(lifecycle)
+  if (refillRetry && (item.itemId !== refillRetry.turnItemId || outcome !== 'failure')) {
+    return { kind: 'none' }
+  }
   return {
     kind: 'turn',
+    ...(refillRetry && { refillRetry }),
     item,
     position,
     lifecycle,
-    verdict: agentTurnVerdict({
-      state: lifecycle.state,
-      outcome: readAgentJournalTurnOutcome(lifecycle)
-    })
+    verdict: agentTurnVerdict({ state: lifecycle.state, outcome })
   }
 }
 
@@ -133,7 +127,8 @@ function usageLimitCutForTurn(
     return { bounded: true, cut: null }
   }
   const limit = readJournalSqlTurnUsageLimit(state, latest.item.itemId, floor)
-  if (!limit) {
+  const retry = latest.refillRetry
+  if (!limit || (retry && retry.resetsAt !== limit.resetsAt)) {
     return { bounded: false, cut: null }
   }
   const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, budget)
@@ -147,6 +142,7 @@ function usageLimitCutForTurn(
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
+      ...(retry && { refillRetry: { at: retry.at, count: retry.count } }),
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
       ...limit,
@@ -243,10 +239,10 @@ export function readUsageLimitChain(
         })
         [Symbol.iterator](),
       budget,
-      (candidate) =>
-        openerKeys.has(candidate.item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        nonRequestUserSubmission(state, candidate.item)
+      ({ item }) =>
+        openerKeys.has(item.itemId) ||
+        isStructuredAgentSessionNonRequestRow(item, commands) ||
+        nonRequestUserSubmission(state, item, (_, refill) => usageLimitContinueTag(refill) === tag)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }

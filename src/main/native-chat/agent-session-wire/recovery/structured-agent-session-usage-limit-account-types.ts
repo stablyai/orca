@@ -23,6 +23,16 @@ export type UsageLimitAccountUsage = {
 export type UsageLimitAccountScope = {
   scope: string
   nonSubscription?: boolean
+  codexRefill?: {
+    login: string
+    binding: string
+    epoch: number
+    matchesLogin: () => Promise<boolean>
+    accountId: string
+    lastAuthenticatedAt: number
+    enabled: () => boolean
+    refresh: () => void
+  }
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
 }
@@ -40,6 +50,10 @@ export type UsageLimitAccountVerdict = {
   awaitingRoom: boolean
   /** A room reading, rather than a reset time, made this cut eligible. */
   releasedByRoom: boolean
+  checkCodexRefill?: boolean
+  verifyCodexRefill?: () => Promise<boolean>
+  dispatchRefill?: (now: number) => boolean
+  refillSource?: UsageLimitAccountScope['codexRefill']
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
   limitedAccountMethod?: UsageLimitAccountLabel['method']

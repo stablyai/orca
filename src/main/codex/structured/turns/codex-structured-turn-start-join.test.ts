@@ -211,6 +211,26 @@ function hostWith(runningTurnId: string | null, replyTurnId: string) {
   return { host, dispatchEchoes, request }
 }
 
+it('rejects a refill whose final compiled model changed without leaving a pending turn', async () => {
+  const { host, dispatchEchoes } = hostWith(null, 'should-not-open')
+  host.options.set('model', 'gpt-5.5')
+  await expect(
+    startCodexTurn(
+      { ...host, turnOpenWaits: { wait: async () => {} } },
+      {
+        clientMessageId: 'early',
+        body,
+        turnOptions: { model: 'gpt-5.4' },
+        canStartRefill: (model) => model === 'gpt-5.5'
+      }
+    )
+  ).rejects.toMatchObject({
+    outcome: { state: 'rejected', rejection: { neverReachedAgent: true } }
+  })
+  expect(host.options.get('model')).toBe('gpt-5.5')
+  expect(dispatchEchoes.heldSends().has('early')).toBe(false)
+})
+
 async function started(runningTurnId: string | null, replyTurnId: string) {
   const { host, dispatchEchoes, request } = hostWith(runningTurnId, replyTurnId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start path reads only these host fields here.

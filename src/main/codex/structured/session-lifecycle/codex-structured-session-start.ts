@@ -213,6 +213,7 @@ export async function openCodexStructuredSession(
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    launchAccount: connection.launchAccount ?? launch.launchAccount,
     launchedCli,
     connection,
     ...codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),

@@ -1,3 +1,7 @@
+import {
+  currentCodexLogin,
+  type CodexRefillCheck
+} from '../../../codex/structured/launch/codex-refill-login'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
@@ -9,6 +13,7 @@ import type { UsageLimitAccountHolds } from './structured-agent-session-usage-li
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
+  usageLimitCutContinuable,
   activeUsageLimitCut,
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
@@ -63,7 +68,7 @@ export async function sendUsageLimitContinue(args: {
   switched?: boolean
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
-}): Promise<void> {
+}): Promise<'superseded' | void> {
   const { deps, holds, cold, attempts, eligible, id, cut, onAccepted, onTerminalFailure } = args
   // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
   if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
@@ -75,14 +80,19 @@ export async function sendUsageLimitContinue(args: {
     if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, deps.now()))) {
       await onTerminalFailure?.('superseded')
     }
-    return
+    return 'superseded'
   }
   // The reading is live: one that arrived during earlier sends holds this one.
-  if (!holds.ready(id, cut, deps.now())) {
-    deps.publish(id)
-    return
-  }
   const at = deps.now()
+  const verdict = holds.verdict(id, cut, at)
+  if (!holds.ready(id, cut, at, 0, verdict)) {
+    deps.publish(id)
+    return 'superseded'
+  }
+  const early = verdict.verifyCodexRefill
+  if (early && !cold.canVerifyRefill(id)) {
+    return 'superseded'
+  }
   const { runtimeFence, launchFence } = binding
   const attempt: UsageLimitTrackedAttempt = {
     identity: attemptIdentity(cut),
@@ -94,11 +104,40 @@ export async function sendUsageLimitContinue(args: {
       sessionId: id,
       cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
       at,
-      expectedRuntimeFence: runtimeFence
+      expectedRuntimeFence: runtimeFence,
+      early: !!early
     })
+    let checked = cut
+    const verify = async () => {
+      if (
+        early &&
+        (!(await early()) ||
+          !eligible(id, checked) ||
+          !cold.canVerifyRefill(id) ||
+          !holds.bindingHolds(id, deps.host, binding) ||
+          holds.verdict(id, checked, deps.now()).verifyCodexRefill !== early)
+      ) {
+        throw new RestartContinuationSupersededError()
+      }
+    }
+    const current = () =>
+      usageLimitCutContinuable(deps.host, id, checked) &&
+      verdict.dispatchRefill?.(deps.now()) === true
+    const source = verdict.refillSource
+    const codexRefill: CodexRefillCheck = (launch, model) =>
+      !!source &&
+      current() &&
+      !!model &&
+      model === deps.host.store.getRecord(id)?.options?.model &&
+      launch?.route === 'managed' &&
+      launch.accountId === source.accountId &&
+      launch.refill?.binding === source.binding &&
+      launch.refill.login === source.login &&
+      currentCodexLogin(launch.codexHome, source.accountId) === source.login
     const result = await deps.send({
       ...mutation,
       expectedContinuationLaunch: { runtimeFence, launchFence },
+      ...(early && { admitting: verify, restartAccount: Object.assign(current, { codexRefill }) }),
       beforeRun: async () => {
         const read = await cold.read(id)
         const current = read && holds.withSwitchReset(id, read)
@@ -112,6 +151,7 @@ export async function sendUsageLimitContinue(args: {
         ) {
           throw new RestartContinuationSupersededError()
         }
+        checked = current
       }
     })
     if (result.ok) {
@@ -123,7 +163,7 @@ export async function sendUsageLimitContinue(args: {
       if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
         await onTerminalFailure?.('superseded')
       }
-      return
+      return 'superseded'
     }
     attempts.set(id, attempt)
     if (attempt.count >= 5) {
@@ -134,7 +174,7 @@ export async function sendUsageLimitContinue(args: {
       if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
         await onTerminalFailure?.('superseded')
       }
-      return
+      return 'superseded'
     }
     // An exception cannot prove the message was refused before acceptance; never send it twice.
     const nextAttempt =
@@ -155,13 +195,16 @@ export async function sendUsageLimitContinue(args: {
 /** Sends the oldest due continues, a few per pass. A chat with no live agent takes one of the
  *  restart slots and keeps it until it has finished or held it too long. */
 export async function sendDueUsageLimitContinues(args: {
-  due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
+  due: { id: string; cut: UsageLimitContinueSendCut; at: number; early?: () => boolean }[]
   deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
   restarts: Map<string, UsageLimitRestart>
-  send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+  send: (id: string, cut: UsageLimitContinueSendCut) => Promise<'superseded' | void>
 }): Promise<void> {
   const { due, deps, restarts, send } = args
-  due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+  due.sort(
+    (a, b) =>
+      Number(!!a.early) - Number(!!b.early) || a.at - b.at || a.cut.resetsAt - b.cut.resetsAt
+  )
   const now = deps.now()
   for (const [id, restart] of restarts) {
     const idleSince = deps.agentBusy?.(id) ? undefined : (restart.idleSince ?? now)
@@ -175,18 +218,31 @@ export async function sendDueUsageLimitContinues(args: {
     }
   }
   let sent = 0
+  let supersededRefills = 0
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
       break
     }
-    if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
+    if (next.early && (supersededRefills >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS || !next.early())) {
+      continue
+    }
+    const reserve = deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)
+    if (reserve) {
       if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
         continue
       }
       // Taken before the send: acceptance can precede delivery.
       restarts.set(next.id, { at: now })
     }
-    await send(next.id, next.cut)
+    if ((await send(next.id, next.cut)) === 'superseded') {
+      if (next.early) {
+        supersededRefills++
+      }
+      if (reserve) {
+        restarts.delete(next.id)
+      }
+      continue
+    }
     sent += 1
   }
 }

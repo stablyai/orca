@@ -163,6 +163,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   codexHome?: string | null
   /** Auth retirement epoch and status captured when this child launched. */
   auth?: CodexSessionAuthState
+  launchAccount?: CodexBotLaunchOptions['launchAccount']
   /** CLI binary/version identity captured at launch for upgrade detection. */
   launchedCli?: CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
@@ -207,6 +208,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** The configured personality and tier a reset returns to, read before the first override. */
   nativeDefaults?: { personality?: string; serviceTier?: string }
   /** Acquisition facts overlaid by controls actually sent, independently of reports or saved picks. */
+  refillTurn?: { threadId: string; turnId: string; model?: string }
   appliedTurnOptions?: Readonly<Record<string, string>>
   /** Saved/start input choices before protocol shaping; later catalogs cannot change eligibility. */
   appliedTurnInputOptions?: Readonly<Record<string, string>>

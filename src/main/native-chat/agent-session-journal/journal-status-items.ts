@@ -1,3 +1,8 @@
+import {
+  agentJournalSubmissionReturnedToCard,
+  refusedUsageLimitRefill
+} from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type JournalStatusPosition = { sequence: number; sequenceIndex: number; ordinal: number }
@@ -46,4 +51,45 @@ export type JournalStatusItemSelection =
 
 export function compareJournalStatusPositions(a: JournalStatusPosition, b: JournalStatusPosition) {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
+}
+
+export function collectRefillRetries() {
+  let retry: { turnItemId: string; resetsAt: number; count: number; at: number } | undefined
+  return {
+    collect(at: number, tag: NonNullable<ReturnType<typeof refusedUsageLimitRefill>>) {
+      retry ??= { turnItemId: tag.turnItemId, resetsAt: tag.resetsAt, count: 0, at }
+      if (tag.turnItemId !== retry.turnItemId || tag.resetsAt !== retry.resetsAt) {
+        return false
+      }
+      retry.count++
+      retry.at = Math.max(retry.at, at)
+      return true
+    },
+    get retry() {
+      return retry
+    }
+  }
+}
+
+/** A refused send returned to its card or a steer answered inside a turn is not a request boundary. */
+export function nonRequestUserSubmission(
+  state: JournalSqlStatusContext,
+  item: JournalStatusItem['item'],
+  refusedRefill?: (
+    at: number,
+    tag: NonNullable<ReturnType<typeof refusedUsageLimitRefill>>
+  ) => boolean
+): boolean {
+  if (item.body.kind !== 'message' || item.body.role !== 'user') {
+    return false
+  }
+  const send = state.inputForItem(item.itemId)
+  const tag = send && refusedRefill && refusedUsageLimitRefill(send)
+  if (tag && send && refusedRefill) {
+    return refusedRefill(send.resolvedAt ?? send.submittedAt, tag)
+  }
+  return (
+    send !== undefined &&
+    (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
+  )
 }

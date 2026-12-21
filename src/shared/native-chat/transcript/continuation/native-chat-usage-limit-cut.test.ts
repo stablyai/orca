@@ -91,6 +91,34 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
     expect(latestNativeChatUsageLimitCut(items, [])).toBeNull()
   })
 
+  it('keeps only the matching limit actionable after a host refill provably failed before handover', () => {
+    const items = [...tail(usageLimitRow), sendRow]
+    const turn = latestTurn('failure')
+    const tag = { turnItemId: TURN, resetsAt: 9000, resetFromSwitch: false }
+    const send = {
+      clientMessageId: 'send-1',
+      origin: 'host',
+      dispatchState: 'rejected',
+      handoverRecorded: true,
+      usageLimitContinuation: tag
+    } as const
+    const cut = (submission: AgentJournalCardSubmission) =>
+      latestNativeChatUsageLimitCut(items, [submission], undefined, turn)
+    expect(cut(send)?.turnItemId).toBe(TURN)
+    expect(cut({ ...send, handedOverAt: 1900 })).toBeNull()
+    expect(cut({ ...send, origin: 'client' })).toBeNull()
+    expect(cut({ ...send, usageLimitContinuation: { ...tag, resetsAt: 8000 } })).toBeNull()
+    expect(cut({ ...send, dispatchState: 'unknown' })).toBeNull()
+    expect(
+      latestNativeChatOrcaStopCut(
+        [...tail(orcaStopRow), sendRow],
+        [send],
+        undefined,
+        latestTurn('interruption')
+      )
+    ).toBeNull()
+  })
+
   it('reads the Orca-stop cut from the host latestTurn', () => {
     expect(
       latestNativeChatOrcaStopCut(tail(orcaStopRow), [], undefined, latestTurn('interruption'))

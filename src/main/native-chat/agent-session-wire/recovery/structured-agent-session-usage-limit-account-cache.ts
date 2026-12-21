@@ -117,7 +117,7 @@ export function accountSwitchRoom(
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  limited: NativeChatUsageLimitCut & { resetsAt: number } & SwitchReset,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)

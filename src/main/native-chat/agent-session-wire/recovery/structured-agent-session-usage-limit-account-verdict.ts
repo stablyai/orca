@@ -1,6 +1,10 @@
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { checkCodexRefill } from './structured-agent-session-usage-limit-codex-refill'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
@@ -23,6 +27,7 @@ export type UsageLimitAccountHold = {
   heldUntil?: number
   unknownReset?: boolean
   spentSeenAt?: number
+  refill?: ProviderRateLimits
   refreshedFor?: number
   bootstrapSince?: { reset: number; at: number }
 }
@@ -42,7 +47,7 @@ export function accountHoldVerdict({
   now,
   roomAt
 }: {
-  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset
+  cut: NativeChatUsageLimitCut & { resetsAt: number } & SwitchReset
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
@@ -60,10 +65,38 @@ export function accountHoldVerdict({
   if (dk !== undefined && hold.demand !== undefined && hold.demand !== dk) {
     hold.heldUntil = hold.unknownReset = hold.spentSeenAt = hold.refreshedFor = undefined
     hold.bootstrapSince = undefined
+    hold.refill = undefined
   }
   hold.demand = dk ?? hold.demand
   const account = scope?.account
   const reading = account?.read()
+  const refill =
+    !movedCut &&
+    !relaunched &&
+    !cut.resetFromSwitch &&
+    demand?.provider === 'codex' &&
+    demand.scope === 'all' &&
+    scope?.codexRefill &&
+    !hold.unknownReset &&
+    !hold.heldUntil &&
+    now < cut.resetsAt
+      ? checkCodexRefill(cut, scope.codexRefill, hold, reading, now)
+      : undefined
+  if (refill === 'recovered' && reading && scope?.codexRefill) {
+    const refillSource = scope.codexRefill
+    return {
+      refillSource,
+      verifyCodexRefill: refillSource.matchesLogin,
+      dispatchRefill: (at) =>
+        at < cut.resetsAt &&
+        checkCodexRefill(cut, refillSource, hold, account?.read(), at) === 'recovered',
+      resetsAt: reading.updatedAt,
+      unknownReset: false,
+      awaitingReading: false,
+      awaitingRoom: false,
+      releasedByRoom: true
+    }
+  }
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
@@ -158,7 +191,8 @@ export function accountHoldVerdict({
       now >= waitFrom &&
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
-    releasedByRoom
+    releasedByRoom,
+    ...(refill === 'waiting' && { checkCodexRefill: true })
   }
 }
 
@@ -182,6 +216,9 @@ export function isAccountHoldReady({
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
     }
     return false
+  }
+  if (hold.checkCodexRefill && now >= notBefore) {
+    scope?.codexRefill?.refresh()
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
   if (now < Math.max(waitUntil, notBefore)) {

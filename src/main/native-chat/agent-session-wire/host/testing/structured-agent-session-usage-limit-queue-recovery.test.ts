@@ -1,5 +1,14 @@
-import { afterEach, expect, it } from 'vitest'
-import { join } from 'node:path'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import * as account from '../../../../codex/structured/launch/codex-refill-login'
+import { mkdtempDisposableSync, mkdirSync, writeFileSync } from 'node:fs'
+import * as environment from '../../../../../shared/app-lifecycle/app-environment'
+import * as stateDb from '../../../../codex/history/index/codex-state-db-off-main'
+import * as backfill from '../../../../rate-limits/providers/codex/codex-app-server-spawn'
+import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+import { noteCodexReset } from '../../../../codex/structured/catalog/codex-refill-events'
+import { CodexUsageLimits } from '../../../../codex/structured/catalog/codex-usage-limits'
+import { requestCodexBackendUsage } from '../../../../rate-limits/providers/codex/codex-backend-usage-client'
+import { basename, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   agentSessionFailureFact,
@@ -48,6 +57,278 @@ function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
     status: 'ok'
   }
 }
+
+async function savedCodexChat() {
+  let clock = NOW
+  const root = mkdtempDisposableSync(join(tmpdir(), 'usage-limit-'))
+  const env = vi.spyOn(environment, 'getAppEnvironment').mockReturnValue({
+    ...environment.getAppEnvironment(),
+    getPath: () => root.path
+  })
+  const accountId = basename(root.path)
+  const home = {
+    variable: 'CODEX_HOME' as const,
+    path: join(root.path, 'codex-accounts', accountId, 'home')
+  }
+  mkdirSync(home.path, { recursive: true })
+  const signIn = (email: string) => {
+    const profile = Buffer.from(JSON.stringify({ email })).toString('base64url')
+    writeFileSync(
+      join(home.path, 'auth.json'),
+      JSON.stringify({
+        tokens: { account_id: 'test-provider', id_token: `fixture.${profile}.test` }
+      })
+    )
+  }
+  signIn('user@example.test')
+  writeFileSync(join(home.path, '.orca-managed-home'), accountId)
+  const state = vi
+    .spyOn(stateDb, 'readCodexStateDbBackfillPendingStateOffMain')
+    .mockResolvedValue('pending')
+  const backend = vi.spyOn(backfill, 'readCodexUsageDuringStateDbBackfill')
+  const service = new RateLimitService()
+  onTestFinished(() => {
+    service.stop()
+    backend.mockRestore()
+    state.mockRestore()
+    env.mockRestore()
+    root.remove()
+  })
+  const slot = { accountId, runtime: 'host' as const, wslDistro: null }
+  const settings = {
+    nativeChatAutoContinueAfterUsageLimit: true,
+    activeCodexManagedAccountId: slot.accountId,
+    codexManagedAccounts: [
+      {
+        id: slot.accountId,
+        email: 'user@example.test',
+        providerAccountId: 'test-provider',
+        workspaceAccountId: 'test-provider',
+        managedHomePath: home.path,
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ]
+  }
+  const model = 'gpt-5.5'
+  const owner = account.codexRefillLogin(settings.codexManagedAccounts[0]!)!
+  const target = { kind: 'ready' as const, codexHomePath: home.path, readingAccount: slot }
+  service.setCodexHomePathResolver(() => target)
+  const sources = usageLimitAccountSources({
+    rateLimits: () => service,
+    settings: () => settings,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: () => ({})
+  })
+  rig = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
+    acquiredAccountHome: () => home,
+    accountKey: () => slot.accountId,
+    hostDeps: { launchAccountHome: async () => home },
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      ...sources
+    }
+  })
+  const { host, store } = rig
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  const fields = { key: 'model' as const, value: model }
+  await host.setOption(QUEUED_RIG_CALLER, {
+    envelope: rig.envelope(fields, 'agentSession.setOption', hostTestOperationId()),
+    ...fields
+  })
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const reports = new CodexUsageLimits(
+    () => NOW,
+    false,
+    () => ({ ...owner, model })
+  )
+  reports.observe('notification:account/rateLimits/updated', {
+    rateLimits: {
+      limitId: 'codex',
+      primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: NOW / 1000 + 3600 },
+      secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: NOW / 1000 + 86400 }
+    }
+  })
+  await appendFailedTurn(
+    journal,
+    {
+      fence: store.getRecord(SESSION)!.lease.runtimeFence,
+      name: 'limited'
+    },
+    reports.failure({ error: { codexErrorInfo: 'usageLimitExceeded' } })!
+  )
+  const read = async (
+    sessionReset: number,
+    weeklyReset = 604830,
+    refresh?: { first: number; next: number }
+  ) => {
+    clock += 60_000
+    const time = vi.spyOn(Date, 'now').mockReturnValue(clock)
+    try {
+      const result = (weekly: number) =>
+        requestCodexBackendUsage(
+          async () =>
+            Response.json({
+              plan_type: 'plus',
+              rate_limit: {
+                primary_window: {
+                  used_percent: 1,
+                  limit_window_seconds: 18000,
+                  reset_at: NOW / 1000 + sessionReset
+                },
+                secondary_window: {
+                  used_percent: weekly,
+                  limit_window_seconds: 604800,
+                  reset_at: NOW / 1000 + weeklyReset
+                }
+              }
+            }),
+          {},
+          new AbortController().signal
+        )
+      let queued: Promise<unknown> | undefined
+      if (refresh) {
+        backend.mockImplementationOnce(async () => {
+          queued = service.refreshCodexForUser()
+          return (await result(refresh.first))!
+        })
+      }
+      backend.mockImplementationOnce(async () => (await result(refresh?.next ?? 0))!)
+      await service.refreshCodexForTarget()
+      await queued
+    } finally {
+      time.mockRestore()
+    }
+  }
+  const pass = async (...args: Parameters<typeof read>) => {
+    await read(...args)
+    await host.usageLimitContinue.tick()
+    return (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
+  }
+  return {
+    host,
+    journal,
+    pass,
+    owner,
+    model,
+    signIn,
+    now: () => clock,
+    current: rig,
+    read,
+    service,
+    backend,
+    target
+  }
+}
+
+it('blocks early continuation as soon as a verified 429 arrives, before the refresh publishes', async () => {
+  const { host, journal, read, service, backend, target, now } = await savedCodexChat()
+  await read(18030)
+  using _time = vi.spyOn(Date, 'now').mockReturnValue(now() + 1000)
+  const observed = Promise.withResolvers<void>()
+  const publish = Promise.withResolvers<void>()
+  backend.mockImplementationOnce(async () => {
+    // Hold the final home check between the verified fetch and publication.
+    service.setCodexHomePathResolver(async () => {
+      observed.resolve()
+      await publish.promise
+      return target
+    })
+    return (await requestCodexBackendUsage(
+      async () => new Response(null, { status: 429, headers: { 'Retry-After': '900' } }),
+      {},
+      new AbortController().signal
+    ))!
+  })
+  const refresh = service.refreshCodexForUser()
+  try {
+    await observed.promise
+    await host.usageLimitContinue.tick()
+    expect(await journal.reads.pendingSubmissions()).toEqual([])
+  } finally {
+    publish.resolve()
+    await refresh
+  }
+})
+
+it('keeps a weekly refusal when the same login queues a refresh before the refusal settles', async () => {
+  const { pass } = await savedCodexChat()
+  expect(await pass(18030, 604830, { first: 100, next: 0 })).toEqual([])
+  expect(await pass(18030, 604890)).toHaveLength(1)
+})
+
+it('uses a confirmed zero followed by a queued fresh reading of the same weekly window', async () => {
+  const { pass, owner } = await savedCodexChat()
+  noteCodexReset(owner.login, NOW + 30_000)
+  expect(await pass(18030, 86400, { first: 0, next: 1 })).toHaveLength(1)
+})
+
+it('keeps cancellation across a restart that rejects the queued refill as undelivered', async () => {
+  const { host, journal, pass, current } = await savedCodexChat()
+  const cut = (await journal.reads.usageLimitCut())!
+  const write = journal.write.bind(journal)
+  journal.write = async (op, prepare) => {
+    const result = await write(op, prepare)
+    if (op.kind === 'send-admission') {
+      host.stopDelivery()
+    }
+    return result
+  }
+  expect(await pass(18030)).toHaveLength(1)
+  await host.usageLimitContinue.cancel({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt: NOW + 86_400_000
+  })
+  await current.crashRestartHostFromDisk()
+  await current.host.conversation(SESSION)
+  expect(await current.host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
+})
+
+it('continues once when both rejected Codex windows restart early on the same saved account', async () => {
+  const { pass, journal, signIn, owner, model, now } = await savedCodexChat()
+  expect(await pass(3600)).toEqual([])
+  const write = journal.write.bind(journal)
+  let swapped = false
+  journal.write = async (operation, prepare) => {
+    if (operation.kind === 'send-admission') {
+      if (!swapped) {
+        swapped = true
+        signIn('replacement@example.test')
+      } else {
+        // A sibling chat was refused again, without a reported deadline.
+        const sibling = new CodexUsageLimits(now, false, () => ({ ...owner, model }))
+        sibling.observe('notification:account/rateLimits/updated', {
+          rateLimits: {
+            limitId: 'codex',
+            secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: null }
+          }
+        })
+        sibling.failure({ error: { codexErrorInfo: 'usageLimitExceeded' } })
+      }
+    }
+    return write(operation, prepare)
+  }
+  expect(await pass(18030)).toEqual([])
+  signIn('user@example.test')
+  expect(await pass(18030)).toEqual([])
+  journal.write = write
+  const sent = await pass(18030, 604990)
+  expect(sent).toHaveLength(1)
+  expect((await pass(18030, 604990)).map((row) => row.clientMessageId)).toEqual([
+    sent[0]!.clientMessageId
+  ])
+})
 
 async function relaunchedChat(reset: number | null = RESET) {
   let clock = NOW

@@ -1,3 +1,4 @@
+import { carryCodexDenials } from './codex-rate-limit-window-mapper'
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
@@ -178,7 +179,9 @@ export async function supplementCodexRateLimitResetCredits(
   }
   try {
     const rateLimitResetCredits = await fetchBackendRateLimitResetCredits(request, options)
-    return rateLimitResetCredits === null ? limits : { ...limits, rateLimitResetCredits }
+    return rateLimitResetCredits === null
+      ? limits
+      : carryCodexDenials({ ...limits, rateLimitResetCredits }, limits)
   } catch (error) {
     if (!options?.signal?.aborted) {
       console.warn('[codex-reset-credits] read failed', {

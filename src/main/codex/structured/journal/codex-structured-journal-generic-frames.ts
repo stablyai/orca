@@ -52,7 +52,7 @@ export class CodexJournalGenericFrames {
   private bookkeepingBytes = 0
   private fallbackSequence = 0
   private cancelSuppressionFlush: (() => void) | null = null
-  private readonly failures: CodexTurnFailures
+  readonly failures: CodexTurnFailures
   private receivedAt: number | undefined
 
   constructor(
@@ -64,6 +64,7 @@ export class CodexJournalGenericFrames {
       | 'acquisitionId'
       | 'account'
       | 'localClock'
+      | 'refillTurn'
       | 'now'
       | 'onAuthFailure'
     > & {
@@ -75,6 +76,7 @@ export class CodexJournalGenericFrames {
     this.failures = new CodexTurnFailures({
       account: deps.account,
       localClock: deps.localClock === true,
+      refillTurn: deps.refillTurn,
       activeTurn,
       receivedAt: () => this.receiptTime(),
       append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame),
@@ -89,7 +91,7 @@ export class CodexJournalGenericFrames {
     payload: unknown,
     threadId: string
   ): CodexJournalTranslationAdmission {
-    if (this.failures.observe(kind, payload)) {
+    if (this.failures.observe(kind, payload, threadId)) {
       return CODEX_JOURNAL_ADMITTED
     }
     if (kind === 'notification:error' && !readCodexErrorWillRetry(payload)) {

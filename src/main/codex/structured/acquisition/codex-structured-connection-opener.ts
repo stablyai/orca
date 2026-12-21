@@ -254,5 +254,9 @@ export async function prepareCodexConnectionLaunch(
     }
     throw launchPreparationFailure(error)
   })
-  return withLaunchModel(resolvedLaunch, acquireInput.options)
+  const launch = withLaunchModel(resolvedLaunch, acquireInput.options)
+  if (start?.codexRefill && !start.codexRefill(launch.launchAccount, launch.model)) {
+    throw launchPreparationFailure(new Error('Codex continuation superseded'))
+  }
+  return launch
 }
