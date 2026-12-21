@@ -1,3 +1,5 @@
+import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
+import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
@@ -25,6 +27,15 @@ export function createFolderWorkspaceCreateAction(
     try {
       // Why: a new folder has no row yet, so creation goes to the host the caller picked.
       const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
+      const threadHome = args.projectGroupId === THREAD_HOME_REQUEST
+      const profile = get().activeOrcaProfileId
+      const registration = () =>
+        target.kind === 'environment'
+          ? getRuntimeEnvironmentRegistration(target.environmentId)
+          : undefined
+      const owner = registration()
+      const stale = () =>
+        threadHome && (profile !== get().activeOrcaProfileId || owner !== registration())
       await assertWorkspaceAttachmentWriteCapability(target, args)
       if (target.kind === 'environment' && args.linkedTask?.provider === 'notion') {
         await assertRuntimeEnvironmentCapability(
@@ -43,6 +54,9 @@ export function createFolderWorkspaceCreateAction(
           'Update the remote runtime to link Jira'
         )
       }
+      if (stale()) {
+        return null
+      }
       const result =
         target.kind === 'local'
           ? await window.api.folderWorkspaces.create(args)
@@ -57,6 +71,9 @@ export function createFolderWorkspaceCreateAction(
                   : {})
               }
             )
+      if (stale()) {
+        return null
+      }
       const workspace = result.folderWorkspace
       const { projectGroups } = get()
       const ownedWorkspace = adoptFromEndpoint(target, {
@@ -72,7 +89,9 @@ export function createFolderWorkspaceCreateAction(
         ),
         folderWorkspacePathStatuses: {}
       }))
-      holdCreatedSidebarWorkspace({ folderWorkspace: ownedWorkspace })
+      if (!threadHome) {
+        holdCreatedSidebarWorkspace({ folderWorkspace: ownedWorkspace })
+      }
       return { ...result, folderWorkspace: ownedWorkspace }
     } catch (err) {
       console.error('Failed to create folder workspace:', err)

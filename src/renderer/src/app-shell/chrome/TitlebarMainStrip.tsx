@@ -8,7 +8,6 @@ import { RightSidebarToggle } from './RightSidebarToggle'
 import { TitlebarAccountLaunchMenu } from './TitlebarAccountLaunchMenu'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import { hasCustomTitleBar } from './app-window-chrome'
-import { bindTitlebarTabsTarget } from './titlebar-tabs-target'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
 export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
@@ -31,7 +30,6 @@ export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): Reac
         <ActivityTitlebarControls />
       ) : layout.creationLayoutActive ? null : (
         <div
-          ref={bindTitlebarTabsTarget}
           id="titlebar-tabs"
           className={`flex flex-1 min-w-0 self-stretch${!layout.workspaceChromeActive ? ' invisible pointer-events-none' : ''}`}
         />

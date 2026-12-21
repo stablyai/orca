@@ -17,7 +17,7 @@ import { BotConnectorRow } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
+import { linearWorkspaceDescription, linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
 import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
@@ -88,7 +88,11 @@ export function BotLinearCard({
     <BotConnectorRow
       connector={{ id: 'linear', Icon: LinearIcon }}
       name={title ?? 'Linear'}
-      description={face.description}
+      description={
+        !face.linked && face.status?.tone === 'attention'
+          ? linearWorkspaceDescription(face.status.label, linear.urlKey)
+          : face.description
+      }
       status={face.status}
       checking={view.status === 'loading'}
       fix={

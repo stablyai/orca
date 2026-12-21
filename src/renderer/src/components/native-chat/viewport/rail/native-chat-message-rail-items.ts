@@ -31,7 +31,7 @@ export type NativeChatRailItem = {
   /** Preview prose, whitespace collapsed. Empty when the message is images only. */
   text: string
   hasImages: boolean
-  /** When it was sent; null for unloaded outline history or a transcript without times. */
+  /** When it was sent; null when the source has no time. */
   timestamp: number | null
   /** The host's preview of the agent's reply, on an outline item only. */
   reply?: string
@@ -40,7 +40,7 @@ export type NativeChatRailItem = {
 }
 
 /** A user message older than the loaded window, oldest first. */
-export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null; timestamp: null }
+export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null }
 
 /** Read turn rows before folding so hidden activity still supplies reply previews. */
 export type NativeChatRailTurnRows = {
@@ -98,11 +98,14 @@ export function buildNativeChatRailItems(
   previous: readonly NativeChatRailItem[] = []
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
-  for (const [slotIndex, slot] of slots.entries()) {
+  for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
+    const slot = slots[slotIndex]!
     if (slot.kind !== 'message') {
       continue
     }
-    for (const message of slot.updates ?? [slot.message]) {
+    const updates = slot.updates
+    for (let index = 0; index < (updates?.length ?? 1); index++) {
+      const message = updates ? updates[index]! : slot.message
       // Exclude withdrawn sends.
       if (
         message.role !== 'user' ||

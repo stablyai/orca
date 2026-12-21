@@ -78,7 +78,11 @@ export async function acquirePairedPageHost(
     )
     signal?.throwIfAborted()
     // Name the lease so another desktop attaching meanwhile cannot make selection ambiguous.
-    const lease = selectPairedPageHost(leases, requested.browserHostClientId)
+    const lease = selectPairedPageHost(
+      leases,
+      requested.browserHostClientId,
+      requested.pairedDeviceId
+    )
     if (lease.pairedDeviceId !== requested.pairedDeviceId) {
       throw new Error('browser_host_unavailable')
     }
@@ -126,12 +130,14 @@ function chooseAmongHosts(
 
 function selectPairedPageHost(
   leases: BrowserHostLeaseRegistry,
-  browserHostClientId?: string
+  browserHostClientId?: string,
+  ofDevice?: string
 ): BrowserHostLease {
-  return leases.select(browserHostClientId, [
-    BROWSER_HOST_WEBVIEW_CAPABILITY,
-    BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY
-  ])
+  return leases.select(
+    browserHostClientId,
+    [BROWSER_HOST_WEBVIEW_CAPABILITY, BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY],
+    ofDevice ? { ofDevice } : undefined
+  )
 }
 
 function isHostError(error: unknown, code: string): boolean {

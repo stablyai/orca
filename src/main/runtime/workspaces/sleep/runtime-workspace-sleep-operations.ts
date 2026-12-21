@@ -32,7 +32,11 @@ import type { RecipeEnvironmentDescription } from '../../../../shared/remote-run
 export type RecipeWorkspaceRemovalHooks = {
   owns: (params: RecipeWorkspaceRemoveParams) => boolean
   remove: (params: RecipeWorkspaceRemoveParams) => Promise<RecipeWorkspaceRemoval>
-  describe: (hostId: string) => ReadonlyMap<string, RecipeEnvironmentDescription>
+  describe: (
+    hostId: string
+  ) =>
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 }
 
 export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
@@ -59,7 +63,9 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** The recipe environments a phone's delete sheet names, by workspace id, for one host. */
   describeRecipeWorkspaceEnvironments(
     hostId: string
-  ): ReadonlyMap<string, RecipeEnvironmentDescription> {
+  ):
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>> {
     return this.recipeWorkspaceRemoval?.describe(hostId) ?? new Map()
   }
 

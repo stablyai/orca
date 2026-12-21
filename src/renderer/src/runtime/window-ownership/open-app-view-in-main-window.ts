@@ -2,9 +2,14 @@ import type { OpenInMainWindowRequest } from '../../../../shared/window-ownershi
 import { openBotAutomation, openBotAutomations } from '@/components/bots/bot-automation-open'
 import { isSettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { openSkillsAfterSettings } from './open-skills-after-settings'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 
-function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
+function applyMainWindowViewRequest(
+  request: OpenInMainWindowRequest,
+  unsubs: (() => void)[]
+): void {
   const store = useAppStore.getState()
   switch (request.view) {
     case 'settings':
@@ -39,7 +44,7 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
       store.openLibraryPage()
       return
     case 'skills':
-      store.openSkillsPage()
+      openSkillsAfterSettings(unsubs, appStoreActions.openSkillsPage)
       return
     case 'artifacts':
       store.openArtifactsPage()
@@ -63,16 +68,18 @@ export function installMainWindowViewRoutingListener(unsubs: (() => void)[]): vo
   if (!isMainWindow() || typeof window === 'undefined') {
     return
   }
+  const open = (request: OpenInMainWindowRequest): void =>
+    applyMainWindowViewRequest(request, unsubs)
   const onOpenMainView = window.api?.ui?.onOpenMainView
   if (onOpenMainView) {
-    unsubs.push(onOpenMainView(applyMainWindowViewRequest))
+    unsubs.push(onOpenMainView(open))
   }
   const consumePending = window.api?.ui?.consumePendingOpenMainView
   if (consumePending) {
     void consumePending()
       .then((pending) => {
         if (pending) {
-          applyMainWindowViewRequest(pending)
+          open(pending)
         }
       })
       .catch(() => {})

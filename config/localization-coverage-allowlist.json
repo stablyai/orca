@@ -909,5 +909,54 @@
     "text": "By session",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "No failures recorded yet.",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Reason",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Count",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Tickets",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Traces",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Last seen",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/insights-fixture-data.ts",
+    "kind": "object-property:error",
+    "text": "Merge conflict in src/main/index.ts",
+    "dynamic": false,
+    "count": 1
   }
 ]

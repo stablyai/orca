@@ -20,7 +20,7 @@ import { searchKeywords } from '../../search/settings-search-keywords'
 
 type RepositoryForkSyncSectionProps = {
   repo: Repo
-  updateRepo: (repoId: string, updates: Pick<Repo, 'forkSyncMode'>) => void
+  updateRepo: (repoId: string, updates: Pick<Repo, 'forkSyncMode'>) => void | Promise<boolean>
   forceVisible?: boolean
 }
 
@@ -107,17 +107,27 @@ export function RepositoryForkSyncSection({
   const t = useTranslate()
   const upstream = repo.upstream
   const [syncing, setSyncing] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
   const syncInFlightRef = useRef(false)
   if (!upstream) {
     return null
   }
 
   const mode = repo.forkSyncMode ?? 'ask'
-  const updateMode = (nextMode: ForkSyncMode) => {
-    if (syncing || nextMode === mode) {
+  const updateMode = async (nextMode: ForkSyncMode): Promise<void> => {
+    if (syncing || saving || nextMode === mode) {
       return
     }
-    updateRepo(repo.id, { forkSyncMode: nextMode })
+    setSaveFailed(false)
+    setSaving(true)
+    const saved = await Promise.resolve(updateRepo(repo.id, { forkSyncMode: nextMode }))
+      .catch(() => false)
+      .finally(() => setSaving(false))
+    setSaveFailed(saved === false)
+    if (saved === false) {
+      return
+    }
     if (nextMode === 'safe-auto') {
       // Report safe-fast-forward eligibility immediately when automation enables rather than waiting for reload.
       void syncNow()
@@ -249,20 +259,25 @@ export function RepositoryForkSyncSection({
           {
             value: 'ask',
             label: t('auto.components.settings.RepositoryForkSyncSection.ask', 'Ask'),
-            disabled: syncing
+            disabled: syncing || saving
           },
           {
             value: 'safe-auto',
             label: t('auto.components.settings.RepositoryForkSyncSection.7a1ea2076d', 'Safe auto'),
-            disabled: syncing
+            disabled: syncing || saving
           },
           {
             value: 'off',
             label: t('auto.components.settings.RepositoryForkSyncSection.off', 'Off'),
-            disabled: syncing
+            disabled: syncing || saving
           }
         ]}
       />
+      {saveFailed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+        </p>
+      ) : null}
     </SearchableSetting>
   )
 }

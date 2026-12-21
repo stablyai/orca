@@ -79,7 +79,7 @@ export function useWorkspaceCopyStatus({
     let stale = false
     void getRuntimeGitStatus(
       { target: copy.transport, worktreeId, worktreePath, connectionId: copy.connectionId },
-      { admissionTier: 'interactive' }
+      { admissionTier: 'interactive', includeUpstreamStatus: false }
     ).then(
       (status) => {
         if (!stale) {

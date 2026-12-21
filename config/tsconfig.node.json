@@ -68,6 +68,8 @@
     "../cloud/packages/connector-contract/src/wake-messages.ts",
     "../cloud/packages/relay-contract/src/admission-budgets.ts",
     "../src/packages/process-host/src/__fixtures__/**/*",
+    "../src/packages/quibo/src/**/*.ts",
+    "../src/packages/quibo/src/**/*.tsx",
     "../src/wsl-guest/**/*",
     "../src/types/**/*"
   ],

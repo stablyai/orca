@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
@@ -8,10 +9,7 @@ import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
@@ -191,16 +189,7 @@ export function DiffCommentDraftCard({
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        t(
-          'auto.components.diff.comments.DiffCommentPopover.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     // Park focus before disabling the button; the zone restores Monaco focus only while its card owns focus.
@@ -245,7 +234,8 @@ export function DiffCommentDraftCard({
     }
   }
 
-  const canSubmit = !imagePending.pending && !submitting && hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
+  const canSubmit = !imagePending.pending && !submitting && field.canSubmit
 
   return (
     <div
@@ -263,6 +253,7 @@ export function DiffCommentDraftCard({
 
         {/* Textarea */}
         <ImeTextarea
+          {...field.props}
           ref={setTextareaRef}
           readOnly={submitting}
           className="orca-diff-comment-popover-textarea"
@@ -282,6 +273,7 @@ export function DiffCommentDraftCard({
           }}
           onKeyDown={handleKeyDown}
         />
+        {field.hint}
 
         {factory && (
           // Inline rather than a dropdown: a portal click reads as outside the card and cancels it.

@@ -6,13 +6,13 @@ Status: approved by Omar on 20 Dec 2026. Builds on [ORGS-ENGINE-DESIGN.md](ORGS-
 
 If a change should be reviewed like code, it lives in **git**. If it changes all the time, belongs to one person, or is a secret, it lives in the **database** (Postgres, one per org).
 
-| Git (reviewed, versioned, shared) | Database (live, personal, secret) |
-|---|---|
-| Org-config repo: `workflows/*.yaml`, role packs, skills, rules, knowledge | Live tickets, runs, logs |
-| Product repos: code, repo rules, `env.example` (key names only) | Costs, approvals, audit |
-| Specs | Members, roles, personal settings, caps |
-| Retros | Hosts, environments, vault (encrypted secrets) |
-| | Search index of the git content (a cache, can be rebuilt) |
+| Git (reviewed, versioned, shared)                                         | Database (live, personal, secret)                         |
+| ------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Org-config repo: `workflows/*.yaml`, role packs, skills, rules, knowledge | Live tickets, runs, logs                                  |
+| Product repos: code, repo rules, `env.example` (key names only)           | Costs, approvals, audit                                   |
+| Specs                                                                     | Members, roles, personal settings, caps                   |
+| Retros                                                                    | Hosts, environments, vault (encrypted secrets)            |
+|                                                                           | Search index of the git content (a cache, can be rebuilt) |
 
 LH AI is **not** fully migrated to a database. `knowledge/`, `.claude/skills`, `agents/`, `config/` and `openspec/` stay in git. `runtime/` and the live part of `tasks/` (state and logs) belong in the database.
 
@@ -68,15 +68,15 @@ flowchart LR
   RW --> EN
 ```
 
-| What | Stage 1: where it lives | Shared with the team? |
-|---|---|---|
-| Workflows, role packs, skills, rules, knowledge, retros | org-config repo (git) | Yes, through git |
-| Code, repo rules, env.example, specs, PRs | product repos (git) | Yes, through git |
-| Tickets | Notion or Jira (native tickets stay local) | Yes, through the ticket tool |
-| Runs, logs, costs, approvals, audit | Each person's own Postgres | No, each person sees their own |
-| Personal settings, caps, hosts | Each person's own Postgres | No |
-| Vault and tokens | Each person's own Postgres and keychain | No |
-| Library search index | Each person's own Postgres | Rebuilt from git |
+| What                                                    | Stage 1: where it lives                    | Shared with the team?          |
+| ------------------------------------------------------- | ------------------------------------------ | ------------------------------ |
+| Workflows, role packs, skills, rules, knowledge, retros | org-config repo (git)                      | Yes, through git               |
+| Code, repo rules, env.example, specs, PRs               | product repos (git)                        | Yes, through git               |
+| Tickets                                                 | Notion or Jira (native tickets stay local) | Yes, through the ticket tool   |
+| Runs, logs, costs, approvals, audit                     | Each person's own Postgres                 | No, each person sees their own |
+| Personal settings, caps, hosts                          | Each person's own Postgres                 | No                             |
+| Vault and tokens                                        | Each person's own Postgres and keychain    | No                             |
+| Library search index                                    | Each person's own Postgres                 | Rebuilt from git               |
 
 ## Stage 2 (later): central cloud database
 
@@ -120,12 +120,12 @@ Personal can **add** but never **remove** an org gate; the loader rejects a merg
 
 Each role gets: prompt, skills, knowledge, model, tools, environment. The org provides defaults; a repo or a person can add to them.
 
-| Role | Org default pack |
-|---|---|
-| Specer | spec skill, product knowledge, strong model |
-| Worker | code skills, repo rules, fast model |
-| Tester | testing knowledge, Demo environment |
-| Reviewer | review checklist, any extra reviewers |
+| Role     | Org default pack                            |
+| -------- | ------------------------------------------- |
+| Specer   | spec skill, product knowledge, strong model |
+| Worker   | code skills, repo rules, fast model         |
+| Tester   | testing knowledge, Demo environment         |
+| Reviewer | review checklist, any extra reviewers       |
 
 ## Router
 
@@ -158,11 +158,11 @@ flowchart LR
 
 ## Existing factories: adapters
 
-| Level | Quibo does | Org keeps |
-|---|---|---|
-| 1 Watch | Shows tickets, runs, costs, PRs | Its own factory and tools |
-| 2 Sync | Also approve, comment, change status | Its factory does the work |
-| 3 Native | Quibo's engine runs the agents | Only its ticket tool |
+| Level    | Quibo does                           | Org keeps                 |
+| -------- | ------------------------------------ | ------------------------- |
+| 1 Watch  | Shows tickets, runs, costs, PRs      | Its own factory and tools |
+| 2 Sync   | Also approve, comment, change status | Its factory does the work |
+| 3 Native | Quibo's engine runs the agents       | Only its ticket tool      |
 
 LH AI starts at **Watch**, built against the ET-99xx canary tickets only until the company approves LH data (phase 2). Quibo is never run against real LH data before then.
 
@@ -183,5 +183,6 @@ Workspaces > Hosts > Mac mini shows the agents per org, like the herdr tree toda
 - **Invite codes** (Q-235, Q-241, Q-243) create a member login on that central database, issued by an owner or admin. They assume teammates log in to a shared database that someone hosts.
 
 How they fit the new model, without redesigning the code:
+
 - **Stage 1:** no central database is hosted on a personal machine for teammates. Sync can still run between one person's own machines. Invites are not used for teammates.
 - **Stage 2:** the same sync and invite code points at the cloud Postgres. Only the shared parts sync team-wide (tickets, runs, costs, approvals, members); vault secrets, personal settings and keychain tokens stay on each host.

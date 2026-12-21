@@ -568,44 +568,38 @@ describe('LarkReplyDrainer', () => {
     [
       'failure',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
     [
       'interruption',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
     [
       'superseded',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
     [
       'unconfirmed',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Quibo stopped before it answered. Send again to retry.',
       false
     ],
-    [
-      'cancellation',
-      'Partial leaked text.',
-      'Stopped after 7s',
-      'Stopped on Quibo. · Scout',
-      false
-    ],
+    ['cancellation', 'Partial leaked text.', 'Stopped · 7s', 'Stopped · 7s', false],
     [null, 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
-    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Quibo. · Scout', true],
+    ['cancellation', 'Partial leaked text.', 'Stopped · 7s', 'Stopped · 7s', true],
     [
       'superseded',
       'Partial leaked text.',
-      'Failed after 7s',
+      'Failed · 7s',
       'The agent on Quibo stopped before it answered. Send again to retry.',
       true
     ]
@@ -750,6 +744,7 @@ describe('LarkReplyDrainer', () => {
         if (stopReason === 'cancellation') {
           expect(direct.sent).toEqual([])
           expect(JSON.stringify(direct.patched[0])).toContain(expectedText)
+          expect(JSON.stringify(direct.patched[0])).not.toContain('Stopped on Quibo.')
         } else {
           expect(direct.sent).toHaveLength(1)
           expect(JSON.stringify(direct.sent[0])).toContain(expectedText)

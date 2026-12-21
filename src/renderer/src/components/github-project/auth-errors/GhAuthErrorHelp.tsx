@@ -1,7 +1,8 @@
 /** Diagnose gh auth failures because environment tokens override keyring credentials and make auth refresh ineffective. */
 import { useEffect, useState } from 'react'
-import { Copy, ExternalLink, RotateCw } from 'lucide-react'
+import { ExternalLink, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
 import type { GhAuthDiagnostic } from '../../../../../shared/github/accounts/auth-types'
@@ -80,17 +81,10 @@ function unsetEnvVarCommand(
   }
 }
 
-async function copyToClipboard(text: string): Promise<void> {
-  try {
-    await window.api.ui.writeClipboardText(text)
-    toast.success(
-      translate('auto.components.github.project.GhAuthErrorHelp.224c9d0ae8', 'Copied to clipboard')
-    )
-  } catch {
-    toast.error(
-      translate('auto.components.github.project.GhAuthErrorHelp.8a7f6bf5dc', 'Failed to copy')
-    )
-  }
+function showCopyError(): void {
+  toast.error(
+    translate('auto.components.github.project.GhAuthErrorHelp.8a7f6bf5dc', 'Failed to copy')
+  )
 }
 
 type Remediation = {
@@ -335,15 +329,16 @@ export function GhAuthErrorHelp({
         ) : null}
         <div className="mt-1 flex flex-wrap gap-1">
           {remedy.commands.map((c) => (
-            <button
+            <CopyTextButton
               key={c.command}
-              type="button"
-              onClick={() => copyToClipboard(c.command)}
+              text={c.command}
               title={c.command}
-              className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] hover:bg-amber-500/20"
-            >
-              <Copy className="size-3" /> {c.label}
-            </button>
+              label={c.label}
+              showLabel
+              size="xs"
+              variant="outline"
+              onCopyError={showCopyError}
+            />
           ))}
           {docsUrl ? (
             <button
@@ -377,15 +372,16 @@ export function GhAuthErrorHelp({
       ) : null}
       <div className="flex flex-wrap gap-2">
         {remedy.commands.map((c) => (
-          <Button
+          <CopyTextButton
             key={c.command}
+            text={c.command}
+            title={c.command}
+            label={c.label}
+            showLabel
             size="sm"
             variant="outline"
-            title={c.command}
-            onClick={() => copyToClipboard(c.command)}
-          >
-            <Copy className="mr-1 size-3.5" /> {c.label}
-          </Button>
+            onCopyError={showCopyError}
+          />
         ))}
         {docsUrl ? (
           <Button

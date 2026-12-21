@@ -63,12 +63,16 @@
           {
             "optional": {
               "none": [
-                { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+                {
+                  "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+                },
                 { "regex": "^\\? for shortcuts", "ignoreCase": true }
               ]
             }
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^>(?:$|\\s)" }
         ],
         "endsWithinBottom": 2
@@ -77,7 +81,7 @@
     },
     {
       "id": "composer_ready",
-      "why": "An idle composer over `? for shortcuts`, with 0 to 3 stacked custom statusLine rows (`stack_with_default: true`) below it via `endsWithinBottom: 4` and no dismissible announcement card above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. Quiet because a submit repaints the composer for a moment mid-turn. Narrow panes ellipsize the placeholder (`(shi...`, #61853). Rules may carry the opt-in `ctx 42%` usage label (#73233).",
+      "why": "An idle composer over `? for shortcuts`, with 0 to 3 stacked custom statusLine rows (`stack_with_default: true`) below it via `endsWithinBottom: 4` and no dismissible announcement card above it. The hint row decides: the caret stays painted through a turn and behind the /model picker, but the hint reads `esc to cancel` mid-turn and in the palette, and the picker covers it. Quiet because a submit repaints the composer for a moment mid-turn. Narrow panes ellipsize the placeholder (`(shi...`, #61853). Rules may carry the opt-in `ctx 42%` or `ctx 420k/1M` usage label (#73233).",
       "priority": 500,
       "when": {
         "region": "screen",
@@ -90,7 +94,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "any": [
               { "regex": "^>$" },
@@ -120,7 +126,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
         "endsWithinBottom": 4
@@ -142,7 +150,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
             "ignoreCase": true
@@ -150,19 +160,34 @@
           {
             "optional": {
               "all": [{ "regex": "\\S" }],
-              "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+              "none": [
+                {
+                  "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+                },
+                { "regex": "^>(?:$|\\s)" }
+              ]
             }
           },
           {
             "optional": {
               "all": [{ "regex": "\\S" }],
-              "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+              "none": [
+                {
+                  "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+                },
+                { "regex": "^>(?:$|\\s)" }
+              ]
             }
           },
           {
             "optional": {
               "all": [{ "regex": "\\S" }],
-              "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+              "none": [
+                {
+                  "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+                },
+                { "regex": "^>(?:$|\\s)" }
+              ]
             }
           },
           {
@@ -172,9 +197,16 @@
                 "ignoreCase": true
               }
             ],
-            "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+            "none": [
+              {
+                "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+              },
+              { "regex": "^>(?:$|\\s)" }
+            ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
         "endsWithinBottom": 4
@@ -196,7 +228,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "regex": "^>\\s+(?:(?:auto|accept-edits|plan|request-review|best-of-n)\\s+mode:(?:\\s|$)|request-review(?:\\s+mode?)?$)",
             "ignoreCase": true
@@ -204,13 +238,23 @@
           {
             "optional": {
               "all": [{ "regex": "\\S" }],
-              "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+              "none": [
+                {
+                  "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+                },
+                { "regex": "^>(?:$|\\s)" }
+              ]
             }
           },
           {
             "optional": {
               "all": [{ "regex": "\\S" }],
-              "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+              "none": [
+                {
+                  "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+                },
+                { "regex": "^>(?:$|\\s)" }
+              ]
             }
           },
           {
@@ -220,13 +264,25 @@
                 "ignoreCase": true
               }
             ],
-            "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+            "none": [
+              {
+                "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+              },
+              { "regex": "^>(?:$|\\s)" }
+            ]
           },
           {
             "all": [{ "regex": "^(?:o cycle|cycle|ycle|cle|le|e)?\\)$", "ignoreCase": true }],
-            "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+            "none": [
+              {
+                "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+              },
+              { "regex": "^>(?:$|\\s)" }
+            ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
         "endsWithinBottom": 4
@@ -248,7 +304,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "all": [
               {
@@ -263,9 +321,16 @@
           },
           {
             "all": [{ "regex": "^(?:o cycle|cycle|ycle|cle|le|e)?\\)$", "ignoreCase": true }],
-            "none": [{ "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" }, { "regex": "^>(?:$|\\s)" }]
+            "none": [
+              {
+                "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+              },
+              { "regex": "^>(?:$|\\s)" }
+            ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
         "endsWithinBottom": 4
@@ -287,7 +352,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "any": [
               { "regex": "^>$" },
@@ -317,14 +384,18 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "regex": "^[●○]\\s+\\S" },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
         "endsWithinBottom": 4
@@ -346,7 +417,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "any": [
               { "regex": "^>$" },
@@ -376,14 +449,18 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "optional": { "regex": "^↑\\s+\\d+\\s+more$" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "optional": { "regex": "^[●○]\\s+\\S" } },
           { "regex": "^[●○]\\s+\\S" },
           { "optional": { "regex": "^↓\\s+\\d+\\s+more$" } },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           { "regex": "^\\? for shortcuts", "ignoreCase": true }
         ],
         "endsWithinBottom": 4
@@ -392,7 +469,7 @@
     },
     {
       "id": "composer_ready_custom_status_line",
-      "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, or agy's own `[mode · ]model · effort` footer, which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
+      "why": "A custom statusLine replaces the hint row, so `esc to cancel` never shows; agy 1.5.2 then marks a turn only with a braille spinner row above the composer. Status rows may not hold a rule run, a hint, or agy's own `[mode · ]model · effort` footer (with optional quota, reset, task, or needs-you segments), which drops its hint while the composer holds a draft. Pickers between the composer and status rows break the run. A custom row shaped like that footer holds; a mode-shaped draft above a custom statusLine still reads idle.",
       "priority": 400,
       "when": {
         "region": "screen",
@@ -406,7 +483,9 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "any": [
               { "regex": "^>$" },
@@ -436,13 +515,17 @@
               }
             ]
           },
-          { "regex": "^─{8,}(?: ctx [^─]+ ─+)?$" },
+          {
+            "regex": "^─{8,}(?: ctx (?:<?\\d{1,3}(?:\\.\\d+)?%|\\d+(?:\\.\\d+)?[kKmM]?/\\d+(?:\\.\\d+)?[kKmM]?) ─+)?$"
+          },
           {
             "optional": {
               "none": [
                 { "regex": "──" },
                 { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
-                { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)$" }
+                {
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|needs? you))(?: · .+)?)?$"
+                }
               ]
             }
           },
@@ -451,7 +534,9 @@
               "none": [
                 { "regex": "──" },
                 { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
-                { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)$" }
+                {
+                  "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|needs? you))(?: · .+)?)?$"
+                }
               ]
             }
           },
@@ -459,7 +544,9 @@
             "none": [
               { "regex": "──" },
               { "regex": "esc to cancel|for shortcuts", "ignoreCase": true },
-              { "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)$" }
+              {
+                "regex": "^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high|xhigh|max)(?: · (?:[▁-█] \\d{1,3}%(?:\\([^)]+\\))?|resets [^·]+|(?:[^\\s·]+ )?\\d+ (?:task\\(s\\)|needs? you))(?: · .+)?)?$"
+              }
             ]
           }
         ]

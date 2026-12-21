@@ -53,7 +53,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
-  deepseek: 'deepseek'
+  deepseek: 'deepseek',
+  mistralVibe: 'mistral-vibe'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -101,12 +102,25 @@ export function describeUnverifiableOwner(
       )
 }
 
+function createOmittedRemoteProviderSnapshot(key: UsageProviderKey): ProviderRateLimits {
+  return {
+    provider: USAGE_PROVIDER_IDS[key],
+    session: null,
+    weekly: null,
+    updatedAt: 0,
+    error: null,
+    status: 'unavailable'
+  }
+}
+
 function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
-  // Default fields omitted by older hosts without substituting viewer credentials or usage.
+  // Settle provider fields omitted by older hosts as unavailable so newer providers do not stay pending.
   const partial: Partial<RateLimitState> = remote
   return {
     ...remote,
-    ...mapProviders((key) => partial[key] ?? null),
+    ...mapProviders((key) =>
+      partial[key] === undefined ? createOmittedRemoteProviderSnapshot(key) : partial[key]
+    ),
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
@@ -177,7 +191,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
-  'deepseek'
+  'deepseek',
+  'mistralVibe'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */
@@ -239,12 +254,16 @@ export function ownerPlaceholderSnapshot(
 // Keep locally configured provider slots visible without presenting viewer numbers as host usage.
 function addNotSetUpPlaceholders(
   local: RateLimitState,
+  rawRemote: Partial<RateLimitState>,
   remote: RateLimitState,
   ownerLabel: string
 ): RateLimitState {
   return {
     ...remote,
     ...mapProviders((key) => {
+      if (rawRemote[key] === undefined) {
+        return remote[key]
+      }
       const ownerNotSetUp = describePlaceholder(local, remote, key, ownerLabel)
       if (!ownerNotSetUp) {
         return remote[key]
@@ -268,7 +287,12 @@ export function resolveOwnerUsageRateLimits(
     return local
   }
   if (owner.kind === 'remote') {
-    return addNotSetUpPlaceholders(local, adoptRemoteRateLimits(owner.rateLimits), owner.ownerLabel)
+    return addNotSetUpPlaceholders(
+      local,
+      owner.rateLimits,
+      adoptRemoteRateLimits(owner.rateLimits),
+      owner.ownerLabel
+    )
   }
   // Why: nothing of the viewer's (numbers or setup flags) may stand in for the remote host.
   if (owner.kind === 'remote-pending') {

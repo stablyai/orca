@@ -23,15 +23,15 @@ Approved by Omar on 20 Dec 2026, 21:58 Europe/Madrid. Source: proposal Page "Qui
 
 ## Per-icon table
 
-| Icon | Sidebar | Centre | Status |
-|---|---|---|---|
-| Workspaces (layers) | Projects (repos), worktrees, Bots | Terminal or bot chat | Exists; add Bots group + label |
-| Activity (bell) | Alert filters with counts | Alerts feed | Feed exists; filters/counts new |
-| Factory (folder) | Saved views, source filter, repo filter, workflows | Tabs: Needs you, Pipeline, Board, Workers, Goals, Org, Insights, More | Board/Workers/Goals exist; Pipeline, Insights, sidebar new |
-| External tasks (list) | Sources: Notion, GitHub, Jira, Linear | Items with "Import to Factory" | Partly exists; Notion sync new |
-| Automations (calendar-clock) | Grouped by Schedule, Event, Webhook | Config + run history | Exists; grouping/history new |
-| More (...) | Artifacts, Skills, Plugins, Mobile | Selected page | Exists |
-| Settings (gear) | Account, Org, Members, Connected apps, Machines, Budgets, Appearance | Settings form | Partly exists; reorganised |
+| Icon                         | Sidebar                                                              | Centre                                                                | Status                                                     |
+| ---------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Workspaces (layers)          | Projects (repos), worktrees, Bots                                    | Terminal or bot chat                                                  | Exists; add Bots group + label                             |
+| Activity (bell)              | Alert filters with counts                                            | Alerts feed                                                           | Feed exists; filters/counts new                            |
+| Factory (folder)             | Saved views, source filter, repo filter, workflows                   | Tabs: Needs you, Pipeline, Board, Workers, Goals, Org, Insights, More | Board/Workers/Goals exist; Pipeline, Insights, sidebar new |
+| External tasks (list)        | Sources: Notion, GitHub, Jira, Linear                                | Items with "Import to Factory"                                        | Partly exists; Notion sync new                             |
+| Automations (calendar-clock) | Grouped by Schedule, Event, Webhook                                  | Config + run history                                                  | Exists; grouping/history new                               |
+| More (...)                   | Artifacts, Skills, Plugins, Mobile                                   | Selected page                                                         | Exists                                                     |
+| Settings (gear)              | Account, Org, Members, Connected apps, Machines, Budgets, Appearance | Settings form                                                         | Partly exists; reorganised                                 |
 
 ## New Factory pieces
 

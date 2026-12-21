@@ -30,6 +30,7 @@ import {
 } from '../../../../../../shared/connectors/connector-links-contract'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useServerBotsEnabled } from '@/components/settings/bots/use-server-bots-enabled'
 
 function linksErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
@@ -88,7 +89,13 @@ type LinkedAccountsProps = { hostId: ExecutionHostId; hostName: string | null }
 
 /** Hidden, and never asks the host, until this account's Orca Cloud takes shares. */
 export function LinkedAccountsSettings(props: LinkedAccountsProps): React.JSX.Element | null {
-  return useTeamSharingOffered() ? <LinkedAccountsSection {...props} /> : null
+  return useTeamSharingOffered() ? <LinkedAccountsGate {...props} /> : null
+}
+
+/** Shown once this host's bots are on (bots.links.* refuses while off), or if it can't say. */
+function LinkedAccountsGate(props: LinkedAccountsProps): React.JSX.Element | null {
+  const { enabled, unreadable } = useServerBotsEnabled(props.hostId, props.hostName ?? '')
+  return enabled === true || unreadable ? <LinkedAccountsSection {...props} /> : null
 }
 
 function LinkedAccountsSection({

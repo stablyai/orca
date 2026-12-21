@@ -11,6 +11,7 @@ const RECEIPT_READ_TIMEOUT_MS = 5_000
 
 export async function reconcileWorkerStartTimeout(
   client: Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'>,
+  flags: ReadonlyMap<string, string | boolean>,
   error: unknown
 ): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
   if (
@@ -51,13 +52,19 @@ export async function reconcileWorkerStartTimeout(
   if (!dispatchId) {
     return undefined
   }
+  // An --on start ran on the caller's Orca; an ambient ORCA_ENVIRONMENT must not reroute its query.
+  const target = flags.has('on')
+    ? ['--environment', 'local']
+    : client.environmentSelector
+      ? ['--environment', client.environmentSelector]
+      : []
   const queryCommand = [
     resolveOrchestrationCliExecutable(),
     'orchestration',
     ...(on
       ? ['request-show', '--request', request, '--on', on]
       : ['worker-show', '--dispatch', dispatchId]),
-    ...(client.environmentSelector ? ['--environment', client.environmentSelector] : []),
+    ...target,
     '--json'
   ]
   const connection = client.isRemote && !client.environmentSelector ? ' using the same pairing' : ''

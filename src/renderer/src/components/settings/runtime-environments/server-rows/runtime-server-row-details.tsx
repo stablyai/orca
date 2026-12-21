@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
@@ -138,27 +138,17 @@ export function RuntimeServerRowDetails({
                 ? t('auto.components.settings.serverList.hideError', 'Hide error')
                 : t('auto.components.settings.serverList.showError', 'Show error')}
             </Button>
-            <Button
-              type="button"
+            <CopyTextButton
+              text={rawError}
+              showLabel
               variant="outline"
-              size="xs"
-              onClick={() => {
-                void window.api.ui.writeClipboardText(rawError).then(
-                  () =>
-                    toast.success(t('auto.components.settings.serverList.copied', 'Error copied')),
-                  () =>
-                    toast.error(
-                      t(
-                        'auto.components.settings.serverList.copyFailed',
-                        'Couldn’t copy the error.'
-                      )
-                    )
+              label={t('auto.components.settings.serverList.copyError', 'Copy error')}
+              onCopyError={() =>
+                toast.error(
+                  t('auto.components.settings.serverList.copyFailed', 'Couldn’t copy the error.')
                 )
-              }}
-            >
-              <Copy />
-              {t('auto.components.settings.serverList.copyError', 'Copy error')}
-            </Button>
+              }
+            />
           </div>
         </div>
       ) : null}

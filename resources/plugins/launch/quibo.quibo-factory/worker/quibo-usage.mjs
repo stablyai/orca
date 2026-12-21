@@ -202,6 +202,9 @@ import { basename } from "node:path";
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 
+// src/main/usage/source-input/jsonl/jsonl-line-offsets.ts
+var READ_CHUNK_BYTES = 64 * 1024;
+
 // src/main/usage/source-input/jsonl/jsonl-file-checkpoint.ts
 var CHECKPOINT_WINDOW_BYTES = 4096;
 var MIN_RESUMABLE_PREFIX_BYTES = 3 * CHECKPOINT_WINDOW_BYTES;
@@ -238,28 +241,20 @@ function stripClaudeSourceMetadata(turn) {
     cacheWrite1hTokens: turn.cacheWrite1hTokens
   };
 }
-function dedupeClaudeUsageTurns(turns) {
-  const dedupeIndexByKey = /* @__PURE__ */ new Map();
-  const deduped = [];
-  for (const turn of turns) {
-    if (turn.dedupeKey) {
-      const existingIndex = dedupeIndexByKey.get(turn.dedupeKey);
-      if (existingIndex !== void 0) {
-        const existing = deduped[existingIndex];
-        existing.inputTokens = Math.max(existing.inputTokens, turn.inputTokens);
-        existing.outputTokens = Math.max(existing.outputTokens, turn.outputTokens);
-        existing.cacheReadTokens = Math.max(existing.cacheReadTokens, turn.cacheReadTokens);
-        existing.cacheWriteTokens = Math.max(existing.cacheWriteTokens, turn.cacheWriteTokens);
-        existing.cacheWrite1hTokens = Math.max(existing.cacheWrite1hTokens, turn.cacheWrite1hTokens);
-        continue;
-      }
+function addClaudeUsageTurn(turns, byKey, turn) {
+  if (turn.dedupeKey) {
+    const existing = byKey.get(turn.dedupeKey);
+    if (existing) {
+      existing.inputTokens = Math.max(existing.inputTokens, turn.inputTokens);
+      existing.outputTokens = Math.max(existing.outputTokens, turn.outputTokens);
+      existing.cacheReadTokens = Math.max(existing.cacheReadTokens, turn.cacheReadTokens);
+      existing.cacheWriteTokens = Math.max(existing.cacheWriteTokens, turn.cacheWriteTokens);
+      existing.cacheWrite1hTokens = Math.max(existing.cacheWrite1hTokens, turn.cacheWrite1hTokens);
+      return;
     }
-    deduped.push(turn);
-    if (turn.dedupeKey) {
-      dedupeIndexByKey.set(turn.dedupeKey, deduped.length - 1);
-    }
+    byKey.set(turn.dedupeKey, turn);
   }
-  return deduped;
+  turns.push(turn);
 }
 function mayEncodeAssistantType(line) {
   return line.includes("assistant");
@@ -310,6 +305,7 @@ function parseClaudeUsageSourceRecord(line, fallbackSessionId = null) {
 }
 async function parseClaudeUsageFile(filePath) {
   const turns = [];
+  const byKey = /* @__PURE__ */ new Map();
   const fallbackSessionId = basename(filePath, ".jsonl");
   const lines = createInterface({
     input: createReadStream(filePath, { encoding: "utf-8" }),
@@ -318,10 +314,10 @@ async function parseClaudeUsageFile(filePath) {
   for await (const line of lines) {
     const parsed = parseClaudeUsageSourceRecord(line, fallbackSessionId);
     if (parsed) {
-      turns.push(parsed);
+      addClaudeUsageTurn(turns, byKey, parsed);
     }
   }
-  return dedupeClaudeUsageTurns(turns).map(stripClaudeSourceMetadata);
+  return turns.map(stripClaudeSourceMetadata);
 }
 
 // src/main/codex-usage/codex-model-pricing.ts

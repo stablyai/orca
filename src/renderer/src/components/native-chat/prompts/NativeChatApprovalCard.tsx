@@ -215,7 +215,7 @@ export function NativeChatApprovalCard({
                 <div className="min-w-0 flex-1">
                   <p
                     className={cn(
-                      'line-clamp-2 break-words text-sm',
+                      'scrollbar-sleek max-h-[4lh] overflow-y-auto text-pretty wrap-anywhere text-sm',
                       quiet
                         ? 'font-medium leading-relaxed text-chat-foreground'
                         : 'font-semibold text-foreground'
@@ -226,21 +226,20 @@ export function NativeChatApprovalCard({
                   {worker ? (
                     <p
                       className={cn(
-                        'flex min-w-0 items-center gap-1.5 text-xs',
+                        'flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs',
                         quiet ? 'text-chat-foreground-faint' : 'mt-0.5 text-muted-foreground'
                       )}
                     >
-                      <span className="truncate">
+                      <span className="scrollbar-sleek max-h-[3lh] overflow-y-auto text-pretty wrap-anywhere">
                         {t('components.native-chat.approval.worker', 'Worker · {{name}}', {
                           name: worker.name
                         })}
                       </span>
-                      <span aria-hidden>·</span>
                       <button
                         type="button"
                         onClick={worker.onOpen}
                         className={cn(
-                          'shrink-0 rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          'max-w-full rounded-sm text-left font-medium underline decoration-dotted underline-offset-2 wrap-anywhere hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           quiet ? 'text-chat-foreground' : 'text-foreground'
                         )}
                       >

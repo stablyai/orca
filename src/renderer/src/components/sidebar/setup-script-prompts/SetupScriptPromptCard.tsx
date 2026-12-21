@@ -329,18 +329,17 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     const editedBeforeSave =
       isPackageManagerCandidate && setupDraft.trim() !== promptState.candidate.setup.trim()
     const candidate = isPackageManagerCandidate
-      ? {
-          ...promptState.candidate,
-          setup: setupDraft.trim()
-        }
+      ? { ...promptState.candidate, setup: setupDraft.trim() }
       : promptState.candidate
     if (!candidate.setup) {
-      toast.error(
-        translate(
-          'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
-          'Setup script cannot be empty'
+      if (!isPackageManagerCandidate) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
+            'Setup script cannot be empty'
+          )
         )
-      )
+      }
       return
     }
     if (actionPrefix === 'save_detected_setup') {

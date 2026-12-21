@@ -67,7 +67,7 @@ export function ShareSkillsSettingsPane({
     if (agentSharing.state === 'unsupported') {
       return t(
         'settings.shareSkills.hostUnsupported',
-        'Skill publishing is unavailable on {{host}}.',
+        '{{host}} needs a newer Quibo to share skills. Update Quibo on {{host}}.',
         {
           host: hostLabel
         }

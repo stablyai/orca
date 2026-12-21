@@ -15,7 +15,7 @@ const BULK_TEST_CONCURRENCY = 4
 
 export function useSshTargetTests(): {
   testingIds: ReadonlySet<string>
-  testOne: (targetId: string) => Promise<void>
+  testOne: (targetId: string) => Promise<boolean>
   testMany: (targets: readonly SshTarget[]) => Promise<void>
   bulkTesting: boolean
 } {
@@ -68,16 +68,12 @@ export function useSshTargetTests(): {
     }
   }
 
-  const testOne = async (targetId: string): Promise<void> => {
+  const testOne = async (targetId: string): Promise<boolean> => {
     const outcome = await runTest(targetId)
-    if (!mountedRef.current) {
-      return
-    }
-    if (outcome.ok) {
-      toast.success(t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful'))
-    } else {
+    if (!outcome.ok && mountedRef.current) {
       toast.error(outcome.message)
     }
+    return outcome.ok
   }
 
   const testMany = async (targets: readonly SshTarget[]): Promise<void> => {

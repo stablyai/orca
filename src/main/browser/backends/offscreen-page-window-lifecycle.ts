@@ -67,10 +67,13 @@ export function resolveOffscreenCreateProfile(
   // Reuse desktop profile partitions to preserve cookies and storage.
   const profile = profileId
     ? browserSessionRegistry.getProfile(profileId)
-    : browserSessionRegistry.getDefaultProfile()
+    : browserSessionRegistry.getDefaultNewTabProfile()
   // A deleted profile must not fall back to Default's cookie jar, as on desktop.
   if (!profile || (expectedPartition !== undefined && profile.partition !== expectedPartition)) {
-    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+    throw new BrowserError(
+      'invalid_argument',
+      `Browser profile ${profileId ?? 'default'} was not found`
+    )
   }
   return profile
 }
@@ -292,9 +295,10 @@ export function startOffscreenPageLoad(args: {
   win: BrowserWindow
   requestedUrl: string
   freed: OffscreenFreedPage | undefined
+  httpReferrer?: Electron.Referrer
   requestedUrlByWindow: WeakMap<BrowserWindow, string>
 }): void {
-  const { win, requestedUrl, freed, requestedUrlByWindow } = args
+  const { win, requestedUrl, freed, httpReferrer, requestedUrlByWindow } = args
   const url = requestedUrl || 'about:blank'
   // A woken page comes back with its back/forward list; a failed or superseded restore still
   // left that history, so only an empty page needs the saved URL.
@@ -307,7 +311,7 @@ export function startOffscreenPageLoad(args: {
               ? undefined
               : loadOffscreenPageUrl(win, url)
           )
-      : loadOffscreenPageUrl(win, url)
+      : loadOffscreenPageUrl(win, url, httpReferrer)
   void load()
     .catch((error) => {
       console.warn(
