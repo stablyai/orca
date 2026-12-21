@@ -21,7 +21,8 @@ const emphasisPattern = ({
   boldStop = ''
 }: { opener?: string; closer?: string; boldStop?: string } = {}) =>
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
-const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
+const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}`, 'gu')
+const LINKS = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${LINK_LABEL}`, 'gu')
 const LABEL_INLINE = new RegExp(
   `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
     opener: String.raw`(?!\s)`,
@@ -50,38 +51,73 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
+type Link = { start: number; end: number; label: string; url: string }
+
+// Keep offsets intact while hiding delimiters inside links from the outer emphasis scan.
+function scanLinks(line: string, codeEnds: Map<number, number>) {
+  const links: Link[] = []
+  let masked = ''
+  let last = 0
+  let failedLinkRunEnd = -1
+  LINKS.lastIndex = 0
+  for (let match = LINKS.exec(line); match; match = LINKS.exec(line)) {
+    const [, , , label] = match
+    if (label === undefined) {
+      // Escaped punctuation and code spans can contain literal link syntax.
+      LINKS.lastIndex = codeEnds.get(match.index) ?? LINKS.lastIndex
+      continue
+    }
+    const destStart = LINKS.lastIndex
+    const link = destStart < failedLinkRunEnd ? undefined : matchLinkDestination(line, destStart)
+    if (!link || 'failedRunEnd' in link) {
+      failedLinkRunEnd = link?.failedRunEnd ?? failedLinkRunEnd
+      LINKS.lastIndex = match.index + 1
+      continue
+    }
+    links.push({ start: match.index, label, ...link })
+    masked += line.slice(last, match.index) + '.'.repeat(link.end - match.index)
+    last = LINKS.lastIndex = link.end
+  }
+  return { masked: masked + line.slice(last), links }
+}
+
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
   const codeEnds = codeSpanEnds(line)
+  const { masked, links } =
+    marks === INLINE && line.includes('](')
+      ? scanLinks(line, codeEnds)
+      : { masked: line, links: [] }
   let text = ''
   const spans: Span[] = []
+  let nextLink = 0
+  const append = (from: number, to: number, decode = (value: string) => value) => {
+    while (nextLink < links.length && links[nextLink].start < to) {
+      const link = links[nextLink++]
+      // Overlapping code and emphasis can leave a pre-scanned link inside already emitted code.
+      if (link.start < from) {
+        continue
+      }
+      text += decode(line.slice(from, link.start))
+      const start = offset + text.length
+      const label = inline(link.label, start, LABEL_INLINE)
+      text += label.text
+      const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
+      spans.push(...label.spans, { start, end: offset + text.length, link: url })
+      from = link.end
+    }
+    text += decode(line.slice(from, to))
+  }
   let last = 0
-  let failedLinkRunEnd = -1
   marks.lastIndex = 0
-  for (let match = marks.exec(line); match; match = marks.exec(line)) {
-    const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkText] = match
+  for (let match = marks.exec(masked); match; match = marks.exec(masked)) {
+    const [whole, escaped, ticks, bold1, bold2] = match
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
       continue
     }
-    let link: { url: string; end: number } | undefined
-    if (linkText !== undefined) {
-      const destStart = match.index + whole.length
-      const matched =
-        destStart < failedLinkRunEnd ? undefined : matchLinkDestination(line, destStart)
-      if (!matched || 'failedRunEnd' in matched) {
-        if (matched && 'failedRunEnd' in matched && matched.failedRunEnd > failedLinkRunEnd) {
-          failedLinkRunEnd = matched.failedRunEnd
-        }
-        // Resume after `[` so escapes or styles inside a failed label still parse.
-        marks.lastIndex = match.index + 1
-        continue
-      }
-      link = matched
-    }
-    text += line.slice(last, match.index)
-    last = codeEnd ?? link?.end ?? match.index + whole.length
-    // Resume after a code span or link so nothing inside it is read as a mark.
+    append(last, match.index)
+    last = codeEnd ?? match.index + whole.length
     marks.lastIndex = last
     if (escaped !== undefined) {
       text += escaped
@@ -97,22 +133,14 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
       spans.push({ start, end: offset + text.length, code: true })
       continue
     }
-    if (link && linkText !== undefined) {
-      const label = inline(linkText, start, LABEL_INLINE)
-      text += label.text
-      const url = link.url.replace(ESCAPED_PUNCTUATION, '$1')
-      spans.push(...label.spans, { start, end: offset + text.length, link: url })
-      continue
-    }
-    text += decodeInlineText(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '')
+    const bold = bold1 !== undefined || bold2 !== undefined
+    const width = bold ? 2 : 1
+    append(match.index + width, last - width, decodeInlineText)
     const end = offset + text.length
-    spans.push(
-      bold1 !== undefined || bold2 !== undefined
-        ? { start, end, bold: true }
-        : { start, end, italic: true }
-    )
+    spans.push(bold ? { start, end, bold: true } : { start, end, italic: true })
   }
-  return { text: text + line.slice(last), spans }
+  append(last, line.length)
+  return { text, spans }
 }
 
 export function markdownToDocText(markdown: string): MarkdownText {

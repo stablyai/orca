@@ -1,5 +1,27 @@
 import { expect, it } from 'vitest'
-import { markdownToDocText } from './google-docs-markdown'
+import { appendRequests, markdownToDocText } from './google-docs-markdown'
+
+it('keeps links clickable when emphasis wraps the link or the surrounding sentence', () => {
+  const requests = appendRequests(
+    '🔗 **[Plan](https://example.org/plan)** and _see [notes](https://example.org/v2_(draft))_.',
+    4,
+    true
+  )
+  expect(requests[0]).toEqual({
+    insertText: { location: { index: 4 }, text: '\n🔗 Plan and see notes.' }
+  })
+  const style = (startIndex: number, endIndex: number, fields: string, textStyle: object) => ({
+    updateTextStyle: { range: { startIndex, endIndex }, textStyle, fields }
+  })
+  expect(requests).toEqual(
+    expect.arrayContaining([
+      style(8, 12, 'link', { link: { url: 'https://example.org/plan' } }),
+      style(8, 12, 'bold', { bold: true }),
+      style(17, 26, 'italic', { italic: true }),
+      style(21, 26, 'link', { link: { url: 'https://example.org/v2_(draft)' } })
+    ])
+  )
+})
 
 it('styles bold, italic and code inside a link label without writing their markers', () => {
   expect(markdownToDocText('😀 [**Docs** _and_ `code`](https://example.com) **next**')).toEqual({
