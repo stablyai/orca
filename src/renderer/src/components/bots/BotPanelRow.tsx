@@ -26,7 +26,7 @@ import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
-  card: React.ReactNode
+  card: React.ReactNode | ((controls: { close: () => void }) => React.ReactNode)
   children: React.ReactElement
 }
 
@@ -42,7 +42,7 @@ function BotRowPreview({ card, children }: BotRowHoverCardProps): React.JSX.Elem
         {children}
       </HoverCardTrigger>
       <HoverCardContent {...placement.content} variant="row-details">
-        {card}
+        {typeof card === 'function' ? card({ close: placement.close }) : card}
       </HoverCardContent>
     </HoverCard>
   )

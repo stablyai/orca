@@ -2142,6 +2142,55 @@ index d45938515e7a9903de0da0d61716fd42e4deea0c..17d6577e388eb2e4397338093e353738
    private _canvas: OffscreenCanvas | HTMLCanvasElement;
    private _ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
  
+diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
+index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
+--- a/src/browser/services/SelectionService.ts
++++ b/src/browser/services/SelectionService.ts
+@@ -94,6 +94,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * The animation frame ID used for refreshing the selection.
+    */
+   private _refreshAnimationFrame: number | undefined;
++  private _refreshWindow: Window | undefined;
+ 
+   /**
+    * Whether selection is enabled.
+@@ -150,6 +151,12 @@ export class SelectionService extends Disposable implements ISelectionService {
+     this._activeSelectionMode = SelectionMode.NORMAL;
+ 
+     this._register(toDisposable(() => {
++      // Hidden windows may never run the queued refresh. Frame IDs belong to the scheduling window.
++      if (this._refreshAnimationFrame !== undefined) {
++        this._refreshWindow?.cancelAnimationFrame(this._refreshAnimationFrame);
++        this._refreshAnimationFrame = undefined;
++        this._refreshWindow = undefined;
++      }
+       this._removeMouseDownListeners();
+     }));
+ 
+@@ -277,9 +284,13 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * selection on Linux.
+    */
+   public refresh(isLinuxMouseSelection?: boolean): void {
++    if (this._store.isDisposed) {
++      return;
++    }
+     // Queue the refresh for the renderer
+-    if (!this._refreshAnimationFrame) {
+-      this._refreshAnimationFrame = this._coreBrowserService.window.requestAnimationFrame(() => this._refresh());
++    if (this._refreshAnimationFrame === undefined) {
++      this._refreshWindow = this._coreBrowserService.window;
++      this._refreshAnimationFrame = this._refreshWindow.requestAnimationFrame(() => this._refresh());
+     }
+ 
+     // If the platform is Linux and the refresh call comes from a mouse event,
+@@ -298,6 +309,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    */
+   private _refresh(): void {
+     this._refreshAnimationFrame = undefined;
++    this._refreshWindow = undefined;
+     this._onRedrawRequest.fire({
+       start: this._model.finalSelectionStart,
+       end: this._model.finalSelectionEnd,
 diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
 index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
 --- a/src/common/CircularList.ts
@@ -2191,6 +2240,83 @@ index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde3
      this._startIndex += count;
      this._length -= count;
      this.onTrimEmitter.fire(count);
+diff --git a/src/common/Event.ts b/src/common/Event.ts
+index 9f7df4f9ccfa172145be94917eb11c9b77100c3a..e5d226737e9edf394f39711bdbca87911b2f500a 100644
+--- a/src/common/Event.ts
++++ b/src/common/Event.ts
+@@ -12,9 +12,11 @@ export interface IEvent<T> {
+   (listener: (e: T) => any, thisArgs?: any, disposables?: IDisposable[] | DisposableStore): IDisposable;
+ }
+ 
++const enum EmitterState { Mutable, Shared, Disposed }
++
+ export class Emitter<T> {
+   private _listeners: { fn: (e: T) => any, thisArgs: any }[] = [];
+-  private _disposed = false;
++  private _state = EmitterState.Mutable;
+   private _event: IEvent<T> | undefined;
+ 
+   public get event(): IEvent<T> {
+@@ -22,18 +24,18 @@ export class Emitter<T> {
+       return this._event;
+     }
+     this._event = (listener: (e: T) => any, thisArgs?: any, disposables?: IDisposable[] | DisposableStore) => {
+-      if (this._disposed) {
++      if (this._state === EmitterState.Disposed) {
+         return toDisposable(() => {});
+       }
+ 
+       const entry = { fn: listener, thisArgs };
+-      this._listeners = this._listeners.slice();
++      this._prepareMutation();
+       this._listeners.push(entry);
+ 
+       const result = toDisposable(() => {
+         const idx = this._listeners.indexOf(entry);
+         if (idx !== -1) {
+-          this._listeners = this._listeners.slice();
++          this._prepareMutation();
+           this._listeners.splice(idx, 1);
+         }
+       });
+@@ -51,14 +53,23 @@ export class Emitter<T> {
+     return this._event;
+   }
+ 
++  private _prepareMutation(): void {
++    if (this._state === EmitterState.Shared) {
++      this._listeners = this._listeners.slice();
++      this._state = EmitterState.Mutable;
++    }
++  }
++
+   public fire(event: T): void {
+-    if (this._disposed || !this._listeners.length) {
++    if (this._state === EmitterState.Disposed || !this._listeners.length) {
+       return;
+     }
+     if (this._listeners.length === 1) {
+       this._listeners[0].fn.call(this._listeners[0].thisArgs, event);
+       return;
+     }
++    // Preserve dispatch order during reentrant changes, copying at most once per snapshot.
++    this._state = EmitterState.Shared;
+     const listeners = this._listeners;
+     for (let i = 0, len = listeners.length; i < len; ++i) {
+       listeners[i].fn.call(listeners[i].thisArgs, event);
+@@ -66,10 +77,10 @@ export class Emitter<T> {
+   }
+ 
+   public dispose(): void {
+-    if (this._disposed) {
++    if (this._state === EmitterState.Disposed) {
+       return;
+     }
+-    this._disposed = true;
++    this._state = EmitterState.Disposed;
+     this._listeners.length = 0;
+   }
+ }
 diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
 index 30657812f49d3dd2ec706b5e0084788afa968168..a71b12e37ee7aee974337bdfd02f5b1a4be1fe35 100644
 --- a/src/common/InputHandler.ts

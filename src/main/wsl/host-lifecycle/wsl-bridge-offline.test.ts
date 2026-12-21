@@ -155,6 +155,27 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Debian\\notes\\a.md')).toBe('Debian')
     })
 
+    it('covers a Task Folder root and its members only while their owner is offline', () => {
+      const TASKS = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\orca\\workspaces'
+      setWslBridgeOfflineProjectRoots(() =>
+        wslBridgeOfflineProjectRoots({
+          getRepos: () => [
+            { id: 'r1', path: REPO },
+            { id: 'notes', path: 'C:\\notes' }
+          ],
+          getFolderWorkspaces: () => [],
+          getAllWorktreeMeta: () => ({
+            [`r1::${TASKS}\\multi\\app`]: { taskFolderRoot: `${TASKS}\\multi` },
+            ['notes::C:\\notes::workspace:1']: { taskFolderRoot: `${TASKS}\\notes-task` }
+          })
+        })
+      )
+      expect(wslBridgeOfflineDistroOfPath(`${TASKS}\\multi`)).toBe('Ubuntu')
+      expect(wslBridgeOfflineDistroOfPath(`${TASKS}\\multi\\api\\src`)).toBe('Ubuntu')
+      // A drive project's Task Folder rooted in the distro stays online with its project.
+      expect(wslBridgeOfflineDistroOfPath(`${TASKS}\\notes-task`)).toBeNull()
+    })
+
     it('covers a project saved as a Windows drive seen through the distro, offering its drive path', async () => {
       const DRIVE_ROW = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
       setWslBridgeOfflineProjectRoots(() => [DRIVE_ROW])
@@ -178,6 +199,15 @@ describe('the offline end state for leftover bridge projects', () => {
       ).rejects.toBeInstanceOf(WslBridgeOfflineError)
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')).toBeNull()
       expect(probe).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app\\lib'],
+      ['\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app\\lib'],
+      ['//WSL$/Ubuntu/mnt/c/src/app', '\\\\Wsl.LocalHost\\Ubuntu\\mnt\\c\\src\\app']
+    ])('covers a project saved as %s when reached as %s', (saved, requested) => {
+      setWslBridgeOfflineProjectRoots(() => [saved])
+      expect(wslBridgeOfflineDistroOfPath(requested)).toBe('Ubuntu')
     })
 
     it('covers a bridge project saved under a drive letter mapped into the distro', async () => {
