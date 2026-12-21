@@ -7306,7 +7306,6 @@
       "offlineSeenJustNow": "離線 · 上次確認：剛剛",
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
-      "clear": "清除",
       "clearAll": "全部清除",
       "idle": "閒置",
       "results": "結果",
@@ -10335,16 +10334,5 @@
     "details": "詳情",
     "sendReport": "傳送報告",
     "dontSend": "不要傳送"
-  },
-  "homeListStyle": {
-    "intro": {
-      "body": "每個工作階段和工作區一行，每行資訊更少。隨時可以在篩選中切換回來。",
-      "notNow": "以後再說",
-      "title": "試試更簡潔的列表",
-      "try": "試試看"
-    },
-    "layout": "版面",
-    "switch": "簡潔列表",
-    "switchDetail": "每個工作階段和工作區一行"
   }
 }

@@ -79,9 +79,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
-  'orca:nativeChat:recentMentions',
-  /** Classic or Simple rows; a computer's page draws its workspace list the same way. */
-  'orca:homeListStyle:v1'
+  'orca:nativeChat:recentMentions'
 ] as const
 
 /**
@@ -102,7 +100,6 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
-  'orca:homeListStyle:v1',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
@@ -242,9 +239,6 @@ export function isPageStorageKeyForRoute(
   )
 }
 
-/** Keys pages read but only the phone writes: one page must not change a device-wide choice. */
-const PAGE_READ_ONLY_STORAGE_KEYS: readonly string[] = ['orca:homeListStyle:v1']
-
 // Refuse writes to oversized values omitted from init, including from old pages that ignore storageOversize; otherwise default data could overwrite the native journal (ruling 33.6).
 export function pageMayWriteStorageKey(
   key: string,
@@ -256,7 +250,6 @@ export function pageMayWriteStorageKey(
   return (
     route !== null &&
     isPageStorageKeyForRoute(key, hostId, route.pathname, hostArea) &&
-    !PAGE_READ_ONLY_STORAGE_KEYS.includes(key) &&
     !held.storageOversize.includes(key)
   )
 }

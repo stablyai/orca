@@ -9939,7 +9939,6 @@
       "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle",
       "clearAll": "Tümünü temizle",
       "idle": "Boşta",
       "results": "Sonuçlar",
@@ -10346,16 +10345,5 @@
       "app": "Uygulamayı çökert"
     },
     "dontSend": "Gönderme"
-  },
-  "homeListStyle": {
-    "intro": {
-      "body": "Her oturum ve çalışma alanı için tek satır, her satırda daha az bilgi. Filtreden istediğiniz zaman geri dönebilirsiniz.",
-      "notNow": "Şimdi değil",
-      "title": "Daha basit listeyi deneyin",
-      "try": "Dene"
-    },
-    "layout": "Düzen",
-    "switch": "Basit liste",
-    "switchDetail": "Her oturum ve çalışma alanı için bir satır"
   }
 }

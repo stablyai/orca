@@ -7312,7 +7312,6 @@
       "offlineSeenJustNow": "오프라인 · 방금 확인",
       "seenAgo": "{{ago}} 전 확인",
       "seenJustNow": "방금 확인",
-      "clear": "지우기",
       "clearAll": "모두 지우기",
       "idle": "유휴",
       "results": "결과",
@@ -10335,16 +10334,5 @@
     "details": "세부 정보",
     "sendReport": "보고서 보내기",
     "dontSend": "보내지 않음"
-  },
-  "homeListStyle": {
-    "intro": {
-      "body": "세션과 워크스페이스를 한 줄씩, 정보를 줄여 보여줍니다. 필터에서 언제든 되돌릴 수 있습니다.",
-      "notNow": "나중에",
-      "title": "더 간단한 목록 사용해 보기",
-      "try": "사용해 보기"
-    },
-    "layout": "레이아웃",
-    "switch": "간단한 목록",
-    "switchDetail": "세션과 워크스페이스를 한 줄로 표시"
   }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Platform, RefreshControl, SectionList, View } from 'react-native'
-import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
+import { useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
@@ -26,7 +26,6 @@ import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appe
 import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
-import { HostSectionHeader } from './host-section-header'
 import { HostListHeader } from './host-list-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
@@ -36,7 +35,6 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { swipeable, unsavedRename } from './host-workspace-row-edits'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { useHomeListSimple } from '../../home/list-style/home-list-style'
 import { SimpleSectionBlock } from '../../home/list-style/SimpleSectionHeading'
 import { SimpleWorkspaceRow } from '../../home/list-style/SimpleWorkspaceRow'
 import { isLastLineageChild } from '../../home/list-style/simple-workspace-fold'
@@ -79,7 +77,7 @@ export function HostWorkspaceList({
     settings,
     state
   } = controller
-  const { rawSections, sections, repoById } = sectionsResult
+  const { sections, repoById } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const bots = useMobileBotsListParts(controller, botGroupEditor)
   const { pending } = settings.pendingViewChanges
@@ -101,17 +99,12 @@ export function HostWorkspaceList({
     () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
     [worktreeCardProperties, compactWorktreeCards, newCardStyle]
   )
-  const sectionCounts = useMemo(
-    () => new Map(rawSections.map((section) => [section.key, section.data.length])),
-    [rawSections]
-  )
   const { collapsedGroups } = controller
   const isSearching = state.search.trim().length > 0
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
-  const simple = useHomeListSimple()
-  const inactive = useInactiveFolds(sections, simple && !isSearching)
+  const inactive = useInactiveFolds(sections, !isSearching)
   const childrenNeedingYou = useChildrenNeedingYou(displayWorktrees, getWorktreeRowIdentity)
   const folds = useHostListFolds({
     sections: inactive.sections,
@@ -164,53 +157,25 @@ export function HostWorkspaceList({
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
       const collapseKey = section.collapseKey ?? section.key
-      const simpleHeader = simple ? (
-        <SimpleSectionBlock
-          section={section}
-          first={section.key === folds.sections[0]?.key}
-          collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
-          pending={pendingCollapseKeys.has(collapseKey)}
-          onToggle={isSearching ? undefined : () => toggleCollapsed(collapseKey)}
-        />
-      ) : null
       return (
-        bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ??
-        simpleHeader ?? (
-          <HostSectionHeader
-            title={section.title}
-            icon={section.icon}
-            isProjectGroup={section.isProjectGroup}
-            projectGroupDepth={section.projectGroupDepth}
-            pendingCreations={section.pendingCreations}
-            collapseKey={collapseKey}
+        bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ?? (
+          <SimpleSectionBlock
+            section={section}
+            first={section.key === folds.sections[0]?.key}
             collapsed={isSearching ? false : collapsedGroups.has(collapseKey)}
-            count={section.count ?? sectionCounts.get(section.key) ?? 0}
             pending={pendingCollapseKeys.has(collapseKey)}
-            groupByRepo={groupBy === 'repo'}
-            repoLook={groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null}
-            onToggle={isSearching ? ignoreSearchToggle : toggleCollapsed}
+            onToggle={isSearching ? undefined : () => toggleCollapsed(collapseKey)}
           />
         )
       )
     },
-    [
-      collapsedGroups,
-      isSearching,
-      sectionCounts,
-      pendingCollapseKeys,
-      groupBy,
-      repoLookById,
-      toggleCollapsed,
-      bots,
-      simple,
-      folds.sections
-    ]
+    [collapsedGroups, isSearching, pendingCollapseKeys, toggleCollapsed, bots, folds.sections]
   )
 
   const renderSectionFooter = useCallback(
     ({ section }: { section: Section }) =>
-      bots.footer(section, collapsedGroups) ?? (simple ? inactive.renderFooter(section) : null),
-    [bots, collapsedGroups, simple, inactive]
+      bots.footer(section, collapsedGroups) ?? inactive.renderFooter(section),
+    [bots, collapsedGroups, inactive]
   )
 
   const renderItem = useCallback(
@@ -226,7 +191,7 @@ export function HostWorkspaceList({
       <FoldRow phase={folds.phaseOf(section, index)} reduced={reduced}>
         <View style={offline && rowStyles.worktreeRowDimmed}>
           {bots.groupRow(item, view, isReadOnly) ??
-            (simple && !view.botFacts && !view.botChatLine && !view.botWorkspace ? (
+            (!view.botFacts && !view.botChatLine && !view.botWorkspace ? (
               <FoldRow phase={simplePhase(section, index)} reduced={reduced}>
                 <SimpleWorkspaceRow
                   item={item}
@@ -315,7 +280,6 @@ export function HostWorkspaceList({
       isSearching,
       toggleWorktreeLineage,
       offline,
-      simple,
       childrenNeedingYou,
       simplePhase,
       toggleLineage
@@ -399,7 +363,6 @@ export function HostWorkspaceList({
           ]}
           renderSectionHeader={renderSectionHeader}
           renderSectionFooter={renderSectionFooter}
-          ItemSeparatorComponent={simple ? undefined : ListSeparator}
           // Why (#8498): manual pull-to-refresh forces a fresh snapshot after a stale-cache reconnect.
           refreshControl={
             <RefreshControl
@@ -420,9 +383,3 @@ const ignoreSearchToggle = (): void => {}
 
 const rowKeyOf = ({ row, view }: WorkspaceListItem): string =>
   view.sectionListKey ?? getWorktreeRowIdentity(row)
-
-function ListSeparator({ leadingItem }: { leadingItem?: WorkspaceListItem }) {
-  const styles = useThemedStyles(stylesSheet)
-  // A separator keeps the neighbours it mounted with, so the Bots list draws its own dividers.
-  return isBotsListRow(leadingItem?.view) ? null : <View style={styles.separator} />
-}

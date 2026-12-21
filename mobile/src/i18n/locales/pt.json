@@ -7489,7 +7489,6 @@
       "offlineSeenJustNow": "Offline · visto agora mesmo",
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
-      "clear": "Limpar",
       "clearAll": "Limpar tudo",
       "idle": "Inativo",
       "results": "Resultados",
@@ -10560,16 +10559,5 @@
       "app": "Provocar uma falha fatal no aplicativo"
     },
     "dontSend": "Não enviar"
-  },
-  "homeListStyle": {
-    "intro": {
-      "body": "Uma linha por sessão e workspace, com menos em cada linha. Volte quando quiser pelo filtro.",
-      "notNow": "Agora não",
-      "title": "Experimente a lista mais simples",
-      "try": "Experimentar"
-    },
-    "layout": "Layout",
-    "switch": "Lista simples",
-    "switchDetail": "Uma linha por sessão e workspace"
   }
 }

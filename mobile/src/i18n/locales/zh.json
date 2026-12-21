@@ -9919,7 +9919,6 @@
       "offlineSeenJustNow": "离线 · 刚刚在线",
       "seenAgo": "{{ago}}前在线",
       "seenJustNow": "刚刚在线",
-      "clear": "清除",
       "clearAll": "全部清除",
       "idle": "空闲",
       "results": "结果",
@@ -10342,16 +10341,5 @@
       "app": "让应用崩溃",
       "native": "让原生代码崩溃"
     }
-  },
-  "homeListStyle": {
-    "intro": {
-      "body": "每个会话和工作区一行，每行信息更少。随时可以在筛选中切换回来。",
-      "notNow": "以后再说",
-      "title": "试试更简洁的列表",
-      "try": "试一试"
-    },
-    "layout": "布局",
-    "switch": "简洁列表",
-    "switchDetail": "每个会话和工作区一行"
   }
 }

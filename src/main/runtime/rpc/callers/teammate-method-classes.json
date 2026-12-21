@@ -927,7 +927,6 @@
     "desktopBrowserBridge.resultChunk",
     "desktopBrowserBridge.setUnroutedStatus",
     "diagnostics.memory",
-    "diagnostics.recordMobileListStyle",
     "environment.doctor",
     "files.browseServerDir",
     "files.hostPathsExist",

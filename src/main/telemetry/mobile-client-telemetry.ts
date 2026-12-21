@@ -3,7 +3,6 @@
 import { tuiAgentToAgentKind } from '../../shared/agent-status/identity/agent-kind'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { track } from './client'
-import type { MobileListStyleEvent } from '../../shared/rpc-contract/host-management/mobile-list-style-event-params'
 
 type ClientKind = 'mobile' | 'runtime' | undefined
 
@@ -73,56 +72,5 @@ export function recordMobileViewOpened(
     })
   } catch (error) {
     console.warn('[telemetry] mobile view count failed', error)
-  }
-}
-
-// Capped per phone and UTC day so a phone can't drain the desktop's shared telemetry budget:
-// each intro action once, a few switches, one "used" row.
-let listStyleDay = ''
-const listStyleCounts = new Map<string, number>()
-const LIST_STYLE_CHANGES_PER_DAY = 4
-
-function allowListStyleRow(key: string, limit: number, now: Date): boolean {
-  const day = now.toISOString().slice(0, 10)
-  if (day !== listStyleDay) {
-    listStyleDay = day
-    listStyleCounts.clear()
-  }
-  const count = listStyleCounts.get(key) ?? 0
-  if (count >= limit) {
-    return false
-  }
-  listStyleCounts.set(key, count + 1)
-  return true
-}
-
-/** A phone's Sessions and Workspaces list style: the intro note, a switch, and daily use. */
-export function recordMobileListStyleEvent(
-  caller: { clientKind?: ClientKind; pairedDeviceId?: string },
-  event: MobileListStyleEvent,
-  now: Date = new Date()
-): void {
-  if (caller.clientKind !== 'mobile') {
-    return
-  }
-  const phone = caller.pairedDeviceId ?? ''
-  try {
-    if (event.event === 'intro_action') {
-      if (allowListStyleRow(`${phone}\0intro\0${event.action}`, 1, now)) {
-        track('mobile_list_style_intro_action', { action: event.action })
-      }
-      return
-    }
-    if (event.event === 'changed') {
-      if (allowListStyleRow(`${phone}\0changed`, LIST_STYLE_CHANGES_PER_DAY, now)) {
-        track('mobile_list_style_changed', { style: event.style, source: event.source })
-      }
-      return
-    }
-    if (allowListStyleRow(`${phone}\0used`, 1, now)) {
-      track('mobile_list_used', { style: event.style, list_cohort: event.cohort })
-    }
-  } catch (error) {
-    console.warn('[telemetry] mobile list style event failed', error)
   }
 }
