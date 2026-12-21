@@ -302,6 +302,8 @@ final class ProxiedBrowserSocksConnection {
       close()
       return
     }
+    // Bytes sent after CONNECT (a TLS hello while the host dials) are payload, not a second request.
+    if connectRequested { return }
     while !tunneling && !closed {
       let (step, consumed) = handshake.advance(buffer)
       buffer.removeFirst(consumed)
