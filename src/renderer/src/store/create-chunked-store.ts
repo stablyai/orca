@@ -14,7 +14,8 @@ export type ChunkedStoreApi<T> = StoreApi<T> & {
   /** Explicit, sound key-scoped subscription: wakes only when at least one listed top-level key changes (or on non-object replace). */
   subscribeKeys: (
     keys: readonly (keyof T & SnapshotKey)[],
-    listener: StoreListener<T>
+    listener: StoreListener<T>,
+    phase?: 'beforeObservers'
   ) => () => void
   [CHUNKED_FORCE_PUBLISH]?: (extraKeys: readonly SnapshotKey[], fn: () => void) => void
 }
@@ -30,13 +31,18 @@ function createChunkedStoreImpl<T extends object>(
   const listeners = new Set<StoreListener<T>>()
   const listenersByKey = new Map<SnapshotKey, Set<KeySubscription<T>>>()
 
-  const notifyKeyListeners = (previous: T, changedKeys: readonly SnapshotKey[] | null): void => {
-    if (listenersByKey.size === 0) {
+  const beforeObservers = new Map<SnapshotKey, Set<KeySubscription<T>>>()
+  const notifyKeyListeners = (
+    buckets: typeof listenersByKey,
+    previous: T,
+    changedKeys: readonly SnapshotKey[] | null
+  ): void => {
+    if (buckets.size === 0) {
       return
     }
     if (changedKeys === null) {
       const unique = new Set<KeySubscription<T>>()
-      listenersByKey.forEach((bucket) => bucket.forEach((sub) => unique.add(sub)))
+      buckets.forEach((bucket) => bucket.forEach((sub) => unique.add(sub)))
       unique.forEach((sub) => {
         if (sub.active) {
           sub.fn(state, previous)
@@ -48,7 +54,7 @@ function createChunkedStoreImpl<T extends object>(
       return
     }
     if (changedKeys.length === 1) {
-      const bucket = listenersByKey.get(changedKeys[0])
+      const bucket = buckets.get(changedKeys[0])
       if (bucket && bucket.size > 0) {
         for (const sub of Array.from(bucket)) {
           if (sub.active) {
@@ -60,7 +66,7 @@ function createChunkedStoreImpl<T extends object>(
     }
     let unique: Set<KeySubscription<T>> | null = null
     for (let i = 0; i < changedKeys.length; i += 1) {
-      const bucket = listenersByKey.get(changedKeys[i])
+      const bucket = buckets.get(changedKeys[i])
       if (bucket && bucket.size > 0) {
         unique ??= new Set()
         bucket.forEach((sub) => unique!.add(sub))
@@ -82,11 +88,12 @@ function createChunkedStoreImpl<T extends object>(
         : changedKeys
     const previous = state
     state = next
+    notifyKeyListeners(beforeObservers, previous, mergedKeys)
     // Read live `state` per iteration so re-entrant writes never hand older snapshots to later subscribers.
     for (const listener of listeners) {
       listener(state, previous)
     }
-    notifyKeyListeners(previous, mergedKeys)
+    notifyKeyListeners(listenersByKey, previous, mergedKeys)
   }
 
   const setState: StoreApi<T>['setState'] = (partial, replace) => {
@@ -159,22 +166,23 @@ function createChunkedStoreImpl<T extends object>(
     listeners.add(listener)
     return () => listeners.delete(listener)
   }
-  const subscribeKeys: ChunkedStoreApi<T>['subscribeKeys'] = (keys, listener) => {
+  const subscribeKeys: ChunkedStoreApi<T>['subscribeKeys'] = (keys, listener, phase) => {
+    const buckets = phase === 'beforeObservers' ? beforeObservers : listenersByKey
     const sub: KeySubscription<T> = { active: true, fn: listener }
     const uniqueKeys = Array.from(new Set<SnapshotKey>(keys))
     for (const key of uniqueKeys) {
-      let bucket = listenersByKey.get(key)
+      let bucket = buckets.get(key)
       if (!bucket) {
-        listenersByKey.set(key, (bucket = new Set()))
+        buckets.set(key, (bucket = new Set()))
       }
       bucket.add(sub)
     }
     return () => {
       sub.active = false
       for (const key of uniqueKeys) {
-        const bucket = listenersByKey.get(key)
+        const bucket = buckets.get(key)
         if (bucket && (bucket.delete(sub), bucket.size === 0)) {
-          listenersByKey.delete(key)
+          buckets.delete(key)
         }
       }
     }

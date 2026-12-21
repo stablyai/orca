@@ -75,14 +75,18 @@ export function withStatusTransaction(
     const chunkedApi = api as ChunkedStoreApi<AppState>
     if (typeof chunkedApi.subscribeKeys === 'function') {
       const subscribeKeys = chunkedApi.subscribeKeys
-      chunkedApi.subscribeKeys = (keys, listener) =>
-        subscribeKeys(keys, (state, prevState) => {
-          try {
-            listener(state, prevState)
-          } catch (error) {
-            console.error('Store keyed observer failed', error)
-          }
-        })
+      chunkedApi.subscribeKeys = (keys, listener, phase) =>
+        subscribeKeys(
+          keys,
+          (state, prevState) => {
+            try {
+              listener(state, prevState)
+            } catch (error) {
+              console.error('Store keyed observer failed', error)
+            }
+          },
+          phase
+        )
     }
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()

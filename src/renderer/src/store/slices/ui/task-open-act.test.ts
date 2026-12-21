@@ -15,6 +15,24 @@ beforeEach(() => {
 
 const consume = () => useAppStore.getState().consumeTaskOpenAct()
 
+it('spends the pending Tasks entry before an observer can synchronously restore Tasks', () => {
+  const previous = useAppStore.getState()
+  useAppStore.getState().openTaskPage({ taskSource: 'jira' }, { recordTasksInteraction: false })
+  const unsubscribe = useAppStore.subscribe((state) => {
+    if (state.activeView === 'terminal') {
+      useAppStore.setState({ activeView: 'tasks' })
+    }
+  })
+  try {
+    useAppStore.setState({ activeView: 'terminal' })
+    expect(useAppStore.getState().activeView).toBe('tasks')
+    expect(useAppStore.getState().consumeTaskOpenAct()).toBeNull()
+  } finally {
+    unsubscribe()
+    useAppStore.setState(previous, true)
+  }
+})
+
 it('records the source an opened Tasks shows, once', () => {
   useAppStore.getState().openTaskPage({ taskSource: 'jira' }, { recordTasksInteraction: false })
   expect([consume(), consume()]).toEqual(['jira', null])

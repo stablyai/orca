@@ -7,7 +7,7 @@ import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane
 import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
 import type { StateCreator } from 'zustand'
-import { createChunkedStore } from './create-chunked-store'
+import { createChunkedStore, type ChunkedStoreApi } from './create-chunked-store'
 import type { AppState } from './types'
 import { createRepoSlice } from './repos/create-repo-slice'
 import { createSparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
@@ -114,7 +114,14 @@ export const useAppStore = createChunkedStore<AppState>()(
             }
             // Why: the inner api is only reachable here, before create() copies subscribe onto the hook.
             installStoreListenerCensus(a[2])
-            installTaskOpenActLeaveSpend(a[2])
+            // A whole-store observer can synchronously return to Tasks before ordinary keyed listeners run.
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createChunkedStore supplies subscribeKeys through Zustand middleware.
+            const api = a[2] as ChunkedStoreApi<AppState>
+            installTaskOpenActLeaveSpend({
+              setState: api.setState,
+              subscribe: (listener) =>
+                api.subscribeKeys(['activeView'], listener, 'beforeObservers')
+            })
             return {
               ...createRepoSlice(...a),
               ...createSparsePresetsSlice(...a),
