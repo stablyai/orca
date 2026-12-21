@@ -101,7 +101,7 @@ function Harness({ initialFilter = BOT_ITEM_NO_FILTER }: { initialFilter?: BotIt
         search={{
           query: search.query,
           result: search.result,
-          onClear: () => search.dismiss('keep')
+          onClear: () => search.dismiss(true)
         }}
       />
     </div>
@@ -134,24 +134,32 @@ describe('BotItemsSearch', () => {
     expect(document.querySelector('[data-bot-item="403"]')).toBeNull()
   })
 
-  it('keeps the active filter intact when closing with Esc or the clear button', () => {
+  it('keeps the active filter intact on Esc, and X clears text while keeping the bar open and focused', () => {
     render(<Harness initialFilter={{ chatIds: null, botIds: null, needsYou: true }} />, {
       wrapper: TooltipProvider
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     const input = screen.getByRole('searchbox', { name: 'Search items' })
-    fireEvent.change(input, { target: { value: 'webhook' } })
+    fireEvent.change(input, { target: { value: '#7' } })
 
+    // X clears text only, keeping the bar open, input focused, and filter intact.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' }).value).toBe('')
+    expect(document.activeElement).toBe(input)
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()
+
+    // Esc closes the bar while keeping the active filter intact.
+    fireEvent.change(input, { target: { value: 'webhook' } })
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()
 
+    // Header toggle also closes an empty open bar.
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
-      target: { value: '#7' }
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByRole('searchbox', { name: 'Search items' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()
   })

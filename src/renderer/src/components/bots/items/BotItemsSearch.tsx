@@ -47,15 +47,15 @@ export function useBotItemsSearch({
     }
   }
 
-  /** Clears the query; closes unless `mode` is `'keep'`, restoring focus to the toggle or panel. */
-  const dismiss = (mode: 'toggle' | 'panel' | 'keep' = 'toggle'): void => {
+  /** Clears the query; closes and focuses the toggle unless `keepOpen` keeps the input focused. */
+  const dismiss = (keepOpen = false): void => {
     setQuery('')
-    if (mode === 'keep') {
+    if (keepOpen) {
       inputRef.current?.focus({ preventScroll: true })
       return
     }
     setOpen(false)
-    ;(mode === 'toggle' ? buttonRef.current : panelRef.current)?.focus({ preventScroll: true })
+    buttonRef.current?.focus({ preventScroll: true })
   }
 
   useEffect(() => {
@@ -100,7 +100,7 @@ export function useBotItemsSearch({
     }
     event.preventDefault()
     event.stopPropagation()
-    dismiss('toggle')
+    dismiss()
   }
 
   return {
@@ -135,7 +135,7 @@ export function BotItemsSearchButton({
           aria-label={label}
           aria-expanded={open}
           data-bot-items-search-toggle=""
-          onClick={() => (open ? dismiss('toggle') : openSearch())}
+          onClick={() => (open ? dismiss() : openSearch())}
         >
           <Search className="size-3.5" />
         </Button>
@@ -185,7 +185,7 @@ export function BotItemsSearchBar({
             data-bot-items-search-clear=""
             className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => dismiss('panel')}
+            onClick={() => dismiss(true)}
           >
             <X className="size-3.5" />
           </Button>

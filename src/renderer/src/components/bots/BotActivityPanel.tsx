@@ -348,7 +348,7 @@ function BotActivityTab({
           search={{
             query: search.query,
             result: search.result,
-            onClear: () => search.dismiss('keep')
+            onClear: () => search.dismiss(true)
           }}
         />
         {!search.searching ? (
