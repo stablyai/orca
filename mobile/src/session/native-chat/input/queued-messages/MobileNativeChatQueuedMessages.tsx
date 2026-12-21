@@ -4,7 +4,10 @@ import type { DragReorderMove } from '../../../../components/reorder/drag-reorde
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import type { LayoutRectangle } from 'react-native'
 import { ArrowUpRight, CircleStop, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
-import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
+import {
+  ActionSheetModal,
+  type ActionSheetAction
+} from '../../../../components/sheets/ActionSheetModal'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -71,7 +74,7 @@ export type MobileNativeChatQueuedMessagesProps = {
   /** The chat's card actions, owned above the list; a list mounted alone keeps its own. */
   actions?: MobileQueuedCardActions
   cards?: MobileQueuedMessageCard[]
-  unsent?: boolean
+  unsentCopy?: (text: string) => ActionSheetAction
   onSend?: (messageId: string) => Promise<boolean>
   sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
@@ -98,7 +101,7 @@ export type MobileNativeChatQueuedMessagesProps = {
 export function MobileNativeChatQueuedMessages({
   actions,
   cards,
-  unsent,
+  unsentCopy,
   onSend,
   sendAll,
   onDelete,
@@ -279,11 +282,7 @@ export function MobileNativeChatQueuedMessages({
     )
   }
   const menuEditable =
-    menuCard !== undefined &&
-    !menuCard.notEditable &&
-    onEdit !== undefined &&
-    editor === undefined &&
-    !busyIds.has(menuCard.messageId)
+    menuCard && !menuCard.notEditable && onEdit && !editor && !busyIds.has(menuCard.messageId)
   const menuInterrupts =
     menuCard !== undefined &&
     queuedMessageCardSendNowAction(
@@ -296,7 +295,7 @@ export function MobileNativeChatQueuedMessages({
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
         <MobileQueuedCardHeader
           count={cards.length}
-          unsent={unsent}
+          unsent={!!unsentCopy}
           paused={pause != null}
           open={showAll}
           foldable={foldable}
@@ -383,6 +382,7 @@ export function MobileNativeChatQueuedMessages({
                 }
               ]
             : []),
+          ...(menuCard?.text && unsentCopy ? [unsentCopy(menuCard.text)] : []),
           ...(menuCard?.command
             ? []
             : [

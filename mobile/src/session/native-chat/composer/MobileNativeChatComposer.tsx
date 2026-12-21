@@ -322,7 +322,7 @@ export function MobileNativeChatComposer({
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
-                  if (menu.submit()) {
+                  if (readOnly || menu.submit()) {
                     return
                   }
                   if (editSession || value.trim() !== '' || attachmentCount > 0) {

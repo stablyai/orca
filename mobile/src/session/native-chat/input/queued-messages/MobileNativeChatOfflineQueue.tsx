@@ -1,3 +1,6 @@
+import { Copy } from 'lucide-react-native'
+import { Alert } from 'react-native'
+import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { useContext, useMemo } from 'react'
 import { isBotGroupMemberSession } from '../../../../../../src/shared/bots/bot-group'
 import { queuedMessageCardLine } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
@@ -21,6 +24,7 @@ export function MobileNativeChatOfflineQueue({
   sessionId: string | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
+  const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
@@ -93,7 +97,19 @@ export function MobileNativeChatOfflineQueue({
   return (
     <MobileNativeChatQueuedMessages
       cards={cards}
-      unsent={member}
+      unsentCopy={
+        member
+          ? (text) => ({
+              id: 'copyMessage',
+              label: t('chat.message.copyMessage', 'Copy message'),
+              icon: Copy,
+              onPress: () =>
+                void clipboard
+                  .writeText(text)
+                  .catch(() => Alert.alert(t('chat.messageActionsSheet.copyFailed', 'Copy failed')))
+            })
+          : undefined
+      }
       onDelete={(id) => queue.remove([id])}
       onClearAll={queue.remove}
       clearable
