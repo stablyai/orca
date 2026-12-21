@@ -454,8 +454,7 @@
       "removeFile": "{{name}} dosyasını kaldır",
       "removeImage": "Görseli kaldır",
       "uploadingFile": "{{name}} yükleniyor",
-      "uploadingImage": "Görsel yükleniyor",
-      "imageNumber": "Görsel #{{number}}"
+      "uploadingImage": "Görsel yükleniyor"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Terminal bekleniyor…"
