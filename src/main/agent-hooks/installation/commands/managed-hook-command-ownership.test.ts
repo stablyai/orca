@@ -276,13 +276,8 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       wrapWindowsHookCommand(gp, {}, { args: ['mine'] }),
       `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
     ]
-    expect(badGrok.some(mg)).toBe(false)
-    expect(
-      removeManagedCommands(
-        badGrok.map((command) => ({ command })),
-        mg
-      )
-    ).toHaveLength(3)
+    const grokRows = badGrok.map((command) => ({ command }))
+    expect(!badGrok.some(mg) && removeManagedCommands(grokRows, mg).length === 3).toBe(true)
     const cpBad = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${pn} (echo {}& exit 0)) & if exist C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd (call C:\\Users\\dev\\.orca\\agent-hooks\\copilot-hook.cmd mine 2>nul || exit /b 0) else (echo {})"`
     expect(matchesCopilot(cpBad)).toBe(false)
     const kept = [
@@ -293,16 +288,15 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(removeManagedCommands(kept, mc)).toEqual(kept)
     const cSp = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
     const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
+    const cEnc = wrapWindowsHookCommand(cSp, {}, { fallbackStdout: '{}' })
+    const cAlt = rt.replaceAll(
+      '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
+      '/tmp/agent-hooks/claude-hook.cmd'
+    )
     const badClaude = [
-      wrapWindowsHookCommand(cSp, {}, { fallbackStdout: '{}' }).replace(
-        /^[^\s]+/,
-        'X:/Tools/pwsh.exe'
-      ),
+      cEnc.replace(/^[^\s]+/, 'X:/Tools/pwsh.exe'),
       wrapWindowsHookCommand(cSp, { ORCA_MY_TEAM: 'X' }, { fallbackStdout: '{}' }),
-      rt.replaceAll(
-        '${HOME-}/.orca/agent-hooks/claude-hook.cmd',
-        '/tmp/agent-hooks/claude-hook.cmd'
-      ),
+      cAlt,
       `${rt.slice(0, rt.lastIndexOf(' ;; *) ') + 7)}if ${'[ -n "${HOME-}" ]; then /agent-hooks/claude-hook.sh; elif '.repeat(2000)}bad; then bad; fi ;; esac; fi`,
       `${rt.slice(0, rt.indexOf('; else ', rt.indexOf('-EncodedCommand ')) + 7)}${rt.slice(rt.indexOf('; fi; else '))}`
     ]
@@ -317,14 +311,13 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         )
       )
     const ct = '{"continue":true}'
-    expect(matchesCursor(cP) && matchesCursor(cS)).toBe(true)
     const badCur = [
       cP.replace(`echo ${ct}`, 'echo {}'),
       ed(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
       ed(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
       ed(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
     ]
-    expect(badCur.some(matchesCursor)).toBe(false)
+    expect(matchesCursor(cP) && matchesCursor(cS) && !badCur.some(matchesCursor)).toBe(true)
   })
 
   it('keeps v1.4.316 downgrade compatibility and handler count 1 across new->old->new', () => {

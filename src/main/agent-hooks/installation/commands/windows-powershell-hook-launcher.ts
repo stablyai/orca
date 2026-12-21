@@ -169,7 +169,8 @@ export function isManagedPowerShellScript(
   deps: PowerShellOwnershipDeps,
   requireStrictRoot = false,
   expectedReply?: ReplyState,
-  env: ManagedHookEnvPair | null = null
+  env: ManagedHookEnvPair | null = null,
+  expectedArg?: string
 ): boolean {
   const { agentName: a, scriptNames: s } = deps
   const raw = script.trim()
@@ -182,10 +183,11 @@ export function isManagedPowerShellScript(
     const norm = p1.replaceAll('\\', '/')
     const sm = norm.match(STRICT_ORCA_SCRIPT_PATH)
     const strict = pane !== null || requireStrictRoot
+    const argOk =
+      deps.isAllowedBatchArg(a, lit[3]) && (!expectedArg || !lit[3] || lit[3] === expectedArg)
     const ok = deps.nativeExeSuffix.test(norm)
       ? strict && lit[3] === a && sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
-      : (strict ? sm !== null && s.has(sm[1]) : deps.isManagedScriptPathValue(p1, s)) &&
-        deps.isAllowedBatchArg(a, lit[3])
+      : (strict ? sm !== null && s.has(sm[1]) : deps.isManagedScriptPathValue(p1, s)) && argOk
     return p1 === unq(lit[2]) && ok && isOrcaPowerShellTail(lit[4], deps, reply, env, false, strict)
   }
   const home = reply === false ? null : rest.match(POWERSHELL_HOME_BRANCH)
@@ -235,21 +237,25 @@ export function isManagedPowerShellEncodedCommand(
     return false
   }
   let env: ManagedHookEnvPair | null = null
+  let copEv: string | undefined
   const em = rest.match(POWERSHELL_ENV_ASSIGNMENT)
   if (em) {
+    const key = em[1].toUpperCase()
     const val = unq(em[2])
     if (expectedReply !== undefined || !isAllowedHookEnv(em[1], val, deps, guarded)) {
       return false
     }
     env = [em[1], val]
-    if (em[1] === 'ORCA_CURSOR_HOOK_RESPONSE') {
+    if (key === 'ORCA_CURSOR_HOOK_RESPONSE') {
       reply = mergeReply(reply, val, deps.agentName)
+    } else if (key === 'ORCA_COPILOT_HOOK_EVENT') {
+      copEv = val
     }
     rest = rest.slice(em[0].length)
   }
   return (
     !POWERSHELL_PANE_GUARD_PREFIX.test(rest.trim()) &&
     (!guarded || !cur || env !== null) &&
-    isManagedPowerShellScript(rest, deps, guarded, reply, env)
+    isManagedPowerShellScript(rest, deps, guarded, reply, env, copEv)
   )
 }
