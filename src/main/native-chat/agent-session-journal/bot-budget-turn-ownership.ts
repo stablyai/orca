@@ -121,11 +121,20 @@ function settleBotBudgetTurnCoverage(
   turnItemId: string,
   completedAt: number
 ): void {
-  const admission = botBudgetTurnAdmission(db, target, turnItemId)
+  const settled = db
+    .prepare(`UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?)
+      WHERE id=(SELECT admission.id FROM bot_budget_admissions admission
+        JOIN journal_items turn ON turn.session_id=admission.session_id AND turn.epoch=admission.epoch
+        LEFT JOIN journal_item_aliases alias ON alias.session_id=turn.session_id AND alias.epoch=turn.epoch
+          AND alias.provider_item_id=turn.opener_item_id
+        WHERE admission.session_id=? AND admission.epoch=? AND turn.item_id=? AND turn.root=1
+          AND turn.opener_item_id IS NOT NULL
+          AND admission.input_item_id=COALESCE(alias.item_id,turn.opener_item_id)
+          AND admission.sequence<=turn.sequence ORDER BY admission.sequence DESC LIMIT 1)
+        AND metering_complete=1 RETURNING id,bot_id`)
+    .get(completedAt, target.sessionId, target.epoch, turnItemId)
+  const admission = settled ? { id: String(settled.id), botId: String(settled.bot_id) } : null
   if (admission) {
-    db.prepare(
-      'UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?) WHERE id=? AND metering_complete=1'
-    ).run(completedAt, admission.id)
     db.prepare(`UPDATE bot_budget_admissions SET completed_at=COALESCE(completed_at,?),metering_complete=1,
       unavailable=MAX(unavailable,(SELECT unavailable FROM bot_budget_admissions WHERE id=?))
       WHERE session_id=? AND epoch=? AND bot_id=? AND admitted_at<=? AND EXISTS(
