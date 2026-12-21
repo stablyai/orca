@@ -1,5 +1,6 @@
 import type { KeybindingInput } from './types'
 import { getKeybindingPlatform } from './definitions-support'
+import { resolveKeyboardLayoutKeyMap, type KeyboardLayoutKeyMap } from './keyboard-layout-snapshot'
 import { hasModifier, normalizeKeyToken } from './parser'
 
 const MODIFIER_KEYS = new Set([
@@ -182,6 +183,55 @@ export function shouldUseMacOptionComposedCaptureFallback(
     (physicalToken.length === 1 && physicalToken >= '0' && physicalToken <= '9') ||
     isPunctuationKeyToken(physicalToken)
   )
+}
+
+function normalizeSingleLayoutCharacter(value: string | null | undefined): string | null {
+  if (!value) {
+    return null
+  }
+  const codePoints = [...value]
+  if (codePoints.length !== 1) {
+    return null
+  }
+  const codePoint = value.codePointAt(0) as number
+  return codePoint < 0x20 ? null : value
+}
+
+export function reconstructedMacShiftedKeyTokenFromInput(
+  input: KeybindingInput,
+  platform: NodeJS.Platform,
+  keyboardLayout?: KeyboardLayoutKeyMap | null
+): string | null {
+  // Why: macOS Chromium reports Cmd+Shift+<key> from the unshifted char (JIS Cmd+Shift+- -> '-'); rebuild shifted tokens from the active layout (#72987).
+  if (
+    getKeybindingPlatform(platform) !== 'darwin' ||
+    !hasModifier(input, 'meta') ||
+    !hasModifier(input, 'shift') ||
+    hasModifier(input, 'alt') ||
+    hasModifier(input, 'control')
+  ) {
+    return null
+  }
+  const code = input.code
+  const key = input.key
+  if (!code || !key || MODIFIER_KEYS.has(key)) {
+    return null
+  }
+  const chars = resolveKeyboardLayoutKeyMap(keyboardLayout)?.[code]
+  if (!chars) {
+    return null
+  }
+  const unmodified = normalizeSingleLayoutCharacter(chars.unmodified)
+  const shifted = normalizeSingleLayoutCharacter(chars.shifted)
+  if (
+    !unmodified ||
+    !shifted ||
+    shifted.toLowerCase() === unmodified.toLowerCase() ||
+    key !== unmodified
+  ) {
+    return null
+  }
+  return normalizeKeyToken(shifted)
 }
 
 export function keyTokenFromInput(

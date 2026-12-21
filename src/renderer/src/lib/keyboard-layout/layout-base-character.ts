@@ -1,8 +1,10 @@
 /** Kitty CSI-u needs current-layout characters, not US physical guesses; Chromium supplies base keys and a native snapshot adds Shift layers the web API lacks. */
 import type { LayoutMapLike } from './detect-option-as-alt'
-import type {
-  KeyboardLayoutKeyCharacters,
-  KeyboardLayoutSnapshot
+import {
+  setDefaultKeyboardLayoutKeyMapReader,
+  type KeyboardLayoutKeyCharacters,
+  type KeyboardLayoutKeyMap,
+  type KeyboardLayoutSnapshot
 } from '../../../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../../../shared/keybindings/keyboard-layout-events'
 
@@ -81,6 +83,10 @@ function refreshAfterKeyboardLayoutChange(event: KeyboardLayoutChangeEvent): voi
   }
 }
 
+export function getCachedNativeKeyboardLayoutKeyCharacters(): KeyboardLayoutKeyMap | null {
+  return cachedLayoutCharacters.nativeKeyCharacters
+}
+
 /** Initialize once from terminal keyboard setup and refresh on layout changes before Option chords need the map. */
 export function prefetchLayoutCharacters(): void {
   if (focusListenerAttached || typeof window === 'undefined') {
@@ -88,6 +94,7 @@ export function prefetchLayoutCharacters(): void {
   }
   focusListenerAttached = true
   attachedWindow = window
+  setDefaultKeyboardLayoutKeyMapReader(getCachedNativeKeyboardLayoutKeyCharacters)
   window.addEventListener('focus', refreshOnFocus)
   unsubscribeLayoutChange =
     getKeyboardLayoutAppApi()?.onKeyboardLayoutChanged?.(refreshAfterKeyboardLayoutChange) ?? null
@@ -99,6 +106,7 @@ function refreshOnFocus(): void {
 }
 
 function disposeLayoutCharacterPrefetch(): void {
+  setDefaultKeyboardLayoutKeyMapReader(null)
   if (attachedWindow) {
     attachedWindow.removeEventListener('focus', refreshOnFocus)
     attachedWindow = null

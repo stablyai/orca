@@ -1,10 +1,6 @@
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 
-import {
-  getEffectiveKeybindingsForDefinition,
-  keybindingIsActiveInContext
-} from '../../../../../shared/keybindings/effective'
-import { keybindingMatchesInput } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesDefinition } from '../../../../../shared/keybindings/matching'
 import type {
   KeybindingDefinition,
   KeybindingMatchOptions,
@@ -60,6 +56,8 @@ export function findPluginCommandForKeybinding(
   options: KeybindingMatchOptions = {},
   floatingWorkspaceShortcutsActive = false
 ): ActivePluginCommand | null {
+  let reconstructedMatch: ActivePluginCommand | null = null
+  const rawOptions: KeybindingMatchOptions = { ...options, keyboardLayout: null }
   for (const command of commands) {
     if (isWorkspaceScopedPluginContext(command.context) && !hasActiveWorktree) {
       continue
@@ -68,18 +66,18 @@ export function findPluginCommandForKeybinding(
       continue
     }
     const definition = pluginCommandKeybindingDefinition(command)
-    // Why: plugin chords obey the terminal shortcut policy exactly as Orca's own app shortcuts do (#15642).
-    if (!keybindingIsActiveInContext(definition, options)) {
-      continue
-    }
-    const matches = getEffectiveKeybindingsForDefinition(definition, platform, overrides).some(
-      (binding) => keybindingMatchesInput(binding, input, platform)
-    )
-    if (matches) {
+    // Why: plugin chords obey the terminal shortcut policy and raw-claim yielding exactly as Orca's own app shortcuts do (#15642).
+    if (keybindingMatchesDefinition(definition, input, platform, overrides, rawOptions)) {
       return command
     }
+    if (
+      reconstructedMatch === null &&
+      keybindingMatchesDefinition(definition, input, platform, overrides, options)
+    ) {
+      reconstructedMatch = command
+    }
   }
-  return null
+  return reconstructedMatch
 }
 
 export function globalShortcutTargetYields(

@@ -129,6 +129,7 @@ export function nativeZoomCommandMatchesKeybindings(
     direction === 'in'
       ? [
           { key: '=', code: 'Equal', shift: false },
+          { key: '=', code: 'Equal', shift: true },
           { key: '+', code: 'Equal', shift: true },
           { key: 'Add', code: 'NumpadAdd', shift: false }
         ]
@@ -143,7 +144,7 @@ export function nativeZoomCommandMatchesKeybindings(
       { ...primary, alt: false, ...candidate },
       platform,
       keybindings,
-      options
+      { ...options, keyboardLayout: null }
     )
   )
 }

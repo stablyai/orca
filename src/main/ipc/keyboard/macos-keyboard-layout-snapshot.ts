@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type {
   KeyboardLayoutKeyCharacters,
+  KeyboardLayoutKeyMap,
   KeyboardLayoutSnapshot
 } from '../../../shared/keybindings/keyboard-layout-snapshot'
 
@@ -12,6 +13,9 @@ const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
 
 let cachedHelperPath: Promise<string | null> | undefined
 let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
+let cachedSnapshot: KeyboardLayoutSnapshot | null = null
+let snapshotCacheEnabled = false
+let cacheGeneration = 0
 
 function resolveHelperPath(): Promise<string | null> {
   if (cachedHelperPath === undefined) {
@@ -63,12 +67,45 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
   }
 }
 
+export function getCachedMacKeyboardLayoutKeyCharacters(): KeyboardLayoutKeyMap | null {
+  return cachedSnapshot?.keyCharacters ?? null
+}
+
+export function setMacKeyboardLayoutSnapshotCacheEnabled(enabled: boolean): void {
+  snapshotCacheEnabled = enabled
+  if (!enabled) {
+    invalidateMacKeyboardLayoutSnapshot()
+  }
+}
+
+export function invalidateMacKeyboardLayoutSnapshot(): void {
+  cacheGeneration += 1
+  cachedSnapshot = null
+}
+
 export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
-  readInFlight ??= resolveHelperPath()
-    .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
-    .finally(() => {
-      readInFlight = null
-    })
+  if (snapshotCacheEnabled && cachedSnapshot) {
+    return Promise.resolve(cachedSnapshot)
+  }
+  if (!readInFlight) {
+    const readGeneration = cacheGeneration
+    readInFlight = resolveHelperPath()
+      .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
+      .then((snapshot) => {
+        if (
+          snapshotCacheEnabled &&
+          readGeneration === cacheGeneration &&
+          snapshot &&
+          Object.keys(snapshot.keyCharacters).length > 0
+        ) {
+          cachedSnapshot = snapshot
+        }
+        return snapshot
+      })
+      .finally(() => {
+        readInFlight = null
+      })
+  }
   return readInFlight
 }
 
