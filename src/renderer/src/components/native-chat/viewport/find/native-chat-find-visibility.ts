@@ -28,7 +28,7 @@ function outside(rect: Box, box: Box): boolean {
 }
 
 export type NativeChatFindGeometry = {
-  /** Fully inside the transcript's view and every scroll box around it, and not under the bar. */
+  /** Fully inside the transcript's view and every scroll box around it, and not under opaque chrome. */
   inView: (match: Range, bar: Box | null) => boolean
   /** Cut off by a box that cannot scroll (a folded prompt, a truncated label): never shown. */
   clippedAway: (match: Range) => boolean
@@ -62,12 +62,18 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
   }
   const clipsOfMatch = (match: Range): readonly Clip[] =>
     clipsOf(match.startContainer.parentElement)
+  const codeHeaderOf = (match: Range): Element | null =>
+    match.startContainer.parentElement
+      ?.closest('[data-native-chat-code-content]')
+      ?.parentElement?.querySelector(':scope > [data-native-chat-code-header]') ?? null
   return {
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
+      const codeHeader = codeHeaderOf(match)
       return (
         within(rect, transcript.getBoundingClientRect()) &&
         !(bar && overlaps(rect, bar)) &&
+        !(codeHeader && overlaps(rect, codeHeader.getBoundingClientRect())) &&
         clipsOfMatch(match).every(
           (clip) => !clip.scrolls || within(rect, clip.element.getBoundingClientRect())
         )

@@ -68,6 +68,7 @@ export function NativeChatCodeBlock({
     >
       {language ? (
         <div
+          data-native-chat-code-header
           className={cn(
             'sticky top-0 z-10 flex items-center justify-between bg-chat-code-surface px-3',
             htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
