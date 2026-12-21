@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -15,26 +16,30 @@ import {
 } from '../providers/codex/codex-rate-limit-window-classification'
 
 const maxSubjects = 128
-const time = z.number().finite().positive()
-const windowSchema = z
-  .object({
-    minutes: z.union([
-      z.literal(CODEX_SESSION_WINDOW_MINUTES),
-      z.literal(CODEX_WEEKLY_WINDOW_MINUTES)
-    ]),
-    at: time,
-    resetsAt: time.optional(),
-    conditional: z.boolean().optional()
-  })
-  .strict()
-const entrySchema = z
-  .object({
-    subject: z.string().regex(/^[0-9a-f]{64}$/),
-    retryAt: time.optional(),
-    windows: z.array(windowSchema).max(2)
-  })
-  .strict()
-const snapshot = z.array(entrySchema).max(maxSubjects)
+const time = lazyZodSchema(() => z.number().finite().positive())
+const windowSchema = lazyZodSchema(() =>
+  z
+    .object({
+      minutes: z.union([
+        z.literal(CODEX_SESSION_WINDOW_MINUTES),
+        z.literal(CODEX_WEEKLY_WINDOW_MINUTES)
+      ]),
+      at: time,
+      resetsAt: time.optional(),
+      conditional: z.boolean().optional()
+    })
+    .strict()
+)
+const entrySchema = lazyZodSchema(() =>
+  z
+    .object({
+      subject: z.string().regex(/^[0-9a-f]{64}$/),
+      retryAt: time.optional(),
+      windows: z.array(windowSchema).max(2)
+    })
+    .strict()
+)
+const snapshot = lazyZodSchema(() => z.array(entrySchema).max(maxSubjects))
 type Hold = z.infer<typeof entrySchema>
 
 // Quota refusals belong to the subscription even after a new local auth epoch.
