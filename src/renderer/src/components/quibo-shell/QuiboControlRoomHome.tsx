@@ -11,6 +11,7 @@ import type {
   QuiboAutomationSummary,
   QuiboClaudeLimits,
   QuiboComputerOption,
+  QuiboMachineOverview,
   QuiboSectionId,
   QuiboSprintCounts
 } from './quibo-shell-types'
@@ -29,6 +30,8 @@ type QuiboControlRoomHomeProps = {
   snapshot: QuiboOrgSnapshot | null
   sprintCounts?: QuiboSprintCounts | null
   health: QuiboMachineHealth | null
+  fleet?: readonly QuiboMachineOverview[]
+  onSelectComputer?: (hostId: string) => void
   automations: readonly QuiboAutomationSummary[]
   claudeLimits: QuiboClaudeLimits
   runningSessions: readonly RunningSessionItem[]
@@ -61,6 +64,8 @@ export function QuiboControlRoomHome({
   snapshot,
   sprintCounts,
   health,
+  fleet,
+  onSelectComputer,
   automations,
   claudeLimits,
   runningSessions,
@@ -70,8 +75,21 @@ export function QuiboControlRoomHome({
   onApprove,
   onRefresh
 }: QuiboControlRoomHomeProps): React.JSX.Element {
-  const tickets = snapshot?.tickets ?? []
-  const approvals = snapshot?.approvals ?? []
+  const aggregatedTickets =
+    activeComputer.isAllMachines && fleet && fleet.length > 0
+      ? fleet.flatMap((entry) => entry.snapshot?.tickets ?? [])
+      : (snapshot?.tickets ?? [])
+  const aggregatedApprovals =
+    activeComputer.isAllMachines && fleet && fleet.length > 0
+      ? fleet.flatMap((entry) =>
+          (entry.snapshot?.approvals ?? []).map((a) => ({
+            ...a,
+            machineLabel: formatComputerName(entry.health?.hostname || entry.computer.label)
+          }))
+        )
+      : (snapshot?.approvals ?? []).map((a) => ({ ...a, machineLabel: null as string | null }))
+  const tickets = aggregatedTickets
+  const approvals = aggregatedApprovals
   const needsHumanTickets = tickets.filter(
     (t) => t.status === 'needs-approval' || t.status === 'needs-owner'
   )
@@ -81,11 +99,13 @@ export function QuiboControlRoomHome({
   const shownGateTickets = needsHumanTickets
     .filter((t) => !approvalTicketIds.has(t.id))
     .slice(0, 3 - shownApprovals.length)
-  const hostDisplay = health?.address
-    ? `${formatComputerName(health.hostname) || activeComputer.label} (${health.address})`
-    : health?.hostname
-      ? formatComputerName(health.hostname)
-      : activeComputer.label
+  const hostDisplay = activeComputer.isAllMachines
+    ? `All Machines (${fleet?.length ?? 1})`
+    : health?.address
+      ? `${formatComputerName(health.hostname) || activeComputer.label} (${health.address})`
+      : health?.hostname
+        ? formatComputerName(health.hostname)
+        : activeComputer.label
 
   return (
     <div
@@ -174,6 +194,11 @@ export function QuiboControlRoomHome({
                           {item.cardId}
                         </span>
                         <span className="truncate">{item.ticketTitle}</span>
+                        {item.machineLabel && fleet && fleet.length > 1 ? (
+                          <span className="shrink-0 rounded border border-[#232327] bg-[#18181c] px-1.5 py-0.5 font-mono text-[10px] text-[#a1a1aa]">
+                            {item.machineLabel}
+                          </span>
+                        ) : null}
                       </div>
                       <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
                         {item.summary} · {relativeAge(item.createdAt)}
@@ -292,6 +317,8 @@ export function QuiboControlRoomHome({
         health={health}
         claudeLimits={claudeLimits}
         activeComputer={activeComputer}
+        fleet={fleet}
+        onSelectComputer={onSelectComputer}
         onNavigate={onNavigate}
       />
     </div>

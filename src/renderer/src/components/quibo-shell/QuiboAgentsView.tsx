@@ -1,8 +1,13 @@
 import type React from 'react'
-import { Plus } from 'lucide-react'
-import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
-import { ticketForSession } from './quibo-session-ticket'
-import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
+import { useState } from 'react'
+import { GitBranch, Plus } from 'lucide-react'
+import type {
+  QuiboAgentClaim,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
+} from '../../../../shared/quibo/control-room-types'
+import { QuiboFleetTree } from './QuiboFleetTree'
+import type { QuiboComputerOption, QuiboMachineOverview, QuiboSectionId } from './quibo-shell-types'
 
 export type QuiboSessionTab = {
   id: string
@@ -10,15 +15,16 @@ export type QuiboSessionTab = {
   subtitle: string
   active: boolean
   live: boolean
-  /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */
-  ticketSlug: string | null
 }
 
 type QuiboAgentsViewProps = {
   activeComputer: QuiboComputerOption
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
+  fleet?: readonly QuiboMachineOverview[]
   sessionTabs: readonly QuiboSessionTab[]
+  onSelectComputer?: (hostId: string) => void
+  onSelectOrg?: (orgName: string) => void
   onSelectSession: (id: string) => void
   onNewSession: () => void
   onNavigate: (section: QuiboSectionId) => void
@@ -26,6 +32,7 @@ type QuiboAgentsViewProps = {
 }
 
 const PIPELINE_STAGES = ['Spec', 'Implement', 'Review', 'Merge'] as const
+const EMPTY_FLEET: readonly QuiboMachineOverview[] = []
 
 function stageIndexFor(status: string | undefined): number {
   if (status === 'done') {
@@ -44,14 +51,33 @@ export function QuiboAgentsView({
   activeComputer,
   activeOrg,
   snapshot,
+  fleet = EMPTY_FLEET,
   sessionTabs,
+  onSelectComputer,
+  onSelectOrg,
   onSelectSession,
   onNewSession,
   onNavigate,
   terminalSlot
 }: QuiboAgentsViewProps): React.JSX.Element {
-  const activeTab = sessionTabs.find((t) => t.active) ?? null
-  const matchedTicket = ticketForSession(activeTab, snapshot?.tickets ?? [])
+  const [treeOpen, setTreeOpen] = useState(true)
+  const activeTab = sessionTabs.find((t) => t.active) ?? sessionTabs[0] ?? null
+  const claims: readonly QuiboAgentClaim[] = snapshot?.claims ?? []
+  const matchedClaim =
+    claims.find(
+      (c) =>
+        activeTab &&
+        (activeTab.label.toLowerCase().includes(c.cardId.toLowerCase()) ||
+          activeTab.id === c.ticketId)
+    ) ??
+    claims[0] ??
+    null
+  const activeStatusSet = new Set(['running', 'stopping', 'needs-approval', 'needs-owner'])
+  const matchedTicket = matchedClaim
+    ? (snapshot?.tickets.find((t) => t.id === matchedClaim.ticketId) ?? null)
+    : sessionTabs.length > 0
+      ? (snapshot?.tickets.find((t) => activeStatusSet.has(t.status)) ?? null)
+      : null
   const stageIdx = stageIndexFor(matchedTicket?.status)
 
   return (
@@ -59,10 +85,37 @@ export function QuiboAgentsView({
       data-testid="quibo-agents-view"
       className="flex min-h-0 flex-1 overflow-hidden bg-[#0b0b0c] text-[#ececef]"
     >
+      {treeOpen && fleet.length > 0 ? (
+        <QuiboFleetTree
+          fleet={fleet}
+          activeHostId={activeComputer.id}
+          activeOrgName={activeOrg?.name ?? null}
+          sessionTabs={sessionTabs}
+          onSelectComputer={(id) => onSelectComputer?.(id)}
+          onSelectOrg={(name) => onSelectOrg?.(name)}
+          onSelectSession={onSelectSession}
+        />
+      ) : null}
+
       {/* Center: session tabs + real terminal */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#141416]">
         <div className="flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-[#232327] bg-[#101012] px-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {fleet.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setTreeOpen((prev) => !prev)}
+                title={treeOpen ? 'Hide fleet tree' : 'Show fleet tree'}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11.5px] transition-colors ${
+                  treeOpen
+                    ? 'border-[#2f2f36] bg-[#1c1c20] text-[#ececef]'
+                    : 'border-transparent text-[#6e6e77] hover:bg-[#1c1c20]/60 hover:text-[#ececef]'
+                }`}
+              >
+                <GitBranch className="size-3" />
+                Tree
+              </button>
+            ) : null}
             {sessionTabs.map((tab) => (
               <button
                 key={tab.id}
@@ -193,7 +246,7 @@ export function QuiboAgentsView({
           ) : (
             <div className="rounded-lg border border-[#1c1c20] bg-[#131316] p-3.5 text-[12px] text-[#6e6e77]">
               {activeTab
-                ? `${activeTab.label} (${activeTab.subtitle}) is not working on a ticket.`
+                ? `Active session: ${activeTab.label} (${activeTab.subtitle})`
                 : 'Select a session tab or launch a ticket from Tasks to see its context here.'}
             </div>
           )}

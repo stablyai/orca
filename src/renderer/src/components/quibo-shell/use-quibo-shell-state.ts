@@ -29,6 +29,7 @@ import type {
   QuiboComputerOption,
   QuiboSectionId
 } from './quibo-shell-types'
+import { buildAllMachinesOption, mergeFleetOrgs, useQuiboFleet } from './use-quibo-fleet'
 
 const POLL_MS = 10_000
 const LOCAL_ID = 'local'
@@ -70,7 +71,7 @@ export function useQuiboShellState() {
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
   const autoSwitchedRemoteRef = useRef(false)
 
-  const computers = useMemo<QuiboComputerOption[]>(() => {
+  const physicalComputers = useMemo<QuiboComputerOption[]>(() => {
     const list: QuiboComputerOption[] = [
       {
         id: LOCAL_ID,
@@ -106,6 +107,13 @@ export function useQuiboShellState() {
     }
     return list
   }, [runtimeEnvironments, connectionSignature])
+
+  const computers = useMemo<QuiboComputerOption[]>(
+    () => [buildAllMachinesOption(physicalComputers), ...physicalComputers],
+    [physicalComputers]
+  )
+
+  const { fleet, refreshFleet } = useQuiboFleet(physicalComputers, selectedOrgName)
 
   const activeComputer = useMemo(
     () => computers.find((c) => c.id === selectedHostId) ?? computers[0],
@@ -266,9 +274,14 @@ export function useQuiboShellState() {
     [target, selectedOrgName, refreshAll]
   )
 
+  const effectiveOrgs = useMemo<QuiboOrgSummary[]>(
+    () => (activeComputer.isAllMachines ? mergeFleetOrgs(orgs, fleet) : orgs),
+    [activeComputer.isAllMachines, orgs, fleet]
+  )
+
   const activeOrg = useMemo(
-    () => orgs.find((o) => o.name === selectedOrgName) ?? orgs[0] ?? null,
-    [orgs, selectedOrgName]
+    () => effectiveOrgs.find((o) => o.name === selectedOrgName) ?? effectiveOrgs[0] ?? null,
+    [effectiveOrgs, selectedOrgName]
   )
 
   return {
@@ -276,7 +289,7 @@ export function useQuiboShellState() {
     activeComputer,
     target,
     selectComputer,
-    orgs,
+    orgs: effectiveOrgs,
     orgsLoading,
     orgsError,
     activeOrg,
@@ -285,12 +298,15 @@ export function useQuiboShellState() {
     setSection,
     snapshot,
     health,
+    fleet,
     automations,
     claudeLimits,
     busyActionId,
     actionNotice,
     lastSyncedAt,
-    refreshAll,
+    refreshAll: async () => {
+      await Promise.all([refreshAll(), refreshFleet()])
+    },
     decideApproval,
     launchTicket
   }

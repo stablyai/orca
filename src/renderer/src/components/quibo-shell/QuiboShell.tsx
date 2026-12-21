@@ -8,7 +8,6 @@ import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
 import { QuiboNeedsYouView } from './QuiboNeedsYouView'
 import { QuiboOrgRail } from './QuiboOrgRail'
-import { sessionTicketSlug } from './quibo-session-ticket'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
 import { useLhSprintCounts } from './use-lh-sprint-counts'
@@ -112,6 +111,9 @@ export function QuiboShell({
   // Build projects & session tabs from the selected computer's repos/worktrees + engine snapshot.
   const hostRepos = useMemo(() => {
     const all = repos ?? []
+    if (state.activeComputer.isAllMachines) {
+      return all
+    }
     if (state.activeComputer.isLocal) {
       return all.filter((r) => !r.connectionId)
     }
@@ -133,8 +135,7 @@ export function QuiboShell({
           label: wt.displayName || repo.displayName,
           subtitle: isHomeFolderRepo(repo.displayName) ? 'Home' : repo.displayName,
           active: wt.id === activeWorktreeId,
-          live: true,
-          ticketSlug: sessionTicketSlug(wt)
+          live: true
         })
       }
     }
@@ -340,6 +341,8 @@ export function QuiboShell({
               snapshot={state.snapshot}
               sprintCounts={lhSprintCounts}
               health={state.health}
+              fleet={state.fleet}
+              onSelectComputer={state.selectComputer}
               automations={state.automations}
               claudeLimits={state.claudeLimits}
               runningSessions={runningSessionsForHome}
@@ -380,7 +383,10 @@ export function QuiboShell({
               activeComputer={state.activeComputer}
               activeOrg={state.activeOrg}
               snapshot={state.snapshot}
+              fleet={state.fleet}
               sessionTabs={sessionTabs}
+              onSelectComputer={state.selectComputer}
+              onSelectOrg={state.selectOrg}
               onSelectSession={handleSelectSession}
               onNewSession={handleNewSession}
               onNavigate={state.setSection}

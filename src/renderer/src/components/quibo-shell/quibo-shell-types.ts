@@ -1,4 +1,11 @@
+import type {
+  QuiboMachineHealth,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
+} from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+export const ALL_MACHINES_ID = 'all'
 
 export type QuiboSectionId = 'home' | 'needs-you' | 'tasks' | 'agents' | 'automations' | 'settings'
 
@@ -21,6 +28,7 @@ export type QuiboComputerOption = {
   connection: QuiboComputerConnection
   transport: QuiboComputerTransport
   isLocal: boolean
+  isAllMachines?: boolean
   address: string | null
 }
 
@@ -44,6 +52,14 @@ export type QuiboSprintCounts = {
   review: number
   notStarted: number
   done: number
+}
+
+export type QuiboMachineOverview = {
+  computer: QuiboComputerOption
+  health: QuiboMachineHealth | null
+  orgs: readonly QuiboOrgSummary[]
+  snapshot: QuiboOrgSnapshot | null
+  claudeLimits: QuiboClaudeLimits
 }
 
 export const QUIBO_SHELL_THEME_VARS: Record<string, string> = {
