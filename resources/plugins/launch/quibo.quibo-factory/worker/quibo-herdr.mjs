@@ -21845,18 +21845,39 @@ function parseWorkerName(name) {
   const ticket = /^([a-z][a-z0-9]*-\d+|\d+)(?:-|$)/.exec(rest.join("-"))?.[1];
   return { role, ticketId: ticket?.toUpperCase() ?? null };
 }
-function roleOf(name, engineTickets) {
-  const engine = parseEngineWorkspace(name);
-  if (engine) {
-    return engineTickets.has(engine.slug) ? { role: "engine", ticketId: engine.ticketId } : null;
+function normalizePath(path2) {
+  const slashed = path2.replace(/\\/g, "/").replace(/\/+$/, "");
+  return /^[a-z]:\//i.test(slashed) ? slashed.toLowerCase() : slashed;
+}
+function insideFolders(cwd, folders) {
+  if (!cwd) {
+    return false;
   }
-  return parseWorkerName(name);
+  const path2 = normalizePath(cwd);
+  return folders.some((folder) => {
+    const root = normalizePath(folder);
+    return root !== "" && (path2 === root || path2.startsWith(`${root}/`));
+  });
 }
-function isListedWorker(agent, engineTickets = /* @__PURE__ */ new Set()) {
-  return Boolean(agent.name && roleOf(agent.name, engineTickets));
+function roleOf(agent, scope) {
+  if (!agent.name) {
+    return null;
+  }
+  const engine = parseEngineWorkspace(agent.name);
+  if (engine) {
+    return scope.engineTickets?.has(engine.slug) ? { role: "engine", ticketId: engine.ticketId } : null;
+  }
+  const folders = scope.projectFolders ?? [];
+  if (folders.length > 0 && !insideFolders(agent.cwd, folders)) {
+    return null;
+  }
+  return parseWorkerName(agent.name);
 }
-function toWorker(agent, engineTickets) {
-  const parsed = agent.name ? roleOf(agent.name, engineTickets) : null;
+function isListedWorker(agent, scope = {}) {
+  return roleOf(agent, scope) !== null;
+}
+function toWorker(agent, scope) {
+  const parsed = roleOf(agent, scope);
   if (!agent.name || !parsed) {
     return null;
   }
@@ -21874,15 +21895,22 @@ function toWorker(agent, engineTickets) {
 }
 function buildWorkerList(agents, options = {}) {
   const max = options.max ?? MAX_WORKERS;
-  const engineTickets = options.engineTickets ?? /* @__PURE__ */ new Set();
-  const workers = agents.map((agent) => toWorker(agent, engineTickets)).filter((worker) => worker !== null).sort(
+  const workers = agents.map((agent) => toWorker(agent, options)).filter((worker) => worker !== null).sort(
     (a, b) => WORKER_STATUSES.indexOf(a.status) - WORKER_STATUSES.indexOf(b.status) || a.name.localeCompare(b.name)
   );
+  const working = workers.filter((worker) => worker.status === "running").length;
+  const shown = Math.max(max, working);
   const groups = { running: [], waiting: [], error: [], idle: [] };
-  for (const worker of workers.slice(0, max)) {
+  for (const worker of workers.slice(0, shown)) {
     groups[worker.status].push(worker);
   }
-  return { groups, total: workers.length, hidden: Math.max(0, workers.length - max) };
+  return {
+    groups,
+    total: workers.length,
+    working,
+    idle: workers.filter((worker) => worker.status === "idle").length,
+    hidden: Math.max(0, workers.length - shown)
+  };
 }
 
 // src/packages/quibo/src/adapters/orca-reply.ts

@@ -79,9 +79,12 @@ const DATA = {
       ])
     ),
     total: workers.length,
+    working: workers.filter((worker) => worker.status === 'running').length,
+    idle: workers.filter((worker) => worker.status === 'idle').length,
     hidden: 0
   },
   max: 10,
+  capSet: true,
   architect: {
     paneId: 'arch',
     agent: { name: 'architect', status: 'running' },
@@ -116,14 +119,14 @@ const DATA = {
 }
 
 /** The shipped Workers view, run in the same declarative runtime the plugin frame uses. */
-function WorkersPanel() {
+function WorkersPanel({ data = DATA }: { data?: typeof DATA }) {
   const [tree, setTree] = useState<PluginDeclarativeNode | null>(null)
   useEffect(() => {
     const runtime = installOrcaDeclarativeRuntime({
       bridge: {
         plugin: {
           request: async (name: string) =>
-            name === 'machine-labels' ? { here: 'mini', labels: {} } : DATA,
+            name === 'machine-labels' ? { here: 'mini', labels: {} } : data,
           on: () => ({ dispose: () => undefined })
         }
       },
@@ -141,7 +144,7 @@ function WorkersPanel() {
     })
     void Object.values(panels)[0]?.().then((module) => runtime.boot(module))
     return () => runtime.dispose()
-  }, [])
+  }, [data])
   return (
     <PluginDeclarativeView
       tree={tree}
@@ -162,6 +165,13 @@ async function waitForLastWorker(frame: HTMLElement): Promise<void> {
 export const preset = defineFixture({
   width: 360,
   render: () => <WorkersPanel />,
+  interact: waitForLastWorker
+})
+
+/** Four working agents against an org cap of three. */
+export const overCap = defineFixture({
+  width: 360,
+  render: () => <WorkersPanel data={{ ...DATA, max: 3 }} />,
   interact: waitForLastWorker
 })
 

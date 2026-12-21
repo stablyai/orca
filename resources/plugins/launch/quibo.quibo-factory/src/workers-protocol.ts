@@ -59,8 +59,18 @@ export type Workers = {
   paused: string[]
   /** Newest first. */
   audit: AuditEntry[]
-  list: { groups: Record<WorkerStatus, Worker[]>; total: number; hidden: number } | null
+  list: {
+    groups: Record<WorkerStatus, Worker[]>
+    total: number
+    /** Working agents: what the cap counts. */
+    working: number
+    /** Idle or done agents, outside the cap. */
+    idle: number
+    hidden: number
+  } | null
+  /** The active org's `maxConcurrent`, or the default when `capSet` is false. */
   max: number
+  capSet: boolean
   architect: Architect | null
   context: Record<string, ContextRow>
   /** Workers idle past the threshold, including any over the list cap. */

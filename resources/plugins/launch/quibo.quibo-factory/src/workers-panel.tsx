@@ -14,6 +14,7 @@ import {
   Text
 } from 'orca'
 import { SessionFilterBar, useSessionMatcher } from './session-filter'
+import { WorkerCap } from './worker-cap'
 import { AuditLog, WorkerControls } from './worker-controls'
 import type {
   Architect,
@@ -52,6 +53,7 @@ async function load(): Promise<void> {
     set(workers, {
       list: null,
       max: 0,
+      capSet: false,
       architect: null,
       context: {},
       idle: [],
@@ -373,10 +375,11 @@ export default function Panel() {
     : []
   return (
     <Stack gap="md">
-      <Row justify="between">
+      {list ? (
+        <WorkerCap list={list} max={current!.max} capSet={current!.capSet} />
+      ) : (
         <Heading>Workers</Heading>
-        {list ? <Badge>{`${list.total}/${current!.max}`}</Badge> : null}
-      </Row>
+      )}
       {current ? <CompactBanner context={current.context} /> : null}
       {current ? <IdleActions idle={current.idle} /> : null}
       {current ? <StaleSessions stale={current.stale} /> : null}
@@ -384,13 +387,13 @@ export default function Panel() {
       {architect && showArchitect ? (
         <ArchitectCard
           architect={architect}
-          active={list ? `${list.total}/${current!.max}` : 'Unknown'}
+          active={list ? `${list.working}/${current!.max}` : 'Unknown'}
           context={current!.context[architect.paneId ?? '']}
         />
       ) : null}
       {current === null ? <Text muted>Loading workers</Text> : null}
       {current?.error ? <Text muted>{current.error}</Text> : null}
-      {list?.total === 0 ? <Text muted>No active workers</Text> : null}
+      {list?.total === 0 ? <Text muted>No workers</Text> : null}
       {groups.map((group) => (
         <Stack key={group.status} gap="sm">
           <Text weight="semibold">{`${group.title} (${group.workers.length})`}</Text>
