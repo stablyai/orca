@@ -15,8 +15,10 @@ import {
 } from '../../speech/openai-compatible-speech-provider-store'
 import { saveVerifiedOpenAiCompatibleSpeechProvider } from '../../speech/openai-api-key-verification'
 import {
+  isSavedCredentialSealed,
   refuseCredentialSealedElsewhere,
-  savedCredentialUnreadable
+  savedCredentialUnreadable,
+  type SavedCredentialUnreadable
 } from '../../credentials/saved-credential-readability'
 
 function openAiCompatibleModelId(): string | undefined {
@@ -25,6 +27,15 @@ function openAiCompatibleModelId(): string | undefined {
 
 function voiceOf(store: RuntimeStore): VoiceSettings {
   return store.getSettings().voice ?? getDefaultVoiceSettings()
+}
+
+/** Headless hosts often have no secret store, where another app's seal reads as merely unreadable. */
+async function dictationServerUnreadable(): Promise<SavedCredentialUnreadable | undefined> {
+  const file = openAiCompatibleSpeechProviderEnvelopeFile()
+  const unreadable = await savedCredentialUnreadable(file)
+  return unreadable === 'unreadable' && (await isSavedCredentialSealed(file))
+    ? 'sealed-elsewhere'
+    : unreadable
 }
 
 export async function getDictationServerStatus(
@@ -44,7 +55,7 @@ export async function getDictationServerStatus(
   if (!(await hasOpenAiCompatibleSpeechProvider())) {
     return empty
   }
-  const unreadable = await savedCredentialUnreadable(openAiCompatibleSpeechProviderEnvelopeFile())
+  const unreadable = await dictationServerUnreadable()
   if (unreadable) {
     return { ...empty, configured: true, unreadable }
   }
@@ -66,10 +77,7 @@ export async function setDictationServer(
   input: { baseUrl: string; model: string; apiKey?: string }
 ): Promise<DictationServerSetResult> {
   // Overwriting another app's seal would silently break its dictation and drop its key.
-  if (
-    (await savedCredentialUnreadable(openAiCompatibleSpeechProviderEnvelopeFile())) ===
-    'sealed-elsewhere'
-  ) {
+  if ((await dictationServerUnreadable()) === 'sealed-elsewhere') {
     refuseCredentialSealedElsewhere('dictation server')
   }
   const { reachable } = await saveVerifiedOpenAiCompatibleSpeechProvider({

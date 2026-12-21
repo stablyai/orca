@@ -25,6 +25,23 @@ function secretStoreWorks(): boolean {
   }
 }
 
+/** Rejects malformed base64 before it can be mistaken for a foreign sealed credential. */
+function sealedPayload(text: string, envelopePrefix: string): Buffer | null {
+  const sealedPrefix = `${envelopePrefix}encrypted:`
+  if (!text.startsWith(sealedPrefix)) {
+    return null
+  }
+  const payload = text.slice(sealedPrefix.length).trim()
+  const cipher = Buffer.from(payload, 'base64')
+  return cipher.length > 0 && cipher.toString('base64') === payload ? cipher : null
+}
+
+/** Whether the file is intact but encrypted, which holds even when this host has no working secret store. */
+export async function isSavedCredentialSealed(file: SavedCredentialFile): Promise<boolean> {
+  const text = await readFile(file.path, 'utf8').catch(() => '')
+  return sealedPayload(text, file.envelopePrefix) !== null
+}
+
 /** Read disk to see other-app rewrites; stay silent because Settings polls this. */
 export async function savedCredentialUnreadable(
   file: SavedCredentialFile
@@ -41,19 +58,11 @@ export async function savedCredentialUnreadable(
   if (!text.startsWith(file.envelopePrefix)) {
     return file.legacyRaw ? undefined : 'unreadable'
   }
-  const rest = text.slice(file.envelopePrefix.length)
-  const separator = rest.indexOf(':')
-  const kind = separator === -1 ? null : rest.slice(0, separator)
-  if (kind === 'plaintext') {
+  if (text.startsWith(`${file.envelopePrefix}plaintext:`)) {
     return undefined
   }
-  if (kind !== 'encrypted') {
-    return 'unreadable'
-  }
-  const payload = rest.slice(separator + 1).trim()
-  const cipher = Buffer.from(payload, 'base64')
-  // Reject malformed base64 before it can be mistaken for a foreign sealed credential.
-  if (cipher.length === 0 || cipher.toString('base64') !== payload) {
+  const cipher = sealedPayload(text, file.envelopePrefix)
+  if (!cipher) {
     return 'unreadable'
   }
   const secretStore = getSecretStore()
