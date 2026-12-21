@@ -26969,7 +26969,8 @@
         "ghostHostLine": "{{host}} n'est plus un hôte enregistré. Ses fichiers y restent.",
         "disconnectedHostLine": "{{host}} n'est pas connecté. Ses fichiers restent sur l'hôte.",
         "filesStayLine": "Ses fichiers restent sur {{host}}.",
-        "removing": "Retrait…"
+        "removing": "Retrait…",
+        "wslOfflineLine": "{{name}} se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Orca arrête ses terminaux et l’oublie. Ses fichiers restent dans WSL ; ouvrez-les depuis un terminal WSL."
       }
     },
     "terminal": {
@@ -30952,9 +30953,9 @@
       "remove": "Retirer d’Orca…",
       "refusal": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca.",
       "driveRefusal": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
-      "driveProjectRefusal": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Supprimez l’espace de travail ou ouvrez-le depuis un terminal WSL pour garder ses modifications.",
+      "driveProjectRefusal": "Cet espace de travail se trouve dans {{distro}}, qu’Orca n’ouvre plus depuis Windows. Retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
       "workspaceTitle": "Hors ligne : dans {{distro}}",
-      "workspaceWhy": "Orca n’ouvre plus les dossiers de WSL depuis Windows. Supprimez cet espace de travail ou ouvrez-le depuis un terminal WSL pour garder ses modifications.",
+      "workspaceWhy": "Orca n’ouvre plus les dossiers dans WSL depuis Windows. Retirez-le d’Orca (ses fichiers restent dans WSL) ou ouvrez-le depuis un terminal WSL.",
       "folderRestartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ces espaces de travail de dossier depuis Windows, ou retirez-les d’Orca. Vos fichiers restent où ils sont.",
       "restartWhy": "Les hôtes WSL sont désactivés. Redémarrez Orca pour rouvrir ce projet depuis Windows, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "folderWsl1": "{{distro}} utilise WSL 1, qui ne peut pas exécuter d’hôte Orca. Convertissez-la avec {{command}}, puis déplacez ces espaces de travail de dossier vers son hôte, ou retirez-les d’Orca.",

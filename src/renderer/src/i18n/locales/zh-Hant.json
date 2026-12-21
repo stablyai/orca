@@ -26923,7 +26923,8 @@
         "ghostHostLine": "{{host}} 已不再是已儲存的主機。檔案會留在該主機上。",
         "disconnectedHostLine": "{{host}} 未連線。檔案會留在主機上。",
         "filesStayLine": "檔案會留在 {{host}} 上。",
-        "removing": "正在移除…"
+        "removing": "正在移除…",
+        "wslOfflineLine": "{{name}} 位於 {{distro}} 內，Orca 不再從 Windows 開啟它。Orca 會停止其終端機並忘記它。檔案保留在 WSL 中；請從 WSL 終端機開啟。"
       }
     },
     "terminal": {
@@ -30305,9 +30306,9 @@
       "remove": "從 Orca 中移除…",
       "refusal": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
       "driveRefusal": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
-      "driveProjectRefusal": "此工作區位於 {{distro}} 中，Orca 已不再從 Windows 開啟它。請移除該工作區，或從 WSL 終端機開啟它以保留其變更。",
+      "driveProjectRefusal": "此工作區位於 {{distro}} 內，Orca 不再從 Windows 開啟它。請將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
       "workspaceTitle": "離線：位於 {{distro}} 中",
-      "workspaceWhy": "Orca 已不再從 Windows 開啟 WSL 中的資料夾。請移除此工作區，或從 WSL 終端機開啟它以保留其變更。",
+      "workspaceWhy": "Orca 不再從 Windows 開啟 WSL 內的資料夾。請將其從 Orca 中移除（檔案保留在 WSL 中），或從 WSL 終端機開啟。",
       "folderRestartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟這些資料夾工作區，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "restartWhy": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此專案，或將其從 Orca 中移除。你的檔案會保留在原處。",
       "folderWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。請先用 {{command}} 轉換，然後將這些資料夾工作區移到其主機，或將其從 Orca 中移除。",

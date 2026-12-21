@@ -11,6 +11,8 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -41,6 +43,13 @@ export function runWorktreeDeleteWithToast(
     ...(options.snapshotPruneBatchId ? { snapshotPruneBatchId: options.snapshotPruneBatchId } : {}),
     ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
     ...(options.assertBeforeDispatch ? { assertBeforeDispatch: options.assertBeforeDispatch } : {})
+  }
+  const openOfflineForget = (distro: string | undefined): void => {
+    const current = useAppStore.getState()
+    const row = getWorktreeOnHostFromState(current, worktreeId, target.executionHostId ?? undefined)
+    if (row && distro) {
+      openWslOfflineWorkspaceForget(current, row, distro)
+    }
   }
   const showFailureToast = (
     error: string,
@@ -86,7 +95,10 @@ export function runWorktreeDeleteWithToast(
           executionHostId: target.executionHostId,
           worktreeName,
           nestedRemovalTarget: route ? target : undefined,
-          onNestedDeleted: () => options.onForceDeleted?.(target)
+          onNestedDeleted: () => options.onForceDeleted?.(target),
+          ...(state?.wslOfflineDistro
+            ? { onRemoveFromOrca: () => openOfflineForget(state.wslOfflineDistro) }
+            : {})
         })
       },
       (importError: unknown) => {
