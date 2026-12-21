@@ -40,6 +40,8 @@ export type BuildPtyHostEnvOptions = {
   routeBrowserOpensToClient?: boolean
   /** True when this host has authenticated paired remote clients that may later attach to local terminals (#74772). */
   hasPairedRemoteClients?: boolean
+  /** The `open`/`xdg-open` relay shim folder, prepared only while a phone is paired. */
+  terminalOpenRelayDir?: string | null
   /** False when the host desktop explicitly disabled OSC 52 clipboard writes. */
   hostAllowsOsc52Clipboard?: boolean
   /** The daemon reapplies the Git credential guard after merging its inherited env, so askpass reflects the final pane env. */

@@ -24,6 +24,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
+import { terminalOpenRelayDirFor } from '../../../pty/shell-startup/terminal-open-relay-shim'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -299,6 +300,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
+      terminalOpenRelayDir: await terminalOpenRelayDirFor(hasPairedRemoteClients, userDataPath),
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true

@@ -18,6 +18,8 @@ import {
 import { fetchSshTargetSummaries, listSshTargets } from './hosts/host-selector-alternatives'
 import { describeRemoteServerSelection, followUpServerFlag } from './hosts/remote-server-selection'
 import { reportCliError } from './output/cli-error'
+import { runTerminalOpenRelay } from './terminals/terminal-open-relay'
+import { TERMINAL_OPEN_RELAY_COMMAND } from '../shared/terminal/open-relay/terminal-open-document'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
@@ -66,6 +68,14 @@ export async function runCliMain(
   if (argv[0] === 'agent-teams-tmux') {
     configureExecutable?.(['agent-teams-tmux'])
     await runAgentTeamsTmuxShim(argv.slice(1))
+    return
+  }
+  if (argv[0] === TERMINAL_OPEN_RELAY_COMMAND) {
+    await runTerminalOpenRelay(
+      argv.slice(1),
+      // The pane is on this machine, so an exported pairing code or environment must not send the call elsewhere.
+      async (timeoutMs) => new (await loadRuntimeClientClass())(undefined, timeoutMs, null, null)
+    )
     return
   }
   if (argv[0] === 'claude-teams') {
