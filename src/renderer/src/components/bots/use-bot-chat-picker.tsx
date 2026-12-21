@@ -1,10 +1,11 @@
 // The `@` list's way into a bot's chats: which bots offer it, the chats one lists (the chats this chat
 // can mail now, joined to the Activity panel's rows by id), and whether a picked chat may be sent.
 import { useCallback, useMemo, useState } from 'react'
+import { MessagesSquare } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import type { Bot } from '../../../../shared/bot-types'
+import { botDefaultChatRouting, type Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { botMentionOffersChat, botMentionToken } from '../../../../shared/bots/bot-mention-context'
@@ -201,12 +202,14 @@ export function useBotChatPicker(
   }, [capable, hostId, botOf, selfId, watch, reads, caller, shown, viewed, pick, title])
 }
 
+const DEFAULT_ROUTING_OPTION_ID = '__bot_default_routing__'
+
 function tokenOf(bot: Bot | undefined, chat: NativeChatMentionChat | null, self: boolean): string {
   if (!bot) {
     return ''
   }
-  // Another bot's Home Chat is the bot alone, so it follows a later Home Chat; the chat's own bot's
-  // Home Chat is picked by id, as mail to the bot alone from its Home Chat would be refused.
+  // A plain option emits the bare bot mention so runtime default routing applies; explicit chats
+  // (including Home Chat when default routing is per-source-session, and self-mentions) keep chat id.
   return chat && (!chat.plain || self) ? botMentionToken(bot, chat.id) : botMentionToken(bot)
 }
 
@@ -222,6 +225,7 @@ function mailableChats(
   t: Translate,
   intlLocale: string
 ): NativeChatMentionChat[] {
+  const defaultIsHome = botDefaultChatRouting(bot) === 'home'
   const mailable = new Map(rows.filter(botMentionOffersChat).map((row) => [row.id, row]))
   const listed = tree.filter((chat) => !chat.run && mailable.has(chat.chatId))
   const listedIds = new Set(listed.map((chat) => chat.chatId))
@@ -230,7 +234,27 @@ function mailableChats(
     .filter((row) => !listedIds.has(row.id))
     .sort((a, b) => Number(b.home) - Number(a.home) || b.lastActivityAt - a.lastActivityAt)
   const untitled = t('bots.chats.untitled', 'New chat')
+  const defaultSessionTitle = t('bots.chat.mentionDefaultSessionChat', 'Session chat (default)')
+  const defaultSessionDetail = t(
+    'bots.chat.mentionDefaultSessionChatDetail',
+    'Creates and reuses one side chat for this session'
+  )
+  const defaultRoutingOptions: NativeChatMentionChat[] =
+    !defaultIsHome && !self
+      ? [
+          {
+            id: DEFAULT_ROUTING_OPTION_ID,
+            title: defaultSessionTitle,
+            search: `${defaultSessionTitle}\n${defaultSessionDetail}`,
+            icon: <MessagesSquare className="size-3.5 text-muted-foreground" />,
+            line: defaultSessionDetail,
+            time: null,
+            plain: true
+          }
+        ]
+      : []
   return [
+    ...defaultRoutingOptions,
     ...listed.map((chat): NativeChatMentionChat => {
       const title = chat.title || untitled
       return {
@@ -240,7 +264,7 @@ function mailableChats(
         icon: <BotChatStatusSlot chat={chat} className="h-5 w-4" iconClassName="size-3.5" />,
         line: <BotChatLine bot={bot} chat={chat} folded={false} />,
         time: chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null,
-        plain: chat.origin === 'home' && !self
+        plain: chat.origin === 'home' && !self && defaultIsHome
       }
     }),
     ...unlisted.map((row): NativeChatMentionChat => {
@@ -259,7 +283,7 @@ function mailableChats(
         ),
         line,
         time: row.lastActivityAt > 0 ? formatUiShortTimeAgo(row.lastActivityAt, intlLocale) : null,
-        plain: row.home && !self
+        plain: row.home && !self && defaultIsHome
       }
     })
   ]

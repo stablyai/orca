@@ -41,8 +41,8 @@ export const SendParams = lazyZodSchema(() =>
       // Use remint-stable pane keys to attest worker_done/heartbeat; from handles only route.
       senderPaneKey: OptionalString,
       run: OptionalString,
-      /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
-       *  `new` starts a new chat for it. */
+      /** With `to: bot:<name>`, `<id|new|home>`: a specific chat id, `new` for a new unbound side chat,
+       *  or `home` for Home Chat; omitted follows the bot's default chat routing policy. */
       chat: OptionalString,
       /** With `to: bot:<name>`, an item number: the mail lands in the chat that owns it. With
        *  `to: dispatch:<id>` of a finished worker, its follow-up is for that item, as `worker-start --item`. */

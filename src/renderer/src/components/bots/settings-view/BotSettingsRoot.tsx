@@ -55,6 +55,7 @@ import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { BotDefaultChatRoutingRow } from './BotDefaultChatRoutingRow'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
@@ -369,6 +370,7 @@ export function BotSettingsRoot({
             />
           }
         />
+        <BotDefaultChatRoutingRow bot={bot} update={update} />
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />

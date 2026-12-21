@@ -1,5 +1,5 @@
 // `--to bot:<name> --chat <id>`: mail to one of a bot's chats, which then routes as that chat's
-// session address does; `--chat new` starts a new chat for it.
+// session address does; `--chat new` starts a new chat, and `--chat home` targets Home Chat.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -27,6 +27,8 @@ import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
 export const BOT_NEW_CHAT = 'new'
+/** `--chat home`: the receiving bot handles the request in its Home Chat, overriding default routing. */
+export const BOT_HOME_CHAT = 'home'
 
 /** `--chat new` goes with `--to bot:<name>` and a handoff or question, so no other mail (status
  *  included: it brings no job) opens a chat. */
@@ -43,7 +45,10 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
  *  receipt when a bot took it. */
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
+  input: Omit<
+    Parameters<typeof sendToBot>[1],
+    'newChat' | 'explicitHome' | 'homeFallback' | 'chatPicked'
+  > & {
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
@@ -61,11 +66,17 @@ export async function routeBotMail(
   const chat = input.homeOnceClosed
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
     : rawChat
-  const mail = await withItemMailFiles(context.runtime, input, chat)
+  const explicitHome = chat === BOT_HOME_CHAT
+  const homeFallback =
+    (rawChat !== undefined && chat === undefined) ||
+    (input.params.item !== undefined && chat === undefined)
+  const mail = await withItemMailFiles(context.runtime, input, explicitHome ? undefined : chat)
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
   if (newChat) {
     assertNewChatAddress(to, mail.params.type)
+  } else if (explicitHome) {
+    addressedBot(context.runtime, to, '--chat')
   } else if (chat) {
     to = await botChatAddress(context.runtime, to, chat)
   }
@@ -76,6 +87,8 @@ export async function routeBotMail(
       ...mail,
       to,
       newChat,
+      explicitHome,
+      homeFallback,
       chatPicked: mail.params.item !== undefined,
       pairedDevice: !!context.pairedDeviceId
     }))
@@ -93,7 +106,7 @@ async function chatUnlessClosed(
   to: string,
   chat: string | undefined
 ): Promise<string | undefined> {
-  if (chat === undefined || chat === BOT_NEW_CHAT) {
+  if (chat === undefined || chat === BOT_NEW_CHAT || chat === BOT_HOME_CHAT) {
     return chat
   }
   const name = parseBotAddress(to)

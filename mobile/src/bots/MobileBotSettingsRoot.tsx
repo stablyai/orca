@@ -4,7 +4,10 @@ import { Fragment, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../src/shared/bots/bot-items'
 import {
+  BOT_DEFAULT_CHAT_ROUTING_MODES,
   BOT_ITEMS_STALE_CHOICES,
+  botDefaultChatRouting,
+  type BotDefaultChatRouting,
   type BotItemsStale,
   type BotNotifications
 } from '../../../src/shared/bot-types'
@@ -32,6 +35,7 @@ export type SettingsRootPage =
   | 'agent'
   | 'permissions'
   | 'computer'
+  | 'default-chat-routing'
   | 'look-around'
   | 'tidy-up'
   | 'stale'
@@ -65,6 +69,51 @@ function staleLabel(t: ReturnType<typeof useMobileTranslation>, stale: BotItemsS
   return stale === 'never'
     ? t('bots.settings.staleNever', 'Never')
     : t('bots.settings.staleDays', '{{days}} days', { days: stale })
+}
+
+function defaultChatRoutingLabel(
+  t: ReturnType<typeof useMobileTranslation>,
+  routing: BotDefaultChatRouting
+) {
+  return routing === 'per_source_session'
+    ? t('bots.settings.defaultChatRoutingPerSourceSession', 'One chat per source session')
+    : t('bots.settings.defaultChatRoutingHome', 'Home Chat')
+}
+
+/** Default chat routing, as a pick-one page. */
+export function MobileBotDefaultChatRoutingPage(props: {
+  routing: BotDefaultChatRouting | undefined
+  disabled: boolean
+  banner: ReactNode
+  onBack: { label: string; onPress: () => void }
+  onPick: (routing: BotDefaultChatRouting) => void
+}) {
+  const t = useMobileTranslation()
+  const selectedRouting = botDefaultChatRouting({ defaultChatRouting: props.routing })
+  return (
+    <>
+      <SheetHeader
+        title={t('bots.settings.defaultChatRoutingTitle', 'Default chat routing')}
+        onBack={props.onBack}
+      />
+      {props.banner}
+      <ChoiceRows
+        choices={BOT_DEFAULT_CHAT_ROUTING_MODES.map((mode) => ({
+          id: mode,
+          label: defaultChatRoutingLabel(t, mode)
+        }))}
+        selected={selectedRouting}
+        disabled={props.disabled}
+        onSelect={props.onPick}
+      />
+      <SettingsNote>
+        {t(
+          'bots.settings.defaultChatRoutingDetail',
+          'Applies to workspace @mentions and agent requests when no chat is picked.'
+        )}
+      </SettingsNote>
+    </>
+  )
 }
 
 /** Mark items stale after, as a pick-one page like How often. */
@@ -114,6 +163,8 @@ export function MobileBotSettingsRoot(props: {
   online: boolean
   /** A save is in flight, or the host is offline: switches wait. */
   locked: boolean
+  /** True when the host advertises configurable default chat routing. */
+  supportsDefaultChatRouting: boolean
   open: (page: SettingsRootPage) => void
   setActive: (active: boolean) => void
   setNotification: (key: keyof BotNotifications, on: boolean) => void
@@ -206,6 +257,14 @@ export function MobileBotSettingsRoot(props: {
             disabled={props.locked}
             onChange={props.setActive}
           />
+          {props.supportsDefaultChatRouting ? (
+            <DrillRow
+              label={t('bots.settings.defaultChatRoutingTitle', 'Default chat routing')}
+              value={defaultChatRoutingLabel(t, botDefaultChatRouting(bot))}
+              detail
+              onPress={() => props.open('default-chat-routing')}
+            />
+          ) : null}
         </Section>
         {schedule.length > 0 ? (
           <Section title={t('bots.settings.schedule', 'Schedule')}>{schedule}</Section>

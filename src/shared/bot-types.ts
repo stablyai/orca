@@ -3,6 +3,7 @@ import {
   BotSchema,
   type Bot,
   type BotAgent,
+  type BotDefaultChatRouting,
   type BotDiscordLink,
   type BotLarkLink,
   type BotLinearLink,
@@ -34,8 +35,11 @@ export {
   BOT_MAX_SKILL_PROJECTS,
   BotItemsStaleSchema,
   BOT_ITEMS_STALE_CHOICES,
+  BOT_DEFAULT_CHAT_ROUTING_MODES,
+  BotDefaultChatRoutingSchema,
   BotSchema,
   type BotAgent,
+  type BotDefaultChatRouting,
   type BotItemsStale,
   type BotMember,
   type BotNotifications,
@@ -63,6 +67,13 @@ export function tidyUpSupported(agent: string): boolean {
 }
 
 export const UNNAMED_BOT_NAME = 'New bot'
+
+export const DEFAULT_BOT_CHAT_ROUTING: BotDefaultChatRouting = 'home'
+
+/** Default chat routing policy for a bot; absent reads as 'home'. */
+export function botDefaultChatRouting(bot: Pick<Bot, 'defaultChatRouting'>): BotDefaultChatRouting {
+  return bot.defaultChatRouting ?? DEFAULT_BOT_CHAT_ROUTING
+}
 
 /** `requested`, or with none "New bot", else the first free "New bot 2", "New bot 3"… among `bots`. */
 export function newBotName(requested: string, bots: readonly { name: string }[]): string {

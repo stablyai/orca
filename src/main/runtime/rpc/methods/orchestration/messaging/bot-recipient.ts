@@ -35,13 +35,15 @@ import { readBotTurn } from './bot-turn-read'
 
 export { readBotTurn, toOtherChat }
 
-/** `chat` is the chat an address names; null when the bot is named, which reaches its Home Chat.
- *  `newChat`: sent with `--chat new`, so it lands in a chat the bot starts for it. */
+/** `chat` is the chat an address names; null when the bot is named, which follows its default routing.
+ *  `newChat`: `--chat new`; `explicitHome`: `--chat home`; `homeFallback`: closed-chat fallback to Home. */
 export type ReceivingBot = {
   bot: Bot
   via: 'alias' | 'address'
   chat: OrcaSessionId | null
   newChat?: boolean
+  explicitHome?: boolean
+  homeFallback?: boolean
 }
 
 export function refuse(refusal: BotRequestRefusal): never {

@@ -18,6 +18,7 @@ export type SendBotRequestArgs = ActingMail & {
   to: string
   receiving: ReceivingBot
   acting: ActingSender
+  callerSessionId?: string
   senderRunId: string | undefined
   senderPaneKey: string | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
@@ -30,6 +31,10 @@ export type SendBotRequestArgs = ActingMail & {
   held?: (() => void)[]
   /** Commits with the request's admission, before anyone is woken for it. */
   onAdmitted?: () => void
+  /** Caller passed `--chat home`, targeting Home Chat explicitly. */
+  explicitHome?: boolean
+  /** Orca fell back to Home Chat (`--item` closed chat, `homeOnceClosed`); bypasses default routing without acting like `--chat home`. */
+  homeFallback?: boolean
   /** Orca picked the addressed chat (`--item`'s, a maker comment's); the sender didn't name it. */
   chatPicked?: boolean
   /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */

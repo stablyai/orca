@@ -2,8 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
-  BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
+  BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
+  BOTS_DEFAULT_CHAT_ROUTING_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
+import { botDefaultChatRouting } from '../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -22,6 +24,7 @@ import { useRouteCapability } from '../worktree/execution-hosts/use-route-capabi
 import { useBackClaim } from '../navigation/use-back-claim'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import {
+  MobileBotDefaultChatRoutingPage,
   MobileBotSettingsRoot,
   MobileBotStalePage,
   type BotSettingsTarget,
@@ -74,15 +77,19 @@ export function MobileBotSettingsTab(props: {
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
+  const supportsDefaultChatRouting = useRouteCapability(
+    BOTS_DEFAULT_CHAT_ROUTING_RUNTIME_CAPABILITY
+  )
   const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
   const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
+  const activePage = page === 'default-chat-routing' && !supportsDefaultChatRouting ? null : page
   const closePage = () => setPage(null)
   useBackClaim(
-    page && !OWN_BACK.includes(page)
+    activePage && !OWN_BACK.includes(activePage)
       ? () => {
           closePage()
           return true
@@ -282,7 +289,7 @@ export function MobileBotSettingsTab(props: {
         />
       )
     }
-    if (page === 'computer') {
+    if (activePage === 'computer') {
       return (
         <MobileBotComputerPage
           client={props.client}
@@ -295,7 +302,23 @@ export function MobileBotSettingsTab(props: {
         />
       )
     }
-    if (page === 'stale') {
+    if (activePage === 'default-chat-routing') {
+      return (
+        <MobileBotDefaultChatRoutingPage
+          routing={bot.defaultChatRouting}
+          disabled={locked}
+          banner={offlineBanner}
+          onBack={backToSettings}
+          onPick={(defaultChatRouting) => {
+            if (defaultChatRouting !== botDefaultChatRouting(bot)) {
+              void save({ defaultChatRouting })
+            }
+            closePage()
+          }}
+        />
+      )
+    }
+    if (activePage === 'stale') {
       return (
         <MobileBotStalePage
           stale={bot.itemsStale}
@@ -330,6 +353,7 @@ export function MobileBotSettingsTab(props: {
         hostName={props.hostName}
         online={props.online}
         locked={locked}
+        supportsDefaultChatRouting={supportsDefaultChatRouting}
         open={setPage}
         setActive={(active) => void save({ paused: !active })}
         setNotification={(key, on) =>
@@ -349,7 +373,7 @@ export function MobileBotSettingsTab(props: {
     )
   }
   // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
-  const level = page ?? (featurePage ? 'feature' : null)
+  const level = activePage ?? (featurePage ? 'feature' : null)
   return (
     <PushLevels level={level ?? 'list'} depth={level ? 1 : 0}>
       {levelNode()}
