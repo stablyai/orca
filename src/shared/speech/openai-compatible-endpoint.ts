@@ -32,6 +32,8 @@ function openAiCompatibleUrl(baseUrl: string, endpointPath: string): string {
     end--
   }
   const path = pathname.slice(0, end)
+  // Never sent, so two URLs differing only here are one endpoint and keep one saved key.
+  url.hash = ''
   url.pathname = path.endsWith(endpointPath) ? path : `${path}${endpointPath}`
   return url.toString()
 }

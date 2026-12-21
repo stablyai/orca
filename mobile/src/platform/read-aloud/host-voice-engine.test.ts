@@ -140,6 +140,39 @@ describe('createHostVoiceEngine', () => {
     await spoken
   })
 
+  it.each([
+    ['audio_decode_failed', 1],
+    // A phone call took the audio: the phone's voice must not talk over it.
+    ['audio_interrupted', 0]
+  ])('first clip fails to play with %s: phone voice reads %i times', async (reason, reads) => {
+    const { player, plays } = fakePlayer()
+    const { synthesize, calls } = fakeSynthesis()
+    const fallback = phoneVoice(true)
+    const engine = createHostVoiceEngine({ synthesize, player, fallback, onHostVoiceLost: vi.fn() })
+    const spoken = engine.speak('Hello there.')
+    calls[0].reply.resolve(clip(1))
+    await flush()
+    plays[0].done.reject(new Error(reason))
+    await spoken
+    expect(fallback.speak).toHaveBeenCalledTimes(reads)
+  })
+
+  it('a later clip that fails to play never starts the reply over', async () => {
+    const { player, plays } = fakePlayer()
+    const { synthesize, calls } = fakeSynthesis()
+    const fallback = phoneVoice(true)
+    const engine = createHostVoiceEngine({ synthesize, player, fallback, onHostVoiceLost: vi.fn() })
+    const spoken = engine.speak(`${'x'.repeat(200)} one.\nSecond block.`)
+    calls[0].reply.resolve(clip(1))
+    await flush()
+    calls[1].reply.resolve(clip(2))
+    plays[0].done.resolve()
+    await flush()
+    plays[1].done.reject(new Error('audio_decode_failed'))
+    await spoken
+    expect(fallback.speak).not.toHaveBeenCalled()
+  })
+
   it('reports a host that no longer has a voice server, and only that', async () => {
     const { player } = fakePlayer()
     const { synthesize, calls } = fakeSynthesis()

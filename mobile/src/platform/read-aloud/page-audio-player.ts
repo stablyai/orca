@@ -1,3 +1,6 @@
+/** play()'s error message when a call, Siri or unplugged headphones paused the clip. */
+export const AUDIO_INTERRUPTED = 'audio_interrupted'
+
 /** One audio element for the page: unlocked inside a tap, then reused for every clip. */
 export type PageAudioPlayer = {
   /** Call synchronously inside the tap: plays a short silence so later clips may start without one. */
@@ -76,7 +79,7 @@ export function createPageAudioPlayer(doc: Document = document): PageAudioPlayer
         // settle the clip, leaving the button on Stop. The pause just before 'ended' is not one.
         const paused = (): void => {
           if (el.paused && !el.ended) {
-            settle(() => reject(new Error('audio_interrupted')))
+            settle(() => reject(new Error(AUDIO_INTERRUPTED)))
           }
         }
         finish = done

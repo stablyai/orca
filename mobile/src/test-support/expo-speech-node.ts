@@ -5,6 +5,10 @@ export function speak(_text: string, options?: { onDone?: () => void }): void {
   options?.onDone?.()
 }
 
+export function getAvailableVoicesAsync(): Promise<unknown[]> {
+  return Promise.resolve([])
+}
+
 export function stop(): Promise<void> {
   return Promise.resolve()
 }

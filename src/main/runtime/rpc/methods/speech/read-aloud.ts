@@ -55,8 +55,9 @@ export const SPEECH_READ_ALOUD_METHODS = [
         return await synthesizeReadAloudClip(provider, params.text)
       } catch (error) {
         if (error instanceof ReadAloudSynthesisError) {
-          console.warn(`[speech] voice synthesis failed (${error.code}): ${error.message}`)
-          // The code only: provider prose stays in the host's log.
+          // Codes only, here and to the phone: provider prose can echo a key too short to redact.
+          const status = error.httpStatus ? `, HTTP ${error.httpStatus}` : ''
+          console.warn(`[speech] voice synthesis failed (${error.code}${status})`)
           throw new Error(error.code)
         }
         throw error

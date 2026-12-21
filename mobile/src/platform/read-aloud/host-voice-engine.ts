@@ -2,7 +2,7 @@ import { splitSpokenSegments } from '../../../../src/shared/speech/read-aloud/sp
 import type { ReadAloudClip } from '../../../../src/shared/speech/read-aloud/read-aloud-params'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { ReadAloudEngine } from './read-aloud-contract'
-import type { PageAudioPlayer } from './page-audio-player'
+import { AUDIO_INTERRUPTED, type PageAudioPlayer } from './page-audio-player'
 
 // Refusals that mean the host has no voice server now (removed, sealed elsewhere, or downgraded).
 const HOST_VOICE_GONE = /\bread_aloud_(not_configured|unreadable)\b|^(forbidden|method_not_found):/
@@ -10,7 +10,7 @@ const HOST_VOICE_GONE = /\bread_aloud_(not_configured|unreadable)\b|^(forbidden|
 /**
  * Reads text aloud with clips the host synthesizes, one segment at a time, keeping the
  * next segment's synthesis in flight while the current one plays. When the first clip
- * fails, the phone's voice reads the reply instead, where the phone has one.
+ * fails to arrive or play, the phone's voice reads the reply instead, where the phone has one.
  */
 export function createHostVoiceEngine(deps: {
   synthesize(text: string): Promise<ReadAloudClip>
@@ -38,7 +38,8 @@ export function createHostVoiceEngine(deps: {
       return pending
     }
     const segments = splitSpokenSegments(text)
-    let played = false
+    // Something was heard, so the phone's voice must not start the reply over.
+    let heard = false
     try {
       let next = segments.length > 0 ? request(segments[0]) : null
       for (let index = 0; next && live(); index++) {
@@ -49,17 +50,19 @@ export function createHostVoiceEngine(deps: {
         next = index + 1 < segments.length ? request(segments[index + 1]) : null
         const bytes = decodeCanonicalBase64Bytes(clip.audioBase64)
         if (!bytes) {
-          return
+          throw new Error('clip_not_base64')
         }
-        played = true
         await deps.player.play(bytes, clip.mimeType)
+        heard = true
       }
     } catch (error) {
       if (error instanceof Error && HOST_VOICE_GONE.test(error.message)) {
         deps.onHostVoiceLost()
       }
+      // A call or Siri took the audio; the phone's voice must not talk over it.
+      const interrupted = error instanceof Error && error.message === AUDIO_INTERRUPTED
       // A later segment failing (server down, timeout, refused playback) ends the reply quietly.
-      if (!played && live() && deps.fallback.available) {
+      if (!heard && !interrupted && live() && deps.fallback.available) {
         fellBack = true
         await deps.fallback.speak(text)
       }
