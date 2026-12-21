@@ -94,6 +94,16 @@ describe('secondary window shortcut routing', () => {
     expect(useAppStore.getState().sidebarOpen).toBe(true)
   })
 
+  it('toggles the Activity page from a bound shortcut and swallows the held key', () => {
+    keybindings = { 'view.activity': ['Mod+Shift+Y'] }
+    const chord = ctrl('Y', 'KeyY', { shiftKey: true })
+    expect(press(chord).defaultPrevented).toBe(true)
+    expect(useAppStore.getState().activeView).toBe('activity')
+    expect(press({ ...chord, repeat: true }).defaultPrevented).toBe(true)
+    expect(useAppStore.getState().activeView).toBe('activity')
+    expect(laterOwner).not.toHaveBeenCalled()
+  })
+
   it('routes a bound modifier double tap', () => {
     keybindings = { 'worktree.palette': ['DoubleTap+Shift'] }
     detected = { modifier: 'Shift' }

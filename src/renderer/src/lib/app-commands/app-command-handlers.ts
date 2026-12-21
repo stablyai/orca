@@ -24,6 +24,7 @@ import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribut
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
+import { createPageToggleHandlers } from './page-toggle-handlers'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
 import type {
   KeybindingActionId,
@@ -204,12 +205,10 @@ export function createAppCommandHandlers(
     ],
     [
       'floatingWorkspace.maximize',
-      () => {
-        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
-          return false
-        }
-        return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
-      }
+      () =>
+        floatingTerminalOpen || !floatingWorkspaceShortcutsActive
+          ? false
+          : claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
     ],
     [
       'tab.rename',
@@ -276,6 +275,7 @@ export function createAppCommandHandlers(
         return claim('view.tasks', () => store.openTaskPage())
       }
     ],
+    ...createPageToggleHandlers(activeView, () => useAppStore.getState(), claim),
     [
       'view.plugins',
       createPluginsSettingsShortcutHandler(input?.target, () =>

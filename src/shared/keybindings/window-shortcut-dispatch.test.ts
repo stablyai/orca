@@ -28,6 +28,9 @@ describe('resolveWindowShortcutDispatch', () => {
     )
     expect(resolveWindowShortcutDispatch({ type: 'toggleQuickOpen' }, held)).toBe('consume')
     expect(resolveWindowShortcutDispatch({ type: 'toggleQuickCommandsMenu' }, held)).toBe('consume')
+    expect(resolveWindowShortcutDispatch({ type: 'togglePage', page: 'activity' }, held)).toBe(
+      'consume'
+    )
   })
 
   it('leaves floating-panel chords to the panel', () => {
