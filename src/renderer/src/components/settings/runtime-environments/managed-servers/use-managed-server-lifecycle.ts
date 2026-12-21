@@ -191,7 +191,7 @@ export function useManagedServerLifecycle({
         (action === 'forget' && result.outcome === 'forgotten')
       ) {
         await clearRemovedHostDisplayLabel(
-          useAppStore.getState(),
+          useAppStore.getState,
           toRuntimeExecutionHostId(environment.id),
           {}
         )

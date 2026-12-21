@@ -109,6 +109,28 @@ export const resolveHostDisplayLabelOverride = (
     ? getHostDisplayLabelOverride(settings, identity.legacyRuntimeHostId)
     : undefined)
 
+/** Saved override (including managed SSH twin), falling back to the environment's own name when absent from the store. */
+export const resolveRuntimeEnvironmentDisplayLabel = (
+  state: { settings: OverridesSlice | null | undefined } & HostDisplayLabelIdentityState,
+  environment: PublicKnownRuntimeEnvironment
+): string =>
+  resolveHostDisplayLabelOverride(
+    state.settings,
+    resolveHostDisplayLabelIdentity(toRuntimeExecutionHostId(environment.id), state, environment)
+  ) ?? environment.name
+
+let displayLabelWriteQueue: Promise<void> = Promise.resolve()
+
+/** Serialize full-map hostSettingOverrides writes so overlapping renames and cleanups read fresh state. */
+export function enqueueHostDisplayLabelWrite<T>(work: () => Promise<T>): Promise<T> {
+  const run = displayLabelWriteQueue.then(work, work)
+  displayLabelWriteQueue = run.then(
+    () => undefined,
+    () => undefined
+  )
+  return run
+}
+
 export function applyResolvedHostRename(
   settings: OverridesSlice | null | undefined,
   identity: Pick<HostDisplayLabelIdentity, 'canonicalHostId' | 'legacyRuntimeHostId'>,
@@ -129,36 +151,41 @@ export function applyResolvedHostRename(
   return { nextOverrides: next, changed: true }
 }
 
+type ClearRemovedHostDisplayLabelState = {
+  settings: OverridesSlice | null | undefined
+  updateSettingsOrThrow: (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => Promise<void>
+}
+
 /** Drop only the departed host's displayLabel override; awaits a throwing write and surfaces failure when `notice` is passed. */
-export async function clearRemovedHostDisplayLabel(
-  state: {
-    settings: OverridesSlice | null | undefined
-    updateSettingsOrThrow: (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => Promise<void>
-  },
+export function clearRemovedHostDisplayLabel(
+  stateOrReader: ClearRemovedHostDisplayLabelState | (() => ClearRemovedHostDisplayLabelState),
   hostId: ExecutionHostId,
   notice?: { displayName?: string; t?: Translate }
 ): Promise<boolean> {
-  if (getHostDisplayLabelOverride(state.settings, hostId) === undefined) {
-    return false
-  }
-  try {
-    await state.updateSettingsOrThrow({
-      hostSettingOverrides: clearHostRename(state.settings, hostId)
-    })
-    return true
-  } catch (err) {
-    if (!notice) {
-      throw err
+  return enqueueHostDisplayLabelWrite(async () => {
+    const state = typeof stateOrReader === 'function' ? stateOrReader() : stateOrReader
+    if (getHostDisplayLabelOverride(state.settings, hostId) === undefined) {
+      return false
     }
-    const detail = readIpcErrorDetail(err)
-    const message = (notice.t ?? translate)(
-      'auto.components.settings.RuntimeEnvironmentsPane.clearDisplayLabelFailed',
-      'Removed {{value0}}, but could not clear its saved display name.',
-      { value0: notice.displayName ?? 'server' }
-    )
-    toast.error(detail ? `${message} (${detail})` : message)
-    return false
-  }
+    try {
+      await state.updateSettingsOrThrow({
+        hostSettingOverrides: clearHostRename(state.settings, hostId)
+      })
+      return true
+    } catch (err) {
+      if (!notice) {
+        throw err
+      }
+      const detail = readIpcErrorDetail(err)
+      const message = (notice.t ?? translate)(
+        'auto.components.settings.RuntimeEnvironmentsPane.clearDisplayLabelFailed',
+        'Removed {{value0}}, but could not clear its saved display name.',
+        { value0: notice.displayName ?? 'server' }
+      )
+      toast.error(detail ? `${message} (${detail})` : message)
+      return false
+    }
+  })
 }
 
 export type HostRemovalTarget =

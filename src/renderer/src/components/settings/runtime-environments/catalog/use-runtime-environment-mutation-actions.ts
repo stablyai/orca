@@ -4,8 +4,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { clearRemovedHostDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
+import {
+  clearRemovedHostDisplayLabel,
+  resolveRuntimeEnvironmentDisplayLabel
+} from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -42,8 +44,8 @@ export function useRuntimeEnvironmentMutationActions({
   const [name, setName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
-  const displayLabelOf = (id: string): string =>
-    selectExecutionHostDisplayLabel(useAppStore.getState(), toRuntimeExecutionHostId(id), { t })
+  const displayLabelOf = (environment: PublicKnownRuntimeEnvironment): string =>
+    resolveRuntimeEnvironmentDisplayLabel(useAppStore.getState(), environment)
 
   const closeAddServerForm = (): void => {
     if (isSaving) {
@@ -97,7 +99,7 @@ export function useRuntimeEnvironmentMutationActions({
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.serverAlreadyPaired',
             'This server is already paired as {{value0}}; updated its connection.',
-            { value0: displayLabelOf(result.environment.id) }
+            { value0: displayLabelOf(result.environment) }
           )
         )
       }
@@ -115,7 +117,7 @@ export function useRuntimeEnvironmentMutationActions({
             t(
               'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
               'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
-              { value0: displayLabelOf(result.environment.id) }
+              { value0: displayLabelOf(result.environment) }
             )
           )
         }
@@ -158,10 +160,10 @@ export function useRuntimeEnvironmentMutationActions({
         return false
       }
       const hostId = toRuntimeExecutionHostId(environment.id)
-      const displayName = displayLabelOf(environment.id)
+      const displayName = displayLabelOf(environment)
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
       // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
-      await clearRemovedHostDisplayLabel(useAppStore.getState(), hostId, { displayName, t })
+      await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, { displayName, t })
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".

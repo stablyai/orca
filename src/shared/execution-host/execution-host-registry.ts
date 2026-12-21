@@ -251,7 +251,10 @@ export function buildExecutionHostRegistry(args: {
     return [...hosts.values()]
   }
   const resolveOverride = (host: ExecutionHostRegistryEntry): string | undefined => {
-    const visible = host.mergedIntoHostId ? (hosts.get(host.mergedIntoHostId) ?? host) : host
+    const visible =
+      host.mergedIntoHostId && !relayedWslHostOf(host.id)
+        ? (hosts.get(host.mergedIntoHostId) ?? host)
+        : host
     const sshAliasId = visible.aliasHostIds?.find((id) => id.startsWith('ssh:'))
     return (
       (sshAliasId ? overrides.get(sshAliasId) : undefined) ??

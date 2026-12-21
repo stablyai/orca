@@ -8,6 +8,8 @@ import { buildExecutionHostRegistry } from '../../../../../shared/execution-host
 import { resolveHostDisplay } from '../../../../../shared/execution-host/host-display-resolution'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { runtimeEnvironmentStatusFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -15,9 +17,11 @@ import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/r
 import {
   applyResolvedHostRename,
   clearRemovedHostDisplayLabel,
+  enqueueHostDisplayLabelWrite,
   hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
-  resolveHostDisplayLabelOverride
+  resolveHostDisplayLabelOverride,
+  resolveRuntimeEnvironmentDisplayLabel
 } from '@/components/sidebar/host-lifecycle/host-rename-remove'
 import { useAppStore } from '@/store'
 import {
@@ -354,5 +358,128 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
         resolveHostDisplayLabelIdentity(directHostId, state)
       )
     )
+  })
+
+  it('keeps a folded relayed WSL entry own override in the registry instead of replacing it with the direct row override', () => {
+    const pairedWin = makeEnvironment({ id: 'win', name: 'Desk PC' })
+    const directUbuntu = makeEnvironment({ id: 'direct-ubuntu', name: 'Ubuntu Direct' })
+    const relayedId = 'relayed-wsl:win:Ubuntu'
+    const relayedHostId = toRuntimeExecutionHostId(relayedId)
+    const directHostId = toRuntimeExecutionHostId('direct-ubuntu')
+    const statusFor = (environmentId: string, installationId: string, runtimeId: string) => {
+      const status: RuntimeStatus = {
+        runtimeId,
+        rendererGraphEpoch: 1,
+        graphStatus: 'ready',
+        authoritativeWindowId: 1,
+        liveTabCount: 0,
+        liveLeafCount: 0,
+        capabilities: [],
+        hostDescriptor: { installationId }
+      }
+      return runtimeEnvironmentStatusFromSnapshot({
+        environmentId,
+        pairingRevision: 1,
+        sequence: 1,
+        checkedAt: 1,
+        status,
+        verification: 'verified',
+        transport: 'ready'
+      })
+    }
+
+    setRelayedWslHosts([
+      {
+        environmentId: relayedId,
+        pairedEnvironmentId: 'win',
+        pairedName: 'Desk PC',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready',
+        installationId: 'inst-ubuntu',
+        runtimeId: 'rt-1'
+      }
+    ])
+
+    const settings = {
+      hostSettingOverrides: {
+        [directHostId]: { displayLabel: 'Direct Name' },
+        [relayedHostId]: { displayLabel: 'Relayed Name' }
+      }
+    }
+    const registry = buildExecutionHostRegistry({
+      repos: [],
+      settings: null,
+      runtimeEnvironments: [pairedWin, directUbuntu],
+      runtimeStatusByEnvironmentId: new Map([
+        ['win', statusFor('win', 'inst-win', 'rt-win')],
+        ['direct-ubuntu', statusFor('direct-ubuntu', 'inst-ubuntu', 'rt-1')]
+      ]),
+      hostLabelOverrides: getHostDisplayLabelOverrides(settings)
+    })
+
+    expect(registry.find((host) => host.id === directHostId)?.label).toBe('Direct Name')
+    expect(registry.find((host) => host.id === relayedHostId)?.mergedIntoHostId).toBe(directHostId)
+    expect(registry.find((host) => host.id === relayedHostId)?.label).toBe('Relayed Name')
+  })
+
+  it('falls back to the returned environment name when the catalog has not reloaded yet while preserving saved overrides', () => {
+    const fresh = makeEnvironment({ id: 'env-fresh', name: 'Fresh Server' })
+    const freshHostId = toRuntimeExecutionHostId('env-fresh')
+    expect(
+      resolveRuntimeEnvironmentDisplayLabel(
+        { settings: makeSettings({}), runtimeEnvironments: [], sshTargetLabels: new Map() },
+        fresh
+      )
+    ).toBe('Fresh Server')
+
+    expect(
+      resolveRuntimeEnvironmentDisplayLabel(
+        {
+          settings: makeSettings({ [freshHostId]: { displayLabel: 'Custom Fresh' } }),
+          runtimeEnvironments: [],
+          sshTargetLabels: new Map()
+        },
+        fresh
+      )
+    ).toBe('Custom Fresh')
+  })
+
+  it('serializes overlapping rename and removal cleanup writes so neither drops the other', async () => {
+    const hostX = toRuntimeExecutionHostId('env-x')
+    const hostY = toRuntimeExecutionHostId('env-y')
+    let persisted: GlobalSettings['hostSettingOverrides'] = {
+      [hostY]: { displayLabel: 'Departing Y' }
+    }
+    const firstWriteGate = Promise.withResolvers<void>()
+    let writeCount = 0
+
+    const stateReader = () => ({
+      settings: { hostSettingOverrides: persisted },
+      updateSettingsOrThrow: async (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => {
+        writeCount += 1
+        if (writeCount === 1) {
+          await firstWriteGate.promise
+        }
+        persisted = updates.hostSettingOverrides
+      }
+    })
+
+    const renamePromise = enqueueHostDisplayLabelWrite(async () => {
+      const state = stateReader()
+      const { nextOverrides } = applyResolvedHostRename(
+        state.settings,
+        { canonicalHostId: hostX },
+        'Renamed X'
+      )
+      await state.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
+    })
+    const cleanupPromise = clearRemovedHostDisplayLabel(stateReader, hostY)
+
+    await Promise.resolve()
+    firstWriteGate.resolve()
+    await Promise.all([renamePromise, cleanupPromise])
+
+    expect(persisted).toEqual({ [hostX]: { displayLabel: 'Renamed X' } })
   })
 })
