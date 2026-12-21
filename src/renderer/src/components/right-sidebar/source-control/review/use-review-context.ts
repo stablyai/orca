@@ -98,7 +98,8 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     linkedBitbucketPR,
     linkedGitHubPR,
     linkedGitLabMR,
-    linkedGiteaPR
+    linkedGiteaPR,
+    linkedAtomGitPR
   } = linkedReviews
   const providerHint = useSourceControlHostedReviewProviderHint({
     activeRepo,
@@ -116,7 +117,8 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     linkedBitbucketPR,
     linkedGitHubPR,
     linkedGitLabMR,
-    linkedGiteaPR
+    linkedGiteaPR,
+    linkedAtomGitPR
   })
   useSourceControlReviewPushTarget({
     activeWorktree,

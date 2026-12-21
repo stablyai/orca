@@ -26,7 +26,12 @@ export type WorktreeCardSecondaryDetailsInputs = Pick<
   Pick<LinkedDetails, 'issueDisplay' | 'linearIssue' | 'linearIssueDisplay' | 'jiraIssueDisplay'> &
   Pick<
     ReviewDetails,
-    'prDisplay' | 'linkedGitLabMR' | 'linkedBitbucketPR' | 'linkedAzureDevOpsPR' | 'linkedGiteaPR'
+    | 'prDisplay'
+    | 'linkedGitLabMR'
+    | 'linkedBitbucketPR'
+    | 'linkedAzureDevOpsPR'
+    | 'linkedGiteaPR'
+    | 'linkedAtomGitPR'
   > & {
     showStatus: boolean
     showIssue: boolean

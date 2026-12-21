@@ -28,6 +28,7 @@ type LinkedReviewNumbers = {
   linkedBitbucketPR: number | null
   linkedAzureDevOpsPR: number | null
   linkedGiteaPR: number | null
+  linkedAtomGitPR: number | null
 }
 
 export type WorktreeCardPrDisplay =
@@ -65,6 +66,8 @@ function getLinkedReviewNumber(
       return links.linkedAzureDevOpsPR
     case 'gitea':
       return links.linkedGiteaPR
+    case 'atomgit':
+      return links.linkedAtomGitPR
   }
 }
 
@@ -103,6 +106,7 @@ export function getWorktreeCardPrDisplay(
   linkedBitbucketPR: number | null = null,
   linkedAzureDevOpsPR: number | null = null,
   linkedGiteaPR: number | null = null,
+  linkedAtomGitPR: number | null = null,
   options: WorktreeCardPrDisplayOptions = {},
   t?: Translate
 ): WorktreeCardPrDisplay | null {
@@ -111,14 +115,16 @@ export function getWorktreeCardPrDisplay(
     linkedGitLabMR,
     linkedBitbucketPR,
     linkedAzureDevOpsPR,
-    linkedGiteaPR
+    linkedGiteaPR,
+    linkedAtomGitPR
   }
   const hasLinkedReview =
     linkedPR !== null ||
     linkedGitLabMR !== null ||
     linkedBitbucketPR !== null ||
     linkedAzureDevOpsPR !== null ||
-    linkedGiteaPR !== null
+    linkedGiteaPR !== null ||
+    linkedAtomGitPR !== null
   if (
     review?.provider === 'github' &&
     isGitHubPRSuppressed(
@@ -173,6 +179,10 @@ export function getWorktreeCardPrDisplay(
 
   if (linkedGiteaPR !== null) {
     return makeLinkedReviewFallback('gitea', linkedGiteaPR, review, t)
+  }
+
+  if (linkedAtomGitPR !== null) {
+    return makeLinkedReviewFallback('atomgit', linkedAtomGitPR, review, t)
   }
 
   return null

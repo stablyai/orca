@@ -107,6 +107,14 @@ export function reviewCopy(provider: HostedReviewProvider): {
       authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
     }
   }
+  if (provider === 'atomgit') {
+    return {
+      shortLabel: 'PR',
+      reviewLabel: 'pull request',
+      providerName: 'AtomGit',
+      authInstruction: 'Set ORCA_ATOMGIT_TOKEN to an AtomGit personal access token'
+    }
+  }
   if (provider === 'bitbucket') {
     return {
       shortLabel: 'PR',
@@ -136,6 +144,9 @@ export async function isProviderAuthenticated(
   }
   if (provider === 'gitea') {
     return (await import('../gitea/pull-request-creation')).isGiteaReviewCreationAuthenticated()
+  }
+  if (provider === 'atomgit') {
+    return (await import('../atomgit/pull-request-creation')).isAtomGitReviewCreationAuthenticated()
   }
   if (provider === 'bitbucket') {
     // Bitbucket authentication must not fall through to GitHub login requirements.

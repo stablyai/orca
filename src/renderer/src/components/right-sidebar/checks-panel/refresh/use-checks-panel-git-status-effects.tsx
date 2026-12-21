@@ -63,6 +63,7 @@ type ChecksPanelGitStatusEffectsInput = Pick<
     | 'linkedAzureDevOpsPR'
     | 'linkedBitbucketPR'
     | 'linkedGiteaPR'
+    | 'linkedAtomGitPR'
     | 'linkedGitLabMR'
     | 'linkedPR'
     | 'fallbackGitHubPRNumber'
@@ -101,6 +102,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     linkedGitLabMR,
     linkedPR,
     fallbackGitHubPRNumber,
@@ -364,6 +366,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
       linkedGiteaPR,
+      linkedAtomGitPR,
       currentHeadOid: eligibilityHeadOidRef.current
     })
       .then((result) => {
@@ -408,6 +411,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     linkedBitbucketPR,
     linkedAzureDevOpsPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     remoteStatus?.ahead,
     remoteStatus?.behind,
     remoteStatus?.hasUpstream,

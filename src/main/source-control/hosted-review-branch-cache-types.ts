@@ -20,6 +20,7 @@ export type HostedReviewBranchCacheIdentity = {
   linkedBitbucketPR?: number | null
   linkedAzureDevOpsPR?: number | null
   linkedGiteaPR?: number | null
+  linkedAtomGitPR?: number | null
   localGitExecOptions?: unknown
 }
 

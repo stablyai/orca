@@ -26,6 +26,7 @@ type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
   | 'linkedAzureDevOpsPR'
   | 'linkedBitbucketPR'
   | 'linkedGiteaPR'
+  | 'linkedAtomGitPR'
   | 'linkedGitLabMR'
   | 'linkedPR'
   | 'pr'
@@ -84,6 +85,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     linkedGitLabMR,
     linkedPR,
     mountedRef,
@@ -120,7 +122,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           linkedGitLabMR,
           linkedBitbucketPR,
           linkedAzureDevOpsPR,
-          linkedGiteaPR
+          linkedGiteaPR,
+          linkedAtomGitPR
         })
         // Tab entry is automatic, so it never starts a stopped WSL distro (E9); Refresh does.
         if (activeGitLabReview) {
@@ -151,6 +154,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,
+      linkedAtomGitPR,
       linkedGitLabMR,
       linkedPR,
       repo
@@ -265,7 +269,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       linkedGitLabMR,
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
-      linkedGiteaPR
+      linkedGiteaPR,
+      linkedAtomGitPR
     }).catch(() => null)
   }, [
     activeGitLabReview,

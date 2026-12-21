@@ -46,6 +46,7 @@ export const HOSTED_REVIEW_METHODS = [
         linkedBitbucketPR: params.linkedBitbucketPR ?? null,
         linkedAzureDevOpsPR: params.linkedAzureDevOpsPR ?? null,
         linkedGiteaPR: params.linkedGiteaPR ?? null,
+        linkedAtomGitPR: params.linkedAtomGitPR ?? null,
         ...(params.wakeWslDistro === true ? { wakeWslDistro: true } : {})
       })
     }
@@ -73,6 +74,7 @@ export const HOSTED_REVIEW_METHODS = [
         linkedBitbucketPR: params.linkedBitbucketPR ?? null,
         linkedAzureDevOpsPR: params.linkedAzureDevOpsPR ?? null,
         linkedGiteaPR: params.linkedGiteaPR ?? null,
+        linkedAtomGitPR: params.linkedAtomGitPR ?? null,
         currentHeadOid: params.currentHeadOid ?? null,
         wakeWslDistro: params.wakeWslDistro
       })

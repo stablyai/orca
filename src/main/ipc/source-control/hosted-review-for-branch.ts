@@ -101,6 +101,7 @@ export function registerHostedReviewForBranchHandler(
           linkedBitbucketPR: args.linkedBitbucketPR ?? null,
           linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
           linkedGiteaPR: args.linkedGiteaPR ?? null,
+          linkedAtomGitPR: args.linkedAtomGitPR ?? null,
           currentHeadOid: args.currentHeadOid ?? null,
           ...(args.active === true ? { active: true } : {}),
           ...(args.force === true ? { force: true } : {}),

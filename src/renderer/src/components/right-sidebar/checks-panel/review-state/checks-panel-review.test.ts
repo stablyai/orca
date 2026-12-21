@@ -43,7 +43,8 @@ function emptySelection(): ChecksPanelReviewSelectionInput {
     linkedGitLabMR: null,
     linkedBitbucketPR: null,
     linkedAzureDevOpsPR: null,
-    linkedGiteaPR: null
+    linkedGiteaPR: null,
+    linkedAtomGitPR: null
   }
 }
 
@@ -52,6 +53,7 @@ describe('selectChecksPanelReview', () => {
     ['bitbucket', { linkedBitbucketPR: 19 }],
     ['azure-devops', { linkedAzureDevOpsPR: 19 }],
     ['gitea', { linkedGiteaPR: 19 }],
+    ['atomgit', { linkedAtomGitPR: 21 }],
     ['gitlab', { linkedGitLabMR: 19 }]
   ] as const)(
     'returns %s hosted reviews both when linked and when unlinked',
@@ -74,7 +76,8 @@ describe('selectChecksPanelReview', () => {
     { linkedGitLabMR: 10 },
     { linkedBitbucketPR: 10 },
     { linkedAzureDevOpsPR: 10 },
-    { linkedGiteaPR: 10 }
+    { linkedGiteaPR: 10 },
+    { linkedAtomGitPR: 12 }
   ])('never leaks a stale GitHub PR while %o is linked without a hostedReview', (linked) => {
     expect(selectChecksPanelReview({ ...emptySelection(), ...linked, pr: makeGitHubPR() })).toBe(
       null

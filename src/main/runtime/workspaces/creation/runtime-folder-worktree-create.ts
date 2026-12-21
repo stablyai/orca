@@ -150,6 +150,9 @@ export async function createRuntimeFolderWorktree(args: {
         ? { linkedAzureDevOpsPR: request.linkedAzureDevOpsPR }
         : {}),
       ...(request.linkedGiteaPR !== undefined ? { linkedGiteaPR: request.linkedGiteaPR } : {}),
+      ...(request.linkedAtomGitPR !== undefined
+        ? { linkedAtomGitPR: request.linkedAtomGitPR }
+        : {}),
       ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
       ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
       ...(request.linkedTaskSourceContext !== undefined

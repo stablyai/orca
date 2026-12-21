@@ -48,6 +48,7 @@ export function createDirectWorkItemWorktree(args: {
     undefined,
     undefined,
     undefined,
+    undefined,
     prStart?.compareBaseRef,
     {
       executionHostId: args.executionHostId,
