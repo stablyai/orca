@@ -77,11 +77,9 @@ export function dashboardRowWorkspaceResolver(
     }
     // Old remote:ssh:<target>@@<pty> ids put the SSH host in the owner slot.
     const legacySsh = remote?.environmentId?.startsWith('ssh:') ? remote.environmentId : null
-    if (remote && (owner === 'foreign' || legacySsh)) {
-      const checkout = ssh ?? legacySsh
-      const candidates = choices.filter((w) =>
-        checkout ? w.executionHostId === checkout : w.executionHostId.startsWith('runtime:')
-      )
+    const checkout = ssh ?? legacySsh
+    if (checkout && (owner === 'foreign' || legacySsh)) {
+      const candidates = choices.filter((w) => w.executionHostId === checkout)
       const candidate =
         candidates.find((w) => w.ownerHostId === stamp) ??
         candidates.find((w) => w.ownerHostId.startsWith('runtime:')) ??
@@ -92,6 +90,10 @@ export function dashboardRowWorkspaceResolver(
     }
     return (
       choices.find((w) => w.executionHostId === stamp && stamp !== 'local') ??
+      choices.find((w) => w.ownerHostId === stamp && stamp !== 'local') ??
+      (remote && owner === 'foreign'
+        ? choices.find((w) => w.executionHostId.startsWith('runtime:'))
+        : undefined) ??
       choices.find((w) => w.executionHostId !== 'local') ??
       choices[0]
     )
