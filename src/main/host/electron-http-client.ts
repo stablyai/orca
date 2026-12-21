@@ -9,6 +9,7 @@ import {
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
+import { acquireCustomCaTrust } from './custom-ca-session-trust'
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -53,8 +54,18 @@ async function fetchFromSession(
 }
 
 async function fetchFromDefaultSession(url: string, init?: MainHttpFetchInit): Promise<Response> {
+  const { caCertificate, ...requestInit } = init ?? {}
   // Not ready falls through (default-session guard cancels it); omit cookies so main fetch stays stateless like headless Node.
-  return fetchFromSession(session.defaultSession, url, { ...init, credentials: 'omit' })
+  const fetchRequest = { ...requestInit, credentials: 'omit' as const }
+  if (!caCertificate) {
+    return fetchFromSession(session.defaultSession, url, fetchRequest)
+  }
+  const release = acquireCustomCaTrust(url, caCertificate)
+  try {
+    return await fetchFromSession(session.defaultSession, url, fetchRequest)
+  } finally {
+    release?.()
+  }
 }
 
 /** One in-memory partition per proxy so concurrent requests through different proxies never share a session. */

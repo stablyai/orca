@@ -13,6 +13,7 @@ export const jiraApi = {
     email: string
     apiToken: string
     authType?: 'cloud' | 'server'
+    caCertificate?: string
   }) => ipcRenderer.invoke('jira:connect', args),
 
   disconnect: (args?: { siteId?: string }): Promise<void> =>

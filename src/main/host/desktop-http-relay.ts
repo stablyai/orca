@@ -53,7 +53,8 @@ export async function relayDesktopHttpFetch(
       headers: params.headers,
       body: params.body,
       redirect: params.redirect,
-      signal: AbortSignal.any([signal, controller.signal])
+      signal: AbortSignal.any([signal, controller.signal]),
+      ...(params.caCertificate ? { caCertificate: params.caCertificate } : {})
     })
     const bytes = await readFetchResponseBytesWithinLimit(response, params.maxBytes)
     const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)

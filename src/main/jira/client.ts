@@ -34,6 +34,8 @@ import {
   toViewer
 } from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
+import { normalizeCustomCaPem } from '../network/custom-ca-certificates'
+import { INVALID_CUSTOM_CA_CERTIFICATE_MESSAGE } from '../../shared/network/custom-ca-certificate'
 
 export async function getClients(
   selection?: JiraSiteSelection | null
@@ -124,9 +126,25 @@ export async function connect(
     return taskProviderFailure('jira.apiTokenRequired', 'API token is required.')
   }
 
+  let caCertificate: string | undefined
+  try {
+    caCertificate = normalizeCustomCaPem(args.caCertificate)
+  } catch (error) {
+    return taskProviderFailure(
+      'jira.invalidCaCertificate',
+      error instanceof Error ? error.message : INVALID_CUSTOM_CA_CERTIFICATE_MESSAGE
+    )
+  }
+
   await acquire()
   try {
-    const { viewer, apiBaseUrl } = await verifyJiraCredentials(siteUrl, email, apiToken, authType)
+    const { viewer, apiBaseUrl } = await verifyJiraCredentials(
+      siteUrl,
+      email,
+      apiToken,
+      authType,
+      caCertificate
+    )
     // PAT sites lack email; verified viewer identity prevents same-host account collisions.
     const id = getSiteId(siteUrl, email || viewer.accountId)
     const site: JiraSite = {
@@ -136,6 +154,7 @@ export async function connect(
       displayName: viewer.displayName,
       accountId: viewer.accountId,
       authType,
+      ...(caCertificate ? { caCertificate } : {}),
       ...(apiBaseUrl ? { apiBaseUrl } : {})
     }
     await inSiteRegistryOrder(async () => {

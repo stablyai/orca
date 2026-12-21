@@ -13,6 +13,7 @@ import type { JiraSite, JiraSiteSelection } from '../../shared/jira/jira-types'
 import { createIntegrationStateFileCache } from '../credentials/integration-state-file-cache'
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
 import { resolveJiraAuthType } from './site-identity'
+import { normalizeCustomCaPem } from '../network/custom-ca-certificates'
 import { createIntegrationTokenFileCache } from '../credentials/integration-token-file-cache'
 
 export type JiraSiteFile = {
@@ -100,6 +101,12 @@ function normalizeSite(input: unknown): JiraSite | null {
   if (authType !== 'server' && !record.email && !isJiraGatewayBaseUrl(record.apiBaseUrl)) {
     return null
   }
+  let caCertificate: string | undefined
+  if (typeof record.caCertificate === 'string') {
+    try {
+      caCertificate = normalizeCustomCaPem(record.caCertificate)
+    } catch {}
+  }
   return {
     id: record.id,
     siteUrl: record.siteUrl,
@@ -107,6 +114,7 @@ function normalizeSite(input: unknown): JiraSite | null {
     displayName: record.displayName,
     accountId: record.accountId,
     authType,
+    ...(caCertificate ? { caCertificate } : {}),
     ...(authType !== 'server' && isJiraGatewayBaseUrl(record.apiBaseUrl)
       ? { apiBaseUrl: record.apiBaseUrl }
       : {})

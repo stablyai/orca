@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/class-names'
 import {
@@ -80,6 +81,7 @@ export function JiraConnectDialog({
   const siteUrlId = useId()
   const emailId = useId()
   const tokenId = useId()
+  const caCertificateId = useId()
   const errorId = useId()
 
   const [instanceType, setInstanceType] = useState<JiraInstanceType>('cloud')
@@ -87,6 +89,7 @@ export function JiraConnectDialog({
   const [siteUrl, setSiteUrl] = useState('')
   const [email, setEmail] = useState('')
   const [apiToken, setApiToken] = useState('')
+  const [caCertificate, setCaCertificate] = useState('')
   const [connectState, setConnectState] = useState<ConnectState>('idle')
   const [connectError, setConnectError] = useState<string | null>(null)
 
@@ -100,6 +103,7 @@ export function JiraConnectDialog({
       setSiteUrl('')
       setEmail('')
       setApiToken('')
+      setCaCertificate('')
       setConnectState('idle')
       setConnectError(null)
     }
@@ -142,7 +146,8 @@ export function JiraConnectDialog({
   }
 
   // Keep typed credentials on backdrop clicks; mode switches clear them, while explicit dismissal remains available.
-  const isDraftDirty = (): boolean => siteUrl !== '' || email !== '' || apiToken !== ''
+  const isDraftDirty = (): boolean =>
+    siteUrl !== '' || email !== '' || apiToken !== '' || caCertificate !== ''
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(isDraftDirty)
 
   const handleConnect = async (): Promise<void> => {
@@ -150,6 +155,7 @@ export function JiraConnectDialog({
     const trimmedSite = siteUrl.trim()
     const trimmedEmail = email.trim()
     const trimmedToken = apiToken.trim()
+    const trimmedCaCertificate = caCertificate.trim()
     if (!trimmedSite || (requiresIdentity && !trimmedEmail) || !trimmedToken || connecting) {
       return
     }
@@ -161,7 +167,8 @@ export function JiraConnectDialog({
         // PAT auth must not inherit a stale identity used to key or label the stored site.
         email: needsIdentity ? trimmedEmail : '',
         apiToken: trimmedToken,
-        authType: instanceType
+        authType: instanceType,
+        ...(isServer && trimmedCaCertificate ? { caCertificate: trimmedCaCertificate } : {})
       }
       const result = await (host ? host.connect(args) : connectJira(args))
       if (!mountedRef.current) {
@@ -171,6 +178,7 @@ export function JiraConnectDialog({
         setSiteUrl('')
         setEmail('')
         setApiToken('')
+        setCaCertificate('')
         setInstanceType('cloud')
         setServerAuthMethod('pat')
         setConnectState('idle')
@@ -245,6 +253,7 @@ export function JiraConnectDialog({
                   return
                 }
                 setInstanceType(value as JiraInstanceType)
+                setCaCertificate('')
                 clearCredentialsOnModeSwitch()
               }}
               aria-label={t('auto.components.jira.connect.dialog.b67e919bd5', 'Jira instance type')}
@@ -376,6 +385,34 @@ export function JiraConnectDialog({
               />
               {tokenError.hint}
             </div>
+            {isServer ? (
+              <div className="space-y-2">
+                <Label htmlFor={caCertificateId} className="text-xs">
+                  {t('jira.connect.customCaLabel', 'Custom CA certificate (optional)')}
+                </Label>
+                <Textarea
+                  id={caCertificateId}
+                  variant="code"
+                  rows={3}
+                  placeholder={t(
+                    'jira.connect.customCaPlaceholder',
+                    '-----BEGIN CERTIFICATE-----'
+                  )}
+                  value={caCertificate}
+                  onChange={(event) => {
+                    setCaCertificate(event.target.value)
+                    clearErrorOnEdit()
+                  }}
+                  disabled={connecting}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  {t(
+                    'jira.connect.customCaHint',
+                    "Paste the PEM certificate of the CA that signed this Jira server's TLS certificate, including intermediates if needed."
+                  )}
+                </p>
+              </div>
+            ) : null}
             {connectState === 'error' && connectError ? (
               <p id={errorId} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {connectError}

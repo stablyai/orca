@@ -81,7 +81,8 @@ export const JIRA_METHODS = [
         siteUrl: params.siteUrl.trim(),
         email: params.email?.trim() ?? '',
         apiToken: params.apiToken.trim(),
-        authType: params.authType
+        authType: params.authType,
+        caCertificate: params.caCertificate
       })
     }
   }),
