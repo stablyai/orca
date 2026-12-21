@@ -3,7 +3,11 @@ import type { Bot } from '../../../../src/shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../../src/shared/terminal/runtime-terminal-file-path'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
-import type { MobileFilePreviewHref } from '../../files/preview/mobile-file-preview-route'
+import {
+  normalizeMobileFilePreviewRouteParams,
+  type MobileFilePreviewHref
+} from '../../files/preview/mobile-file-preview-route'
+import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
 import { openBotItemFile, type OpenBotItemFileOptions } from './bot-item-file-open'
 
 function open(
@@ -110,7 +114,7 @@ function toRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value)) : {}
 }
 
-it('opens outside-bot-folder host paths as terminalArtifact previews for owner comments', async () => {
+it('opens host paths for owner comments while keeping shared-bot teammates and Links chips confined', async () => {
   const seenParams: Record<string, unknown>[] = []
   const client: MobileFilePreviewRpcSender = {
     sendRequest: async (method, params) => {
@@ -118,7 +122,20 @@ it('opens outside-bot-folder host paths as terminalArtifact previews for owner c
       const record = toRecord(params)
       seenParams.push(record)
       const pathText = String(record.pathText ?? '')
-      if (pathText === '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html') {
+      if (record.existenceOnly === true) {
+        return {
+          id: 'r-confined',
+          ok: true,
+          result: {
+            worktree: 'bot-home',
+            relativePath: null,
+            absolutePath: pathText,
+            exists: true,
+            isDirectory: false
+          }
+        }
+      }
+      if (pathText === '/tmp/preview/mock.html' || pathText === '/tmp/name:123') {
         return {
           id: 'r1',
           ok: true,
@@ -157,41 +174,83 @@ it('opens outside-bot-folder host paths as terminalArtifact previews for owner c
           }
         }
       }
+      if (pathText === '/ssh/outside/mock.html') {
+        return {
+          id: 'r3',
+          ok: false,
+          error: { code: 'runtime_error', message: SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE }
+        }
+      }
       return {
-        id: 'r3',
+        id: 'r4',
         ok: false,
-        error: { code: 'unsupported', message: SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE }
+        error: {
+          code: 'rpc_error',
+          message: 'rpc_error: files.resolveTerminalPath\n at foo (bar:1)'
+        }
       }
     }
   }
 
-  const mock = open(
-    '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html:12:4',
-    'runtime:studio',
-    client,
-    { allowHostFiles: true }
-  )
-  await vi.waitFor(() => expect(mock.pushed).toHaveLength(1))
-  expect(mock.toasts).toEqual([])
+  // Differential invariant on the same out-of-folder path: owner opens via grant, teammate & chip stay confined.
+  const owner = open('/tmp/preview/mock.html:12:4', 'runtime:studio', client, {
+    allowHostFiles: true
+  })
+  await vi.waitFor(() => expect(owner.pushed).toHaveLength(1))
+  expect(owner.toasts).toEqual([])
   expect(seenParams[0]).toEqual({
     worktree: 'id:bot-home',
-    pathText: '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html',
+    pathText: '/tmp/preview/mock.html',
     crossWorkspace: true
   })
   expect(seenParams[0]).not.toHaveProperty('existenceOnly')
-  expect(mock.pushed[0]?.params).toEqual({
+  expect(owner.pushed[0]?.params).toEqual({
     hostId: 'host-1',
     executionHost: 'runtime:studio',
     worktreeId: 'bot-home',
     source: 'terminalArtifact',
-    absolutePath: '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html',
+    absolutePath: '/tmp/preview/mock.html',
     grantId: 'grant-mock-1',
-    pathText: '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html',
+    pathText: '/tmp/preview/mock.html',
     readOnly: '1',
     name: 'mock.html',
     line: '12',
     column: '4'
   })
+
+  const shareViewer: Bot['shareViewer'] = {
+    accountId: 'acct-teammate',
+    ownerName: 'owner@example.com',
+    teammates: []
+  }
+  const teammate = open('/tmp/preview/mock.html:12:4', undefined, client, {
+    allowHostFiles: true,
+    shareViewer
+  })
+  await vi.waitFor(() => expect(teammate.toasts).toEqual(["{{path}} isn't in this bot's folder"]))
+  expect(teammate.pushed).toEqual([])
+
+  const linksChip = open('/tmp/preview/mock.html:12:4', undefined, client)
+  await vi.waitFor(() => expect(linksChip.toasts).toEqual(["{{path}} isn't in this bot's folder"]))
+  expect(linksChip.pushed).toEqual([])
+  expect(seenParams[1]).toMatchObject({ existenceOnly: true })
+  expect(seenParams[2]).toMatchObject({ existenceOnly: true })
+
+  // Encoded colon in file:// URI preserves the literal filename instead of splitting :123 as a line.
+  const encodedColon = open('file:///tmp/name%3A123', undefined, client, { allowHostFiles: true })
+  await vi.waitFor(() => expect(encodedColon.pushed).toHaveLength(1))
+  expect(seenParams[3]).toEqual({
+    worktree: 'id:bot-home',
+    pathText: '/tmp/name:123',
+    crossWorkspace: true
+  })
+  expect(encodedColon.pushed[0]?.params).toMatchObject({
+    source: 'terminalArtifact',
+    absolutePath: '/tmp/name:123',
+    grantId: 'grant-mock-1',
+    name: 'name:123'
+  })
+  expect(encodedColon.pushed[0]?.params.line).toBeUndefined()
 
   const siblingWorkspace = open('/repos/app/report.md', undefined, client, { allowHostFiles: true })
   await vi.waitFor(() => expect(siblingWorkspace.pushed).toHaveLength(1))
@@ -207,21 +266,25 @@ it('opens outside-bot-folder host paths as terminalArtifact previews for owner c
     expect(sshRefused.toasts).toEqual([SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE])
   )
   expect(sshRefused.pushed).toEqual([])
+
+  const rawRefused = open('/tmp/raw/error.html', undefined, client, { allowHostFiles: true })
+  await vi.waitFor(() => expect(rawRefused.toasts).toEqual(["Couldn't open /tmp/raw/error.html"]))
+  expect(rawRefused.pushed).toEqual([])
 })
 
-it('keeps shared-bot teammates and Links chips confined with existenceOnly and never mints grants', async () => {
+it('limits the attachment-store route to attachment cards and preserves shared preview confinement', async () => {
+  const storePath = '/store/agent-session-attachments/12345678-1234-1234-1234-123456789012/doc.md'
   const seenParams: Record<string, unknown>[] = []
   const client: MobileFilePreviewRpcSender = {
     sendRequest: async (_method, params) => {
-      const record = toRecord(params)
-      seenParams.push(record)
+      seenParams.push(toRecord(params))
       return {
         id: 'r',
         ok: true,
         result: {
           worktree: 'bot-home',
           relativePath: null,
-          absolutePath: String(record.pathText ?? ''),
+          absolutePath: storePath,
           exists: true,
           isDirectory: false
         }
@@ -234,25 +297,124 @@ it('keeps shared-bot teammates and Links chips confined with existenceOnly and n
     teammates: []
   }
 
-  const teammate = open(
-    '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html',
-    undefined,
+  // Real attachment cards open via chatAttachment with zero resolver calls, carrying confined for shareViewer.
+  const ownerAttachment = open(storePath, undefined, client, { attachment: true })
+  expect(ownerAttachment.pushed[0]?.params).toMatchObject({
+    source: 'chatAttachment',
+    absolutePath: storePath
+  })
+  expect(ownerAttachment.pushed[0]?.params.confined).toBeUndefined()
+
+  const sharedAttachment = open(storePath, undefined, client, { attachment: true, shareViewer })
+  expect(sharedAttachment.pushed[0]?.params).toMatchObject({
+    source: 'chatAttachment',
+    absolutePath: storePath,
+    confined: '1'
+  })
+  expect(seenParams).toHaveLength(0)
+
+  // Shared preview route normalization retains confined: '1', blocking nested host-file resolution with zero RPCs.
+  const normalized = normalizeMobileFilePreviewRouteParams(
+    sharedAttachment.pushed[0]!.params,
+    (_key, fallback) => fallback
+  )
+  expect(normalized.ok).toBe(true)
+  if (!normalized.ok) {
+    throw new Error('Expected valid chatAttachment route')
+  }
+  expect(normalized.params.confined).toBe('1')
+  const nested = await resolveMobileMarkdownHostFileLink(
     client,
-    { allowHostFiles: true, shareViewer }
+    normalized.params,
+    'file:///tmp/out.html'
   )
-  await vi.waitFor(() => expect(teammate.toasts).toEqual(["{{path}} isn't in this bot's folder"]))
-  expect(teammate.pushed).toEqual([])
+  expect(nested.ok).toBe(false)
+  expect(seenParams).toHaveLength(0)
 
-  const linksChip = open(
-    '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html',
-    undefined,
-    client
+  // Links chips and shared markdown links matching the attachment-store pattern cannot bypass confinement.
+  const chip = open(storePath, undefined, client)
+  await vi.waitFor(() => expect(chip.toasts).toEqual(["{{path}} isn't in this bot's folder"]))
+  expect(chip.pushed).toEqual([])
+
+  const sharedMarkdown = open(storePath, undefined, client, {
+    allowHostFiles: true,
+    shareViewer
+  })
+  await vi.waitFor(() =>
+    expect(sharedMarkdown.toasts).toEqual(["{{path}} isn't in this bot's folder"])
   )
-  await vi.waitFor(() => expect(linksChip.toasts).toEqual(["{{path}} isn't in this bot's folder"]))
-  expect(linksChip.pushed).toEqual([])
-
+  expect(sharedMarkdown.pushed).toEqual([])
   expect(seenParams).toHaveLength(2)
   for (const params of seenParams) {
     expect(params).toMatchObject({ existenceOnly: true })
   }
+})
+
+it('rejects unknown openTarget, empty grants, and malformed readOnly, allowing legacy fallback only when openTarget is absent', async () => {
+  for (const badResult of [
+    {
+      worktree: 'bot-home',
+      relativePath: 'fallback.md',
+      absolutePath: '/tmp/preview/mock.html',
+      exists: true,
+      isDirectory: false,
+      openTarget: { kind: 'unknown' }
+    },
+    {
+      worktree: 'bot-home',
+      relativePath: null,
+      absolutePath: '/tmp/preview/mock.html',
+      exists: true,
+      isDirectory: false,
+      openTarget: {
+        kind: 'absolute-file',
+        absolutePath: '/tmp/preview/mock.html',
+        grantId: ''
+      }
+    },
+    {
+      worktree: 'bot-home',
+      relativePath: null,
+      absolutePath: '/tmp/preview/mock.html',
+      exists: true,
+      isDirectory: false,
+      openTarget: {
+        kind: 'absolute-file',
+        absolutePath: '/tmp/preview/mock.html',
+        grantId: 'grant-1',
+        readOnly: 'true'
+      }
+    }
+  ]) {
+    const client: MobileFilePreviewRpcSender = {
+      sendRequest: async () => ({ id: 'r-bad', ok: true, result: badResult })
+    }
+    const rejected = open('/tmp/preview/mock.html', undefined, client, { allowHostFiles: true })
+    await vi.waitFor(() =>
+      expect(rejected.toasts).toEqual(["Couldn't open /tmp/preview/mock.html"])
+    )
+    expect(rejected.pushed).toEqual([])
+  }
+
+  const legacyClient: MobileFilePreviewRpcSender = {
+    sendRequest: async () => ({
+      id: 'r-legacy',
+      ok: true,
+      result: {
+        worktree: 'bot-home',
+        relativePath: 'legacy.md',
+        absolutePath: '/bots/home/legacy.md',
+        exists: true,
+        isDirectory: false
+      }
+    })
+  }
+  const legacy = open('/bots/home/legacy.md', undefined, legacyClient, { allowHostFiles: true })
+  await vi.waitFor(() => expect(legacy.pushed).toHaveLength(1))
+  expect(legacy.pushed[0]?.params).toMatchObject({
+    worktreeId: 'bot-home',
+    source: 'worktree',
+    relativePath: 'legacy.md',
+    name: 'legacy.md'
+  })
 })

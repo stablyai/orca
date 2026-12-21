@@ -4,7 +4,8 @@ import { routeMarkdownHref } from './markdown-href-routing'
 import {
   detectFilePathSegments,
   isFilePathCodeSpan,
-  resolveFilePathCodeSpan
+  resolveFilePathCodeSpan,
+  splitFilePathLineSuffix
 } from './markdown-file-path-detection'
 
 function linkedPaths(text: string): string[] {
@@ -76,28 +77,48 @@ describe('detectFilePathSegments', () => {
     expect(linkedPaths('src/a.ts_bak src/a.ts~ src/a.tsü')).toEqual([])
   })
 
-  it('links bare file:// URIs while leaving non-file URLs and invalid file URIs plain', () => {
-    const noticeMock = 'file:///home/brennan/orca-qa/consent-reland/notice-mock/mock.html'
-    expect(linkedPaths(`Open ${noticeMock} to review`)).toEqual([
-      '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html'
+  it('links bare file:// URIs while preserving encoded colons and leaving non-file or invalid URIs plain', () => {
+    const demoMock = 'file:///workspace/demo/mock.html'
+    expect(linkedPaths(`Open ${demoMock} to review`).map(splitFilePathLineSuffix)).toEqual([
+      { path: '/workspace/demo/mock.html', line: null, column: null }
     ])
-    expect(linkedPaths(`See (${noticeMock}).`)).toEqual([
-      '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html'
-    ])
-    expect(linkedPaths(`Check ${noticeMock}:42:7 and file:///home/brennan/a.ts#L12`)).toEqual([
-      '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html:42:7',
-      '/home/brennan/a.ts:12'
+    expect(linkedPaths(`See (${demoMock}).`).map(splitFilePathLineSuffix)).toEqual([
+      { path: '/workspace/demo/mock.html', line: null, column: null }
     ])
     expect(
-      linkedPaths('Windows file:///C:/Users/me/mock.html and file:///home/me/my%20file.html')
-    ).toEqual(['C:/Users/me/mock.html', '/home/me/my file.html'])
-    expect(linkedPaths(`Compare ${noticeMock} with src/app.ts`)).toEqual([
-      '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html',
-      'src/app.ts'
+      linkedPaths(`Check ${demoMock}:42:7 and file:///tmp/preview/a.ts#L12`).map(
+        splitFilePathLineSuffix
+      )
+    ).toEqual([
+      { path: '/workspace/demo/mock.html', line: 42, column: 7 },
+      { path: '/tmp/preview/a.ts', line: 12, column: null }
     ])
     expect(
       linkedPaths(
-        'Ignore file:/// file:///home/brennan/ file://remote.example/etc/passwd https://example.com/mock.html http://localhost:3000/mock.html mailto:a@b.com https://example.com/file:///a/b.html'
+        'Open file:///tmp/name%3A123 and file:///tmp/name%3A123:42:7 and file:///tmp/name%3A123#L12'
+      ).map(splitFilePathLineSuffix)
+    ).toEqual([
+      { path: '/tmp/name:123', line: null, column: null },
+      { path: '/tmp/name:123', line: 42, column: 7 },
+      { path: '/tmp/name:123', line: 12, column: null }
+    ])
+    expect(
+      linkedPaths('Windows file:///C:/Users/demo/mock.html and file:///tmp/my%20file.html').map(
+        splitFilePathLineSuffix
+      )
+    ).toEqual([
+      { path: 'C:/Users/demo/mock.html', line: null, column: null },
+      { path: '/tmp/my file.html', line: null, column: null }
+    ])
+    expect(linkedPaths(`Compare ${demoMock} with src/app.ts`).map(splitFilePathLineSuffix)).toEqual(
+      [
+        { path: '/workspace/demo/mock.html', line: null, column: null },
+        { path: 'src/app.ts', line: null, column: null }
+      ]
+    )
+    expect(
+      linkedPaths(
+        'Ignore file:/// file:///tmp/preview/ file://remote.example/etc/passwd https://example.com/mock.html http://localhost:3000/mock.html mailto:a@b.com https://example.com/file:///a/b.html'
       )
     ).toEqual([])
   })
@@ -127,18 +148,29 @@ describe('isFilePathCodeSpan', () => {
     }
   })
 
-  it('resolves file:// inline code spans and routes explicit file:// markdown links', () => {
-    const noticeMock = 'file:///home/brennan/orca-qa/consent-reland/notice-mock/mock.html'
-    expect(isFilePathCodeSpan(noticeMock)).toBe(true)
-    expect(resolveFilePathCodeSpan(noticeMock)).toBe(
-      '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html'
-    )
-    expect(resolveFilePathCodeSpan(`${noticeMock}#L12`)).toBe(
-      '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html:12'
-    )
+  it('resolves file:// inline code spans with encoded colons and routes explicit file:// markdown links', () => {
+    const demoMock = 'file:///workspace/demo/mock.html'
+    expect(isFilePathCodeSpan(demoMock)).toBe(true)
+    expect(splitFilePathLineSuffix(resolveFilePathCodeSpan(demoMock) ?? '')).toEqual({
+      path: '/workspace/demo/mock.html',
+      line: null,
+      column: null
+    })
+    expect(splitFilePathLineSuffix(resolveFilePathCodeSpan(`${demoMock}#L12`) ?? '')).toEqual({
+      path: '/workspace/demo/mock.html',
+      line: 12,
+      column: null
+    })
+    expect(
+      splitFilePathLineSuffix(resolveFilePathCodeSpan('file:///tmp/name%3A123') ?? '')
+    ).toEqual({
+      path: '/tmp/name:123',
+      line: null,
+      column: null
+    })
     for (const invalid of [
       'file:///',
-      'file:///home/brennan/',
+      'file:///tmp/preview/',
       'file://remote.example/etc/passwd',
       'https://example.com/mock.html'
     ]) {
@@ -146,17 +178,17 @@ describe('isFilePathCodeSpan', () => {
       expect(isFilePathCodeSpan(invalid)).toBe(false)
     }
 
-    const tree = parseMobileMarkdownTree(`[Notice mock](${noticeMock}) and <${noticeMock}>`, false)
+    const tree = parseMobileMarkdownTree(`[Demo mock](${demoMock}) and <${demoMock}>`, false)
     const paragraph = tree.children[0]
     expect(paragraph?.type).toBe('paragraph')
     const hrefs =
       paragraph?.type === 'paragraph'
         ? paragraph.children.flatMap((child) => (child.type === 'link' ? [child.url] : []))
         : []
-    expect(hrefs).toEqual([noticeMock, noticeMock])
+    expect(hrefs).toEqual([demoMock, demoMock])
     expect(hrefs.map(routeMarkdownHref)).toEqual([
-      { kind: 'file', pathText: '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html' },
-      { kind: 'file', pathText: '/home/brennan/orca-qa/consent-reland/notice-mock/mock.html' }
+      { kind: 'file', pathText: '/workspace/demo/mock.html' },
+      { kind: 'file', pathText: '/workspace/demo/mock.html' }
     ])
   })
 })

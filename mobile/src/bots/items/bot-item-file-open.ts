@@ -20,9 +20,10 @@ import {
   isWindowsAbsolutePathLike
 } from '../../../../src/shared/file-access/cross-platform-path'
 import type { Bot } from '../../../../src/shared/bot-types'
+import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
 import { readListedHostBots } from '../host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../host-bots-read'
-import { resolveBotFolderFile, resolveBotItemHostFile } from './bot-item-file-resolve'
+import { resolveBotFolderFile } from './bot-item-file-resolve'
 
 // Only the latest tap's host answer opens or toasts, so a second tap while one is out doesn't stack previews.
 let latestTap = 0
@@ -30,6 +31,8 @@ let latestTap = 0
 export type OpenBotItemFileOptions = {
   /** Owner item comments and description can open host files outside bot folders; Links chips and shared-bot teammates keep this false. */
   allowHostFiles?: boolean
+  /** True only for committed comment attachment cards; markdown links and Links chips cannot take the attachment-store route. */
+  attachment?: boolean
 }
 
 export type BotItemFileOpener = (path: string, options?: OpenBotItemFileOptions) => void
@@ -66,11 +69,12 @@ export function openBotItemFile(
   const { path, router, client, hostId, executionHost, worktreeId, t, toast, onRequestClose } =
     input
   const allowHostFiles = input.allowHostFiles === true && !input.shareViewer
+  const confinedParams = input.shareViewer ? { confined: '1' as const } : {}
   const tap = ++latestTap
   const relayed =
     executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? executionHost : undefined
-  // A comment's file opens from the bot host's attachment store, as in chat.
-  if (isChatAttachmentStorePath(path)) {
+  // Only actual attachment cards open from the bot host's attachment store; markdown links and chips stay subject to folder checks.
+  if (input.attachment === true && isChatAttachmentStorePath(path)) {
     navigateToMobileFilePreview(
       router,
       {
@@ -78,14 +82,16 @@ export function openBotItemFile(
         ...workspaceRouteParams(relayed),
         worktreeId,
         source: 'chatAttachment',
-        absolutePath: path
+        absolutePath: path,
+        ...confinedParams
       },
       { embedded: true, onRequestClose }
     )
     return
   }
-  // `notes.md:12` opens notes.md at line 12.
+  // `notes.md:12` opens notes.md at line 12; `file:///` URIs decode once while preserving encoded colons.
   const { path: filePath, line, column } = splitFilePathLineSuffix(path)
+  const displayPath = /^file:\//i.test(path) ? filePath : path
   const openInFolder = (folderWorktreeId: string, relativePath: string): void =>
     navigateToMobileFilePreview(
       router,
@@ -95,6 +101,7 @@ export function openBotItemFile(
         worktreeId: folderWorktreeId,
         relativePath,
         name: displayNameFromPreviewPath(relativePath),
+        ...confinedParams,
         ...(line !== null ? { line: String(line) } : {}),
         ...(column !== null ? { column: String(column) } : {})
       },
@@ -109,45 +116,45 @@ export function openBotItemFile(
       toast(t('common.waitingForHost', 'Waiting for host…'))
       return
     }
-    void resolveBotItemHostFile(client, worktreeId, filePath).then((found) => {
-      if (tap !== latestTap || !input.current()) {
-        return
+    void resolveMobileMarkdownHostFileLink(
+      client,
+      {
+        hostId,
+        ...workspaceRouteParams(relayed),
+        worktreeId,
+        source: 'worktree'
+      },
+      path
+    ).then(
+      (result) => {
+        if (tap !== latestTap || !input.current()) {
+          return
+        }
+        if (result.ok) {
+          navigateToMobileFilePreview(router, result.href.params, {
+            embedded: true,
+            onRequestClose
+          })
+        } else {
+          toast(result.message)
+        }
+      },
+      () => {
+        if (tap === latestTap && input.current()) {
+          toast(
+            t('files.markdownFileLink.openFailed', "Couldn't open {{path}}", { path: displayPath })
+          )
+        }
       }
-      if (found.kind === 'file') {
-        openInFolder(found.worktreeId, found.relativePath)
-      } else if (found.kind === 'grant') {
-        navigateToMobileFilePreview(
-          router,
-          {
-            hostId,
-            ...workspaceRouteParams(relayed),
-            worktreeId: found.worktreeId,
-            source: 'terminalArtifact',
-            absolutePath: found.absolutePath,
-            grantId: found.grantId,
-            pathText: filePath,
-            ...(found.readOnly ? { readOnly: '1' as const } : {}),
-            name: displayNameFromPreviewPath(found.absolutePath),
-            ...(line !== null ? { line: String(line) } : {}),
-            ...(column !== null ? { column: String(column) } : {})
-          },
-          { embedded: true, onRequestClose }
-        )
-      } else if (found.kind === 'missing') {
-        toast(t('files.markdownFileLink.notFound', 'File not found on host: {{path}}', { path }))
-      } else if (found.kind === 'directory') {
-        toast(t('files.markdownFileLink.directory', 'Cannot open directory: {{path}}', { path }))
-      } else {
-        toast(
-          found.message ??
-            t('files.markdownFileLink.openFailed', "Couldn't open {{path}}", { path })
-        )
-      }
-    })
+    )
     return
   }
   const refuse = (): void =>
-    toast(t('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", { path }))
+    toast(
+      t('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", {
+        path: displayPath
+      })
+    )
   if (!isRuntimePathAbsolute(filePath) && !isWindowsAbsolutePathLike(filePath)) {
     refuse()
     return
@@ -174,15 +181,23 @@ export function openBotItemFile(
         t(
           'bots.items.link.fileInOtherWorkspace',
           "{{path}} isn't in this bot's folder. Open it from its workspace's Files.",
-          { path }
+          { path: displayPath }
         )
       )
     } else if (found.kind === 'missing') {
-      toast(t('files.markdownFileLink.notFound', 'File not found on host: {{path}}', { path }))
+      toast(
+        t('files.markdownFileLink.notFound', 'File not found on host: {{path}}', {
+          path: displayPath
+        })
+      )
     } else if (found.kind === 'directory') {
-      toast(t('files.markdownFileLink.directory', 'Cannot open directory: {{path}}', { path }))
+      toast(
+        t('files.markdownFileLink.directory', 'Cannot open directory: {{path}}', {
+          path: displayPath
+        })
+      )
     } else {
-      toast(t('files.markdownFileLink.openFailed', "Couldn't open {{path}}", { path }))
+      toast(t('files.markdownFileLink.openFailed', "Couldn't open {{path}}", { path: displayPath }))
     }
   })
 }

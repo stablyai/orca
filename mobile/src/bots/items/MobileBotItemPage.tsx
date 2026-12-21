@@ -176,8 +176,12 @@ export function MobileBotItemPage({
   })
   const commentField = useRef<TextInputInstance>(null)
   const allowHostFiles = !bot.shareViewer
-  // Links chips stay confined to bot folders; owner comments and description match desktop & chat.
+  // Links stay confined, attachment cards use the store route, and owner comments open host files.
   const openLinkFile = useCallback((path: string) => onOpenFile(path), [onOpenFile])
+  const openAttachmentFile = useCallback(
+    (path: string) => onOpenFile(path, { attachment: true }),
+    [onOpenFile]
+  )
   const openCommentFile = useCallback(
     (path: string) => onOpenFile(path, { allowHostFiles }),
     [onOpenFile, allowHostFiles]
@@ -346,7 +350,7 @@ export function MobileBotItemPage({
                   item={item}
                   events={view.events}
                   botName={item.owner.name ?? bot.name}
-                  attachments={{ client, onOpenFile: openLinkFile }}
+                  attachments={{ client, onOpenFile: openAttachmentFile }}
                   botAvatar={mobileBotAvatarSource(bot)}
                   pending={pending}
                   onReveal={jump.center}

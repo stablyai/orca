@@ -13,7 +13,7 @@ import { resolveMobileMarkdownHostFileLink } from './mobile-markdown-host-file-l
 
 function linkScopeKey(linkParams: MobileFilePreviewRouteParams | null): string {
   return linkParams
-    ? `${linkParams.hostId}\0${linkParams.executionHost ?? ''}\0${linkParams.worktreeId}\0${linkParams.source ?? ''}\0${linkParams.relativePath ?? linkParams.absolutePath ?? ''}`
+    ? `${linkParams.hostId}\0${linkParams.executionHost ?? ''}\0${linkParams.worktreeId}\0${linkParams.source ?? ''}\0${linkParams.relativePath ?? linkParams.absolutePath ?? ''}\0${linkParams.confined ?? ''}`
     : ''
 }
 
@@ -79,6 +79,15 @@ export function useMobileMarkdownFileLinkOpener({
     if (directHref) {
       requestSeqRef.current += 1
       current.pushPreviewRoute(directHref)
+      return
+    }
+    if (params.confined === '1') {
+      requestSeqRef.current += 1
+      current.onOpenFailed(
+        translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", {
+          path: pathText
+        })
+      )
       return
     }
     if (!capturedClient) {

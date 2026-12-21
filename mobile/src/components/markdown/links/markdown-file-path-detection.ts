@@ -1,9 +1,6 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
-import {
-  formatFileLinkLocation,
-  parseFileLinkLocation
-} from '../../../../../src/shared/file-links/file-link-location'
+import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
@@ -122,12 +119,18 @@ function hasMidTokenAt(candidate: string): boolean {
   return /[^\\/]@/.test(candidate)
 }
 
-// Split trailing numeric :line(:col); preserve Windows drive colon.
+// Split trailing numeric :line(:col); preserve Windows drive colons and encoded file: URI colons.
 export function splitFilePathLineSuffix(pathText: string): {
   path: string
   line: number | null
   column: number | null
 } {
+  if (/^file:\//i.test(pathText)) {
+    const fileUri = parseTerminalFileUriDestination(pathText)
+    if (fileUri) {
+      return { path: fileUri.pathText, line: fileUri.line, column: fileUri.column }
+    }
+  }
   const parsed = parseFileLinkLocation(pathText)
   if (!parsed || (parsed.line === null && parsed.column === null)) {
     return { path: pathText, line: null, column: null }
@@ -140,6 +143,9 @@ export function splitFilePathLineSuffix(pathText: string): {
 }
 
 function isOpenablePath(pathText: string): boolean {
+  if (pathText.includes('://')) {
+    return false
+  }
   const { path: candidate } = splitFilePathLineSuffix(pathText)
   if (candidate.includes('://') || hasMidTokenAt(candidate)) {
     return false
@@ -235,7 +241,7 @@ export function detectFilePathSegments(text: string): FilePathSegment[] {
     segments.push({
       type: 'file',
       value: link.displayText,
-      path: formatFileLinkLocation(link)
+      path: link.displayText
     })
     lastIndex = link.endIndex
   }
@@ -253,7 +259,7 @@ export function resolveFilePathCodeSpan(code: string): string | null {
   }
   if (/^file:\//i.test(trimmed)) {
     const link = parseTerminalFileUriDestination(trimmed)
-    return link && !/[\\/]$/.test(link.pathText) ? formatFileLinkLocation(link) : null
+    return link && !/[\\/]$/.test(link.pathText) ? trimmed : null
   }
   if (trimmed.includes('://') || hasMidTokenAt(trimmed)) {
     return null
