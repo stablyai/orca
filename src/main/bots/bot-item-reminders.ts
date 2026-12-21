@@ -1,6 +1,6 @@
 import { ItemReminderSchedule } from './item-reminder-schedule'
 import { verifyReadBackQuestions } from './bot-item-question-receipt'
-import { deliverItemReminder } from './bot-item-reminder-mail'
+import { deliverItemReminder, ensureReminderTables } from './bot-item-reminder-mail'
 import { createHash } from 'node:crypto'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -39,14 +39,7 @@ export class ItemReminders {
   private database() {
     const db = this.host.db()
     if (this.initialized !== db) {
-      db.db.exec(`CREATE TABLE IF NOT EXISTS item_reminders(
- mail TEXT PRIMARY KEY, uid TEXT NOT NULL, event INTEGER NOT NULL, bot TEXT NOT NULL,
- facts TEXT NOT NULL, due INTEGER NOT NULL, delivery TEXT NOT NULL,
- covered_by TEXT, verification TEXT NOT NULL DEFAULT 'pending_verification', UNIQUE(uid,event));
- CREATE INDEX IF NOT EXISTS item_reminders_due ON item_reminders(bot,delivery,due);
- CREATE TABLE IF NOT EXISTS item_reply_receipts(
- mail TEXT NOT NULL, thread TEXT NOT NULL, turn TEXT NOT NULL, reply TEXT NOT NULL,
- message TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(thread,message), UNIQUE(reply))`)
+      ensureReminderTables(db)
       this.initialized = db
     }
     return db
@@ -175,7 +168,11 @@ export class ItemReminders {
         const event: Reminder = JSON.parse(String(row.facts))
         if (!this.live(event)) {
           if (this.activeBot() && this.host.removed?.(event)) {
-            db.db.prepare("UPDATE item_reminders SET delivery='stale' WHERE mail=?").run(mail)
+            db.db
+              .prepare(
+                "UPDATE item_reminders SET delivery='stale' WHERE mail=? AND delivery IN ('waiting','wake_pending')"
+              )
+              .run(mail)
           }
           continue
         }

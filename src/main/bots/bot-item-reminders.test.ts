@@ -216,9 +216,20 @@ it('recovers committed reminders once and only closes on evidence for that poste
     expect(wakes).toHaveLength(1)
     mailIds = []
     store.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' }, 30)
+    await queue.drain(1200030)
+    expect(
+      db.db
+        .prepare("SELECT id FROM messages WHERE read=0 AND delivery_contract='current_delivery'")
+        .all()
+    ).toHaveLength(2)
     live = { ...binding, createdAt: 2 }
     expect(await queue.drain(1200030)).toBeUndefined()
-    expect(wakes).toHaveLength(1)
+    expect(wakes).toHaveLength(2)
+    expect(
+      db.db
+        .prepare("SELECT id FROM messages WHERE read=0 AND delivery_contract='current_delivery'")
+        .all()
+    ).toEqual([{ id: row.id }])
   } finally {
     store.dispose()
     db.close()

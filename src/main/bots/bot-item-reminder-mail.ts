@@ -5,6 +5,23 @@ import { slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { Reminder } from './bot-item-reminders'
 
+export function ensureReminderTables(db: OrchestrationDb) {
+  db.db.exec(`CREATE TABLE IF NOT EXISTS item_reminders(
+ mail TEXT PRIMARY KEY, uid TEXT NOT NULL, event INTEGER NOT NULL, bot TEXT NOT NULL,
+ facts TEXT NOT NULL, due INTEGER NOT NULL, delivery TEXT NOT NULL,
+ covered_by TEXT, verification TEXT NOT NULL DEFAULT 'pending_verification', UNIQUE(uid,event));
+ CREATE TRIGGER IF NOT EXISTS retire_stale_item_reminder AFTER UPDATE OF delivery ON item_reminders
+ WHEN NEW.delivery='stale' AND OLD.delivery='wake_pending'
+ BEGIN
+   UPDATE messages SET delivery_contract='audit_only'
+   WHERE id=NEW.mail AND from_handle='${BOT_ITEM_MAIL_SENDER}' AND read=0 AND delivery_contract='current_delivery';
+ END;
+ CREATE INDEX IF NOT EXISTS item_reminders_due ON item_reminders(bot,delivery,due);
+ CREATE TABLE IF NOT EXISTS item_reply_receipts(
+ mail TEXT NOT NULL, thread TEXT NOT NULL, turn TEXT NOT NULL, reply TEXT NOT NULL,
+ message TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(thread,message), UNIQUE(reply))`)
+}
+
 export async function deliverItemReminder(
   db: OrchestrationDb,
   mail: string,
@@ -56,5 +73,10 @@ export async function deliverItemReminder(
   if (!stored.read) {
     await wake(to)
   }
-  db.db.prepare("UPDATE item_reminders SET delivery='mailed' WHERE mail=?").run(mail)
+  // A settled wake can still have parked the mail or queued a later pass.
+  db.db
+    .prepare(`UPDATE item_reminders SET delivery='mailed'
+    WHERE mail=? AND delivery='wake_pending'
+    AND EXISTS (SELECT 1 FROM messages WHERE id=? AND read=1 AND from_handle=? AND to_handle=?)`)
+    .run(mail, mail, BOT_ITEM_MAIL_SENDER, to)
 }

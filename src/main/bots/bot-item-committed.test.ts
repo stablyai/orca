@@ -66,6 +66,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     scopedPlugin('other-team', { ...scope, slackTeamId: 'T999' })
   ]
   // The fixture implements only the runtime ports used to bind an Item chat to its Slack thread.
+  let roster: Bot[] | undefined
   const host = runtimeBotItems({
     db,
     workRuntime: {
@@ -89,6 +90,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     store: () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the event publisher reads only the owning folder record.
       ({
+        getBots: () => roster,
         getFolderWorkspace: () => ({
           externalConversations: [
             {
@@ -109,6 +111,15 @@ it('forwards committed bot and owner status records only to the scoped worker', 
   })
   let worker: Awaited<ReturnType<typeof startPluginWorker>> | undefined
   try {
+    const binding = {
+      workspaceId,
+      sessionId: actor.chatId,
+      externalId: 'T123:C123:123.456',
+      createdAt: 1
+    }
+    expect(host.threadRemoved('deleted', binding)).toBe(false)
+    roster = []
+    expect(host.threadRemoved('deleted', binding)).toBe(true)
     const entryPath = join(dir, 'worker.mjs')
     await build({
       entryPoints: ['src/main/plugins/workers/plugin-host-entry.ts'],

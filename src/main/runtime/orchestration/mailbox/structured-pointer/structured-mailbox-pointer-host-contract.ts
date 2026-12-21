@@ -3,7 +3,6 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
-import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
@@ -17,6 +16,12 @@ import type {
   JournalMailAttempt,
   JournalMailObservation
 } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+
+export type StructuredPointerTarget = {
+  sessionId: string
+  /** Direct peer mail has no Dispatch; that absence must not prevent worker nudges. */
+  dispatchId: string | null
+}
 
 export type StructuredPointerSendOutcome =
   /** The chat's queue took it, as it takes a person's message sent while the agent works. */

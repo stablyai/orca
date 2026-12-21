@@ -84,8 +84,15 @@ it('recovers only opted-in committed events after lost worker response and lost 
     await expect(new ItemReminders(host).drain(1200010)).rejects.toThrow('lost ack')
     expect(store.pendingReminders(botId)).toHaveLength(1)
     fail = false
+    const queue = new ItemReminders(host)
+    await Promise.all([queue.drain(1200010), queue.drain(1200010)])
+    expect(db.db.prepare('SELECT delivery FROM item_reminders').get()?.delivery).toBe(
+      'wake_pending'
+    )
+    const mail = String(db.db.prepare('SELECT id FROM messages').get()?.id)
+    db.markAsRead([mail], { kind: 'session', sessionId })
     await new ItemReminders(host).drain(1200010)
-    await new ItemReminders(host).drain(1200010)
+    await queue.drain(1200010)
     expect(store.pendingReminders(botId)).toEqual([])
     expect(wakes).toEqual([`orca_session_id:${sessionId}`])
     expect(db.db.prepare('SELECT uid,delivery FROM item_reminders').all()).toEqual([

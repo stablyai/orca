@@ -142,7 +142,11 @@ export function runtimeBotItems(runtime: {
     threadRemoved: (botId: string, binding: ItemThreadBinding) => {
       const store = runtime.store()
       const bot = runtime.bots().find((b) => b.id === botId)
-      if (!store || !bot || bot.paused || !store.getFolderWorkspace?.(bot.folderWorkspaceId)) {
+      if (!bot) {
+        const roster = store?.getBotsIncludingPending?.() ?? store?.getBots?.()
+        return roster !== undefined && !roster.some((entry) => entry.id === botId)
+      }
+      if (!store || bot.paused || !store.getFolderWorkspace?.(bot.folderWorkspaceId)) {
         return false
       }
       const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)

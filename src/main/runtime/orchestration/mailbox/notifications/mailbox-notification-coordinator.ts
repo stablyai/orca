@@ -129,12 +129,16 @@ export class OrchestrationMailboxNotificationCoordinator<
       // Let a check awakened in this drain mark its rows read before the push re-reads them.
       queueMicrotask(() => {
         try {
-          this.deps.deliverForHandle(mailboxHandle, reservedTypes)
-          accepted?.(true)
+          if (!accepted) {
+            return this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+          }
+          offerMailToAnyAgent(mailboxHandle)
+          const lane = this.deps.structuredPointerDelivery
+          const wake = lane?.deliverReminder(mailboxHandle, reservedTypes) ?? Promise.resolve(false)
+          void wake.then(accepted, () => accepted(false))
         } catch (error) {
           if (accepted) {
-            accepted(false)
-            return
+            return accepted(false)
           }
           this.retryFailedNotification(mailboxHandle, escalationId, error)
         }
@@ -272,10 +276,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     forwarded: RoutedOrchestrationMailbox[]
     directTypes?: string[]
   } {
-    if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-      return { mailboxHandle: handle, forwarded: [] }
-    }
-    if (!this.deps.getDb()) {
+    if (handle.startsWith('run:') || handle.startsWith('dispatch:') || !this.deps.getDb()) {
       return { mailboxHandle: handle, forwarded: [] }
     }
     if (!this.deps.hasTerminalHandle(handle)) {
