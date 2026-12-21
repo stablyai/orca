@@ -13,11 +13,16 @@ import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-ho
 import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
 import { grokHookService } from '../../grok/hook-service'
+import { getKiroStandaloneHooksStatus } from '../../kiro/standalone-hooks'
 import { KiroHookService } from '../../kiro/hook-service'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  isAgentHookRowChecked,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
 import {
@@ -431,6 +436,35 @@ describe('hook repairs on disk', () => {
     vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [kiro.remove()])
     return kiro
   }
+
+  it('keeps installed Kiro globals on and removable after restart despite a malformed agent', async () => {
+    const { store } = profile(admitted(['kiro']))
+    const kiro = useKiro()
+    const dir = join(home.path, '.kiro', 'agents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'bad.json'), '{')
+    kiro.install()
+    expect(getKiroStandaloneHooksStatus().state).toBe('installed')
+
+    vi.resetModules()
+    const startup = await import('./managed-agent-hook-startup')
+    const rows = await import('./agent-hook-enable-result')
+    vi.mocked(installManagedAgentHooks).mockImplementation(async () => [kiro.install()])
+    await startup.reconcileStartupManagedAgentHooks({
+      getSettings: store.getSettings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    const [row] = await rows.readAgentHookRows(store, ['kiro'])
+    expect(row).toMatchObject({
+      present: true,
+      failure: { removing: false, status: { detail: 'bad.json is not valid JSON' } }
+    })
+    const selected = isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kiro')
+    expect(isAgentHookRowChecked(selected, row)).toBe(true)
+    await rows.setAgentHookRow(store, { agent: 'kiro', enabled: false })
+    expect(existsSync(getKiroStandaloneHooksStatus().configPath)).toBe(false)
+  })
 
   it('removes known Kiro hooks despite a malformed custom agent', async () => {
     const { store } = profile(admitted([]))

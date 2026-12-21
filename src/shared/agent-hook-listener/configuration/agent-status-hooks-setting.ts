@@ -50,6 +50,16 @@ export function isAgentStatusHooksEnabledForAgent(
   )
 }
 
+export function isAgentHookRowChecked(
+  selected: boolean,
+  state?: { present: boolean | null; failure?: { removing: boolean } }
+): boolean {
+  if (selected && state?.present) {
+    return true
+  }
+  return state?.failure ? state.failure.removing : selected && state?.present !== false
+}
+
 // Explicit enable also repairs a wiped hook config.
 export function needsFullHookReconcile(
   before: NonNullable<AgentStatusHooksSettings>,
