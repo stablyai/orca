@@ -1,3 +1,5 @@
+import { ownRetainedString } from '../../text/own-retained-string'
+
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
 const RIGHT_BRACKET_CODE_UNIT = 0x5d
@@ -94,16 +96,27 @@ export function extractLastOscTitle(data: string): string | null {
     }
     searchStart = parsed.nextIndex
   }
-  return last
+  // The last title can outlive the PTY chunk in terminal state and snapshots.
+  return last !== null && data.length > MAX_OSC_TITLE_CHARS ? ownRetainedString(last) : last
 }
 
 export function extractAllOscTitles(data: string): string[] {
-  return scanAllOscTitles(data, (title) => title)
+  const titles = scanAllOscTitles(data, (title) => title)
+  if (data.length > MAX_OSC_TITLE_CHARS && titles.length > 0) {
+    const last = titles.length - 1
+    titles[last] = ownRetainedString(titles[last])
+  }
+  return titles
 }
 
 /** Every complete OSC title with the offset just past it, for ordering titles against other events. */
 export function extractAllOscTitleEntries(data: string): { title: string; end: number }[] {
-  return scanAllOscTitles(data, (title, end) => ({ title, end }))
+  const entries = scanAllOscTitles(data, (title, end) => ({ title, end }))
+  const last = entries.at(-1)
+  if (last && data.length > MAX_OSC_TITLE_CHARS) {
+    last.title = ownRetainedString(last.title)
+  }
+  return entries
 }
 
 function scanAllOscTitles<T>(data: string, make: (title: string, end: number) => T): T[] {
