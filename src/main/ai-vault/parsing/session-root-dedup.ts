@@ -9,6 +9,10 @@ import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-displ
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
+  claudeSessionAliasBeats,
+  claudeSessionAliasKey
+} from '../scanners/claude/claude-session-root-dedup'
+import {
   codexSessionAliasKey,
   codexSessionAliasBeats
 } from '../scanners/codex/codex-session-root-dedup'
@@ -32,6 +36,10 @@ export function sessionAliasKey(session: AiVaultSession): string | null {
   if (session.agent === 'kiro') {
     // Collapse duplicate copies of one session across KIRO_HOME and ~/.kiro on the same host/distro.
     return `kiro\0${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
+  }
+  if (session.agent === 'claude') {
+    const claudeKey = claudeSessionAliasKey(session)
+    return claudeKey ? `claude\0${claudeKey}` : null
   }
   if (session.agent !== 'devin') {
     const codexKey = codexSessionAliasKey(session)
@@ -68,6 +76,9 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
       return candidate.messageCount > best.messageCount
     }
     return candidate.filePath < best.filePath
+  }
+  if (candidate.agent === 'claude') {
+    return claudeSessionAliasBeats(candidate, best)
   }
   if (candidate.agent !== 'devin') {
     return codexSessionAliasBeats(candidate, best)
