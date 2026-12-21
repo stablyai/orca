@@ -4971,21 +4971,6 @@ const ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN = [
   "Use an explicit workspace selector: a headless caller has no current workspace.",
   "Different processes using the same `bot:<name>` share one caller identity.",
   "",
-  "### Granting a sender without sharing the Run",
-  "",
-  "When a scheduler only needs to start and follow up workers, keep the Run yours",
-  "and grant it sender access instead of making it a coordinator:",
-  "",
-  "```text",
-  "ORCA orchestration run-grant-sender --sender bot:dispatcher --run <run_id>",
-  "ORCA orchestration worker-start --run <run_id> --from bot:dispatcher --spec \"<task>\" --worktree id:<workspace_id> --agent <agent>",
-  "ORCA orchestration run-revoke-sender --sender bot:dispatcher --run <run_id>",
-  "```",
-  "",
-  "The sender never reads the Run inbox: its reports still reach you. The grant",
-  "lapses when you stop coordinating the Run; `run-show` lists each sender and",
-  "whether its grant still holds.",
-  "",
 ].join('\n')
 
 // oxfmt-ignore

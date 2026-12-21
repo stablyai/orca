@@ -833,7 +833,6 @@ import {
   RunCreateParams,
   RunCurrentParams,
   RunListParams,
-  RunSenderParams,
   RunShowParams,
   RunUseParams
 } from './orchestration/orchestration-runs-params'
@@ -2291,8 +2290,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.runCreate': RunCreateParams,
   'orchestration.runCurrent': RunCurrentParams,
   'orchestration.runList': RunListParams,
-  'orchestration.runSenderGrant': RunSenderParams,
-  'orchestration.runSenderRevoke': RunSenderParams,
   'orchestration.runShow': RunShowParams,
   'orchestration.runStop': RunStopParams,
   'orchestration.runUse': RunUseParams,

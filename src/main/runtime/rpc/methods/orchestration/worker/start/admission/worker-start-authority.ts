@@ -18,7 +18,6 @@ import { ROOT_DISPATCH_DEPTH } from '../../../../../../../../shared/orchestratio
 import { readCustodyCohort } from '../../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { createHelperStartScope } from './helper-start-scope'
 import { requireOrchestrationAdmission } from '../../../../../../orchestration/addressing/orchestration-admission'
-import { grantedSenderRun } from '../../../../../../orchestration/db/runs/run-sender-grants'
 
 export type WorkerStartRunBinding = { run: RunRow; created: boolean }
 
@@ -50,8 +49,7 @@ export function resolveWorkerStartRun(
       const creator = creatorId ? db.getDispatchContextById(creatorId) : undefined
       const run = creator ? db.getRun(creator.run_id) : undefined
       return creator && run ? { creator, run } : undefined
-    },
-    (runId) => (coordinator ? grantedSenderRun(db, coordinator, runId) : undefined)
+    }
   )
   if (authority) {
     return {
@@ -87,7 +85,7 @@ export function resolveWorkerStartRun(
     return { bindRun: () => (binding ??= bindCurrentOrNew()) }
   }
   throw fenced(
-    'worker-start needs the coordinator bound to the Run, a worker on an active Dispatch in it, or a sender the coordinator granted with run-grant-sender.'
+    'worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it.'
   )
 }
 
@@ -159,8 +157,7 @@ export function qualifyLiveWorkerFollowUp(
       cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host),
       caller: () =>
         liveDispatchCreatorEvaluation(db, resolveDispatchCreator(runtime, from, session)),
-      maxDepth: () => runtime.getNestedWorkerMaxDepth(),
-      granted: (id) => (coordinator ? grantedSenderRun(db, coordinator, id) : undefined)
+      maxDepth: () => runtime.getNestedWorkerMaxDepth()
     })(runId, followUp)
   )
 }

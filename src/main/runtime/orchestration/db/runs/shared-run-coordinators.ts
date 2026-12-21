@@ -55,17 +55,15 @@ export function sharedRunBindings(db: OrchestrationDb, caller: OrchestrationCoor
   )
 }
 
-export function sharedRunBindingKey(caller: OrchestrationCoordinatorKey): string {
-  return caller.orcaSessionId ? `session:${caller.orcaSessionId}` : `pane:${caller.paneKey}`
-}
-
 /** Called inside the Run mutation's transaction; joining never replaces the mailbox consumer. */
 export function joinSharedRun(
   db: OrchestrationDb,
   runId: string,
   caller: OrchestrationCoordinatorKey
 ): boolean {
-  const bindingKey = sharedRunBindingKey(caller)
+  const bindingKey = caller.orcaSessionId
+    ? `session:${caller.orcaSessionId}`
+    : `pane:${caller.paneKey}`
   const existing = sharedRunBindings(db, caller).find((binding) => binding.run_id === runId)
   if (
     existing?.binding_key === bindingKey &&
