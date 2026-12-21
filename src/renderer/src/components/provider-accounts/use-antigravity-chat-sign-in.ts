@@ -94,7 +94,8 @@ const NOT_FOLLOWED: AntigravityChatSignInView = {
   auth: 'unknown',
   error: null,
   openFailed: false,
-  retryIntent: 'signIn'
+  retryIntent: 'signIn',
+  targetAccountId: null
 }
 
 export function useAntigravityChatSignIn(
@@ -152,6 +153,8 @@ export function useAntigravityChatSignInControls(props: {
   const ownFlow = running(flow) && flow.flowId !== null
   const action = signInAction(flow, auth, error)
   const intent = action === 'retry' ? view.retryIntent : action
+  const retryAccountId =
+    action === 'retry' && intent === 'signIn' ? (view.targetAccountId ?? undefined) : undefined
   const line = status === 'known' ? chatSignInLine(flow, auth, openFailed, t) : null
   const verification: AntigravityVerificationTarget | null =
     flow?.phase === 'failed' && flow.verificationRequired
@@ -176,6 +179,7 @@ export function useAntigravityChatSignInControls(props: {
     url: ownFlow && flow?.phase === 'waiting' ? (flow.url ?? null) : null,
     line,
     verification,
+    targetAccountId: view.targetAccountId ?? null,
     requestError: error,
     alert:
       error ??
@@ -194,20 +198,32 @@ export function useAntigravityChatSignInControls(props: {
     recoveryDisabled: props.disabled || pending || otherClients(flow),
     startForAccount: (changeAccount: boolean) => {
       onStart?.()
+      const accountId = changeAccount ? undefined : retryAccountId
       act(() =>
         startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, {
-          openBrowser: false
+          openBrowser: false,
+          accountId
         })
       )
     },
     start: () => {
       onStart?.()
-      act(() => startAntigravityChatSignIn(owner, intent))
+      act(() =>
+        startAntigravityChatSignIn(
+          owner,
+          intent,
+          retryAccountId ? { accountId: retryAccountId } : undefined
+        )
+      )
     },
     /** Signs agy in to another Google account; the host saves both logins. */
     addAccount: () => {
       onStart?.()
       act(() => startAntigravityChatSignIn(owner, 'changeAccount'))
+    },
+    reauthenticate: (accountId: string) => {
+      onStart?.()
+      act(() => startAntigravityChatSignIn(owner, 'signIn', { accountId }))
     },
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
     dismissError: () => clearAntigravityChatSignInError(owner),

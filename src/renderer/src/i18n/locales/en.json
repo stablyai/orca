@@ -28410,7 +28410,12 @@
       "googleVerificationHelp": "Google verification help",
       "copyVerificationLink": "Copy link",
       "verificationLinkMeta": "{{host}} · Verification links expire after a few minutes.",
-      "dismissVerification": "Dismiss"
+      "dismissVerification": "Dismiss",
+      "thisHost": "this host",
+      "systemDefaultNamed": "System default: {{value0}}",
+      "systemDefaultDetail": "Use the Antigravity login on {{value0}}.",
+      "wslReadOnlyDescription": "Uses the default Antigravity login in this WSL distro.",
+      "addWslReadOnly": "Antigravity in WSL uses its system default login."
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

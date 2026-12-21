@@ -19,7 +19,7 @@ export function AntigravityVerificationCallout({
   verification: AntigravityVerificationTarget
   retryDisabled: boolean
   retryError?: string | null
-  onRetry: () => void
+  onRetry?: () => void
   onDismiss?: () => void
   extraAction?: React.ReactNode
   /** Compact layout for inline surfaces like the native-chat sign-in strip. */
@@ -82,16 +82,18 @@ export function AntigravityVerificationCallout({
           label={t('accounts.antigravity.copyVerificationLink', 'Copy link')}
         />
       )}
-      <Button
-        type="button"
-        size="xs"
-        variant={opened || !hasDirectLink ? 'default' : 'outline'}
-        disabled={retryDisabled}
-        onClick={onRetry}
-      >
-        <RefreshCw />
-        {t('accounts.antigravity.signInAgain', 'Sign in again')}
-      </Button>
+      {onRetry ? (
+        <Button
+          type="button"
+          size="xs"
+          variant={opened || !hasDirectLink ? 'default' : 'outline'}
+          disabled={retryDisabled}
+          onClick={onRetry}
+        >
+          <RefreshCw />
+          {t('accounts.antigravity.signInAgain', 'Sign in again')}
+        </Button>
+      ) : null}
       {extraAction}
     </div>
   )

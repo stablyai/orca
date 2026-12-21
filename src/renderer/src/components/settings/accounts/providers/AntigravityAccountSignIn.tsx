@@ -9,21 +9,26 @@ import { AccountSignInRow } from '../sign-in/AccountSignInRow'
 
 export function AntigravityAccountSignIn({
   signIn,
-  busy
+  busy,
+  profileMode = false
 }: {
   signIn: AntigravityChatSignInControls
   busy: boolean
+  profileMode?: boolean
 }) {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
   if (!signIn.ownFlow && !signIn.pending) {
+    // In profile mode, an unowned signIn verification (e.g. after reload) lacks row ownership.
+    const canRetry =
+      !profileMode || signIn.flow?.intent !== 'signIn' || Boolean(signIn.targetAccountId)
     return signIn.verification ? (
       <div className="mb-3" data-account-sign-in="">
         <AntigravityVerificationCallout
           verification={signIn.verification}
           retryDisabled={busy || signIn.signInDisabled}
           retryError={signIn.requestError}
-          onRetry={() => signIn.startForAccount(false)}
+          onRetry={canRetry ? () => signIn.startForAccount(false) : undefined}
           onDismiss={signIn.dismissError}
         />
       </div>

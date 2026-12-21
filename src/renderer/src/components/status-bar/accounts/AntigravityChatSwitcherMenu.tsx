@@ -33,6 +33,8 @@ import type {
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
+import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
+import { AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 
@@ -45,7 +47,7 @@ async function selectChatAccount(
   owner: ChatAccountAction['target'],
   chatAction: ChatAccountAction,
   previous: AntigravityAccountState | null,
-  accountId: string,
+  accountId: string | null,
   t: ReturnType<typeof useTranslate>
 ): Promise<AntigravityAccountState | null | undefined> {
   try {
@@ -127,7 +129,7 @@ export function AntigravityChatSwitcherMenu({
   const { state, activeAccountId, selectedAccountId, refresh, apply, captureSequence } =
     useAgyAccountList(owner, HOST, { follow: true })
 
-  const select = async (accountId: string): Promise<void> => {
+  const select = async (accountId: string | null): Promise<void> => {
     if (switching) {
       return
     }
@@ -143,18 +145,26 @@ export function AntigravityChatSwitcherMenu({
     }
   }
 
+  const profileMode = state?.profileAccounts === true
   const accounts = state?.accounts ?? []
+  const usable = profileMode ? accounts.filter((a) => !a.needsReauth) : accounts
+  const signedOutList = profileMode ? accounts.filter((a) => a.needsReauth) : []
+  const ordered = profileMode ? [...usable, ...signedOutList] : accounts
+  const firstSignedOut = profileMode && signedOutList.length > 0 ? usable.length : -1
+  const current = profileMode ? selectedAccountId : (selectedAccountId ?? activeAccountId)
+  // In profile mode, System default is selectable whenever a saved account (even signed out) is selected.
+  const count = profileMode ? (current !== null || usable.length > 0 ? 2 : 1) : accounts.length
   const control = providerChatAccountControl(
     'antigravity',
     chatAction,
     state !== null,
-    accounts.length,
+    count,
     switching
   )
   if (!control || control.add) {
     return control?.button ?? null
   }
-  const current = selectedAccountId ?? activeAccountId
+  const openSettings = () => openAntigravitySignInSettings(owner)
   return (
     <DropdownMenu
       open={open}
@@ -181,7 +191,22 @@ export function AntigravityChatSwitcherMenu({
           {t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
         </DropdownMenuLabel>
         <div className="max-h-[min(300px,40vh)] overflow-y-auto pb-1 scrollbar-sleek">
-          {accounts.map((account) => {
+          {profileMode ? (
+            <AccountSwitchRowItem
+              key="__system__"
+              label={t('auto.components.status.bar.StatusBar.c676918adc', 'System default')}
+              active={current === null}
+              disabled={switching || current === null}
+              onSelect={(e) => {
+                e.preventDefault()
+                if (current !== null) {
+                  void select(null)
+                }
+              }}
+            />
+          ) : null}
+          {ordered.map((account, index) => {
+            const signedOut = profileMode && account.needsReauth === true
             const active = account.id === current
             const label = getOptionalEmailAccountPrimaryLabel(
               account,
@@ -191,21 +216,34 @@ export function AntigravityChatSwitcherMenu({
             return (
               <AccountSwitchRowItem
                 key={account.id}
+                leading={index === firstSignedOut ? <AccountSwitchSignedOutHeading /> : null}
                 label={label}
                 detail={detail}
                 active={active}
                 paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
-                disabled={switching}
+                disabled={switching || ((profileMode || signedOut) && active)}
                 onSelect={(event) => {
                   event.preventDefault()
-                  void select(account.id)
+                  if (signedOut ? !active : !profileMode || !active) {
+                    void (signedOut ? openSettings() : select(account.id))
+                  }
                 }}
+                action={
+                  signedOut ? (
+                    <InlineUsageSignInAction
+                      accountLabel={label}
+                      isSigningIn={false}
+                      disabled={switching}
+                      onSignIn={openSettings}
+                    />
+                  ) : undefined
+                }
               />
             )
           })}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => openAntigravitySignInSettings(owner)}>
+        <DropdownMenuItem onSelect={openSettings}>
           {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
         </DropdownMenuItem>
       </DropdownMenuContent>

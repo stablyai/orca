@@ -97,7 +97,7 @@ export function claudeAccountCardSignIn({
     return undefined
   }
   return (
-    <ClaudeAccountCardSignedOut
+    <AccountCardSignedOut
       accountLabel={target.label}
       isSigningIn={signingInId === accountId}
       disabled={disabled || signingInId !== null}
@@ -106,14 +106,14 @@ export function claudeAccountCardSignIn({
   )
 }
 
-function ClaudeAccountCardSignedOut({
+export function AccountCardSignedOut({
   accountLabel,
-  isSigningIn,
+  isSigningIn = false,
   disabled,
   onSignIn
 }: {
   accountLabel: string
-  isSigningIn: boolean
+  isSigningIn?: boolean
   disabled: boolean
   onSignIn: () => void
 }): React.JSX.Element {
