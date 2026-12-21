@@ -2,7 +2,6 @@
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { localSenderRole } from '../local-connectors/admission'
-import { asLarkRecord, asLarkString } from './lark-http-transport'
 import { formatLarkListedMessage } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -125,16 +124,6 @@ type HistoryDeps = {
 
 const parseMs = (v?: string): number | undefined =>
   v && Number.isFinite(Number(v)) ? Number(v) : undefined
-
-/** Returns a Feishu history interactive card's title, else "[card]". */
-export function extractCardTitle(content: string | undefined): string {
-  try {
-    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
-    return asLarkString(parsed?.title)?.trim() || '[card]'
-  } catch {
-    return '[card]'
-  }
-}
 
 function formatHistoryMessage(msg: LarkListedMessage): string | null {
   const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
