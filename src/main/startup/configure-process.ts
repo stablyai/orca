@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -128,6 +129,7 @@ function resolvePackagedHome(): string {
 
 export function patchPackagedProcessPath(): void {
   if (!app.isPackaged) {
+    applyWindowsAppPath(process.env, undefined)
     return
   }
 
@@ -193,9 +195,11 @@ export function patchPackagedProcessPath(): void {
   const prepend = prependPaths.filter((path) => !existing.has(path))
   const append = appendPaths.filter((path) => !existing.has(path) && !prepend.includes(path))
 
-  if (prepend.length > 0 || append.length > 0) {
-    process.env[pathKey] = [...prepend, ...currentSegments, ...append].join(pathDelimiter)
-  }
+  const next =
+    prepend.length > 0 || append.length > 0
+      ? [...prepend, ...currentSegments, ...append].join(pathDelimiter)
+      : currentPath
+  applyWindowsAppPath(process.env, next, { lowPrioritySegments: append })
 }
 
 export function configureDevUserDataPath(isDev: boolean): void {

@@ -117,12 +117,14 @@ export type RepositoryApi = {
   getBaseRefDefault: (args: {
     repoId: string
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<BaseRefDefaultResult>
   searchBaseRefs: (args: {
     repoId: string
     query: string
     limit?: number
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
     repoId: string

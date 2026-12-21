@@ -16,6 +16,12 @@ import {
 import { isPermissionError } from '../../filesystem/permission-errors'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
+import {
+  boundWindowsPathEnv,
+  firstWindowsPathKey,
+  isWindowsNoMemoryExitCode,
+  windowsPathLength
+} from '../../../shared/shell/launch/windows-path-budget'
 
 function warnRefused(program: string, why: string, output = ''): void {
   const said = output.trim().replace(/\s+/g, ' ').slice(0, 200)
@@ -77,11 +83,21 @@ export async function readAgentCliVersion(
 ): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
-  const spawnEnv = launch.env ?? process.env
+  const windows = process.platform === 'win32'
+  const spawnEnv = windows ? { ...(launch.env ?? process.env) } : (launch.env ?? process.env)
+  boundWindowsPathEnv(spawnEnv)
+  const effectivePathLength = windows ? windowsPathLength(spawnEnv) : null
+  const pathKey = windows ? firstWindowsPathKey(spawnEnv) : undefined
+  const warn = (why: string, output = ''): void =>
+    warnRefused(
+      input.program,
+      windows ? `${why} (effective PATH length=${effectivePathLength ?? 'unknown'} chars)` : why,
+      output
+    )
   // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
   const absent = await bareCommandAbsentFromSpawnPath(
     launch.program,
-    spawnEnv.PATH ?? spawnEnv.Path,
+    pathKey ? spawnEnv[pathKey] : (spawnEnv.PATH ?? spawnEnv.Path),
     launch.cwd ?? process.cwd(),
     operation?.signal
   )
@@ -93,6 +109,7 @@ export async function readAgentCliVersion(
   try {
     result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
+      ...(windows ? { env: spawnEnv } : {}),
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,
       signal: operation?.signal,
@@ -115,16 +132,16 @@ export async function readAgentCliVersion(
       !(error instanceof Error && 'syscall' in error && String(error.syscall).startsWith('spawn'))
     ) {
       assertStructuredAgentResolutionCurrent(operation)
-      warnRefused(input.program, 'version probe unavailable')
+      warn('version probe unavailable')
       return { version: null }
     }
     const cwdAccessDenied = await cwdDenied(launch.cwd, error)
     assertStructuredAgentResolutionCurrent(operation)
     if (cwdAccessDenied) {
-      warnRefused(input.program, `cannot enter its working directory (${String(error)})`)
+      warn(`cannot enter its working directory (${String(error)})`)
       return { version: null, started: false, cwdAccessDenied }
     }
-    warnRefused(input.program, `did not start (${String(error)})`)
+    warn(`did not start (${String(error)})`)
     return { version: null, started: false }
   }
   assertStructuredAgentResolutionCurrent(operation)
@@ -134,13 +151,15 @@ export async function readAgentCliVersion(
       ? 'timed out'
       : result.outputTruncated
         ? 'printed too much'
-        : `exited ${result.code ?? result.signal}`
-    warnRefused(input.program, why, output)
+        : windows && isWindowsNoMemoryExitCode(result.code)
+          ? `exited ${result.code} (0xC0000017 STATUS_NO_MEMORY; check PATH length against the Windows 32,767-character limit)`
+          : `exited ${result.code ?? result.signal}`
+    warn(why, output)
     return { version: null }
   }
   const version = parseVersion(output)
   if (version === null) {
-    warnRefused(input.program, 'printed no version', output)
+    warn('printed no version', output)
     return { version: null }
   }
   return { version }
