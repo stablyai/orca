@@ -298,7 +298,6 @@
     "git.blame",
     "git.branchCompare",
     "git.branchDiff",
-    "gitcode.testConnection",
     "git.bulkDiscard",
     "git.bulkStage",
     "git.bulkUnstage",
@@ -1366,7 +1365,7 @@
     "worktree.resolveCallerParent"
   ],
   "hostWindow": {
-    "refused": ["gitcode.testConnection", "terminal.reveal"],
+    "refused": ["terminal.reveal"],
     "conditional": {
       "activatesOnlyForCaller": ["worktree.create"],
       "callerNavigation": ["agentSession.reveal", "worktree.activate"],
@@ -1379,6 +1378,7 @@
       "unfocusedInOwnList": ["browser.tabSwitch"],
       "namedTerminal": ["terminal.split"],
       "ownOrShownHostPage": [
+        "gitcode.testConnection",
         "browser.addWordToDictionary",
         "browser.back",
         "browser.capture.start",
