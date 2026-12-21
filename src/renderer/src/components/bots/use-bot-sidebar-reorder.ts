@@ -150,10 +150,12 @@ export function useBotSidebarReorder(
       setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }
   }
+  // Outside Manual a bot drag only moves out to another window, so it has no reorder gap.
   return {
     state: drag.state,
     draggedKeys: batch.keys,
     onHandlePointerDown,
-    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined
+    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined,
+    dropIndicatorY: canReorder ? drag.state.dropIndicatorY : null
   }
 }
