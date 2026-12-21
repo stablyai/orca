@@ -13,15 +13,17 @@ type Slot = { ep: number; last: string | null; b: Cached<Base> | null; g: Cached
 type W<T> = [(v: T) => void, (e: unknown) => void, (() => void)?]
 type Join<T> = (sig: AbortSignal | undefined, onAbort: () => T, onLeave?: () => void) => Promise<T>
 type Cy = { k: string; s: number; ok: boolean; n: number; f: boolean }
+type WMeta = { int: boolean; cancel?: () => boolean; rl?: (ms: number) => void }
 type Fl<T> = {
   k: string
   id: number
   fenced: boolean
-  interactive: boolean
+  w: Set<WMeta>
   cy: Cy | null
   join: Join<Res<T>>
 }
 export type ClaudeDispatchHooks = {
+  checkBeforeSend?: () => void
   onBeforeDispatch: () => void
   onHttpErrorResponse: (response: Response) => (error: OAuthUsageError) => void
 }
@@ -38,6 +40,7 @@ type EpArgs<E extends Ep, T> = { ep: E; k: string; d: string; exp: boolean; gran
   sig?: AbortSignal
   pace?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
+  onRateLimitRetryAt?: (retryAtMs: number) => void
   run: (s: AbortSignal, h: ClaudeDispatchHooks) => Promise<DRes<T>>
 }
 type Cfg<T> = { live: Map<string, Fl<T>>; get: (s: Slot) => Cached<T> | null } & {
@@ -160,34 +163,29 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
     const [g, ep0] = [gen, getSlot(k, now).ep]
     outHttp += 1
     const cy = e === 'base' ? { k, s: H.getClaudeRateLimitSeq(k), ok: false, n: 0, f: false } : null
-    const f: Fl<T> = {
-      k,
-      id: ++fid,
-      fenced: false,
-      interactive: !a.shouldCancelBeforeSend,
-      cy,
-      join: null!
-    }
+    const f: Fl<T> = { k, id: ++fid, fenced: false, w: new Set(), cy, join: null! }
     const run = async (sig: AbortSignal): Promise<Res<T>> => {
       let dispatched = false
       const st: { s: ReturnType<typeof H.recordClaudeHttpDenialSync> } = { s: null }
       const deny = (status: number, o?: { ra?: string | number | null; msg?: string }) => {
         const rec = H.recordClaudeHttpDenialSync(k, d, e, status, o)
         void (rec && clearDeniedCache(k, d, e, status))
+        void (rec?.retryAtMs && f.w.forEach((m) => m.rl?.(rec.retryAtMs!)))
         return rec
       }
       const onHttpErrorResponse = (r: Response) => {
         st.s = deny(r.status, { ra: r.headers.get('retry-after') })
         return (err: OAuthUsageError) => st.s?.enrich(err.message)
       }
-      const hooks = {
-        onBeforeDispatch: () => {
-          if (!f.interactive && a.shouldCancelBeforeSend?.()) {
-            throw new H.ClaudeDispatchCancelledError()
-          }
-          H.assertClaudeEndpointAllowed(k, d, e, exp)
-          dispatched = true
-        },
+      const checkBeforeSend = () => {
+        if (f.w.size > 0 && [...f.w].every((m) => !m.int && Boolean(m.cancel?.()))) {
+          throw new H.ClaudeDispatchCancelledError()
+        }
+        H.assertClaudeEndpointAllowed(k, d, e, exp)
+      }
+      const hooks: ClaudeDispatchHooks = {
+        checkBeforeSend,
+        onBeforeDispatch: () => void (checkBeforeSend(), (dispatched = true)),
         onHttpErrorResponse
       }
       try {
@@ -229,12 +227,17 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
     f.join = joinable(run, () => void (cfg.live.get(fk) === f && cfg.live.delete(fk)))
     cfg.live.set(fk, (fl = f))
   }
-  if (!a.shouldCancelBeforeSend) {
-    fl.interactive = true
+  if (a.sig?.aborted) {
+    return { kind: 'aborted' }
+  }
+  const wm: WMeta = {
+    int: !a.shouldCancelBeforeSend,
+    cancel: a.shouldCancelBeforeSend,
+    rl: a.onRateLimitRetryAt
   }
   const [cur, tracked] = [slots.get(k), Boolean(a.grant && fl.cy)]
-  void (e === 'base' && cur && (cur.last = d), tracked && (fl.cy!.n += 1))
-  const onLeave = tracked ? () => finishClaudeBaseCycleGrant(fl.cy, true) : undefined
+  void (fl.w.add(wm), e === 'base' && cur && (cur.last = d), tracked && (fl.cy!.n += 1))
+  const onLeave = () => void (fl.w.delete(wm), tracked && finishClaudeBaseCycleGrant(fl.cy, true))
   const s = await fl.join(a.sig, () => ({ kind: 'aborted' as const }), onLeave)
   if (s.kind !== 'ok') {
     void (s.kind === 'failed' && tracked && finishClaudeBaseCycleGrant(fl.cy, false))

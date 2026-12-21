@@ -15,6 +15,7 @@ export type ClaudeRateLimitFetchOptions = {
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
+  onRateLimitRetryAt?: (retryAtMs: number) => void
   signal?: AbortSignal
 }
 
@@ -27,5 +28,6 @@ export type ClaudeManagedAccountUsageOptions = {
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void
+  onRateLimitRetryAt?: (retryAtMs: number) => void
   signal?: AbortSignal
 }

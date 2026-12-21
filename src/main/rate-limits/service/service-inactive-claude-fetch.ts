@@ -39,17 +39,20 @@ export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => (
 const noteSweepRetry = (c: InactiveClaudeCoordinatorState, ms?: number) =>
   void (ms && ms > c.sweepRetryAtMs && (c.sweepRetryAtMs = ms))
 
-export function bindActiveClaudeOutcome(
-  c: InactiveClaudeCoordinatorState,
-  explicit: boolean
-): (outcome: Out, retryAtMs?: number) => void {
+export function bindActiveClaudeOutcome(c: InactiveClaudeCoordinatorState, explicit: boolean) {
   if (explicit && c.explicitFreshDenial?.runId !== c.explicitRunId) {
     c.explicitFreshDenial = null
   }
-  return (o, r) => {
-    void ((o === 'cached-429-hold' || o === 'fresh-http-denial') && noteSweepRetry(c, r))
-    if (explicit && o === 'fresh-http-denial') {
-      c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() }
+  return {
+    onRateLimitRetryAt: (ms: number) => noteSweepRetry(c, ms),
+    onAdmissionOutcome: (o: Out, r?: number) => {
+      void ((o === 'cached-429-hold' || o === 'fresh-http-denial') && noteSweepRetry(c, r))
+      void ((o === 'network-dispatched' || o === 'cache-hit') && (c.explicitFreshDenial = null))
+      void (
+        explicit &&
+        o === 'fresh-http-denial' &&
+        (c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() })
+      )
     }
   }
 }
@@ -178,9 +181,9 @@ export async function runInactiveClaudeAccountsPass(
   activeCycleRef?: CycleRef
 ): Promise<{ stoppedByDenial: boolean }> {
   const [now, lastFetchAt] = [Date.now(), host.getLastFetchAt()]
-  const debounced =
+  const deb =
     lastFetchAt > 0 && now >= lastFetchAt && now - lastFetchAt < INACTIVE_FETCH_DEBOUNCE_MS
-  if (!host.isEnabled(nativeChatPreview) || host.isStopped() || debounced) {
+  if (!host.isEnabled(nativeChatPreview) || host.isStopped() || deb) {
     return { stoppedByDenial: false }
   }
   if (host.coord.sweepRetryAtMs > now || (force && hasActiveDenial(host.coord, now))) {
@@ -195,9 +198,9 @@ export async function runInactiveClaudeAccountsPass(
   }
   const [gen, startSeq] = [host.getGeneration(), getClaudeUsageHostDenialSeq()]
   const { controller, signal } = host.beginCycle()
-  if (activeCycleRef) {
-    ;[activeCycleRef.controller, activeCycleRef.signal] = [controller, signal]
-  }
+  void (
+    activeCycleRef && ([activeCycleRef.controller, activeCycleRef.signal] = [controller, signal])
+  )
   const readsByHome = host.readsByHome()
   const isCancelled = () =>
     signal.aborted ||
@@ -222,11 +225,9 @@ export async function runInactiveClaudeAccountsPass(
       let added = false
       for (let i = currentIndex; i < accounts.length; i++) {
         const id = accounts[i]!.id
-        void (
-          currentIds.has(id) &&
-          !host.fetching.has(id) &&
-          (host.fetching.add(id), (added = true))
-        )
+        if (currentIds.has(id) && !host.fetching.has(id)) {
+          void (host.fetching.add(id), (added = true))
+        }
       }
       void (added && host.pushToRenderer())
     }
@@ -255,10 +256,8 @@ export async function runInactiveClaudeAccountsPass(
       if (!currentIds.has(account.id)) {
         continue
       }
-      let outcome: Out | undefined
-      let retryAt: number | undefined
-      let rowChanged = false
-      pacedAbort = false
+      const row: { o?: Out; r?: number } = {}
+      let rowChanged = (pacedAbort = false)
       const before = host.cache.get(account.id) ?? null
       try {
         const startedAt = Date.now()
@@ -268,12 +267,14 @@ export async function runInactiveClaudeAccountsPass(
           readsByHome,
           paceBeforeDispatch,
           shouldCancelBeforeSend: () => checkStop(signal),
-          onAdmissionOutcome: (n, r) => void ((outcome = n), (retryAt = r)),
+          onAdmissionOutcome: (o, r) => void ((row.o = o), (row.r = r)),
+          onRateLimitRetryAt: (ms) => noteSweepRetry(host.coord, ms),
           signal
         })
         if (isCancelled() || !currentIds.has(account.id)) {
           break
         }
+        const { o: outcome, r: retryAt } = row
         if (outcome === 'cached-429-hold' || outcome === 'fresh-http-denial') {
           const isRl =
             outcome === 'cached-429-hold' || fresh.usageMetadata?.failureKind === 'rate-limited'
@@ -298,8 +299,7 @@ export async function runInactiveClaudeAccountsPass(
         // Isolate each account's Keychain/network failure so siblings continue.
       }
       void ((host.fetching.delete(account.id) || rowChanged) && host.pushToRenderer())
-      if (stoppedByDenial || hasDenial()) {
-        stoppedByDenial = true
+      if (stoppedByDenial || (stoppedByDenial = hasDenial())) {
         break
       }
     }

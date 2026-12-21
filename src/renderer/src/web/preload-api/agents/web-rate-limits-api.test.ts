@@ -50,79 +50,53 @@ it('routes single-provider explicit refreshes with refreshProvider instead of gl
   ])
 })
 
-it('shares one pendingClaudeRefresh for paired Claude actions separate from broad refresh and falls back on invalid_argument', async () => {
-  const api = createRateLimitsApi()
-  const claudeGate = Promise.withResolvers<{
-    rateLimits: ReturnType<typeof createEmptyRateLimitState>
-  }>()
-  const broadGate = Promise.withResolvers<{
-    rateLimits: ReturnType<typeof createEmptyRateLimitState>
-  }>()
-  vi.mocked(callRuntimeResult).mockImplementation((_method, params) => {
-    const isClaude =
-      typeof params === 'object' &&
-      params !== null &&
-      'refreshProvider' in params &&
-      params.refreshProvider === 'claude'
-    return isClaude ? claudeGate.promise : broadGate.promise
-  })
+const CLAUDE_RPC = [
+  'accounts.list',
+  { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
+  30_000
+] as const
 
-  const active = api.refreshClaudeForTarget({ runtime: 'host', wslDistro: null })
-  const inactive = api.fetchInactiveClaudeAccounts()
-  const broad = api.refresh()
-
-  expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
-    [
-      'accounts.list',
-      { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
-      30_000
-    ],
-    ['accounts.list', { refreshUsage: true }, 30_000]
+it('shares pendingClaudeRefresh separately from broad refresh, falls back on invalid_argument, and sends one web RPC through the store while keeping desktop sequential', async () => {
+  const [api, mock] = [createRateLimitsApi(), vi.mocked(callRuntimeResult)]
+  expect(api.claudeTargetRefreshIncludesInactive).toBe(true)
+  const empty = () => ({ rateLimits: createEmptyRateLimitState() })
+  const [claudeGate, broadGate] = [
+    Promise.withResolvers<ReturnType<typeof empty>>(),
+    Promise.withResolvers<ReturnType<typeof empty>>()
+  ]
+  mock.mockImplementation((_m, p) =>
+    p && typeof p === 'object' && 'refreshProvider' in p ? claudeGate.promise : broadGate.promise
+  )
+  const pending = Promise.all([
+    api.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }),
+    api.fetchInactiveClaudeAccounts(),
+    api.refresh()
   ])
+  expect(mock.mock.calls).toEqual([CLAUDE_RPC, ['accounts.list', { refreshUsage: true }, 30_000]])
+  void (claudeGate.resolve(empty()), broadGate.resolve(empty()))
+  await pending
 
-  claudeGate.resolve({ rateLimits: createEmptyRateLimitState() })
-  broadGate.resolve({ rateLimits: createEmptyRateLimitState() })
-  await Promise.all([active, inactive, broad])
-
-  // Old hosts rejecting refreshProvider='claude' with invalid_argument fall back once.
-  vi.mocked(callRuntimeResult)
-    .mockReset()
-    .mockRejectedValueOnce(
-      new RuntimeRpcCallError({
-        id: '1',
-        ok: false,
-        error: { code: 'invalid_argument', message: 'unknown provider' }
-      })
-    )
-    .mockResolvedValueOnce({ rateLimits: createEmptyRateLimitState() })
+  const err = new RuntimeRpcCallError({
+    id: '1',
+    ok: false,
+    error: { code: 'invalid_argument', message: 'unknown' }
+  })
+  mock.mockReset().mockRejectedValueOnce(err).mockResolvedValue(empty())
   await api.fetchInactiveClaudeAccounts()
-  expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
-    [
-      'accounts.list',
-      { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
-      30_000
-    ],
+  expect(mock.mock.calls).toEqual([
+    CLAUDE_RPC,
     ['accounts.list', { refreshUsage: true, displayedAccounts: ['claude'] }, 30_000]
   ])
-})
 
-it('sends one combined Claude RPC through the real store on web while keeping desktop sequential', async () => {
-  const api = createRateLimitsApi()
-  expect(api.claudeTargetRefreshIncludesInactive).toBe(true)
+  mock.mockClear()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createRateLimitSlice reads and updates only its own RateLimitSlice fields.
   const store = createStore(createRateLimitSlice as unknown as StateCreator<RateLimitSlice>)
   try {
     vi.stubGlobal('window', { api: { rateLimits: api } })
     await store.getState().refreshProviderUsage('claude')
-    expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
-      [
-        'accounts.list',
-        { refreshUsage: true, refreshProvider: 'claude', displayedAccounts: ['claude'] },
-        30_000
-      ]
-    ])
+    expect(mock.mock.calls).toEqual([CLAUDE_RPC])
     await store.getState().refreshProviderUsage('claude')
-    expect(vi.mocked(callRuntimeResult)).toHaveBeenCalledTimes(2)
+    expect(mock).toHaveBeenCalledTimes(2)
 
     const order: string[] = []
     vi.stubGlobal('window', {

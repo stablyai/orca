@@ -255,10 +255,9 @@ it.each([10, 100])(
 it('never initiates inactive Claude sweeps from mobile broad or subscriber refresh, and runs explicit claude active-first bounded to 10s', async () => {
   vi.useFakeTimers()
   const rateLimits = new RateLimitService()
-  const refreshSpy = vi.spyOn(rateLimits, 'refresh').mockResolvedValue(await rateLimits.getState())
-  const staleSpy = vi
-    .spyOn(rateLimits, 'refreshIfStale')
-    .mockResolvedValue(await rateLimits.getState())
+  const empty = await rateLimits.getState()
+  const refreshSpy = vi.spyOn(rateLimits, 'refresh').mockResolvedValue(empty)
+  const staleSpy = vi.spyOn(rateLimits, 'refreshIfStale').mockResolvedValue(empty)
   const inactiveClaudeSpy = vi
     .spyOn(rateLimits, 'fetchInactiveClaudeAccountsOnOpen')
     .mockResolvedValue()
@@ -268,43 +267,27 @@ it('never initiates inactive Claude sweeps from mobile broad or subscriber refre
   const inactiveAgSpy = vi
     .spyOn(rateLimits, 'fetchInactiveAntigravityAccountsOnOpen')
     .mockResolvedValue()
-
   const controller = new RuntimeAccountController()
-  controller.setServices({
-    rateLimits,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refreshForMobile and refreshForMobileSubscriber only access rateLimits.
-    claudeAccounts: {} as unknown as Parameters<typeof controller.setServices>[0]['claudeAccounts'],
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refreshForMobile and refreshForMobileSubscriber only access rateLimits.
-    codexAccounts: {} as unknown as Parameters<typeof controller.setServices>[0]['codexAccounts']
-  })
-
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mobile refresh methods only access rateLimits.
+  controller.setServices({ rateLimits } as Parameters<typeof controller.setServices>[0])
   try {
     await controller.refreshForMobile(['claude'])
     await controller.refreshForMobile()
     await controller.refreshForMobileSubscriber()
-    expect(refreshSpy).toHaveBeenCalledTimes(2)
-    expect(staleSpy).toHaveBeenCalledTimes(1)
-    expect(inactiveCodexSpy).toHaveBeenCalledTimes(3)
-    expect(inactiveAgSpy).toHaveBeenCalledTimes(2)
-    expect(inactiveClaudeSpy).not.toHaveBeenCalled()
+    const spies = [refreshSpy, staleSpy, inactiveCodexSpy, inactiveAgSpy, inactiveClaudeSpy]
+    expect(spies.map((s) => s.mock.calls.length)).toEqual([2, 1, 3, 2, 0])
 
-    // Explicit provider='claude' awaits active refresh BEFORE starting inactive sweep, bounded to 10s.
-    const activeStarted = Promise.withResolvers<void>()
-    const inactiveStarted = Promise.withResolvers<void>()
-    const activeGate = Promise.withResolvers<Awaited<ReturnType<typeof rateLimits.getState>>>()
-    const inactiveGate = Promise.withResolvers<void>()
+    const [activeStarted, inactiveStarted, inactiveGate] = Array.from({ length: 3 }, () =>
+      Promise.withResolvers<void>()
+    )
+    const activeGate = Promise.withResolvers<typeof empty>()
     const order: string[] = []
-    vi.spyOn(rateLimits, 'refreshClaudeForTarget').mockImplementationOnce(() => {
-      order.push('active:start')
-      activeStarted.resolve()
-      return activeGate.promise
-    })
-    inactiveClaudeSpy.mockImplementationOnce(() => {
-      order.push('inactive:start')
-      inactiveStarted.resolve()
-      return inactiveGate.promise
-    })
-
+    vi.spyOn(rateLimits, 'refreshClaudeForTarget').mockImplementationOnce(
+      () => (order.push('active:start'), activeStarted!.resolve(), activeGate.promise)
+    )
+    inactiveClaudeSpy.mockImplementationOnce(
+      () => (order.push('inactive:start'), inactiveStarted!.resolve(), inactiveGate!.promise)
+    )
     const context: RpcContext = {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: accounts.list only touches getUsageRateLimits and getAccountsSnapshot.
       runtime: {
@@ -316,24 +299,19 @@ it('never initiates inactive Claude sweeps from mobile broad or subscriber refre
     if ('stream' in listMethod) {
       throw new Error('accounts.list streams')
     }
-
     const rpcPromise = listMethod.handler(
       listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'claude' }),
       context
     )
-    await activeStarted.promise
+    await activeStarted!.promise
     expect(order).toEqual(['active:start'])
-
-    activeGate.resolve(await rateLimits.getState())
-    await inactiveStarted.promise
+    activeGate.resolve(empty)
+    await inactiveStarted!.promise
     expect(order).toEqual(['active:start', 'inactive:start'])
-
-    // Even if a paced inactive sweep takes >10s, the RPC returns at the 10s bound.
     await vi.advanceTimersByTimeAsync(10_000)
     await rpcPromise
-    inactiveGate.resolve()
+    inactiveGate!.resolve()
   } finally {
-    rateLimits.stop()
-    vi.useRealTimers()
+    void (rateLimits.stop(), vi.useRealTimers())
   }
 })

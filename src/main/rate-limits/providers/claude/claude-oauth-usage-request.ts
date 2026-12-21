@@ -199,6 +199,7 @@ export async function fetchClaudeOAuthUsage(
   signal?: AbortSignal,
   account?: ClaudeUsageAccount,
   hooks?: {
+    checkBeforeSend?: () => void
     onBeforeDispatch?: () => void
     onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
   }
@@ -212,7 +213,7 @@ export async function fetchClaudeOAuthUsage(
     const response = await requestClaudeOAuthEndpoint(
       OAUTH_USAGE_URL,
       token,
-      { checkBeforeSend: hooks?.onBeforeDispatch },
+      { checkBeforeSend: hooks?.checkBeforeSend, onBeforeDispatch: hooks?.onBeforeDispatch },
       signal,
       account
     )

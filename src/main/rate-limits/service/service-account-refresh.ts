@@ -294,9 +294,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   ): Promise<RateLimitState> {
     this.claudeUsageAbortController.abort()
     this.claudeUsageAbortController = new AbortController()
-    this.inactiveClaudeCoord.explicitFreshDenial = null
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
+    void ((outgoingAccountId || !same) && (this.inactiveClaudeCoord.explicitFreshDenial = null))
     this.claudeFetchTarget = nextTarget
     this.inactiveClaudeAccountsGeneration += 1
     this.pruneInactiveClaudeState()

@@ -164,7 +164,6 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
     const explicit = options?.explicit === true
-    const onAdmissionOutcome = bindActiveClaudeOutcome(this.inactiveClaudeCoord, explicit)
     const claude = await import('../providers/claude/claude-active-usage-fetch')
       .then(({ fetchActiveClaudeRateLimits }) =>
         claudeSignal.aborted
@@ -177,7 +176,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               explicit,
               requestedAt: options?.requestedAt,
               previousReading: previousState.claude,
-              onAdmissionOutcome,
+              ...bindActiveClaudeOutcome(this.inactiveClaudeCoord, explicit),
               signal: claudeSignal
             })
       )

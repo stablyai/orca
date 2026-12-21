@@ -187,7 +187,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   evictInactiveClaudeCache(accountId: string): void {
     this.inactiveClaudeAccountsGeneration += 1
     this.lastInactiveClaudeFetchAt = 0
-    this.inactiveClaudeCoord.explicitFreshDenial = null
     this.inactiveClaudeCoord.activePass?.abort()
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)

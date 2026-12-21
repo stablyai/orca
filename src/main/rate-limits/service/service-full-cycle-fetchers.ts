@@ -247,9 +247,9 @@ export function startFullCycleProviderFetches(
                   explicit: args.explicit === true,
                   requestedAt: args.requestedAt,
                   previousReading: previousState.claude,
-                  onAdmissionOutcome: args.inactiveClaudeCoord
+                  ...(args.inactiveClaudeCoord
                     ? bindActiveClaudeOutcome(args.inactiveClaudeCoord, args.explicit === true)
-                    : undefined,
+                    : {}),
                   signal: args.claudeFetchSignal
                 })
         ),
