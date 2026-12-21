@@ -18,6 +18,7 @@ import {
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
+import type { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
 
 const CACHE_LIMIT = 16
@@ -247,15 +248,24 @@ export async function readClaudeSystemDefaultSignInIssue(
 /** Attach `systemDefaultNeedsSignIn` when System default is the active host Claude lane. */
 export async function withClaudeSystemDefaultSignInStatus(
   state: ClaudeRateLimitAccountsState,
-  systemDefaultHome: () => string
+  router: Pick<ClaudeProfileRouter, 'systemDefaultHome' | 'systemDefaultLoginAsync'>,
+  deps: ClaudeSystemDefaultSignInCheckDeps = {}
 ): Promise<ClaudeRateLimitAccountsState> {
   if (state.activeAccountId !== null) {
     return state
   }
   try {
+    // The synchronous list skips empty rosters. Preserve a real host login even with usage off.
+    if (!state.accounts.length && !state.systemDefaultEmail) {
+      const login = await router.systemDefaultLoginAsync().catch(() => null)
+      if (login) {
+        state = { ...state, systemDefaultEmail: login.email }
+      }
+    }
     const issue = await readClaudeSystemDefaultSignInIssue(
-      systemDefaultHome(),
-      state.systemDefaultEmail
+      router.systemDefaultHome(),
+      state.systemDefaultEmail,
+      deps
     )
     return issue ? { ...state, systemDefaultNeedsSignIn: issue } : state
   } catch {

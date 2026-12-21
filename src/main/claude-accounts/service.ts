@@ -100,16 +100,17 @@ export class ClaudeAccountService {
    *  reads only stat them. A file it reads that this misses is still read, synchronously. */
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
     const { router } = this.runtimeAuth
+    const accounts = this.store.getSettings().claudeManagedAccounts
     await Promise.allSettled([
-      ...this.store
-        .getSettings()
-        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+      ...accounts
+        .filter((account) => account.managedAuthRuntime !== 'wsl')
         .map(async (account) =>
           readClaudeFolderLoginAsync(
             await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
           )
         ),
-      router.systemDefaultLoginAsync()
+      // Empty rosters read the login asynchronously in withSystemDefaultSignInStatus below.
+      accounts.length ? router.systemDefaultLoginAsync() : null
     ])
     return this.withSystemDefaultSignInStatus(this.selection.list())
   }
@@ -117,7 +118,7 @@ export class ClaudeAccountService {
   readonly withSystemDefaultSignInStatus = (
     state: ClaudeRateLimitAccountsState
   ): Promise<ClaudeRateLimitAccountsState> =>
-    withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
+    withClaudeSystemDefaultSignInStatus(state, this.runtimeAuth.router)
 
   addAccount(
     target: ClaudeAccountSelectionTarget = {},
