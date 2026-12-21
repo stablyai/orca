@@ -44,6 +44,9 @@ import {
   nativeChatAddedSliceProps,
   stripNativeChatAddedText
 } from '../controls/native-chat-hidden-characters'
+import './native-chat-prompt-direction.css'
+import { useNativeChatTextDirection } from '../controls/native-chat-text-direction-preference'
+import { nativeChatProseDirection } from '../../native-chat-prose-direction'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
@@ -56,6 +59,7 @@ export const NativeChatPromptEditor = memo(
 )
 
 function NativePromptEditor({
+  textDirection: textDirectionOverride,
   scopeKey,
   positionTarget,
   imageRow = NO_IMAGES,
@@ -70,6 +74,8 @@ function NativePromptEditor({
   className,
   ...events
 }: NativeChatPromptEditorProps): React.JSX.Element {
+  const [sharedTextDirection] = useNativeChatTextDirection()
+  const textDirection = textDirectionOverride ?? sharedTextDirection
   const { textPositions, snapshot, initialContent } = useNativeChatPromptOpeningState(
     scopeKey,
     initialValue
@@ -108,10 +114,12 @@ function NativePromptEditor({
     editorProps: {
       attributes: {
         'data-native-chat-prompt-editor': 'true',
+        'data-native-chat-text-direction': textDirection,
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': placeholder,
         'data-placeholder-text': placeholder,
+        'data-placeholder-direction': nativeChatProseDirection(placeholder),
         spellcheck: spellcheck ? 'true' : 'false',
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),

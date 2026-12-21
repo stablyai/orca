@@ -25619,6 +25619,12 @@
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
+      },
+      "textDirection": {
+        "auto": "Automatic",
+        "rtl": "Right to left",
+        "ltr": "Left to right",
+        "label": "Text direction: {{direction}}"
       }
     },
     "tab": {
