@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   AI_VAULT_HOST_SCOPE_STORAGE_KEY,
+  nextAiVaultSavedHostScope,
   readAiVaultSavedHostScope,
   resolveAiVaultHostScope,
   writeAiVaultSavedHostScope
@@ -44,5 +45,26 @@ describe('saved Session History host', () => {
     expect(resolveAiVaultHostScope({ ...base, availableExecutionHostScopes: [] })).toBe('local')
     expect(resolveAiVaultHostScope({ ...base, savedScope: 'all' })).toBe('all')
     expect(resolveAiVaultHostScope({ ...base, savedScope: null })).toBe('local')
+  })
+
+  it('follows the workspace only when its own host is picked with a workspace tab open', () => {
+    const pick = { nextScope: 'local' as const, defaultExecutionHostScope: 'local' as const }
+    expect(nextAiVaultSavedHostScope({ ...pick, workspaceOpen: true })).toBeNull()
+    // No tab open: the last-visited workspace only supplies the default, so This Mac stays picked.
+    expect(nextAiVaultSavedHostScope({ ...pick, workspaceOpen: false })).toBe('local')
+    expect(
+      nextAiVaultSavedHostScope({
+        nextScope: 'all',
+        defaultExecutionHostScope: 'all',
+        workspaceOpen: true
+      })
+    ).toBe('all')
+    expect(
+      nextAiVaultSavedHostScope({
+        nextScope: 'runtime:server-1',
+        defaultExecutionHostScope: 'local',
+        workspaceOpen: true
+      })
+    ).toBe('runtime:server-1')
   })
 })

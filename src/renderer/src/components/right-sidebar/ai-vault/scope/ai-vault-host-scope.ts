@@ -24,6 +24,7 @@ import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/displ
 import { translate } from '@/i18n/i18n'
 import { noteAiVaultHostScopeChosen } from './ai-vault-host-scope-choice'
 import {
+  nextAiVaultSavedHostScope,
   readAiVaultSavedHostScope,
   resolveAiVaultHostScope,
   writeAiVaultSavedHostScope
@@ -46,6 +47,8 @@ export function aiVaultHostScopeLabel(
 
 export function useAiVaultExecutionHostScope(args: {
   activeWorktreeId: string | null
+  /** False when activeWorktreeId is only the last-visited workspace, kept for its host default. */
+  workspaceOpen: boolean
   resumeTargetState: AiVaultSessionResumeTargetState
   availableExecutionHostScopes?: readonly ExecutionHostScope[]
 }): {
@@ -71,12 +74,11 @@ export function useAiVaultExecutionHostScope(args: {
 
   const handleExecutionHostScopeChange = (nextScope: ExecutionHostScope): void => {
     noteAiVaultHostScopeChosen(nextScope)
-    // Picking the workspace's own host follows the workspace; a fallback default (no workspace, unresolved host) is still a pick.
-    const pickedWorkspaceHost =
-      args.activeWorktreeId !== null &&
-      nextScope === defaultExecutionHostScope &&
-      nextScope !== ALL_EXECUTION_HOSTS_SCOPE
-    const nextSaved = pickedWorkspaceHost ? null : nextScope
+    const nextSaved = nextAiVaultSavedHostScope({
+      nextScope,
+      defaultExecutionHostScope,
+      workspaceOpen: args.workspaceOpen
+    })
     writeAiVaultSavedHostScope(nextSaved)
     setSavedScope(nextSaved)
   }
@@ -116,6 +118,7 @@ export function useAiVaultPanelHostScope(
   )
   const hostScope = useAiVaultExecutionHostScope({
     activeWorktreeId: workspaceId ?? lastVisitedWorkspaceId,
+    workspaceOpen: workspaceId !== null,
     resumeTargetState,
     availableExecutionHostScopes
   })

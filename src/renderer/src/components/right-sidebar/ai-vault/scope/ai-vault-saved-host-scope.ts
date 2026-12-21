@@ -39,6 +39,20 @@ export function writeAiVaultSavedHostScope(
   }
 }
 
+/** What a host pick saves: null (follow the workspace) only for an open workspace's own host. */
+export function nextAiVaultSavedHostScope(args: {
+  nextScope: ExecutionHostScope
+  defaultExecutionHostScope: ExecutionHostScope
+  workspaceOpen: boolean
+}): ExecutionHostScope | null {
+  // A fallback default (no workspace tab open, unresolved host) is still a pick.
+  const pickedWorkspaceHost =
+    args.workspaceOpen &&
+    args.nextScope === args.defaultExecutionHostScope &&
+    args.nextScope !== ALL_EXECUTION_HOSTS_SCOPE
+  return pickedWorkspaceHost ? null : args.nextScope
+}
+
 /** The saved pick while its host is still in the menu, otherwise the workspace's default. */
 export function resolveAiVaultHostScope(args: {
   savedScope: ExecutionHostScope | null
