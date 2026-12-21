@@ -65,6 +65,10 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     'codex_request_context_rows_version',
     `instr(rows.session, '"agent":"codex"') > 0 AND (instr(rows.session, '"title":"#') > 0 OR instr(rows.session, '"title":"<') > 0 OR instr(rows.session, '"lastUserPrompt":"#') > 0 OR instr(rows.session, '"lastUserPrompt":"<') > 0 OR instr(rows.session, '"role":"user","text":"#') > 0 OR instr(rows.session, '"role":"user","text":"<') > 0)`
   ],
+  [
+    'codex_environment_context_rows_version',
+    `instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '<environment_context> <cwd>') > 0`
+  ],
   // Orca context turns also counted toward messageCount, which no cached field reveals.
   ['antigravity_orca_context_rows_version', `instr(rows.session, '"agent":"antigravity"') > 0`],
   // Copilot rows that counted subagent turns; their resume points drop as orphans on open.

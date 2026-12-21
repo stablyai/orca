@@ -132,6 +132,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
+    /** Frozen on first load. Only existing profiles retain the Skills page and sharing UI. */
+    skillsPageAvailable?: boolean
     /** Experimental: run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
     /** Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it. */
