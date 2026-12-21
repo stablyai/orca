@@ -1,5 +1,5 @@
 import { mkdirSync, promises as fsPromises, writeFileSync } from 'node:fs'
-import { lstat, mkdtemp, readFile, rm, statfs, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, statfs, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
@@ -8,6 +8,9 @@ import { ExclusiveMoveSessionError, openExclusiveMoveSession } from './exclusive
 import { nativeFileLockBinaryPath } from './native-file-lock-binary'
 import { probeExclusiveMoveCapability } from './exclusive-move-probe'
 
+const open = openExclusiveMoveSession
+const probe = probeExclusiveMoveCapability
+const isPosix = process.platform !== 'win32'
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -45,26 +48,21 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
   it('rejects invalid args, lockPath in paths, and old-binary exit 2', async () => {
     const root = await makeTempDir('orca-exmove-args-')
     const [lock, a, b] = ['tx.lock', 'a', 'b'].map((f) => join(root, f))
-    await expect(
-      openExclusiveMoveSession({
-        lockPath: 'relative.lock',
-        paths: [a, b],
-        program: process.execPath
+    for (const [lockPath, paths] of [
+      ['relative.lock', [a, b]],
+      [lock, [a]],
+      [lock, [lock, b]]
+    ] as const) {
+      await expect(open({ lockPath, paths, program: process.execPath })).rejects.toMatchObject({
+        kind: 'protocol'
       })
-    ).rejects.toMatchObject({ kind: 'protocol' })
+    }
     await expect(
-      openExclusiveMoveSession({ lockPath: lock, paths: [a], program: process.execPath })
-    ).rejects.toMatchObject({ kind: 'protocol' })
-    await expect(
-      openExclusiveMoveSession({ lockPath: lock, paths: [lock, b], program: process.execPath })
-    ).rejects.toMatchObject({ kind: 'protocol' })
-    await expect(
-      openExclusiveMoveSession({
+      open({
         lockPath: lock,
         paths: [a, b],
         program: process.execPath,
-        spawn: (spec) =>
-          spawnProcess({ ...spec, program: process.execPath, args: ['-e', 'process.exit(2)'] })
+        spawn: () => spawnNode('process.exit(2)')
       })
     ).rejects.toMatchObject({ kind: 'protocol' })
   })
@@ -72,12 +70,7 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
   it('kills stalled child on timeout without startup race and leaves no orphan', async () => {
     const root = await makeTempDir('orca-exmove-timeout-')
     const [lockPath, a, b] = ['tx.lock', 'a', 'b'].map((f) => join(root, f))
-    const booted = spawnProcess({
-      program: process.execPath,
-      args: ['-e', "process.stdout.write('boot\\n'); setInterval(() => {}, 60000);"],
-      stdio: 'pipe',
-      detached: process.platform !== 'win32'
-    })
+    const booted = spawnNode("process.stdout.write('boot\\n'); setInterval(() => {}, 60000);")
     cleanups.push(() => {
       if (booted.pid && isPidAlive(booted.pid)) {
         booted.kill('SIGKILL')
@@ -87,7 +80,7 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
       booted.once('error', reject)
       booted.stdout.once('data', () => resolve())
     })
-    const stalled = await openExclusiveMoveSession({
+    const stalled = await open({
       lockPath,
       paths: [a, b],
       commandTimeoutMs: 150,
@@ -101,30 +94,26 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
     expect([stalled.held(), isPidAlive(booted.pid ?? 0)]).toEqual([false, false])
   })
 
-  it('rejects unsolicited partial tail, >256-char complete line, and pipe errors', async () => {
+  it('rejects unsolicited partial tail, >256-char complete line, pipe errors, and stdout EOF', async () => {
     const root = await makeTempDir('orca-exmove-proto-')
     const [lockPath, a, b] = ['tx.lock', 'a', 'b'].map((f) => join(root, f))
+    const base = { lockPath, paths: [a, b], program: process.execPath }
+    const sayReady = "process.stdout.write('ready exclusive-move-v1\\n');"
+    const hold = 'setInterval(()=>{},60000);'
     // 1. Unsolicited partial tail right after ready in one chunk.
     await expect(
-      openExclusiveMoveSession({
-        lockPath,
-        paths: [a, b],
-        program: process.execPath,
-        spawn: () =>
-          spawnNode(
-            "process.stdout.write('ready exclusive-move-v1\\no'); setInterval(() => {}, 60000);"
-          )
+      open({
+        ...base,
+        spawn: () => spawnNode(`process.stdout.write('ready exclusive-move-v1\\no');${hold}`)
       })
     ).rejects.toMatchObject({ kind: 'protocol' })
 
     // 2. Single chunk containing complete >256-char error line.
-    const s2 = await openExclusiveMoveSession({
-      lockPath,
-      paths: [a, b],
-      program: process.execPath,
+    const s2 = await open({
+      ...base,
       spawn: () =>
         spawnNode(
-          "process.stdout.write('ready exclusive-move-v1\\n'); process.stdin.once('data', () => process.stdout.write('err other ' + 'X'.repeat(1000) + '\\n')); setInterval(() => {}, 60000);"
+          `${sayReady}process.stdin.once('data',()=>process.stdout.write('err other '+'X'.repeat(1000)+'\\n'));${hold}`
         )
     })
     await expect(s2.move(a, b)).rejects.toMatchObject({ kind: 'protocol' })
@@ -132,26 +121,37 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
 
     // 3. Idle stdout pipe error marks session closed and awaits child exit.
     let c3: ReturnType<typeof spawnNode> | undefined
-    const s3 = await openExclusiveMoveSession({
-      lockPath,
-      paths: [a, b],
-      program: process.execPath,
-      spawn: () => {
-        c3 = spawnNode(
-          "process.stdout.write('ready exclusive-move-v1\\n'); setInterval(() => {}, 60000);"
-        )
-        return c3
-      }
-    })
+    const s3 = await open({ ...base, spawn: () => (c3 = spawnNode(`${sayReady}${hold}`)) })
     expect(s3.held()).toBe(true)
     c3!.stdout.emit('error', new Error('broken stdout'))
     expect(s3.held()).toBe(false)
     await expect(s3.move(a, b)).rejects.toMatchObject({ kind: 'protocol' })
     await s3.close()
     expect(isPidAlive(c3!.pid ?? 0)).toBe(false)
+
+    // 4. Premature stdout EOF from live child invalidates session immediately without writing stdin.
+    const [goFile, seenFile] = [join(root, 'eof-go'), join(root, 'eof-seen')]
+    let c4: ReturnType<typeof spawnNode> | undefined
+    const s4 = await open({
+      ...base,
+      commandTimeoutMs: 5_000,
+      spawn: () =>
+        (c4 = spawnNode(
+          `const fs=require('node:fs');process.stdin.on('data',d=>fs.appendFileSync(${JSON.stringify(seenFile)},d));${sayReady}const iv=setInterval(()=>{if(fs.existsSync(${JSON.stringify(goFile)})){clearInterval(iv);fs.closeSync(1)}},5);${hold}`
+        ))
+    })
+    expect(s4.held()).toBe(true)
+    const eof = new Promise<void>((r) => c4!.stdout.once('end', r))
+    await writeFile(goFile, '1')
+    await eof
+    expect(s4.held()).toBe(false)
+    await expect(s4.move(a, b)).rejects.toMatchObject({ kind: 'protocol' })
+    await s4.close()
+    expect(isPidAlive(c4!.pid ?? 0)).toBe(false)
+    await expect(lstat(seenFile)).rejects.toThrow()
   })
 
-  it('preserves pre-existing EEXIST probe dir sentinel and reports cleanup failure', async () => {
+  it('preserves pre-existing EEXIST dir/file sentinels and reports cleanup failure', async () => {
     const root = await makeTempDir('orca-exmove-probe-unit-')
     const realMkdir = fsPromises.mkdir.bind(fsPromises)
     let targetDir = ''
@@ -161,17 +161,34 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
       writeFileSync(join(targetDir, 'sentinel.txt'), 'keep-me')
       return realMkdir(p, opts)
     })
-    expect(await probeExclusiveMoveCapability({ probeParentDir: root })).toMatchObject({
+    expect(await probe({ probeParentDir: root })).toMatchObject({
       supported: false,
       code: 'EEXIST'
     })
     expect(await readFile(join(targetDir, 'sentinel.txt'), 'utf8')).toBe('keep-me')
 
+    // Foreign src-a or probe.lock planted after mkdir must survive EEXIST untouched.
+    for (const foreign of ['src-a', 'probe.lock']) {
+      let planted = ''
+      vi.spyOn(fsPromises, 'mkdir').mockImplementationOnce(async (p, opts) => {
+        const res = await realMkdir(p, opts)
+        planted = String(p)
+        writeFileSync(join(planted, foreign), 'foreign-keep')
+        return res
+      })
+      expect(await probe({ probeParentDir: root })).toMatchObject({
+        supported: false,
+        code: 'EEXIST',
+        reason: expect.stringContaining('cleanup (ENOTEMPTY)')
+      })
+      expect(await readFile(join(planted, foreign), 'utf8')).toBe('foreign-keep')
+    }
+
     // Cleanup failure (e.g., ENOTEMPTY on rmdir) must not be swallowed.
     vi.spyOn(fsPromises, 'rmdir').mockRejectedValueOnce(
       Object.assign(new Error('not empty'), { code: 'ENOTEMPTY' })
     )
-    const probeRes = await probeExclusiveMoveCapability({
+    const probeRes = await probe({
       probeParentDir: root,
       program: process.execPath,
       spawn: () =>
@@ -246,7 +263,7 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
       expect([second.held(), isPidAlive(realPid)]).toEqual([false, false])
     })
 
-    it('rejects moving live lock (direct & aliased) and blocks a second concurrent owner', async () => {
+    it('rejects moving live lock (direct, aliased, parent dir, symlink ancestor) and keeps lock exclusive', async () => {
       const root = await makeTempDir('.orca-exmove-selflock-', true)
       const bin = await nativeFileLockBinaryPath()
       const [lock, moved, a, b] = ['lock', 'moved', 'a', 'b'].map((f) => join(root, f))
@@ -256,10 +273,7 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
         stdio: 'pipe'
       })
       const exited = new Promise<void>((res) => raw.once('close', () => res()))
-      cleanups.push(async () => {
-        raw.stdin.end()
-        await exited
-      })
+      cleanups.push(async () => (raw.stdin.end(), await exited))
       let out = ''
       const nextLine = () =>
         new Promise<string>((resolve) => {
@@ -281,36 +295,46 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
       expect(await replyPromise).toBe('err other EINVAL')
       expect((await lstat(lock)).isFile()).toBe(true)
       await expect(lstat(moved)).rejects.toThrow()
-      // First owner still holds lock: second concurrent owner must fail busy!
-      await expect(
-        openExclusiveMoveSession({ lockPath: lock, paths: [a, b] })
-      ).rejects.toMatchObject({
-        kind: 'busy'
-      })
+      const busyOpen = (lockPath: string) =>
+        expect(open({ lockPath, paths: [a, b] })).rejects.toMatchObject({ kind: 'busy' })
+      await busyOpen(lock)
       raw.stdin.end()
       await exited
 
-      // Also reject moving via symlinked parent alias on POSIX.
-      if (process.platform !== 'win32') {
-        const aliasDir = join(root, 'alias-dir')
-        await symlink(root, aliasDir)
-        const s = await openExclusiveMoveSession({
-          lockPath: lock,
-          paths: [join(aliasDir, 'lock'), moved]
-        })
+      // Reject moving lock parent directory, symlink ancestor, and symlinked parent alias on POSIX.
+      const einval = { ok: false, kind: 'other', code: 'EINVAL' }
+      const [lockDir, movedDir, symAnc, aliasDir] = [
+        'lock-dir',
+        'moved-dir',
+        'sym-anc',
+        'alias-dir'
+      ].map((f) => join(root, f))
+      await mkdir(lockDir)
+      const lockInDir = join(lockDir, 'tx.lock')
+      if (isPosix) {
+        await Promise.all([symlink(lockDir, symAnc), symlink(root, aliasDir)])
+      }
+      const s = await open({
+        lockPath: isPosix ? join(symAnc, 'tx.lock') : lockInDir,
+        paths: isPosix ? [lockDir, symAnc, movedDir] : [lockDir, movedDir]
+      })
+      try {
+        expect(await s.move(lockDir, movedDir)).toEqual(einval)
+        if (isPosix) {
+          expect(await s.move(symAnc, movedDir)).toEqual(einval)
+        }
+        await expect(lstat(movedDir)).rejects.toThrow()
+        await busyOpen(lockInDir)
+      } finally {
+        await s.close()
+      }
+      if (isPosix) {
+        const sAlias = await open({ lockPath: lock, paths: [join(aliasDir, 'lock'), moved] })
         try {
-          expect(await s.move(join(aliasDir, 'lock'), moved)).toEqual({
-            ok: false,
-            kind: 'other',
-            code: 'EINVAL'
-          })
-          await expect(
-            openExclusiveMoveSession({ lockPath: lock, paths: [a, b] })
-          ).rejects.toMatchObject({
-            kind: 'busy'
-          })
+          expect(await sAlias.move(join(aliasDir, 'lock'), moved)).toEqual(einval)
+          await busyOpen(lock)
         } finally {
-          await s.close()
+          await sAlias.close()
         }
       }
     })
@@ -318,13 +342,13 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
     it('rejects cross-volume/tmpfs operands even with a local-disk lock, symlink locks, and probes capability', async () => {
       const root = await makeTempDir('.orca-exmove-probe-', true)
       const [a, b] = ['a', 'b'].map((f) => join(root, f))
-      if (process.platform !== 'win32') {
+      if (isPosix) {
         const [target, link] = [join(root, 'real.lock'), join(root, 'sym.lock')]
         await writeFile(target, '')
         await symlink(target, link)
-        await expect(
-          openExclusiveMoveSession({ lockPath: link, paths: [a, b] })
-        ).rejects.toBeInstanceOf(ExclusiveMoveSessionError)
+        await expect(open({ lockPath: link, paths: [a, b] })).rejects.toBeInstanceOf(
+          ExclusiveMoveSessionError
+        )
       }
       if (process.platform === 'linux') {
         const shmStat = await statfs('/dev/shm').catch(() => null)
@@ -333,10 +357,7 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
           cleanups.push(() => rm(shmDir, { recursive: true, force: true }))
           const [shmA, shmB] = [join(shmDir, 'a'), join(shmDir, 'b')]
           await writeFile(shmA, 'tmpfs-bytes')
-          const s = await openExclusiveMoveSession({
-            lockPath: join(root, 'disk.lock'),
-            paths: [shmA, shmB]
-          })
+          const s = await open({ lockPath: join(root, 'disk.lock'), paths: [shmA, shmB] })
           try {
             expect(await s.move(shmA, shmB)).toEqual({
               ok: false,
@@ -350,25 +371,16 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
           }
         }
       }
-      expect(
-        await probeExclusiveMoveCapability({ probeParentDir: root, sameVolumeDir: root })
-      ).toEqual({
+      expect(await probe({ probeParentDir: root, sameVolumeDir: root })).toEqual({
         supported: true
       })
       expect(
-        (
-          await probeExclusiveMoveCapability({
-            probeParentDir: root,
-            program: join(root, 'missing')
-          })
-        ).supported
+        (await probe({ probeParentDir: root, program: join(root, 'missing') })).supported
       ).toBe(false)
-      if (process.platform !== 'win32') {
+      if (isPosix) {
         const linkDir = join(root, 'sym-dir')
         await symlink(root, linkDir)
-        expect((await probeExclusiveMoveCapability({ probeParentDir: linkDir })).supported).toBe(
-          false
-        )
+        expect((await probe({ probeParentDir: linkDir })).supported).toBe(false)
       }
       if (process.platform === 'linux') {
         const [rSt, tSt] = await Promise.all([
@@ -376,12 +388,13 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
           lstat(tmpdir(), { bigint: true })
         ])
         if (rSt.dev !== tSt.dev) {
-          expect(
-            await probeExclusiveMoveCapability({ probeParentDir: root, sameVolumeDir: tmpdir() })
-          ).toMatchObject({ supported: false, code: 'EXDEV' })
+          expect(await probe({ probeParentDir: root, sameVolumeDir: tmpdir() })).toMatchObject({
+            supported: false,
+            code: 'EXDEV'
+          })
         }
         if ((await statfs(tmpdir())).type === 0x01021994) {
-          expect(await probeExclusiveMoveCapability({ probeParentDir: tmpdir() })).toMatchObject({
+          expect(await probe({ probeParentDir: tmpdir() })).toMatchObject({
             supported: false,
             code: 'unsupported'
           })

@@ -65,12 +65,12 @@ export async function openExclusiveMoveSession(
   const { lockPath, signal, spawn = spawnProcess, commandTimeoutMs: timeoutMs = 5_000 } = opts
   const unique = [...new Set(opts.paths)]
   const lockKey = isAbs(lockPath) ? keyOf(lockPath) : ''
-  const bad =
+  if (
     !lockKey ||
     unique.length < 2 ||
     unique.length > EXCLUSIVE_MOVE_MAX_PATHS ||
     unique.some((p) => !isAbs(p) || keyOf(p) === lockKey)
-  if (bad) {
+  ) {
     throw err('protocol', 'lockPath and 2..32 distinct non-lock paths must be absolute')
   }
   const indexByPath = new Map(unique.map((p, i) => [p, i]))
@@ -78,8 +78,8 @@ export async function openExclusiveMoveSession(
   if (!isAbs(program)) {
     throw err('protocol', 'program must be absolute')
   }
-  const mode = process.platform === 'win32' ? constants.F_OK : constants.X_OK
-  await access(program, mode).catch(() => {
+  const perm = process.platform === 'win32' ? constants.F_OK : constants.X_OK
+  await access(program, perm).catch(() => {
     throw err('missing-binary', 'exclusive-move binary unavailable')
   })
   if (signal?.aborted) {
@@ -154,13 +154,11 @@ export async function openExclusiveMoveSession(
     void close(true)
   }
   const onAbort = (): void => abortWith(err('aborted', 'session aborted'))
-  const onPipe = (e: Error): void => {
-    if (state !== 'closed') {
-      abortWith(err('failed', e.message || 'helper pipe error'))
-    }
-  }
+  const onPipe = (e: Error) => state !== 'closed' && abortWith(err('failed', e.message || 'pipe'))
+  const onEnd = () => state === 'ready' && abortWith(err('failed', 'helper stdout closed'))
   child.stdin.on('error', onPipe)
   child.stdout.on('error', onPipe)
+  child.stdout.on('end', onEnd)
   signal?.addEventListener('abort', onAbort, { once: true })
   child.stdout.on('data', (chunk: Buffer) => {
     if (state === 'closed') {
@@ -184,16 +182,15 @@ export async function openExclusiveMoveSession(
           return abortWith(err('protocol', `unexpected ready: ${line}`))
         }
       } else if (pending) {
-        const cur = pending
+        pending.resolve(line)
         pending = null
-        cur.resolve(line)
       } else {
         return abortWith(err('protocol', 'unsolicited output'))
       }
     }
-    if (buf.length > 256 || (buf.length > 0 && state === 'ready' && !pending)) {
-      const msg = buf.length > 256 ? 'stdout line exceeded bound' : 'unsolicited output'
-      abortWith(err('protocol', msg))
+    const over = buf.length > 256
+    if (over || (buf.length > 0 && state === 'ready' && !pending)) {
+      abortWith(err('protocol', over ? 'stdout line exceeded bound' : 'unsolicited output'))
     }
   })
   const bounded = async <T>(p: Promise<T>, label: string): Promise<T> => {

@@ -72,11 +72,15 @@ static int win_lock_valid(HANDLE lock, const wchar_t *path, const BY_HANDLE_FILE
   int ok = GetFileInformationByHandle(n, &nc) && !(nc.dwFileAttributes & bad) && nc.nNumberOfLinks == 1 && win_same_id(&nc, info);
   return CloseHandle(n) && ok;
 }
-static DWORD win_check_not_lock(const wchar_t *path, const BY_HANDLE_FILE_INFORMATION *info) {
+static DWORD win_check_source(const wchar_t *path, const BY_HANDLE_FILE_INFORMATION *info) {
+  const DWORD bad = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE;
+  DWORD attr = GetFileAttributesW(path);
+  if (attr == INVALID_FILE_ATTRIBUTES) return GetLastError();
+  if (attr & bad) return ERROR_INVALID_PARAMETER;
   HANDLE h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, NULL);
-  if (h == INVALID_HANDLE_VALUE) { DWORD e = GetLastError(); return (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) ? 0 : e; }
+  if (h == INVALID_HANDLE_VALUE) return GetLastError();
   BY_HANDLE_FILE_INFORMATION cur;
-  DWORD r = GetFileInformationByHandle(h, &cur) ? (win_same_id(&cur, info) ? ERROR_INVALID_PARAMETER : 0) : GetLastError();
+  DWORD r = !GetFileInformationByHandle(h, &cur) ? GetLastError() : ((cur.dwFileAttributes & bad) || GetFileType(h) != FILE_TYPE_DISK || win_same_id(&cur, info)) ? ERROR_INVALID_PARAMETER : 0;
   return (!CloseHandle(h) && r == 0) ? GetLastError() : r;
 }
 static DWORD win_check_parent(const wchar_t *path, const wchar_t *lock_vol, DWORD lock_serial) {
@@ -124,7 +128,7 @@ static int run_exclusive_move_v1(int argc, wchar_t **argv) {
   if (!reply_line("ready exclusive-move-v1")) status = 5;
   for (int from = 0, to = 0, cmd; status == 0 && (cmd = parse_move_command(num_paths, &from, &to)) != 0; ) {
     if (cmd < 0 || !win_lock_valid(lock, norm_lock, &info)) { (void)reply_line("err other EINVAL"); status = cmd < 0 ? 2 : 4; break; }
-    DWORD e = win_check_not_lock(norm_paths[from], &info);
+    DWORD e = win_check_source(norm_paths[from], &info);
     if (!e) e = win_check_parent(norm_paths[from], vol, info.dwVolumeSerialNumber);
     if (!e) e = win_check_parent(norm_paths[to], vol, info.dwVolumeSerialNumber);
     const char *res = e ? win_move_error_line(e) : (MoveFileExW(norm_paths[from], norm_paths[to], 0) ? "ok" : win_move_error_line(GetLastError()));
@@ -220,9 +224,9 @@ static int run_exclusive_move_v1(int argc, char **argv) {
     if (cmd < 0 || !posix_lock_valid(fd, argv[2], &info)) { (void)reply_line("err other EINVAL"); status = cmd < 0 ? 2 : 4; break; }
     const char *src = argv[3 + from], *dst = argv[3 + to], *res = NULL;
     struct stat src_st;
-    if (lstat(src, &src_st) == 0) { if (src_st.st_dev == info.st_dev && src_st.st_ino == info.st_ino) res = "err other EINVAL"; }
-    else if (errno != ENOENT) res = posix_move_error_line(errno);
-    if (!res) {
+    if (lstat(src, &src_st) != 0) res = posix_move_error_line(errno);
+    else if (!S_ISREG(src_st.st_mode) || (src_st.st_dev == info.st_dev && src_st.st_ino == info.st_ino)) res = "err other EINVAL";
+    else {
       int pe = posix_check_parent(src, info.st_dev);
       if (!pe) pe = posix_check_parent(dst, info.st_dev);
       res = pe ? posix_move_error_line(pe) : (exclusive_rename_posix(src, dst) == 0 ? "ok" : posix_move_error_line(errno));

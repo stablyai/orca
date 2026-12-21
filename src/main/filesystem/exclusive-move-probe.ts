@@ -21,18 +21,12 @@ export type ExclusiveMoveProbeResult =
   | { supported: true }
   | { supported: false; reason: string; code?: string }
 
-const fail = (reason: string, code?: string): ExclusiveMoveProbeResult => ({
-  supported: false,
-  reason,
-  code
-})
-const statReg = (p: string) =>
-  fs
-    .lstat(p, { bigint: true })
-    .then((i) => (i.isFile() && !i.isSymbolicLink() && i.nlink === 1n ? i : null))
+const fail = (reason: string, code?: string) => ({ supported: false as const, reason, code })
+const idKey = (st: { dev: bigint; ino: bigint }) => `${st.dev}:${st.ino}`
 const sameFile = async (p: string, st: { dev: bigint; ino: bigint }, bytes: Buffer) => {
-  const i = await statReg(p)
-  return Boolean(i && i.dev === st.dev && i.ino === st.ino && (await fs.readFile(p)).equals(bytes))
+  const i = await fs.lstat(p, { bigint: true })
+  const reg = i.isFile() && !i.isSymbolicLink() && i.nlink === 1n
+  return reg && i.dev === st.dev && i.ino === st.ino && (await fs.readFile(p)).equals(bytes)
 }
 
 export async function probeExclusiveMoveCapability(
@@ -42,9 +36,21 @@ export async function probeExclusiveMoveCapability(
   const dir = join(pDir, `.orca-exmove-probe-${randomBytes(8).toString('hex')}`)
   const files = ['src-a', 'dst-occupied', 'dst-absent', 'probe.lock'].map((n) => join(dir, n))
   const [srcA, dstOcc, dstAbs, lockPath] = files
+  const owned = new Set<string>()
   let session: ExclusiveMoveSession | undefined
   let createdDir = false
   let cleanErr: unknown
+  const createOwned = async (p: string, data?: Buffer) => {
+    const fh = await fs.open(p, 'wx', 0o600)
+    try {
+      const st = await fh.stat({ bigint: true })
+      owned.add(idKey(st))
+      await (data && fh.writeFile(data))
+      return st
+    } finally {
+      await fh.close()
+    }
+  }
   const run = async (): Promise<ExclusiveMoveProbeResult> => {
     const parent = await fs.lstat(pDir, { bigint: true })
     const sib = sDir ? await fs.lstat(sDir, { bigint: true }) : null
@@ -61,10 +67,22 @@ export async function probeExclusiveMoveCapability(
       await fs.chmod(dir, 0o700)
     }
     const [bA, bB] = [randomBytes(32), randomBytes(32)]
-    const wx = { mode: 0o600, flag: 'wx' } as const
-    await Promise.all([fs.writeFile(srcA, bA, wx), fs.writeFile(dstOcc, bB, wx)])
-    const [stA, stB] = await Promise.all([statReg(srcA), statReg(dstOcc)])
-    if (!stA || !stB || stA.dev !== parent.dev || stB.dev !== parent.dev || stA.ino === stB.ino) {
+    const settled = await Promise.allSettled([
+      createOwned(lockPath),
+      createOwned(srcA, bA),
+      createOwned(dstOcc, bB)
+    ])
+    const stats = settled.map((r) => {
+      if (r.status === 'rejected') {
+        throw r.reason
+      }
+      return r.value
+    })
+    const [, stA, stB] = stats
+    const ok3 =
+      new Set(stats.map((s) => s.ino)).size === 3 &&
+      stats.every((s) => s.isFile() && s.dev === parent.dev && s.nlink === 1n)
+    if (!ok3 || !stA || !stB) {
       return fail('probe files lack distinct same-volume identities')
     }
     session = await openExclusiveMoveSession({ ...opts, lockPath, paths: [srcA, dstOcc, dstAbs] })
@@ -78,10 +96,7 @@ export async function probeExclusiveMoveCapability(
       return fail('collision check failed', col.ok ? undefined : col.code)
     }
     const moved = await session.move(srcA, dstAbs)
-    const gone = await fs.lstat(srcA).then(
-      () => false,
-      (e: unknown) => errnoCodeOrUnknown(e) === 'ENOENT'
-    )
+    const gone = (await fs.lstat(srcA).catch((e: unknown) => errnoCodeOrUnknown(e))) === 'ENOENT'
     const ok =
       moved.ok && gone && (await sameFile(dstAbs, stA, bA)) && (await sameFile(dstOcc, stB, bB))
     return ok ? { supported: true } : fail('absent move failed', moved.ok ? undefined : moved.code)
@@ -101,15 +116,20 @@ export async function probeExclusiveMoveCapability(
         op.catch((e: unknown) => {
           cleanErr = errnoCodeOrUnknown(e) === 'ENOENT' ? cleanErr : (cleanErr ?? e)
         })
-      await Promise.all(files.map((f) => drop(fs.unlink(f))))
+      const unlinkOwned = async (p: string) => {
+        const st = await fs.lstat(p, { bigint: true })
+        if (st.isFile() && !st.isSymbolicLink() && owned.has(idKey(st))) {
+          await fs.unlink(p)
+        }
+      }
+      await Promise.all(files.map((f) => drop(unlinkOwned(f))))
       await drop(fs.rmdir(dir))
     }
   }
   const code = cleanErr ? errnoCodeOrUnknown(cleanErr) : undefined
-  if (code) {
-    return res.supported
+  return !code
+    ? res
+    : res.supported
       ? fail('probe cleanup failed', code)
       : fail(`${res.reason}; cleanup (${code})`, res.code ?? code)
-  }
-  return res
 }

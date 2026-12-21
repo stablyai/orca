@@ -1,6 +1,16 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -104,53 +114,35 @@ describe('resolveWslNativeFileLockHostBinary', () => {
     const bytes = Buffer.from('prebuild-musl')
     const p = await writePrebuild(pre, 'linux-x64-musl', bytes)
     const r = resolveWslNativeFileLockHostBinary
+    const base = { templateCandidates: [], prebuildsCandidates: [], envOverride: '' }
+    expect(await r('linux-x64-musl', { ...base, prebuildsCandidates: [pre] })).toEqual({
+      path: p,
+      sha256: sha256(bytes),
+      source: 'orcad-prebuilds'
+    })
+    expect(await r('linux-x64-glibc', { ...base, envOverride: p })).toEqual({
+      path: p,
+      sha256: sha256(bytes),
+      source: 'env'
+    })
     expect(
-      await r('linux-x64-musl', {
-        templateCandidates: [],
-        prebuildsCandidates: [pre],
-        envOverride: ''
-      })
-    ).toEqual({ path: p, sha256: sha256(bytes), source: 'orcad-prebuilds' })
-    expect(
-      await r('linux-x64-glibc', {
-        templateCandidates: [],
-        prebuildsCandidates: [],
-        envOverride: p
-      })
-    ).toEqual({ path: p, sha256: sha256(bytes), source: 'env' })
-    expect(
-      await r('linux-x64-glibc', {
-        templateCandidates: [],
-        prebuildsCandidates: [pre],
-        envOverride: 'relative/path'
-      })
+      await r('linux-x64-glibc', { ...base, prebuildsCandidates: [pre], envOverride: 'relative' })
     ).toBeNull()
     if (process.platform !== 'win32') {
       const sym = join(pre, 'sym-lock')
       await symlink(p, sym)
-      expect(
-        await r('linux-x64-glibc', {
-          templateCandidates: [],
-          prebuildsCandidates: [],
-          envOverride: sym
-        })
-      ).toBeNull()
+      expect(await r('linux-x64-glibc', { ...base, envOverride: sym })).toBeNull()
     }
-    expect(
-      await r('linux-x64-glibc', {
-        templateCandidates: [],
-        prebuildsCandidates: [],
-        envOverride: ''
-      })
-    ).toBeNull()
+    expect(await r('linux-x64-glibc', base)).toBeNull()
   })
 })
 
 describe('ensureWslNativeFileLock', () => {
   it.skipIf(process.platform === 'win32')(
-    'executes real STAGE_SCRIPT under /bin/sh and fails closed on missing verifier, dir dest, or symlink cache dir',
+    'executes real STAGE_SCRIPT under /bin/sh and fails closed on missing/failing verifier, non-regular dest, or symlink cache',
     async () => {
-      const [tpl, guestHome, emptyBin] = await Promise.all([
+      const [tpl, guestHome, emptyBin, badBin] = await Promise.all([
+        makeTempDir(),
         makeTempDir(),
         makeTempDir(),
         makeTempDir()
@@ -180,28 +172,41 @@ describe('ensureWslNativeFileLock', () => {
           if (spec.program === 'wslpath') {
             return entry.path
           }
-          if (spec.script?.includes('umask 077')) {
-            return execFileAsync('/bin/sh', ['-c', spec.script, '_', ...(spec.args ?? [])], {
-              env: { PATH: pathEnv }
-            })
-              .then((r) => r.stdout)
-              .catch(() => '')
-          }
-          return ''
+          return spec.script?.includes('umask 077')
+            ? execFileAsync('/bin/sh', ['-c', spec.script, '_', ...(spec.args ?? [])], {
+                env: { PATH: pathEnv }
+              }).then(
+                (r) => r.stdout,
+                () => ''
+              )
+            : ''
         }
 
-      // 1. Empty PATH (no sha256sum/shasum) + tampered executable bytes at dest -> MUST fail closed!
+      // 1. Empty PATH + failing sha256sum printing expected digest and exiting 1 -> fail closed!
       await mkdir(cacheDir, { recursive: true })
       await writeFile(dest, 'bad')
       await chmod(dest, 0o700)
       expect(await ensureWslNativeFileLock(makeRunner(emptyBin), opts)).toBeNull()
+      await writeFile(
+        join(badBin, 'sha256sum'),
+        `#!/bin/sh\nprintf '%s  %s\\n' '${entry.digest}' "$2"\nexit 1\n`,
+        { mode: 0o700 }
+      )
+      const badPath = `${badBin}:${process.env.PATH ?? ''}`
+      expect(await ensureWslNativeFileLock(makeRunner(badPath), opts)).toBeNull()
       expect(await readFile(dest, 'utf8')).toBe('bad')
-
-      // 2. Existing directory at dest -> MUST fail closed and leave NO .stage.* inside dest!
       await rm(dest, { force: true })
+      expect(await ensureWslNativeFileLock(makeRunner(badPath), opts)).toBeNull()
+      expect(await readdir(cacheDir)).toEqual([])
+
+      // 2. Existing directory or FIFO at dest -> MUST fail closed and stay untouched!
       await mkdir(dest)
       expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
       expect(await readdir(dest)).toEqual([])
+      await rm(dest, { recursive: true, force: true })
+      await execFileAsync('mkfifo', [dest])
+      expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBeNull()
+      expect((await lstat(dest)).isFIFO()).toBe(true)
 
       // 3. Symlinked cache dir -> MUST fail closed and leave target untouched!
       await rm(cacheDir, { recursive: true, force: true })
@@ -215,13 +220,10 @@ describe('ensureWslNativeFileLock', () => {
       expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBe(dest)
       expect(await readFile(dest, 'utf8')).toBe('elf-standalone-bun-linux-arm64-glibc')
       expect(await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), opts)).toBe(dest)
-
-      // 5. Missing host binary -> fails closed.
       expect(
         await ensureWslNativeFileLock(makeRunner(process.env.PATH ?? ''), {
-          templateCandidates: [],
-          prebuildsCandidates: [],
-          envOverride: ''
+          ...opts,
+          templateCandidates: []
         })
       ).toBeNull()
     }

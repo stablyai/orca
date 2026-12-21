@@ -46,10 +46,7 @@ const readJson = (p: string): Promise<unknown> =>
     .catch(() => null)
 const dig = (obj: unknown, ...ks: string[]): unknown =>
   ks.reduce<unknown>(
-    (v, k) =>
-      v && typeof v === 'object' && Object.hasOwn(v, k)
-        ? Object.getOwnPropertyDescriptor(v, k)?.value
-        : undefined,
+    (v, k) => (v && typeof v === 'object' && Object.hasOwn(v, k) ? Reflect.get(v, k) : undefined),
     obj
   )
 
@@ -92,13 +89,8 @@ export async function resolveWslNativeFileLockHostBinary(
     return (await hashReg(path)) === want ? { path, sha256: want, source: 'orcad-template' } : null
   }
   for (const dir of opts.prebuildsCandidates ?? (root ? [join(root, 'out/orcad-prebuilds')] : [])) {
-    const want = dig(
-      await readJson(join(dir, 'manifest.json')),
-      'slots',
-      target,
-      'files',
-      'journal-file-lock'
-    )
+    const manifest = await readJson(join(dir, 'manifest.json'))
+    const want = dig(manifest, 'slots', target, 'files', 'journal-file-lock')
     const path = join(dir, target, 'journal-file-lock')
     if (typeof want === 'string' && SHA256_RE.test(want) && (await hashReg(path)) === want) {
       return { path, sha256: want, source: 'orcad-prebuilds' }
@@ -108,9 +100,9 @@ export async function resolveWslNativeFileLockHostBinary(
 }
 
 const STAGE_SCRIPT = `set -eu; umask 077; src="$1"; dest="$2"; want="$3"; dir="\${dest%/*}"
-hash_file() { if command -v sha256sum >/dev/null 2>&1; then out="$(sha256sum -- "$1")"; elif command -v shasum >/dev/null 2>&1; then out="$(shasum -a 256 -- "$1")"; else return 1; fi; printf %s "\${out%%[[:space:]]*}"; }
-verify() { [ -f "$1" ] && [ ! -L "$1" ] && [ -x "$1" ] && got="$(hash_file "$1")" && [ -n "$got" ] && [ "$got" = "$2" ]; }
-(command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1) || exit 1; if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; } || [ -d "$dest" ] || [ -L "$dest" ]; then exit 1; fi; if verify "$dest" "$want"; then printf ok; exit 0; fi; mkdir -p -- "$dir"; if [ -L "$dir" ] || [ ! -d "$dir" ]; then exit 1; fi; chmod 0700 -- "$dir"; tmp="$(mktemp "$dir/.stage.XXXXXX")"; trap 'rm -f -- "$tmp"' EXIT; cp -- "$src" "$tmp"; chmod 0700 -- "$tmp"; verify "$tmp" "$want"; if [ -d "$dest" ] || [ -L "$dest" ]; then exit 1; fi; (mv -fT -- "$tmp" "$dest" 2>/dev/null || { [ ! -d "$dest" ] && [ ! -L "$dest" ] && mv -f -- "$tmp" "$dest"; }); verify "$dest" "$want"; printf ok`
+hash_file() { if command -v sha256sum >/dev/null 2>&1; then out="$(sha256sum -- "$1")" || return 1; elif command -v shasum >/dev/null 2>&1; then out="$(shasum -a 256 -- "$1")" || return 1; else return 1; fi; printf %s "\${out%%[[:space:]]*}"; }
+bad_dest() { [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; }; verify() { [ -f "$1" ] && [ ! -L "$1" ] && [ -x "$1" ] && got="$(hash_file "$1")" && [ -n "$got" ] && [ "$got" = "$2" ]; }
+(command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1) || exit 1; if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; } || bad_dest "$dest"; then exit 1; fi; if verify "$dest" "$want"; then printf ok; exit 0; fi; mkdir -p -- "$dir"; if [ -L "$dir" ] || [ ! -d "$dir" ]; then exit 1; fi; chmod 0700 -- "$dir"; tmp="$(mktemp "$dir/.stage.XXXXXX")"; trap 'rm -f -- "$tmp"' EXIT; cp -- "$src" "$tmp"; chmod 0700 -- "$tmp"; verify "$tmp" "$want"; if bad_dest "$dest"; then exit 1; fi; (mv -fT -- "$tmp" "$dest" 2>/dev/null || { ! bad_dest "$dest" && mv -f -- "$tmp" "$dest"; }); verify "$dest" "$want"; printf ok`
 
 export async function ensureWslNativeFileLock(
   run: WslRuntimeCommand,
