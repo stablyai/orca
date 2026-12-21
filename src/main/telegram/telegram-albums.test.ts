@@ -294,6 +294,17 @@ describe('telegram albums', () => {
     expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[first], late])
   })
 
+  it('keeps a late item of an answered album while another album is still open', async () => {
+    const b1 = sendItem('b', { caption: '@scout_bot compare' })
+    const a1 = sendItem('a', { chat: DM })
+    await polled(a1)
+    const b2 = sendItem('b')
+    await deliveries(1)
+    const a2 = sendItem('a', { chat: DM })
+    await deliveries(3)
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[a1], [b1, b2], [a2]])
+  })
+
   it('retries a whole album after a failed start', async () => {
     failStarts = 1
     const first = sendItem('a', { chat: DM })

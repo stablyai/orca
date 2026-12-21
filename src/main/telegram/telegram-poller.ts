@@ -164,6 +164,8 @@ export class TelegramPollerManager {
     let consecutiveFailures = 0
     let hasConnected = false
     let albumWaits: TelegramAlbumWaits = new Map()
+    // Telegram repeats these while an open album holds the offset below them.
+    const handled = new Set<number>()
     try {
       while (!entry.controller.signal.aborted) {
         try {
@@ -187,7 +189,8 @@ export class TelegramPollerManager {
             this.transition(entry, 'connected', 'poll_ok')
           }
           let retry = false
-          const { ready, firstIds, waits } = foldTelegramAlbums(updates, albumWaits)
+          const fresh = updates.filter((u) => !handled.has(u.update_id))
+          const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
           albumWaits = waits
           for (const update of ready) {
             if (entry.controller.signal.aborted) {
@@ -214,18 +217,21 @@ export class TelegramPollerManager {
             if (entry.controller.signal.aborted) {
               break
             }
-            firstIds.delete(update.update_id)
+            const ids = open.get(update.update_id) ?? [update.update_id]
+            ids.forEach((id) => handled.add(id))
+            open.delete(update.update_id)
             // Telegram forgets everything below the offset, so it stays at an album still open.
             await this.stateStore.setOffset(
               entry.target.telegramBotId,
-              Math.min(update.update_id + 1, ...firstIds.values())
+              Math.min(update.update_id + 1, ...[...open.values()].flat())
             )
           }
-          if (retry || firstIds.size > 0) {
-            await abortableDelay(
-              retry ? this.baseBackoffMs : ALBUM_POLL_MS,
-              entry.controller.signal
-            )
+          if (open.size === 0) {
+            handled.clear()
+          }
+          if (retry || open.size > 0) {
+            const pauseMs = retry ? this.baseBackoffMs : ALBUM_POLL_MS
+            await abortableDelay(pauseMs, entry.controller.signal)
           }
         } catch (error) {
           if (entry.controller.signal.aborted) {

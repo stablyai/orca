@@ -24,13 +24,13 @@ function foldAlbum(items: TelegramMessage[]): TelegramMessage {
 
 /**
  * Puts each album at its last item's place, under that item's update ID. Albums still arriving, and
- * later messages in their chat, are left out. `firstIds` maps an album's or left-out message's update
- * ID to its first one: the saved offset must not pass it until that update is handled.
+ * later messages in their chat, are left out. `open` lists the update IDs of each album or left-out
+ * message: the saved offset must not pass them until that update is handled.
  */
 export function foldTelegramAlbums(
   updates: readonly TelegramUpdate[],
   before: TelegramAlbumWaits
-): { ready: TelegramUpdate[]; firstIds: Map<number, number>; waits: TelegramAlbumWaits } {
+): { ready: TelegramUpdate[]; open: Map<number, number[]>; waits: TelegramAlbumWaits } {
   const items = new Map<string, TelegramUpdate[]>()
   for (const update of updates) {
     const key = albumKey(update.message)
@@ -39,7 +39,7 @@ export function foldTelegramAlbums(
     }
   }
   const ready: TelegramUpdate[] = []
-  const firstIds = new Map<number, number>()
+  const open = new Map<number, number[]>()
   const waits: TelegramAlbumWaits = new Map()
   const waitingChats = new Set<number>()
   for (const update of updates) {
@@ -55,7 +55,10 @@ export function foldTelegramAlbums(
     }
     const held = chatId !== undefined && waitingChats.has(chatId)
     if (key || held) {
-      firstIds.set(update.update_id, album[0]!.update_id)
+      open.set(
+        update.update_id,
+        album.map((u) => u.update_id)
+      )
     }
     if (!held) {
       ready.push(
@@ -63,5 +66,5 @@ export function foldTelegramAlbums(
       )
     }
   }
-  return { ready, firstIds, waits }
+  return { ready, open, waits }
 }
