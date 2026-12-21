@@ -179,6 +179,7 @@ export async function searchRuntimeFilePaths(
     excludePaths?: string[]
     requestToken?: string
     signal?: AbortSignal
+    refresh?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
@@ -213,7 +214,8 @@ export async function searchRuntimeFilePaths(
       limit,
       worktreePath: context.worktreePath,
       excludePaths: args.excludePaths,
-      signal: args.signal
+      signal: args.signal,
+      ...(args.refresh ? { refresh: true } : {})
     })
   const searchLegacyOrRequireUpdate = async () => {
     try {

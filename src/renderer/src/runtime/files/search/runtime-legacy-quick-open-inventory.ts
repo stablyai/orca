@@ -220,12 +220,14 @@ export async function searchLegacyQuickOpenInventory(args: {
   worktreePath: string | null | undefined
   excludePaths: string[] | undefined
   signal?: AbortSignal
+  refresh?: boolean
 }): Promise<{ files: string[]; truncated: boolean }> {
   const result = await loadLegacyQuickOpenInventory(
     args.target,
     args.worktreeSelector,
     args.worktreePath,
-    args.signal
+    args.signal,
+    args.refresh === true
   )
   const excludePrefixes = buildExcludePathPrefixes(
     args.worktreePath ?? result.rootPath,

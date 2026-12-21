@@ -89,6 +89,7 @@ export function useRuntimeFileListForWorktree({
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
     kind: 'unresolved'
   })
+  const consumedRefreshNonceRef = useRef(refreshNonce)
 
   const target = useMemo(
     () => getRuntimeFileListTarget(worktreeId, worktreePath, repoWorktrees),
@@ -150,6 +151,7 @@ export function useRuntimeFileListForWorktree({
 
   useEffect(() => {
     if (!enabled) {
+      consumedRefreshNonceRef.current = refreshNonce
       setCappedLocalListing(null)
       setLoadingRequest({ requestKey, loading: false })
       setListedOperationOwner({ kind: 'unresolved' })
@@ -157,6 +159,7 @@ export function useRuntimeFileListForWorktree({
     }
 
     if (!target.canList || !worktreeId || !worktreePath || !operationRouteAvailable) {
+      consumedRefreshNonceRef.current = refreshNonce
       setListing(NO_LISTING)
       setListedOperationOwner({ kind: 'unresolved' })
       setLoadError(!operationRouteAvailable ? getFileExplorerOwnerUnresolvedMessage() : null)
@@ -168,6 +171,7 @@ export function useRuntimeFileListForWorktree({
     setLoadError(null)
 
     if (usesRuntimePathSearch && remoteQueryTooLarge) {
+      consumedRefreshNonceRef.current = refreshNonce
       setListing(NO_LISTING)
       setLoadingRequest({ requestKey, loading: false })
       setListedOperationOwner(operationOwnerRef.current)
@@ -203,25 +207,31 @@ export function useRuntimeFileListForWorktree({
         files,
         truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
       }))
-    const request =
-      usesRuntimePathSearch && remoteQuery.length > 0
+    const usesSearchPaths = usesRuntimePathSearch && remoteQuery.length > 0
+    if (!usesSearchPaths) {
+      consumedRefreshNonceRef.current = refreshNonce
+    }
+    const request = usesSearchPaths
+      ? debounceRuntimeFileRequest(120, requestAbortController.signal, () => {
+          const refresh = refreshNonce !== consumedRefreshNonceRef.current
+          consumedRefreshNonceRef.current = refreshNonce
+          return searchRuntimeFilePaths(requestContext, {
+            includeIgnored,
+            ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
+            followSymlinks,
+            query: remoteQuery,
+            limit: 32,
+            excludePaths,
+            ...(connectionId ? { requestToken } : {}),
+            ...(refresh ? { refresh: true } : {}),
+            signal: requestAbortController.signal
+          })
+        })
+      : hostNameFilter
         ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
-            searchRuntimeFilePaths(requestContext, {
-              includeIgnored,
-              ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
-              followSymlinks,
-              query: remoteQuery,
-              limit: 32,
-              excludePaths,
-              ...(connectionId ? { requestToken } : {}),
-              signal: requestAbortController.signal
-            })
+            listFiles(hostNameFilter)
           )
-        : hostNameFilter
-          ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
-              listFiles(hostNameFilter)
-            )
-          : listFiles()
+        : listFiles()
 
     void request
       .then((result) => {
@@ -305,7 +315,8 @@ export function useRuntimeFileListForWorktree({
     worktreePath,
     remoteQuery,
     remoteQueryTooLarge,
-    usesRuntimePathSearch
+    usesRuntimePathSearch,
+    refreshNonce
   ])
 
   return {
