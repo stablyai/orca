@@ -50,6 +50,7 @@
 - `settings` (SettingContribution[], since 1.4.246): Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64.
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
+- `chatLinks` (ChatLinkContribution[], since 1.4.317): Text in agent chat messages that becomes a link: hovering shows a card the worker answers, a click runs the action it answers. Registered with `orca.chatLinks.handle`. At most 16.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
 
@@ -206,6 +207,14 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 - `command` (string, since 1.4.276): Executable that starts a local (stdio) server.
 - `args` (string[], since 1.4.276): Arguments for `command`.
 - `env` (object, since 1.4.276): Environment variables for `command`; nothing secret.
+
+## ChatLinkContribution
+
+Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile.
+
+- `id` (string, required, since 1.4.317): Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it.
+- `pattern` (string, required, since 1.4.317): JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.
+- `title` (string, since 1.4.317): What the links stand for, for people reading the manifest; Orca does not show it yet.
 
 ## Capability
 

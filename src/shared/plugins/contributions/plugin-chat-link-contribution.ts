@@ -1,0 +1,321 @@
+import { z, type RefinementCtx } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { safePluginDisplayText } from '../manifest/plugin-display-text'
+import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
+import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
+import { PLUGIN_DECLARATIVE_TONES } from '../declarative/plugin-declarative-prop-schemas'
+
+/** First release that reads `contributes.chatLinks` and `orca.chatLinks.handle`. */
+export const PLUGIN_CHAT_LINKS_SINCE = '1.4.317'
+const SINCE = PLUGIN_CHAT_LINKS_SINCE
+
+export const PLUGIN_CHAT_LINK_LIMIT = 16
+export const PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH = 120
+/** Links one rendered block of chat text may carry, across every plugin. */
+export const PLUGIN_CHAT_LINK_MATCH_LIMIT = 100
+/** Texts one `resolve` asks about. */
+export const PLUGIN_CHAT_LINK_RESOLVE_LIMIT = 100
+export const PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH = 64
+
+/** Longest text a pattern may match; longer matches are never links anyway. */
+const PATTERN_MAX_MATCH = PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH
+/** Upper bound on backtracking steps per start position: choice paths × longest match. */
+const PATTERN_MAX_WORK = 2000
+
+type PatternCost = { paths: number; length: number }
+
+class PatternRefused extends Error {}
+
+const ZERO_WIDTH_ESCAPES = new Set(['b', 'B'])
+
+/**
+ * Why bounded quantifiers only: with no `*`, `+` or `{m,}` the regex has a finite choice tree, so
+ * the steps one start position can take are at most (choice paths × longest match), whatever the
+ * text. That bound is computed here and capped, which rules out catastrophic backtracking (nested,
+ * adjacent or alternated repeats) by construction rather than by listing bad shapes.
+ */
+function patternCost(source: string): PatternCost {
+  let i = 0
+  const refuse = (message: string): never => {
+    throw new PatternRefused(message)
+  }
+  const atom = (): PatternCost => {
+    const char = source[i]
+    if (char === '^' || char === '$') {
+      refuse('must not use anchors; Orca matches whole words itself')
+    }
+    if (char === '[') {
+      for (i++; i < source.length && source[i] !== ']'; i++) {
+        if (source[i] === '\\') {
+          i++
+        }
+      }
+      i++
+      return { paths: 1, length: 1 }
+    }
+    if (char === '\\') {
+      const next = source[i + 1] ?? ''
+      if (/[1-9k]/.test(next)) {
+        refuse('must not use backreferences')
+      }
+      const braced = (next === 'p' || next === 'P' || next === 'u') && source[i + 2] === '{'
+      i = braced ? source.indexOf('}', i) + 1 : i + 2
+      return { paths: 1, length: ZERO_WIDTH_ESCAPES.has(next) ? 0 : 1 }
+    }
+    if (char === '(') {
+      i++
+      if (/^\?(?:=|!|<=|<!)/.test(source.slice(i))) {
+        refuse('must not use lookahead or lookbehind')
+      }
+      if (source.startsWith('?:', i)) {
+        i += 2
+      } else if (source.startsWith('?<', i)) {
+        i = source.indexOf('>', i) + 1
+      }
+      const inner = alternation()
+      i++
+      return inner
+    }
+    i++
+    return { paths: 1, length: 1 }
+  }
+  const quantified = (): PatternCost => {
+    const base = atom()
+    const char = source[i]
+    let min = 1
+    let max = 1
+    if (char === '*' || char === '+') {
+      refuse('must use bounded quantifiers such as `?` or `{1,5}`, not `*` or `+`')
+    } else if (char === '?') {
+      min = 0
+      i++
+    } else if (char === '{') {
+      const repeat = /^\{(\d+)(?:(,)(\d*))?\}/.exec(source.slice(i))
+      if (repeat) {
+        if (repeat[2] && !repeat[3]) {
+          refuse('must use bounded quantifiers such as `{1,5}`, not `{m,}`')
+        }
+        min = Number(repeat[1])
+        max = repeat[2] ? Number(repeat[3]) : min
+        i += repeat[0].length
+      }
+    }
+    if (char === '?' || char === '{') {
+      i += source[i] === '?' ? 1 : 0
+    }
+    let paths = 0
+    for (let count = min; count <= max && paths <= PATTERN_MAX_WORK; count++) {
+      paths += base.paths ** count
+    }
+    return { paths, length: base.length * max }
+  }
+  const sequence = (): PatternCost => {
+    const cost = { paths: 1, length: 0 }
+    while (i < source.length && source[i] !== '|' && source[i] !== ')') {
+      const part = quantified()
+      cost.paths = Math.min(cost.paths * part.paths, PATTERN_MAX_WORK + 1)
+      cost.length += part.length
+    }
+    return cost
+  }
+  const alternation = (): PatternCost => {
+    const cost = sequence()
+    while (source[i] === '|') {
+      i++
+      const branch = sequence()
+      cost.paths = Math.min(cost.paths + branch.paths, PATTERN_MAX_WORK + 1)
+      cost.length = Math.max(cost.length, branch.length)
+    }
+    return cost
+  }
+  return alternation()
+}
+
+/**
+ * Why a subset: the pattern runs on the renderer thread over every chat message as it streams, so
+ * its work per position must be small and bounded. Refused: unbounded quantifiers, lookaround,
+ * backreferences, anchors, matches longer than 64 characters, and patterns whose choice paths ×
+ * longest match exceed a small budget.
+ */
+export function pluginChatLinkPatternProblem(source: string): string | null {
+  try {
+    new RegExp(source, 'u')
+  } catch (error) {
+    return `is not a valid regular expression: ${error instanceof Error ? error.message : String(error)}`
+  }
+  if (new RegExp(`^(?:${source})$`, 'u').test('')) {
+    return 'must not match empty text'
+  }
+  let cost: PatternCost
+  try {
+    cost = patternCost(source)
+  } catch (error) {
+    if (error instanceof PatternRefused) {
+      return error.message
+    }
+    throw error
+  }
+  if (cost.length > PATTERN_MAX_MATCH) {
+    return `must not match more than ${PATTERN_MAX_MATCH} characters`
+  }
+  if (cost.paths * cost.length > PATTERN_MAX_WORK) {
+    return 'has too many ways to match; use fewer optional parts or smaller ranges'
+  }
+  return null
+}
+
+const patternSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(PLUGIN_CHAT_LINK_PATTERN_MAX_LENGTH)
+    .superRefine((source, ctx) => {
+      const problem = pluginChatLinkPatternProblem(source)
+      if (problem) {
+        ctx.addIssue({ code: 'custom', message: `pattern ${problem}` })
+      }
+    })
+)
+
+export const pluginChatLinkContributionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: pluginIdSchema.meta(
+        pluginFieldDoc(
+          "Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it.",
+          SINCE,
+          ['question']
+        )
+      ),
+      pattern: patternSchema.meta(
+        pluginFieldDoc(
+          'JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.',
+          SINCE,
+          ['Q\\d{1,5}']
+        )
+      ),
+      title: safePluginDisplayText(z.string().max(64))
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'What the links stand for, for people reading the manifest; Orca does not show it yet.',
+            SINCE
+          )
+        )
+    })
+    .strict()
+    .meta({
+      id: 'ChatLinkContribution',
+      description:
+        "Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile."
+    })
+)
+
+export type PluginChatLinkContribution = z.infer<typeof pluginChatLinkContributionSchema>
+
+export function validatePluginChatLinks(
+  contributes: { chatLinks: readonly { id: string }[] },
+  ctx: RefinementCtx
+): void {
+  const ids = new Set<string>()
+  for (const [index, link] of contributes.chatLinks.entries()) {
+    if (ids.has(link.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'chatLinks', index],
+        message: `duplicate chatLinks id: ${link.id}`
+      })
+    }
+    ids.add(link.id)
+  }
+}
+
+// ---- What the worker answers ----
+
+const line = (max: number) => z.string().max(max)
+
+export const pluginChatLinkCardSchema = lazyZodSchema(() =>
+  z.strictObject({
+    title: line(160),
+    /** A short state line under the title, such as `waiting · asked 2 h ago`. */
+    subtitle: line(160).optional(),
+    text: line(2000).optional(),
+    /** Options listed under the text, one per line, before the buttons. */
+    items: z.array(line(300)).max(8).optional(),
+    tone: z.enum(PLUGIN_DECLARATIVE_TONES).optional(),
+    buttons: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(64),
+          label: line(64).min(1),
+          primary: z.boolean().optional()
+        })
+      )
+      .max(6)
+      .optional(),
+    /** Shown under the buttons, for example after one was pressed. */
+    note: line(300).optional()
+  })
+)
+export type PluginChatLinkCard = z.infer<typeof pluginChatLinkCardSchema>
+
+export const pluginChatLinkActionSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('none') }),
+    z.strictObject({
+      kind: z.literal('panel'),
+      panel: pluginIdSchema,
+      /** Delivered to the panel as `orca.chatLinks.onReveal(payload)` once it is open. */
+      reveal: z.json().optional()
+    }),
+    z.strictObject({
+      kind: z.literal('url'),
+      url: z
+        .string()
+        .max(4096)
+        .refine((url) => /^https?:\/\//i.test(url), 'must be an http or https URL')
+    }),
+    z.strictObject({
+      kind: z.literal('file'),
+      /** Absolute path on the chat's host. */
+      path: z.string().min(1).max(4096),
+      line: z.number().int().min(1).optional()
+    })
+  ])
+)
+export type PluginChatLinkAction = z.infer<typeof pluginChatLinkActionSchema>
+
+export const pluginChatLinkPressResultSchema = lazyZodSchema(() =>
+  z.strictObject({
+    card: pluginChatLinkCardSchema.nullable().optional(),
+    message: line(300).optional()
+  })
+)
+export type PluginChatLinkPressResult = z.infer<typeof pluginChatLinkPressResultSchema>
+
+export const PLUGIN_CHAT_LINK_REQUEST_KINDS = ['resolve', 'card', 'open', 'press'] as const
+export type PluginChatLinkRequestKind = (typeof PLUGIN_CHAT_LINK_REQUEST_KINDS)[number]
+
+/** renderer → main → worker (`chatLink.request`). */
+export const pluginChatLinkRequestSchema = lazyZodSchema(() =>
+  z.strictObject({
+    link: pluginIdSchema,
+    kind: z.enum(PLUGIN_CHAT_LINK_REQUEST_KINDS),
+    text: z.string().min(1).max(PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH).optional(),
+    texts: z
+      .array(z.string().min(1).max(PLUGIN_CHAT_LINK_TEXT_MAX_LENGTH))
+      .max(PLUGIN_CHAT_LINK_RESOLVE_LIMIT)
+      .optional(),
+    button: z.string().min(1).max(64).optional(),
+    /** The chat's workspace, when it has one. */
+    workspaceId: z.string().max(1024).nullable().optional()
+  })
+)
+export type PluginChatLinkRequest = z.infer<typeof pluginChatLinkRequestSchema>
+
+/** What main answers a chat, checked so a renderer never draws a worker's raw answer. */
+export type PluginChatLinkAnswer =
+  | { kind: 'resolve'; known: string[] | null }
+  | { kind: 'card'; card: PluginChatLinkCard | null }
+  | { kind: 'open'; action: PluginChatLinkAction }
+  | { kind: 'press'; result: PluginChatLinkPressResult }

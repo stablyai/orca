@@ -19,8 +19,8 @@ import {
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
 import {
+  createPluginWorkerRequestMethods,
   requestError,
-  sendPluginWorkerRequest,
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
@@ -234,34 +234,7 @@ export async function startPluginWorker(
 
   return {
     commands,
-    invokeCommand(commandId, args) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.invokeCommand,
-        { commandId, args },
-        invokeTimeoutMs,
-        commandId
-      )
-    },
-    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.panelRequest,
-        { name, input, panel },
-        timeoutMs,
-        name,
-        signal
-      )
-    },
-    runHook(event, payload, timeoutMs) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.runHook,
-        { event, payload },
-        timeoutMs,
-        `hook ${event}`
-      )
-    },
+    ...createPluginWorkerRequestMethods(requests, invokeTimeoutMs),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

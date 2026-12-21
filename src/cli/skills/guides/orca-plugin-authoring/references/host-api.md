@@ -17,6 +17,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `events.on(event: E, handler: (payload: PluginEvents[E]) => void | Promise<void>)`: Only events listed in the manifest's `contributes.events` arrive.
 - `hooks.on(hook: H, handler: HookHandler<H>)`: Only hooks listed in `contributes.hooks` run. Return `next(event)` to go on (with the fields the hook allows changed), a result such as `{ deny: reason }` to stop, or nothing to pass. Plugins run in turn, then Orca acts; past 2 s, or on a throw, Orca carries on as if this plugin passed and logs it.
 - `host: HostApi<'worker'>`
+- `chatLinks.handle(linkId: string, handlers: ChatLinkHandlers)`: Answers for `contributes.chatLinks`, by link id (Orca 1.4.317).
 - `panels: PanelsApi`: This plugin's panels and custom editors.
 - `storage: StorageApi`: Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too.
 - `settings: SettingsApi`: `settings:own`; `onDidChange` also hears the person changing them in Settings.
@@ -31,6 +32,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `on(event: E, handler: (payload: FrameEvents[E]) => unknown)`
 - `locale: string`: Orca's UI language as a BCP-47 tag.
 - `plugin: PluginBridgeApi`: Your plugin's own worker: `request` its handlers, hear what it `post`s.
+- `chatLinks.onReveal(handler: (payload: JsonValue) => unknown)`: A chat link opened this panel at something: the `reveal` its worker answered. A reveal that arrives before the panel listens is held for 15 s. Orca 1.4.317; absent before.
 - `storage: StorageApi`: The plugin's own storage, the same its worker uses (`storage:own`).
 - `settings: SettingsApi`: The plugin's settings, declared ones with their defaults (`settings:own`).
 - `secrets: SecretsApi`: The plugin's encrypted secrets (`secrets:own`).

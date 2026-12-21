@@ -355,6 +355,16 @@
             "$ref": "#/$defs/McpServerContribution"
           }
         },
+        "chatLinks": {
+          "default": [],
+          "description": "Text in agent chat messages that becomes a link: hovering shows a card the worker answers, a click runs the action it answers. Registered with `orca.chatLinks.handle`. At most 16.",
+          "x-orca-since": "1.4.317",
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChatLinkContribution"
+          }
+        },
         "agentHarnesses": {
           "description": "Reserved for coding-agent harness definitions; must be empty until their format is defined.",
           "x-orca-since": "1.4.245",
@@ -1691,6 +1701,43 @@
       ],
       "additionalProperties": false,
       "description": "An MCP server Orca offers to the agents it launches, beside the user’s own."
+    },
+    "ChatLinkContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it.",
+          "x-orca-since": "1.4.317",
+          "examples": [
+            "question"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.",
+          "x-orca-since": "1.4.317",
+          "examples": [
+            "Q\\d{1,5}"
+          ]
+        },
+        "title": {
+          "description": "What the links stand for, for people reading the manifest; Orca does not show it yet.",
+          "x-orca-since": "1.4.317",
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "pattern"
+      ],
+      "additionalProperties": false,
+      "description": "Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile."
     },
     "Capability": {
       "type": "object",

@@ -42,6 +42,7 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import { runPluginChatLinkHandler } from '../../../../shared/plugins/workers/plugin-worker-chat-links'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
@@ -162,6 +163,17 @@ export function createPluginWorkerRuntime(
     }
     if (request.method === WORKER_METHODS.panelRequest) {
       await answerPanelRequest(request)
+      return
+    }
+    if (request.method === WORKER_METHODS.chatLinkRequest) {
+      try {
+        const value = await withCancelSignal(request.id, (signal) =>
+          runPluginChatLinkHandler(tables.chatLinks, request.params, signal)
+        )
+        send(pluginResult(request.id, value ?? null))
+      } catch (error) {
+        send(pluginFailure(request.id, createPanelHandlerFailure(error)))
+      }
       return
     }
     if (request.method === WORKER_METHODS.runHook) {

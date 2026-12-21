@@ -39,7 +39,9 @@ export const WORKER_METHODS = {
   /** A panel's `plugin.request`, answered by the handler from `orca.panels.handle`. */
   panelRequest: 'panel.request',
   /** One hook, answered with a decision (plugin-worker-hooks.ts). */
-  runHook: 'hook.run'
+  runHook: 'hook.run',
+  /** A chat link's resolve, card, open or press, answered by `orca.chatLinks.handle`. */
+  chatLinkRequest: 'chatLink.request'
 } as const
 
 export const pluginWorkerInitSchema = lazyZodSchema(() =>

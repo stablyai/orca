@@ -31,6 +31,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 const PLUGIN_JSON_VALUE = lazyZodSchema(() => z.json())
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
+import { PluginPanelReveals } from './plugin-panel-reveals'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
@@ -41,6 +42,8 @@ import {
 
 type PushChannel = {
   pluginKey: string
+  contributionId: string
+  surface: PluginPanelCaller['surface']
   deliver: (push: PluginPanelPush) => void
 }
 
@@ -78,14 +81,26 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
+  private readonly reveals = new PluginPanelReveals(
+    this.channels,
+    () => this.deps.now?.() ?? Date.now()
+  )
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
   /** A renderer listens to one open panel; the returned function stops it. */
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, deliver }
+    const channel: PushChannel = {
+      pluginKey,
+      contributionId: caller.contributionId,
+      surface: caller.surface,
+      deliver
+    }
     this.channels.set(caller.id, channel)
     void this.replay(caller.id)
+    if (caller.surface === 'panel') {
+      this.reveals.opened(caller.id, pluginKey, caller.contributionId)
+    }
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
@@ -98,11 +113,13 @@ export class PluginPanelBridge {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
     this.replays.delete(panelId)
+    this.reveals.closed(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
   }
 
   subscribe(pluginKey: string, panelId: string, event: PluginEventName): void {
+    this.reveals.heard(panelId)
     if (!pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(pluginKey))) {
       const required = PLUGIN_EVENT_CAPABILITY[event]
       throw new PluginHostCallError(
@@ -151,6 +168,7 @@ export class PluginPanelBridge {
   }
 
   async request(request: PluginPanelRequest): Promise<PluginJsonValue> {
+    this.reveals.heard(request.caller.id)
     const plugin = this.deps.findApprovedPlugin(request.pluginKey)
     if (!plugin?.manifest.main) {
       throw new PluginHostCallError('unavailable', 'this plugin has no worker to answer requests')
@@ -191,6 +209,11 @@ export class PluginPanelBridge {
       )
     }
     return json.data
+  }
+
+  /** A chat link's reveal for one of the plugin's panels: now if it is open, else once it opens. */
+  reveal(pluginKey: string, panelId: string, payload: unknown): void {
+    this.reveals.reveal(pluginKey, panelId, payload)
   }
 
   /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */
