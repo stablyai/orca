@@ -9,7 +9,8 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import {
   acpModeTakesLive,
   acpPermissionPickVersion,
-  acpRunningPermission
+  acpRunningPermission,
+  type LivePermissionSession
 } from '../options/acp-live-permission-mode'
 import {
   acpDeferredPermissionHooks,
@@ -46,17 +47,30 @@ export function interruptAcpTurn(
   session.lane.agentTurn.end('cancelled', reason)
 }
 
-/** Wait for turn completion or grace expiry using the Date.now clock. */
+const waitingForAnswer = new WeakSet<LivePermissionSession>()
+
+/** The agent confirmed a mode, then moved off it with no pick since (e.g. into plan mode), or a
+ *  message still waits for that answer to end. */
+export function acpAgentLeftMode(session: LivePermissionSession): boolean {
+  const mode = session.confirmedPermission
+  return (
+    waitingForAnswer.has(session) || (mode !== undefined && acpRunningPermission(session) !== mode)
+  )
+}
+
+/** Wait for turn completion or grace expiry using the Date.now clock; null grace never expires. */
 export async function awaitAcpTurnEnd(
   session: AcpStoppableSession,
   stoppedAt: number,
-  graceMs: number,
+  graceMs: number | null,
   signal?: AbortSignal
 ): Promise<void> {
   const waiting = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const elapsed = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, Math.max(0, stoppedAt + graceMs - Date.now()))
+    if (graceMs !== null) {
+      timer = setTimeout(resolve, Math.max(0, stoppedAt + graceMs - Date.now()))
+    }
   })
   const turnId = session.lane.openTurnId
   try {
@@ -111,14 +125,33 @@ export async function settleAcpPermissionTransition(
     !session.turns.running &&
     !session.turns.holdsSteers &&
     session.lane.openTurnId === null
+  const agentLeft = acpAgentLeftMode(session)
+  // A pick clears the agent's confirmed mode, so mail would otherwise join the answer meanwhile.
+  const holdingMail = async <T>(run: () => Promise<T>): Promise<T> => {
+    if (agentLeft) {
+      waitingForAnswer.add(session)
+    }
+    try {
+      return await run()
+    } finally {
+      waitingForAnswer.delete(session)
+    }
+  }
+  // Lets that answer finish; each chat delivers one message at a time, so only this one waits.
+  const answerEnded = async (): Promise<boolean | null> => {
+    if (!agentLeft) {
+      return null
+    }
+    const pick = acpPermissionPickVersion(session)
+    await holdingMail(() => awaitAcpTurnEnd(session, Date.now(), null, input.signal))
+    // The caller re-reads a newer pick.
+    return acpPermissionPickVersion(session) === pick ? null : settled()
+  }
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {
     const beforePick = acpPermissionPickVersion(session)
-    await applyAcpPermissionModeWithDeferral(
-      session,
-      input.mode,
-      { timeoutMs: graceMs },
-      deferredHooks
+    await holdingMail(() =>
+      applyAcpPermissionModeWithDeferral(session, input.mode, { timeoutMs: graceMs }, deferredHooks)
     ).catch(() => {})
     input.signal?.throwIfAborted()
     const expectedPick = session.spec.permissionModeConfig ? beforePick + 1 : beforePick
@@ -134,6 +167,10 @@ export async function settleAcpPermissionTransition(
       if (!acpTurnInFlight(session)) {
         return false
       }
+      const ended = await answerEnded()
+      if (ended !== null) {
+        return ended
+      }
       session.turns.interruptForPermissionTransition()
       await awaitAcpTurnEnd(session, Date.now(), graceMs, input.signal)
       if (!settled() || acpPermissionPickVersion(session) !== expectedPick) {
@@ -146,6 +183,10 @@ export async function settleAcpPermissionTransition(
         acpRunningPermission(session) === input.mode
       )
     }
+  }
+  const ended = await answerEnded()
+  if (ended !== null) {
+    return ended
   }
   session.turns.interruptForPermissionTransition()
   await awaitAcpTurnEnd(session, Date.now(), graceMs, input.signal)

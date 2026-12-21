@@ -50,6 +50,7 @@ function finishConverged(session: LivePermissionSession, state: DeferredPermissi
     return false
   }
   session.permission = state.mode
+  session.confirmedPermission = state.mode
   clearDeferredAcpPermissionMode(session)
   failedModes.delete(session)
   state.hooks.onApplied?.()
@@ -145,6 +146,7 @@ export function deferAcpPermissionMode(
   }
   if (acpRunningPermission(session) === mode) {
     session.permission = mode
+    session.confirmedPermission = mode
     clearDeferredAcpPermissionMode(session)
     failedModes.delete(session)
     return

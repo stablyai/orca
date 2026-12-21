@@ -284,7 +284,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       session.turns.running &&
       session.turns.steersMail &&
       session.turns.takesSteerNow &&
-      !this.dispatchGates.preparing(session)
+      !this.dispatchGates.preparing(session) &&
+      !stop.acpAgentLeftMode(session)
       ? 'inject'
       : 'queue'
   }

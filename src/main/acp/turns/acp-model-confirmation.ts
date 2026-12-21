@@ -6,6 +6,11 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import {
+  acpLatestPermissionPick,
+  acpRunningPermission,
+  type LivePermissionSession
+} from '../options/acp-live-permission-mode'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
 const MODEL_CHANGED_DETAIL =
@@ -58,12 +63,18 @@ export function assertAcpConfirmedModel(
   }
 }
 
-/** Guard attached to queued steers so release rechecks model confirmation after an active turn ends. */
+/** Rechecks a queued steer before it runs: its model, and that the agent still runs in the mode the
+ *  steer was admitted under, or the one picked since. */
 export function acpTurnModelGuard(
-  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
+  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'> & LivePermissionSession,
   expectedModel: string | undefined
-): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
-  return session.spec.dialect.requiresModelWrite
-    ? { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
-    : {}
+): { rejectBeforeStart: () => SubmissionRejectionFact | null } {
+  const admitted = acpRunningPermission(session)
+  return {
+    rejectBeforeStart: () =>
+      session.spec.permissionModeConfig &&
+      acpRunningPermission(session) !== (acpLatestPermissionPick(session) ?? admitted)
+        ? agentSessionFailureFact('notDelivered', { neverReachedAgent: true })
+        : unconfirmedModelRejection(session, expectedModel)
+  }
 }
