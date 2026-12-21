@@ -6,7 +6,13 @@ import { EngineError } from '../contracts/errors'
 import { nameFailedDatabase } from '../db/name-failed-database'
 import { createEngine } from '../engine'
 import { prepareCentralCopy } from './central-copy'
-import { ENV_KEYS, engineConfigFromEnv, readEnvFile, writeEnvFile } from './env-file'
+import {
+  ENV_KEYS,
+  engineConfigFromEnv,
+  passthroughEnv,
+  readEnvFile,
+  writeEnvFile
+} from './env-file'
 import { followRunAgentsOff, prepareHostMachine } from './host-machine'
 import { rotateLog } from './log-rotation'
 import { stateFileFor } from './paths'
@@ -28,10 +34,13 @@ export async function runService(files: {
   logFile?: string
 }): Promise<RunningService> {
   const stateFile = stateFileFor(files.envFile)
+  const serviceEnv = readEnvFile(files.envFile)
   const { config, secretNames } = engineConfigFromEnv(
-    readEnvFile(files.envFile),
+    serviceEnv,
     path.join(path.dirname(files.envFile), 'orca-runner')
   )
+  // Runners spawn the orca and herdr CLIs with process.env.
+  Object.assign(process.env, passthroughEnv(serviceEnv))
   const dispatcher = z.record(z.string(), z.unknown()).parse(config.options.dispatcher ?? {})
   dispatcher.unsentDir ??= path.join(path.dirname(files.envFile), 'unsent')
   config.options.dispatcher = dispatcher

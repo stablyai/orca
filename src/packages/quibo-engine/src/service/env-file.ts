@@ -17,6 +17,16 @@ export const ENV_KEYS = {
 
 export const DEFAULT_PORT = 7741
 
+const RESERVED_KEYS = new Set<string>(Object.values(ENV_KEYS))
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+/** Keys the engine does not read itself, such as ORCA_USER_DATA_PATH, belong to the programs it runs. */
+export function passthroughEnv(env: ServiceEnv): ServiceEnv {
+  return Object.fromEntries(
+    Object.entries(env).filter(([key]) => !RESERVED_KEYS.has(key) && ENV_NAME.test(key))
+  )
+}
+
 export type ServiceEnv = Record<string, string>
 
 /** Refuses a file other users could read or swap, since it holds the DSNs and the token. */
