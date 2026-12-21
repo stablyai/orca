@@ -15,7 +15,11 @@ import { toWireWorkspaces } from '../../bots/team-share/teammate-wire-workspace-
 export type PluginHookRunner = {
   /** Synchronous so the common case (no plugin lists the hook) adds no await. */
   wants(event: PluginHookName): boolean
-  run(event: PluginHookName, payload: unknown): Promise<PluginHookChainOutcome>
+  run(
+    event: PluginHookName,
+    payload: unknown,
+    options?: { observeOnly?: boolean }
+  ): Promise<PluginHookChainOutcome>
   /** The first plugin listing `event` with `onError: "deny"`, if any. */
   failsClosedOn?(event: PluginHookName): string | null
 }
@@ -70,9 +74,9 @@ export async function runPluginHook<S extends z.ZodType>(
   return parsed.success ? parsed.data : payload
 }
 
-/** Observe-only hooks: Orca never waits on them. */
+/** Observe-only hooks: Orca never waits on them, and every listing plugin sees the event. */
 export function notifyPluginHook(event: PluginHookName, payload: unknown): void {
   if (runner?.wants(event)) {
-    void runner.run(event, toWireWorkspaces(payload)).catch(() => undefined)
+    void runner.run(event, toWireWorkspaces(payload), { observeOnly: true }).catch(() => undefined)
   }
 }
