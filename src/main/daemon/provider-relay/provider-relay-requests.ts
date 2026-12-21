@@ -45,8 +45,6 @@ export function answerProviderRelayRequest(
   // Which daemon start answers, echoed so a client never reads it from a reconnect's newer hello.
   const instance = relays.daemonInstance ? { daemonInstance: relays.daemonInstance } : {}
   switch (request.type) {
-    case 'relayWatch':
-      return Promise.resolve(relays.watchProgress(client, payload))
     case 'relaySpawn':
       return relays
         .spawn(

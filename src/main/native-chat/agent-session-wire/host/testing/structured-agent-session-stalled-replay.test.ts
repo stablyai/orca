@@ -1,7 +1,3 @@
-import { jsonObject } from '../../../../../shared/json-stream/json-value-property'
-import { Socket } from 'node:net'
-import { watchRelayProgress } from '../../../../daemon/provider-relay/provider-relay-progress-watch'
-import type { ProviderRelay } from '../../../../daemon/provider-relay/provider-relay'
 import { AgentSessionAcquisitionExitProvenError } from '../../acquisition/structured-agent-session-acquisition-errors'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
@@ -10,7 +6,11 @@ import {
   setProviderRelayRunPlacement
 } from '../../../../provider-relay/app-provider-relays'
 import { daemon, INSTANCE, relay } from './provider-relay-kept-run.test-fixture'
-import * as queue from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   HOST_TEST_NOW,
@@ -18,22 +18,20 @@ import {
   hostTestAttachParams
 } from './structured-agent-session-host-test-data.test-fixture'
 
-let rig: queue.QueuedMessageTestRig | undefined
+let rig: QueuedMessageTestRig | undefined
 
 afterEach(async () => {
   await rig?.dispose()
   installProviderRelayRoute(null)
 })
 
-const modes =
-  'none before-publish parked-recovery lease-release withdraw-before-watch watch-refused'
+const modes = 'none before-publish parked-recovery lease-release withdraw-before-watch'
 it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transient) => {
   let retained = false
   let acquisitions = 0
   let cursorAvailable = true
   let recoveringFromPark = false
   let withdraw: (() => Promise<void>) | undefined
-  let refusals = transient === 'watch-refused' ? 2 : 0
   const launchFailure = () =>
     new AgentSessionAcquisitionExitProvenError(
       Object.assign(new Error('temporary launch pressure'), { code: 'EAGAIN' })
@@ -45,45 +43,17 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
     outputEnded: true as const
   }
   const client = daemon(INSTANCE, () => (retained ? [tail] : []))
-  const events = new Set<(event: unknown) => void>()
   const disconnects = new Set<(explicit: boolean) => void>()
-  const controlSocket = new Socket()
-  const streamSocket = new Socket()
-  const request = client.request.bind(client)
-  const identity = client.getDaemonIdentity()!
-  client.getDaemonIdentity = () => ({ ...identity, providerRelayProgress: true })
-  client.getAuthenticatedConnectionGeneration = () => 1
-  client.onEvent = (listener) => {
-    events.add(listener)
-    return () => events.delete(listener)
-  }
   client.onConnectionClosed = (listener) => {
     disconnects.add(listener)
     return () => disconnects.delete(listener)
   }
-  streamSocket.write = (data) => {
-    const event: unknown = JSON.parse(String(data))
-    events.forEach((listener) => listener(event))
-    return true
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the progress registry reads only info/stdoutEnded and installs progressChanged.
-  const watched = { info: () => tail, stdoutEnded: true } as unknown as ProviderRelay
-  const relays = new Map([[tail.relayId, watched]])
+  const request = client.request.bind(client)
   client.request = async <T>(type, payload, timeoutMs, signal): Promise<T> => {
     if (type === 'relayList' && withdraw) {
       const run = withdraw
       withdraw = undefined
       await run()
-    }
-    if (type === 'relayWatch') {
-      if (jsonObject(payload)?.cursor && refusals-- > 0) {
-        throw new Error('Relay progress watch limit reached')
-      }
-      watchRelayProgress(
-        relays,
-        { clientId: 'fixture', controlSocket, streamSocket, authenticatedPairEstablished: true },
-        jsonObject(payload) ?? {}
-      )
     }
     return request<T>(type, payload, timeoutMs, signal)
   }
@@ -94,7 +64,7 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
     appVersion: 'test',
     idleStopMs: () => null
   })
-  rig = await queue.createQueuedMessageTestRig({
+  rig = await createQueuedMessageTestRig({
     restartable: true,
     wrapAdapter: (adapter) => ({
       ...adapter,
@@ -157,10 +127,7 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
   if (transient === 'withdraw-before-watch') {
     expect((await rig.submission(queued.id))?.dispatchState).toBe('rejected')
     expect(acquisitions).toBe(2)
-    expect(watched.progressChanged).toBeUndefined()
     expect(disconnects.size).toBe(0)
-    controlSocket.destroy()
-    streamSocket.destroy()
     return
   }
   if (blockRelease) {
@@ -178,7 +145,7 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
 
   const peer = 'unaffected-chat'
   const envelope = { ...hostTestAttachParams(null).envelope, sessionId: peer }
-  await rig.host.attach(queue.QUEUED_RIG_CALLER, hostTestAttachParams(null, { envelope }))
+  await rig.host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(null, { envelope }))
   const other = rig.send('unaffected', undefined, { sessionId: peer })
   await other.result
   await eventually(async () =>
@@ -206,27 +173,19 @@ it.each(modes.split(' '))('parks and resumes one queued send: %s', async (transi
   }
 
   tail.ackedSeq++
-  watched.progressChanged?.()
   await eventually(() => expect(acquisitions).toBe(3 + recovered))
   await exit(true)
   expect(acquisitions).toBe(3 + recovered)
   tail.nextSeq++
-  watched.progressChanged?.()
   await eventually(() => expect(acquisitions).toBe(4 + recovered))
   await exit(true)
   expect(acquisitions).toBe(4 + recovered)
   retained = false
-  relays.delete(tail.relayId)
-  watched.progressChanged?.()
   await eventually(async () =>
     expect((await rig!.submission(queued.id))?.handedOverAt).toBeDefined()
   )
   await eventually(() => expect(delivered()).toEqual([other.id, queued.id]))
   await conversationDelivery.loop.wake(SESSION)
   expect(delivered()).toEqual([other.id, queued.id])
-  expect(watched.progressChanged).toBeUndefined()
-  expect(events.size).toBe(1)
   expect(disconnects.size).toBe(0)
-  controlSocket.destroy()
-  streamSocket.destroy()
 })

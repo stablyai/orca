@@ -10,7 +10,7 @@ import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
 export async function endedProviderRelayCursor(record: ProviderRelayRunRecord): Promise<{
   cursor: string
-  watch: (wake: () => void) => { stop: () => void; ready: Promise<boolean> }
+  watch: (wake: () => void) => () => void
 } | null> {
   const route = providerRelayRoute()
   const placement = currentPlacement(record)
@@ -23,7 +23,8 @@ export async function endedProviderRelayCursor(record: ProviderRelayRunRecord): 
     client && (await lookupProviderRelayInstance(client, instance, placement.relayId, true, true))
   const info = observed?.info
   if (
-    !client?.getDaemonIdentity()?.providerRelayProgress ||
+    !client ||
+    client.getDaemonIdentity()?.launchNonce !== instance ||
     !observed?.fresh ||
     !observed.sameStart ||
     !info?.exit ||
@@ -34,6 +35,6 @@ export async function endedProviderRelayCursor(record: ProviderRelayRunRecord): 
   const cursor: [number, number, boolean] = [info.ackedSeq, info.nextSeq, info.outputEnded === true]
   return {
     cursor: JSON.stringify([instance, placement.relayId, ...cursor]),
-    watch: (wake) => watchProviderRelayProgress(client, placement.relayId, cursor, wake)
+    watch: (wake) => watchProviderRelayProgress(client, instance, placement.relayId, cursor, wake)
   }
 }

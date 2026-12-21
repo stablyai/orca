@@ -1,4 +1,3 @@
-import * as progress from './daemon-provider-relay-progress-protocol'
 // Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
@@ -28,7 +27,6 @@ export type ProviderRelayCapability =
   | 'providerRelayFlowControl'
   | 'providerRelayTypedDialogs'
   | 'providerRelayUnendableCap'
-  | 'providerRelayProgress'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -57,8 +55,7 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
     'toolRelayFront',
     'providerRelayTypedDialogs',
     'providerRelayUnendableCap'
-  ],
-  76: progress.PROGRESS_CAPABILITIES
+  ]
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
@@ -137,7 +134,6 @@ export type ProviderRelayRequest =
         initialCreditBytes?: number
       }
     }
-  | progress.ProviderRelayProgressRequest
   /**
    * Must be a request, never a notification: a full agent input refuses it, and only a reply can say
    * so. Data over `RELAY_WRITE_CHUNK_CHARS` (a large image prompt) is sent as consecutive writes of
@@ -185,7 +181,6 @@ export type ProviderRelayRequest =
 export const PROVIDER_RELAY_REQUEST_TYPES: ReadonlySet<string> = new Set<
   ProviderRelayRequest['type']
 >([
-  'relayWatch',
   'relaySpawn',
   'relayAttach',
   'relayWrite',

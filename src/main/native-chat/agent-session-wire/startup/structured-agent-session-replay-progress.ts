@@ -97,25 +97,21 @@ export async function stalledStructuredAgentReplay(
               stop()
             }
           })
-          .catch(stop)
+          .catch(wake)
       }
     },
-    error: stop
+    error: wake
   })
   if (stopped) {
     stopJournal()
     return false
   }
-  const watch = observed.watch(wake)
-  stopRelay = watch.stop
+  stopRelay = observed.watch(wake)
   try {
-    const ready = await lock.wait(watch.ready)
     return await lock.commit(async () => {
       const entry =
-        ready && !stopped && current()
-          ? await session.journal.reads.submission(submissionId)
-          : undefined
-      const parked = ready && !stopped && current()
+        !stopped && current() ? await session.journal.reads.submission(submissionId) : undefined
+      const parked = !stopped && current()
       if (!parked || !entry || !isQueuedAgentJournalSubmission(entry)) {
         stop()
       }

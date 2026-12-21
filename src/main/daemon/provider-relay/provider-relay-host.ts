@@ -1,9 +1,12 @@
-import type { ConnectedDaemonClient as Client } from '../server/daemon-client-connections'
-import { watchRelayProgress } from './provider-relay-progress-watch'
 import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type * as protocol from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayAttachResult,
+  ProviderRelayListResult,
+  ProviderRelaySpawnResult,
+  ProviderRelaySpawnSpec
+} from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
@@ -13,7 +16,10 @@ import { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-fron
 import { readProviderRelayDetachPolicy } from './provider-relay-idle-stop'
 import { ProviderRelaySpawnFence, validProviderRelaySpawnSpec } from './provider-relay-spawn-spec'
 import { observeProviderRelaySpawn } from './provider-relay-spawn-outcome'
-import * as directory from './provider-relay-directory'
+import {
+  prepareProviderRelayDirectory,
+  type ProviderRelayDirectory as Prepared
+} from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
 import { providerRelayProcessOptions } from './provider-relay-process-options'
@@ -32,7 +38,7 @@ type RelayHostOptions = {
   /** Holds a tool relay front (only where the relay protocol is advertised). */
   toolRelayFront?: boolean
   platform?: NodeJS.Platform
-  prepareDirectory?: (runtimeDir: string) => Promise<directory.ProviderRelayDirectory>
+  prepareDirectory?: (runtimeDir: string) => Promise<Prepared>
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
   log: (event: string, details?: Record<string, unknown>) => void
@@ -53,7 +59,7 @@ export class ProviderRelayHost {
   readonly windowsJobs: ProviderRelayWindowsJobs
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   readonly supported: boolean
-  private ready: Promise<directory.ProviderRelayDirectory> | null = null
+  private ready: Promise<Prepared> | null = null
   private disposed = false
   private disposing: Promise<void> | null = null
   /** The loopback address this start holds for the agents it keeps; null where none relays. */
@@ -93,14 +99,14 @@ export class ProviderRelayHost {
   }
 
   async spawn(
-    spec: protocol.ProviderRelaySpawnSpec | undefined,
+    spec: ProviderRelaySpawnSpec | undefined,
     chatKey: unknown,
     policy?: unknown,
     agent?: unknown,
     keep?: unknown,
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
     toolGrants?: unknown
-  ): Promise<protocol.ProviderRelaySpawnResult> {
+  ): Promise<ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
     // Asked first: a daemon that stopped taking work still holds the chat's agent, and `unavailable`
     // would let the app start one of its own beside it.
@@ -200,7 +206,7 @@ export class ProviderRelayHost {
     fromSeq: unknown,
     policy?: unknown,
     kept?: unknown
-  ): Promise<protocol.ProviderRelayAttachResult> {
+  ): Promise<ProviderRelayAttachResult> {
     // An ended relay's expiry keeps running through attaches: it lives at most a day after it ends.
     const relay = this.requireRelay(relayId)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
@@ -270,7 +276,7 @@ export class ProviderRelayHost {
     chatKeys?: unknown,
     fenceProof = false,
     callerClientId?: string
-  ): protocol.ProviderRelayListResult {
+  ): ProviderRelayListResult {
     const kept = this.toolRelayFront?.kept
     const relays = this.byChat
       .listed(this.relays, named, chatKeys)
@@ -318,10 +324,6 @@ export class ProviderRelayHost {
   private removeIfFinished = (relay: ProviderRelay): void =>
     void (relay.finished && this.remove(relay))
 
-  watchProgress(client: Client, payload: Record<string, unknown>) {
-    return watchRelayProgress(this.relays, client, payload)
-  }
-
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
@@ -329,7 +331,6 @@ export class ProviderRelayHost {
     if (this.registered(relay)) {
       this.cap.forget(relay)
       this.byChat.removeFrom(this.relays, relay)
-      relay.progressChanged?.()
       void relay.dispose()
       this.options.onLiveCountChanged()
     }
@@ -341,11 +342,9 @@ export class ProviderRelayHost {
     void (this.registered(relay) && this.retention.schedule(relay))
   }
 
-  private prepare(): Promise<directory.ProviderRelayDirectory> {
-    return (this.ready ??= (
-      this.options.prepareDirectory ?? directory.prepareProviderRelayDirectory
-    )(this.options.runtimeDir).catch(
-      (error: unknown) => ((this.ready = null), Promise.reject(error))
-    ))
+  private prepare(): Promise<Prepared> {
+    return (this.ready ??= (this.options.prepareDirectory ?? prepareProviderRelayDirectory)(
+      this.options.runtimeDir
+    ).catch((error: unknown) => ((this.ready = null), Promise.reject(error))))
   }
 }

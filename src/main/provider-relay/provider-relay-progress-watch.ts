@@ -1,186 +1,129 @@
-import { randomUUID } from 'node:crypto'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import {
   RELAY_LIST_NAMED_MAX,
-  type ProviderRelayInfo,
-  type ProviderRelayListResult
+  type ProviderRelayInfo
 } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { providerRelayChannel } from './provider-relay-channel'
+import { RELAY_LIST_TIMEOUT_MS } from './provider-relay-instance-listing'
 
-type Blocked = {
+type Watch = {
   relayId: string
-  probe: (info: ProviderRelayInfo | undefined) => void
-  enroll: () => Promise<boolean>
+  changed: (info: ProviderRelayInfo | undefined) => boolean
+  wake: () => void
 }
 
-type Watches = {
-  callbacks: Map<string, () => void>
-  blocked: Map<string, Blocked>
-  retry: () => void
-  stop: () => void
+type Group = { watches: Set<Watch>; resetDelay: () => void; stop: () => void }
+const clients = new WeakMap<DaemonClient, Group>()
+
+// An exited relay can advance without sending another stream event. Share one bounded read loop per client.
+function observe(client: DaemonClient, instance: string): Group {
+  const watches = new Set<Watch>()
+  let delay = 250
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const wakeAll = () => {
+    for (const watch of watches) {
+      watch.wake()
+    }
+  }
+  const connectionChanged = () => queueMicrotask(wakeAll)
+  const stopConnected = client.connectedListeners.add(connectionChanged)
+  const stopDisconnected = client.onConnectionClosed(connectionChanged)
+  const read = async () => {
+    if (client.getDaemonIdentity()?.launchNonce !== instance) {
+      wakeAll()
+      return
+    }
+    const pending = [...watches]
+    for (let i = 0; i < pending.length && watches.size; i += RELAY_LIST_NAMED_MAX) {
+      const batch = pending.slice(i, i + RELAY_LIST_NAMED_MAX)
+      const ids = [...new Set(batch.map((watch) => watch.relayId))]
+      const result = await providerRelayChannel(client)
+        .list(RELAY_LIST_TIMEOUT_MS, ids)
+        .catch(() => null)
+      if (!result) {
+        continue
+      }
+      if (
+        result.daemonInstance !== instance ||
+        client.getDaemonIdentity()?.launchNonce !== instance
+      ) {
+        wakeAll()
+        break
+      }
+      const infos = new Map(result.relays.map((info) => [info.relayId, info]))
+      for (const watch of batch) {
+        if (watches.has(watch) && watch.changed(infos.get(watch.relayId))) {
+          watch.wake()
+        }
+      }
+    }
+  }
+  const schedule = () => {
+    timer = setTimeout(async () => {
+      timer = undefined
+      delay = Math.min(delay * 2, 30_000)
+      try {
+        await read()
+      } finally {
+        if (watches.size) {
+          schedule()
+        }
+      }
+    }, delay)
+    timer.unref?.()
+  }
+  const resetDelay = () => {
+    if (delay === 250) {
+      return
+    }
+    delay = 250
+    if (timer) {
+      clearTimeout(timer)
+      schedule()
+    }
+  }
+  const stop = () => {
+    clearTimeout(timer)
+    stopConnected()
+    stopDisconnected()
+    clients.delete(client)
+  }
+  schedule()
+  const group = { watches, resetDelay, stop }
+  clients.set(client, group)
+  return group
 }
-const clients = new WeakMap<DaemonClient, Watches>()
 
 export function watchProviderRelayProgress(
   client: DaemonClient,
+  instance: string,
   relayId: string,
   cursor: [number, number, boolean],
   wake: () => void
-): { stop: () => void; ready: Promise<boolean> } {
-  const instance = client.getDaemonIdentity()?.launchNonce
-  const generation = client.getAuthenticatedConnectionGeneration()
-  const watchId = randomUUID()
-  let watches = clients.get(client)
-  if (!watches) {
-    const callbacks = new Map<string, () => void>()
-    const blocked = new Map<string, Blocked>()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let running = false
-    let backoff = 250
-    const retry = () => {
-      if (!blocked.size) {
-        backoff = 250
-        clearTimeout(timer)
-        timer = undefined
-      }
-      if (timer || running || !blocked.size) {
-        return
-      }
-      timer = setTimeout(async () => {
-        timer = undefined
-        running = true
-        try {
-          const pending = [...blocked.values()]
-          for (let i = 0; i < pending.length && blocked.size; i += RELAY_LIST_NAMED_MAX) {
-            const batch = pending.slice(i, i + RELAY_LIST_NAMED_MAX)
-            const result = await client.request<ProviderRelayListResult>('relayList', {
-              relayIds: [...new Set(batch.map((watch) => watch.relayId))]
-            })
-            const infos = new Map(result.relays.map((info) => [info.relayId, info]))
-            batch.forEach((watch) => watch.probe(infos.get(watch.relayId)))
-          }
-          for (const [id, watch] of blocked) {
-            if (!(await watch.enroll())) {
-              break
-            }
-            blocked.delete(id)
-            backoff = 250
-          }
-        } catch {
-          backoff = 30_000
-        } finally {
-          running = false
-          backoff = Math.min(backoff * 2, 30_000)
-          retry()
-        }
-      }, backoff)
-      timer.unref?.()
-    }
-    const stopEvents = client.onEvent((event) => {
-      if (jsonProperty(event, 'event') === 'relayProgress') {
-        const id = jsonProperty(jsonProperty(event, 'payload'), 'watchId')
-        const callback = typeof id === 'string' ? callbacks.get(id) : undefined
-        if (callback) {
-          queueMicrotask(callback)
-        }
-      }
-    })
-    const connected = () => {
-      for (const callback of callbacks.values()) {
-        queueMicrotask(callback)
-      }
-    }
-    const stopConnected = client.connectedListeners.add(connected)
-    const stopDisconnected = client.onConnectionClosed(connected)
-    watches = {
-      callbacks,
-      blocked,
-      retry,
-      stop: () => {
-        stopEvents()
-        stopConnected()
-        stopDisconnected()
-      }
-    }
-    clients.set(client, watches)
-  }
-  const owned = watches
-  let stopped = false
-  const sameConnection = () =>
-    client.getDaemonIdentity()?.launchNonce === instance &&
-    client.getAuthenticatedConnectionGeneration() === generation
-  const stop = (cancel = true): void => {
-    if (stopped) {
-      return
-    }
-    stopped = true
-    owned.blocked.delete(watchId)
-    owned.retry()
-    owned.callbacks.delete(watchId)
-    if (owned.callbacks.size === 0) {
-      owned.stop()
-      clients.delete(client)
-    }
-    if (cancel && sameConnection()) {
-      void client.request('relayWatch', { relayId, watchId, cursor: null }).catch(() => {})
+): () => void {
+  const group = clients.get(client) ?? observe(client, instance)
+  const stop = () => {
+    if (group.watches.delete(watch) && !group.watches.size) {
+      group.stop()
     }
   }
-  owned.callbacks.set(watchId, () => {
-    if (stopped) {
-      return
-    }
-    stop(false)
-    wake()
-  })
-  const enroll = async (): Promise<boolean> => {
-    if (stopped || !sameConnection()) {
-      return true
-    }
-    try {
-      await client.request('relayWatch', { relayId, watchId, cursor })
-      return true
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message === 'Relay progress watch limit reached' &&
-        sameConnection() &&
-        !stopped
-      ) {
-        return false
-      }
-      if (!owned.blocked.has(watchId) && !stopped && sameConnection()) {
-        throw error
-      }
-      if (owned.blocked.has(watchId)) {
-        stop()
+  const watch: Watch = {
+    relayId,
+    changed: (info) =>
+      !info ||
+      info.ackedSeq !== cursor[0] ||
+      info.nextSeq !== cursor[1] ||
+      (info.outputEnded === true) !== cursor[2],
+    wake: () => {
+      stop()
+      try {
         wake()
+      } catch {
+        // A failed delivery wake must not strand another conversation.
       }
-      return true
     }
   }
-  const ready = enroll().then(
-    (enrolled) => {
-      if (!enrolled && !stopped && sameConnection()) {
-        owned.blocked.set(watchId, {
-          relayId,
-          enroll,
-          probe: (info) => {
-            if (
-              !sameConnection() ||
-              !info ||
-              info.ackedSeq !== cursor[0] ||
-              info.nextSeq !== cursor[1] ||
-              (info.outputEnded === true) !== cursor[2]
-            ) {
-              owned.callbacks.get(watchId)?.()
-            }
-          }
-        })
-        owned.retry()
-      }
-      return sameConnection() && !stopped
-    },
-    () => false
-  )
-  return { stop, ready }
+  group.watches.add(watch)
+  group.resetDelay()
+  return stop
 }

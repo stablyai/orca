@@ -195,7 +195,6 @@ export class DaemonClientConnections {
                 ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
                 ...(identity.providerRelayTypedDialogs ? { providerRelayTypedDialogs: true } : {}),
                 ...(identity.providerRelayUnendableCap ? { providerRelayUnendableCap: true } : {}),
-                ...(identity.providerRelayProgress ? { providerRelayProgress: true } : {}),
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
                 ...(windowsReleasableHostJob ? { windowsReleasableHostJob: true } : {}),
                 ...(this.options.isRetainedForChats?.() ? { retainedForChats: true } : {}),

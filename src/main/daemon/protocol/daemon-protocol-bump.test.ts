@@ -42,7 +42,6 @@ const SHIPPED: Record<number, string[]> = {
     'providerRelayUnendableCap'
   ]
 }
-SHIPPED[76] = [...SHIPPED[74], 'providerRelayProgress']
 
 it('a relay capability ships only with a daemon protocol bump', () => {
   const newest = Math.max(...Object.keys(SHIPPED).map(Number))

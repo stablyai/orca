@@ -174,7 +174,6 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayAcks?: unknown
     providerRelayTypedDialogs?: unknown
     providerRelayUnendableCap?: unknown
-    providerRelayProgress?: unknown
     toolRelayFront?: unknown
     shellStartupPlan?: unknown
     retainedForChats?: unknown
@@ -202,9 +201,6 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
     ...(identity.providerRelay === true && identity.providerRelayTypedDialogs === true
       ? { providerRelayTypedDialogs: true as const }
-      : {}),
-    ...(identity.providerRelay === true && identity.providerRelayProgress === true
-      ? { providerRelayProgress: true as const }
       : {}),
     ...(identity.providerRelay === true && identity.providerRelayUnendableCap === true
       ? { providerRelayUnendableCap: true as const }
