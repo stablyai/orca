@@ -17,7 +17,8 @@ export function reapDirectProviderGroup(
   setVerdict: (verdict: 'exited' | 'unverifiable') => void,
   descendantsCleaned: () => Promise<boolean>,
   completion?: ProviderControlCompletion,
-  canceled?: AbortSignal
+  canceled?: AbortSignal,
+  allowOrphanSweep = true
 ): Promise<void> {
   const proof = new AbortController()
   const abort = (): void => proof.abort()
@@ -41,7 +42,7 @@ export function reapDirectProviderGroup(
       return
     }
     const registered = await ownership()
-    if (!delivered && registered) {
+    if (!delivered && registered && allowOrphanSweep) {
       await sweepOrphanedProviderGroup(registered.identity, { signal: proof.signal })
     }
     if (proof.signal.aborted) {

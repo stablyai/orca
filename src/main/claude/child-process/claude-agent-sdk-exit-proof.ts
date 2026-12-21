@@ -29,7 +29,10 @@ const TREE_VERDICT_TRUST: Record<DescendantTreeVerdict, number> = {
   exited: 2
 }
 
-type ReapableChild = Pick<ProviderChild, 'pid' | 'kill' | 'leaderExited'>
+type ReapableChild = Pick<
+  ProviderChild,
+  'pid' | 'kill' | 'leaderExited' | 'groupVerdict' | 'refreshProtected' | 'requestNativeClose'
+>
 
 // A missing or exited root may have reparented descendants; its walk cannot prove an empty tree.
 function admissibleTree(
@@ -244,6 +247,18 @@ export function createClaudeChildTreeReaper(
     if (!snapshots) {
       return windowsJudge.judge(rootPid)
     }
+    if (child.refreshProtected) {
+      void (child.requestNativeClose ? child.requestNativeClose('reap') : child.kill('SIGKILL'))
+      await captureOnce()
+      if (!snapshot || snapshot.descendants.length === 0) {
+        return child.groupVerdict === 'exited' || (snapshot && exited()) ? 'exited' : 'unverifiable'
+      }
+      // Observation-only: native v2 watcher owns refresh-lock wait and tree termination.
+      return terminateDescendantSnapshotWithVerdict(snapshot, {
+        requireIdentityBeforeSignal: true,
+        sendSignal: () => {}
+      })
+    }
     await captureOnce()
     if (!snapshot) {
       killRoot()
@@ -297,7 +312,11 @@ export function createClaudeChildTreeReaper(
     },
     get treeUnobservable() {
       // Also before a post-exit capture records it: no capture of an exited root is ever admitted.
-      return (snapshots ? !observed : windowsJudge.isUnobservable(child.pid)) && exited()
+      const nativeAbsent = child.refreshProtected === true && child.groupVerdict === 'exited'
+      return (
+        (snapshots ? !observed && !nativeAbsent : windowsJudge.isUnobservable(child.pid)) &&
+        exited()
+      )
     }
   }
 }

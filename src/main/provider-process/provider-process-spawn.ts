@@ -85,7 +85,10 @@ export function spawnProviderProcess(
 ): ProviderChild {
   assertProviderSpawnAllowed()
   const bootId = spec.supervised ? providerOwnershipBootId() : null
-  if (bootId !== null) {
+  if (
+    bootId !== null ||
+    (spec.supervised && spec.claudeRefreshLock !== undefined && spawnImpl === spawnProcess)
+  ) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
       spawnImpl({
         program: ownerSpec.program,
@@ -193,8 +196,13 @@ export function spawnProviderProcess(
 
 /** The returned child is the legacy supervisor, including its PID and signal semantics. */
 function createLegacyProviderSpawnSpec(spec: ProviderSpawnSpec): PipedProcessSpec {
+  const separator = spec.args.indexOf('--')
   const legacy = supervisedPosixLaunch(
-    { command: spec.command, args: spec.args.slice(7), cwd: spec.cwd },
+    {
+      command: spec.command,
+      args: spec.args.slice(separator !== -1 ? separator + 2 : 7),
+      cwd: spec.cwd
+    },
     spec.env,
     { ...spec, ownerDeathFd: 4 }
   )

@@ -24,6 +24,10 @@ const PROVIDER_EXEC_EXECUTABLE = 'orca-provider-exec'
 // Equals the desktop's minimumSystemVersion; the pinned server Node needs a newer macOS anyway.
 export const MACOS_DEPLOYMENT_TARGET = '13.4'
 const SOURCE = 'native/provider-exec/provider-exec.c'
+const HEADERS = [
+  'native/provider-exec/provider-refresh.h',
+  'native/provider-exec/provider-session-input.h'
+]
 const WARNINGS = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror']
 const LINUX_HARDENING = [
   '-fstack-protector-strong',
@@ -63,7 +67,7 @@ export function providerExecFingerprint(root, target, toolchain) {
   const hash = createHash('sha256').update(
     `${target}\0${toolchain}\0${process.env.CC ?? ''}\0${HOST_GLIBC_RUNTIME ?? ''}`
   )
-  const inputs = [SOURCE, 'config/scripts/native-build/posix/build-provider-exec.mjs']
+  const inputs = [SOURCE, ...HEADERS, 'config/scripts/native-build/posix/build-provider-exec.mjs']
   if (toolchain === 'docker') {
     inputs.push('native/wayland-clipboard/Dockerfile')
   }
@@ -75,7 +79,7 @@ export function providerExecFingerprint(root, target, toolchain) {
 
 // A host newer than the slot floor would pin crt1's __libc_start_main@GLIBC_2.34; release slots
 // build on their floor image and stay dynamic, while ad hoc lanes on newer runners link statically.
-function hostLinkFlags({ slotLibc }) {
+function hostLinkConfig({ slotLibc }) {
   const floor = SLOT_GLIBC_FLOORS[slotLibc]?.families.find((family) => family.prefix === 'GLIBC_')
   if (
     !floor ||
@@ -85,9 +89,17 @@ function hostLinkFlags({ slotLibc }) {
       floor.floor
     ) <= 0
   ) {
-    return LINUX_HARDENING
+    return { flags: [...LINUX_HARDENING, '-pthread'], trailing: [] }
   }
-  return [...LINUX_HARDENING.filter((flag) => flag !== '-fPIE' && flag !== '-pie'), '-static']
+  return {
+    flags: [
+      ...LINUX_HARDENING.filter((flag) => flag !== '-fPIE' && flag !== '-pie'),
+      '-static',
+      '-pthread'
+    ],
+    // Whole-archive libpthread avoids weak-stub crashes under -static on glibc < 2.34.
+    trailing: ['-Wl,--whole-archive', '-lpthread', '-Wl,--no-whole-archive']
+  }
 }
 
 function readMachOCpuType(path) {
@@ -168,12 +180,14 @@ export function buildProviderExec({
       `-mmacosx-version-min=${MACOS_DEPLOYMENT_TARGET}`,
       ...WARNINGS,
       '-fstack-protector-strong',
+      '-pthread',
       source,
       '-o',
       output
     ])
   } else if (toolchain === 'host') {
-    invoke(process.env.CC || 'cc', [...WARNINGS, ...hostLinkFlags(parsed), source, '-o', output])
+    const { flags, trailing } = hostLinkConfig(parsed)
+    invoke(process.env.CC || 'cc', [...WARNINGS, ...flags, source, ...trailing, '-o', output])
   } else {
     const docker = (args) => invoke('docker', args)
     const image = linuxNativeToolchainImage(root, docker)
@@ -190,7 +204,7 @@ export function buildProviderExec({
       image,
       'sh',
       '-ec',
-      `case "$1" in x64) compiler=x86_64-linux-gnu-gcc;; arm64) compiler=aarch64-linux-gnu-gcc;; esac; "$compiler" ${[...WARNINGS, ...LINUX_HARDENING].join(' ')} /source/provider-exec.c -o /output/${PROVIDER_EXEC_EXECUTABLE}`,
+      `case "$1" in x64) compiler=x86_64-linux-gnu-gcc;; arm64) compiler=aarch64-linux-gnu-gcc;; esac; "$compiler" ${[...WARNINGS, ...LINUX_HARDENING, '-pthread'].join(' ')} /source/provider-exec.c -o /output/${PROVIDER_EXEC_EXECUTABLE}`,
       'build',
       parsed.arch
     ])

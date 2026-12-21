@@ -31,7 +31,7 @@ const row = lazyZodSchema(() =>
 )
 const recordSchema = lazyZodSchema(() =>
   z.object({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     nonce: z.string().uuid(),
     hostname: z.string().max(255),
     statePath: z.string().max(4096),
@@ -206,6 +206,12 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
     ) {
       continue
     }
+    if (record.version === 2) {
+      if (providerOwnershipAbsent(record)) {
+        await unlink(path).catch(() => {})
+      }
+      continue
+    }
     const leader = await readPosixProcessRow(record.leader.pid, record.leader.startResolution)
     const originalLeaderGone =
       leader === null
@@ -257,23 +263,29 @@ async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | 
 
 export async function publishProviderOwnership(
   directory: string,
-  bootId: string,
+  bootId: string | null,
   leaderPid: number,
   watcherPid: number,
-  parentPid = process.pid
+  parentPid = process.pid,
+  version: 1 | 2 = 1
 ) {
-  await recoverProviderOwnership(directory, bootId)
+  if (bootId !== null) {
+    await recoverProviderOwnership(directory, bootId)
+  }
   const { owner, leader, watcher } = await proveProviderOwnershipBeforeLaunch(
     leaderPid,
     watcherPid,
     parentPid
   )
   const identity: ProviderGroupIdentity = { leader, watcher, pgid: leaderPid }
+  if (bootId === null) {
+    return { identity, remove: async () => {}, removeAfterNativeExit: async () => {} }
+  }
   const nonce = randomUUID()
   const path = join(directory, `${nonce}.json`)
   const pending = `${path}.pending`
   const record = {
-    version: 1,
+    version,
     nonce,
     hostname: hostname(),
     statePath: resolve(directory),
@@ -295,11 +307,8 @@ export async function publishProviderOwnership(
   }
   return {
     identity,
-    remove: async () => {
-      if (providerOwnershipAbsent(identity)) {
-        await unlink(path).catch(() => {})
-      }
-    },
+    remove: () =>
+      providerOwnershipAbsent(identity) ? unlink(path).catch(() => {}) : Promise.resolve(),
     removeAfterNativeExit: () => unlink(path).catch(() => {})
   }
 }
