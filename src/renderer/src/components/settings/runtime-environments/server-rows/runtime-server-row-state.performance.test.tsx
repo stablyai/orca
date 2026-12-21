@@ -9,6 +9,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import { runtimeEnvironmentStatusFromSnapshot } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
 import type { relayedWslDirectCopies } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import type * as HostRenameRemove from '../../../sidebar/host-lifecycle/host-rename-remove'
 import { useAppStore } from '@/store'
@@ -63,21 +64,32 @@ function makeEnvironment(index: number): PublicKnownRuntimeEnvironment {
   return {
     id: `env-${index}`,
     name: `Server ${index}`,
-    endpoints: []
-  } as unknown as PublicKnownRuntimeEnvironment
+    createdAt: 0,
+    updatedAt: 0,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [{ id: 'ep-1', kind: 'websocket', label: 'Primary', endpoint: 'ws://127.0.0.1:1' }],
+    preferredEndpointId: 'ep-1'
+  }
 }
 
 function makeVerifiedStatus(environmentId: string, sequence: number) {
+  const status: RuntimeStatus = {
+    runtimeId: `rt-${environmentId}`,
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: 1,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    capabilities: [],
+    hostDescriptor: { installationId: `inst-${environmentId}` }
+  }
   return runtimeEnvironmentStatusFromSnapshot({
     environmentId,
     pairingRevision: 1,
     sequence,
     checkedAt: sequence,
-    status: {
-      runtimeId: `rt-${environmentId}`,
-      capabilities: [],
-      hostDescriptor: { installationId: `inst-${environmentId}` }
-    } as unknown as RuntimeStatus,
+    status,
     verification: 'verified',
     transport: 'ready'
   })
@@ -110,7 +122,7 @@ function measureRows(rowCount: number) {
     }
   ])
   useAppStore.setState({
-    settings: { hostSettingOverrides: {} } as never,
+    settings: createGlobalSettingsFixture({ hostSettingOverrides: {} }),
     runtimeEnvironments: environments,
     sshTargetLabels: new Map(),
     runtimeStatusByEnvironmentId: statuses

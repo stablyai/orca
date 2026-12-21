@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -79,21 +80,29 @@ export function HostRenameDialog({
       return
     }
     setSaving(true)
-    try {
-      await appStoreActions.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
-      if (mountedRef.current) {
-        onOpenChange(false)
+    await runWithFinally(
+      async () => {
+        try {
+          await appStoreActions.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
+          if (mountedRef.current) {
+            onOpenChange(false)
+          }
+        } catch (err) {
+          toast.error(
+            readIpcErrorDetail(err) ??
+              t(
+                'auto.components.sidebar.HostRenameDialog.saveFailed',
+                'Failed to save display name'
+              )
+          )
+        }
+      },
+      () => {
+        if (mountedRef.current) {
+          setSaving(false)
+        }
       }
-    } catch (err) {
-      toast.error(
-        readIpcErrorDetail(err) ??
-          t('auto.components.sidebar.HostRenameDialog.saveFailed', 'Failed to save display name')
-      )
-    } finally {
-      if (mountedRef.current) {
-        setSaving(false)
-      }
-    }
+    )
   }
 
   const close = (): void => onOpenChange(false)

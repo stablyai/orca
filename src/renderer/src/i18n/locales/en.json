@@ -9967,7 +9967,8 @@
           "3c4d5e6f7a": "Display name",
           "4d5e6f7a8b": "Reset to default",
           "5e6f7a8b9c": "Cancel",
-          "6f7a8b9c0d": "Save"
+          "6f7a8b9c0d": "Save",
+          "saveFailed": "Failed to save display name"
         },
         "HostSectionHeaderMenu": {
           "5b8b4b6a01": "Update server required",

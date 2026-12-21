@@ -80,6 +80,14 @@ function openManageHost(row: HostHeaderRow): void {
   state.openSettingsPage()
 }
 
+function getHostRenameDerivedLabel(
+  hostId: HostHeaderRow['hostId'],
+  fallback: string,
+  t: Translate
+): string {
+  return selectHostRenameDerivedLabel(useAppStore.getState(), hostId, t) || fallback
+}
+
 export function HostSectionHeaderMenuBody({
   row,
   onBusyChange
@@ -346,9 +354,7 @@ export function HostSectionHeaderMenuBody({
           open
           onOpenChange={setRenameOpen}
           hostId={row.hostId}
-          derivedLabel={
-            selectHostRenameDerivedLabel(useAppStore.getState(), row.hostId, t) || row.label
-          }
+          derivedLabel={getHostRenameDerivedLabel(row.hostId, row.label, t)}
         />
       ) : null}
       {runtimeEnvironmentId && (

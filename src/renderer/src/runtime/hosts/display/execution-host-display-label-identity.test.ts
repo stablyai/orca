@@ -8,6 +8,8 @@ import { buildExecutionHostRegistry } from '../../../../../shared/execution-host
 import { resolveHostDisplay } from '../../../../../shared/execution-host/host-display-resolution'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
@@ -30,18 +32,52 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-const managedEnv = {
+function makeEnvironment(
+  fields: Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'> &
+    Partial<PublicKnownRuntimeEnvironment>
+): PublicKnownRuntimeEnvironment {
+  return {
+    createdAt: 0,
+    updatedAt: 0,
+    lastUsedAt: null,
+    runtimeId: null,
+    endpoints: [{ id: 'ep-1', kind: 'websocket', label: 'Primary', endpoint: 'ws://127.0.0.1:1' }],
+    preferredEndpointId: 'ep-1',
+    ...fields
+  }
+}
+
+function makeSettings(
+  hostSettingOverrides: GlobalSettings['hostSettingOverrides']
+): GlobalSettings {
+  return createGlobalSettingsFixture({ hostSettingOverrides })
+}
+
+const managedEnv = makeEnvironment({
   id: 'env-managed',
   name: 'builder',
-  orcadDeployment: { kind: 'ssh', sshTargetId: 'ssh-box' }
-} as unknown as PublicKnownRuntimeEnvironment
+  orcadDeployment: {
+    kind: 'ssh',
+    sshTargetId: 'ssh-box',
+    sshTargetGeneration: 1,
+    localPort: 2222,
+    remotePort: 2222
+  }
+})
 
-const tunnelEnv = {
+const tunnelEnv = makeEnvironment({
   id: 'env-tunnel',
   name: 'tunneled-box',
   connectionDependency: 'ssh-tunnel',
-  sshAccess: { sshTargetId: 'ssh-box' }
-} as unknown as PublicKnownRuntimeEnvironment
+  sshAccess: {
+    sshTargetId: 'ssh-box',
+    sshTargetGeneration: 1,
+    localPort: 2223,
+    remotePort: 2223,
+    endpointId: 'ep-1',
+    previousPreferredEndpointId: 'ep-1'
+  }
+})
 
 const sshHostId = toSshExecutionHostId('ssh-box')
 const runtimeHostId = toRuntimeExecutionHostId('env-managed')
@@ -90,7 +126,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
     }
 
     useAppStore.setState({
-      settings: settings as never,
+      settings: makeSettings(settings.hostSettingOverrides),
       runtimeEnvironments: [managedEnv],
       sshTargetLabels
     })
@@ -187,7 +223,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
   it('preserves main fallbacks and descriptor deduplication when unrenamed and after reset', () => {
     const sshTargetLabels = new Map([['ssh-box', 'Lab']])
     useAppStore.setState({
-      settings: { hostSettingOverrides: {} } as never,
+      settings: makeSettings({}),
       runtimeEnvironments: [managedEnv],
       sshTargetLabels
     })
@@ -207,7 +243,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
 
     // Once renamed, both global readers and descriptor reflect the custom name.
     useAppStore.setState({
-      settings: { hostSettingOverrides: { [sshHostId]: { displayLabel: 'Custom Box' } } } as never
+      settings: makeSettings({ [sshHostId]: { displayLabel: 'Custom Box' } })
     })
     const renamedState = useAppStore.getState()
     expect(selectExecutionHostDisplayLabel(renamedState, runtimeHostId)).toBe('Custom Box')
@@ -263,11 +299,8 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
   })
 
   it('propagates parent renames to relayed WSL hosts and keeps direct-pairing reads and edits on the same identity', () => {
-    const pairedWin = { id: 'win', name: 'Desk PC' } as unknown as PublicKnownRuntimeEnvironment
-    const directUbuntu = {
-      id: 'direct-ubuntu',
-      name: 'Ubuntu Direct'
-    } as unknown as PublicKnownRuntimeEnvironment
+    const pairedWin = makeEnvironment({ id: 'win', name: 'Desk PC' })
+    const directUbuntu = makeEnvironment({ id: 'direct-ubuntu', name: 'Ubuntu Direct' })
     const relayedId = 'relayed-wsl:win:Ubuntu'
     const relayedHostId = toRuntimeExecutionHostId(relayedId)
     const directHostId = toRuntimeExecutionHostId('direct-ubuntu')
@@ -288,7 +321,7 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
 
     // Parent renamed -> relayed WSL composite reflects parent's new display name.
     useAppStore.setState({
-      settings: { hostSettingOverrides: { [winHostId]: { displayLabel: 'Work PC' } } } as never,
+      settings: makeSettings({ [winHostId]: { displayLabel: 'Work PC' } }),
       runtimeEnvironments: [pairedWin, directUbuntu]
     })
     expect(selectExecutionHostDisplayLabel(useAppStore.getState(), relayedHostId)).toBe(
@@ -308,12 +341,10 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
     // Independent rename on the relayed distro wins over the parent composite, and does not
     // silently diverge direct-pairing reads from editor identity.
     useAppStore.setState({
-      settings: {
-        hostSettingOverrides: {
-          [winHostId]: { displayLabel: 'Work PC' },
-          [relayedHostId]: { displayLabel: 'Linux Dev' }
-        }
-      } as never
+      settings: makeSettings({
+        [winHostId]: { displayLabel: 'Work PC' },
+        [relayedHostId]: { displayLabel: 'Linux Dev' }
+      })
     })
     const state = useAppStore.getState()
     expect(selectExecutionHostDisplayLabel(state, relayedHostId)).toBe('Linux Dev')
