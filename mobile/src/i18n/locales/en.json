@@ -4061,7 +4061,8 @@
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
       "removeFile": "Remove {{name}}",
-      "uploadingImage": "Uploading image"
+      "uploadingImage": "Uploading image",
+      "imageNumber": "Image #{{number}}"
     },
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
