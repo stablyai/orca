@@ -3,6 +3,7 @@ import { notchPaneKeyForSubject } from './notch-session-identity'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -54,9 +55,9 @@ async function revealSession(args: NotchFocusPaneRequest): Promise<void> {
 }
 
 export function useNotchRevealBridge(): void {
-  const hydrated = useAppStore((state) => state.hydrationSucceeded)
-  const activeTabId = useAppStore((state) => state.activeTabId)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const hydrated = useAppStoreKey('hydrationSucceeded')
+  const activeTabId = useAppStoreKey('activeTabId')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
 
   useEffect(() => {
     window.api.notch?.setExpanded(false)

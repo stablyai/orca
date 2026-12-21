@@ -4,6 +4,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { subscribeAutoAckPresenceSignals } from './agent-auto-ack-presence'
 import { createNotchViewReporter } from '@/components/notch/notch-view-report'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { startOnScreenAttentionScan } from './on-screen-attention-scan'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -14,8 +15,9 @@ import {
 
 export function useReadOnScreenAttention(): void {
   const showNotch =
-    useAppStore(
-      (state) => state.settings !== null && state.settings.showNotchAgentStatus !== false
+    useAppStoreKey(
+      'settings',
+      (settings) => settings !== null && settings.showNotchAgentStatus !== false
     ) &&
     !isWebClientLocation() &&
     getRendererAppPlatform() === 'darwin'
