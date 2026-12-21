@@ -73,6 +73,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     this.invalidateBackfillAfterManagedSystemDefaultLaunch(launchEnv)
     this.syncForCurrentSelection(target, launchEnv)
+    options?.assertHome?.(this.resolveHostCodexHomePathForLaunchReadOnly(launchEnv))
     syncSystemCodexResourcesIntoManagedHome()
     if (options?.deferConfigSync) {
       options.deferConfigSync({
