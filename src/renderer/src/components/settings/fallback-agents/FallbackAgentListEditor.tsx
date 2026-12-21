@@ -170,7 +170,7 @@ export function FallbackAgentListEditor({
               {t('settings.fallbackAgents.add', 'Add agent')}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="scrollbar-sleek max-h-72 overflow-y-auto">
+          <DropdownMenuContent align="start">
             {addable.map((agent) => (
               <DropdownMenuItem
                 key={agent}
