@@ -185,7 +185,8 @@ describe('the offline end state for leftover bridge projects', () => {
           getRepos: () => [...catalog.getRepos(), { id: 'web', path: 'C:\\src\\web' }],
           getAllWorktreeMeta: () => ({
             ...catalog.getAllWorktreeMeta(),
-            [`web::${MIRRORED}`]: { taskFolderRoot: `${MIRRORED}-task` }
+            [`web::${MIRRORED}`]: { taskFolderRoot: `${MIRRORED}-task` },
+            [`web::${REPO}\\web-inside-app`]: {}
           })
         })
       )
@@ -204,6 +205,8 @@ describe('the offline end state for leftover bridge projects', () => {
       })
       expect(refusalOf(`${MIRRORED}-task\\api`)).toMatchObject({ driveProject: true })
       expect(refusalOf(WORKTREE)).toEqual({ distro: 'Ubuntu', drive: false, driveProject: false })
+      // Inside a WSL project's folder too, so that project is what the user moves.
+      expect(refusalOf(`${REPO}\\web-inside-app`)).toMatchObject({ driveProject: false })
     })
 
     it('covers a project saved as a Windows drive seen through the distro, offering its drive path', async () => {

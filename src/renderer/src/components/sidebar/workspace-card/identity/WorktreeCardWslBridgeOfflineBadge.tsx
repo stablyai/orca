@@ -3,9 +3,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  selectWslBridgeOfflineLocalPath,
   selectWslBridgeOfflineWorkspaceDistro,
   type WslBridgeOfflineOwner
 } from '@/components/wsl-move/wsl-bridge-offline'
+import { useWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
 
 /** Title-row mark for a Windows-drive project's workspace inside WSL while the bridge is offline. */
 export function WorktreeCardWslBridgeOfflineBadge({
@@ -16,9 +18,19 @@ export function WorktreeCardWslBridgeOfflineBadge({
   path: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const distro = useAppStoreKey('wslBridgeOffline', (wslBridgeOffline) =>
-    repo ? selectWslBridgeOfflineWorkspaceDistro({ wslBridgeOffline }, repo, path) : null
+  // Only a local project asks for its drive letters' shares, only while the bridge is offline.
+  const projectPath = useAppStoreKey('wslBridgeOffline', (wslBridgeOffline) =>
+    repo ? selectWslBridgeOfflineLocalPath({ wslBridgeOffline }, repo) : null
   )
+  const ownerShare = useWslMappedDriveShare(projectPath)
+  const workspaceShare = useWslMappedDriveShare(projectPath ? path : null)
+  const distro =
+    repo && projectPath
+      ? selectWslBridgeOfflineWorkspaceDistro({ wslBridgeOffline: true }, repo, path, {
+          owner: ownerShare,
+          workspace: workspaceShare
+        })
+      : null
   if (!distro) {
     return null
   }
