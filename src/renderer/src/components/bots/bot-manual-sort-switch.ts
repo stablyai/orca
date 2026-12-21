@@ -1,6 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { switchListSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'
 import type { BotSidebarSortBy } from '../../../../shared/bots/bot-sidebar-view'
 
@@ -14,7 +16,30 @@ export const BOT_SORT_LABELS: Record<BotSidebarSortBy, (t: Translate) => string>
   name: (t) => t('bots.options.sortName', 'Name')
 }
 
-export function switchBotSortToManualAfterDrop(options?: { onRestore?: () => void }): void {
+export type BotSortSwitchGuard = {
+  shouldSwitch: () => boolean
+  release: () => void
+}
+
+// Cancel the post-drop switch to Manual if the user picks another sort while the drop is saving.
+export function captureBotSortSwitchGuard(): BotSortSwitchGuard {
+  const startedSortBy = useAppStore.getState().botSidebarView.sortBy
+  let changed = false
+  const unsubscribe = subscribeAppStoreKeys(['botSidebarView'], () => {
+    if (useAppStore.getState().botSidebarView.sortBy !== startedSortBy) {
+      changed = true
+      unsubscribe()
+    }
+  })
+  return {
+    shouldSwitch: () => !changed && useAppStore.getState().botSidebarView.sortBy === startedSortBy,
+    release: unsubscribe
+  }
+}
+
+export function switchBotSortToManualAfterDrop(options?: {
+  onRestore?: () => void | boolean | Promise<boolean>
+}): void {
   switchListSortToManualAfterDrop({
     toastId: BOT_MANUAL_SORT_SWITCH_TOAST_ID,
     selectSortBy: (state) => state.botSidebarView.sortBy,

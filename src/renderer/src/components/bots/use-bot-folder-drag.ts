@@ -11,7 +11,7 @@ import {
   snapshotVisibleOrder,
   type FolderLayout
 } from './bot-sidebar-folders'
-import { switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
+import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
@@ -148,10 +148,22 @@ export function useBotFolderDrag(
   }, [id, listRef, manual, sessionRef])
 }
 
-function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => void {
+function folderOf(layout: FolderLayout, key: string): string | null {
+  return layout.folders.find((folder) => folder.keys.includes(key))?.id ?? null
+}
+
+function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
   const afterSignature = JSON.stringify(after)
-  return () => {
-    void saveFolders((current) => (JSON.stringify(current) === afterSignature ? before : current))
+  return async () => {
+    let skipped = false
+    const saved = await saveFolders((current) => {
+      if (JSON.stringify(current) !== afterSignature) {
+        skipped = true
+        return current
+      }
+      return before
+    })
+    return saved || skipped
   }
 }
 
@@ -176,6 +188,7 @@ export function dropInBotFolders(
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
+      const sortGuard = captureBotSortSwitchGuard()
       let switched = false
       let beforeLayout: FolderLayout | null = null
       let afterLayout: FolderLayout | null = null
@@ -189,13 +202,18 @@ export function dropInBotFolders(
         beforeLayout = layout
         afterLayout = result.layout
         return result.layout
-      }).then((saved) => {
-        if (saved && switched && beforeLayout && afterLayout) {
-          switchBotSortToManualAfterDrop({
-            onRestore: restoreFolderLayout(beforeLayout, afterLayout)
-          })
-        }
-      })
+      }).then(
+        (saved) => {
+          const canSwitch = sortGuard.shouldSwitch()
+          sortGuard.release()
+          if (saved && switched && canSwitch && beforeLayout && afterLayout) {
+            switchBotSortToManualAfterDrop({
+              onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+            })
+          }
+        },
+        () => sortGuard.release()
+      )
     }
     return
   }
@@ -203,35 +221,45 @@ export function dropInBotFolders(
   if (relativeTo && keys.includes(relativeTo)) {
     return
   }
-  const folder =
-    target.folder ??
-    drag.layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
-    null
-  const switchesToManual = !manual && relativeTo !== undefined && after !== undefined
+  const sortGuard = captureBotSortSwitchGuard()
+  let switchesToManual = false
   let beforeLayout: FolderLayout | null = null
   let afterLayout: FolderLayout | null = null
   void saveFolders((layout) => {
+    const destFolder =
+      target.folder ??
+      layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
+      null
+    // Moving agents into or out of a folder keeps the active sort; only same-container positional drops switch to Manual.
+    const changesMembership = keys.some((key) => folderOf(layout, key) !== destFolder)
+    switchesToManual =
+      !manual && !changesMembership && relativeTo !== undefined && after !== undefined
     const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-    const moved = moveToFolder(
-      base,
-      keys,
-      { folder, relativeTo, after },
-      switchesToManual ? visibleIds : savedIds
-    )
+    const placement =
+      !manual && changesMembership
+        ? { folder: destFolder }
+        : { folder: destFolder, relativeTo, after }
+    const moved = moveToFolder(base, keys, placement, switchesToManual ? visibleIds : savedIds)
     if (moved === base) {
+      switchesToManual = false
       return layout
     }
     beforeLayout = layout
     afterLayout = moved
     return moved
-  }).then((saved) => {
-    if (saved) {
-      drag.clearSelection()
-      if (switchesToManual && beforeLayout && afterLayout) {
-        switchBotSortToManualAfterDrop({
-          onRestore: restoreFolderLayout(beforeLayout, afterLayout)
-        })
+  }).then(
+    (saved) => {
+      const canSwitch = sortGuard.shouldSwitch()
+      sortGuard.release()
+      if (saved) {
+        drag.clearSelection()
+        if (switchesToManual && canSwitch && beforeLayout && afterLayout) {
+          switchBotSortToManualAfterDrop({
+            onRestore: restoreFolderLayout(beforeLayout, afterLayout)
+          })
+        }
       }
-    }
-  })
+    },
+    () => sortGuard.release()
+  )
 }

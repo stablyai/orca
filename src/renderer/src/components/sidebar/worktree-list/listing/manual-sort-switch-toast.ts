@@ -11,7 +11,7 @@ export type ManualSortSwitchToastConfig<SortBy extends string> = {
   setSortBy: (sortBy: SortBy | 'manual') => void
   labelOf: (sortBy: SortBy) => string | undefined
   description: string
-  onRestore?: () => void
+  onRestore?: () => void | boolean | Promise<boolean>
 }
 
 export function switchListSortToManualAfterDrop<SortBy extends string>(
@@ -36,6 +36,7 @@ export function switchListSortToManualAfterDrop<SortBy extends string>(
     }
   })
   const previousLabel = config.labelOf(previousSortBy)
+  let restoring = false
   toast.info(
     translate('auto.components.sidebar.manualSortSwitch.title', 'Sort changed to Manual'),
     {
@@ -53,9 +54,28 @@ export function switchListSortToManualAfterDrop<SortBy extends string>(
                 label: previousLabel
               }
             ),
-            onClick: () => {
-              if (!retired) {
-                config.onRestore?.()
+            onClick: (event) => {
+              if (retired || restoring) {
+                return
+              }
+              const result = config.onRestore?.()
+              if (result instanceof Promise) {
+                event?.preventDefault?.()
+                restoring = true
+                void result.then(
+                  (ok) => {
+                    restoring = false
+                    if (!retired && ok !== false) {
+                      config.setSortBy(previousSortBy)
+                    }
+                  },
+                  () => {
+                    restoring = false
+                  }
+                )
+                return
+              }
+              if (result !== false) {
                 config.setSortBy(previousSortBy)
               }
             }

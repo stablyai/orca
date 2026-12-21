@@ -27,7 +27,7 @@ import {
   isSharedBotHost,
   setSharedBotSidebarOrder
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
+import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
@@ -92,13 +92,23 @@ export function useBotSidebarReorder(
         writes = []
         pendingWritesRef.current = writes
         const batchWrites = writes
+        const sortGuard = captureBotSortSwitchGuard()
         queueMicrotask(() => {
           if (pendingWritesRef.current === batchWrites) {
             pendingWritesRef.current = null
           }
           Promise.all(batchWrites).then(
-            () => switchBotSortToManualAfterDrop(),
-            (error: unknown) => toast.error(botErrorMessage(error))
+            () => {
+              const canSwitch = sortGuard.shouldSwitch()
+              sortGuard.release()
+              if (canSwitch) {
+                switchBotSortToManualAfterDrop()
+              }
+            },
+            (error: unknown) => {
+              sortGuard.release()
+              toast.error(botErrorMessage(error))
+            }
           )
         })
       }
