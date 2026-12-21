@@ -1,4 +1,5 @@
 // Main writes and starts its owned splits under the proposed pane id; every view attaches to that terminal.
+import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
@@ -170,6 +171,9 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
         opts.keepPaneOnStartFailure ? { keepPaneOnStartFailure: true } : {}
       ),
       afterAdmission: async () => {
+        if (opts.keepPaneOnStartFailure && opts.command) {
+          await assertTerminalStartAllowed(this, opts.command)
+        }
         // A teammate's pane splits in their own workspace (`source.worktreeId`) and runs in its Home.
         const workspace = await this.resolveTerminalWorkspaceLaunchScope(
           `id:${physicalWorkspaceOf(source.worktreeId)}`,

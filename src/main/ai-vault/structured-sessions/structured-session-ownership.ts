@@ -34,6 +34,7 @@ import {
   oneRowPerChat,
   ownershipMatchesResumePath,
   parseResumeInvocations,
+  resumeCommandOwners,
   resumesOwnedSession,
   type HistoryRowWithOwner
 } from './history-row-ownership-lookup'
@@ -270,7 +271,7 @@ export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResu
 }
 
 export async function assertLegacyAiVaultResumeCommandAllowed(
-  command: string,
+  command: string | readonly string[],
   ensureHost: () => Promise<void>
 ): Promise<void> {
   const invocations = parseResumeInvocations(command)
@@ -278,7 +279,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
     return
   }
   await ensureStructuredAgentSessionHostUnlessRefused(ensureHost)
-  for (const ownership of listOwnership()) {
+  for (const ownership of resumeCommandOwners(invocations)) {
     if (
       terminalResumeBlocked(ownership) &&
       invocations.some((invocation) => resumesOwnedSession(invocation, ownership))
