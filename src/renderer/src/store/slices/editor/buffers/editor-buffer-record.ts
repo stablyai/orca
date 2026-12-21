@@ -13,7 +13,7 @@ export type EditorBufferRecord = Pick<
   | 'isDirty'
   | 'lastKnownDiskSignature'
   | 'externalMutation'
-  | 'conflictingDiskSignature'
+  | 'observedDiskChange'
   | 'pendingOwnerMigration'
 >
 
@@ -33,7 +33,7 @@ export const EDITOR_BUFFER_FIELDS = [
   'isDirty',
   'lastKnownDiskSignature',
   'externalMutation',
-  'conflictingDiskSignature',
+  'observedDiskChange',
   'pendingOwnerMigration'
 ] as const satisfies readonly (keyof EditorBufferRecord)[]
 
@@ -42,7 +42,7 @@ export function editorBufferRecordFromFile(file: OpenFile): EditorBufferRecord {
     isDirty: file.isDirty,
     lastKnownDiskSignature: file.lastKnownDiskSignature,
     externalMutation: file.externalMutation,
-    conflictingDiskSignature: file.conflictingDiskSignature,
+    observedDiskChange: file.observedDiskChange,
     pendingOwnerMigration: file.pendingOwnerMigration
   }
 }

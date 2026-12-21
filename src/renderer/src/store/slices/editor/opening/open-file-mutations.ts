@@ -195,15 +195,15 @@ export function createOpenFileMutations(
       }
     },
 
-    setExternalMutation: (fileId, mutation, conflictingDiskSignature) =>
-      set((s) =>
-        updateEditorBuffer(s, fileId, {
+    setExternalMutation: (fileId, mutation, signature) =>
+      set((s) => {
+        const observedDiskChange =
+          mutation === 'changed' && signature !== undefined ? { signature } : undefined
+        return updateEditorBuffer(s, fileId, {
           externalMutation: mutation ?? undefined,
-          ...(mutation !== 'changed' || conflictingDiskSignature !== undefined
-            ? { conflictingDiskSignature }
-            : {})
+          ...(mutation === 'changed' && !observedDiskChange ? {} : { observedDiskChange })
         })
-      ),
+      }),
 
     setLastKnownDiskSignature: (fileId, signature) =>
       set((s) => updateEditorBuffer(s, fileId, { lastKnownDiskSignature: signature })),

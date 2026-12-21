@@ -59,24 +59,20 @@ export function settleEditorRecordAfterWrite(
   viewIds: readonly string[],
   source: OpenFile,
   content: string,
-  discarded: boolean
+  discarded: boolean,
+  changeAtSend: OpenFile['observedDiskChange']
 ): string[] {
   const resourceKey = editorSaveResourceKey(source, store.getState())
   const signature = getWrittenContentDiskSignature(content)
-  const afterWrite = (record: Pick<OpenFile, 'externalMutation' | 'conflictingDiskSignature'>) => {
-    const conflict = record.conflictingDiskSignature
+  const afterWrite = (record: Pick<OpenFile, 'externalMutation' | 'observedDiskChange'>) => {
+    const change = record.observedDiskChange
     // A watcher may report another edit before the host confirms our write.
-    if (
-      discarded ||
-      (conflict !== undefined &&
-        conflict !== signature &&
-        conflict !== source.conflictingDiskSignature)
-    ) {
+    if (discarded || (change && change !== changeAtSend && change.signature !== signature)) {
       return { lastKnownDiskSignature: signature }
     }
     return {
       lastKnownDiskSignature: signature,
-      conflictingDiskSignature: undefined,
+      observedDiskChange: undefined,
       externalMutation: record.externalMutation === 'changed' ? undefined : record.externalMutation
     }
   }

@@ -82,7 +82,7 @@ export function reloadTabContentFromDisk(
             current.setEditorDraft(tab.id, discardedDraft)
             current.markFileDirty(tab.id, true)
             // Restored edits still differ from disk, so restore the conflict and autosave suspension too.
-            setModelExternalMutation(current, tab.id, 'changed', file.conflictingDiskSignature)
+            setModelExternalMutation(current, tab.id, 'changed', file.observedDiskChange?.signature)
           }
           trackExternalChangeConflictAction(file, 'undo_reload')
         }
@@ -131,8 +131,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile, comparedText?: st
       const changedAgain =
         comparedText !== undefined
           ? comparedText !== result.content
-          : file.conflictingDiskSignature !== undefined &&
-            file.conflictingDiskSignature !== signature
+          : file.observedDiskChange !== undefined && file.observedDiskChange.signature !== signature
       if (changedAgain) {
         setModelExternalMutation(current, file.id, 'changed', signature)
         return
@@ -153,7 +152,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile, comparedText?: st
           useAppStore.getState(),
           file.id,
           'changed',
-          file.conflictingDiskSignature
+          file.observedDiskChange?.signature
         )
       }
     })
