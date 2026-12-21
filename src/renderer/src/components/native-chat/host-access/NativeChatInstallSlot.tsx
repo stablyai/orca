@@ -75,16 +75,18 @@ export function useNativeChatInstallSlot(
   const unavailableHint =
     slot.kind === 'install'
       ? managedRuntimeInstallCard(slot.state, agentLabel, slot.layout, undefined, t).title
-      : isBotGroupMemberSession(props.sessionId)
-        ? t('components.native-chat.groupMember.sendInRoom', 'Send messages in the group chat.')
-        : undefined
+      : undefined
   return {
     agent: installAgent,
     agentLabel,
     slot,
     signIn,
     sendBlockedReason: unavailableHint ?? installSlotSendBlockedReason(slot, agentLabel, t),
-    unavailableHint,
+    unavailableHint:
+      unavailableHint ??
+      (isBotGroupMemberSession(props.sessionId)
+        ? t('components.native-chat.groupMember.sendInRoom', 'Send messages in the group chat.')
+        : undefined),
     antigravityAuth: antigravity ? { host: props.target, ownLogin } : null
   }
 }

@@ -183,27 +183,32 @@ export function MobileNativeChatView({
     inputRef
   )
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
-  const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
+  const hasPrompt = promptShown || promptDeferred
+  const member = isBotGroupMemberSession(sessionId)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: structuredActivityUi
-      ? status !== 'ready'
-      : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
+    held:
+      member ||
+      (structuredActivityUi
+        ? status !== 'ready'
+        : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
+  // Typed card fallbacks still need the host's refusal. Never add them to a member's queue.
+  const sendMessage = member ? onSend : offlineQueue.send
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      if (isBotGroupMemberSession(sessionId) || !(await offlineQueue.send(...send))) {
+      if (!(await sendMessage(...send))) {
         return false
       }
       jumpToTail()
       return true
     },
-    [sessionId, offlineQueue.send, onClearSendError, jumpToTail]
+    [sendMessage, onClearSendError, jumpToTail]
   )
 
   // A bot card's answer: a card answer on hosts that take one, else typed.
@@ -337,9 +342,8 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          {...{ draftKey, sessionId, sendSurfaceId }}
-          onChangeText={onComposerTextChange}
-          onSend={handleSend}
+          {...{ draftKey, sendSurfaceId, readOnly: member }}
+          {...{ onChangeText: onComposerTextChange, onSend: handleSend }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
@@ -347,13 +351,9 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          sendDisabled={expandedPromptOwnsSend}
+          sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={composerPlaceholder}
-          promptSuggestion={
-            !promptShown && !promptDeferred && offlineQueue.sends.length === 0
-              ? promptSuggestion
-              : null
-          }
+          promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />
