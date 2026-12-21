@@ -47,6 +47,17 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'export-dialogue'],
+    summary: 'Save a bounded, redacted visible snapshot of an exact Pi conversation',
+    usage: 'orca agent export-dialogue <id> --output <new-private-file> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'output'],
+    positionalArgs: ['id'],
+    notes: [
+      'Local owner CLI only. The exact Orca chat must have a saved Pi binding; a reset or concurrent change refuses rather than exporting a different or partial conversation.',
+      'Writes to a new file, not stdout. Uses the selected journal epoch, not abandoned branches or deleted history. Review the file locally before any indexing; pattern redaction cannot identify all personal information.'
+    ]
+  },
+  {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',

@@ -700,6 +700,7 @@
     "accounts.zcodePlanClearApiKey",
     "accounts.zcodePlanCredentialsStatus",
     "accounts.zcodePlanSaveApiKey",
+    "agent.exportDialogue",
     "agent.read",
     "agent.send",
     "agent.show",
