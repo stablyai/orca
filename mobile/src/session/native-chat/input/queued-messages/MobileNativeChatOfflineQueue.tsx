@@ -1,4 +1,5 @@
 import { useContext, useMemo } from 'react'
+import { isBotGroupMemberSession } from '../../../../../../src/shared/bots/bot-group'
 import { queuedMessageCardLine } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -21,6 +22,7 @@ export function MobileNativeChatOfflineQueue({
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
+  const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
   const { offline } = queue.composerLock
   const cards = useMemo(() => {
@@ -69,34 +71,39 @@ export function MobileNativeChatOfflineQueue({
         position: built.length,
         text: send.text,
         ...(images.length > 0 ? { images } : {}),
-        ...(switchesTo ? { switchesTo } : {}),
+        ...(!member && switchesTo ? { switchesTo } : {}),
         state: 'waiting',
         hold: send.paused ? 'paused' : 'turn',
         // Its own Send can't reach the desktop yet.
-        ...(ready ? {} : { waitsForAgent: true as const }),
+        ...(!member && ready ? {} : { waitsForAgent: true as const }),
         // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-        needsAttention: send.paused === 'failed',
-        caption
+        needsAttention: member || send.paused === 'failed',
+        caption: member
+          ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
+          : caption
       })
     }
     return built
-  }, [agent, hostName, offline, queue.sends, ready, t])
+  }, [agent, hostName, member, offline, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }
   return (
     <MobileNativeChatQueuedMessages
       cards={cards}
-      onSend={queue.sendNow}
+      unsent={member}
       onDelete={(id) => queue.remove([id])}
       onClearAll={queue.remove}
       clearable
-      onEdit={queue.edit}
-      editor={queue.editor && { ...queue.editor, sessionId }}
-      pause={cards.some((card) => card.hold === 'paused') ? PAUSED : null}
-      onResume={queue.resume}
+      {...(!member && {
+        onSend: queue.sendNow,
+        onEdit: queue.edit,
+        editor: queue.editor && { ...queue.editor, sessionId },
+        pause: cards.some((card) => card.hold === 'paused') ? PAUSED : null,
+        onResume: queue.resume
+      })}
     />
   )
 }

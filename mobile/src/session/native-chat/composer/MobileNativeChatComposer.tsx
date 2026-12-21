@@ -309,8 +309,8 @@ export function MobileNativeChatComposer({
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
               {...{ images: attachments, files, imageSource }}
-              onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
-              onRemoveFile={editSession?.locked ? undefined : structured?.onRemoveFile}
+              onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
+              onRemoveFile={readOnly || editSession?.locked ? undefined : structured?.onRemoveFile}
             />
             <Animated.View style={[collapse.field, collapse.fade]}>
               <MobileNativeChatComposerPromptSuggestionSurface

@@ -71,6 +71,7 @@ export type MobileNativeChatQueuedMessagesProps = {
   /** The chat's card actions, owned above the list; a list mounted alone keeps its own. */
   actions?: MobileQueuedCardActions
   cards?: MobileQueuedMessageCard[]
+  unsent?: boolean
   onSend?: (messageId: string) => Promise<boolean>
   sendAll?: QueueBatchControl
   onDelete?: (messageId: string) => Promise<boolean>
@@ -97,6 +98,7 @@ export type MobileNativeChatQueuedMessagesProps = {
 export function MobileNativeChatQueuedMessages({
   actions,
   cards,
+  unsent,
   onSend,
   sendAll,
   onDelete,
@@ -213,22 +215,6 @@ export function MobileNativeChatQueuedMessages({
   if (menuFor !== null && !menuCard) {
     setMenuFor(null)
   }
-  const deleteAllAction = pause && (
-    <>
-      {onClearAll ? (
-        <MobilePendingButton
-          label={t('chat.queuedMessages.deleteAll', 'Delete all')}
-          icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}
-          iconOnly
-          style={[styles.headerAction, styles.card]}
-          spinnerColor={colors.textPrimary}
-          pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
-          disabled={clearBusy}
-          onPress={clearAll}
-        />
-      ) : null}
-    </>
-  )
   const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
   // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
   const headerActions = pause ? (
@@ -247,7 +233,18 @@ export function MobileNativeChatQueuedMessages({
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
-      {deleteAllAction}
+      {onClearAll ? (
+        <MobilePendingButton
+          label={t('chat.queuedMessages.deleteAll', 'Delete all')}
+          icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}
+          iconOnly
+          style={[styles.headerAction, styles.card]}
+          spinnerColor={colors.textPrimary}
+          pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
+          disabled={clearBusy}
+          onPress={clearAll}
+        />
+      ) : null}
     </>
   ) : null
   const toggleFold = () => {
@@ -299,6 +296,7 @@ export function MobileNativeChatQueuedMessages({
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
         <MobileQueuedCardHeader
           count={cards.length}
+          unsent={unsent}
           paused={pause != null}
           open={showAll}
           foldable={foldable}
@@ -385,7 +383,7 @@ export function MobileNativeChatQueuedMessages({
                 }
               ]
             : []),
-          ...(menuCard?.command
+          ...(unsent || menuCard?.command
             ? []
             : [
                 {
