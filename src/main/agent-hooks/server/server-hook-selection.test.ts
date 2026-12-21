@@ -14,7 +14,12 @@ import {
 } from './testing/server.test-fixtures'
 import { lookupOpenCodeSessionPane } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import { localAgentHookFilter } from '../installation/agent-hook-host-settings'
+import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
+import {
+  applyHookSettings,
+  hookServerSettings,
+  localAgentHookFilter
+} from '../installation/agent-hook-host-settings'
 import type { OpenCodeBinderLoopDeps } from './server-opencode-binder'
 
 class FixtureServer extends AgentHookServer {
@@ -62,6 +67,7 @@ beforeEach(() => {
   vi.setSystemTime(START)
 })
 afterEach(() => {
+  paneKeyPtyId.delete(PANE)
   server.stop()
   vi.unstubAllEnvs()
   vi.useRealTimers()
@@ -283,9 +289,15 @@ it('defaults unattributed live and replayed hooks to Claude', async () => {
 
 it('separates OpenClaude and Claude on their shared live and replay route', async () => {
   server = new FixtureServer()
-  await server.start({
-    allowLocalHook: select('openclaude'),
-    hookPaneAgent: (paneKey) => (paneKey === PANE ? 'openclaude' : 'claude')
+  const runtime = {
+    getPaneTerminalAgent: () => 'openclaude' as const,
+    getTrackedPtyTitle: () => null
+  }
+  await server.start(hookServerSettings({ agentStatusHooksEnabled: true }, () => runtime))
+  paneKeyPtyId.set(PANE, 'pty')
+  applyHookSettings(server, {
+    agentStatusHooksEnabled: true,
+    agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['openclaude'] }
   })
   const prompt = (name: string) => ({
     hook_event_name: 'UserPromptSubmit',
@@ -378,31 +390,34 @@ it('rejects a deselected tmux source before it creates an inner status row', asy
   expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
 })
 
-it('drops a tmux post deselected while resolving its managed PTY', async () => {
-  server = new FixtureServer()
-  await server.start({ allowLocalHook: select('opencode') })
-  const resolving = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const scope = {
-    executionHostId: 'local',
-    wslDistro: null,
-    workspaceId: 'wt-1',
-    workspaceKind: 'folder'
-  } as const
-  server.setTmuxManagedPtyResolver(async () => {
-    resolving.resolve()
-    await release.promise
-    return { pid: 42, incarnation: 'fixture', scope }
-  })
-  const tmux = { pane: '%1', socket: '/fixture/tmux' }
-  const body = { ...buildBody({ hook_event_name: 'SessionStart', sessionID: 'session' }), tmux }
-  const post = postHookEvent(server, body, '/hook/opencode')
-  await resolving.promise
-  server.setStatusHooksEnabled(true, select('pi'))
-  release.resolve()
-  await post
-  expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
-})
+it.each([false, true])(
+  'drops a tmux post deselected during PTY lookup (filtered start %s)',
+  async (filtered) => {
+    server = new FixtureServer()
+    await server.start({ allowLocalHook: filtered ? select('opencode') : undefined })
+    const resolving = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const scope = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'wt-1',
+      workspaceKind: 'folder'
+    } as const
+    server.setTmuxManagedPtyResolver(async () => {
+      resolving.resolve()
+      await release.promise
+      return { pid: 42, incarnation: 'fixture', scope }
+    })
+    const tmux = { pane: '%1', socket: '/fixture/tmux' }
+    const body = { ...buildBody({ hook_event_name: 'SessionStart', sessionID: 'session' }), tmux }
+    const post = postHookEvent(server, body, '/hook/opencode')
+    await resolving.promise
+    server.setStatusHooksEnabled(true, select('pi'))
+    release.resolve()
+    await post
+    expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
+  }
+)
 
 const paneAgents = [undefined, 'openclaude'] as const
 it.each(paneAgents)('checks only Claude for view and usage on a %s pane', async (agent) => {

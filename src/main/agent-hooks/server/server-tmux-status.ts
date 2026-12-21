@@ -155,12 +155,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
     return this.acceptsHook(source, body)
-      ? this.owner.ingest(
-          source,
-          body,
-          this.env,
-          this.allowLocalHook ? () => this.acceptsHook(source, body) : undefined
-        )
+      ? this.owner.ingest(source, body, this.env, () => this.acceptsHook(source, body))
       : Promise.resolve(true)
   }
 
