@@ -68,7 +68,15 @@ export function RpcClientProvider({
       getRelayHostReachability: () => client.getRelayHostReachability(),
       subscribeHostState: (_hostId: string, listener: (next: ConnectionState) => void) =>
         subscribeHostState(listener),
-      getAllClients: () => [...acquiredRef.current].map((hostId) => ({ hostId, client })),
+      getAllClients: () =>
+        [...acquiredRef.current].map((hostId) => ({
+          hostId,
+          client,
+          pairedPeerFingerprint:
+            hostId === client.getShellSession()?.host?.id
+              ? client.getShellSession()?.host?.pairedPeerFingerprint
+              : undefined
+        })),
       subscribeAllHosts: (listener: () => void) => subscribeHostState(() => listener()),
       primeHosts: (_hosts: HostProfile[]) => {}
     }
