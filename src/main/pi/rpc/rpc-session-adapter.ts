@@ -14,6 +14,7 @@ import { ProviderAcquisitionStarts } from '../../provider-process/provider-acqui
 import { closePiRpcSession, piStartExitError } from './rpc-exit-classification'
 import { compactPiRpcSession } from './rpc-compaction'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import { refreshPiSessionCommands } from './reload/rpc-reload-session'
 import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
 import { dispatchPiRpcMessage } from './rpc-message-dispatch'
 import { piAcquireFailure } from './rpc-startup-outcome'
@@ -214,6 +215,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) =>
     this.session(input.sessionId, input.fence).readOptions()
   readCommands = (id: string) => this.sessions.get(id)?.startup.commands
+  refreshCommands: NonNullable<StructuredAgentSessionAdapter['refreshCommands']> = (id) =>
+    refreshPiSessionCommands(this.sessions.get(id))
   /** Pi's /name uses the owned running session; at-rest startup/teardown is not implemented. */
   renameProviderSession: NonNullable<StructuredAgentSessionAdapter['renameProviderSession']> =
     async ({ record, providerSessionId, name }) => {

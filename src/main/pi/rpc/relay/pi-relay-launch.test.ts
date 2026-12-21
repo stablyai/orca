@@ -138,6 +138,12 @@ function makeReattached(
 describe('Pi relay launch and reattach invariants', () => {
   afterEach(() => installProviderRelayRoute(null))
 
+  it('owes a fresh child when only the /reload bridge changes', () => {
+    expect(piRelay.piLaunchKey(launchOf({ reloadExtension: '/ext/reload.ts' }))).not.toBe(
+      piRelay.piLaunchKey(launchOf())
+    )
+  })
+
   it('gates relay on typed dialogs, rewrites probe dir, and restores kept bridge', async () => {
     const env = { getPath: () => tmpdir(), getAppPath: () => process.cwd() }
     const app = { getVersion: () => '1.4.292', isPackaged: () => false, onWillQuit: noop }
