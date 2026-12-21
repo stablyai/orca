@@ -258,7 +258,10 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         const download = isLocalChatAppSource(reg.source)
           ? result.download
           : { ...result.download, filePath: undefined }
-        const savedTo = await saveDownload(cwd, out, download)
+        const savedTo = await saveDownload(cwd, out, download, undefined, {
+          command: reg.command,
+          label: CHAT_APPS[reg.source].label
+        })
         printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
           formatSaved(file, savedTo)
         )

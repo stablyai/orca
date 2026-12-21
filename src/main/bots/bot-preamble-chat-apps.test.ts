@@ -12,6 +12,7 @@ import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const SLACK_IDENTITY_LINE =
   "- Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
+const DISCORD_APP_LINE = '- Discord: `orca discord read` (`orca discord --help`).'
 const LARK_APP_LINE =
   '- Feishu / Lark, as yourself: `orca lark find`, `read`, `post`, `react` (`orca lark --help`; never use it in the waking thread — use `orca bot reply`).'
 const TELEGRAM_APP_LINE =
@@ -61,14 +62,39 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     })
     expect(withLocalApps).toContain(LARK_APP_LINE)
     expect(withLocalApps).toContain(TELEGRAM_APP_LINE)
+    expect(withLocalApps).toContain(DISCORD_APP_LINE)
     expect(withLocalApps).toContain(IMESSAGE_APP_LINE)
     expect(withLocalApps).toContain('Multiple chat apps are connected:')
     expect(withLocalApps).not.toContain('Slack is always you, the bot:')
-    // Unavailable CLI entry points are omitted until registered.
+    // Discord exposes read only, never find or waking-thread avoidance.
     expect(withLocalApps).not.toContain('discord find')
 
-    // Single-app Slack bot never gets the multi-app line.
+    const withDiscordOnly = buildBotPreamble({
+      name: 'DiscordBot',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      chatApps: ['discord']
+    })
+    expect(withDiscordOnly).toContain(DISCORD_APP_LINE)
+    expect(withDiscordOnly).not.toContain('never use it in the waking thread')
+    expect(withDiscordOnly).not.toContain('Multiple chat apps are connected:')
+    expect(withDiscordOnly).not.toContain('Slack is always you, the bot:')
+
+    const withSlackAndDiscord = buildBotPreamble({
+      name: 'BothDiscord',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      chatApps: ['slack', 'discord']
+    })
+    expect(withSlackAndDiscord).toContain(SLACK_IDENTITY_LINE)
+    expect(withSlackAndDiscord).toContain(DISCORD_APP_LINE)
+    expect(withSlackAndDiscord).not.toContain('Multiple chat apps are connected:')
+
+    // Single-app Slack bot never gets the multi-app line or Discord mention.
     expect(withSlack).not.toContain('Multiple chat apps are connected:')
+    expect(withSlack).not.toContain('orca discord')
     const withSlackAndLark = buildBotPreamble({
       name: 'BothBot',
       agent: 'claude',

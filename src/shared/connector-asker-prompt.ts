@@ -106,11 +106,18 @@ function slackThreadOf(asker: ConnectorAsker): { thread: string; reply: boolean 
   return ref ? { thread: ref[1], reply: ref[3] !== undefined && ref[3] !== ref[2] } : null
 }
 
+const DISCORD_PLACE_REF =
+  /^(discord:(?:\d{17,20}|discord\.com):\d{17,20})(?::(\d{17,20})(?::\d{17,20})?|::\d{17,20})?$/
+
 // How the bot reads the whole thread where more was posted than its context carries.
 function threadReadCommand(source: ConnectorSource, asker: ConnectorAsker): string | null {
   if (source === 'slack') {
     const thread = slackThreadOf(asker)
     return thread ? `orca slack read ${thread.thread}` : null
+  }
+  if (source === 'discord') {
+    const match = DISCORD_PLACE_REF.exec(asker.messageRef ?? '')
+    return match ? `orca discord read ${match[2] ? `${match[1]}:${match[2]}` : match[1]}` : null
   }
   const issue = source === 'github' ? /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(asker.place.id) : null
   return issue

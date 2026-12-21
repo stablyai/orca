@@ -127,3 +127,34 @@ it('keeps Slack earlierOwn file placeholder lines byte-identical while sharing t
     '[file: spec.pdf]'
   )
 })
+
+it('names orca discord read on Discord thread overflow using channel, thread, or DM refs', () => {
+  const cases: [string, string][] = [
+    [
+      'discord:710000000000000001:710000000000000002::710000000000000101',
+      'discord:710000000000000001:710000000000000002'
+    ],
+    [
+      'discord:710000000000000001:710000000000000002:710000000000000009:710000000000000101',
+      'discord:710000000000000001:710000000000000002:710000000000000009'
+    ],
+    [
+      'discord:discord.com:710000000000000002::710000000000000101',
+      'discord:discord.com:710000000000000002'
+    ]
+  ]
+  for (const [messageRef, expectedRef] of cases) {
+    const prompt = connectorAskerPrompt('discord', {
+      userId: '710000000000000050',
+      name: 'Sam',
+      role: 'owner',
+      place: { kind: 'channel', id: 'general' },
+      text: 'What was said earlier?',
+      messageRef,
+      context: [{ kind: 'more' }]
+    }).text
+    expect(prompt).toContain(
+      `[Orca: more was posted in this thread than fits here; read the rest with \`orca discord read ${expectedRef}\`]`
+    )
+  }
+})
