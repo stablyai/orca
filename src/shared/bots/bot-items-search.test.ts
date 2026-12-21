@@ -85,4 +85,18 @@ describe('bot-items-search', () => {
     expect(unshortened.text).toBe(shortTitle)
     expect(unshortened.ranges).toEqual([{ start: shortStart, end: shortStart + 'webhook'.length }])
   })
+
+  it('reuses results and match objects when highlight ranges are unchanged', () => {
+    const first = search('webhook')
+    const equivalent = search('WEBHOOK  ')
+    expect(equivalent).toBe(first)
+
+    const narrowed = search('webhook billing')
+    expect(narrowed?.matches.get(items[0]!.uid)).not.toBe(first?.matches.get(items[0]!.uid))
+
+    const sameMatchLater = createBotItemsSearchIndex(groups)
+    const rev = sameMatchLater('432')
+    const revAndWord = sameMatchLater('432 ')
+    expect(revAndWord?.matches.get(items[0]!.uid)).toBe(rev?.matches.get(items[0]!.uid))
+  })
 })

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 import { useRef, useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_ITEM_NO_FILTER, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
 
@@ -72,16 +73,47 @@ const ITEMS = [
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.restoreAllMocks()
 })
 
-function Harness({ initialFilter = BOT_ITEM_NO_FILTER }: { initialFilter?: BotItemFilter }) {
+function Harness({
+  initialFilter = BOT_ITEM_NO_FILTER,
+  items = ITEMS,
+  offline = false
+}: {
+  initialFilter?: BotItemFilter
+  items?: readonly BotItem[]
+  offline?: boolean
+}) {
   const [filter, setFilter] = useState<BotItemFilter>(initialFilter)
+  const [openedUid, setOpenedUid] = useState<string | null>(null)
+  const [returnTo, setReturnTo] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const read = { items: ITEMS, counts: { done: 1 }, seenEventId: 'e0' }
+  const read = { items: [...items], counts: { done: 1 }, seenEventId: 'e0' }
   const list = useBotItemsShownList(BOT, read, filter, NOW, 'e0')
   const search = useBotItemsSearch({ groups: list.groups, panelRef, enabled: true })
+  if (openedUid) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setReturnTo(openedUid)
+          setOpenedUid(null)
+        }}
+      >
+        Back
+      </button>
+    )
+  }
   return (
-    <div ref={panelRef} tabIndex={-1} onKeyDown={search.onPanelKeyDown}>
+    <div
+      ref={panelRef}
+      data-testid="scroller"
+      data-bot-items-scroller=""
+      tabIndex={-1}
+      style={{ height: 400, overflowY: 'auto' }}
+      onKeyDown={search.onPanelKeyDown}
+    >
       <BotItemsSearchButton search={search} />
       {search.open ? <BotItemsSearchBar search={search} /> : null}
       <BotItemsFilterChips filter={filter} onFilter={setFilter} />
@@ -92,12 +124,16 @@ function Harness({ initialFilter = BOT_ITEM_NO_FILTER }: { initialFilter?: BotIt
         filter={filter}
         onFilter={setFilter}
         now={NOW}
-        focusUid={null}
-        onOpen={() => {}}
+        focusUid={returnTo}
+        onOpen={(item) => {
+          setReturnTo(null)
+          setOpenedUid(item.uid)
+        }}
         botRead={{ state: 'ready', retry: () => {} }}
         asks={NO_ASKS}
-        offline={false}
+        offline={offline}
         focusFallback={panelRef}
+        scroller={panelRef}
         search={{
           query: search.query,
           result: search.result,
@@ -162,5 +198,106 @@ describe('BotItemsSearch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()
+  })
+
+  it('preserves Needs you expansion state across entering and leaving search', () => {
+    render(<Harness />, { wrapper: TooltipProvider })
+    // Initially folded to 5 of 7 Needs you items.
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+
+    // Entering and leaving search while folded keeps Needs you folded.
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'webhook' } })
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+
+    // Expanding Needs you survives a broad search and a zero-hit search.
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    expect(document.querySelectorAll('[data-bot-item]').length).toBe(8)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input2 = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(input2, { target: { value: 'webhook' } })
+    fireEvent.change(input2, { target: { value: 'no-such-match' } })
+    fireEvent.keyDown(input2, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'Show 2 more' })).toBeNull()
+    expect(document.querySelectorAll('[data-bot-item]').length).toBe(8)
+  })
+
+  it('windows large Needs you searches while keeping every hit reachable by scroll, keyboard, offline and Back', async () => {
+    const ROW_PX = 30
+    const PANEL_PX = 400
+    const many = Array.from({ length: 120 }, (_, i) =>
+      makeTestBotItem(i + 1, {
+        status: 'needs_you',
+        title: `Review billing webhook policy batch ${i + 1}`,
+        lastActivityAt: NOW - (i + 1) * 1000
+      })
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const scroller = document.querySelector<HTMLElement>('[data-testid="scroller"]')
+      if (this === scroller) {
+        return new DOMRect(0, 0, 320, PANEL_PX)
+      }
+      if (this.getAttribute('role') === 'grid') {
+        return new DOMRect(0, -(scroller?.scrollTop ?? 0), 320, many.length * ROW_PX)
+      }
+      return new DOMRect(0, 0, 320, ROW_PX)
+    })
+
+    const view = render(<Harness items={many} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole('searchbox', { name: 'Search items' })
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'review' } })
+    })
+
+    const grid = screen.getByRole('grid', { name: 'Needs you' })
+    expect(grid.getAttribute('aria-rowcount')).toBe('120')
+    expect(document.querySelectorAll('[data-bot-item]').length).toBeLessThanOrEqual(40)
+    expect(document.querySelector('[data-bot-item="1"] mark')?.textContent).toBe('Review')
+
+    // End key reaches and focuses the 120th hit even though it was not initially mounted.
+    const firstButton = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1"] [data-bot-item-open]'
+    )!
+    firstButton.focus()
+    await act(async () => {
+      fireEvent.keyDown(firstButton, { key: 'End' })
+    })
+    expect(document.querySelector('[data-bot-item="120"]')).toBeTruthy()
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="120"] [data-bot-item-open]')
+    )
+
+    // Scrolling reaches a middle hit.
+    const scroller = screen.getByTestId('scroller')
+    scroller.scrollTop = 60 * ROW_PX
+    await act(async () => {
+      fireEvent.scroll(scroller)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    expect(document.querySelector('[data-bot-item="65"]')).toBeTruthy()
+
+    // Offline disables row controls and lets the grid row itself take focus via keyboard.
+    view.rerender(<Harness items={many} offline />)
+    const row65 = document.querySelector<HTMLElement>('[data-bot-item-index="64"]')
+    expect(row65?.getAttribute('tabindex')).toBe('-1')
+
+    // Opening a distant search hit and returning via Back mounts and focuses that row.
+    view.rerender(<Harness items={many} />)
+    fireEvent.click(document.querySelector('[data-bot-item="65"] [data-bot-item-open]')!)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    })
+    expect(document.querySelector('[data-bot-item="65"]')).toBeTruthy()
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="65"] [data-bot-item-open]')
+    )
   })
 })
