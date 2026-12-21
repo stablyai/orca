@@ -62,6 +62,7 @@ type SupportRead = {
   value?: ServerAsksSupport
   /** The platform its status named, for its Settings row. */
   platform?: string
+  promote?: () => void
 }
 
 type QueuedSupportProbe = {
@@ -91,44 +92,55 @@ function runtimeSupportState(runtime: Runtime): RuntimeSupportState {
   return state
 }
 
-function drainSupportProbes(state: RuntimeSupportState): void {
-  while (state.active < MAX_CONCURRENT_SUPPORT_PROBES && state.queue.length > 0) {
-    const task = state.queue.shift()
-    if (!task) {
-      break
-    }
-    state.active += 1
-    let pending: Promise<ServerAsksSupport>
-    try {
-      pending = task.run()
-    } catch (error) {
-      state.active -= 1
-      task.reject(error)
-      continue
-    }
-    pending.then(
-      (value) => {
-        state.active -= 1
-        task.resolve(value)
-        drainSupportProbes(state)
-      },
-      (error) => {
-        state.active -= 1
-        task.reject(error)
-        drainSupportProbes(state)
-      }
+function startSupportProbe(state: RuntimeSupportState, task: QueuedSupportProbe): void {
+  state.active += 1
+  const settle = (fn: () => void) => {
+    state.active -= 1
+    fn()
+    drainSupportProbes(state)
+  }
+  try {
+    task.run().then(
+      (value) => settle(() => task.resolve(value)),
+      (error) => settle(() => task.reject(error))
     )
+  } catch (error) {
+    settle(() => task.reject(error))
   }
 }
 
-function enqueueSupportProbe(
+function drainSupportProbes(state: RuntimeSupportState): void {
+  while (state.active < MAX_CONCURRENT_SUPPORT_PROBES && state.queue.length > 0) {
+    const task = state.queue.shift()
+    if (task) {
+      startSupportProbe(state, task)
+    }
+  }
+}
+
+function scheduleSupportProbe(
   state: RuntimeSupportState,
-  run: () => Promise<ServerAsksSupport>
-): Promise<ServerAsksSupport> {
-  return new Promise<ServerAsksSupport>((resolve, reject) => {
-    state.queue.push({ run, resolve, reject })
+  run: () => Promise<ServerAsksSupport>,
+  immediate: boolean
+): Pick<SupportRead, 'read' | 'promote'> {
+  let promote: (() => void) | undefined
+  const read = new Promise<ServerAsksSupport>((resolve, reject) => {
+    const task: QueuedSupportProbe = { run, resolve, reject }
+    if (immediate) {
+      startSupportProbe(state, task)
+      return
+    }
+    state.queue.push(task)
+    promote = () => {
+      const i = state.queue.indexOf(task)
+      if (i !== -1) {
+        state.queue.splice(i, 1)
+        startSupportProbe(state, task)
+      }
+    }
     drainSupportProbes(state)
   })
+  return { read, promote }
 }
 
 /** The server's answer as read already under its current pairing; undefined when not read yet. */
@@ -153,22 +165,24 @@ export function knownServerPlatform(
 export function readServerAsksSupport(
   runtime: Runtime,
   server: OrchestrationWorkerServer,
-  options: { fresh?: boolean } = {}
+  options: { fresh?: boolean; immediate?: boolean } = {}
 ): Promise<ServerAsksSupport> {
   const state = runtimeSupportState(runtime)
   const key = pairingKey(server)
   const current = state.reads.get(server.environmentId)
   if (current && current.pairing === key && !options.fresh) {
+    if (options.immediate) {
+      current.promote?.()
+    }
     return current.read
   }
+  const run = () =>
+    statusSupport(runtime, server, (platform) => {
+      entry.platform = platform
+    })
   const entry: SupportRead = {
     pairing: key,
-    // Called after the status read resolves, so `entry` is set by then.
-    read: enqueueSupportProbe(state, () =>
-      statusSupport(runtime, server, (platform) => {
-        entry.platform = platform
-      })
-    )
+    ...scheduleSupportProbe(state, run, Boolean(options.immediate))
   }
   state.reads.set(server.environmentId, entry)
   entry.read.then(
@@ -224,7 +238,7 @@ export async function pairedServerAsksFor(
     return null
   }
   const server = options.server ?? (await runtime.resolveOrchestrationWorkerServer(environmentId))
-  const support = await readServerAsksSupport(runtime, server, options)
+  const support = await readServerAsksSupport(runtime, server, { ...options, immediate: true })
   if (!support) {
     return null
   }
