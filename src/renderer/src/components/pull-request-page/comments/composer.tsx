@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import React, { useCallback, useRef, useState } from 'react'
@@ -8,10 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,16 +66,7 @@ export function GHCommentComposer({
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.PullRequestPage.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     submitInFlightRef.current = true
@@ -134,7 +123,7 @@ export function GHCommentComposer({
     prRepo,
     onCommentAdded
   ])
-  const canSubmitComment = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -148,7 +137,9 @@ export function GHCommentComposer({
 
   return (
     <div className={cn('relative', className)}>
+      {field.hint}
       <MentionTextarea
+        fieldProps={field.props}
         imageUpload={{
           address: githubCommentImageUploadAddress({
             repoPath,
@@ -180,7 +171,7 @@ export function GHCommentComposer({
             type="button"
             size="icon-sm"
             onClick={handleSubmit}
-            disabled={!canSubmitComment || submitting || images.pending}
+            disabled={!field.canSubmit || submitting || images.pending}
             className="absolute bottom-3 right-3 shadow-sm"
             aria-label={t('auto.components.PullRequestPage.161d91ef02', 'Send comment')}
           >

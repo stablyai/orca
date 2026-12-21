@@ -1,9 +1,12 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useState } from 'react'
+import { Check } from 'lucide-react'
+import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useRepoLabelsBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { useTranslate } from '@/i18n/use-translate'
+import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
 
 export function LabelsEditor({
   owner,
@@ -61,13 +64,9 @@ export function LabelsEditor({
                     }
                   }}
                 >
-                  <span
-                    className={cn(
-                      'inline-block size-2 rounded-full',
-                      isOn ? 'bg-primary' : 'bg-muted-foreground/40'
-                    )}
-                  />
-                  {name}
+                  <Check className={cn('size-3 shrink-0', isOn ? 'opacity-100' : 'opacity-0')} />
+                  <GitHubLabelColorDot color={getGitHubLabelColor(metadata.labelColors, name)} />
+                  <span className="min-w-0 truncate">{name}</span>
                 </button>
               )
             })

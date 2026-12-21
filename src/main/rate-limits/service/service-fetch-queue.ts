@@ -4,6 +4,8 @@ import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { MIN_REFETCH_MS } from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
+type FullOpt = { force?: boolean; explicit?: boolean; explicitTargetKey?: string }
+type GatedFetchOptions = FullOpt & { allowDisabled?: boolean }
 type BooleanQueuedFlag =
   | 'grokOnlyFetchQueued'
   | 'cursorOnlyFetchQueued'
@@ -41,7 +43,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
 
   protected onFetchQueueSettled(): void {}
 
-  protected async fetchAll(options?: { force?: boolean; startedAt?: number }): Promise<void> {
+  protected async fetchAll(options?: FullOpt & { startedAt?: number }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (
@@ -53,7 +55,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     if (this.isFetching) {
       if (options?.force) {
-        this.fullFetchQueued = { force: true }
+        const [q, cur] = [this.fullFetchQueued, this.claudeTargetKey()]
+        const keep = q?.explicit && q.explicitTargetKey === cur ? cur : ''
+        const k = options.explicit ? options.explicitTargetKey || cur : keep
+        this.fullFetchQueued = { force: true, explicit: !!k, ...(k && { explicitTargetKey: k }) }
         return this.waitForFetchIdle()
       }
       return
@@ -70,21 +75,23 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
     }
     // Only user-forced refreshes bypass Retry-After.
-    return this.runFetchQueue((signal) =>
-      this.runFetchAllCycle(signal, { force: options?.force ?? false })
-    )
+    const k = options?.explicit ? options.explicitTargetKey || this.claudeTargetKey() : undefined
+    const opts = { force: !!options?.force, explicit: !!k, ...(k && { explicitTargetKey: k }) }
+    return this.runFetchQueue((signal) => this.runFetchAllCycle(signal, opts))
   }
 
   private fetchGatedProvider(
     flag: 'codexOnlyFetchQueued' | 'claudeOnlyFetchQueued' | 'kimiOnlyFetchQueued',
     run: FetchCycle,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    o?: GatedFetchOptions
   ): Promise<void> {
     if (this.isFetching) {
-      if (options?.force) {
-        if (this[flag] !== 'allow-disabled') {
-          this[flag] = options.allowDisabled ? 'allow-disabled' : 'gated'
-        }
+      if (o?.force) {
+        const targetKey = flag === 'claudeOnlyFetchQueued' ? this.claudeTargetKey() : ''
+        const q = this[flag]
+        const p = q && (!targetKey || q.targetKey === targetKey) ? q : null
+        const allowDisabled = Boolean(p?.allowDisabled || o.allowDisabled)
+        this[flag] = { allowDisabled, explicit: Boolean(p?.explicit || o.explicit), targetKey }
         return this.waitForFetchIdle()
       }
       return Promise.resolve()
@@ -92,24 +99,16 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.runFetchQueue(run)
   }
 
-  protected fetchCodexOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
-    return this.fetchGatedProvider(
-      'codexOnlyFetchQueued',
-      (s) => this.runFetchCodexOnlyCycle(s, { allowDisabled: options?.allowDisabled ?? false }),
-      options
-    )
+  protected fetchCodexOnly(o?: GatedFetchOptions): Promise<void> {
+    const run: FetchCycle = (s) =>
+      this.runFetchCodexOnlyCycle(s, { allowDisabled: o?.allowDisabled ?? false })
+    return this.fetchGatedProvider('codexOnlyFetchQueued', run, o)
   }
 
-  protected fetchClaudeOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
-    return this.fetchGatedProvider(
-      'claudeOnlyFetchQueued',
-      (s) =>
-        this.runFetchClaudeOnlyCycle(s, {
-          force: options?.force ?? false,
-          allowDisabled: options?.allowDisabled ?? false
-        }),
-      options
-    )
+  protected fetchClaudeOnly(options?: GatedFetchOptions): Promise<void> {
+    const o = { force: false, explicit: false, allowDisabled: false, ...options }
+    const run: FetchCycle = (s) => this.runFetchClaudeOnlyCycle(s, o)
+    return this.fetchGatedProvider('claudeOnlyFetchQueued', run, options)
   }
 
   private fetchQueuedProvider(
@@ -288,17 +287,18 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return (signal) => this.runFetchAllCycle(signal, options)
     }
     if (this.codexOnlyFetchQueued) {
-      const allowDisabled = this.codexOnlyFetchQueued === 'allow-disabled'
+      const { allowDisabled } = this.codexOnlyFetchQueued
       this.codexOnlyFetchQueued = false
       return (signal) => this.runFetchCodexOnlyCycle(signal, { allowDisabled })
     }
     if (this.claudeOnlyFetchQueued) {
-      const allowDisabled = this.claudeOnlyFetchQueued === 'allow-disabled'
+      const q = this.claudeOnlyFetchQueued
       this.claudeOnlyFetchQueued = false
-      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, allowDisabled })
+      const o = q.targetKey === this.claudeTargetKey() ? q : { allowDisabled: false }
+      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, ...o })
     }
     if (this.kimiOnlyFetchQueued) {
-      const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'
+      const { allowDisabled } = this.kimiOnlyFetchQueued
       this.kimiOnlyFetchQueued = false
       this.missingKimiFetchQueued = false
       return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })

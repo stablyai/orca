@@ -10,7 +10,7 @@ import {
   OrcadManagedPairingRejectedError
 } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifecycle/orcad-managed-pairing-repair-failure'
-import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 
 /**
  * Liveness keeps reconnecting a running host whose connect failed, so a call that met the failure
@@ -28,7 +28,7 @@ export function retryableConnectFailure(distro: string, error: unknown): unknown
     error instanceof OrcadManagedPairingRejectedError ||
     error instanceof OrcadManagedPairingRepairFailedError ||
     // A launch check that won't clear by itself (or repeated past the limit) needs the user too.
-    (error instanceof OrcadLaunchBlockedError && !error.retry)
+    orcadLaunchBlockedCause(error)?.retry === false
   ) {
     return error
   }

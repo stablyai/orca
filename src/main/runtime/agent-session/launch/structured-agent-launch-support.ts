@@ -28,6 +28,7 @@ import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -153,16 +154,19 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
   settings: LaunchEnvironmentSettings,
   cachedOnly = false
 ): Promise<Record<string, string>> {
-  return overlayEnvironmentVariables(
-    cachedOnly
-      ? structuredAgentBaseEnvironment({
-          shellEnv: await hostShellEnvironment(true),
-          policy: nativeChatShellEnvironmentPolicy(settings)
-        })
-      : await resolveHostAgentBaseEnvironment(settings),
+  const base = cachedOnly
+    ? structuredAgentBaseEnvironment({
+        shellEnv: await hostShellEnvironment(true),
+        policy: nativeChatShellEnvironmentPolicy(settings)
+      })
+    : await resolveHostAgentBaseEnvironment(settings)
+  const overlaid = overlayEnvironmentVariables(
+    base,
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
+  inheritWindowsDiscoveryPath(base, overlaid)
+  return overlaid
 }
 
 /** What a chat start of `agent` on this host launches from, for a child that serves no chat. */
