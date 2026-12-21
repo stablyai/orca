@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { journalHistoryResolutionBytes } from '../../agent-session-journal/writing/journal-writer-step'
+import {
+  journalHistoryResolutionBytes,
+  type JournalHistoryCheckpoint
+} from '../../agent-session-journal/writing/journal-writer-step'
 
 export const HISTORY_CATCH_UP_MAX_OPERATIONS = 1_024
 export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
@@ -17,6 +20,7 @@ export type ExpectedHistoryItem = {
 }
 
 export type HistoryCatchUpPlan = {
+  checkpoint?: JournalHistoryCheckpoint
   settlementId: string
   /** Each staged mutation's JSON, as staging measured it; the writer receives only this. */
   serializedMutations: readonly string[]
@@ -24,6 +28,17 @@ export type HistoryCatchUpPlan = {
   reservedBytes: number
   expectedItems?: readonly ExpectedHistoryItem[]
   expectedCursor?: AgentJournalCursor
+}
+
+export function setHistoryCheckpoint(
+  plan: HistoryCatchUpPlan,
+  checkpoint: JournalHistoryCheckpoint
+): void {
+  const reserved = plan.reservedBytes + Buffer.byteLength(JSON.stringify({ checkpoint }))
+  if (reserved + 1 <= HISTORY_CATCH_UP_MAX_BYTES) {
+    plan.checkpoint = checkpoint
+    plan.reservedBytes = reserved
+  }
 }
 
 export type HistoryCatchUpBatchEntry = {

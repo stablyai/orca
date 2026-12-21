@@ -1,6 +1,7 @@
 // Reconciles an idle Claude structured chat journal with completed external terminal turns on disk
 // without spawning a Claude process, using the shared bounded file-proof cache.
 
+import { createHash } from 'node:crypto'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -221,6 +222,13 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           maxBytes,
           maxRecords,
           strictSuffix: true,
+          source: {
+            // Avoid persisting the account and transcript paths.
+            key: createHash('sha256')
+              .update(JSON.stringify([identityKey, proof.transcriptPath, String(proof.ino)]))
+              .digest('hex'),
+            size: proof.size
+          },
           allowFullRecovery: false,
           skipEmptyCommit: true,
           skipIfRunningTurn: true,
@@ -233,9 +241,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           }
         })
         if (caughtUp) {
+          const boundary = cursorBoundaryKey(journal.cursor())
           cache.commitClean(token, {
             proof,
-            boundary: cursorBoundaryKey(journal.cursor()),
+            boundary,
             offset: proof.size,
             signal: controller.signal,
             assertCurrent

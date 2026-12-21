@@ -224,6 +224,27 @@ it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs o
   expect(await readTexts(journal)).toContain('Done before exit')
 })
 
+it('resumes from the committed Claude turn with a cold cache beyond the original leaf', async () => {
+  const chat = await setup()
+  const rows = [...BASE_CLAUDE_ROWS]
+  for (const id of [1, 2, 3]) {
+    rows.push(...claudeTurn(String(id), `d${id - 1}`, id * 10, `Question ${id}`, `Answer ${id}`))
+    await writeClaudeRows(chat.transcriptPath, rows)
+    await createClaudeAtRestHistoryReconciler({ maxRecords: 4 }).reconcile(input(chat))
+  }
+  expect(await readTexts(chat.journal)).toEqual([
+    'Initial prompt',
+    'Initial reply',
+    'Question 1',
+    'Answer 1',
+    'Question 2',
+    'Answer 2',
+    'Question 3',
+    'Answer 3'
+  ])
+  expect(await countStatuses(chat.journal)).toBe(1)
+})
+
 it('emits one divider across consecutive external turns or rewind+forward, and a fresh one after an Orca turn', async () => {
   const rows1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Ext 1', 'Ext reply 1')]
   const { transcriptPath, record, view, journal, logger } = await setup({

@@ -1,5 +1,7 @@
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
+import type { JournalHistoryOrigin } from './context-epochs/journal-history-origin'
+import type { JournalHistoryCheckpoint } from './writing/journal-writer-step'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
@@ -96,6 +98,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     lineage: ReadonlySet<string>,
     signal?: AbortSignal
   ): Promise<ReturnType<typeof readJournalDomainPiHistory>>
+  historyImportState(signal: AbortSignal): Promise<{
+    origin: JournalHistoryOrigin | null
+    checkpoint: JournalHistoryCheckpoint | null
+  }>
   claudeHistoryHead(sessionId: string, signal: AbortSignal): Promise<ClaudeHistoryHead>
   /** One page of ACP catch-up's turn facts, never saved bodies. */
   acpHistory(read: Omit<JournalAcpHistoryRead, 'kind'>): Promise<JournalAcpHistory>

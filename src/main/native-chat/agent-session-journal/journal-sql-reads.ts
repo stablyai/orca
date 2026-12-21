@@ -107,6 +107,7 @@ export function journalSqlReads(
       (await read({ kind: 'codex-history', ...input }, { signal })).history,
     piHistory: async (lineage, signal) =>
       (await read({ kind: 'pi-history', lineage: [...lineage] }, { signal })).history,
+    historyImportState: (signal) => read({ kind: 'history-import-state' }, { signal }),
     claudeHistoryHead: async (sessionId, signal) =>
       (await read({ kind: 'claude-history-head', sessionId }, { signal })).head,
     acpHistory: async (input) => (await read({ kind: 'acp-history', ...input })).history,

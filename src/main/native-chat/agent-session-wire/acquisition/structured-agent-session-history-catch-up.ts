@@ -146,6 +146,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
           resolution: {
             kind: 'history-catch-up',
             expectedCursor,
+            checkpoint: plan.checkpoint,
             expectedItems: plan.expectedItems ?? [],
             serializedMutations: plan.serializedMutations,
             permit,

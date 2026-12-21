@@ -14,7 +14,10 @@ import type { JournalLifecycleIdentityMutationInput } from './journal-lifecycle-
 import type { JournalTimelineItemResolution } from './journal-timeline-resolution'
 import type { ProviderTimelineSettlementResolution } from '../../agent-session-timeline/provider-timeline-writer-resolution'
 
+export type JournalHistoryCheckpoint = { source: string; offset: number; rowId: string }
+
 export type JournalHistoryResolution = {
+  checkpoint?: JournalHistoryCheckpoint
   kind: 'history-catch-up'
   expectedCursor: AgentJournalCursor
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
@@ -24,15 +27,17 @@ export type JournalHistoryResolution = {
   deadline: number
 }
 
-/** UTF-8 bytes of `{ settlementId, mutations, expectedItems? }` as JSON, from the mutations' text. */
+/** UTF-8 bytes of the write envelope, measured without joining its mutations. */
 export function journalHistoryResolutionBytes(
   settlementId: string,
   serializedMutations: readonly string[],
-  expectedItems: JournalHistoryResolution['expectedItems']
+  expectedItems: JournalHistoryResolution['expectedItems'],
+  checkpoint?: JournalHistoryCheckpoint
 ): number {
   const envelope = JSON.stringify({
     settlementId,
     mutations: [],
+    checkpoint,
     ...(expectedItems.length ? { expectedItems } : {})
   })
   let bytes = Buffer.byteLength(envelope, 'utf8') + Math.max(0, serializedMutations.length - 1)
@@ -40,6 +45,27 @@ export function journalHistoryResolutionBytes(
     bytes += Buffer.byteLength(serialized, 'utf8')
   }
   return bytes
+}
+
+export function parseJournalHistoryCheckpoint(
+  json: unknown,
+  sequence: number
+): JournalHistoryCheckpoint | null {
+  if (typeof json !== 'string') {
+    return null
+  }
+  try {
+    const point = JSON.parse(json)
+    return point?.sequence === sequence &&
+      typeof point.source === 'string' &&
+      typeof point.rowId === 'string' &&
+      Number.isSafeInteger(point.offset) &&
+      point.offset > 0
+      ? { source: point.source, offset: point.offset, rowId: point.rowId }
+      : null
+  } catch {
+    return null
+  }
 }
 
 export function parseJournalHistoryMutations(

@@ -1,5 +1,6 @@
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
+import type { JournalHistoryCheckpoint } from './writing/journal-writer-step'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import type { JournalOutlineCache } from './journal-domain-outline'
@@ -84,6 +85,7 @@ export type JournalSqlPointRead = {
       }
     | ({ kind: 'codex-history' } & CodexHistoryRead)
     | { kind: 'pi-history'; lineage: readonly string[] }
+    | { kind: 'history-import-state' }
     | { kind: 'claude-history-head'; sessionId: string }
     | JournalAcpHistoryRead
     | JournalAcpHistoryItemsRead
@@ -142,6 +144,11 @@ export type JournalSqlPointReadResult =
   | { kind: 'turn-answers-conversation'; answered: boolean }
   | { kind: 'codex-history'; history: CodexHistoryJournalView }
   | { kind: 'pi-history'; history: ReturnType<typeof readJournalDomainPiHistory> }
+  | {
+      kind: 'history-import-state'
+      origin: JournalReducerState['historyOrigin']
+      checkpoint: JournalHistoryCheckpoint | null
+    }
   | { kind: 'claude-history-head'; head: ClaudeHistoryHead }
   | { kind: 'acp-history'; history: JournalAcpHistory }
   | ({ kind: 'acp-history-items' } & JournalAcpHistoryItems)
