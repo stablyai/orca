@@ -12,6 +12,7 @@ import {
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
 import { FallbackAgentListEditor } from './FallbackAgentListEditor'
+import { usePendingSettingValue } from './use-pending-setting-value'
 
 export function SharedFallbackAgentsSetting({
   settings,
@@ -35,6 +36,10 @@ export function SharedFallbackAgentsSetting({
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
   const ready = setting.state === 'ready' && !readOnly && hostScope.available
+  const [list, editList] = usePendingSettingValue(
+    setting.state === 'ready' ? normalizeFallbackAgentList(setting.value) : [],
+    update
+  )
   return (
     <SettingsRow
       alignTop
@@ -48,9 +53,9 @@ export function SharedFallbackAgentsSetting({
         <div className="pt-1.5">
           <FallbackAgentListEditor
             label={title}
-            value={setting.state === 'ready' ? normalizeFallbackAgentList(setting.value) : []}
+            value={list}
             disabled={!ready}
-            onChange={(next) => void update(next)}
+            onChange={editList}
           />
         </div>
       }

@@ -52,6 +52,7 @@ export function BotFallbackSettings({
     sharedSetting.state === 'ready' ? normalizeFallbackAgentList(sharedSetting.value) : null
   const mode = botFallbackMode(bot)
   const effective = effectiveBotFallbackAgents(bot, { sharedFallbackAgents: shared ?? [] })
+  const ownSeedKnown = botFallbackModeUpdate(bot, 'own', shared) !== null
   const title = t('settings.bots.fallbackAgents', 'Fallback agents')
   const names = effective.map(botAgentLabel).join(', ')
   const summary =
@@ -94,8 +95,9 @@ export function BotFallbackSettings({
           size="sm"
           value={mode}
           onChange={(next) => {
-            if (next !== mode) {
-              void update(botFallbackModeUpdate(bot, next, shared ?? []))
+            const updates = next === mode ? null : botFallbackModeUpdate(bot, next, shared)
+            if (updates) {
+              void update(updates)
             }
           }}
           options={[
@@ -107,7 +109,7 @@ export function BotFallbackSettings({
             {
               value: 'own',
               label: t('settings.bots.fallbackOwn', 'Own list'),
-              disabled: controlsOff
+              disabled: controlsOff || (mode !== 'own' && !ownSeedKnown)
             },
             {
               value: 'off',
