@@ -1,4 +1,5 @@
 import { isEngineError } from './engine.mjs'
+import { describeConnection, readConnectedMachine } from './engine-connection-details.mjs'
 
 const CHECK_MS = 15_000
 
@@ -39,7 +40,9 @@ export function startEngineConnectionStatus(orca, engine) {
   }
   let state = null
   let problem = ''
+  let machine = null
   let reason = () => ''
+  let tooltip = ''
 
   async function paint() {
     const configured = await engine.configured()
@@ -47,15 +50,18 @@ export function startEngineConnectionStatus(orca, engine) {
     if (configured && !view) {
       return
     }
+    const org = configured ? await engine.active() : null
+    const details = describeConnection({ url: org?.engineUrl ?? '', machine })
+    tooltip = `${details} · ${problem || view?.tooltip} · ${WAITING_TO_SYNC} changes waiting to sync`.slice(
+      0,
+      256
+    )
     const patch = configured
       ? {
           visible: true,
           text: `● Mac mini · ${view.label} · ${WAITING_TO_SYNC} to sync`,
           tone: view.tone,
-          tooltip: `${problem || view.tooltip} · ${WAITING_TO_SYNC} changes waiting to sync`.slice(
-            0,
-            256
-          )
+          tooltip
         }
       : { visible: false }
     await orca.host.call('statusBar.update', { id: 'engine-connection', ...patch })
@@ -81,9 +87,11 @@ export function startEngineConnectionStatus(orca, engine) {
       const next = client?.state()
       state = !next || next === 'connecting' ? state : next
       problem = client?.problem() ?? ''
+      machine = client && state === 'online' ? await readConnectedMachine(client).catch(() => null) : null
     } catch (error) {
       state = 'offline'
       problem = isEngineError(error) ? error.message : ''
+      machine = null
     }
     repaint()
   }
@@ -92,10 +100,20 @@ export function startEngineConnectionStatus(orca, engine) {
   engine.onSwitch?.(() => {
     state = null
     problem = ''
+    machine = null
     void orca.host
       .call('statusBar.update', { id: 'engine-connection', visible: false })
       .catch(() => {})
       .then(check)
+  })
+
+  orca.commands.register('show-engine-connection', async () => {
+    if (!orca.host?.has('notifications.show') || !tooltip) {
+      return
+    }
+    await orca.host
+      .call('notifications.show', { title: 'Engine connection', body: tooltip })
+      .catch(() => {})
   })
 
   setInterval(() => void check(), CHECK_MS).unref?.()

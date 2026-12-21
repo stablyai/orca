@@ -18,6 +18,7 @@
         "when": "workspace"
       },
       { "id": "switch-organisation", "title": "Quibo: Switch organisation" },
+      { "id": "show-engine-connection", "title": "Quibo: Show engine connection" },
       { "id": "library", "title": "Quibo: List library entries" }
     ],
     "statusBarItems": [
@@ -25,7 +26,12 @@
       { "id": "budget" },
       { "id": "factory" },
       { "id": "health", "text": "● Engine", "tooltip": "Engine health: checking" },
-      { "id": "engine-connection", "text": "● Mac mini", "tooltip": "Connection to the engine" }
+      {
+        "id": "engine-connection",
+        "text": "● Mac mini",
+        "tooltip": "Connection to the engine",
+        "command": "show-engine-connection"
+      }
     ],
     "panels": [
       {
