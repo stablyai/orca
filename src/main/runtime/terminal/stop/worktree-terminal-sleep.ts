@@ -1,3 +1,4 @@
+import type { ChatWorkerRelease } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithAgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles-runtime'
 import {
   includeTargetResolvedWorktree,
@@ -15,7 +16,10 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
   protected async sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
-    soleLivePtyId?: string
+    {
+      soleLivePtyId,
+      workerRelease
+    }: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const sleepDeadline = Date.now() + WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS
     const releaseMutation = await this.acquireWorktreeTerminalMutation(
@@ -33,6 +37,8 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       )
     const existingSleepState = this.terminalSleepStateByHostWorktree.get(key)
     if (existingSleepState?.phase === 'sleeping') {
+      const retry = existingSleepState.workerRelease && workerRelease
+      existingSleepState.workerRelease = retry && { stopped: false }
       try {
         const resolvedWorktrees = includeTargetResolvedWorktree(
           [...(await this.getResolvedWorktreeMap()).values()],
@@ -47,6 +53,9 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           throw new Error('terminal_liveness_unavailable')
         }
         if (liveHere(refreshedPtyLiveness).size === 0) {
+          if (retry) {
+            existingSleepState.workerRelease = retry
+          }
           releaseMutation()
           return sleptNothing()
         }
@@ -129,6 +138,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           worktreeId: listWorkspaceId,
           generation,
           phase: 'sleeping',
+          ...(workerRelease && !priorPartialState ? { workerRelease } : {}),
           ptyIds: [...committedPtyIds].sort(),
           terminalHandles,
           terminalHandlesByPtyId
