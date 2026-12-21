@@ -3,7 +3,6 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   QuiboActionResult,
-  QuiboMachineHealth,
   QuiboOrgSnapshot,
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
@@ -16,30 +15,16 @@ import {
 } from './quibo-computer-connection'
 import {
   decideQuiboApprovalRpc,
-  getQuiboClaudeLimitsRpc,
-  getQuiboMachineHealthRpc,
   getQuiboOrgSnapshotRpc,
   launchQuiboTicketRpc,
-  listQuiboAutomationsRpc,
   listQuiboOrgsRpc
 } from './quibo-runtime-client'
-import type {
-  QuiboAutomationSummary,
-  QuiboClaudeLimits,
-  QuiboComputerOption,
-  QuiboSectionId
-} from './quibo-shell-types'
+import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 import { buildAllMachinesOption, mergeFleetOrgs, useQuiboFleet } from './use-quibo-fleet'
+import { useQuiboMachineDetails } from './use-quibo-machine-details'
 
 const POLL_MS = 10_000
 const LOCAL_ID = 'local'
-
-const EMPTY_CLAUDE_LIMITS: QuiboClaudeLimits = {
-  fiveHourPercent: null,
-  fiveHourReset: null,
-  weeklyPercent: null,
-  weeklyReset: null
-}
 
 function pickDefaultOrg(orgs: readonly QuiboOrgSummary[], current: string | null): string | null {
   if (current && orgs.some((o) => o.name === current)) {
@@ -47,6 +32,29 @@ function pickDefaultOrg(orgs: readonly QuiboOrgSummary[], current: string | null
   }
   const lh = orgs.find((o) => o.name.toLowerCase().includes('learning heroes'))
   return lh?.name ?? orgs[0]?.name ?? null
+}
+
+async function listOrgsWithLocalFallback(
+  target: RuntimeClientTarget
+): Promise<{ controlTarget: RuntimeClientTarget; nextOrgs: QuiboOrgSummary[] }> {
+  try {
+    return { controlTarget: target, nextOrgs: await listQuiboOrgsRpc(target) }
+  } catch (err) {
+    if (target.kind !== 'environment') {
+      throw err
+    }
+    const controlTarget: RuntimeClientTarget = { kind: 'local' }
+    return { controlTarget, nextOrgs: await listQuiboOrgsRpc(controlTarget) }
+  }
+}
+
+// Why: React Compiler skips hooks that contain try/finally.
+async function withCleanup<T>(run: () => Promise<T>, cleanup: () => void): Promise<T> {
+  try {
+    return await run()
+  } finally {
+    cleanup()
+  }
 }
 
 export function useQuiboShellState() {
@@ -63,9 +71,6 @@ export function useQuiboShellState() {
   const [orgsLoading, setOrgsLoading] = useState(true)
   const [orgsError, setOrgsError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<QuiboOrgSnapshot | null>(null)
-  const [health, setHealth] = useState<QuiboMachineHealth | null>(null)
-  const [automations, setAutomations] = useState<QuiboAutomationSummary[]>([])
-  const [claudeLimits, setClaudeLimits] = useState<QuiboClaudeLimits>(EMPTY_CLAUDE_LIMITS)
   const [busyActionId, setBusyActionId] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
@@ -134,34 +139,15 @@ export function useQuiboShellState() {
   useEffect(() => {
     computersRef.current = computers
   }, [computers])
+  const { health, automations, claudeLimits, refreshMachineDetails, resetMachineDetails } =
+    useQuiboMachineDetails(target)
 
   const refreshAll = useCallback(async () => {
     try {
-      let controlTarget: RuntimeClientTarget = target
-      let nextOrgs: QuiboOrgSummary[]
-      try {
-        nextOrgs = await listQuiboOrgsRpc(target)
-      } catch (err) {
-        if (target.kind === 'environment') {
-          controlTarget = { kind: 'local' }
-          nextOrgs = await listQuiboOrgsRpc(controlTarget)
-        } else {
-          throw err
-        }
-      }
-      const [nextHealth, nextAutomations, nextLimits] = await Promise.all([
-        getQuiboMachineHealthRpc(controlTarget).catch(() => null),
-        listQuiboAutomationsRpc(target).catch(() => []),
-        getQuiboClaudeLimitsRpc(target).catch(() => EMPTY_CLAUDE_LIMITS)
-      ])
+      const { controlTarget, nextOrgs } = await listOrgsWithLocalFallback(target)
       setOrgs(nextOrgs)
       setOrgsError(null)
       setOrgsLoading(false)
-      if (nextHealth) {
-        setHealth(nextHealth)
-      }
-      setAutomations(nextAutomations)
-      setClaudeLimits(nextLimits)
       setLastSyncedAt(Date.now())
 
       // If local Mac has no orgs configured but a paired remote host exists, auto-select it once.
@@ -173,6 +159,9 @@ export function useQuiboShellState() {
           return
         }
       }
+
+      // Why: not awaited, so a slow health check never holds back the orgs or the snapshot.
+      refreshMachineDetails(controlTarget)
 
       const chosenOrg = pickDefaultOrg(nextOrgs, selectedOrgName)
       if (chosenOrg !== selectedOrgName) {
@@ -192,7 +181,7 @@ export function useQuiboShellState() {
         'Could not reach the selected computer. Make sure Quibo is running there and try again.'
       )
     }
-  }, [target, selectedHostId, selectedOrgName])
+  }, [target, selectedHostId, selectedOrgName, refreshMachineDetails])
 
   useEffect(() => {
     setOrgsLoading(true)
@@ -206,13 +195,17 @@ export function useQuiboShellState() {
     return () => uninstall()
   }, [refreshAll])
 
-  const selectComputer = useCallback((hostId: string) => {
-    setSelectedHostId(hostId)
-    setSelectedOrgName(null)
-    setSnapshot(null)
-    setOrgs([])
-    setOrgsError(null)
-  }, [])
+  const selectComputer = useCallback(
+    (hostId: string) => {
+      setSelectedHostId(hostId)
+      setSelectedOrgName(null)
+      setSnapshot(null)
+      setOrgs([])
+      setOrgsError(null)
+      resetMachineDetails()
+    },
+    [resetMachineDetails]
+  )
 
   const selectOrg = useCallback(
     (orgName: string) => {
@@ -231,22 +224,23 @@ export function useQuiboShellState() {
       }
       setBusyActionId(approvalId)
       setActionNotice(null)
-      try {
-        const result = await decideQuiboApprovalRpc(target, {
-          orgName: selectedOrgName,
-          approvalId,
-          decision
-        })
-        if (result.ok) {
-          setActionNotice(decision === 'approved' ? 'Approved.' : 'Rejected.')
-          await refreshAll()
-        } else if (result.error) {
-          setActionNotice(result.error)
-        }
-        return result
-      } finally {
-        setBusyActionId(null)
-      }
+      return withCleanup(
+        async () => {
+          const result = await decideQuiboApprovalRpc(target, {
+            orgName: selectedOrgName,
+            approvalId,
+            decision
+          })
+          if (result.ok) {
+            setActionNotice(decision === 'approved' ? 'Approved.' : 'Rejected.')
+            await refreshAll()
+          } else if (result.error) {
+            setActionNotice(result.error)
+          }
+          return result
+        },
+        () => setBusyActionId(null)
+      )
     },
     [target, selectedOrgName, refreshAll]
   )
@@ -258,21 +252,22 @@ export function useQuiboShellState() {
       }
       setBusyActionId(ticketId)
       setActionNotice(null)
-      try {
-        const result = await launchQuiboTicketRpc(target, {
-          orgName: selectedOrgName,
-          ticketId
-        })
-        if (result.ok) {
-          setActionNotice('Launched ticket.')
-          await refreshAll()
-        } else if (result.error) {
-          setActionNotice(result.error)
-        }
-        return result
-      } finally {
-        setBusyActionId(null)
-      }
+      return withCleanup(
+        async () => {
+          const result = await launchQuiboTicketRpc(target, {
+            orgName: selectedOrgName,
+            ticketId
+          })
+          if (result.ok) {
+            setActionNotice('Launched ticket.')
+            await refreshAll()
+          } else if (result.error) {
+            setActionNotice(result.error)
+          }
+          return result
+        },
+        () => setBusyActionId(null)
+      )
     },
     [target, selectedOrgName, refreshAll]
   )
