@@ -38,7 +38,8 @@ export function useNativeChatTranscriptScroll({
   reconcileReaderScroll,
   onLeaveEnd,
   onReturnToEnd,
-  transcriptKey
+  transcriptKey,
+  followOnOpen = true
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
   const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, value: false })
   const showJump = showJumpState.key === transcriptKey ? showJumpState.value : false
@@ -47,7 +48,7 @@ export function useNativeChatTranscriptScroll({
       setShowJumpState((previous) => nextKeyedTranscriptState(previous, transcriptKey, shown)),
     [transcriptKey]
   )
-  const followingRef = useRef(true)
+  const followingRef = useRef(followOnOpen)
   const previousGeometryRef = useRef<ScrollGeometry | null>(null)
   const readerReturn = useNativeChatReaderReturn(
     scrollRef,
@@ -221,7 +222,7 @@ export function useNativeChatTranscriptScroll({
     const swapped = committedTranscriptKeyRef.current !== transcriptKey
     committedTranscriptKeyRef.current = transcriptKey
     if (swapped) {
-      followingRef.current = true
+      followingRef.current = followOnOpen
       detachedScrollTopRef.current = null
       previousGeometryRef.current = null
       previousDistanceFromEndRef.current = Number.POSITIVE_INFINITY
@@ -265,7 +266,8 @@ export function useNativeChatTranscriptScroll({
     scrollToEndWhenMeasurable,
     syncScrollState,
     takePendingApplicationGeometry,
-    transcriptKey
+    transcriptKey,
+    followOnOpen
   ])
 
   useNativeChatTranscriptResize({

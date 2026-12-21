@@ -19,6 +19,11 @@ import {
   nativeChatTextSizeLabel,
   StackedRow
 } from './native-chat-text-controls'
+import type { BotItemInitialScrollPosition } from '../../../src/shared/bots/bot-item-scroll-position'
+import {
+  setBotItemInitialScrollPosition,
+  useBotItemInitialScrollPosition
+} from '../bots/items/bot-item-scroll-position-preference'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -44,11 +49,24 @@ function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
   ]
 }
 
+function botItemScrollOptions(
+  t: Translate
+): { value: BotItemInitialScrollPosition; label: string }[] {
+  return [
+    { value: 'bottom', label: t('settings.bots.itemInitialScrollBottom', 'Bottom') },
+    {
+      value: 'last-reply',
+      label: t('settings.bots.itemInitialScrollLastReply', 'After last reply')
+    }
+  ]
+}
+
 export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
+  const botItemScrollPosition = useBotItemInitialScrollPosition()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
@@ -124,6 +142,25 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           </SettingsSection>
         ) : null}
+
+        <SettingsSection
+          radioGroup
+          title={t('settings.bots.itemInitialScrollHeading', 'Bot items')}
+          footer={t(
+            'settings.bots.itemInitialScrollDescription',
+            'Choose whether opening a bot item starts at the latest activity or right after your last reply.'
+          )}
+        >
+          {botItemScrollOptions(t).map(({ value, label }) => (
+            <ListRow
+              key={value}
+              title={label}
+              selected={botItemScrollPosition === value}
+              onPress={() => setBotItemInitialScrollPosition(value)}
+              testID={`bot-item-scroll-${value}`}
+            />
+          ))}
+        </SettingsSection>
       </SettingsScreen>
     </GestureHandlerRootView>
   )

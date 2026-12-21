@@ -5,7 +5,6 @@
 // or picked from the question's quick replies.
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
@@ -23,7 +22,6 @@ import {
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { botErrorMessage } from '../bot-presentation'
-import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {
@@ -36,10 +34,7 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import {
-  useBotItemQuestionReveal,
-  useScrollToInitialBotItemQuestion
-} from './bot-item-comment-reveal'
+import { useBotItemBodyScroll } from './use-bot-item-activity-fold'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -231,11 +226,12 @@ export function BotItemBody({
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
-  const follow = useBotTranscriptFollow({
+  const { follow, headerRef, questionReveal, activityScrollProps } = useBotItemBodyScroll({
     itemCount: view.events.length + pending.shown.length,
-    isWorking: false,
-    isVisible: true,
-    preserveReaderOnViewportResize: true
+    questionId: item.waitingAsk ?? item.question?.eventId,
+    view,
+    activityMounted,
+    shareViewer: bot.shareViewer
   })
   const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
   // From the comment box or a quick reply: shown at once, then sent to the host.
@@ -280,14 +276,6 @@ export function BotItemBody({
           },
     [deleted, comment, quick, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
   )
-  const headerRef = useScrollToInitialBotItemQuestion(
-    scrollRef,
-    item.waitingAsk ?? item.question?.eventId,
-    view,
-    activityMounted,
-    follow.scrollMessageToTop
-  )
-  const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
   return (
@@ -364,11 +352,6 @@ export function BotItemBody({
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
-                            {view.hasEarlier ? (
-                              <Button variant="ghost" size="xs" onClick={view.loadEarlier}>
-                                {t('bots.items.view.showEarlier', 'Show earlier')}
-                              </Button>
-                            ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                             {view.eventsRead && activityMounted ? (
                               <BotItemBotNamesContext value={botNames}>
@@ -378,7 +361,7 @@ export function BotItemBody({
                                   events={view.events}
                                   pending={pending}
                                   quickReplies={quickReplies}
-                                  onWindowDrawn={follow.repinIfFollowing}
+                                  {...activityScrollProps}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}

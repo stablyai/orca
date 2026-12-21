@@ -36,6 +36,7 @@ export function useBotTranscriptFollow({
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
   disableReaderAnchor?: boolean
+  followOnOpen?: boolean
   rows?: BotGroupTranscriptRows
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -166,6 +167,10 @@ export function useBotTranscriptFollow({
     }),
     [reader.revealFindMatch, rows]
   )
+  const scrollToTop = useCallback(() => {
+    scroll.readerLeavesEnd()
+    scrollTo(0)
+  }, [scroll, scrollTo])
   return {
     scrollRef,
     contentRef,
@@ -179,6 +184,7 @@ export function useBotTranscriptFollow({
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
     scrollMessageToTop,
+    scrollToTop,
     programmaticScrollMarks: marks
   }
 }

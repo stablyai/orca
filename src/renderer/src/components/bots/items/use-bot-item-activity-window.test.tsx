@@ -114,7 +114,7 @@ it('stays pinned to bottom when a remounted clamped slot transiently shrinks aft
       isVisible: true,
       preserveReaderOnViewportResize: true
     })
-    const win = useBotItemActivityWindow(rows, follow.repinIfFollowing)
+    const win = useBotItemActivityWindow(rows, { onWindowDrawn: follow.repinIfFollowing })
     useEffect(() => {
       stateRef.current = {
         showJump: follow.showJump,
