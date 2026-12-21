@@ -23,7 +23,11 @@ import {
   validateNewTabEntryAbsolutePath,
   validateNewTabEntryRelativePath
 } from './tab-create-entry-path-validation'
-import { classifyExplicitUrl, classifyHostUrl } from './tab-create-entry-url-classification'
+import {
+  classifyExplicitUrl,
+  classifyHostUrl,
+  getHostClassificationReadiness
+} from './tab-create-entry-url-classification'
 
 export type TabEntryOptionsContext = {
   taskMembers?: readonly TaskFolderMemberCheckout[]
@@ -193,7 +197,9 @@ export function getTabEntryOptions(
       : toOptions([explicitUrl], limit)
   }
 
-  const hostUrl = classifyHostUrl(trimmed, undefined, t)
+  const domainReadiness = getHostClassificationReadiness(trimmed)
+  const domainParserUnready = domainReadiness !== 'ready'
+  const hostUrl = domainParserUnready ? null : classifyHostUrl(trimmed, undefined, t)
   let newFile: TabEntryActionClassification | null = null
   let pathError: unknown = null
   try {
@@ -212,6 +218,9 @@ export function getTabEntryOptions(
 
   const fileStatus = fileListStatusOption(fileList, t)
   if (fileStatus) {
+    if (domainParserUnready) {
+      return [fileStatus]
+    }
     if (hostUrl?.kind === 'blocked') {
       return [fileStatus]
     }
@@ -238,15 +247,40 @@ export function getTabEntryOptions(
     (file) => file.matchKind === 'exact-path' || file.matchKind === 'exact-basename'
   )
 
+  if (domainReadiness === 'failed') {
+    const failure = blockedOption(
+      'domain-lookup-failed',
+      t(
+        'auto.components.tab.bar.tab.create.entry.classifier.domainLookupFailed',
+        'Could not verify domain. Enter an http:// or https:// URL.'
+      )
+    )
+    const matches = toOptions(existingFiles, actionLimit)
+    // Implicit submits use the first classification. Only an exact file may win over a failed lookup.
+    return exactExistingFiles.length ? [...matches, failure] : [failure, ...matches]
+  }
+
   if (exactExistingFiles.length > 0) {
     const options: TabEntryActionClassification[] = [...exactExistingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
-    } else if (!hostUrl && newFile) {
+    } else if (!domainParserUnready && !hostUrl && newFile) {
       options.push(search)
     }
     options.push(...existingFiles.filter((file) => file.matchKind === 'literal-basename'))
     return toOptions(options, actionLimit)
+  }
+  // Never fall through to `new-file` for an ambiguous domain+path while ICANN suffix parsing is pending or failed.
+  if (domainReadiness === 'loading') {
+    return [
+      blockedOption(
+        'domain-loading',
+        t(
+          'auto.components.tab.bar.tab.create.entry.classifier.checkingDomain',
+          'Checking domain...'
+        )
+      )
+    ]
   }
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]

@@ -24,7 +24,6 @@ import {
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
-import { attachMainWindowCoreServices } from './main-window-core-services'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -33,6 +32,7 @@ import {
   mainWindow
 } from '../../window/app-window-registry'
 import { abortMainProcessQuit } from '../quit/main-process-quit'
+import { freezeWindowOwnershipForQuit } from '../../window/ownership/window-ownership-quit'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -58,6 +58,8 @@ import {
 } from '../../window/activation/foreground-activation-policy'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
+import { installedBundleRestart } from '../quit/installed-bundle-restart'
+import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
@@ -116,8 +118,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
     onSessionEnd: () => {
-      state.core.runtime?.windowOwnership.freezeForQuit()
-      state.store?.markQuitPending()
+      freezeWindowOwnershipForQuit()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(
@@ -132,12 +133,21 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
+      // Only unplanned deaths: clean exits and expected reload teardown are not bundle mismatches.
+      if (
+        isCrashReportReason(details.reason) &&
+        getExpectedTeardownScope(webContentsId, false) === 'none'
+      ) {
+        void installedBundleRestart.onRendererExit()
+      }
     },
     shouldRecoverRenderer: (details, webContentsId) =>
+      !installedBundleRestart.isReloadSuppressed() &&
       shouldRecoverRendererAfterProcessGone({
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
       }),
+    subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
     onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
       // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
       recordDurableCrashBreadcrumb(
@@ -230,9 +240,12 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       stopSyntheticTitleSpinnerTimer()
     }
   })
+  // Watch before async service setup so readiness queries never see a registered-but-unwatched window.
+  watchBrowserMainWindowReadiness(window)
   const hostInitialization = Promise.withResolvers<void>()
   if (!backendOwned) {
     try {
+      const { attachMainWindowCoreServices } = await import('./main-window-core-services')
       await attachMainWindowCoreServices(window, {
         hostInitialization: hostInitialization.promise,
         markExpectedRendererReload,
@@ -259,7 +272,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('restore', publishResourceVisibility)
   window.on('hide', publishResourceVisibility)
   window.on('minimize', publishResourceVisibility)
-  watchBrowserMainWindowReadiness(window)
   trackBrowserExtensionMainWindowIfLoaded(window)
   window.on('show', resumeSyntheticTitleSpinnerTimer)
   window.on('restore', resumeSyntheticTitleSpinnerTimer)

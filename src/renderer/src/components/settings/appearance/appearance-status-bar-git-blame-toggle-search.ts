@@ -27,7 +27,7 @@ export function getGitBlameStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.gitBlameToggleDescription',
-      'Show the author and age of the cursor line. Click it to open the commit.'
+      'See who last changed the current line and when. Click to open the commit.'
     )
   }
 }

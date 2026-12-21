@@ -4,6 +4,7 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  acpNonSelectorModeTakesLive,
   acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
   isAutoPermissionOmitted,
@@ -57,6 +58,13 @@ export function nextAcpPermissionPickVersion(
 
 export function acpPermissionPickVersion(session: LivePermissionSession): number {
   return pickVersions.get(session) ?? 0
+}
+
+/** The latest permission choice picked for `session`, before any deferred mode write lands. */
+export function acpLatestPermissionPick(
+  session: LivePermissionSession
+): AgentChatPermissionChoice | undefined {
+  return latestPicks.get(session)
 }
 
 /** Whether `error` is a temporary mid-turn busy refusal for this agent's permission-mode write. */
@@ -213,7 +221,7 @@ export function acpModeTakesLive(
   }
   return session.spec.permissionModeConfig
     ? (sharedModes ?? session.permissionModes)?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess && mode !== 'auto'
+    : acpNonSelectorModeTakesLive(session, mode)
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */

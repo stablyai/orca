@@ -1,7 +1,51 @@
+import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
+import type {
+  AgentSessionSlashCommand,
+  AgentSessionSubscribeEvent,
+  AgentSessionTurnActivity
+} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { AgentSessionPublishedWork } from '../../observations/agent-session-published-work'
 import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
+import type { StructuredAgentSessionWorkFrameReader } from '../../observations/structured-agent-session-status-reader'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
-import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
+import type { Subscriber } from './agent-session-subscribe-input'
+import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
+
+export type SubscriberDeliveryPort = {
+  hooks: SubscriberFieldHooks & {
+    readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
+    readSessionJournal?: (sessionId: string) => SqlAgentSessionJournal | undefined
+    readCurrentWork?: (
+      sessionId: string,
+      journal: SqlAgentSessionJournal
+    ) => Promise<StructuredAgentSessionObservedWork | null>
+    readWorkFrame?: StructuredAgentSessionWorkFrameReader
+    readLiveText?: (
+      sessionId: string,
+      readers?: LiveTextReaders
+    ) => readonly AgentJournalRenderItem[]
+    /** In-lane queue for a captured frame; never admits the lane itself. */
+    captureQueuePublication?: (
+      sessionId: string,
+      work: StructuredAgentSessionObservedWork | undefined
+    ) => Promise<QueuePublication | null | undefined>
+  }
+  emit: (
+    subscriber: Subscriber,
+    event: AgentSessionSubscribeEvent,
+    options?: {
+      withholdQueued?: boolean
+      journal?: SqlAgentSessionJournal
+      currentWork?: AgentSessionPublishedWork
+      historyView?: string
+      queuePublication?: { value: QueuePublication | undefined }
+    }
+  ) => Promise<void>
+  isActive: (subscriber: Subscriber) => boolean
+  activity: (sessionId: string) => AgentSessionTurnActivity | null
+}
 
 /** One durable fan-out shares its finished reads; text-only commits keep delivered queue state. */
 export function subscriberDeliveryPort(
