@@ -111,6 +111,27 @@ describe('agent hook install failures', () => {
     expect(readAgentHookInstallFailures(store)).toEqual([])
   })
 
+  it('retries a failed install for the implicit all-agent selection when the default switches to CLI', async () => {
+    const { store, saved } = profile({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled' },
+      agentDefaultSurface: 'chat'
+    })
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce([failed])
+    await setAgentHookRow(store, { agent: 'codex', enabled: true })
+    expect(readAgentHookInstallFailures(store)).toEqual([failed])
+    vi.mocked(installManagedAgentHooks).mockClear()
+    vi.mocked(installManagedAgentHooks).mockResolvedValueOnce(
+      outcome({ state: 'installed', detail: null })
+    )
+    await (
+      await saveAgentHookEdit(store, { agentDefaultSurface: 'terminal' })
+    ).hookResult
+    expect(vi.mocked(installManagedAgentHooks).mock.calls[0]?.[1]?.agents).toEqual(['codex'])
+    expect(saved().agentHookAdmission).toEqual({ version: 3, phase: 'settled' })
+    expect(readAgentHookInstallFailures(store)).toEqual([])
+  })
+
   it('keeps a failed removal while the agent is off and retries it on the next turn-off', async () => {
     const { store } = profile(admitted(['codex']))
     vi.mocked(removeManagedAgentHooks).mockResolvedValueOnce([failed])

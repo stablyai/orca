@@ -74,8 +74,6 @@ function AgentHookList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  // Opens only once the rows are known, so they never push the controls below after it opens.
-  const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
   return (
     <>
       <SettingsSwitchRow
@@ -84,7 +82,6 @@ function AgentHookList({
             type="button"
             aria-expanded={open}
             aria-label={title}
-            disabled={!detectedIds}
             onClick={() => setOpen(!open)}
             className="-mx-1 -my-0.5 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
           >
@@ -103,9 +100,19 @@ function AgentHookList({
         onChange={onToggle}
         ariaLabel={title}
       />
-      {open && detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null}
+      {open ? <DetectedAgentHookRows settings={settings} /> : null}
     </>
   )
+}
+
+// Reads the inventory only while open; rows mount once it is known so they never shift.
+function DetectedAgentHookRows({
+  settings
+}: {
+  settings: GlobalSettings
+}): React.JSX.Element | null {
+  const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
+  return detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null
 }
 
 /** Main keeps each agent's latest failed hook write; an open list reads it and follows its updates. */
@@ -137,6 +144,10 @@ function useAgentHookInstallFailures(): ReadonlyMap<string, AgentHookInstallStat
   return failures
 }
 
+type RowSave = { request: number; retry?: boolean }
+let rowSaveRequests = 0
+const nextRowSaveRequest = (): number => ++rowSaveRequests
+
 function AgentHookRows({
   settings,
   detectedIds
@@ -146,21 +157,19 @@ function AgentHookRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const failures = useAgentHookInstallFailures()
-  // Rows whose save failed, with the choice Try again sends.
-  const [saveErrors, setSaveErrors] = useState<ReadonlyMap<string, boolean>>(new Map())
+  // Each row's latest save request, with the choice Try again sends once it fails.
+  const [saves, setSaves] = useState<ReadonlyMap<string, RowSave>>(new Map())
   const [details, setDetails] = useState<string | null>(null)
   const save = (args: { agent: string; enabled: boolean; retry?: boolean }): void => {
+    const request = nextRowSaveRequest()
     const settle = (failed: boolean): void =>
-      setSaveErrors((current) => {
-        const next = new Map(current)
-        if (failed) {
-          next.set(args.agent, args.enabled)
-        } else {
-          next.delete(args.agent)
-        }
-        return next
-      })
-    settle(false)
+      setSaves((current) =>
+        // An older request's result never overwrites a newer one's.
+        (current.get(args.agent)?.request ?? request) === request
+          ? new Map(current).set(args.agent, { request, retry: failed ? args.enabled : undefined })
+          : current
+      )
+    setSaves((current) => new Map(current).set(args.agent, { request }))
     void window.api.settings.setAgentHookEnabled?.(args).then(
       () => settle(false),
       () => settle(true)
@@ -181,7 +190,7 @@ function AgentHookRows({
         const failure = failures.get(entry.id)
         // Main keeps a failed install only while selected and a failed removal only while not, so either flips the row.
         const checked = selected !== Boolean(failure)
-        const saveError = saveErrors.get(entry.id)
+        const saveError = saves.get(entry.id)?.retry
         const saveLine = t(
           'settings.agents.localSaveFailedAgent',
           '{{agent}} settings could not be saved. Try again.',

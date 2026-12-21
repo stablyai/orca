@@ -81,8 +81,7 @@ export function agentHookTransition(
   if (
     !row &&
     (!('agentDefaultSurface' in edit || 'nativeChatProviders' in edit) ||
-      admission.phase === 'waiting' ||
-      (enabled && !admission.selectedHookIds))
+      admission.phase === 'waiting')
   ) {
     return unchanged
   }
@@ -120,6 +119,10 @@ export function agentHookTransition(
     )
     if (!targets.length) {
       return unchanged
+    }
+    // The implicit all-agent selection already covers every target, so only failed installs retry.
+    if (enabled && !admission.selectedHookIds) {
+      return { patch: {}, targets }
     }
   }
   const remove = row?.enabled === false
