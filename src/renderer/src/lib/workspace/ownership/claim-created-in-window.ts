@@ -50,7 +50,8 @@ export async function claimCreatedWorkspaceInCurrentWindow(ref: {
     workspaceKey: ref.workspaceKey,
     ...(ref.instanceId ? { instanceId: ref.instanceId } : {})
   }
-  const result = await claimWindowItem(claim, { windowKey: currentWindowKey() }, { select: true })
+  // Creator launch flow selects the workspace and opens its startup surface.
+  const result = await claimWindowItem(claim, { windowKey: currentWindowKey() }, { select: false })
   if (!result.ok) {
     return false
   }

@@ -7,6 +7,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { lineageEdge } from '../../../shared/window-ownership/window-ownership.test-fixture'
+import { finalizeCreatedWorktreeOwnership } from '../../ipc/worktrees/create/register-worktree-create-handlers'
 import {
   BOT_1_HOME,
   BOT_2_HOME,
@@ -274,5 +275,40 @@ describe('mixed sidebar windows', () => {
     expect(h2.service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(win.windowKey)
     expect(h2.service.ownerOf(workspaceIdentityOf(HOST, BOT_1_HOME))).toBe(win.windowKey)
     expect(h2.service.ownerOf(workspaceIdentityOf(HOST, BOT_1_WORKER))).toBe(win.windowKey)
+  })
+
+  it('claims a newly created worktree in a secondary bot or workspace window without triggering selectWorkspace', async () => {
+    const { service, selected } = makeMixedHarness()
+    const botWin = await service.claim(botClaim('bot-1', BOT_1_HOME), 'new-window', {
+      cause: 'user'
+    })
+    expect(botWin.ok).toBe(true)
+    if (!botWin.ok) {
+      return
+    }
+    selected.length = 0
+
+    const createdRow = makeRow(WS_1, REPO_A)
+    const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
+      {
+        noteWorkspaceCreated: () => Promise.resolve(),
+        resolveWorkspaceIdentity: (id) => workspaceIdentityOf(HOST, id),
+        windowOwnership: service
+      },
+      {
+        resolveSenderWindow: () => ({ windowKey: botWin.windowKey, kind: 'bot' }),
+        ownerOf: (ws) => service.ownerOf(ws),
+        sendToSenderWindow: () => {}
+      },
+      {} as Electron.WebContents,
+      REPO_A,
+      createdRow,
+      HOST
+    )
+
+    expect(ownerWindowKey).toBe(botWin.windowKey)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(botWin.windowKey)
+    // Creator launch flow opens the initial surface; claiming must not pre-select and spawn a duplicate Blank Terminal.
+    expect(selected).toEqual([])
   })
 })
