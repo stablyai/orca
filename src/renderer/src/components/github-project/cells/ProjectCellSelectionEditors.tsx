@@ -26,7 +26,7 @@ export function ProjectSingleSelectCell({
   const t = useTranslate()
   const value = row.fieldValuesByFieldId[field.id]
   const [open, setOpen] = useState(false)
-  const options = field.kind === 'single-select' ? field.options : []
+  const options = field.kind === 'single-select' && !field.optionsReadOnly ? field.options : []
   const label =
     value?.kind === 'single-select' ? (
       <span

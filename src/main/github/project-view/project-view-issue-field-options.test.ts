@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { buildBoardColumns } from '../../../shared/github/projects/project-board-columns'
 import { groupRowsByField, sortRows } from '../../../shared/github/projects/project-group-sort'
 import { projectRelationsTableFixture } from '../../../shared/github/projects/project-relations.test-fixture'
 import type { GitHubProjectField } from '../../../shared/github/projects/project-types'
@@ -83,5 +84,13 @@ it('orders rows by an issue-field single select whose project options are empty'
     'High',
     'Medium',
     'Low'
+  ])
+  // Issue-field option ids are not project item write targets; only the clear bucket accepts drops.
+  expect(buildBoardColumns(view.groupByFields[0], rows).map((column) => column.dropValue)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    null
   ])
 })

@@ -67,7 +67,7 @@ async function fetchIssueFieldOptions(
   owner: string,
   ownerType: GitHubProjectOwnerType,
   host: string | undefined
-): Promise<IssueFieldOptionsByName> {
+): Promise<IssueFieldOptionsByName | null> {
   const root = ownerQueryRoot(ownerType)
   const query = `
     query($owner:String!) {
@@ -82,8 +82,11 @@ async function fetchIssueFieldOptions(
     }
   `
   const res = await runGraphql<IssueFieldsResponse>(query, { owner }, projectGhExecOptions(host))
-  // Hosts without issue fields (GHES) or tokens lacking access keep the view's own option order.
-  return res.ok ? parseIssueFieldOptions(res.data[root] ?? null) : new Map()
+  if (res.ok) {
+    return parseIssueFieldOptions(res.data[root] ?? null)
+  }
+  // Transient failures retry next load; hosts without issue fields (GHES) or access keep view order.
+  return res.error.type === 'network_error' || res.error.type === 'rate_limited' ? null : new Map()
 }
 
 /** One shared request per owner and TTL; never rejects. */
@@ -97,9 +100,14 @@ export function getIssueFieldOptions(
   if (cached && Date.now() - cached.fetchedAt < ISSUE_FIELD_OPTIONS_TTL_MS) {
     return cached.options
   }
-  const options = fetchIssueFieldOptions(owner, ownerType, host).catch(
-    (): IssueFieldOptionsByName => new Map()
-  )
+  const options = fetchIssueFieldOptions(owner, ownerType, host)
+    .catch(() => null)
+    .then((byName) => {
+      if (!byName) {
+        issueFieldOptionsByOwner.delete(key)
+      }
+      return byName ?? new Map()
+    })
   rememberProjectViewCacheEntry(issueFieldOptionsByOwner, key, { fetchedAt: Date.now(), options })
   return options
 }
@@ -112,7 +120,7 @@ function withIssueFieldOptions(
     return field
   }
   const options = byName.get(field.name)
-  return options ? { ...field, options } : field
+  return options ? { ...field, options, optionsReadOnly: true } : field
 }
 
 export function fillIssueFieldOptions(
