@@ -40,3 +40,22 @@ export function isDefaultClientTarget(
     target.permissionMode === undefined
   )
 }
+
+/** The submission a send admits: a target's own options replace the send's, a switch drops the
+ *  send's options (they were the old agent's), and a default target is marked as no pick. */
+export function targetSubmissionInput<T extends JournalSubmissionInput>(
+  input: T,
+  provider: string | undefined
+): T {
+  const target = input.targetSelection
+  const switches = target !== undefined && provider !== undefined && target.agent !== provider
+  const targetOpts = Object.keys(target?.options ?? {}).length ? target?.options : undefined
+  const picked = isDefaultClientTarget(input, provider)
+    ? { ...input, defaultTarget: true as const }
+    : input
+  return targetOpts
+    ? { ...picked, options: targetOpts }
+    : switches
+      ? { ...picked, options: undefined }
+      : picked
+}
