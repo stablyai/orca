@@ -28,9 +28,69 @@ concurrency:
   group: performance-contracts-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  ORCA_INSTALL_PATHS: |
+    .github/actions
+    config
+    native
+    src/packages
+    src/shared
+
 jobs:
-  contracts:
+  scope:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    name: detect contract scope
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    outputs:
+      run_desktop: ${{ steps.filter.outputs.run_desktop }}
+      run_mobile: ${{ steps.filter.outputs.run_mobile }}
+    steps:
+      - name: Checkout diff-base helper
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 50
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo 'run_desktop=true' >> "$GITHUB_OUTPUT"
+            echo 'run_mobile=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")" ||
+            ! CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)" ||
+            [ -z "$CHANGED" ]; then
+            echo 'run_desktop=true' >> "$GITHUB_OUTPUT"
+            echo 'run_mobile=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Changed paths:"
+          printf '%s\n' "$CHANGED"
+          if grep -Eq -v '^mobile/' <<< "$CHANGED"; then
+            echo 'run_desktop=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run_desktop=false' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq -e '^(mobile/|src/shared/|config/vitest\.performance\.config\.ts$|\.github/workflows/performance-contracts\.yml$|\.github/actions/install-mobile-dependencies/)' <<< "$CHANGED"; then
+            echo 'run_mobile=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run_mobile=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  contracts:
+    needs: [scope]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.run_desktop == 'true'
     name: contracts (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
     strategy:
       fail-fast: false
@@ -47,13 +107,63 @@ jobs:
     # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
-    env:
-      ORCA_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+    steps:
+      - name: Parallelize Windows checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global checkout.workers 0
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+      - uses: ./.github/actions/install-node-dependencies
+      - wait: full-source
+      # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
+      - name: Run operation-count and retention contracts
+        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
+        env:
+          # Job-local reuse only. Each hosted OS benefited from a different layer.
+          NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
+          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
+        run: >-
+          pnpm test:perf:contracts --project=desktop --shard=${{ matrix.shard }}/${{ matrix.shards }}
+          ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
+          --reporter=default --reporter=json --outputFile=performance-contracts.json
+      # Source-only scan: identical on every OS, so run it once.
+      - name: Audit production performance patterns
+        if: always() && matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: pnpm --silent audit:perf > performance-audit.json
+      - uses: actions/upload-artifact@v7
+        if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
+        with:
+          name: performance-contracts-${{ matrix.os }}-${{ matrix.shard }}-of-${{ matrix.shards }}
+          path: performance-contracts.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.os == 'ubuntu-latest'
+        with:
+          name: performance-audit
+          path: performance-audit.json
+          if-no-files-found: error
+
+  contracts-mobile:
+    needs: [scope]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.run_mobile == 'true'
+    name: mobile contracts (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Ready PRs already run mobile tests on Linux in Mobile Checks; run Linux on schedule/manual only.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+    runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
+    timeout-minutes: 15
     steps:
       - name: Parallelize Windows checkout
         if: runner.os == 'Windows'
@@ -73,32 +183,14 @@ jobs:
       - wait: full-source
       # Mobile performance contracts resolve RN/Expo test dependencies from mobile/node_modules.
       - uses: ./.github/actions/install-mobile-dependencies
-        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-      # Ready PRs already run every performance contract on Linux in the unit/mobile suites; skip duplicate Linux contracts on PRs.
-      - name: Run operation-count and retention contracts
-        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        env:
-          # Job-local reuse only. Each hosted OS benefited from a different layer.
-          NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
-          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
+      - name: Run mobile performance contracts
         run: >-
-          pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
+          pnpm test:perf:contracts --project=mobile
           ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
-          --reporter=default --reporter=json --outputFile=performance-contracts.json
-      # Source-only scan: identical on every OS, so run it once.
-      - name: Audit production performance patterns
-        if: always() && matrix.os == 'ubuntu-latest'
-        shell: bash
-        run: pnpm --silent audit:perf > performance-audit.json
+          --reporter=default --reporter=json --outputFile=performance-contracts-mobile.json
       - uses: actions/upload-artifact@v7
-        if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
+        if: always()
         with:
-          name: performance-contracts-${{ matrix.os }}-${{ matrix.shard }}-of-${{ matrix.shards }}
-          path: performance-contracts.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: always() && matrix.os == 'ubuntu-latest'
-        with:
-          name: performance-audit
-          path: performance-audit.json
+          name: performance-contracts-mobile-${{ matrix.os }}
+          path: performance-contracts-mobile.json
           if-no-files-found: error
