@@ -33,6 +33,29 @@ export type RunReport = { summary: string; cost: number }
 
 const roundUsd = (usd: number) => Math.round(usd * 1_000_000) / 1_000_000
 
+const questionCall = z.object({
+  type: z.literal('tool_use'),
+  name: z.literal('AskUserQuestion'),
+  input: z.object({
+    questions: z.array(
+      z.object({
+        question: z.string(),
+        options: z.array(z.object({ label: z.string() })).catch([])
+      })
+    )
+  })
+})
+
+/** A question asked through the tool is what the agent said, though it is not a text block. */
+function questionOf(block: unknown): string[] {
+  const call = questionCall.safeParse(block)
+  return call.success
+    ? call.data.input.questions.map(({ question, options }) =>
+        [question, ...options.map(({ label }) => `- ${label}`)].join('\n')
+      )
+    : []
+}
+
 function textOf(content: unknown): string {
   if (typeof content === 'string') {
     return content
@@ -42,7 +65,9 @@ function textOf(content: unknown): string {
   }
   return content
     .flatMap((block) =>
-      block && block.type === 'text' && typeof block.text === 'string' ? [block.text] : []
+      block && block.type === 'text' && typeof block.text === 'string'
+        ? [block.text]
+        : questionOf(block)
     )
     .join('\n')
 }

@@ -12,7 +12,7 @@ import {
   type SessionState
 } from '../../contracts'
 import { writeDefinitions } from '../orca/definition-files'
-import { deliverRun } from '../orca/deliver-branch'
+import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
 import { promptFor, ticketBranch, ticketSlug, toSession } from '../orca/session-view'
 import { cleanupSession } from './cleanup-session'
@@ -176,7 +176,7 @@ export function createHerdrRunnerWith(
       return done
     }
     if (!request || !(await request.holdsClaim())) {
-      return { kind: 'unknown', cost, reason: 'finished but not pushed: claim not confirmed' }
+      return unconfirmedRun(summary, cost)
     }
     return deliverRun(exec, {
       workspacePath: record.workspacePath,
@@ -197,7 +197,7 @@ export function createHerdrRunnerWith(
     }
     if (agent?.agent_status === 'blocked') {
       const { summary, cost } = await reportOf(record, agent)
-      return { kind: 'blocked', cost, reason: summary || 'needs input' }
+      return { kind: 'blocked', cost, reason: 'needs input', question: summary }
     }
     return state === 'dead'
       ? { kind: 'crash', cost: 0, reason: 'the agent exited before finishing' }

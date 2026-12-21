@@ -214,5 +214,11 @@ export async function deliverRun(
   })
   return delivery.pushed
     ? { kind: 'done', cost, summary: summaryWithDelivery(summary, delivery) }
-    : { kind: 'blocked', cost, reason: 'the ticket branch could not be pushed' }
+    : { kind: 'blocked', cost, reason: 'the ticket branch could not be pushed', message: summary }
+}
+
+/** Finished work that stays local, because pushing needs a claim this engine can prove. */
+export function unconfirmedRun(summary: string, cost: number): RunOutcome {
+  const reason = 'finished but not pushed: claim not confirmed'
+  return { kind: 'unknown', cost, reason, message: summary }
 }

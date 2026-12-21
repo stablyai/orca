@@ -194,6 +194,58 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     await reaches(second.id, 'done')
   })
 
+  it('posts the question of a run that needs input, and its first line as the reason', async () => {
+    context.config.options.fakeRunner = {
+      default: { outcome: 'blocked', message: 'Which region?\n- eu\n- us' }
+    }
+    context.runner = createFakeRunner(context)
+    const ticket = await createTicket()
+    await dispatcher.start()
+    await reaches(ticket.id, 'needs-owner')
+    expect((await context.tickets.get(owner, ticket.id)).reason).toBe('Which region?')
+    const comments = await context.tickets.comments(owner, ticket.id)
+    expect(comments.map(({ body }) => body)).toEqual([
+      'The agent needs input:\n\nWhich region?\n- eu\n- us'
+    ])
+  })
+
+  it('posts the last message and last 20 lines of a failed run, without secrets', async () => {
+    const lines = Array.from({ length: 25 }, (_, index) => `line ${index + 1}`)
+    context.runner.tail = async () =>
+      [...lines, 'REGION=eu-secret-place', `\u001b[31mghp_${'a'.repeat(36)}\u001b[0m`, ''].join(
+        '\n'
+      )
+    finishRun({
+      kind: 'crash',
+      cost: 0,
+      reason: 'exited early\nstack',
+      message: 'Trying password=hunter2 now'
+    })
+    const ticket = await createTicket()
+    await dispatcher.start()
+    await reaches(ticket.id, 'needs-owner')
+    expect((await context.tickets.get(owner, ticket.id)).reason).toBe('exited early')
+    const comments = await context.tickets.comments(owner, ticket.id)
+    expect(comments).toHaveLength(1)
+    const [{ body }] = comments
+    expect(body).toContain('Last agent message:\n\nTrying password=[redacted] now')
+    expect(body).not.toContain('line 7\n')
+    expect(body).toContain('Last output:\n\n    line 8\n')
+    expect(body.endsWith('    line 25\n    REGION=[redacted]\n    [redacted]')).toBe(true)
+  })
+
+  it('explains a run that could not start', async () => {
+    context.runner.start = async () => {
+      throw new Error('no worktree\nfatal: detail')
+    }
+    const ticket = await createTicket()
+    await dispatcher.start()
+    await reaches(ticket.id, 'needs-owner')
+    expect((await context.tickets.get(owner, ticket.id)).reason).toBe('The run failed: no worktree')
+    const [comment] = await context.tickets.comments(owner, ticket.id)
+    expect(comment.body).toBe('The run stopped: no worktree\nfatal: detail')
+  })
+
   it('stops an agent whose claim was lost while it was launching', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const { start } = context.runner

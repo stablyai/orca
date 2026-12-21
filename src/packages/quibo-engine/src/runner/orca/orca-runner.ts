@@ -9,13 +9,14 @@ import {
 } from '../../contracts'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
-import { deliverRun } from './deliver-branch'
+import { deliverRun, unconfirmedRun } from './deliver-branch'
 import { existingTicketBranch, onTicketBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { inspect, probeTerminal, readTail } from './session-inspection'
 import { promptFor, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
+import { crashedRun, interruptedRun, waitingRun } from './agent-question'
 import { usageLimitOutcome } from './usage-limit-message'
 
 export function createOrcaRunnerWith(
@@ -178,7 +179,7 @@ export function createOrcaRunnerWith(
       return { kind: 'done', cost: 0, summary }
     }
     if (!request || !(await request.holdsClaim())) {
-      return { kind: 'unknown', cost: 0, reason: 'finished but not pushed: claim not confirmed' }
+      return unconfirmedRun(summary, 0)
     }
     return deliverRun(exec, {
       workspacePath: record.workspacePath,
@@ -216,15 +217,13 @@ export function createOrcaRunnerWith(
     }
     if (agent?.state === 'done' && (agent.prompt || agent.lastAssistantMessage)) {
       return agent.interrupted
-        ? { kind: 'blocked', cost: 0, reason: 'the agent was interrupted' }
+        ? interruptedRun(agent)
         : finish(record, agent.lastAssistantMessage ?? '')
     }
     if (agent?.state === 'blocked' || agent?.state === 'waiting') {
-      return { kind: 'blocked', cost: 0, reason: agent.lastAssistantMessage ?? 'needs input' }
+      return waitingRun(agent)
     }
-    return state === 'dead'
-      ? { kind: 'crash', cost: 0, reason: 'the agent terminal exited before finishing' }
-      : null
+    return state === 'dead' ? crashedRun(agent) : null
   }
 
   /** Concurrent callers share one settle so the branch is pushed once. */

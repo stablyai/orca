@@ -83,6 +83,8 @@ const worktreePs = z.object({
             state: z.string(),
             prompt: z.string().nullish(),
             lastAssistantMessage: z.string().nullish(),
+            toolName: z.string().nullish(),
+            toolInput: z.string().nullish(),
             interrupted: z.boolean().optional(),
             restoredUnconfirmed: z.boolean().optional(),
             updatedAt: z.number().nullish()
@@ -102,6 +104,7 @@ const launch = z.object({
 })
 const worktreeCreate = z.object({ worktree: worktree.optional() })
 
+export type AgentRow = z.infer<typeof worktreePs>['worktrees'][number]['agents'][number]
 export type TerminalRow = z.infer<typeof terminalList>['terminals'][number]
 
 export type OrcaCliOptions = {

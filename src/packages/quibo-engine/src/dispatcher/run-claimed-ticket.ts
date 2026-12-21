@@ -20,6 +20,7 @@ import { flagDroppedResult } from '../sync/dropped-result'
 import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
+import { explainError, outputOf, reasonLine, stopReport } from './stop-report'
 import { awaitApproval } from './await-approval'
 
 export type ClaimedRun = {
@@ -225,10 +226,17 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       stepRunning = false
       // An unknown agent may still be alive: keep the claim so nothing starts a second one.
       keepClaim = outcome.kind === 'unknown'
-      let failed: { status: 'needs-owner' | 'waiting'; reason: string } | null =
+      // An agent this engine stopped itself has nothing to tell the owner.
+      const stoppedByUs = claimLost || budgetStop !== null || session === reopenStopped
+      const readable = !stoppedByUs && outcome.kind !== 'usage-limit'
+      const report =
         outcome.kind === 'done'
           ? null
-          : { status: 'needs-owner', reason: budgetStop ?? outcome.reason }
+          : stopReport(outcome, readable ? await outputOf(context.runner, session) : null)
+      let failed: { status: 'needs-owner' | 'waiting'; reason: string } | null = report && {
+        status: 'needs-owner',
+        reason: budgetStop ?? report.reason
+      }
       if (outcome.kind === 'usage-limit' && actor.machineId) {
         const pause = usageLimitPause(outcome.resetsAt, context.clock.now(), outcome.resetZone)
         await context.machines.seen(actor, actor.machineId, { blockedReason: pause })
@@ -236,9 +244,13 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         await context.runner.stop(session)
         failed = budgetStop ? failed : { status: 'waiting', reason: pause }
       }
-      const summary = outcome.kind === 'done' ? stripControls(outcome.summary) : ''
-      const comment = summary.trim()
-        ? { id: stepRecordId(run, index, 'comment'), body: summary }
+      const explains = failed?.status === 'needs-owner' && !stoppedByUs
+      const notes =
+        outcome.kind === 'done'
+          ? stripControls(outcome.summary)
+          : (explains && report?.comment) || ''
+      const comment = notes.trim()
+        ? { id: stepRecordId(run, index, 'comment'), body: notes }
         : undefined
       const last = index === run.steps.length - 1
       if (!claimLost) {
@@ -246,6 +258,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         sent = keepUnsent(context, { kind: 'result', actor, claim, status, comment, keepClaim })
       }
       await recordCost(context, run, stepRecordId(run, index, 'spend'), outcome.cost)
+      // Before the status, so a ticket never waits on its owner without saying what for.
+      if (comment) {
+        await postNotes(context, actor, ticket.id, comment, held, () => claimLost)
+      }
       if (failed) {
         const written = await finish(failed.status, failed.reason)
         sent()
@@ -263,9 +279,6 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         }
         return
       }
-      if (comment) {
-        await postNotes(context, actor, ticket.id, comment, held, () => claimLost)
-      }
       if (!last) {
         sent()
       }
@@ -281,7 +294,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     }
   } catch (error) {
     console.error(`[dispatcher] ticket ${ticket.number} failed`, error)
-    const reason = `The run failed: ${messageOf(error)}`
+    const reason = reasonLine(`The run failed: ${messageOf(error)}`)
+    if (!claimLost) {
+      await explainError(context, actor, ticket, session, messageOf(error), held)
+    }
     if (await finish('needs-owner', reason)) {
       // An agent may still be working when the engine itself threw: triage only diagnoses.
       escalation = {

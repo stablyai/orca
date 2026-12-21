@@ -14,7 +14,7 @@ const scriptSchema = z.strictObject({
   resetsAt: z.iso.datetime().optional(),
   resetZone: z.string().optional(),
   cost: z.number().nonnegative().default(0),
-  /** The summary of a done run, the reason of any other. */
+  /** The summary of a done run, the question of a blocked one, the reason of any other. */
   message: z.string().optional()
 })
 
@@ -61,6 +61,8 @@ function createRun(request: RunRequest, script: z.output<typeof scriptSchema>): 
     })
   } else if (kind === 'done') {
     resolve({ kind, cost, summary: message })
+  } else if (kind === 'blocked') {
+    resolve({ kind, cost, reason: message, question: script.message })
   } else if (kind !== 'hang') {
     resolve({ kind, cost, reason: message })
   }

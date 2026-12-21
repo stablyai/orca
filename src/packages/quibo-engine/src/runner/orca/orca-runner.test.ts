@@ -12,6 +12,7 @@ let repo: string
 let checkout: string
 let terminal: Record<string, unknown> | null
 let agentState: string
+let agentFields: Record<string, unknown>
 let orcaCalls: string[][]
 
 function git(cwd: string, ...args: string[]): string {
@@ -42,7 +43,7 @@ const exec: Exec = async (program, args, cwd) => {
       worktrees: [
         {
           worktreeId: 'w1',
-          agents: [{ paneKey: 'p', address: 'h1', state: agentState, prompt: 'x' }]
+          agents: [{ paneKey: 'p', address: 'h1', state: agentState, prompt: 'x', ...agentFields }]
         }
       ]
     }
@@ -96,12 +97,25 @@ beforeEach(async () => {
   git(checkout, 'commit', '--allow-empty', '-m', 'agent work')
   terminal = { handle: 'h1', worktreeId: 'w1', connected: true }
   agentState = 'working'
+  agentFields = {}
   orcaCalls = []
 })
 
 afterEach(() => rm(root, { recursive: true, force: true }))
 
 describe('orca runner', () => {
+  it.each([
+    [{ toolName: 'AskUserQuestion', toolInput: 'Which region?' }, 'Which region?'],
+    [{ toolName: 'Bash', toolInput: 'git push' }, 'Allow Bash: git push?'],
+    [{}, undefined]
+  ])('never takes failed command output for the question (%o)', async (pending, question) => {
+    const session = await runner().start(request())
+    agentState = 'waiting'
+    agentFields = { lastAssistantMessage: 'Exit code 1\nzsh: no matches found: *.ts', ...pending }
+    const outcome = await runner().outcome(session)
+    expect(outcome).toEqual({ kind: 'blocked', cost: 0, reason: 'needs input', question })
+  })
+
   it('reports dead only on proof, and never removes a workspace it cannot tell about', async () => {
     const session = await runner().start(request())
     expect(await runner().state(session)).toBe('live')
