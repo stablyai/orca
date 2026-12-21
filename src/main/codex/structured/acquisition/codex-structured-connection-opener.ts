@@ -240,6 +240,7 @@ export async function prepareCodexConnectionLaunch(
   const resolvedLaunch = await resolveLaunch({
     identity: acquireInput.identity,
     spawnToken: acquireInput.spawnToken,
+    ...(acquireInput.accountFence ? { accountFence: acquireInput.accountFence } : {}),
     start,
     ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
   }).catch((error: unknown) => {

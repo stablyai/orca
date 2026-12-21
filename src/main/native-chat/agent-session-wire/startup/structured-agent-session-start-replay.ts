@@ -43,13 +43,14 @@ export function structuredAgentSessionStartReplay(
   let pending: PendingReplay | undefined
   const log = (
     replay: AgentSessionStartReplayKey,
-    fields: { decision: StructuredAgentSessionReplayRefusal | 'replay' } | { outcome: string }
+    fields: { decision: StructuredAgentSessionReplayRefusal | 'replay' } | { outcome: string },
+    noSpawnReason = pending?.answer.replayReason
   ): void =>
     context.deps.logger.warn('a start answered that it may run once more', {
       scope: 'start-replay',
       sessionId,
       replay,
-      ...(pending?.answer.replayReason ? { noSpawnReason: pending.answer.replayReason } : {}),
+      ...(noSpawnReason ? { noSpawnReason } : {}),
       ...fields
     })
   /** The start ends with the verdict it would have replayed, as a final answer: its key is spent,
@@ -59,7 +60,7 @@ export function structuredAgentSessionStartReplay(
     key: AgentSessionStartReplayKey,
     why: StructuredAgentSessionReplayRefusal
   ): FailedStart => {
-    log(key, { decision: why })
+    log(key, { decision: why }, result.replayReason)
     pending = undefined
     const { replayOnce: _spent, ...answer } = result
     return { ...answer, retry: false }
@@ -82,7 +83,7 @@ export function structuredAgentSessionStartReplay(
       }
       if (typeof result === 'object' && !result.ok && result.replayOnce !== undefined) {
         if (!result.retry && !result.aborted && !result.expired) {
-          log(result.replayOnce, { decision: 'exitUnproven' })
+          log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
         }
       }
       return result
