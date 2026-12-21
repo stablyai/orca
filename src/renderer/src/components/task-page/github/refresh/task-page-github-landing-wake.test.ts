@@ -49,12 +49,14 @@ const wakes = () => fetchWorkItemsAcrossRepos.mock.calls.map((call) => call[4].w
 // Every setter and callback the run calls is a no-op; refs and reads carry the state.
 function model(
   selectedReposKey: string,
-  taskSource: 'github' | 'gitlab' = 'github'
+  taskSource: 'github' | 'gitlab' = 'github',
+  visibleTaskProviders = ['github', 'gitlab']
 ): TaskPageGitHubLandingRefreshModel {
   const values: Record<string, unknown> = {
     ...refs,
     taskResumeApplied: true,
     taskSource,
+    visibleTaskProviders,
     githubMode: 'items',
     selectedRepos: [repoRow()],
     selectedReposKey,
@@ -102,10 +104,10 @@ it('reads a list restored at launch passively', () => {
   expect(wakes()).toEqual([undefined])
 })
 
-it('reads passively when a stale preflight flips the source from the GitLab the user opened', () => {
+it('wakes the GitHub a GitLab entry shows when a stale preflight recorded GitLab the page hides', () => {
   enterTasks('gitlab')
-  runTaskPageGitHubLandingRefresh(model('repo-a'))
-  expect(wakes()).toEqual([undefined])
+  runTaskPageGitHubLandingRefresh(model('repo-a', 'github', ['github']))
+  expect(wakes()).toEqual([true])
 })
 
 it('reads passively when another source spent the entry before a flip into GitHub', () => {

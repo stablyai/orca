@@ -118,6 +118,7 @@ it("wakes the GitLab list the user entered after Tasks' GitHub pass ran first", 
     {
       taskResumeApplied: true,
       taskSource: 'gitlab',
+      visibleTaskProviders: ['github', 'gitlab'],
       githubMode: 'items',
       selectedRepos: [repoRow()],
       settledLandingIntentRef: { current: null },
@@ -198,4 +199,18 @@ it('ends an entry whose read was still pending when the page left GitLab', async
   release()
   view.rerender(atSource('gitlab'))
   await waitFor(() => expect(wakes()).toEqual([true, undefined]))
+})
+
+const noRepos: { repos: Repo[] } = { repos: [] }
+
+it('spends an entry made with no repos, so a repo arriving later reads passively', async () => {
+  enterTasks('gitlab')
+  const view = renderHook(
+    ({ repos }: { repos: Repo[] }) =>
+      useTaskPageGitLabLoading({ ...model(repos.length ? 'repo-a' : ''), selectedRepos: repos }),
+    { initialProps: noRepos }
+  )
+  view.rerender({ repos: [repoRow()] })
+  await settled()
+  expect(wakes()).toEqual([undefined])
 })

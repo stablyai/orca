@@ -59,6 +59,9 @@ export function useTaskPageGitLabTodosLoading({
     const entered = enteredRef.current
     const repo = readPrimaryRepo()
     if (!repo?.path) {
+      // An entry with nothing to read is spent, so a repo arriving later is no user act.
+      settledAct.current = { inTodos: true, inGitLab: true, nonce: gitlabRefreshNonce }
+      enteredRef.current = false
       setGitlabTodos([])
       setGitlabTodosError(null)
       setGitlabTodosLoading(false)

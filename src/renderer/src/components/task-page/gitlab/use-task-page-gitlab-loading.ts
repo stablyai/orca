@@ -131,6 +131,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     // Exclude folder workspaces without project remotes; read each repo on the host holding its GitLab sign-in.
     const eligibleRepos = selectedRepos
     if (eligibleRepos.length === 0) {
+      // An entry with nothing to read is spent, so a repo arriving later is no user act.
+      enteredRef.current = false
       setGitlabItems([])
       setGitlabListQueryKey(currentListQueryKey)
       setGitlabLoading(false)
