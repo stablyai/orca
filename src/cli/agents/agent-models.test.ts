@@ -272,3 +272,137 @@ describe('orca agent models without --agent', () => {
     expect(log).toHaveBeenCalledWith('alpha-1\tAlpha One (default)')
   })
 })
+
+describe('orca agent models --refresh', () => {
+  const OBSERVATION_CAPABILITY = 'agent-session.model-catalog.observation.v1'
+  const COHERENT_CAPABILITY = 'agent-session.coherent-model-catalog.v1'
+
+  // A host that echoes requestId and reports refreshed only when `proof` says so.
+  function createRefreshClient(options: {
+    proof: 'refreshed' | 'stale' | 'wrong-request' | 'none'
+    capabilities?: string[]
+  }) {
+    const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+    const seen: Record<string, unknown>[] = []
+    const call = vi
+      .spyOn(client, 'call')
+      .mockImplementation(async (method, params, opts?: unknown) => {
+        if (method === 'preflight.installedAgents') {
+          return {
+            id: 'req_installed',
+            ok: true,
+            result: { agents: ['alpha-agent'], settings: { disabledTuiAgents: [] } },
+            _meta: { runtimeId: RUNTIME_ID }
+          }
+        }
+        if (method !== 'agentSession.modelCatalog') {
+          throw new Error(`Unexpected RPC call: ${method}`)
+        }
+        const request = params as Record<string, unknown>
+        const requestSelection = (
+          opts as { requestSelection?: { paramsForStatus: (raw: unknown) => unknown } }
+        )?.requestSelection
+        requestSelection?.paramsForStatus({
+          runtimeId: RUNTIME_ID,
+          capabilities: options.capabilities ?? [COHERENT_CAPABILITY, OBSERVATION_CAPABILITY]
+        })
+        seen.push(request)
+        const requestId = request.requestId as string | undefined
+        const observation = {
+          scope: 'scope-1',
+          observationSeq: 3,
+          confirmedAt: 500,
+          ...(options.proof === 'wrong-request'
+            ? { requestId: 'someone-else' }
+            : requestId !== undefined
+              ? { requestId }
+              : {}),
+          ...(options.proof === 'refreshed' || options.proof === 'wrong-request'
+            ? { refreshed: true as const }
+            : {})
+        }
+        return {
+          id: 'req_catalog',
+          ok: true,
+          result: {
+            origin: 'probe',
+            fetchedAt: 500,
+            models: [{ id: 'alpha-1', label: 'Alpha One', isDefault: true, efforts: [] }],
+            ...(options.proof === 'none' ? {} : { observation })
+          },
+          _meta: { runtimeId: RUNTIME_ID }
+        }
+      })
+    return { client, call, seen }
+  }
+
+  it('refuses --refresh without --agent before any RPC call', async () => {
+    const { client, call } = createClient({})
+    await expect(
+      AGENT_MODEL_HANDLERS['agent models']!({
+        flags: new Map([['refresh', true]]),
+        client,
+        cwd: '/',
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('sends relist and a fresh requestId, and succeeds only when the host proves the refresh', async () => {
+    const { client, seen } = createRefreshClient({ proof: 'refreshed' })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await AGENT_MODEL_HANDLERS['agent models']!({
+      flags: new Map([
+        ['agent', 'alpha-agent'],
+        ['refresh', true]
+      ]),
+      client,
+      cwd: '/',
+      json: true
+    })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ agent: 'alpha-agent', relist: true })
+    expect(typeof seen[0]?.requestId).toBe('string')
+    expect(log).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no observation', 'none'],
+    ['observation without refreshed', 'stale'],
+    ['refreshed with a different requestId', 'wrong-request']
+  ] as const)('fails with model_catalog_refresh_unproven for %s', async (_label, proof) => {
+    const { client } = createRefreshClient({ proof })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await expect(
+      AGENT_MODEL_HANDLERS['agent models']!({
+        flags: new Map([
+          ['agent', 'alpha-agent'],
+          ['refresh', true]
+        ]),
+        client,
+        cwd: '/',
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'model_catalog_refresh_unproven' })
+  })
+
+  it('refuses a host that lacks the observation capability instead of sending relist', async () => {
+    const { client, seen } = createRefreshClient({
+      proof: 'refreshed',
+      capabilities: [COHERENT_CAPABILITY]
+    })
+    await expect(
+      AGENT_MODEL_HANDLERS['agent models']!({
+        flags: new Map([
+          ['agent', 'alpha-agent'],
+          ['refresh', true]
+        ]),
+        client,
+        cwd: '/',
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(seen).toHaveLength(0)
+  })
+})

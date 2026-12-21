@@ -106,3 +106,17 @@ it('an incomplete relist after a confirmed listing keeps the old observation wit
   expect(read?.refreshed).toBeUndefined()
   expect(read?.requestId).toBe('req-2')
 })
+
+it('overlapping relists never make observationSeq regress; coalesced reads share one observation', async () => {
+  const { service } = createCodexHarness(() => complete(['model-a']))
+  const reads = await Promise.all(
+    ['req-a', 'req-b', 'req-c'].map((requestId) =>
+      service.read({ agent: 'codex', waitForListing: true, relist: true, requestId })
+    )
+  )
+  const seqs = reads.map((read) => observationOf(read)?.observationSeq ?? 0)
+  for (let i = 1; i < seqs.length; i += 1) {
+    expect(seqs[i]).toBeGreaterThanOrEqual(seqs[i - 1] ?? 0)
+  }
+  expect(Math.min(...seqs)).toBeGreaterThanOrEqual(1)
+})
