@@ -4127,7 +4127,7 @@
       "attachmentNotAFile": "此消息中的一张图片不是文件，因此消息未发送",
       "attachmentTooLarge": "此消息中的一张图片过大，因此消息未发送",
       "attachmentTooMany": "此消息包含的图片过多，因此未发送",
-      "attachmentTotalMoreThan": "此消息中的图片总计超过 {{size}} MB，因此消息未发送",
+      "attachmentTotalMoreThan": "此消息中的附件总计超过 {{size}} MB，因此消息未发送",
       "attachmentTotalTooLarge": "此消息中的图片总大小过大，因此消息未发送",
       "attachmentUnreadable": "无法读取此消息中的附件，因此消息未发送",
       "attachmentUnsupportedType": "{{agent}} 仅接受 PNG、JPEG、GIF 和 WebP 图片，因此此消息未发送",
