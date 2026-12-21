@@ -18,8 +18,9 @@ export const rootOf = (message: {
   rootSequence: message.rootSequence ?? message.sequence
 })
 
-/** Mail that starts a request of its own: a change to the member's items, or a worker's report
- *  that lands after the request it served was stopped, which the bot's own chat reads too. */
+/** Mail that starts a request of its own: a change to the member's items, or a worker's report or
+ *  another computer's reply that lands after the request it served was stopped, which the bot's own
+ *  chat reads too. */
 export type OwnRequestMail = 'items' | 'reports'
 
 /** Own-request mail's root before its line is saved: after every earlier request. */
@@ -61,14 +62,41 @@ function ownRequest(
   return line && !mailTurnRan(line.turns[0]) ? { ...root, rootSequence: line.sequence } : root
 }
 
-/** The group request a mail to this member continues: a member's peer request, a report from a
- *  worker one of this member's turns started, or a new request (a change to its items, or a
- *  report from a worker whose request was stopped). */
+/** The room request owned by `member` that ran `operationId`, or a follow-up request after Stop. */
+function operationRoot(
+  groups: BotGroupRuntime,
+  groupId: string,
+  member: BotGroupMember,
+  mailId: string,
+  operationId: string | null
+): BotGroupPeerScope | null {
+  const message = operationId ? groups.store.operationMessage(operationId) : null
+  const owned = message?.turns.some(
+    (turn) => turn.operationId === operationId && turn.sessionId === member.sessionId
+  )
+  if (!message || !owned) {
+    return null
+  }
+  const root = rootOf(message)
+  // Stop ends the turn, not the workers or paired-host asks it started: their later replies wake the member.
+  return root.rootSequence <= (member.stoppedThroughSequence ?? 0)
+    ? ownRequest(groups, groupId, member, mailId, 'reports')
+    : {
+        id: message.groupId,
+        ...root,
+        sourceSessionId: member.sessionId,
+        targetSessionId: member.sessionId
+      }
+}
+
+/** The group request a mail to this member continues: a member's peer request, a reply to mail
+ *  this member sent from a room turn, a report from a worker one of this member's turns started,
+ *  or a new request (a change to its items, or a late reply/report after Stop). */
 export function mailRoot(
   groups: BotGroupRuntime,
   groupId: string,
   member: BotGroupMember,
-  mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle'>
+  mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>
 ): BotGroupPeerScope | null {
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
@@ -83,6 +111,10 @@ export function mailRoot(
     )
     return scope.success ? scope.data : null
   }
+  const peerOperationId = peerAskTurn(groups, mail)
+  if (peerOperationId) {
+    return operationRoot(groups, groupId, member, mail.id, peerOperationId)
+  }
   // A worker's final report settles its Dispatch as it lands, so its recorded sender comes first.
   const dispatch =
     readMessageSenderDispatch(db, mail.id)?.dispatchId ??
@@ -96,38 +128,34 @@ export function mailRoot(
         .find((id) => id !== null) ?? null)
     : null
   if (!operationId) {
-    warnUnboundWorkerMail(mail.id, dispatch)
+    warnUnboundMail(mail.id, dispatch)
   }
-  const message = operationId ? groups.store.operationMessage(operationId) : null
-  const owned = message?.turns.some(
-    (turn) => turn.operationId === operationId && turn.sessionId === member.sessionId
+  return operationRoot(groups, groupId, member, mail.id, operationId)
+}
+
+/** The room turn whose sent mail this mail answers: its reply, or the unpair notice on its
+ *  thread. Such mail follows the turn that asked. */
+export function peerAskTurn(
+  groups: BotGroupRuntime,
+  mail: Pick<MessageRow, 'thread_id' | 'reply_to'>
+): string | null {
+  return (
+    (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
+    (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
   )
-  if (!message || !owned) {
-    return null
-  }
-  const root = rootOf(message)
-  // Stop ends the turn, not the workers it started: their later reports wake the member.
-  return root.rootSequence <= (member.stoppedThroughSequence ?? 0)
-    ? ownRequest(groups, groupId, member, mail.id, 'reports')
-    : {
-        id: message.groupId,
-        ...root,
-        sourceSessionId: member.sessionId,
-        targetSessionId: member.sessionId
-      }
 }
 
 const warnedUnboundMail = new Set<string>()
 
-/** Held worker mail would otherwise wait silently; say so once per mail. */
-function warnUnboundWorkerMail(mailId: string, dispatchId: string | undefined): void {
+/** Held mail would otherwise wait silently; say so once per mail. */
+function warnUnboundMail(mailId: string, dispatchId: string | undefined): void {
   // Past the cap, stay quiet rather than re-warn a backlog on every pass.
   if (warnedUnboundMail.has(mailId) || warnedUnboundMail.size >= 1000) {
     return
   }
   warnedUnboundMail.add(mailId)
   console.warn(
-    `[bot-groups] holding worker mail ${mailId}: Dispatch ${dispatchId ?? '(none)'} serves no room request`
+    `[bot-groups] holding mail ${mailId}: ${dispatchId ? `Dispatch ${dispatchId} serves no room request` : 'it answers no room turn and came from no Dispatch'}`
   )
 }
 
@@ -143,16 +171,5 @@ export function mailTurnRan(turn: BotGroupTurn | undefined): boolean {
 
 /** The newest line a member's mail turn took `mailId` on: its id is `mail:<sessionId>:<ids>[#n]`. */
 function mailLine(groups: BotGroupRuntime, member: BotGroupMember, mailId: string) {
-  const prefix = `mail:${member.sessionId}:`
-  const id = groups.store.db
-    .prepare(
-      `SELECT id FROM bot_group_messages WHERE id >= ? AND id < ? AND instr(id, ?) > 0
-       ORDER BY sequence DESC`
-    )
-    .all(prefix, `${prefix}\uffff`, mailId)
-    .map((row) => String(row.id))
-    .find((candidate) =>
-      candidate.slice(prefix.length).split('#', 1)[0]?.split(',').includes(mailId)
-    )
-  return id ? groups.store.message(id) : null
+  return groups.store.mailLine(member.sessionId, mailId)
 }

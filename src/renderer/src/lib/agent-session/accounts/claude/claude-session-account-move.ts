@@ -10,6 +10,7 @@ import {
   resolveClaudePaneFolder,
   type ClaudeHostFolders
 } from '../../../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
 import {
   isClaudeRunning,
@@ -58,6 +59,7 @@ export type ClaudeSessionCantMoveReason =
   | 'own-folder'
   | 'unknown-account'
   | 'no-session'
+  | 'hooks-off'
   | 'shared-session'
   | 'pinned-worktree'
 
@@ -90,6 +92,7 @@ function scanPane(
     pins: Readonly<Record<string, string>>
     fromAccountId: string | null
     toAccountId: string | null
+    hooksEnabled: boolean
   }
 ): ScannedPane | null {
   if (!pane.inLane) {
@@ -103,7 +106,13 @@ function scanPane(
     return { group: 'cantMove', pane, reason: 'pinned-worktree' }
   }
   if (!pane.resumable) {
-    return { group: 'cantMove', pane, reason: 'no-session', stranded: true }
+    // Why: only status hooks name a running session, so with them off panes with no saved record land here.
+    return {
+      group: 'cantMove',
+      pane,
+      reason: args.hooksEnabled ? 'no-session' : 'hooks-off',
+      stranded: true
+    }
   }
   const folder = resolveClaudePaneFolder(
     pane.transcriptPath,
@@ -172,7 +181,8 @@ export async function findClaudeSwitchSessions(args: {
     hostSwitch,
     pins: state.settings?.claudeAccountPinsByWorktree ?? {},
     fromAccountId: args.fromAccountId,
-    toAccountId: args.toAccountId
+    toAccountId: args.toAccountId,
+    hooksEnabled: isAgentStatusHooksEnabledForAgent(state.settings, 'claude')
   }
   const scanned = [...localClaudePanes(state, args.owner, args.target)].flatMap((pane) => {
     const row = scanPane(pane, scanArgs)

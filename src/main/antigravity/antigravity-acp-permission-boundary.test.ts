@@ -79,6 +79,47 @@ it('auto-approves only unclaimed agy permissions while running in full-access', 
     // Switching the session into plan mode stops auto-approval until it leaves plan mode.
     options.adoptConfigOptions(modeConfig('plan'))
     expect(await onPermission(baseRequest, context)).toEqual(PROMPTED)
+
+    // Own mode backed by host always-proceed (launchArgsGrantFullAccess) auto-approves on shared server except in plan mode.
+    const ownOptions = new AcpStructuredOptions(spec.dialect)
+    ownOptions.adoptConfigOptions(modeConfig('default'))
+    const ownChild = {
+      lane: {},
+      spec,
+      options: ownOptions,
+      ...acpLaunchPermission(spec, true, 'own'),
+      turns: { acceptsRequests: true }
+    }
+    const onOwn = acpStructuredPermissionHandler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+      () => ownChild as never,
+      spec,
+      prompts
+    )
+    expect(await onOwn(baseRequest, context)).toEqual(AUTO)
+    ownOptions.adoptConfigOptions(modeConfig('plan'))
+    expect(await onOwn(baseRequest, context)).toEqual(PROMPTED)
+    // Unconfirmed/omitted mode config must also fall through to prompts.
+    ownOptions.adoptConfigOptions([])
+    expect(await onOwn(baseRequest, context)).toEqual(PROMPTED)
+
+    // Approve for me (auto) lets agy review requests; anything agy still asks must reach the user.
+    const autoOptions = new AcpStructuredOptions(spec.dialect)
+    autoOptions.adoptConfigOptions(modeConfig('auto'))
+    const autoChild = {
+      lane: {},
+      spec,
+      options: autoOptions,
+      ...acpLaunchPermission(spec, false, 'auto'),
+      turns: { acceptsRequests: true }
+    }
+    const onAuto = acpStructuredPermissionHandler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+      () => autoChild as never,
+      spec,
+      prompts
+    )
+    expect(await onAuto(baseRequest, context)).toEqual(PROMPTED)
   }
 
   // An agent reporting its full-access mode cannot escalate an Ask chat into auto-approval.

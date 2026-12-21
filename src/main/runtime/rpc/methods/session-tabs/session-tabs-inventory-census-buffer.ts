@@ -6,7 +6,8 @@ export type SessionTabsCensusBuffer = {
   add: (
     snapshot: SessionTabsInventoryChange,
     changeSequence: number,
-    contentRevision?: number
+    contentRevision?: number,
+    delivery?: 'reconciliation'
   ) => void
   takeSortedAfter: (changeSequence: number) => SessionTabsInventoryChangeWithSequence[]
   isInvalidated: () => boolean
@@ -18,15 +19,13 @@ export type SessionTabsInventoryChangeWithSequence = {
   snapshot: SessionTabsInventoryChange
   changeSequence: number
   contentRevision?: number
+  delivery?: 'reconciliation'
 }
 
 function membershipKey(snapshot: SessionTabsInventoryChange): string {
   return JSON.stringify({
     removed: snapshot.removed === true,
-    tabs: snapshot.tabs.map((tab) => ({
-      type: tab.type,
-      id: tab.id
-    }))
+    tabs: snapshot.tabs.map((tab) => ({ type: tab.type, id: tab.id }))
   })
 }
 
@@ -49,43 +48,56 @@ export function createSessionTabsCensusBuffer(): SessionTabsCensusBuffer {
     bufferedNavigationIntentByWorktree.clear()
   }
 
-  const reserve = (): void => {
-    if (bufferedChanges.length < MAX_BUFFERED_CENSUS_CHANGES) {
-      return
+  const push = (entry: SessionTabsInventoryChangeWithSequence): number => {
+    if (bufferedChanges.length >= MAX_BUFFERED_CENSUS_CHANGES) {
+      clear()
+      invalidated = true
     }
-    clear()
-    invalidated = true
+    return bufferedChanges.push(entry) - 1
+  }
+
+  const tryCoalesce = (
+    previous: { index: number; changeSequence: number } | undefined,
+    entry: SessionTabsInventoryChangeWithSequence
+  ): boolean => {
+    if (
+      !previous ||
+      entry.delivery === 'reconciliation' ||
+      bufferedChanges[previous.index]?.delivery === 'reconciliation'
+    ) {
+      return false
+    }
+    if (entry.changeSequence > previous.changeSequence) {
+      bufferedChanges[previous.index] = entry
+      previous.changeSequence = entry.changeSequence
+    }
+    return true
   }
 
   return {
-    add(snapshot, changeSequence, contentRevision): void {
+    add(snapshot, changeSequence, contentRevision, delivery): void {
+      const entry: SessionTabsInventoryChangeWithSequence = {
+        snapshot,
+        changeSequence,
+        contentRevision,
+        ...(delivery ? { delivery } : {})
+      }
       if (snapshot.navigationIntent !== undefined) {
-        const previous = bufferedNavigationIntentByWorktree.get(snapshot.worktree)
-        if (previous) {
-          if (changeSequence > previous.changeSequence) {
-            bufferedChanges[previous.index] = { snapshot, changeSequence, contentRevision }
-            previous.changeSequence = changeSequence
-          }
-          return
+        if (!tryCoalesce(bufferedNavigationIntentByWorktree.get(snapshot.worktree), entry)) {
+          bufferedNavigationIntentByWorktree.set(snapshot.worktree, {
+            index: push(entry),
+            changeSequence
+          })
         }
-        reserve()
-        const index = bufferedChanges.push({ snapshot, changeSequence, contentRevision }) - 1
-        bufferedNavigationIntentByWorktree.set(snapshot.worktree, { index, changeSequence })
         return
       }
       const nextMembershipKey = membershipKey(snapshot)
       const previous = bufferedOrdinaryChangeByWorktree.get(snapshot.worktree)
-      if (previous?.membershipKey === nextMembershipKey) {
-        if (changeSequence > previous.changeSequence) {
-          bufferedChanges[previous.index] = { snapshot, changeSequence, contentRevision }
-          previous.changeSequence = changeSequence
-        }
+      if (previous?.membershipKey === nextMembershipKey && tryCoalesce(previous, entry)) {
         return
       }
-      reserve()
-      const index = bufferedChanges.push({ snapshot, changeSequence, contentRevision }) - 1
       bufferedOrdinaryChangeByWorktree.set(snapshot.worktree, {
-        index,
+        index: push(entry),
         membershipKey: nextMembershipKey,
         changeSequence
       })

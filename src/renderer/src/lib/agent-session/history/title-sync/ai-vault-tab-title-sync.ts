@@ -18,6 +18,7 @@ import {
   changedTitleRefreshHosts,
   storedAiVaultTitles,
   storedAiVaultTitlesChanged,
+  supportsAiVaultTitleRequest,
   titleRefreshInterval,
   supportsSessionTitleRefresh
 } from './ai-vault-tab-title-freshness'
@@ -165,6 +166,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     const now = Date.now()
     const storedTitles = storedAiVaultTitles(state, requests)
     const requestsToScan = requests.filter((request) => {
+      if (!supportsAiVaultTitleRequest(statuses, request)) {
+        return false
+      }
       const stored = storedTitles(request)
       const identityMatches =
         stored?.agent === request.agent && stored.sessionId === request.providerSession.id
@@ -221,7 +225,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       const { requests: currentRequestList } = currentRequests(currentState)
       const currentStoredTitles = storedAiVaultTitles(currentState, currentRequestList)
       const delays = currentRequestList
-        .filter((request) => request.refresh)
+        .filter(
+          (request) => request.refresh && supportsAiVaultTitleRequest(currentStatuses, request)
+        )
         .map((request) =>
           Math.max(
             0,

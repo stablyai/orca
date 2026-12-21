@@ -1,4 +1,5 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
+import { isLandedPatchToolOutput } from '../../../shared/native-chat/tools/native-chat-edit-normalize'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
@@ -17,7 +18,7 @@ export function setJournalStoredOutputWrites(enabled: boolean): void {
 }
 
 // Format 1: one zstd frame over the text as a JSON string literal, so lone surrogates survive.
-const FORMAT_ZSTD_JSON = 1
+export const FORMAT_ZSTD_JSON = 1
 const MIN_STORED_TEXT_BYTES = 512
 // Encoding and the read-back check run inside the writer transaction; larger text stays inline.
 export const MAX_STORED_TEXT_BYTES = 2 * 1024 * 1024
@@ -28,7 +29,8 @@ const ZSTD_PARAMS = {
 }
 
 // `jsonBytes`: the restored text's JSON string literal length, so readers size a row without its blob.
-type StoredMarker = { truncated: boolean; jsonBytes?: number }
+// `landedPatch`: proves a stored command patch landed without inflating the blob on tool-output-free reads.
+type StoredMarker = { truncated: boolean; jsonBytes?: number; landedPatch?: true }
 type StoredPayload = AgentJournalBoundedPayload & { stored: StoredMarker }
 
 function bodyPayload(body: AgentJournalItemBody): AgentJournalBoundedPayload | undefined {
@@ -58,6 +60,9 @@ function storedMarker(payload: AgentJournalBoundedPayload | undefined): StoredMa
         truncated: stored.truncated,
         ...('jsonBytes' in stored && typeof stored.jsonBytes === 'number'
           ? { jsonBytes: stored.jsonBytes }
+          : {}),
+        ...('landedPatch' in stored && stored.landedPatch === true
+          ? { landedPatch: true as const }
           : {})
       }
     : null
@@ -159,12 +164,18 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
   const blob = Buffer.allocUnsafe(frame.length + 1)
   blob.writeUInt8(FORMAT_ZSTD_JSON, 0)
   frame.copy(blob, 1)
+  const landedPatch =
+    item.body.kind === 'tool-call' && isLandedPatchToolOutput(item.body.name, text)
   const stored: StoredPayload = {
     head: '',
     byteLength: payload.byteLength,
     digest: payload.digest,
     truncated: true,
-    stored: { truncated: payload.truncated, jsonBytes: json.length }
+    stored: {
+      truncated: payload.truncated,
+      jsonBytes: json.length,
+      ...(landedPatch ? { landedPatch: true } : {})
+    }
   }
   return { item: withPayload(item, stored), blob }
 }

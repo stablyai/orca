@@ -15,6 +15,8 @@ import {
   localizedCreateException
 } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import {
+  hostedReviewBaseForGeneration,
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
@@ -80,7 +82,8 @@ export function useSourceControlCreatePrIntentReview({
         eligibilityDefaultBaseRef: eligibility.defaultBaseRef,
         composerBaseRef: prBase
       }).trim()
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(token.branch).toLowerCase()) {
+      const baseBranch = stripBaseRef(base)
+      if (!baseBranch || hostedReviewBaseMatchesHead(base, token.branch)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -133,6 +136,7 @@ export function useSourceControlCreatePrIntentReview({
             { ...operationGitContext(target, useAppStore.getState().settings), repo: activeRepo },
             {
               ...fields,
+              base: hostedReviewBaseForGeneration(fields.base),
               provider: eligibility.provider,
               useTemplate: currentDefaults.useTemplate
             }

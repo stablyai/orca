@@ -83,59 +83,75 @@ export function registerOffscreenNativeCapture(
   }
 }
 
-/** Waits for an active offscreen capture on `webContents` up to its page-wide settle deadline from submit. */
+/** Waits for an active offscreen capture up to its settle deadline; returns false if `deadlineAt` expires first. */
 export async function waitForOffscreenCaptureBeforeViewportChange(
-  webContents: WebContents
-): Promise<void> {
+  webContents: WebContents,
+  deadlineAt?: number
+): Promise<boolean> {
   if (webContents.isDestroyed() || webContents.isOffscreen?.() !== true) {
-    return
+    return true
   }
   const entry = activeOffscreenCaptures.get(webContents)
   if (entry) {
     if (entry.isSettled()) {
-      return
+      return true
     }
-    const remainingMs = entry.deadlineAt - Date.now()
-    if (remainingMs <= 0) {
-      return
+    const now = Date.now()
+    const settleRemainingMs = entry.deadlineAt - now
+    if (settleRemainingMs <= 0) {
+      return true
     }
-    await new Promise<void>((resolve) => {
+    const budgetTruncated = deadlineAt !== undefined && deadlineAt < entry.deadlineAt
+    const waitMs = budgetTruncated ? deadlineAt - now : settleRemainingMs
+    if (waitMs <= 0) {
+      return false
+    }
+    return await new Promise<boolean>((resolve) => {
       let done = false
-      const finish = (): void => {
+      const finish = (ready: boolean): void => {
         if (done) {
           return
         }
         done = true
         clearTimeout(timer)
-        resolve()
+        resolve(ready)
       }
-      const timer = setTimeout(finish, remainingMs)
-      void entry.settled.then(finish, finish)
+      const timer = setTimeout(() => finish(!budgetTruncated), waitMs)
+      void entry.settled.then(
+        () => finish(true),
+        () => finish(true)
+      )
     })
-    return
   }
   if (!isNativeCaptureBusy(webContents)) {
-    return
+    return true
   }
-  const foreignRemainingMs =
-    observeForeignLaneStart(webContents) + OFFSCREEN_CAPTURE_SETTLE_DEADLINE_MS - Date.now()
-  if (foreignRemainingMs <= 0) {
-    return
+  const now = Date.now()
+  const foreignDeadlineAt =
+    observeForeignLaneStart(webContents) + OFFSCREEN_CAPTURE_SETTLE_DEADLINE_MS
+  const settleRemainingMs = foreignDeadlineAt - now
+  if (settleRemainingMs <= 0) {
+    return true
   }
-  await new Promise<void>((resolve) => {
+  const budgetTruncated = deadlineAt !== undefined && deadlineAt < foreignDeadlineAt
+  const waitMs = budgetTruncated ? deadlineAt - now : settleRemainingMs
+  if (waitMs <= 0) {
+    return false
+  }
+  return await new Promise<boolean>((resolve) => {
     let done = false
     let cancelWait: () => void = () => {}
-    const finish = (): void => {
+    const finish = (ready: boolean): void => {
       if (done) {
         return
       }
       done = true
       clearTimeout(timer)
       cancelWait()
-      resolve()
+      resolve(ready)
     }
-    const timer = setTimeout(finish, foreignRemainingMs)
-    const cancel = whenNativeCaptureLaneFree(webContents, finish)
+    const timer = setTimeout(() => finish(!budgetTruncated), waitMs)
+    const cancel = whenNativeCaptureLaneFree(webContents, () => finish(true))
     if (done) {
       cancel()
     } else {
@@ -197,15 +213,16 @@ export function waitForOffscreenNativeCaptureLaneFree(
 
 /** Captures a viewport image via `webContents.capturePage`, enforcing single-flight offscreen lane occupancy. */
 export async function captureScreencastNativePageImage(args: {
+  size: { width: number; height: number }
+  hostDeviceScaleFactor: number
+  onViewportMismatch: () => void
   webContents: WebContents
   holdPaint: CapturePaintHold
-  viewportWidth: number
-  viewportHeight: number
   captureSignal: AbortSignal
   timeoutMs: number
   isStale: () => boolean
 }): Promise<Electron.NativeImage | null> {
-  const { webContents, holdPaint, viewportWidth, viewportHeight, captureSignal, timeoutMs } = args
+  const { webContents, holdPaint, captureSignal, timeoutMs } = args
   const offscreen = webContents.isOffscreen?.() === true
   const deadlineAt = Date.now() + timeoutMs
   while (true) {
@@ -245,13 +262,9 @@ export async function captureScreencastNativePageImage(args: {
       if (offscreen && laneRemainingMs <= 0) {
         return Promise.resolve(null)
       }
+      // Crop in host DIPs; the embedder can be larger than the emulated page.
       const nativeCapture = holdPaintUntilSettled(holdPaint, () =>
-        webContents.capturePage({
-          x: 0,
-          y: 0,
-          width: viewportWidth,
-          height: viewportHeight
-        })
+        webContents.capturePage({ x: 0, y: 0, ...args.size })
       )
       if (offscreen) {
         captureState.abandon = registerOffscreenNativeCapture(
@@ -273,6 +286,17 @@ export async function captureScreencastNativePageImage(args: {
       })
       if (captureState.lostLaneRace) {
         continue
+      }
+      const capturedSize = image?.getSize()
+      if (
+        capturedSize?.width &&
+        capturedSize.height &&
+        (Math.abs(capturedSize.width - args.size.width * args.hostDeviceScaleFactor) > 1 ||
+          Math.abs(capturedSize.height - args.size.height * args.hostDeviceScaleFactor) > 1) &&
+        !args.isStale()
+      ) {
+        args.onViewportMismatch()
+        return null
       }
       return image
     } catch (error) {

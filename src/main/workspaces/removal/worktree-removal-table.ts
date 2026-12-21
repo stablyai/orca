@@ -104,6 +104,12 @@ export function persistWorktreeRemovalRecords(): Promise<void> {
   return commitQueue.enqueuePersist()
 }
 
+export function clearFailedWorktreeRemovalRecord(worktreeId: string): void {
+  if (failedWorktreeRemovals.delete(worktreeId)) {
+    void persistWorktreeRemovalRecords()
+  }
+}
+
 function journalRecords(
   admissions?: ReadonlyMap<string, WorktreeRemovalRecord>
 ): WorktreeRemovalRecord[] {

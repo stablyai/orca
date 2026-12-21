@@ -1,7 +1,10 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { IDLE_HOLDING_BROWSER_STREAMS } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   resolveManagedRuntimeEnvironment,
   type ManagedRuntimeCallPreparation
@@ -15,18 +18,21 @@ import { decodeRuntimeEnvironmentSubscriptionEvents } from '../subscriptions/run
 import { runtimeCallQueuePool } from './runtime-environment-call-queue'
 import { isTimedPRRead } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import { enqueueRuntimeSubscription } from '../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
+import { CLAIM_LEGACY_JOURNAL_RETIREMENT } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+import { isTelemetryEnabled } from '../../../telemetry/client'
+import { observeRemoteLegacyJournalRetirement } from '../subscriptions/remote-legacy-journal-retirement'
 import {
+  executeSupportRoutedCall,
   shouldRouteSubscriptionBySupport,
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
+import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
-// A browser pane on a host's page or dev server is use the host's idle probes cannot see.
-const HOLDING_STREAMS: ReadonlySet<string> = new Set([
-  'browser.screencast',
-  'network.browserTunnel',
-  'browser.clientHost.attach'
-])
+// A browser pane on a host's page or dev server is use the host's idle probes cannot see. A
+// browser-host lease is not: it is held while it hosts pages and released two minutes after the
+// last one, and on a WSL host it is idle-passive, so it never holds that host awake.
+const HOLDING_STREAMS = IDLE_HOLDING_BROWSER_STREAMS
 
 export async function subscribeRuntimeEnvironment(
   userDataPath: string,
@@ -46,8 +52,53 @@ export async function subscribeRuntimeEnvironment(
   },
   isCurrent: () => boolean = () => true,
   signal?: AbortSignal,
-  preparation?: ManagedRuntimeCallPreparation
+  preparation?: ManagedRuntimeCallPreparation,
+  /** Relays the stream to the paired machine's own WSL host (relayed-wsl-host-calls.ts). */
+  executionHost?: `runtime:${string}`
 ): Promise<RemoteRuntimeTransportSubscription> {
+  const rawParams = prepareSharedHostOutboundParams(selector, method, params)
+  const environment = await resolveManagedRuntimeEnvironment(
+    userDataPath,
+    selector,
+    preparation,
+    method,
+    signal
+  )
+  throwIfSignalAborted(signal)
+  // Loaded only for a relayed stream: every other stream keeps this module's import graph as it was.
+  const relayed = executionHost ? await import('../relayed-wsl/relayed-wsl-host-calls') : null
+  const refusal = relayed?.relayedWslHostRefusal(environment.id) ?? null
+  if (refusal) {
+    throw new RemoteRuntimeClientError(refusal.code, refusal.message)
+  }
+  const retirement =
+    method === 'runtime.clientEvents.subscribe' && !executionHost
+      ? observeRemoteLegacyJournalRetirement(async (runtimeId, params) => {
+          const response = await executeSupportRoutedCall({
+            userDataPath,
+            environment,
+            method: CLAIM_LEGACY_JOURNAL_RETIREMENT,
+            params,
+            timeoutMs: DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+            expectedRuntimeId: runtimeId,
+            expectedPairingRevision: environment.pairingRevision,
+            idlePassive: true,
+            recordUsage: false,
+            signal,
+            prepareGuard: params.result
+              ? undefined
+              : async () => () => {
+                  if (!isCurrent() || (!params.notAccepting && !isTelemetryEnabled())) {
+                    throw new Error('Telemetry consent unavailable')
+                  }
+                }
+          })
+          if (!response.ok) {
+            throw new Error(response.error.code)
+          }
+          return response.result
+        }, isCurrent)
+      : undefined
   let completeTimed = (): void => {}
   const callbacks = {
     onEvent: decodeRuntimeEnvironmentSubscriptionEvents(
@@ -58,26 +109,22 @@ export async function subscribeRuntimeEnvironment(
         }
         rawCallbacks.onEvent(event)
       },
-      isCurrent
+      isCurrent,
+      retirement?.available
     ),
     onClose: () => {
+      retirement?.close()
       completeTimed()
       rawCallbacks.onClose()
     }
   }
-  const environment = await resolveManagedRuntimeEnvironment(
-    userDataPath,
-    selector,
-    preparation,
-    method,
-    signal
-  )
-  throwIfSignalAborted(signal)
   const pairedConnection = getPreferredPairedRuntimeConnection(environment)
+  openRelayHostLink(environment.id, pairedConnection)
   const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
   let markedUsed = false
   const markUsedOnce = (runtimeId: string): void => {
-    if (markedUsed || !isCurrent()) {
+    // A relayed stream's answers carry its WSL host's runtime, never the paired machine's.
+    if (markedUsed || !isCurrent() || executionHost || preparation?.background === true) {
       return
     }
     markedUsed = true
@@ -106,22 +153,40 @@ export async function subscribeRuntimeEnvironment(
   // Initial connection failures reject; midstream errors use onError above.
   const connect = async (): Promise<RemoteRuntimeTransportSubscription> => {
     try {
+      if (relayed && executionHost) {
+        return await relayed.subscribeRelayedWslHost(
+          pairedConnection,
+          environment.id,
+          executionHost,
+          {
+            method,
+            params: rawParams,
+            timeoutMs: effectiveTimeoutMs,
+            callbacks: callbacksWithMarkUsed,
+            // A stream opens on its own (a reconnect, a feed) unless a person's act marked it wake:
+            // its machine must not wake the host for it once Orca stopped it idle (E9).
+            idlePassive: preparation?.background === true || preparation?.wake !== true,
+            signal
+          }
+        )
+      }
       if (shouldRouteSubscriptionBySupport(method)) {
         return await subscribeSupportRoutedRuntimeEnvironment({
           userDataPath,
           environment,
           method,
-          params,
+          params: rawParams,
           timeoutMs: effectiveTimeoutMs,
           callbacks,
           isCurrent,
-          signal
+          signal,
+          background: preparation?.background === true
         })
       }
       return await subscribeRemoteRuntimeTransport(
         pairedConnection,
         method,
-        params,
+        rawParams,
         effectiveTimeoutMs,
         callbacksWithMarkUsed,
         {
@@ -145,14 +210,26 @@ export async function subscribeRuntimeEnvironment(
       throw error
     }
   }
-  if (!isTimedPRRead(method, params)) {
-    return connect()
+  if (!isTimedPRRead(method, rawParams)) {
+    const subscription = await connect().catch((error: unknown) => {
+      retirement?.close()
+      throw error
+    })
+    return retirement
+      ? {
+          ...subscription,
+          close: () => {
+            retirement.close()
+            subscription.close()
+          }
+        }
+      : subscription
   }
   const subscription = await enqueueRuntimeSubscription(
     runtimeCallQueuePool,
     environment.id,
     method,
-    params,
+    rawParams,
     (complete) => {
       completeTimed = complete
       return connect()

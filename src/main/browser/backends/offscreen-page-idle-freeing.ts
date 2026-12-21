@@ -1,8 +1,19 @@
-import type { WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import { browserGuestShowsFormPost } from '../guest-lifecycle/browser-guest-freeing'
+import {
+  readBrowserGuestDiscardAdmission,
+  refreshBrowserGuestDiscardProtection
+} from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import {
+  attemptBrowserGuestUnload,
+  canAttemptBrowserGuestUnload
+} from '../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { noteBrowserPageGuestEvicted } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
+import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 import {
   readBrowserMemorySaverPolicy,
@@ -31,6 +42,8 @@ export function mustKeepOffscreenPage(
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
+    contents.isLoading?.() === true ||
+    (contents.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(contents)) ||
     readBrowserGuestDiscardAdmission(contents, true).protection !== 'discardable' ||
     deps.browserManager.getPopupPages().some((popup) => popup.openerBrowserPageId === browserPageId)
   )
@@ -54,6 +67,9 @@ export class OffscreenPageIdleClock {
     let idleSince = this.now()
     const arm = (): void => {
       this.clear(browserPageId)
+      if (rendererPublicationThrottle.isLeased(contents)) {
+        return
+      }
       const idleMs = this.idleMs()
       const remaining = idleMs > 0 ? idleSince + idleMs - this.now() : SETTING_RECHECK_MS
       if (idleMs > 0 && remaining <= 0) {
@@ -76,9 +92,20 @@ export class OffscreenPageIdleClock {
         arm()
       }
     })
+    const navigated = (): void => {
+      // A refused unload stays idle until navigation or another publication lease.
+      if (!this.timers.has(browserPageId)) {
+        idleSince = this.now()
+        arm()
+      }
+    }
+    contents.on('did-navigate', navigated)
     this.untracks.set(browserPageId, () => {
       stopObserving()
       this.clear(browserPageId)
+      if (!contents.isDestroyed()) {
+        contents.off('did-navigate', navigated)
+      }
     })
     arm()
   }
@@ -87,6 +114,10 @@ export class OffscreenPageIdleClock {
   restart(browserPageId: string, contents: WebContents, onIdle: () => void): void {
     this.untrack(browserPageId)
     this.track(browserPageId, contents, onIdle)
+  }
+
+  isWaiting(browserPageId: string): boolean {
+    return this.timers.has(browserPageId)
   }
 
   untrack(browserPageId: string): void {
@@ -101,4 +132,122 @@ export class OffscreenPageIdleClock {
       this.timers.delete(browserPageId)
     }
   }
+}
+
+export type OffscreenFreedPage = {
+  worktreeId: string
+  entries: Electron.NavigationEntry[]
+  index: number
+}
+
+export function abortOffscreenUnloadProbe(
+  unloadProbes: Map<string, AbortController>,
+  browserPageId: string
+): void {
+  const controller = unloadProbes.get(browserPageId)
+  if (controller) {
+    unloadProbes.delete(browserPageId)
+    controller.abort()
+  }
+}
+
+export function abortAllOffscreenUnloadProbes(unloadProbes: Map<string, AbortController>): void {
+  for (const controller of unloadProbes.values()) {
+    controller.abort()
+  }
+  unloadProbes.clear()
+}
+
+export function probeOffscreenPageIdleFree(input: {
+  browserPageId: string
+  worktreeId: string
+  win: BrowserWindow
+  onIdle: () => void
+  isCurrent: () => boolean
+  isEnabled: () => boolean
+  isSaved: ((page: { browserPageId: string; worktreeId: string }) => boolean) | undefined
+  browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+  bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
+  freedPages: Map<string, OffscreenFreedPage>
+  unloadProbes: Map<string, AbortController>
+  idleClock: OffscreenPageIdleClock
+  releasePage: (browserPageId: string) => void
+}): void {
+  const { browserPageId, worktreeId, win, onIdle, isSaved } = input
+  if (
+    !input.isCurrent() ||
+    win.isDestroyed() ||
+    input.unloadProbes.has(browserPageId) ||
+    !canAttemptBrowserGuestUnload(win.webContents)
+  ) {
+    return
+  }
+  if (!isSaved) {
+    input.idleClock.restart(browserPageId, win.webContents, onIdle)
+    return
+  }
+  const guest = win.webContents
+  const canClose = (): boolean =>
+    input.isCurrent() &&
+    input.isEnabled() &&
+    !win.isDestroyed() &&
+    win.webContents === guest &&
+    !input.idleClock.isWaiting(browserPageId) &&
+    !rendererPublicationThrottle.isLeased(guest) &&
+    isSaved({ browserPageId, worktreeId }) &&
+    !mustKeepOffscreenPage(browserPageId, guest, {
+      browserManager: input.browserManager,
+      bridge: input.bridge
+    }) &&
+    !browserGuestShowsFormPost(guest)
+  if (!canClose()) {
+    input.idleClock.restart(browserPageId, win.webContents, onIdle)
+    return
+  }
+  let entries: Electron.NavigationEntry[]
+  let index: number
+  const controller = new AbortController()
+  input.unloadProbes.set(browserPageId, controller)
+  let committed = false
+  const restart = (): void => {
+    if (input.isCurrent() && !win.isDestroyed()) {
+      input.idleClock.restart(browserPageId, guest, onIdle)
+    }
+  }
+  void attemptBrowserGuestUnload(guest, {
+    signal: controller.signal,
+    onRetryableAbort: restart,
+    prepare: (signal) => {
+      const history = guest.navigationHistory
+      entries = redactBrowserHistorySnapshot(history.getAllEntries())
+      index = history.getActiveIndex()
+      return refreshBrowserGuestDiscardProtection(guest, signal)
+    },
+    canClose,
+    onDestroyed: () => {
+      if (!input.isCurrent()) {
+        return
+      }
+      committed = true
+      // Tabs closed while freed never come back through this backend; drop their history here.
+      for (const [pageId, page] of input.freedPages) {
+        if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
+          input.freedPages.delete(pageId)
+        }
+      }
+      input.freedPages.set(browserPageId, { worktreeId, entries, index })
+      // Downloads outlive the page, as they do when its renderer dies.
+      input.releasePage(browserPageId)
+    }
+  }).then((outcome) => {
+    if (input.unloadProbes.get(browserPageId) === controller) {
+      input.unloadProbes.delete(browserPageId)
+    }
+    if (outcome === 'destroyed' && committed) {
+      noteBrowserPageGuestEvicted(browserPageId)
+    }
+    if (outcome === 'failed') {
+      restart()
+    }
+  })
 }

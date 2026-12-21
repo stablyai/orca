@@ -10,9 +10,18 @@ import {
 import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { pendingSelectionTabId, withoutPendingTabId } from './tabs/pending-session-selection'
 import type { useMobileSessionTabSwitching } from './tabs/use-mobile-session-tab-switching'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
+
+export type OpenMobileNativeSessionOptions = {
+  /** A tab whose optimistic activation failed; skip it in local inventory and selection pinning. */
+  failedTabId?: string
+  /** Returns true when a newer pane navigation request supersedes this open. */
+  isCancelled?: () => boolean
+}
 
 export function useMobileStructuredSessionOpening(
   scope: Pick<
@@ -23,6 +32,7 @@ export function useMobileStructuredSessionOpening(
     | 'connState'
     | 'showToast'
     | 'switchSessionTab'
+    | 'tabSwitchSeqRef'
     | 'activeSessionTabIdRef'
     | 'selectedSessionTabIdRef'
     | 'pendingSelectionRef'
@@ -49,10 +59,25 @@ export function useMobileStructuredSessionOpening(
     }
   }, [owner])
   return useCallback(
-    async (source: StructuredSessionOpenSource) => {
+    async (source: StructuredSessionOpenSource, options?: OpenMobileNativeSessionOptions) => {
+      if (!client || connState !== 'connected' || client.getState() !== 'connected') {
+        return
+      }
       const ticket = ++attempt.current
+      const switchSeq = ++scope.tabSwitchSeqRef.current
+      const failedTabId = options?.failedTabId
+      if (failedTabId && pendingSelectionTabId(scope.pendingSelectionRef.current) === failedTabId) {
+        scope.pendingSelectionRef.current = withoutPendingTabId(scope.pendingSelectionRef.current)
+      }
+      if (failedTabId && scope.selectedSessionTabIdRef.current === failedTabId) {
+        scope.selectedSessionTabIdRef.current = null
+      }
       const sourceId = scope.activeSessionTabIdRef.current
-      if (sourceId && scope.sessionTabsRef.current.some((tab) => tab.id === sourceId)) {
+      if (
+        sourceId &&
+        sourceId !== failedTabId &&
+        scope.sessionTabsRef.current.some((tab) => tab.id === sourceId)
+      ) {
         scope.selectedSessionTabIdRef.current = sourceId
       }
       const selected = scope.selectedSessionTabIdRef.current
@@ -60,11 +85,12 @@ export function useMobileStructuredSessionOpening(
       const current = () =>
         live.current === owner &&
         ticket === attempt.current &&
+        !options?.isCancelled?.() &&
+        scope.tabSwitchSeqRef.current === switchSeq &&
         scope.pendingSelectionRef.current === pending &&
-        scope.selectedSessionTabIdRef.current === selected
-      if (!client || connState !== 'connected') {
-        return
-      }
+        (selected === null && failedTabId !== undefined
+          ? true
+          : scope.selectedSessionTabIdRef.current === selected)
       const result = await openMobileStructuredSession({
         client,
         source,
@@ -72,7 +98,7 @@ export function useMobileStructuredSessionOpening(
         inventory: {
           worktreeId,
           tabs: scope.sessionTabsRef.current.flatMap((tab) =>
-            tab.type === 'agent-session'
+            tab.type === 'agent-session' && tab.id !== failedTabId
               ? [{ id: tab.id, sessionId: tab.sessionId, agent: tab.agent }]
               : []
           )
@@ -82,7 +108,7 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if (result.kind === 'opened') {
-        if (result.target.worktreeId !== worktreeId) {
+        if (!worktreeIdsEqual(result.target.worktreeId, worktreeId)) {
           router.push(mobileStructuredSessionHref(hostId, result.target))
         } else if (isStructuredAgentId(result.tab.agent)) {
           const existing = scope.sessionTabsRef.current.find((tab) => tab.id === result.tab.id)

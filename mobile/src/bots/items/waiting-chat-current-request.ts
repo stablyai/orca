@@ -20,6 +20,7 @@ import type {
   StructuredQuestionItem
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 
 export type WaitingChatRequest = {
   fence: number
@@ -96,14 +97,19 @@ export function readWaitingChatRequest(
 
 const noSubscription = (): (() => void) => () => {}
 
-/** The chat's prompt as last read; null until read, or when the read failed. Reads again only when the
- *  status feed's summary for the session changes. */
+/** The chat's prompt for its current status; null while loading a replacement, on failure, or when
+ *  the host does not support currentRequests. */
 export function useWaitingChatRequest(
   client: RpcClient | null,
   sessionId: string
 ): WaitingChatRequest | null {
-  const capabilities = useOptionalHostProtocolGates()?.hostCapabilities
-  const statusFeed = structuredAgentSessionHostSupport(capabilities ?? []).statusFeed
+  const gates = useOptionalHostProtocolGates()
+  const relayed = useRouteRelaysCapability(AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY)
+  const statusFeed = structuredAgentSessionHostSupport(gates?.hostCapabilities ?? []).statusFeed
+  const currentRequestsSupported =
+    gates === null
+      ? true
+      : gates.hostCapabilities.includes(AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY) && relayed
   const feed = client && statusFeed ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
     (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
@@ -111,34 +117,48 @@ export function useWaitingChatRequest(
   )
   const readStatus = useCallback(() => feed?.getSnapshot().get(sessionId), [feed, sessionId])
   const status = useSyncExternalStore(subscribe, readStatus, readStatus)
+  const statusKey = status
+    ? JSON.stringify([
+        status.status,
+        status.statusStartedAt ?? null,
+        status.awaitsApproval?.tool ?? null,
+        status.awaitsApproval?.input ?? null,
+        status.awaitsBlockingQuestion?.text ?? null,
+        status.awaitsQuestion?.itemId ?? null
+      ])
+    : ''
   const [read, setRead] = useState<{
+    client: RpcClient
     sessionId: string
+    statusKey: string
     request: WaitingChatRequest | null
   } | null>(null)
+  const matchesCurrent =
+    client !== null &&
+    currentRequestsSupported &&
+    read !== null &&
+    read.client === client &&
+    read.sessionId === sessionId &&
+    read.statusKey === statusKey
+  // Drop stale reads immediately so a capability outage or status flap cannot resurrect a prior prompt.
+  if (read !== null && !matchesCurrent) {
+    setRead(null)
+  }
   useEffect(() => {
-    if (!client) {
+    if (!client || !currentRequestsSupported) {
       return
     }
     const { result, cancel } = readWaitingChatRequest(client, sessionId)
     let current = true
     void result.then(
-      (request) => current && setRead({ sessionId, request }),
-      () => current && setRead({ sessionId, request: null })
+      (request) => current && setRead({ client, sessionId, statusKey, request }),
+      () => current && setRead({ client, sessionId, statusKey, request: null })
     )
     return () => {
       current = false
       cancel()
     }
-  }, [
-    client,
-    sessionId,
-    status?.status,
-    status?.statusStartedAt,
-    status?.awaitsApproval?.tool,
-    status?.awaitsApproval?.input,
-    status?.awaitsBlockingQuestion?.text,
-    status?.awaitsQuestion?.itemId
-  ])
-  // A row keeps its last read while the next lands, so its answers don't blink.
-  return read?.sessionId === sessionId ? read.request : null
+  }, [client, sessionId, statusKey, currentRequestsSupported])
+  // Never keep a prior prompt visible once status, session or client moved on.
+  return matchesCurrent ? read.request : null
 }

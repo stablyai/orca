@@ -74,28 +74,6 @@ export function laterVersion(running: string, convertedBy: string | null): boole
   )
 }
 
-/** The WAL a saved retirement proved absorbed, so a removal cut short after the main file can finish. */
-export function absorbedWal(
-  saved: string | null
-): { size: string; ino?: string; mtimeNs?: string } | undefined {
-  try {
-    const record: unknown = saved ? JSON.parse(saved) : null
-    if (!isRecord(record) || record.phase !== 'retiring' || typeof record.proof !== 'string') {
-      return undefined
-    }
-    const proof: unknown = JSON.parse(record.proof)
-    const wal = isRecord(proof) && isRecord(proof.wal) ? proof.wal : undefined
-    return wal?.kind === 'nonempty' &&
-      typeof wal.size === 'string' &&
-      typeof wal.ino === 'string' &&
-      typeof wal.mtimeNs === 'string'
-      ? { size: wal.size, ino: wal.ino, mtimeNs: wal.mtimeNs }
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** This store saved that it was deleting the original: written durably before the unlink. */
 export function deletedBefore(saved: string | null): boolean {
   try {
@@ -171,6 +149,7 @@ export function provenOutcome(
 ): Partial<LegacyJournalRetirementOutcome> {
   return {
     outcome,
+    ...(outcome === 'delete_failed' ? { delete_step: 'helper', delete_errno: 'other' } : {}),
     // Counts that cover every page; a walk resumed from progress without them covers fewer.
     completeness: proven.whole ? 'complete' : 'partial',
     cumulative: proven.whole && proven.counts !== null,
@@ -179,6 +158,14 @@ export function provenOutcome(
     sourceBytes: sourceBytes(observation),
     activeMs
   }
+}
+
+export function createLegacyRetirementHold(
+  layout: JournalLegacyProof['layout'],
+  { proof, store }: LegacyProofObservation,
+  { counts, whole }: JournalLegacyProof['walked']
+): LegacySourceHeld {
+  return { version: 2, phase: 'held', layout, proof, store, counts, whole }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -93,7 +93,12 @@ type GitOutcome = { rows: GitWorktreeInfo[] } | { error: unknown }
 type Order = 'runtime-started' | 'desktop-started'
 
 /** Both readers share one `git worktree list`; returns what the sidebar listing reports. */
-async function listWhileGitSettles(repo: Repo, order: Order, outcome: GitOutcome) {
+async function listWhileGitSettles(
+  repo: Repo,
+  order: Order,
+  outcome: GitOutcome,
+  readAgain = false
+) {
   const { startRuntimeRead, startDesktopRead, settleGit } = setup(repo)
   let runtimeRead: Promise<unknown>
   let desktopRead: ReturnType<typeof startDesktopRead>
@@ -116,6 +121,10 @@ async function listWhileGitSettles(repo: Repo, order: Order, outcome: GitOutcome
   expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(1)
   if (!desktop || 'providerAbortStatus' in desktop) {
     throw new Error('the sidebar listing was superseded or aborted')
+  }
+  if (readAgain) {
+    expect(await startDesktopRead()).toMatchObject({ authoritative: false })
+    expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(1)
   }
   return desktop
 }
@@ -180,11 +189,16 @@ describe('scan failure cause across runtime and desktop catalog readers', () => 
     })
   })
 
-  it('keeps a confirmed non-repository an authoritative empty listing, not a failure', async () => {
-    const result = await listWhileGitSettles(freshRepo(), 'runtime-started', {
-      error: gitExitError('fatal: not a git repository (or any of the parent directories): .git')
-    })
-    expect(result).toMatchObject({ authoritative: true, worktrees: [] })
-    expect(result.unavailableReason).toBeUndefined()
+  it('reuses the non-authoritative result when the repository may be unmounted', async () => {
+    const result = await listWhileGitSettles(
+      freshRepo(),
+      'runtime-started',
+      {
+        error: gitExitError('fatal: not a git repository (or any of the parent directories): .git')
+      },
+      true
+    )
+    expect(result).toMatchObject({ authoritative: false, source: 'metadata-fallback' })
+    expect(result.unavailableReason).toContain('not a git repository')
   })
 })

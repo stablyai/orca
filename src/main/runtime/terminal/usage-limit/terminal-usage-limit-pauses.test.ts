@@ -40,7 +40,10 @@ function rig(pins: Record<string, string> = { 'repo::wt-1': 'acct-a' }) {
   return { pauses, send, at: (time: number) => (now = time) }
 }
 
-const limited = event('StopFailure', { claudeStopFailure: 'rate_limit', turnEndedAt: 1 })
+const limited = event('StopFailure', {
+  payload: { mainAgent: { failure: { error: 'rate_limit' } } } as never,
+  turnEndedAt: 1
+})
 
 describe('TerminalUsageLimitPauses', () => {
   it('continues a pinned terminal once, after its account resets', async () => {

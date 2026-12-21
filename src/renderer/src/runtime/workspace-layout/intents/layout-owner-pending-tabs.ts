@@ -3,8 +3,11 @@
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
 
-/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
-type PendingAsk = { kind: 'open'; groupId?: string } | { kind: 'close'; cleansFile?: true }
+/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it;
+ *  `wrapsTab`: a placement awaiting another pending tab's outcome, drawing no tab itself. */
+type PendingAsk =
+  | { kind: 'open'; groupId?: string; wrapsTab?: true }
+  | { kind: 'close'; cleansFile?: true }
 
 type PendingTab = {
   worktreeId: string
@@ -110,6 +113,38 @@ export function hasPendingEntityTab(worktreeId: string | null, entityId: string)
   return worktreeId === null
     ? Boolean(workspaces?.size)
     : Boolean(workspaces?.get(worktreeId)?.size)
+}
+
+/** Whether this workspace is still opening a tab showing this entity. */
+export function isEntityOpenPending(worktreeId: string, entityId: string): boolean {
+  for (const tabId of byEntity.get(entityId)?.get(worktreeId) ?? []) {
+    if (pending.get(tabId)?.ask.kind === 'open') {
+      return true
+    }
+  }
+  return false
+}
+
+/** Whether every tab still pending for this entity is an open whose drawn tab a frame now removes:
+ *  main replaced it before answering, so no pending ask still needs the entity's record. */
+export function pendingOpensAllRemoved(
+  entityId: string,
+  removedTabIds: ReadonlySet<string>
+): boolean {
+  let removed = false
+  for (const tabIds of byEntity.get(entityId)?.values() ?? []) {
+    for (const tabId of tabIds) {
+      const ask = pending.get(tabId)?.ask
+      if (ask?.kind === 'open' && ask.wrapsTab) {
+        continue
+      }
+      if (ask?.kind !== 'open' || !removedTabIds.has(tabId)) {
+        return false
+      }
+      removed = true
+    }
+  }
+  return removed
 }
 
 /** Snapshot once for a batch that tests many content records. */

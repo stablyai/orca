@@ -7,18 +7,19 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { withNativeChatCutTurnNotices } from '../../../../../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { useNativeChatContextClearFloor } from '../../conversation/projection/use-native-chat-context-clear-floor'
 import { useStructuredAgentSessionMessages } from '../../conversation/projection/use-structured-agent-session-messages'
-import type { NativeChatOlderPageResult } from '../../viewport/history/native-chat-pagination'
-import type { useStructuredAgentSessionTranscriptPending } from './delivery/use-structured-agent-session-transcript-pending'
+import type { StructuredAgentSessionLoadOlder } from './read/structured-agent-session-read-owner-contract'
+import { useStructuredAgentSessionTranscriptPending } from './delivery/use-structured-agent-session-transcript-pending'
 import { useStructuredAgentSessionHistoryWindow } from './read/use-structured-agent-session-history-window'
 
 type TranscriptPending = ReturnType<typeof useStructuredAgentSessionTranscriptPending>
+type PendingInputs = Parameters<typeof useStructuredAgentSessionTranscriptPending>
 const NO_PENDING: TranscriptPending = []
 
 type Paging = {
   hasOlder: boolean
   loadingOlder: boolean
   olderHistoryGeneration: number
-  loadOlder: () => Promise<NativeChatOlderPageResult>
+  loadOlder: StructuredAgentSessionLoadOlder
 }
 
 /** The rows the transcript draws: the live tail with its pending sends, or an older window alone. */
@@ -34,23 +35,35 @@ export function useStructuredAgentSessionTranscript({
   epoch: string | null
   agentName: string
   live: Paging & {
-    items: readonly AgentJournalRenderItem[]
-    submissions: AgentJournalSubmission[]
-    pending: TranscriptPending
+    chat: PendingInputs[0] & {
+      journalItems: readonly AgentJournalRenderItem[]
+      submissions: AgentJournalSubmission[]
+    }
+    sends: PendingInputs[1]
+    isWorking: boolean
+    /** A shared agent's held messages, drawn after the sends. */
+    held: PendingInputs[3]
   }
 }) {
+  const { chat } = live
+  const pending = useStructuredAgentSessionTranscriptPending(
+    chat,
+    live.sends,
+    live.isWorking,
+    live.held
+  )
   const window = useStructuredAgentSessionHistoryWindow(target, sessionId, epoch)
   const shown = window.state
-  const contextClear = useNativeChatContextClearFloor(epoch, shown?.items ?? live.items)
+  const contextClear = useNativeChatContextClearFloor(epoch, shown?.items ?? chat.journalItems)
   // Project since the latest /clear and add a notice only for cut turns without an explaining row.
   const transcriptItems = useMemo(
     () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
     [agentName, contextClear.rows]
   )
-  const submissions = shown?.submissions ?? live.submissions
+  const submissions = shown?.submissions ?? chat.submissions
   const messages = useStructuredAgentSessionMessages(
     transcriptItems,
-    shown ? NO_PENDING : live.pending,
+    shown ? NO_PENDING : pending,
     submissions
   )
   const paging: Paging = shown

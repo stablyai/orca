@@ -1,6 +1,8 @@
 import { rateLimitSpentUntil } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { AgentHookEventPayload } from '../../../../shared/agent-hook-listener/listener-event'
+import { hostWorktreePin } from '../../../../shared/worktree-account-pin-settings'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 
 /** Worker accounts (#9496): what a paused terminal needs from the runtime. */
@@ -24,9 +26,8 @@ type PauseEvent = Pick<
   | 'hookEventName'
   | 'toolAgentId'
   | 'isReplay'
-  | 'claudeStopFailure'
   | 'turnEndedAt'
->
+> & { payload?: Pick<AgentHookEventPayload['payload'], 'mainAgent'> }
 
 type Pause = {
   accountId: string
@@ -75,7 +76,10 @@ export class TerminalUsageLimitPauses {
       return
     }
     const pause = this.pauses.get(event.paneKey)
-    if (event.hookEventName === 'StopFailure' && event.claudeStopFailure === 'rate_limit') {
+    if (
+      event.hookEventName === 'StopFailure' &&
+      event.payload?.mainAgent?.failure?.error === 'rate_limit'
+    ) {
       const accountId = this.deps.pinnedAccount(event.worktreeId)
       const repeated = pause?.turnEndedAt !== undefined && pause.turnEndedAt === event.turnEndedAt
       if (accountId && !repeated) {
@@ -154,13 +158,12 @@ type PauseRuntime = {
     prompt: string,
     options: { inputKind: 'driving'; onPermission: 'refuse'; acceptQueued: true }
   ): Promise<{ accepted: boolean }>
-  readSettings(): { claudeAccountPinsByWorktree?: Record<string, string> }
+  readSettings(): object
   usageRateLimits(): Pick<
     RateLimitService,
     | 'usageReadingAccount'
-    | 'usageReading'
+    | 'cachedAccountUsage'
     | 'requestUsageReading'
-    | 'inactiveClaudeAccountRateLimits'
     | 'fetchInactiveClaudeAccountsOnOpen'
   > | null
 }
@@ -178,15 +181,13 @@ export function attachTerminalUsageLimitPauses(
   const isSelected = (accountId: string) =>
     runtime.usageRateLimits()?.usageReadingAccount('claude')?.provenance === `profile:${accountId}`
   const pauses = new TerminalUsageLimitPauses({
-    pinnedAccount: (worktreeId) => runtime.readSettings().claudeAccountPinsByWorktree?.[worktreeId],
+    pinnedAccount: (worktreeId) => hostWorktreePin(runtime.readSettings(), 'claude', worktreeId),
+    // The reading each account's own slot names, selected or not.
     reading: (accountId) => {
-      const service = runtime.usageRateLimits()
-      if (!service) {
-        return null
-      }
-      return isSelected(accountId)
-        ? ok(service.usageReading('claude'))
-        : ok(service.inactiveClaudeAccountRateLimits(accountId))
+      const usage = runtime.usageRateLimits()?.cachedAccountUsage('claude', true)
+      return usage
+        ? ok(getObservedAccountUsage(usage, { accountId, runtime: 'host', wslDistro: null }))
+        : null
     },
     requestReading: (accountId) => {
       const service = runtime.usageRateLimits()

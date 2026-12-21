@@ -1,14 +1,21 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import {
+  openProjectWindowCreateComposer,
+  openWorkspaceWindowCreateComposer
+} from '@/lib/workspace/creation/project-window-create-target'
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
+import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -18,7 +25,7 @@ function AddProjectButton({
   onMenuOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
   const label = t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')
   const handleOpenEntryRequest = useCallback(
     (entryRequest: AddRepoDialogEntryRequest) => {
@@ -38,10 +45,9 @@ function AddProjectButton({
       onOpenEntryRequest={handleOpenEntryRequest}
     >
       <Button
-        variant="ghost"
+        variant="ghost-muted"
         size="icon-xs"
         type="button"
-        className="text-muted-foreground"
         aria-label={label}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
@@ -52,28 +58,37 @@ function AddProjectButton({
 }
 
 function NewWorkspaceButton({
-  preserveWorkspaceBoardOpen
+  preserveWorkspaceBoardOpen,
+  projectScoped = false,
+  windowScoped = false
 }: {
   preserveWorkspaceBoardOpen: boolean
+  projectScoped?: boolean
+  windowScoped?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   // Show the primary create shortcut so aliases do not crowd the tooltip.
   const shortcutLabel = formatOptionalPrimaryShortcutLabel('workspace.create', keybindings)
   const label = t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
 
   const handleCreateWorkspace = useCallback(() => {
+    if (projectScoped && openProjectWindowCreateComposer('sidebar')) {
+      return
+    }
+    if (windowScoped && openWorkspaceWindowCreateComposer('sidebar')) {
+      return
+    }
     openWorkspaceCreationComposerWithTourHandoff()
-  }, [])
+  }, [projectScoped, windowScoped])
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant="ghost"
+          variant="ghost-muted"
           size="icon-xs"
           type="button"
-          className="text-muted-foreground"
           aria-label={label}
           data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
           data-contextual-tour-target="workspace-create-control"
@@ -94,18 +109,34 @@ export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
   inboxShowing = false,
-  activityOptionsTarget
+  activityOptionsTarget,
+  projectScoped = false,
+  windowScoped = false,
+  activityBell
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
   /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  projectScoped?: boolean
+  windowScoped?: boolean
+  /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
+  activityBell?: React.ReactNode
 }): React.JSX.Element {
+  const hideAddProject = projectScoped || windowScoped
   const openMenusRef = useRef({ options: false, addProject: false })
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [addProjectOpen, setAddProjectOpen] = useState(false)
+  const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open
+      if (menu === 'options') {
+        setOptionsOpen(open)
+      } else {
+        setAddProjectOpen(open)
+      }
       onWorkspaceBoardMenuOpenChange(
         openMenusRef.current.options || openMenusRef.current.addProject
       )
@@ -113,15 +144,25 @@ export function SidebarHeaderActions({
     [onWorkspaceBoardMenuOpenChange]
   )
 
+  const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen
+  const reveal = cn(
+    SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+    'can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100',
+    actionsPinned && 'can-hover:opacity-100'
+  )
   return (
-    <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
+    <div
+      className="flex shrink-0 items-center gap-0.5"
+      data-sidebar-header-actions=""
+      data-sidebar-actions-open={actionsPinned || undefined}
+    >
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.
         className={
           inboxShowing
             ? 'flex h-6 shrink-0 items-center gap-1'
-            : 'flex size-6 shrink-0 items-center'
+            : cn('flex size-6 shrink-0 items-center', reveal)
         }
       >
         {agentsViewActive ? null : (
@@ -133,11 +174,23 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
-          <AddProjectButton
-            preserveWorkspaceBoardOpen
-            onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-          />
-          <NewWorkspaceButton preserveWorkspaceBoardOpen />
+          {/* The activity view lists agents, not projects. */}
+          {hideAddProject || agentsViewActive ? null : (
+            <div className={cn('flex shrink-0 items-center', reveal)}>
+              <AddProjectButton
+                preserveWorkspaceBoardOpen
+                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+              />
+            </div>
+          )}
+          <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
+            {activityBell}
+            <NewWorkspaceButton
+              preserveWorkspaceBoardOpen
+              projectScoped={projectScoped}
+              windowScoped={windowScoped}
+            />
+          </div>
         </>
       )}
     </div>

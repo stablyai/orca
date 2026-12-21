@@ -54,6 +54,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const activeSessionTabIdRef = useRef<string | null>(null)
   // Preserve an explicit phone tab pick while a host snapshot is transiently incomplete.
   const selectedSessionTabIdRef = useRef<string | null>(null)
+  const tabSwitchSeqRef = useRef(0)
   const [markdownDocs, setMarkdownDocs] = useState<Map<string, MarkdownDocState>>(new Map())
   const markdownDocsRef = useRef<Map<string, MarkdownDocState>>(new Map())
   const [fileDocs, setFileDocs] = useState<Map<string, FileDocState>>(new Map())
@@ -84,7 +85,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [renameTarget, setRenameTarget] = useState<MobileSessionRenameTarget | null>(null)
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
-  const [smartRailEnabled, setSmartRailEnabled] = useState(false)
+  const [smartRailEnabled, setSmartRailEnabled] = useState(true)
+  const [toolbarItemIds, setToolbarItemIds] = useState<string[] | undefined>(undefined)
   const [visibleBuiltInIds, setVisibleBuiltInIds] = useState<string[]>(
     getDefaultTerminalAccessoryBuiltInIds
   )
@@ -138,6 +140,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setActiveSessionTabId,
     activeSessionTabIdRef,
     selectedSessionTabIdRef,
+    tabSwitchSeqRef,
     markdownDocs,
     setMarkdownDocs,
     markdownDocsRef,
@@ -181,6 +184,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDirectionPadEnabled,
     smartRailEnabled,
     setSmartRailEnabled,
+    toolbarItemIds,
+    setToolbarItemIds,
     visibleBuiltInIds,
     setVisibleBuiltInIds,
     showCustomKeyModal,

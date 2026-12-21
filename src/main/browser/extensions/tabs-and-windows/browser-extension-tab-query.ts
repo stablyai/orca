@@ -24,6 +24,7 @@ export type OrcaTabQueryContext = {
   windowTypeById: ReadonlyMap<number, string>
 }
 
+const WINDOW_ID_NONE = -1
 const WINDOW_ID_CURRENT = -2
 
 function windowMatches(
@@ -52,7 +53,7 @@ export function matchesOrcaTabQuery(
   if (!windowMatches(query.lastFocusedWindow, tab.windowId, context.lastFocusedWindowId)) {
     return false
   }
-  if (query.windowId !== undefined) {
+  if (query.windowId !== undefined && query.windowId !== WINDOW_ID_NONE) {
     const wanted = query.windowId === WINDOW_ID_CURRENT ? context.callerWindowId : query.windowId
     if (tab.windowId !== wanted) {
       return false
@@ -89,9 +90,9 @@ export function matchesDiscardedTabNativeQuery(
   query: Record<string, unknown>
 ): boolean {
   const urlPatterns =
-    typeof query.url === 'string' ? [query.url] : Array.isArray(query.url) ? query.url : null
+    typeof query.url === 'string' ? [query.url] : Array.isArray(query.url) ? query.url : []
   if (
-    urlPatterns &&
+    urlPatterns.length > 0 &&
     !urlPatterns.some(
       (pattern) =>
         typeof pattern === 'string' &&
@@ -103,6 +104,7 @@ export function matchesDiscardedTabNativeQuery(
   }
   if (
     typeof query.title === 'string' &&
+    query.title !== '' &&
     (tab.title === undefined || !matchesChromiumPattern(tab.title, query.title))
   ) {
     return false

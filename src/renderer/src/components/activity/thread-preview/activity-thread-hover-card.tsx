@@ -174,6 +174,7 @@ function ActivityThreadHoverCardContent({
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
     linkedGiteaPR: review.linkedGiteaPR,
     newCardStyle: foundation.newCardStyle,
+    newCardStyleV2: foundation.newCardStyleV2,
     compactCards: foundation.compactCards,
     cardDetails: foundation.cardDetails,
     agentActivityDisplayMode: foundation.agentActivityDisplayMode,
@@ -288,7 +289,10 @@ function ActivityThreadHoverCardContent({
 
         {/* Ports */}
         {foundation.workspacePorts.length > 0 && (
-          <WorktreeCardPortsDetails ports={foundation.workspacePorts} />
+          <WorktreeCardPortsDetails
+            ports={foundation.workspacePorts}
+            runtimeTarget={foundation.workspacePortTarget}
+          />
         )}
       </SelectedTextCopyMenu>
     </HoverCardContent>

@@ -1,17 +1,52 @@
 // An answer given on a Needs you row: the row hides at once and the answer waits out its Undo toast,
 // since no host can take an approval, a comment or a decline back. It goes early when another answer is
 // held, the list stops showing, a row opens what it asked, or the app goes to the background. A failed
-// send brings the row back with why; a sent one keeps it hidden until the reads move on.
+// send brings the row back with why; a sent one keeps it hidden until the reads move on or a newer
+// approval opens for the same worker.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
+import { recomputeOn } from '../../hooks/recompute-on'
+import {
+  getWorkerApprovalStreamsVersion,
+  openWorkerApprovalsForDispatch,
+  subscribeWorkerApprovalStreams
+} from './worker-approval-stream-store'
 
 /** What went wrong ('' when the send said so itself); null once the host took it. */
 export type NeedsYouSend = () => Promise<string | null>
 
-/** Holds one answer: what its toast says, and the send that goes once its Undo has passed. */
-export type NeedsYouAnswer = (toast: string, send: NeedsYouSend) => void
+/** Identifies a specific worker approval so a second prompt at the same timestamp shows immediately. */
+export type HeldWorkerApproval = {
+  approvalId: string
+  coordinatorSessionId: string
+  dispatchId: string
+}
 
-type Entry = { sent: boolean; send: NeedsYouSend; timer?: ReturnType<typeof setTimeout> }
+export type HoldNeedsYouAnswerOptions = {
+  workerApproval?: HeldWorkerApproval
+}
+
+/** Holds one answer: what its toast says, and the send that goes once its Undo has passed. */
+export type NeedsYouAnswer = (
+  toast: string,
+  send: NeedsYouSend,
+  options?: HoldNeedsYouAnswerOptions
+) => void
+
+export type NeedsYouWorkerTarget = { coordinator: string; dispatchId: string }
+
+type Entry = {
+  askKey: string
+  sent: boolean
+  send: NeedsYouSend
+  timer?: ReturnType<typeof setTimeout>
+  workerApproval?: HeldWorkerApproval
+}
+
+type HeldSnapshot = {
+  direct: ReadonlySet<string>
+  workerApprovals: ReadonlyMap<string, ReadonlySet<string>>
+}
 
 /** As long as a toast with an action shows. */
 export const NEEDS_YOU_HOLD_MS = 5_000
@@ -19,49 +54,102 @@ export const NEEDS_YOU_HOLD_MS = 5_000
 const SENT_HIDE_MS = 30_000
 const OPEN_WAIT_MS = 4_000
 
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const entries = new Map<string, Entry>()
-let held: ReadonlySet<string> = new Set()
+let heldSnapshot: HeldSnapshot = { direct: new Set(), workerApprovals: new Map() }
+let heldCoordinators: readonly string[] = []
 const listeners = new Set<() => void>()
 const inFlight = new Set<Promise<void>>()
 let appState: unknown
 let pendingOpen: (() => void) | null = null
-// The lists showing, latest last; a failure while none shows waits for the next one.
+// The lists showing, latest last; a failure while none shows or while another Undo is active waits.
 const owners: ((message: string) => void)[] = []
 let missed: string | null = null
+let holding = false
+
+function hasUnsentEntries(): boolean {
+  for (const entry of entries.values()) {
+    if (!entry.sent) {
+      return true
+    }
+  }
+  return false
+}
+
+function deliverDeferredFailure(): void {
+  if (missed === null || holding || hasUnsentEntries()) {
+    return
+  }
+  const show = owners.at(-1)
+  if (show) {
+    const message = missed
+    missed = null
+    show(message)
+  }
+}
 
 function changed(): void {
-  held = new Set(entries.keys())
+  const direct = new Set<string>()
+  const workerApprovals = new Map<string, Set<string>>()
+  const coordinators = new Set<string>()
+  for (const entry of entries.values()) {
+    if (entry.workerApproval) {
+      let ids = workerApprovals.get(entry.askKey)
+      if (!ids) {
+        ids = new Set()
+        workerApprovals.set(entry.askKey, ids)
+      }
+      ids.add(entry.workerApproval.approvalId)
+      coordinators.add(entry.workerApproval.coordinatorSessionId)
+    } else {
+      direct.add(entry.askKey)
+    }
+  }
+  heldSnapshot = { direct, workerApprovals }
+  const nextCoordinators = [...coordinators]
+  if (
+    nextCoordinators.length !== heldCoordinators.length ||
+    nextCoordinators.some((id, index) => id !== heldCoordinators[index])
+  ) {
+    heldCoordinators = nextCoordinators
+  }
   listeners.forEach((listener) => listener())
 }
 
-function drop(key: string, entry: Entry): boolean {
-  if (entries.get(key) !== entry) {
+function drop(entryKey: string, entry: Entry): boolean {
+  if (entries.get(entryKey) !== entry) {
     return false
   }
   clearTimeout(entry.timer)
-  entries.delete(key)
+  entries.delete(entryKey)
   changed()
   return true
 }
 
-function commit(key: string, entry: Entry): void {
+function commit(entryKey: string, entry: Entry): void {
   if (entry.sent) {
     return
   }
   clearTimeout(entry.timer)
   entry.sent = true
+  // Once no unsent Undo window remains, surface any failure deferred from an earlier flushed answer.
+  deliverDeferredFailure()
   const sending = entry
     .send()
     .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
     .then((failure) => {
       if (failure === null) {
-        entry.timer = setTimeout(() => drop(key, entry), SENT_HIDE_MS)
-      } else if (drop(key, entry) && failure) {
-        const show = owners.at(-1)
-        if (show) {
-          show(failure)
-        } else {
+        entry.timer = setTimeout(() => drop(entryKey, entry), SENT_HIDE_MS)
+      } else if (drop(entryKey, entry) && failure) {
+        if (holding || hasUnsentEntries()) {
           missed = failure
+        } else {
+          const show = owners.at(-1)
+          if (show) {
+            show(failure)
+          } else {
+            missed = failure
+          }
         }
       }
     })
@@ -71,25 +159,48 @@ function commit(key: string, entry: Entry): void {
 
 /** Sends every held answer now; resolves once every send in flight has settled. */
 export function flushNeedsYouAnswers(): Promise<void> {
-  entries.forEach((entry, key) => commit(key, entry))
+  entries.forEach((entry, entryKey) => commit(entryKey, entry))
   return Promise.all(inFlight).then(() => undefined)
 }
 
 /** `key` names the ask answered; false from `undo` once it has gone. */
-export function holdNeedsYouAnswer(key: string, send: NeedsYouSend): { undo: () => boolean } {
-  // The toast that offered their Undo is replaced.
-  void flushNeedsYouAnswers()
-  // Inactive alone (a system sheet over the app) keeps the Undo.
-  appState ??= AppState.addEventListener('change', (state) => {
-    if (state === 'background') {
-      void flushNeedsYouAnswers()
+export function holdNeedsYouAnswer(
+  key: string,
+  send: NeedsYouSend,
+  options?: HoldNeedsYouAnswerOptions
+): { undo: () => boolean } {
+  const entryKey = options?.workerApproval ? `${key}#${options.workerApproval.approvalId}` : key
+  holding = true
+  let entry: Entry
+  try {
+    // The toast that offered their Undo is replaced.
+    void flushNeedsYouAnswers()
+    // Inactive alone (a system sheet over the app) keeps the Undo.
+    appState ??= AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        void flushNeedsYouAnswers()
+      }
+    })
+    const prior = entries.get(entryKey)
+    if (prior) {
+      clearTimeout(prior.timer)
     }
-  })
-  const entry: Entry = { sent: false, send }
-  entry.timer = setTimeout(() => commit(key, entry), NEEDS_YOU_HOLD_MS)
-  entries.set(key, entry)
-  changed()
-  return { undo: () => !entry.sent && drop(key, entry) }
+    entry = { askKey: key, sent: false, send, workerApproval: options?.workerApproval }
+    entry.timer = setTimeout(() => commit(entryKey, entry), NEEDS_YOU_HOLD_MS)
+    entries.set(entryKey, entry)
+    changed()
+  } finally {
+    holding = false
+  }
+  return {
+    undo: () => {
+      if (entry.sent || !drop(entryKey, entry)) {
+        return false
+      }
+      deliverDeferredFailure()
+      return true
+    }
+  }
 }
 
 function subscribe(listener: () => void): () => void {
@@ -97,24 +208,70 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-const readHeld = (): ReadonlySet<string> => held
+const noopSubscribe = (): (() => void) => () => {}
+const zeroVersion = (): number => 0
+const readHeld = (): HeldSnapshot => heldSnapshot
+const readHeldCoordinators = (): readonly string[] => heldCoordinators
+
+/** True while an ask is hidden by a held/sent answer; a worker with another open approval shows immediately. */
+export function isNeedsYouAskHidden(
+  askKey: string,
+  worker: NeedsYouWorkerTarget | null,
+  snapshot: HeldSnapshot = heldSnapshot
+): boolean {
+  if (snapshot.direct.has(askKey)) {
+    return true
+  }
+  const heldIds = snapshot.workerApprovals.get(askKey)
+  if (!heldIds || heldIds.size === 0) {
+    return false
+  }
+  if (!worker) {
+    return true
+  }
+  const open = openWorkerApprovalsForDispatch(worker.coordinator, worker.dispatchId)
+  return !open.some(({ approval }) => !heldIds.has(approval.approvalId))
+}
 
 /** `list` less the asks answered here; the same array while none of them is. */
 export function useNeedsYouUnanswered<T>(
   list: readonly T[],
-  keyOf: (entry: T) => string
+  keyOf: (entry: T) => string,
+  workerOf?: (entry: T) => NeedsYouWorkerTarget | null
 ): readonly T[] {
   const answered = useSyncExternalStore(subscribe, readHeld, readHeld)
-  return useMemo(() => {
-    const shown = list.filter((entry) => !answered.has(keyOf(entry)))
-    return shown.length === list.length ? list : shown
-  }, [list, keyOf, answered])
+  const streamVersion = useSyncExternalStore(
+    workerOf ? subscribeWorkerApprovalStreams : noopSubscribe,
+    workerOf ? getWorkerApprovalStreamsVersion : zeroVersion,
+    workerOf ? getWorkerApprovalStreamsVersion : zeroVersion
+  )
+  return useMemo(
+    () =>
+      recomputeOn([streamVersion], () => {
+        const shown = list.filter(
+          (entry) => !isNeedsYouAskHidden(keyOf(entry), workerOf?.(entry) ?? null, answered)
+        )
+        return shown.length === list.length ? list : shown
+      }),
+    [list, keyOf, workerOf, answered, streamVersion]
+  )
+}
+
+/** Approval ids currently held or recently sent for a worker row's ask key. */
+export function useHeldWorkerApprovalIds(askKey: string): ReadonlySet<string> {
+  const answered = useSyncExternalStore(subscribe, readHeld, readHeld)
+  return answered.workerApprovals.get(askKey) ?? EMPTY_STRING_SET
+}
+
+/** Coordinator sessions with an active held/sent worker approval, so a follow-up prompt is seen at once. */
+export function useHeldWorkerApprovalCoordinators(): readonly string[] {
+  return useSyncExternalStore(subscribe, readHeldCoordinators, readHeldCoordinators)
 }
 
 /** Opens what a row asked once the answers held or going have gone, so it never shows one answered
  *  here; only the latest open waits, and at most a few seconds. */
 export function afterNeedsYouAnswers(open: () => void): void {
-  if (inFlight.size === 0 && [...entries.values()].every((entry) => entry.sent)) {
+  if (inFlight.size === 0 && !hasUnsentEntries()) {
     pendingOpen = null
     open()
     return
@@ -140,12 +297,12 @@ export function useNeedsYouAnswersOwner(
       return
     }
     owners.push(showToast)
-    if (missed !== null) {
-      showToast(missed)
-      missed = null
-    }
+    deliverDeferredFailure()
     return () => {
-      owners.splice(owners.indexOf(showToast), 1)
+      const index = owners.indexOf(showToast)
+      if (index !== -1) {
+        owners.splice(index, 1)
+      }
       pendingOpen = null
       void flushNeedsYouAnswers()
     }

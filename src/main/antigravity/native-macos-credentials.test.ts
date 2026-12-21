@@ -3,6 +3,7 @@ import { runProcess } from '@orca/process-host'
 import {
   AntigravityKeychainAccessError,
   readAntigravityMacOSCredentialPresence,
+  readAntigravityMacOSCredentialPresenceDetail,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential
 } from './native-macos-credentials'
@@ -10,8 +11,8 @@ import {
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 
 // `security find-generic-password` without -w, as macOS 15 prints it (trimmed).
-const attributes = (mdat: string) =>
-  `keychain: "/Users/someone/Library/Keychains/login.keychain-db"\nclass: "genp"\nattributes:\n    "acct"<blob>="antigravity"\n    "mdat"<timedate>=0x00  "${mdat}Z\\000"\n    "svce"<blob>="gemini"\n`
+const attributes = (mdat: string, cdat = '20261127100000') =>
+  `keychain: "/Users/someone/Library/Keychains/login.keychain-db"\nclass: "genp"\nattributes:\n    "acct"<blob>="antigravity"\n    "cdat"<timedate>=0x00  "${cdat}Z\\000"\n    "mdat"<timedate>=0x00  "${mdat}Z\\000"\n    "svce"<blob>="gemini"\n`
 
 function answer(result: { code: number | null; stdout?: string; timedOut?: boolean }) {
   vi.mocked(runProcess).mockResolvedValueOnce({
@@ -38,9 +39,16 @@ it('fingerprints agy’s keychain item from its attributes alone, changing when 
   answer({ code: 44 })
   const first = await readAntigravityMacOSCredentialRevision()
   // mdat counts whole seconds: a write later in 23:54:48 would keep this fingerprint.
-  expect(first).toMatchObject({ stableFrom: Date.UTC(2026, 10, 27, 23, 54, 49), settled: true })
+  expect(first).toMatchObject({
+    createdAt: '20261127100000Z',
+    stableFrom: Date.UTC(2026, 10, 27, 23, 54, 49),
+    settled: true
+  })
   expect((await readAntigravityMacOSCredentialRevision())?.fingerprint).toBe(first?.fingerprint)
-  expect((await readAntigravityMacOSCredentialRevision())?.fingerprint).not.toBe(first?.fingerprint)
+  const refreshed = await readAntigravityMacOSCredentialRevision()
+  expect(refreshed?.fingerprint).not.toBe(first?.fingerprint)
+  // An in-place mdat update keeps cdat unchanged.
+  expect(refreshed?.createdAt).toBe('20261127100000Z')
   expect(await readAntigravityMacOSCredentialRevision()).toBeNull()
   // -w (or -g) would read the secret, which can raise the keychain's access dialog.
   for (const [spec] of vi.mocked(runProcess).mock.calls) {
@@ -62,11 +70,14 @@ it('reports a refused or unanswered keychain write as keychain access, and other
   expect(other).not.toBeInstanceOf(AntigravityKeychainAccessError)
 })
 
-it('reports a locked macOS keychain as locked even when the item attribute lookup succeeds', async () => {
+it('reports a locked macOS keychain as locked even when the item attribute lookup succeeds, and a slow check as timeout', async () => {
   // Locked keychain: find-generic-password without -w still exits 0, so lock status must be checked.
   answer({ code: 0, stdout: attributes('20261127235448') })
   answer({ code: 0, stdout: 'locked\n' })
-  expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
+  expect(await readAntigravityMacOSCredentialPresenceDetail()).toEqual({
+    presence: 'locked',
+    modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
+  })
 
   // Unlocked keychain: reports present and inspects the exact keychain returned by security(1).
   answer({ code: 0, stdout: attributes('20261127235448') })
@@ -76,6 +87,13 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
     program: '/usr/bin/osascript',
     args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
   })
+
+  // A lock check that didn't answer says nothing about the lock, so a later one may pass.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
+  answer({ code: null, timedOut: true })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
 
   // Missing item: exits early as absent without calling osascript.
   vi.mocked(runProcess).mockClear()

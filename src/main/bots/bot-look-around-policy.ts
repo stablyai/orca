@@ -2,6 +2,7 @@
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { CLI_BOOLEAN_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { availableChatAppCommands } from '../../shared/connectors/chat-app-registry'
 import {
   BOT_CLI_PREFIX,
   chainParts,
@@ -36,9 +37,11 @@ export const REPLY_ONLY_REFUSAL = 'A tidy-up only replies: everything it needs i
 /** Read-only commands, by program then subcommand words; the subcommand must come first. */
 const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
   orca: [
-    ['slack', 'find'],
-    ['slack', 'read'],
-    ['slack', 'check'],
+    ...availableChatAppCommands().flatMap((app) => [
+      [app.command!, 'find'],
+      [app.command!, 'read'],
+      [app.command!, 'check']
+    ]),
     ['bot', 'connectors'],
     ['bot', 'list'],
     ['bot', 'chats'],
@@ -174,7 +177,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   const args = rest.slice(path.length)
   const refused = args.find((word) => REFUSED_ARGUMENTS[program]?.(word) === true)
   if (refused !== undefined) {
-    return notARead(`"${refused}" makes "${name}" more than a read`)
+    const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
+    return notARead(`"${label}" makes "${name}" more than a read`)
   }
   if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
     return notARead('"orca bot chats open" changes which tabs are open')
@@ -187,6 +191,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   }
   return null
 }
+
+/** A selector flag, however its part reads: its value may be a pairing credential. */
+const SELECTOR_FLAG = new RegExp(`--(?:${CLI_GLOBAL_VALUE_FLAGS.join('|')})(?![A-Za-z0-9-])`)
 
 /** Why a shell command is not reads the run may make, or null when it is: each part of a chain is
  *  held to the same rules, and one refused part refuses the whole command. */
@@ -203,6 +210,11 @@ export function lookAroundCommandRefusal(
   for (const part of parts) {
     const refusal = partRefusal(part, shell)
     if (refusal !== null) {
+      const selector = SELECTOR_FLAG.exec(part)?.[0]
+      if (selector) {
+        // Named by the flag alone: no refusal may echo the part, or the word a shell check quotes.
+        return notARead(`"${selector}" makes this more than a read of this Orca`)
+      }
       return parts.length > 1 ? `${refusal} Refused part: ${part || '(empty)'}` : refusal
     }
   }
@@ -310,6 +322,7 @@ const READ_ORCHESTRATION_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.workerShow',
   'orchestration.dispatchShow',
+  'orchestration.brief',
   'orchestration.gateList',
   'orchestration.callerShow',
   'orchestration.sessionAddress',

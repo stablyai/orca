@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preflightProfileStateRuntime } from '../../persistence/profile-state/startup/profile-state-runtime-preflight'
 import {
+  ORCAD_RECORD_STARTUP_QUALIFICATION_ENV,
   ORCAD_STARTUP_PREFLIGHT_FLAG,
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
   parseOrcadProfilePreflight,
@@ -17,8 +18,10 @@ import {
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_CANDIDATE_COMMIT_PROOF } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
 import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import { runProcess } from '@orca/process-host'
 import { preflightOrcadNativeRuntime } from '../native-runtime/orcad-runtime-native-preflight'
 import { orcadCompileCacheEnv } from './orcad-compile-cache'
@@ -27,6 +30,7 @@ import {
   discardOrcadStartupQualification,
   isQualifiableOrcadSlot,
   orcadStartupQualificationKey,
+  orcadStartupQualificationUnchangedBy,
   recordOrcadStartupQualification
 } from './orcad-startup-qualification'
 import {
@@ -48,7 +52,7 @@ export async function preflightBundledOrcadStartup(): Promise<boolean> {
   const identity = await readInstalledVersion(directory)
   // Windows' child also proves the process identity table, which depends on host services.
   const key =
-    process.platform === 'win32' || !isQualifiableOrcadSlot(directory)
+    process.platform === 'win32' || !(await isQualifiableOrcadSlot(directory))
       ? null
       : await orcadStartupQualificationKey(directory, identity).catch(() => null)
   if (key && (await consumeOrcadStartupQualification(directory, key))) {
@@ -73,7 +77,7 @@ export async function discardBundledOrcadStartupQualification(): Promise<void> {
   // A record still renaming its marker into place would recreate it after an earlier unlink.
   await markerRecording
   const directory = resolveBundledOrcadSlot()
-  if (process.platform !== 'win32' && isQualifiableOrcadSlot(directory)) {
+  if (process.platform !== 'win32' && (await isQualifiableOrcadSlot(directory))) {
     await discardOrcadStartupQualification(directory)
   }
 }
@@ -91,14 +95,23 @@ function currentOrcadPreflightRuntimeIdentity(): OrcadPreflightRuntimeIdentity {
 
 async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
   const nonce = randomUUID()
+  const compiled = isBunCompiledExecutable()
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ...orcadCompileCacheEnv(directory)
+  }
+  if (compiled) {
+    deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  }
   // Keep disposable SQLite ownership and native state out of the serving process.
   const result = await runProcess({
     program: process.execPath,
-    args: isBunCompiledExecutable()
+    args: compiled
       ? [ORCAD_STARTUP_PREFLIGHT_FLAG, nonce]
       : [join(directory, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_STARTUP_PREFLIGHT_FLAG, nonce],
     // Reuse the serving runtime code cache for this identical bundle.
-    env: { ...process.env, ORCA_BACKGROUND_LAUNCH: '1', ...orcadCompileCacheEnv(directory) },
+    env,
     timeoutMs: ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
     maxOutputBytes: 64 * 1024,
     terminationBarrier: true
@@ -137,37 +150,66 @@ export async function runOrcadProfilePreflight(
 ): Promise<void> {
   const checkedNonce = z.string().uuid().parse(nonce)
   const directory = resolveBundledOrcadSlot()
-  let artifactVersion: string
-  try {
-    artifactVersion = await readOrcadArtifactIdentity(directory)
-  } catch (cause) {
-    throw new OrcadBundledRuntimeError('The bundled Orca artifacts are incomplete or altered', {
-      cause
-    })
-  }
-  const result = await preflightProfileStateRuntime()
   // Host Node rollback launchers do not serve the bundled slot.
-  if (isRunningAsBundledOrcadRuntime(directory)) {
-    await preflightOrcadNativeRuntime(options)
+  const bundled = isRunningAsBundledOrcadRuntime(directory)
+  const fullCheck = async () => {
+    let artifactVersion: string
+    try {
+      artifactVersion = await readOrcadArtifactIdentity(directory)
+    } catch (cause) {
+      throw new OrcadBundledRuntimeError('The bundled Orca artifacts are incomplete or altered', {
+        cause
+      })
+    }
+    const result = await preflightProfileStateRuntime()
+    if (bundled) {
+      await preflightOrcadNativeRuntime(options)
+    }
+    return { artifactVersion, result }
+  }
+  // A stager asks the candidate itself to vouch for the slot it just fully checked.
+  const installed =
+    options.nativeFeatures === true &&
+    process.env[ORCAD_RECORD_STARTUP_QUALIFICATION_ENV] === '1' &&
+    process.platform !== 'win32' &&
+    (await isQualifiableOrcadSlot(directory)) &&
+    bundled
+      ? await readInstalledVersion(directory)
+      : null
+  const { value, key } =
+    installed === null
+      ? { value: await fullCheck(), key: null }
+      : await orcadStartupQualificationUnchangedBy(directory, installed, fullCheck)
+  const { artifactVersion, result } = value
+  const startupQualified = key !== null && artifactVersion === installed
+  if (startupQualified) {
+    await recordOrcadStartupQualification(directory, key)
   }
   const runtimeIdentity = isBunCompiledExecutable()
     ? { runtime: 'bun' as const, runtimeVersion: process.versions.bun ?? process.versions.node }
     : { runtime: 'node' as const, runtimeVersion: process.versions.node }
+  const servedDaemonProbe =
+    options.servedUserDataPath === undefined
+      ? null
+      : await readServedDaemonProbe(options.servedUserDataPath)
   const response: OrcadProfilePreflightResponse = {
     type: 'orca_profile_state_ready',
     nonce: checkedNonce,
     ...runtimeIdentity,
     artifactVersion,
     ...result,
-    ...(options.servedUserDataPath === undefined
-      ? {}
-      : { liveDaemonProtocols: await readServedDaemonProtocols(options.servedUserDataPath) })
+    ...(servedDaemonProbe === null ? {} : servedDaemonProbe),
+    candidateCommit: ORCAD_CANDIDATE_COMMIT_PROOF,
+    ...(startupQualified ? { startupQualified } : {})
   }
   console.log(JSON.stringify(response))
 }
 
 /** The served data root, never this probe's own, decides which daemons a restart must reach. */
-async function readServedDaemonProtocols(servedUserDataPath: string): Promise<number[] | null> {
+async function readServedDaemonProbe(servedUserDataPath: string): Promise<{
+  liveDaemonProtocols: number[] | null
+  daemonProtocol?: { protocolVersion: number; previousProtocolVersions: number[] }
+}> {
   // A failed probe leaves the crossing unverifiable; it must not fail the candidate itself.
   try {
     // Import lazily: startup preflight loads this module and needs no daemon code.
@@ -176,12 +218,17 @@ async function readServedDaemonProtocols(servedUserDataPath: string): Promise<nu
       import('../../daemon/endpoint/publication/daemon-runtime-dir'),
       import('../../daemon/protocol/daemon-protocol-version')
     ])
-    return await listLiveDaemonProtocols(daemonRuntimeDirFor(servedUserDataPath), [
-      protocol.PROTOCOL_VERSION,
-      ...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS
-    ])
+    const daemonProtocol = {
+      protocolVersion: protocol.PROTOCOL_VERSION,
+      previousProtocolVersions: [...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
+    }
+    const liveDaemonProtocols = await listLiveDaemonProtocols(
+      daemonRuntimeDirFor(servedUserDataPath),
+      [protocol.PROTOCOL_VERSION, ...protocol.PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
+    ).catch(() => null)
+    return { liveDaemonProtocols, daemonProtocol }
   } catch {
-    return null
+    return { liveDaemonProtocols: null }
   }
 }
 

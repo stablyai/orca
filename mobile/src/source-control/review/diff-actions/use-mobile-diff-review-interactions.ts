@@ -3,10 +3,7 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type {
-  ComposerState,
-  ReviewScreenState
-} from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
@@ -27,10 +24,11 @@ type InteractionInput = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  readUnstagedDiffContentId: (() => string) | undefined
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
-  composer: ComposerState | null
+  sheet: ReviewSheet | null
   composerBody: string
   setScreenState: Dispatch<SetStateAction<ReviewScreenState>>
   selectIndex: (index: number) => void
@@ -56,10 +54,11 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -94,7 +93,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     openComposer,
     openEditComposer,
     openNewNoteSheet,
-    saveCommentsAndReviewState,
+    saveReviewNotes,
     saveComposer,
     toggleItemViewed
   } = useMobileDiffReviewCommentActions({
@@ -103,10 +102,11 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -121,8 +121,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     composerBody,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   const { runGitMutation } = useMobileDiffReviewGitActions({
@@ -150,7 +151,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   return {
@@ -191,7 +192,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         const response = await sourceFileDiffOpenRun.request(client, {
           worktree: `id:${worktreeId}`,
           relativePath: target.relativePath,
-          staged: target.staged
+          staged: target.staged,
+          // A windowless desktop has no held git status to find a staged rename's source.
+          ...(target.staged && currentItem.oldPath ? { oldPath: currentItem.oldPath } : {})
         })
         try {
           sourceFileDiffOpenRun.interpret(response)

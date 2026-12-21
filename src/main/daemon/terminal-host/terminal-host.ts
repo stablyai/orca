@@ -1,8 +1,9 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
+import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { runTerminalCreation, type PendingTerminalCreation } from './terminal-creation-work'
 import type { Session } from '../sessions/session'
-import { exportTerminalHostSessions } from './terminal-host-session-handover'
 import type { SessionInfo } from '../protocol/daemon-session-info'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
@@ -178,8 +179,8 @@ export class TerminalHost {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }
 
-  resize(sessionId: string, cols: number, rows: number): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows)
+  resize(sessionId: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows, cell)
   }
 
   pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {
@@ -294,15 +295,10 @@ export class TerminalHost {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 
-  // Seed scan-authority handoff with the incomplete escape at the current stream position.
-  getPartialEscapeTailAnsi(sessionId: string): string {
-    return getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
-  }
-
-  // Let the renderer detect dropped or coerced resizes from the applied dimensions.
-  getAppliedSize(sessionId: string): { cols: number; rows: number } | null {
-    return getTerminalHostAppliedSize(this.sessions.get(sessionId))
-  }
+  // Report applied dimensions so the renderer can detect dropped or coerced resizes.
+  getAppliedSize = (sessionId: string) => getTerminalHostAppliedSize(this.sessions.get(sessionId))
+  getPartialEscapeTailAnsi = (sessionId: string) =>
+    getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
 
   takePendingOutput(
     sessionId: string,
@@ -313,16 +309,29 @@ export class TerminalHost {
   }
 
   isKilled = (sessionId: string): boolean => this.killedTombstones.has(sessionId)
-  listSessions = (): SessionInfo[] =>
-    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
+  listSessions = (sessionIds?: readonly string[]): SessionInfo[] =>
+    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners, sessionIds)
   hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
-
-  exportSessions = (target: string, token: string, bin?: string) =>
-    exportTerminalHostSessions(this.sessions, target, token, bin, this.agentSessionOwners)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {
     killLiveSessionGroupsSync(this.sessions.values())
+  }
+
+  getHandoverAccess(): TerminalHostHandoverAccess {
+    return {
+      sessions: this.sessions,
+      pendingCreations: this.pendingCreations,
+      getKilledTombstoneIds: () => this.killedTombstones.list(),
+      addKilledTombstone: (id) => this.killedTombstones.record(id),
+      isAutomaticSession: (id) => this.spawnOptions.spawnGate?.isLiveAutomatic(id) === true,
+      onAdoptedSessionsAdded: (adopted) => this.spawnOptions.spawnGate?.adoptLiveSessions(adopted),
+      onAdoptedSessionExit: (id) => {
+        this.spawnOptions.spawnGate?.onSessionExit(id)
+        this.handleSessionExit(id, undefined)
+      },
+      reportReadinessEvent: this.reportReadinessEvent
+    }
   }
 
   dispose(): Promise<void> {

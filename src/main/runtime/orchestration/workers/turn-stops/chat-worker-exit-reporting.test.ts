@@ -16,10 +16,14 @@ import {
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { usageLimitContinueMutation } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { MailPointerRepointScheduler } from '../../mailbox/notifications/mail-pointer-repoint-scheduler'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -48,6 +52,7 @@ let rig: QueuedMessageTestRig | undefined
 let lane: AcpStructuredLane | undefined
 
 afterEach(async () => {
+  vi.useRealTimers()
   lane?.dispose()
   structuredWorkerIdentities.forget(HANDLE)
   setStructuredAgentSessionHost(null)
@@ -60,7 +65,8 @@ afterEach(async () => {
 
 async function startWorker({
   unavailableErrorRead = false,
-  autoContinue = { enabled: false }
+  autoContinue = { enabled: false },
+  accountKey = () => 'fixture-payer'
 } = {}) {
   const database = new OrchestrationDb(':memory:')
   db = database
@@ -91,9 +97,12 @@ async function startWorker({
 
   const clock = { now: NOW }
   const timers: { run: () => unknown; at: number }[] = []
+  const goneReports = new MailPointerRepointScheduler(() => {})
   const deps = {
     getDb: () => database,
     notify: vi.fn(),
+    retryGoneReport: (dispatchId: string, retry: () => Promise<boolean>) =>
+      goneReports.retryGoneReport(dispatchId, retry),
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
@@ -154,6 +163,7 @@ async function startWorker({
   const current = await createQueuedMessageTestRig({
     sessionId: SESSION,
     restartable: true,
+    accountKey,
     hostDeps: {
       usageLimitAutoContinue: {
         isEnabled: () => autoContinue.enabled,
@@ -217,9 +227,13 @@ async function startWorker({
     timeline.apply([{ type: 'session.ended', verdict: { state: 'interrupted', completedAt: NOW } }])
   const finishAtUsageLimit = async (
     turn = 'work',
-    usageLimit: { resetsAt?: number } = { resetsAt: NOW + 60_000 }
+    usageLimit: { resetsAt?: number } = { resetsAt: NOW + 60_000 },
+    clientMessageId?: string
   ) => {
     timeline.apply([
+      ...(clientMessageId
+        ? [{ type: 'input.accepted' as const, clientMessageId, requestedAt: NOW, join: { turn } }]
+        : []),
       ...(turn === 'work' ? [] : [{ type: 'turn.open' as const, turn, at: NOW }]),
       {
         type: 'item.open',
@@ -275,6 +289,10 @@ async function startWorker({
     })
     expect(await followUp.result).toMatchObject({ ok: true })
     await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+    // A ready provider has not yet been handed the follow-up; a Stop before that leaves it queued to start the agent again.
+    await eventually(async () =>
+      expect((await current.submission(followUp.id))?.handedOverAt).toBeDefined()
+    )
     const resumed = sessions.get(SESSION)?.child
     if (!resumed?.generation) {
       throw new Error('expected the resumed provider')
@@ -284,6 +302,7 @@ async function startWorker({
   }
   return {
     deps,
+    goneReports,
     current,
     database,
     task,
@@ -391,7 +410,10 @@ it('wakes on a proven exit when the journal detail read fails and leaves an expl
     { turnOutcome: 'interruption', dispatchId: worker.dispatch.id }
   ])
   await worker.resume()
-  await worker.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
+  // As a person's Stop does: under the session's serialization, never between a delivery's steps.
+  await worker.current.host.serialize(SESSION, () =>
+    worker.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
+  )
   expect(worker.project()).toMatchObject({
     liveness: { verdict: 'exited' },
     attention: { requiresAction: false },
@@ -400,80 +422,66 @@ it('wakes on a proven exit when the journal detail read fails and leaves an expl
   expect(await worker.readReports()).toHaveLength(1)
 })
 
-it('escalates a usage limit once while Orca keeps continuing the worker, and again once it stops', async () => {
+it('reports distinct quota turns with no coordinator mail and also reports with continuation off', async () => {
   const autoContinue = { enabled: true }
   const worker = await startWorker({ autoContinue })
   const resetsAt = new Date(NOW + 60_000).toISOString()
   await worker.finishAtUsageLimit()
+  await worker.readReports()
+  observeChatWorkerWorking(SESSION, worker.deps)
+  await worker.finishAtUsageLimit('manual')
   expect(await worker.readReports()).toMatchObject([
+    { failureKind: 'usageLimitReached', resetsAt, continuesAt: resetsAt, orcaContinues: true },
     { failureKind: 'usageLimitReached', resetsAt, continuesAt: resetsAt, orcaContinues: true }
   ])
 
-  // The continued turn meets the same limit while Orca still continues it: no second escalation.
-  observeChatWorkerWorking(SESSION, worker.deps)
-  await worker.finishAtUsageLimit('continued')
-  expect(await worker.readReports()).toHaveLength(1)
-
-  // Orca no longer continues it: the next limit escalates once more, with the reset.
   autoContinue.enabled = false
   observeChatWorkerWorking(SESSION, worker.deps)
   await worker.finishAtUsageLimit('stopped')
   const reports = await worker.readReports()
-  expect(reports).toHaveLength(2)
-  expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
-  expect(reports[1]).not.toHaveProperty('orcaContinues')
+  expect(reports).toHaveLength(3)
+  expect(reports[2]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
+  expect(reports[2]).not.toHaveProperty('orcaContinues')
 })
 
-// Invariant: a coordinator whose worker Orca promised to continue is woken again within a bounded
-// time if the hold never lifts, exactly once per limit, across a restart too.
-it('wakes the coordinator once when a usage-limit hold outlasts the continue Orca promised', async () => {
-  const worker = await startWorker({ autoContinue: { enabled: true } })
-  await worker.finishAtUsageLimit()
-  expect(await worker.readReports()).toHaveLength(1)
-  // Orca's continue meets the limit again with a later reset: quiet, and the promise still stands.
-  observeChatWorkerWorking(SESSION, worker.deps)
-  const later = NOW + 3 * 60 * 60_000
-  await worker.finishAtUsageLimit('continued', { resetsAt: later })
-  expect(await worker.readReports()).toHaveLength(1)
-  // Mail to the held worker waits behind its limit: it is no reason to stay quiet.
-  worker.mailWorker('When you resume, also update the changelog.')
-  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-  await worker.advanceTo(due - 1)
-  expect(await worker.readReports()).toHaveLength(1)
+it.each(['reset changes', 'continuation disabled'])(
+  'suppresses a proven same-payer retry chain until %s',
+  async (change) => {
+    const autoContinue = { enabled: true }
+    const worker = await startWorker({ autoContinue })
+    await worker.finishAtUsageLimit()
+    expect(await worker.readReports()).toHaveLength(1)
 
-  await worker.advanceTo(due)
-  const reports = await worker.readReports()
-  expect(reports).toHaveLength(2)
-  // It names the later continue Orca now has scheduled, read from the turn it is held on now.
-  expect(reports[1]).toMatchObject({
-    failureKind: 'usageLimitReached',
-    continuesAt: new Date(later).toISOString()
-  })
-  expect(reports[1]).toHaveProperty('stalledSince')
-  expect(reports[1]).not.toHaveProperty('orcaContinues')
-
-  // That later continue is the next promise, armed as the reminder went out: if it never comes
-  // either, one last reminder, with Orca running throughout.
-  await worker.advanceTo(later + USAGE_LIMIT_STALL_MARGIN_MS - 1)
-  expect(await worker.readReports()).toHaveLength(2)
-  await worker.advanceTo(later + USAGE_LIMIT_STALL_MARGIN_MS)
-  const last = await worker.readReports()
-  expect(last).toHaveLength(3)
-  expect(last[2]).toMatchObject({ failureKind: 'usageLimitReached' })
-  expect(last[2]).not.toHaveProperty('continuesAt')
-
-  // A restart sends nothing more.
-  worker.restart()
-  await worker.advanceTo(later + 2 * 60 * 60_000)
-  expect(await worker.readReports()).toHaveLength(3)
-  // The mail sent during the hold is new work: meeting the limit on it is news, reminders or not.
-  observeChatWorkerWorking(SESSION, worker.deps)
-  await worker.finishAtUsageLimit('again')
-  const after = await worker.readReports()
-  expect(after).toHaveLength(4)
-  expect(after[3]).toMatchObject({ failureKind: 'usageLimitReached' })
-  expect(after[3]).not.toHaveProperty('stalledSince')
-})
+    const { journal, current } = worker
+    for (const [index, resetsAt] of [
+      60_000,
+      60_000,
+      change === 'reset changes' ? 120_000 : 60_000
+    ].entries()) {
+      const cut = (await journal.reads.usageLimitCut())!
+      const fence = worker.record().lease.runtimeFence
+      const mutation = await usageLimitContinueMutation({
+        sessionId: SESSION,
+        cut,
+        at: NOW + index,
+        expectedRuntimeFence: fence
+      })
+      expect(await current.host.send(QUEUED_RIG_CALLER, mutation)).toMatchObject({ ok: true })
+      const id = mutation.envelope.clientOperationId
+      await current.settleAccepted(id, id)
+      observeChatWorkerWorking(SESSION, worker.deps)
+      if (index === 2 && change === 'continuation disabled') {
+        autoContinue.enabled = false
+      }
+      await worker.finishAtUsageLimit(`retry-${index}`, { resetsAt: NOW + resetsAt }, id)
+      const reports = await worker.readReports()
+      expect(reports).toHaveLength(index < 2 ? 1 : 2)
+      if (!autoContinue.enabled) {
+        expect(reports[1]).not.toHaveProperty('orcaContinues')
+      }
+    }
+  }
+)
 
 it('sends no stall wake when the worker resumes before the deadline, and keeps no timer for it', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })
@@ -487,34 +495,82 @@ it('sends no stall wake when the worker resumes before the deadline, and keeps n
   expect(await worker.readReports()).toHaveLength(1)
 })
 
-it.each(['exit', 'close'] as const)(
-  'wakes through the existing deadline when the replacement %s report cannot be stored',
-  async (event) => {
-    const worker = await startWorker({ autoContinue: { enabled: true } })
-    await worker.finishAtUsageLimit()
-    expect(await worker.readReports()).toHaveLength(1)
-    const { notify } = worker.deps
-    notify.mockClear()
-    vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
-      throw new Error('transient insert error')
-    })
-    const closed = { sessionId: SESSION, fence: worker.exit.fence }
-    if (event === 'exit') {
-      reportChatWorkerProviderDeath({ ...closed, reason: null }, worker.deps)
-    } else {
-      reportChatWorkerClosedByUser(closed, RUNTIME, worker.deps)
-    }
-    const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
-    expect(await worker.readReports()).toHaveLength(1)
-    expect(notify).not.toHaveBeenCalled()
-    await worker.advanceTo(due)
-    const reports = await worker.readReports()
-    expect(reports).toHaveLength(2)
-    expect(reports[1]).toHaveProperty('stalledSince')
-    expect(notify).toHaveBeenCalledTimes(1)
-    expect(worker.armedStalls()).toBe(0)
+it('wakes through the existing deadline when an idle provider exit report cannot be stored', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const { notify } = worker.deps
+  notify.mockClear()
+  vi.spyOn(worker.database, 'insertMessage').mockImplementationOnce(() => {
+    throw new Error('transient insert error')
+  })
+  reportChatWorkerProviderDeath(
+    { sessionId: SESSION, fence: worker.exit.fence, reason: null },
+    worker.deps
+  )
+  const due = NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS
+  expect(await worker.readReports()).toHaveLength(1)
+  expect(notify).not.toHaveBeenCalled()
+  await worker.advanceTo(due)
+  const reports = await worker.readReports()
+  expect(reports).toHaveLength(2)
+  expect(reports[1]).toHaveProperty('stalledSince')
+  expect(notify).toHaveBeenCalledTimes(1)
+  expect(worker.armedStalls()).toBe(0)
+})
+
+it('allows a Task retry when a usage-limited chat closes and its exit report rolls back', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  const { database, dispatch, deps, task } = worker
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toMatchObject([
+    { failureKind: 'usageLimitReached', orcaContinues: true }
+  ])
+  deps.notify.mockClear()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  database.db.exec(`CREATE TEMP TRIGGER fail_exit_report BEFORE INSERT ON messages
+    BEGIN SELECT RAISE(ROLLBACK, 'transient exit report write failure'); END`)
+  try {
+    await worker.current.host.close(SESSION, 'user-close')
+    await vi.advanceTimersByTimeAsync(60_000)
+  } finally {
+    database.db.exec('DROP TRIGGER fail_exit_report')
   }
-)
+
+  expect(database.getDispatchContextById(dispatch.id)).toMatchObject({
+    status: 'failed',
+    termination_reason: 'operator_close'
+  })
+  expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+  expect(database.getTask(task.id)?.status).toBe('ready')
+  expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
+    presence: 'gone',
+    report: expect.any(String)
+  })
+  expect(deps.notify).not.toHaveBeenCalled()
+  expect(worker.armedStalls()).toBe(0)
+  const retry = database.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    retryOf: dispatch.id,
+    startOptions: {}
+  })
+  expect(retry.dispatch.id).not.toBe(dispatch.id)
+
+  await vi.advanceTimersByTimeAsync(120_000)
+  await worker.advanceTo(NOW + 60_000 + USAGE_LIMIT_STALL_MARGIN_MS)
+  expect(await worker.readReports()).toMatchObject([
+    { failureKind: 'usageLimitReached' },
+    { dispatchId: dispatch.id, stopReason: 'lost' }
+  ])
+  expect(deps.notify).toHaveBeenCalledTimes(1)
+  expect(worker.goneReports.pendingCount).toBe(0)
+  expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
+    presence: 'gone',
+    report: null
+  })
+})
 
 it('re-arms a stall deadline the restart found still pending, and wakes once when it passes', async () => {
   const worker = await startWorker({ autoContinue: { enabled: true } })

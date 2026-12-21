@@ -7,7 +7,6 @@ import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../..
 import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ListRow } from '../../../components/list/ListGroup'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -22,16 +21,19 @@ import {
   useManagedServerUpdate
 } from './host-managed-server-update'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
   prepareHostOrcaUpdateSheet,
   readHostOrcaUpdateState,
+  recheckHostOrcaUpdate,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
+import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { useDueHostOrcaUpdateKeys, useHostOrcaUpdate } from './use-host-orca-update'
@@ -90,6 +92,8 @@ function RelayedServerRow(props: {
   host: MobileRelayHost
   updateKey: string
   online: boolean
+  computerVersion: string | null
+  computerName: string
   update: HostOrcaUpdate
   onOpenSheet: (key: string, name: string) => void
 }) {
@@ -102,7 +106,29 @@ function RelayedServerRow(props: {
   const entry = props.update.entry
   // Until its sheet closes, a finished update reads as done, like the sheet over it.
   if (entry?.phase === 'updated' || entry?.phase === 'current') {
-    const reached = entry.currentVersion ?? installed
+    const reached = entry.currentVersion?.trim() || installed
+    if (
+      isRemoteServerCurrentButOlderThanClient({
+        phase: entry.phase,
+        currentVersion: reached || null,
+        clientVersion: entry.clientVersion ?? props.computerVersion
+      })
+    ) {
+      const computerName = props.computerName.trim()
+      return (
+        <ListRow
+          title={props.host.label}
+          leading={<Server size={18} color={colors.textPrimary} />}
+          subtitle={reached}
+          subtitleNote={{
+            text: computerName
+              ? t('host.updates.olderThanHost', 'Older than {{host}}', { host: computerName })
+              : t('host.updates.olderThanClient', 'Older than this app'),
+            color: colors.textSecondary
+          }}
+        />
+      )
+    }
     return (
       <ListRow
         title={props.host.label}
@@ -204,20 +230,12 @@ function ManagedServerRow(props: {
           accessory={<Check size={17} color={colors.textSecondary} strokeWidth={2.2} />}
         />
       ) : run.phase === 'failed' ? (
-        <ListRow
+        <HostServerUpdateFailedRow
           title={props.host.label}
           leading={leading}
-          subtitle={run.reason || t('host.updates.updateFailed', 'Update failed')}
-          subtitleColor={colors.statusRed}
-          subtitleLines={3}
-          accessory={
-            <MobileBotTextButton
-              accent
-              label={t('host.updates.tryAgain', 'Try again')}
-              disabled={!props.online}
-              onPress={() => update()}
-            />
-          }
+          reason={run.reason}
+          online={props.online}
+          onTryAgain={() => update()}
         />
       ) : run.phase === 'idle' && managedServerBehindComputer(props.update, props.computerOffer) ? (
         // Nothing to deploy yet: the newer Orca comes to the server through the computer's update.
@@ -378,8 +396,11 @@ export function useHostServerUpdates(props: {
         hostName={open?.name ?? ''}
         update={sheetUpdate}
         online={online}
+        clientVersion={props.computerVersion}
+        clientName={props.computerName}
         onClose={close}
         onDownload={() => open && void downloadHostOrcaUpdate(connections, open.key, open.name)}
+        onRecheck={() => open && void recheckHostOrcaUpdate(connections, open.key, open.name)}
         onRestart={() => open && void restartHostOrcaUpdate(connections, open.key)}
       />
     )

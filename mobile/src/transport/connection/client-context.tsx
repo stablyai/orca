@@ -22,6 +22,7 @@ import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
 import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
+import { mobileAgentSenderStore } from '../../session/native-chat/transcript/agent-messages/mobile-agent-sender-store'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -60,10 +61,14 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const pendingAcquisitionsRef = useRef<Map<string, number>>(new Map())
   const acquisitionsRef = useRef(new HostClientAcquisitionRegistry())
   const manualDemandRef = useRef<Set<string>>(new Set())
+  // Disconnect holds until Connect or the computer's own screen; lists and retries never redial these.
+  const userDisconnectedRef = useRef<Set<string>>(new Set())
   const retrySchedulerRef = useRef<HostOpenRetryScheduler | null>(null)
 
   // Cache loaded profiles to avoid a second keychain/storage pass on cold start.
   const primedHostsRef = useRef<Map<string, HostProfile>>(new Map())
+  // Remember hosts that connected this session so manual Retry does not demote them to cold Tailnet dormancy.
+  const previouslyConnectedHostsRef = useRef<Set<string>>(new Set())
 
   const notifyHostState = (hostId: string, state: ConnectionState) =>
     notifyHostStateListeners(stateListenersRef.current, hostId, state)
@@ -85,6 +90,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     }
     if (options.forgetPrimedHost) {
       primedHostsRef.current.delete(hostId)
+      if (!options.preserveAcquisitions) {
+        previouslyConnectedHostsRef.current.delete(hostId)
+      }
     }
     entry?.unsubState()
     entry?.unsubConnectionPath()
@@ -106,6 +114,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
           pendingOpens: pendingOpensRef.current,
           pendingAcquisitions: pendingAcquisitionsRef.current,
           primedHosts: primedHostsRef.current,
+          previouslyConnectedHosts: previouslyConnectedHostsRef.current,
           retryScheduler,
           notifyHostState,
           notifyAllHosts
@@ -128,6 +137,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         pendingOpensRef.current.isGenerationCurrent(hostId, generation) &&
         ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0 ||
           manualDemandRef.current.has(hostId)) &&
+        !userDisconnectedRef.current.has(hostId) &&
         !storeRef.current.has(hostId) &&
         pendingOpensRef.current.getActivePromise(hostId) === null,
       open: (hostId) => void openEntry(hostId, manualDemandRef.current.has(hostId))
@@ -136,7 +146,12 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   // Return existing clients synchronously; consumers retry async opens from state-driven effects.
   const acquire = useCallback(
-    (hostId: string, acquisition: HostClientAcquisition, host?: HostProfile): RpcClient | null => {
+    (
+      hostId: string,
+      acquisition: HostClientAcquisition,
+      host?: HostProfile,
+      passive = false
+    ): RpcClient | null => {
       if (host) {
         primedHostsRef.current.set(hostId, host)
       }
@@ -148,6 +163,10 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
+      if (passive && userDisconnectedRef.current.has(hostId)) {
+        return null
+      }
+      userDisconnectedRef.current.delete(hostId)
       void openEntry(hostId)
       return null
     },
@@ -161,6 +180,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const refreshHostClient = useCallback(
     (hostId: string) => {
+      // Re-pairing or editing the computer is a Connect.
+      userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
       if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
         void openEntry(hostId)
@@ -171,13 +192,16 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forgetHostClient = useCallback(
     (hostId: string) => {
+      userDisconnectedRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
+      mobileAgentSenderStore.forgetHost(hostId)
     },
     [closeEntry]
   )
 
   const disconnectHostClient = useCallback(
     (hostId: string) => {
+      userDisconnectedRef.current.add(hostId)
       closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
     },
     [closeEntry]
@@ -248,6 +272,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forceReconnect = useCallback(
     async (hostId: string) => {
+      userDisconnectedRef.current.delete(hostId)
       const entry = storeRef.current.get(hostId)
       const logical = entry?.client as Partial<StableLogicalRpcClient> | undefined
       if (entry && shouldPreserveActiveRelay(entry, logical)) {
@@ -261,6 +286,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       const savedRefCount = acquisitionsRef.current.count(hostId)
       manualDemandRef.current.add(hostId)
       if (entry) {
+        if (entry.client.getLastConnectedAt() !== null) {
+          previouslyConnectedHostsRef.current.add(hostId)
+        }
         entry.unsubState()
         entry.unsubConnectionPath()
         entry.client.close()
@@ -352,6 +380,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       forgetHostClient,
       disconnectHostClient,
       ...selectors,
+      getKnownState: (hostId) =>
+        userDisconnectedRef.current.has(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
       subscribeHostState,
       getAllClients,
       subscribeAllHosts,

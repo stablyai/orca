@@ -39,6 +39,7 @@ type RelayHookAdmissionHost = {
 
 export type RelayHookAdmissionOptions = {
   isReplay?: boolean
+  spooledAt?: number
   checkPresence?: boolean
   onAccepted?: (event: AgentHookEventPayload) => void
 }
@@ -92,6 +93,13 @@ export function applyRelayHookEvent(
       process: incoming.agentPresence?.process
     })
   ) {
+    return undefined
+  }
+  if (incoming.restatesClientRow) {
+    // Why: if cached, its placeholder turn would replay as real state.
+    if (!host.isPaneSurfaceRetired(incoming.paneKey)) {
+      host.forward(buildRelayHookEnvelope(incoming, source, env, version, options))
+    }
     return undefined
   }
   const cancellation = reconcileRelayClaudeCancel(host.state, previous, incoming, source)

@@ -7,7 +7,7 @@ import {
   terminalPaneDirection,
   terminalPaneKeyboardLayout
 } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
-import { useWindowDimensions, View } from 'react-native'
+import { Platform, Text, useWindowDimensions, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
@@ -27,6 +27,7 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
 import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
@@ -35,10 +36,8 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { MarkdownReader } from '../files/session-documents/MobileSessionMarkdownReader'
-import { markdownTabDraftKey } from '../drafts/document-edit-draft-rows'
+import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
-import { loadMarkdownPreviewImage } from '../files/markdown/mobile-markdown-image-source'
 
 export function MobileSessionActiveContent(props: {
   controller: MobileSessionController
@@ -68,6 +67,7 @@ export function MobileSessionActiveContent(props: {
     notifyTerminalPaneFrame,
     diffComments,
     diffCommentBusy,
+    noteAnnouncement,
     createError,
     dictationMode,
     dictationEnabled,
@@ -84,16 +84,11 @@ export function MobileSessionActiveContent(props: {
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    readMarkdownTab,
     addDiffCommentForFile,
     deleteDiffCommentForFile,
     copyDiffCommentsToClipboard,
     sendDiffCommentsToAgent,
     sendingDiffCommentIds,
-    updateMarkdownLocalContent,
-    copyMarkdownText,
-    discardMarkdownLocalContent,
-    saveMarkdownTab,
     setTerminalWebViewRef,
     releaseTerminalDocument,
     handleTerminalWebReady,
@@ -145,7 +140,7 @@ export function MobileSessionActiveContent(props: {
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
       controller.router.push(
-        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}`
+        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(senderWorktreeId)}?paneKey=${encodeURIComponent(paneKey)}${execution}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       )
     },
     [controller.router, hostId, executionHost]
@@ -177,21 +172,11 @@ export function MobileSessionActiveContent(props: {
       />
     ) : activeMarkdownTab ? (
       <View style={styles.markdownFrame}>
-        <MarkdownReader
-          documentId={activeMarkdownTab.id}
-          draftKey={markdownTabDraftKey(
-            { hostId, executionHost, worktreeId },
-            activeMarkdownTab.id
-          )}
-          doc={controller.markdownDocs.get(activeMarkdownTab.id)}
-          onRefresh={() => void readMarkdownTab(activeMarkdownTab)}
-          onChange={(content) => updateMarkdownLocalContent(activeMarkdownTab.id, content)}
-          onSave={() => void saveMarkdownTab(activeMarkdownTab)}
-          onCopy={(text) => void copyMarkdownText(text)}
-          onDiscard={() => discardMarkdownLocalContent(activeMarkdownTab)}
-          loadImageSource={(path) =>
-            loadMarkdownPreviewImage(client, worktreeId, activeMarkdownTab.relativePath, path)
-          }
+        <MobileSessionMarkdownPane
+          controller={controller}
+          tab={activeMarkdownTab}
+          executionHost={executionHost}
+          onOpenLink={openUrlInOrca}
           keyboardLift={keyboardLift}
         />
         {toast}
@@ -201,6 +186,7 @@ export function MobileSessionActiveContent(props: {
         <FileReader
           documentId={JSON.stringify([hostId, executionHost, worktreeId, activeFileTab.id])}
           client={client}
+          worktreeId={worktreeId}
           doc={controller.fileDocs.get(activeFileTab.id)}
           title={activeFileTab.title || t('session.activeContent.fileTitle', 'File')}
           relativePath={activeFileTab.relativePath}
@@ -345,6 +331,8 @@ export function MobileSessionActiveContent(props: {
                   <MobileNativeChatOverlay
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
+                    hostId={hostId}
+                    executionHost={executionHost}
                     worktreePath={controller.worktreePath}
                     worktreeHostId={controller.worktreeHostId}
                     connState={controller.connState}
@@ -399,6 +387,11 @@ export function MobileSessionActiveContent(props: {
         )
       }}
     >
+      {Platform.OS === 'web' ? (
+        <View aria-live="polite" pointerEvents="none" style={styles.liveRegion}>
+          {noteAnnouncement ? <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text> : null}
+        </View>
+      ) : null}
       {content}
     </View>
   )

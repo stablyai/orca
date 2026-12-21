@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight, FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
@@ -14,13 +15,28 @@ import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatDiffCardCopy } from '../../../../source-control/review/review-notes/native-chat-diff-card-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import {
+  diffGutterWidth,
+  TOOL_GLYPH_SIZE,
+  toolStylesSheet,
+  toolType
+} from './mobile-native-chat-tool-styles'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
+import {
+  highlightMobileDiffLines,
+  resolveMobileSyntaxLanguage
+} from '../../../../files/session-documents/mobile-file-syntax'
+import {
+  markChangedWords,
+  mobileDiffWordRanges,
+  type MobileDiffSegment
+} from './mobile-native-chat-diff-words'
 
 function VerbIcon({ kind, size }: { kind: NativeChatEditFile['changeKind']; size: number }) {
   const colors = useMobileColors()
@@ -30,12 +46,17 @@ function VerbIcon({ kind, size }: { kind: NativeChatEditFile['changeKind']; size
 
 function DiffRow({
   line,
+  segments,
   gutterChars,
-  type
+  type,
+  clearsCopy
 }: {
   line: NativeChatEditLine
+  segments: MobileDiffSegment[]
   gutterChars: number
   type: ReturnType<typeof toolType>['code']
+  /** A top row wraps short of the copy button in the card's corner. */
+  clearsCopy: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
@@ -60,7 +81,7 @@ function DiffRow({
             styles.codeText,
             styles.diffGutter,
             type,
-            { width: gutterChars * type.fontSize * 0.62 },
+            { width: diffGutterWidth(gutterChars, type.fontSize) },
             line.kind === 'add' && styles.diffAddGutter,
             line.kind === 'del' && styles.diffDelGutter
           ]}
@@ -79,8 +100,41 @@ function DiffRow({
       >
         {line.kind === 'add' ? '+' : line.kind === 'del' ? '-' : ' '}
       </Text>
-      <Text style={[styles.codeText, styles.diffText, type]}>{line.text}</Text>
+      <Text style={[styles.codeText, styles.diffText, type, clearsCopy && COPY_CLEARANCE]}>
+        {segments.length === 1 && segments[0]!.kind === 'plain' && !segments[0]!.changed ? (
+          line.text
+        ) : (
+          <MobileSyntaxSegments
+            segments={segments}
+            changedStyle={line.kind === 'add' ? styles.diffAddWord : styles.diffDelWord}
+          />
+        )}
+      </Text>
     </View>
+  )
+}
+
+// The copy button's 24 pt and its 4 pt inset, plus a gap: the top rows' text stops short of it.
+const COPY_CLEARANCE = { paddingRight: 24 + spacing.xs * 2 }
+
+// Rendered runs per card; past it a row draws as one plain run.
+const MAX_DIFF_RUNS = 4_000
+
+/** Each row's syntax colors and changed words; the highlighter breaks at gaps and budgets the whole card. */
+function diffRowSegments(file: NativeChatEditFile): MobileDiffSegment[][] {
+  const words = mobileDiffWordRanges(file.lines)
+  let runBudget = MAX_DIFF_RUNS
+  return highlightMobileDiffLines(file.lines, resolveMobileSyntaxLanguage(file.path)).map(
+    (line, index) => {
+      const marked = markChangedWords(line.segments, words.get(index))
+      // Each run past the first is another text element.
+      const cost = marked.length > 1 ? marked.length : 0
+      if (cost > runBudget) {
+        return [{ text: line.text, kind: 'plain', changed: false }]
+      }
+      runBudget -= cost
+      return marked
+    }
   )
 }
 
@@ -100,6 +154,7 @@ function DiffCardRows({
   const onLayout = useMobileNativeChatOpenedDetail()
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
+  const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
     <MobileNativeChatOwnedScrollView
@@ -110,7 +165,7 @@ function DiffCardRows({
       keyboardShouldPersistTaps="handled"
       onLayout={onLayout}
     >
-      {file.lines.map((line) => {
+      {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
         const occurrence = seen.get(signature) ?? 0
         seen.set(signature, occurrence + 1)
@@ -118,8 +173,10 @@ function DiffCardRows({
           <DiffRow
             key={`${signature}:${occurrence}`}
             line={line}
+            segments={rowSegments[index]!}
             gutterChars={gutterChars}
             type={type}
+            clearsCopy={index < 2}
           />
         )
       })}
@@ -141,6 +198,7 @@ export function MobileNativeChatDiffCard({
   initialOpen?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
+  const frame = useThemedStyles(frameStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const copy = nativeChatDiffCardCopy(t)
@@ -187,11 +245,12 @@ export function MobileNativeChatDiffCard({
           >
             {nativeChatEditFileBaseName(file.path)}
           </Text>
-          <Text style={[styles.lineMeta, type.meta]}>
+          {/* The counts hold the right column every row's value sits in. */}
+          <Text style={[styles.lineMeta, styles.counts, chatMetaType(fontScale)]}>
             {file.added > 0 ? <Text style={styles.countAdded}>{`+${file.added}`}</Text> : null}
             {file.added > 0 && file.removed > 0 ? ' ' : null}
             {file.removed > 0 ? (
-              <Text style={styles.countRemoved}>{`-${file.removed}`}</Text>
+              <Text style={styles.countRemoved}>{`−${file.removed}`}</Text>
             ) : null}
           </Text>
           {file.truncated ? (
@@ -203,16 +262,33 @@ export function MobileNativeChatDiffCard({
             </View>
           ) : null}
         </Pressable>
-        <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
       </View>
       {hasBody && expanded ? (
-        <DiffCardRows
-          file={file}
-          fontScale={fontScale}
-          disclosureKey={disclosureKey}
-          rootIdentity={rootIdentity}
-        />
+        // Copy sits on the diff it copies, so opening the row never moves its counts or chevron.
+        <View style={frame.diffFrame}>
+          <DiffCardRows
+            file={file}
+            fontScale={fontScale}
+            disclosureKey={disclosureKey}
+            rootIdentity={rootIdentity}
+          />
+          <View style={frame.diffCopy}>
+            <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
+          </View>
+        </View>
       ) : null}
     </View>
   )
 }
+
+const frameStylesSheet = themedStyleSheet((colors) => ({
+  diffFrame: { position: 'relative' },
+  // Over the card's top-right corner, on the card's own fill so it never sits on a line's colour.
+  diffCopy: {
+    position: 'absolute',
+    top: spacing.sm + spacing.xs,
+    right: spacing.xs,
+    borderRadius: radii.control,
+    backgroundColor: colors.chatPanel
+  }
+}))

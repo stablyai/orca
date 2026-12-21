@@ -11,9 +11,11 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   WorktreeAdminProbeResult,
+  WorktreeCatalogObservation,
   WorktreeCatalogVerifier
 } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import {
+  staggeredReconcileCeilingMs,
   WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
   WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from './worktree-scan-admin-budget'
@@ -65,13 +67,45 @@ const lastFingerprintUnknownWarnAt = new Map<string, number>()
 
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
-  repo: Pick<Repo, 'id' | 'path'>
+  repo: Pick<Repo, 'id' | 'path'>,
+  previous?: WorktreeCatalogObservation
 ): WorktreeCatalogVerifier {
+  // Allow one primary row. If Git reports a smaller catalog, the next read can fingerprint it again.
+  const skipProbe =
+    previous?.adminFingerprint === null &&
+    previous.outcome.kind === 'rows' &&
+    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
   return {
-    ceilingMs: WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
-    probe: () => startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
+    get ceilingMs(): number {
+      return staggeredReconcileCeilingMs(repo.id)
+    },
+    probe(options) {
+      if (skipProbe) {
+        return Promise.resolve({ fingerprint: null })
+      }
+      return options?.fresh
+        ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+    },
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }
+}
+
+/** A probe whose reads all start after this call: an older in-flight probe is awaited, never joined.
+ * One still wedged past its budget answers unknown instead of stacking a second probe on the mount. */
+async function startFreshRepoWorktreeAdminFingerprintProbe(
+  repoId: string,
+  repoPath: string
+): Promise<WorktreeAdminProbeResult> {
+  const stale = inFlightAdminFingerprintProbes.get(repoId)
+  if (stale) {
+    await stale
+    // Any other probe now in the map started after `stale` settled, hence after this call.
+    if (inFlightAdminFingerprintProbes.get(repoId) === stale) {
+      return { fingerprint: null }
+    }
+  }
+  return startSharedRepoWorktreeAdminFingerprintProbe(repoId, repoPath)
 }
 
 /** One outstanding probe per repo, joined by every reader: timeouts do not cancel readdir/stat, so

@@ -1,3 +1,4 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useRef, useState } from 'react'
@@ -5,16 +6,14 @@ import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { linearAddIssueComment } from '@/runtime/linear/runtime-linear-issue-client'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -37,11 +36,12 @@ export function LinearIssueCommentFooter({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const [body, setBody] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const submitInFlightRef = useRef(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useRef(true)
 
@@ -61,18 +61,10 @@ export function LinearIssueCommentFooter({
 
   const handleSubmit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
+    if (submitInFlightRef.current || bodyState.status !== 'ready') {
       return
     }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.LinearItemDrawer.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
-      return
-    }
+    submitInFlightRef.current = true
     setSubmitting(true)
     try {
       const result = await linearAddIssueComment(
@@ -86,7 +78,7 @@ export function LinearIssueCommentFooter({
         return
       }
       if (typed.ok) {
-        setBody('')
+        setBody((current) => (current === body ? '' : current))
         useAppStore.getState().recordFeatureInteraction('linear-tasks')
         onCommentAdded({
           id: typed.id ?? createBrowserUuid(),
@@ -108,12 +100,13 @@ export function LinearIssueCommentFooter({
         )
       }
     } finally {
+      submitInFlightRef.current = false
       if (mountedRef.current) {
         setSubmitting(false)
       }
     }
   }, [body, issueId, onCommentAdded, providerSettings, workspaceId])
-  const canSubmitComment = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -132,6 +125,7 @@ export function LinearIssueCommentFooter({
         className="rounded-xl border border-border/70 bg-background shadow-xs"
       >
         <ImeTextarea
+          {...field.props}
           ref={textareaRef}
           value={body}
           onChange={(e) => {
@@ -141,8 +135,9 @@ export function LinearIssueCommentFooter({
           onKeyDown={handleKeyDown}
           placeholder={t('auto.components.LinearItemDrawer.2820f0f0f0', 'Leave a comment...')}
           rows={3}
-          className="scrollbar-sleek min-h-24 max-h-40 w-full resize-none overflow-y-auto rounded-t-xl bg-transparent px-5 py-4 text-sm placeholder:text-muted-foreground focus-visible:outline-none"
+          className="aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:border-destructive scrollbar-sleek min-h-24 max-h-40 w-full resize-none overflow-y-auto rounded-t-xl bg-transparent px-5 py-4 text-sm placeholder:text-muted-foreground focus-visible:outline-none"
         />
+        {field.hint && <div className="px-4 pb-2">{field.hint}</div>}
         <div className="flex items-center justify-between px-4 pb-3">
           <span className="text-[11px] text-muted-foreground">
             {!isUnassignedShortcutLabel(submitShortcutLabel)
@@ -154,7 +149,7 @@ export function LinearIssueCommentFooter({
           <Button
             size="icon-sm"
             onClick={handleSubmit}
-            disabled={!canSubmitComment || submitting}
+            disabled={!field.canSubmit || submitting}
             aria-label={t('auto.components.LinearItemDrawer.d369841269', 'Send comment')}
           >
             {submitting ? (
@@ -171,33 +166,37 @@ export function LinearIssueCommentFooter({
   return (
     <div
       ref={handleFooterRef}
-      className="flex items-end gap-2 border-t border-border/60 bg-background/40 px-4 py-3"
+      className="space-y-2 border-t border-border/60 bg-background/40 px-4 py-3"
     >
-      <ImeTextarea
-        ref={textareaRef}
-        value={body}
-        onChange={(e) => {
-          setBody(e.target.value)
-          autoGrow()
-        }}
-        onKeyDown={handleKeyDown}
-        placeholder={t('auto.components.LinearItemDrawer.2fcff829a8', 'Add a comment…')}
-        rows={1}
-        className="scrollbar-sleek min-h-[32px] max-h-[96px] flex-1 resize-none overflow-y-auto rounded-md border border-input bg-transparent px-3 py-2 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      />
-      <Button
-        size="icon"
-        onClick={handleSubmit}
-        disabled={!canSubmitComment || submitting}
-        className="size-8 shrink-0"
-        aria-label={t('auto.components.LinearItemDrawer.d369841269', 'Send comment')}
-      >
-        {submitting ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <Send className="size-3.5" />
-        )}
-      </Button>
+      {field.hint}
+      <div className="flex items-end gap-2">
+        <ImeTextarea
+          {...field.props}
+          ref={textareaRef}
+          value={body}
+          onChange={(e) => {
+            setBody(e.target.value)
+            autoGrow()
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder={t('auto.components.LinearItemDrawer.2fcff829a8', 'Add a comment…')}
+          rows={1}
+          className="aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:border-destructive scrollbar-sleek min-h-[32px] max-h-[96px] flex-1 resize-none overflow-y-auto rounded-md border border-input bg-transparent px-3 py-2 text-[13px] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        />
+        <Button
+          size="icon"
+          onClick={handleSubmit}
+          disabled={!field.canSubmit || submitting}
+          className="size-8 shrink-0"
+          aria-label={t('auto.components.LinearItemDrawer.d369841269', 'Send comment')}
+        >
+          {submitting ? (
+            <LoaderCircle className="size-3.5 animate-spin" />
+          ) : (
+            <Send className="size-3.5" />
+          )}
+        </Button>
+      </div>
     </div>
   )
 }

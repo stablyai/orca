@@ -19,8 +19,7 @@ type PinRouter = Pick<
   | 'pointerPath'
   | 'envReady'
   | 'describe'
-  | 'setUp'
-  | 'setUpInBackground'
+  | 'setup'
   | 'savedAccount'
   | 'coveredBySystemDefault'
   | 'systemDefaultHome'
@@ -51,7 +50,7 @@ export async function preparePinnedClaudeLaunch(
   if (own) {
     await prepareClaudeProfileForLaunch(
       own,
-      (value) => router.setUp(value),
+      (value) => router.setup.setUp(value),
       router.args.refreshWaitMs
     )
     if (!isDirectory(own.home)) {
@@ -91,7 +90,7 @@ export function pinnedClaudeTerminalEnv(
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
       writeFileAtomically(path, home, { mode: 0o600 })
     }
-    router.setUpInBackground(pinned)
+    router.setup.setUpInBackground(pinned)
     return { ...base, [CLAUDE_PROFILE_POINTER_ENV]: path }
   } catch {
     // A broken pin must not prevent opening a terminal.

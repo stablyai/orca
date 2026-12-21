@@ -22,6 +22,7 @@ import { ClaudeChildOwnerIndex } from './claude-child-owner-index'
 import * as tf from './claude-child-work-roster'
 import {
   claudeChildWorkOutcome,
+  claudeSpawnResultModel,
   claudeChildWorkObservation,
   type DecodedClaudeTask,
   type EndedClaudeTask,
@@ -56,6 +57,12 @@ export class ClaudeChildWorkDecoder {
     if (message.type === 'assistant') {
       this.agentWaits.observe(message)
       return
+    }
+    if (message.type === 'user' && message.tool_use_result) {
+      const result = claudeSpawnResultModel(message)
+      if (result) {
+        this.pending.push((observedAt) => ({ type: 'result-model', observedAt, ...result }))
+      }
     }
     if (tf.claudeLeadTurnEnded(message, this.live)) {
       this.surfaceForegroundCommands(undefined, ownerOf)
@@ -158,7 +165,7 @@ export class ClaudeChildWorkDecoder {
     }
     const invocation = selection.invocation
     const toolUseId = invocation.toolUseId
-    const awaitsAgents = this.agentWaits.take(toolUseId)
+    const orchestrationCommand = this.agentWaits.take(toolUseId)
     const existing = this.live.get(id)
     const ended = existing ? undefined : this.ended.get(id)
     const restart = ended !== undefined
@@ -167,7 +174,7 @@ export class ClaudeChildWorkDecoder {
       return
     }
     this.wake.confirmRunning(id, message)
-    const kind = claudeStartedTaskKind(message)
+    const kind = invocation.monitor ? 'monitor' : claudeStartedTaskKind(message)
     // A roster entry carries only id and status, so a start that revives an ended owner must
     // restore the saved task. Both cases reach it: a spent wake restores the ending before the
     // sweep sees it, so `existing` holds the task by now; a live wake leaves it in `ended`.
@@ -187,7 +194,7 @@ export class ClaudeChildWorkDecoder {
         description: taskDescription(message.description) ?? carried?.description,
         toolUseId: toolUseId ?? carried?.toolUseId,
         parentTaskId: invocation.parentTaskId,
-        ...tf.claudeCarriedMarks(existing, toolUseId, awaitsAgents)
+        ...tf.claudeCarriedMarks(existing, toolUseId, orchestrationCommand)
       },
       {},
       restart,
@@ -238,8 +245,11 @@ export class ClaudeChildWorkDecoder {
     if (!existing && this.ended.has(id)) {
       return
     }
-    const kind =
-      'task_type' in patch ? classifyClaudeBackgroundTaskKind(patch.task_type) : 'unknown'
+    const kind = this.taskInvocations.get(id, existing?.toolUseId)?.monitor
+      ? 'monitor'
+      : 'task_type' in patch
+        ? classifyClaudeBackgroundTaskKind(patch.task_type)
+        : 'unknown'
     const running = liveClaudeTaskRunState(patch.status) !== null
     const name = taskName(patch)
     const description = taskDescription(patch.description)
@@ -303,11 +313,7 @@ export class ClaudeChildWorkDecoder {
   private end(
     id: string,
     status: unknown,
-    reported: {
-      runId?: string
-      lastMessage?: string
-      totalTokens?: number
-    },
+    reported: EndedClaudeTask['reported'] & { runId?: string },
     ownerOf?: ClaudeToolOwner
   ): void {
     const task = this.live.get(id)

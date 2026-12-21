@@ -8,6 +8,8 @@ export type AppRailCustomizeRow = {
   icon: React.ReactNode
   shown: boolean
   onToggle: () => void
+  /** Starts a new group: a rail setting below the page rows rather than a page. */
+  separatorBefore?: boolean
 }
 
 /**
@@ -24,18 +26,12 @@ export function useMenuHeldInPlace(
   const [alignOffset, setAlignOffset] = useState(0)
   useLayoutEffect(() => {
     openedTopRef.current = open ? (anchorRef.current?.getBoundingClientRect().top ?? null) : null
-    setAlignOffset(0)
   }, [open, anchorRef])
   useLayoutEffect(() => {
     const openedTop = openedTopRef.current
-    if (openedTop === null) {
-      return
-    }
-    const top = anchorRef.current?.getBoundingClientRect().top
-    if (top !== undefined) {
-      setAlignOffset(openedTop - top)
-    }
-  }, [moveKey, anchorRef])
+    const top = open ? anchorRef.current?.getBoundingClientRect().top : undefined
+    setAlignOffset(openedTop !== null && top !== undefined ? openedTop - top : 0)
+  }, [open, moveKey, anchorRef])
   // Radix's default "partial" stickiness would pull the menu back to touch the moved anchor.
   return { alignOffset, sticky: 'always' }
 }

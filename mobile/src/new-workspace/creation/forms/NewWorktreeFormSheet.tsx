@@ -1,3 +1,4 @@
+import type { useWorkspaceRepos } from './WorkspaceRepoPicker'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import {
   AddProjectView,
@@ -48,6 +49,7 @@ export function NewWorktreeFormSheet(props: {
   addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
+  repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -59,6 +61,7 @@ export function NewWorktreeFormSheet(props: {
   selectedAgent: NewWorktreeAgentOption
   /** The account the agent starts on (#9496); null when it cannot be pinned. */
   account: { title: string; label: string } | null
+  agentDetectionNotice?: string
   showAdvanced: boolean
   note: string
   setupCommand: string | null
@@ -118,7 +121,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
   const title = t('components.newWorktreeFormSheet.newWorkspace', 'New workspace')
   const agentLabel = gated
     ? t('components.newWorktreeFormSheet.connectTargetFirst', 'Connect target first')
-    : props.selectedAgent.label
+    : (props.agentDetectionNotice ?? props.selectedAgent.label)
   return (
     <>
       <View style={styles.header}>
@@ -160,6 +163,8 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       ) : (
         <>
           <NewWorktreeProjectTargetFields
+            creating={props.creating}
+            repoSelection={props.repoSelection}
             project={props.project}
             runTarget={props.runTarget}
             projectBadgeColor={props.projectBadgeColor}
@@ -198,7 +203,11 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
             <ListRow
               key="agent"
               title={agentLabel}
-              leading={<MobileAgentIcon agentId={props.selectedAgent.id} size={20} />}
+              leading={
+                props.agentDetectionNotice ? undefined : (
+                  <MobileAgentIcon agentId={props.selectedAgent.id} size={20} />
+                )
+              }
               picker
               disabled={gated}
               onPress={props.onOpenAgent}

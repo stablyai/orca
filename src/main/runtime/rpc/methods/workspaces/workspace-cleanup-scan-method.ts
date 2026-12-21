@@ -2,10 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { WorkspaceCleanupScanParams } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
 import { scanWorkspaceCleanup } from '../../../../ipc/workspace-cleanup/workspace-cleanup-scan'
 import { hasTargetedWorkspaceCleanupScan } from '../../../../ipc/workspace-cleanup/workspace-cleanup-scan-targets'
-import {
-  persistWorkspaceCleanupScanResult,
-  readWorkspaceCleanupScanSnapshot
-} from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
+import { readWorkspaceCleanupScanSnapshot } from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
+import { persistWorkspaceCleanupScanReply } from '../../../../workspaces/cleanup/workspace-cleanup-scan-reply'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { defineMethod, defineStreamingMethod } from '../../core'
 
@@ -13,13 +11,15 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
   name: 'workspaceCleanup.scan',
   permission: 'workspace',
+  share: 'not-shared',
   params: WorkspaceCleanupScanParams,
   handler: async (params, { runtime, signal }) => {
     // orcad has no renderer filling its PR cache; read stale linked PRs first, bounded (#50758).
     await runtime.hostPRCache?.backfill({ wait: true, signal, worktreeIds: params.worktreeIds })
     return scanWorkspaceCleanup(runtime.requireStore(), params, {
       signal,
-      getOrchestrationDb: () => runtime.getExistingOrchestrationDb()
+      getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+      botHoldsRuntime: runtime
     })
   }
 })
@@ -28,6 +28,7 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
 export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
   name: 'workspaceCleanup.scanStream',
   permission: 'workspace',
+  share: 'not-shared',
   params: WorkspaceCleanupScanParams,
   handler: async (params, ctx, emit) => {
     const store = ctx.runtime.requireStore()
@@ -56,6 +57,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
       const result = await scanWorkspaceCleanup(store, scanArgs, {
         signal: controller.signal,
         getOrchestrationDb: () => ctx.runtime.getExistingOrchestrationDb(),
+        botHoldsRuntime: ctx.runtime,
         onProgress: (progress) => {
           if (!stream.isClosed()) {
             emit({ kind: 'progress', progress })
@@ -67,10 +69,14 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
       }
       // Persist only fleet scans: even empty targeted results would wipe the broad snapshot.
       const snapshotDirectory = store.getProfileStorageDirectory?.()
-      if (!targeted && snapshotDirectory) {
-        void persistWorkspaceCleanupScanResult(snapshotDirectory, scanArgs, result)
+      const reply =
+        !targeted && snapshotDirectory
+          ? await persistWorkspaceCleanupScanReply(snapshotDirectory, scanArgs, result)
+          : result
+      if (stream.isClosed()) {
+        return
       }
-      emit({ kind: 'result', result })
+      emit({ kind: 'result', result: reply })
     } catch (error) {
       // Client disconnect or cancel aborted host work; nothing remains to answer.
       if (controller.signal.aborted && stream.isClosed()) {
@@ -87,6 +93,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
 export const WORKSPACE_CLEANUP_CACHED_SCAN_METHOD = defineMethod({
   name: 'workspaceCleanup.getCachedScan',
   permission: 'workspace',
+  share: 'not-shared',
   params: null,
   handler: (_params, { runtime }) => {
     const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory?.()

@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
+import { findFoldedText } from '../../../shared/locale-lowercase-index'
 import {
   NATIVE_CHAT_FIND_SEGMENT_BREAK,
   scanNativeChatFindMatches
@@ -22,7 +22,8 @@ import {
 } from './structured-agent-session-find-cache'
 
 const YIELD_CHARS = 2 ** 20
-const MAX_COMPLETE_COUNT_ROWS = 2 ** 18
+const MAX_CACHED_COUNT_ROWS = 2 ** 18
+const UNKNOWN_COUNT = -1
 
 function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
   return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
@@ -31,31 +32,41 @@ function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
 async function countRows(
   cache: ReturnType<typeof holdFindCache>['cache'],
   opened: Awaited<ReturnType<typeof openFindRows>>,
-  query: string,
-  rows: readonly JournalFindRow[],
-  firstOnly: boolean,
+  { query, foldSearchVariants, firstOnly, anchor }: NativeChatFindInput,
   signal?: AbortSignal
-): Promise<number[] | Uint32Array> {
+): Promise<{ counts: number[] | Int32Array; complete: boolean; firstHit?: JournalFindRow }> {
   signal?.throwIfAborted()
-  const folded = buildLocaleLowercaseIndex(query, false).text
+  const rows = opened.rows
+  const start = firstOnly ? firstFrom(rows, anchor) : 0
+  const variants = foldSearchVariants === true
+  const folded = findFoldedText(query, variants)
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
-    return rows.map(() => 0)
+    return { counts: firstOnly ? [] : rows.map(() => 0), complete: true }
   }
-  const counts = findCounts(cache, folded)
-  let completeKey =
-    !firstOnly && rows.length <= MAX_COMPLETE_COUNT_ROWS ? opened.snapshotKey : undefined
-  if (completeKey !== undefined && counts.complete?.key === completeKey) {
-    return counts.complete.counts
+  const counts = findCounts(cache, JSON.stringify([folded, variants]))
+  const snapshotKey =
+    !firstOnly && rows.length <= MAX_CACHED_COUNT_ROWS ? opened.snapshotKey : undefined
+  if (snapshotKey !== undefined && counts.snapshot?.key === snapshotKey) {
+    return { counts: counts.snapshot.counts, complete: counts.snapshot.complete }
   }
-  // Reuse the prior complete count vector across revisions in the same epoch so long chats never thrash byRow.
-  const prev = counts.complete?.epoch === opened.epoch ? counts.complete : undefined
-  let prevAt = 0
+  // Reuse known counts across revisions even if one unchanged row exceeded the reader budget.
+  const prev = counts.snapshot?.epoch === opened.epoch ? counts.snapshot : undefined
+  let prevAt = prev?.rows === rows ? start : 0
   let lastRow: JournalFindRow | undefined
   const found: number[] = []
+  let complete = true
+  let stable = true
   let scanned = 0
   for (let at = 0; at < rows.length; at += JOURNAL_FIND_TEXTS_PAGE) {
     signal?.throwIfAborted()
-    const chunk = rows.slice(at, at + JOURNAL_FIND_TEXTS_PAGE).map((row) => {
+    // Wrap just the page crossing the end, preserving the same text batches from the anchor.
+    const from = (start + at) % rows.length
+    const end = from + Math.min(rows.length - at, JOURNAL_FIND_TEXTS_PAGE)
+    const page = rows.slice(from, end)
+    if (end > rows.length) {
+      page.push(...rows.slice(0, end - rows.length))
+    }
+    const chunk = page.map((row) => {
       let cached: number | undefined
       if (prev) {
         if (lastRow && compareRowPosition(row, lastRow) < 0) {
@@ -73,15 +84,23 @@ async function countRows(
       if (cached !== undefined) {
         return { row, key: '', cached }
       }
-      const key = findRowKey(opened.epoch, row)
+      const key = findRowKey(opened.epoch, row, variants)
       return { row, key, cached: counts.byRow.get(key) }
     })
     const missing = chunk.filter(({ cached }) => cached === undefined)
-    const texts = missing.length > 0 ? await opened.readTexts(missing) : undefined
-    for (const { key, cached } of chunk) {
+    let missingAt = 0
+    let texts: Awaited<ReturnType<typeof opened.readTexts>> | undefined
+    for (const { row, key, cached } of chunk) {
+      if (cached === undefined && !texts?.has(key)) {
+        texts = undefined
+        texts = await opened.readTexts(missing.slice(missingAt), folded, variants)
+      }
       let count = cached ?? 0
       const text = cached === undefined ? texts?.get(key) : undefined
-      if (text !== undefined) {
+      if (cached === undefined) {
+        missingAt++
+      }
+      if (typeof text === 'string') {
         for (let from = 0; from <= text.length - folded.length;) {
           const span = Math.min(text.length - from, YIELD_CHARS - scanned)
           // Carry enough lookahead for a match that starts before this slice ends.
@@ -97,29 +116,53 @@ async function countRows(
           }
         }
         counts.byRow.set(key, count)
+      } else if (text) {
+        count = text.count
+        counts.byRow.set(key, count)
       } else if (cached === undefined) {
-        completeKey = undefined
+        count = UNKNOWN_COUNT
+        if (text === null) {
+          counts.byRow.set(key, count)
+        } else {
+          stable = false
+        }
       }
-      found.push(count)
-      if (firstOnly && count > 0) {
-        return found
+      complete &&= count !== UNKNOWN_COUNT
+      if (!firstOnly) {
+        found.push(count)
+      } else if (count > 0) {
+        return { counts: found, complete: false, firstHit: row }
       }
     }
   }
-  if (completeKey !== undefined) {
-    counts.complete = {
+  if (stable && snapshotKey !== undefined) {
+    counts.snapshot = {
       epoch: opened.epoch,
-      key: completeKey,
+      key: snapshotKey,
       rows,
-      counts: Uint32Array.from(found)
+      counts: Int32Array.from(found),
+      complete
     }
   }
-  return found
+  return { counts: found, complete }
 }
 
 function firstFrom(rows: readonly JournalFindRow[], anchor: number | undefined): number {
-  const at = anchor === undefined ? 0 : rows.findIndex((row) => row.sequence >= anchor)
-  return at === -1 ? 0 : at
+  if (anchor === undefined) {
+    return 0
+  }
+  // Journal pages are ordered by sequence, sequence index and ordinal.
+  let low = 0
+  let high = rows.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (rows[mid].sequence < anchor) {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  return low === rows.length ? 0 : low
 }
 
 export async function findInStructuredAgentSession(
@@ -133,58 +176,52 @@ export async function findInStructuredAgentSession(
   try {
     opened = await openFindRows(reads, cache, signal)
     const { rows } = opened
+    const { counts, complete, firstHit } = await countRows(cache, opened, input, signal)
     if (input.firstOnly) {
-      // The anchor's rows first, then the top: the reader sees a hit before the whole chat is counted.
-      const start = firstFrom(rows, input.anchor)
-      const order = [...rows.slice(start), ...rows.slice(0, start)]
-      const counts = await countRows(cache, opened, input.query, order, true, signal)
-      const hit = order[counts.length - 1]
-      const match =
-        hit && counts.at(-1)! > 0
-          ? { itemId: hit.itemId, sequence: hit.sequence, occurrence: 0, index: -1 }
-          : null
+      const match = firstHit
+        ? { itemId: firstHit.itemId, sequence: firstHit.sequence, occurrence: 0, index: -1 }
+        : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
-    const counts = await countRows(cache, opened, input.query, rows, false, signal)
-    const starts: number[] = []
-    let total = 0
-    for (const count of counts) {
-      starts.push(total)
-      total += count
+    // Older renderers accept a successful full reply as exhaustive.
+    if (!complete) {
+      throw new Error('Could not search the entire chat history')
     }
     const { range, index } = input
     const covered: NativeChatFindEntry[] = []
+    const start = index === undefined ? firstFrom(rows, input.anchor) : 0
+    let total = 0
     let before = 0
-    rows.forEach((row, at) => {
-      if (range && row.sequence < range.from) {
-        before += counts[at]
-      } else if (range && row.sequence <= range.to) {
-        covered.push({
-          itemId: row.itemId,
-          sequence: row.sequence,
-          count: counts[at],
-          startIndex: starts[at]
-        })
-      }
-    })
     let hitRow = -1
-    if (index !== undefined) {
-      hitRow =
-        index < total ? starts.findLastIndex((start, at) => start <= index && counts[at] > 0) : -1
-    } else if (total > 0) {
-      const start = firstFrom(rows, input.anchor)
-      const after = counts.findIndex((count, at) => at >= start && count > 0)
-      hitRow = after === -1 ? counts.findIndex((count) => count > 0) : after
+    let hitStart = 0
+    for (let at = 0; at < rows.length; at++) {
+      const row = rows[at]
+      const count = counts[at]
+      if (range && row.sequence < range.from) {
+        before += count
+      } else if (range && row.sequence <= range.to) {
+        covered.push({ itemId: row.itemId, sequence: row.sequence, count, startIndex: total })
+      }
+      // Keep the first hit as a fallback until we reach one at or past the anchor.
+      if (
+        count > 0 &&
+        (index === undefined
+          ? hitRow === -1 || (hitRow < start && at >= start)
+          : total <= index && index < total + count)
+      ) {
+        hitRow = at
+        hitStart = total
+      }
+      total += count
     }
-    const occurrence = hitRow === -1 ? 0 : (index ?? starts[hitRow]) - starts[hitRow]
     const match =
       hitRow === -1
         ? null
         : {
             itemId: rows[hitRow].itemId,
             sequence: rows[hitRow].sequence,
-            occurrence,
-            index: starts[hitRow] + occurrence
+            occurrence: (index ?? hitStart) - hitStart,
+            index: index ?? hitStart
           }
     return { totalMatches: total, complete: true, match, before, covered }
   } finally {

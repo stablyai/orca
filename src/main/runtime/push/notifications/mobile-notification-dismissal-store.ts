@@ -3,10 +3,16 @@ import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cach
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import {
+  REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX,
+  redactedMobilePushNotificationId
+} from '../mobile-push-delivery-policy'
+import {
   applyDismissalEvent,
   collectDismissalEntryDiff,
+  collectDeliveryDiff,
   dismissalEntryKey,
   dismissalRows,
+  hasDistinctDeliveryKeys,
   DISMISSAL_LIMIT,
   isLiveDismissalEntry,
   readDismissalEntries,
@@ -36,6 +42,7 @@ type PendingEvent = { event: DismissalEvent & { notificationId: string }; at: nu
  */
 export class MobileNotificationDismissalStore {
   private entries: DismissalRecordEntry[] = []
+  private hasDistinctKeys: boolean | undefined
   private historyKnown = false
   private readonly pending: PendingEvent[] = []
   private dirty = false
@@ -78,7 +85,16 @@ export class MobileNotificationDismissalStore {
       }
       return
     }
-    const diff = collectDismissalEntryDiff(previous, next)
+    if (this.hasDistinctKeys === undefined && event.type === 'notification') {
+      this.hasDistinctKeys = hasDistinctDeliveryKeys(previous)
+    }
+    this.hasDistinctKeys &&=
+      !notificationId.includes('\u0000') && !event.notificationEpoch.includes('\u0000')
+    const delivery =
+      event.type === 'notification' && this.hasDistinctKeys && !this.dirty ? next.at(-1) : undefined
+    const diff = delivery
+      ? collectDeliveryDiff(previous, next, delivery)
+      : collectDismissalEntryDiff(previous, next)
     if (this.dirtyKeys !== 'full') {
       this.dirtyKeys ??= new Set()
       for (const key of diff.dirtyKeys) {
@@ -89,7 +105,7 @@ export class MobileNotificationDismissalStore {
       }
     }
     this.dirty = true
-    if (!this.persist() && !this.closed) {
+    if (!this.persist(delivery ? [delivery] : this.entries) && !this.closed) {
       this.scheduleRetry()
     }
   }
@@ -149,17 +165,35 @@ export class MobileNotificationDismissalStore {
   }
 
   reconcile(delivered: readonly DeliveredNotificationIdentity[]): DeliveredNotificationIdentity[] {
+    if (delivered.length === 0) {
+      return []
+    }
     const now = Date.now()
-    return delivered.filter((item) =>
-      this.entries.some(
-        (entry) =>
-          entry.dismissedThrough >= 0 &&
-          entry.expiresAt > now &&
-          entry.notificationId === item.notificationId &&
-          entry.notificationEpoch === item.notificationEpoch &&
-          entry.dismissedThrough >= item.notificationSeq
-      )
+    const hasRedacted = delivered.some((item) =>
+      item.notificationId.startsWith(REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX)
     )
+    const dismissedByKey = new Map<string, number>()
+    const setMax = (epoch: string, id: string, seq: number): void => {
+      const key = `${epoch}\u0000${id}`
+      dismissedByKey.set(key, Math.max(dismissedByKey.get(key) ?? -1, seq))
+    }
+    for (const { notificationEpoch, notificationId, dismissedThrough, expiresAt } of this.entries) {
+      if (dismissedThrough < 0 || expiresAt <= now) {
+        continue
+      }
+      setMax(notificationEpoch, notificationId, dismissedThrough)
+      if (hasRedacted) {
+        setMax(
+          notificationEpoch,
+          redactedMobilePushNotificationId(notificationId),
+          dismissedThrough
+        )
+      }
+    }
+    return delivered.filter((item) => {
+      const through = dismissedByKey.get(`${item.notificationEpoch}\u0000${item.notificationId}`)
+      return through !== undefined && through >= item.notificationSeq
+    })
   }
 
   /** Returns why history stays unread, or undefined once it is read and merged. */
@@ -204,7 +238,7 @@ export class MobileNotificationDismissalStore {
     return undefined
   }
 
-  private persist(): boolean {
+  private persist(changedEntries: readonly DismissalRecordEntry[] = this.entries): boolean {
     if (!this.dirty || !this.historyKnown) {
       return true
     }
@@ -215,7 +249,7 @@ export class MobileNotificationDismissalStore {
           for (const key of this.dirtyKeys) {
             changes.set(key, null)
           }
-          for (const entry of this.entries) {
+          for (const entry of changedEntries) {
             const key = dismissalEntryKey(entry)
             if (this.dirtyKeys.has(key)) {
               // Preserve `this.entries` tail order when assigning `seq` for reinserted keys.

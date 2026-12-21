@@ -12,11 +12,11 @@ type Method = AntigravityChatAuthConfig['method']
 export type AntigravityChatAuthAlternative =
   | { method: 'gemini-api-key'; source: 'saved' | 'environment' }
   | { method: 'agent-platform'; project: string }
-  | { method: 'oauth-personal' }
+  | { method: 'oauth-personal'; gateway?: boolean }
 
-/** Detected methods other than the one in use, best first. A key needs no Google Cloud project,
- *  gcloud needs one it can name, and a saved Google sign-in comes last because it is what failed
- *  most often (no subscription). */
+/** Detected methods other than the one in use, best first. A configured gateway comes first; a key
+ *  needs no Google Cloud project, gcloud needs one it can name, and a saved Google sign-in comes
+ *  last because it is what failed most often (no subscription). */
 export function antigravityChatAuthAlternatives(
   detection: AntigravityChatAuthDetection | null
 ): AntigravityChatAuthAlternative[] {
@@ -25,6 +25,9 @@ export function antigravityChatAuthAlternatives(
   }
   const current = detection.method
   const alternatives: AntigravityChatAuthAlternative[] = []
+  if (current !== 'oauth-personal' && detection.gateway?.available) {
+    alternatives.push({ method: 'oauth-personal', gateway: true })
+  }
   if (current !== 'gemini-api-key' && detection.apiKey.available && detection.apiKey.source) {
     alternatives.push({ method: 'gemini-api-key', source: detection.apiKey.source })
   }
@@ -32,7 +35,7 @@ export function antigravityChatAuthAlternatives(
     alternatives.push({ method: 'agent-platform', project: detection.adc.project })
   }
   const onGoogle = current === 'oauth-personal' || current === 'oauth-business'
-  if (!onGoogle && detection.googleSignIn.personal) {
+  if (!onGoogle && !detection.gateway?.available && detection.googleSignIn.personal) {
     alternatives.push({ method: 'oauth-personal' })
   }
   return alternatives
@@ -62,7 +65,7 @@ export function antigravityChatAuthMenuItems(
   const current = detection?.method ?? null
   const adcReady = Boolean(detection?.adc.available && detection.adc.project)
   const detected: Record<Method, boolean> = {
-    'oauth-personal': Boolean(detection?.googleSignIn.personal),
+    'oauth-personal': Boolean(detection?.gateway?.available || detection?.googleSignIn.personal),
     'oauth-business': Boolean(detection?.googleSignIn.business),
     'gemini-api-key': Boolean(detection?.apiKey.available),
     'agent-platform': adcReady
@@ -93,7 +96,7 @@ const SUBSCRIPTION = /SUBSCRIPTION_REQUIRED|eligible Antigravity subscription/i
 const INELIGIBLE = /ineligible|can't use Antigravity|can’t use Antigravity/i
 // A bare status code could be a tool's request; only Google's auth words name the chat's credentials.
 const REFUSED =
-  /PERMISSION_DENIED|UNAUTHENTICATED|API key not valid|\b40[13]\b[^\n]{0,40}\b(?:unauthori[sz]ed|forbidden)\b/i
+  /PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID|API key not valid|\b40[13]\b[^\n]{0,40}\b(?:unauthori[sz]ed|forbidden)\b/i
 
 /** Classifies a sign-in error or a failed turn; null when switching methods wouldn't help. */
 export function antigravityAuthFailureReason(input: {
@@ -123,7 +126,7 @@ const GOOGLE_ONLY: ReadonlySet<AntigravityAuthFailureReason> = new Set([
   'signedOut'
 ])
 const GOOGLE_QUOTA = /Individual quota reached|upgrade your subscription/i
-const KEY_REJECTED = /API key not valid/i
+const KEY_REJECTED = /API_KEY_INVALID|API key not valid/i
 
 /** The failure came from a method the chat no longer uses, so offering a switch would undo a fix. */
 export function antigravityAuthFailureOutlived(

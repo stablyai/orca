@@ -12,6 +12,7 @@ export type OrchestrationContractProbe = {
 
 export type RuntimeCallOptions = {
   timeoutMs?: number
+  signal?: AbortSignal
   legacyTerminalPrompt?: true
   terminalPromptPreflight?: { runtimeId: string | null }
   /** The local runtime whose capabilities shaped this request; a restart must not redirect it to another. */
@@ -19,6 +20,8 @@ export type RuntimeCallOptions = {
   requestSelection?: RuntimeRequestSelection
   /** Send under the replay-only contract: the runtime may replay or join this request id, never run it anew. */
   orchestrationReplayOnly?: true
+  /** `orca status` on a relayed WSL host: a probe that never wakes it (a person's command does). */
+  relayedStatusProbe?: true
 } & RuntimeOrchestrationEnvelope
 
 export class RuntimeClientError extends Error {

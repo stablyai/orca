@@ -7,6 +7,7 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
+import type { WorkspaceAgentPicker } from '../runtime/use-new-workspace-agent-selection'
 import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type {
@@ -47,20 +48,20 @@ export function NewWorktreeModalDrawers(props: {
   groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
   runTargetPickerItems: NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
-  pickerAgentOptions: NewWorktreeAgentOption[]
-  selectedAgent: NewWorktreeAgentOption
+  agentPicker: WorkspaceAgentPicker
   account: {
     title: string
     items: { id: string; label: string }[]
     selectedId: string
+    select: (accountId: string) => void
   } | null
   setupTrustPrompt: OrcaHookTrustPrompt | null
   creating: boolean
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
   onRepoChange: (repo: MobileWorkspaceRepo) => void
+  onRunTargetChange?: (repo: MobileWorkspaceRepo) => void
   onGroupChange: (group: NewWorkspaceGroupOption['group']) => void
   onAgentChange: (agent: NewWorktreeAgentOption) => void
-  onAccountChange: (accountId: string) => void
   onTransitionToForm: () => void
   onApproveSetupTrust: (alwaysTrust: boolean) => void
   onSkipSetupTrust: () => void
@@ -97,9 +98,13 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
         items={[...props.projectPickerItems, ...props.groupPickerItems]}
         selectedId={props.selectedProjectId ?? ''}
-        onSelect={(item) =>
-          'group' in item ? props.onGroupChange(item.group) : props.onRepoChange(item.repo)
-        }
+        onSelect={(item) => {
+          if ('group' in item) {
+            props.onGroupChange(item.group)
+          } else if (item.id !== props.selectedProjectId) {
+            props.onRepoChange(item.repo)
+          }
+        }}
         onClose={props.onTransitionToForm}
         {...(props.onAddProject
           ? {
@@ -128,7 +133,7 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.runOn', 'Run on')}
         items={props.runTargetPickerItems}
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) => (props.onRunTargetChange ?? props.onRepoChange)(item.repo)}
         onClose={props.onTransitionToForm}
         renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
       />
@@ -136,8 +141,14 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'agent'}
         title={t('components.newWorktreeModalDrawers.agent', 'Agent')}
-        items={props.pickerAgentOptions}
-        selectedId={props.selectedAgent.id}
+        subtitle={props.agentPicker.notice}
+        trailing={
+          props.agentPicker.retry
+            ? { label: t('common.retry', 'Retry'), onPress: props.agentPicker.retry }
+            : undefined
+        }
+        items={props.agentPicker.options}
+        selectedId={props.agentPicker.selectedId}
         onSelect={props.onAgentChange}
         onClose={props.onTransitionToForm}
         renderIcon={(agent) => <MobileAgentIcon agentId={agent.id} size={20} />}
@@ -149,7 +160,7 @@ export function NewWorktreeModalDrawers(props: {
           title={props.account.title}
           items={props.account.items}
           selectedId={props.account.selectedId}
-          onSelect={(item) => props.onAccountChange(item.id)}
+          onSelect={(item) => props.account?.select(item.id)}
           onClose={props.onTransitionToForm}
         />
       ) : null}

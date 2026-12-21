@@ -124,7 +124,8 @@ function createFakeScreencastGuest(hooks?: FakeScreencastGuestHooks) {
     }
   })
 
-  const fakeGuest = {
+  const guestEmitter = new EventEmitter()
+  const fakeGuest = Object.assign(guestEmitter, {
     id: 77,
     debugger: dbg,
     isDestroyed: () => false,
@@ -133,14 +134,15 @@ function createFakeScreencastGuest(hooks?: FakeScreencastGuestHooks) {
     getType: () => (hooks?.isOffscreen ? 'offscreen' : 'webview'),
     getZoomFactor: () => 1,
     ...(hooks?.onCapturePage ? { capturePage: hooks.onCapturePage } : {})
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the WebContents subset read by startBrowserScreencast.
   const webContents = fakeGuest as unknown as Parameters<typeof startBrowserScreencast>[0]
   return {
     webContents,
     commands,
     emitDebuggerMessage: (method: string, params: unknown, sessionId?: string) =>
-      emitter.emit('message', {}, method, params, sessionId)
+      emitter.emit('message', {}, method, params, sessionId),
+    emitGuestEvent: (event: string, ...args: unknown[]) => guestEmitter.emit(event, ...args)
   }
 }
 
@@ -168,7 +170,8 @@ export const SECOND_LANE_BUDGET: BrowserScreencastFrameBudget = {
 }
 
 export async function setupPageWithBinaryControl(hooks?: FakeScreencastGuestHooks) {
-  const { webContents, commands, emitDebuggerMessage } = createFakeScreencastGuest(hooks)
+  const { webContents, commands, emitDebuggerMessage, emitGuestEvent } =
+    createFakeScreencastGuest(hooks)
   const firstLaneViewers = new Set<string>()
   const subscribers = new Map<string, ActiveBrowserScreencastSubscriber>()
   const pendingPage: Omit<ActiveBrowserScreencastPage, 'started'> = {
@@ -256,6 +259,7 @@ export async function setupPageWithBinaryControl(hooks?: FakeScreencastGuestHook
     emitted,
     sentFrames,
     emitDebuggerMessage,
+    emitGuestEvent,
     sendUpdateViewport: (viewport: {
       viewportWidth: number
       viewportHeight: number

@@ -4,6 +4,78 @@ import { open, stat } from 'node:fs/promises'
 import { StringDecoder } from 'node:string_decoder'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import {
+  MAX_CONTINUATION_EXCERPTS,
+  type AgentSessionJournalReads,
+  type JournalContinuationContext,
+  type JournalContinuationExcerpt
+} from '../agent-session-journal/journal-reads'
+
+export function continuedTranscriptPayload(item: AgentJournalRenderItem) {
+  const { body } = item
+  return body.kind === 'diff' ? body.patch : body.kind === 'tool-call' ? body.output : undefined
+}
+
+export function withContinuedTranscriptHead(
+  item: AgentJournalRenderItem,
+  replace: (head: string) => string
+): AgentJournalRenderItem {
+  const { body } = item
+  if (body.kind === 'diff') {
+    return { ...item, body: { ...body, patch: { ...body.patch, head: replace(body.patch.head) } } }
+  }
+  if (body.kind === 'tool-call' && body.output) {
+    return {
+      ...item,
+      body: { ...body, output: { ...body.output, head: replace(body.output.head) } }
+    }
+  }
+  return item
+}
+
+export async function readMissingContinuedExcerpts(
+  context: JournalContinuationContext,
+  journal: Pick<AgentSessionJournalReads, 'continuationExcerpts'>,
+  signal?: AbortSignal
+): Promise<Map<number, string>> {
+  const missing: { part: JournalContinuationExcerpt; index: number; fallback: string }[] = []
+  // Older continued rows cannot displace the recent evidence in the handoff's tool budget.
+  const start = Math.max(0, context.continued.length - MAX_CONTINUATION_EXCERPTS)
+  for (let index = context.continued.length - 1; index >= start; index--) {
+    const part = context.continued[index]
+    const payload = continuedTranscriptPayload(context.items[part.index])
+    if (payload?.head === '') {
+      missing.push({
+        part: { itemId: part.itemId, revision: part.revision, field: part.field },
+        index,
+        // Projection already reports the byte count when the saved output itself was truncated.
+        fallback: payload.truncated ? '' : `… (${payload.byteLength} bytes)`
+      })
+    }
+  }
+  const excerpts = new Map<number, string>()
+  if (missing.length > 0) {
+    const result = await journal
+      .continuationExcerpts(
+        context.cursor.epoch,
+        missing.map(({ part }) => part),
+        signal
+      )
+      .catch((error: unknown) => {
+        signal?.throwIfAborted()
+        console.warn('[agent-session-journal] saved handoff excerpts could not be read', error)
+        return []
+      })
+    signal?.throwIfAborted()
+    missing.forEach(({ index, fallback }, position) => {
+      const excerpt = result[position] || fallback
+      if (excerpt) {
+        excerpts.set(index, excerpt)
+      }
+    })
+  }
+  return excerpts
+}
 
 /**
  * A tool output or patch too large to load arrives as an excerpt (its start and end); the
@@ -18,19 +90,11 @@ export class ContinuedTranscriptMarkers {
   )
 
   mark(item: AgentJournalRenderItem, index: number): AgentJournalRenderItem {
-    const { body } = item
-    const wrap = (head: string) =>
-      `\u0000orca-continued:${this.id}:${index}\u0001${head}\u0000orca-continued-end:${this.id}\u0001`
-    if (body.kind === 'diff') {
-      return { ...item, body: { ...body, patch: { ...body.patch, head: wrap(body.patch.head) } } }
-    }
-    if (body.kind === 'tool-call' && body.output) {
-      return {
-        ...item,
-        body: { ...body, output: { ...body.output, head: wrap(body.output.head) } }
-      }
-    }
-    return item
+    return withContinuedTranscriptHead(
+      item,
+      (head) =>
+        `\u0000orca-continued:${this.id}:${index}\u0001${head}\u0000orca-continued-end:${this.id}\u0001`
+    )
   }
 
   /** The messages with each marked text back to its excerpt (or a spilled excerpt when empty). */

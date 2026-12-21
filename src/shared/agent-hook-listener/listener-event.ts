@@ -39,6 +39,8 @@ export type AgentHookEventPayload = {
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
   hookEventName?: string
+  /** The agent's end hook named a user's quit, so its conversation ended too; in-process only. */
+  endedByUser?: true
   /** Provider-owned turn identity (Claude UUID or opaque Grok prompt id). */
   providerPromptId?: string
   /** This row belongs to an observed Grok prompt boundary even when its opaque id is absent. */
@@ -51,8 +53,6 @@ export type AgentHookEventPayload = {
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
   /** Claude agent/subagent identifier when the hook source exposes one. */
   toolAgentId?: string
-  /** Claude StopFailure's error type (`rate_limit` at a usage limit); in-process only. */
-  claudeStopFailure?: string
   /** Claude teammate name carried by TeammateIdle. */
   teammateName?: string
   /** Agent/subagent type from the source hook payload, when present. */
@@ -63,6 +63,8 @@ export type AgentHookEventPayload = {
   statusAdmissionSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean
+  /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */
+  restatesClientRow?: true
   /** True when this event is a relay cache replay rather than a live hook. */
   isReplay?: boolean
   /** Execution host mints this end time; relays forward and result retries restate it. */
@@ -107,6 +109,8 @@ export type ToolSnapshot = {
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
+  /** True when subagentParent came only from a child's parentConversationId without a known root. */
+  subagentParentProvisional?: boolean
   commands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
@@ -116,4 +120,6 @@ export type AntigravityChildWork = {
   swarmWaitParked?: boolean
   /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
   swarmWaitParkedChildren?: Set<string>
+  /** Open feedback tool calls (`ask_question` / `ask_permission`) awaiting their own PostToolUse. */
+  openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number; toolInput?: string }>
 }

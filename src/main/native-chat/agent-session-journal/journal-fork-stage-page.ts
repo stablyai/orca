@@ -25,7 +25,6 @@ import { journalDomainStopNote } from './journal-domain-stop-notes'
 
 import type { Stage } from './journal-fork-stage-state'
 import { readJournalStoredItem } from './journal-stored-output-rows'
-import { capJournalToolOutput } from './journal-tool-output-cap'
 
 export function applyJournalForkStagePage(
   db: Database.Database,
@@ -129,10 +128,7 @@ export function applyJournalForkStagePage(
       ...agentJournalLinkageFields(input)
     }
     scope.observe(itemId, isRootAgentJournalItem(input), previous?.body, input.body)
-    const item = capJournalToolOutput(
-      previous ? journalItemRevisionValue(previous, rendered) : rendered,
-      undefined
-    )
+    const item = previous ? journalItemRevisionValue(previous, rendered) : rendered
     const prepared = prepareJournalDomainItemRow(item)
     const size = prepared.bytes + Buffer.byteLength(JSON.stringify(input)) + 256
     if (units && bytes + size > 1024 * 1024) {
@@ -186,7 +182,9 @@ export function applyJournalForkStagePage(
       rendered.sequence
     )
     const claims =
-      item.body.kind === 'message' || item.body.kind === 'tool-call'
+      item.body.kind === 'message' ||
+      item.body.kind === 'tool-call' ||
+      item.body.kind === 'question'
         ? [
             ...agentSessionAttachmentReferences(
               agentSessionAttachmentStoreRoot(stateDirectory),
@@ -194,15 +192,18 @@ export function applyJournalForkStagePage(
             )
           ]
         : []
-    next.auxiliary = {
-      item,
-      ordinal,
-      oldNames: previous ? journalDomainNamedSubagentIds(previous) : [],
-      oldName: 0,
-      names,
-      name: 0,
-      claims,
-      claim: 0
+    const oldNames = previous ? journalDomainNamedSubagentIds(previous) : []
+    if (oldNames.length > 0 || names.length > 0 || claims.length > 0) {
+      next.auxiliary = {
+        item,
+        ordinal,
+        oldNames,
+        oldName: 0,
+        names,
+        name: 0,
+        claims,
+        claim: 0
+      }
     }
     next.derived = scope.snapshot()
     next.count++
@@ -211,6 +212,14 @@ export function applyJournalForkStagePage(
     accepted++
     units++
     bytes += size
+  }
+  if (
+    next.auxiliary &&
+    next.auxiliary.oldName >= next.auxiliary.oldNames.length &&
+    next.auxiliary.name >= next.auxiliary.names.length &&
+    next.auxiliary.claim >= next.auxiliary.claims.length
+  ) {
+    delete next.auxiliary
   }
   return { next, accepted, auxiliary: next.auxiliary !== undefined }
 }

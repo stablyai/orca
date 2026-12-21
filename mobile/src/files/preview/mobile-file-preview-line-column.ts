@@ -42,13 +42,14 @@ export function textOffsetForLineColumn(
 /** Puts a line a third of the way down the viewport, where the diff screen puts its target too. */
 export function scrollOffsetForPreviewLine(
   line: number,
-  { topInset, viewportHeight }: { topInset: number; viewportHeight: number }
+  {
+    topInset,
+    viewportHeight,
+    lineHeight = MOBILE_FILE_PREVIEW_LINE_HEIGHT
+  }: { topInset: number; viewportHeight: number; lineHeight?: number }
 ): number {
-  const lineTop = topInset + Math.max(0, line - 1) * MOBILE_FILE_PREVIEW_LINE_HEIGHT
-  return Math.max(
-    0,
-    lineTop - TARGET_VIEW_POSITION * (viewportHeight - MOBILE_FILE_PREVIEW_LINE_HEIGHT)
-  )
+  const lineTop = topInset + Math.max(0, line - 1) * lineHeight
+  return Math.max(0, lineTop - TARGET_VIEW_POSITION * (viewportHeight - lineHeight))
 }
 
 const TARGET_VIEW_POSITION = 0.3

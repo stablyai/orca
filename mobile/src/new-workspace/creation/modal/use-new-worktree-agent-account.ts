@@ -18,16 +18,14 @@ function pinnableAgent(agentId: string): PinnableAgent | null {
  * Worker accounts (#9496): the desktop account a new worktree's Claude or Codex agent starts on.
  * Offered only when the worktree is created on the desktop itself, since pins name its accounts.
  */
-export function useNewWorktreeAgentAccount(args: {
-  client: RpcClient | null
-  visible: boolean
-  agentId: string
+export function useNewWorktreeAgentAccount(
+  { client, visible }: { client: RpcClient | null; visible: boolean },
+  agentId: string,
   onDesktop: boolean
-}) {
+) {
   const t = useMobileTranslation()
   const [snapshot, setSnapshot] = useState<AccountsSnapshot | null>(null)
   const [chosen, setChosen] = useState<WorktreeAccountPins>({})
-  const { client, visible } = args
 
   useEffect(() => {
     if (!client || !visible) {
@@ -48,9 +46,9 @@ export function useNewWorktreeAgentAccount(args: {
     }
   }, [client, visible])
 
-  const agent = pinnableAgent(args.agentId)
+  const agent = pinnableAgent(agentId)
   const accounts =
-    agent && args.onDesktop && snapshot
+    agent && onDesktop && snapshot
       ? pinnableHostAccounts(
           {
             claudeManagedAccounts: snapshot.claude.accounts,
