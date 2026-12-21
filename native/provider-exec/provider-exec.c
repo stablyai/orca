@@ -2155,6 +2155,16 @@ static int wait_for_appimage_parent(pid_t parent) {
     return result;
 }
 
+static int appimage_wait_ms(const struct timespec *deadline) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        return 0;
+    }
+    long long ms = (long long)(deadline->tv_sec - now.tv_sec) * 1000LL +
+                   (deadline->tv_nsec - now.tv_nsec) / 1000000L;
+    return ms <= 0 ? 0 : ms < 100 ? (int)ms : 100;
+}
+
 // Stdin keeps the launch's FUSE mount alive even if Electron dies before its exit hook.
 static int hold_appimage_mount(const char *parent, const char *session, const char *crashpad) {
     unsigned pid, sid;
@@ -2164,26 +2174,36 @@ static int hold_appimage_mount(const char *parent, const char *session, const ch
         return EXIT_USAGE;
     }
     close_inherited_fds_from(3);
-    if (wait_for_appimage_parent((pid_t)pid) < 0) {
+    struct timespec deadline;
+    if (wait_for_appimage_parent((pid_t)pid) < 0 || clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
         return EXIT_BOOTSTRAP;
     }
+    deadline.tv_sec += 10;
     DIR *procs = opendir("/proc");
     if (procs == NULL) {
         return EXIT_BOOTSTRAP;
     }
     const size_t root_length = (size_t)(name - crashpad) + 1;
     const pid_t self = getpid();
-    int ticks = 100;
-    struct dirent *entry;
-    while (ticks && (entry = readdir(procs)) != NULL) {
+    int confirming = 0;
+    while (appimage_wait_ms(&deadline)) {
+        struct dirent *entry = readdir(procs);
+        if (entry == NULL) {
+            if (confirming) {
+                break;
+            }
+            // A helper can start a successor and exit between readdir and readlink.
+            rewinddir(procs);
+            confirming = 1;
+            continue;
+        }
         unsigned child;
         if (parse_ms(entry->d_name, INT_MAX, &child) != 0 || (pid_t)child == self) {
             continue;
         }
         char path[40], exe[PATH_MAX + 1];
         snprintf(path, sizeof path, "/proc/%u/exe", child);
-        const int before = ticks;
-        while (ticks) {
+        for (;;) {
             ssize_t n = readlink(path, exe, PATH_MAX);
             if (n <= 0 || (size_t)n <= root_length || memcmp(exe, crashpad, root_length) != 0) {
                 break;
@@ -2193,12 +2213,12 @@ static int hold_appimage_mount(const char *parent, const char *session, const ch
             if (getsid((pid_t)child) != (pid_t)sid && strcmp(exe, crashpad) != 0) {
                 break;
             }
-            (void)poll(NULL, 0, 100);
-            --ticks;
-        }
-        // A helper may have started a successor after readdir buffered this batch.
-        if (ticks != before) {
-            rewinddir(procs);
+            int wait_ms = appimage_wait_ms(&deadline);
+            if (!wait_ms) {
+                break;
+            }
+            confirming = 0;
+            (void)poll(NULL, 0, wait_ms);
         }
     }
     closedir(procs);
