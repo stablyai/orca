@@ -61,6 +61,7 @@ export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
+  survivesCompaction?: true
   launch: AcpInstructionsLaunchInput
   /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
   resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
@@ -113,6 +114,7 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
 // agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
 // in a new process too (checked live on 1.5.20).
 export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
+  survivesCompaction: true,
   ...keptWithSession(async ({ text, cwd }) => {
     // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
     // Antigravity left Orca's copy of these instructions.

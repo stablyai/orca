@@ -263,16 +263,16 @@ async function runAttachUnderAbort(
           observeSettledTurns: (listener) =>
             context.sessions.observeSettledTurns(sessionId, journal, listener),
           onCompacted: () => {
-            context.deps.turnContext?.compacted?.(sessionId)
+            const retainedMemory = context.deps.turnContext?.compacted?.(
+              sessionId,
+              context.deps.agents.definition(params.agent)?.instructionsSurviveCompaction
+            )
             void context.deps.store
-              .updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence })
-              .catch((error) =>
-                context.deps.logger.warn('failed to clear bot context keys after compaction', {
-                  scope: 'compaction-clear',
-                  sessionId,
-                  error
-                })
-              )
+              .updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence, retainedMemory })
+              .catch((error) => {
+                const detail = { scope: 'compaction-clear', sessionId, error }
+                context.deps.logger.warn('failed to clear compacted bot context keys', detail)
+              })
           }
         })
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }

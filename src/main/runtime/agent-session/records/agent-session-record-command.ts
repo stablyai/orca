@@ -101,7 +101,7 @@ export type AgentSessionRecordCommand =
       launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
-  | { kind: 'clear-bot-context-keys'; fence?: number }
+  | { kind: 'clear-bot-context-keys'; fence?: number; retainedMemory?: string }
   | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
@@ -209,7 +209,7 @@ export function applyAgentSessionRecordCommand(
       next = recordAgentSessionInstructionsKey(record, command.receipt)
       break
     case 'clear-bot-context-keys':
-      next = withoutAgentSessionBotContextKeys(record, command.fence)
+      next = withoutAgentSessionBotContextKeys(record, command.fence, command.retainedMemory)
       break
     case 'bot-context-keys':
       next = recordAgentSessionBotContextKeys(record, command.keys)

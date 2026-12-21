@@ -9,7 +9,10 @@ import {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionMessagePayload } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { claudeCompactionRow } from '../claude/structured/journal/claude-journal-compactions'
+import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../antigravity/antigravity-acp-launch-spec'
+import { structuredAgentsDeclaringNothing } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
+import { botResumeEvents } from './bot-resume-events.test-fixture'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW,
@@ -60,6 +63,7 @@ const sentText = (message: AgentJournalMessageItem): string =>
 
 /** Wire real botSessionInstructions + createBotTurnContext + StructuredAgentSessionHost together. */
 async function setupWiredBotChat(options?: {
+  antigravity?: boolean
   soul?: string
   firstRun?: boolean
   legacyNoKeys?: boolean
@@ -72,14 +76,14 @@ async function setupWiredBotChat(options?: {
   let botState: {
     id: string
     name: string
-    agent: 'claude'
+    agent: 'claude' | 'antigravity'
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
   } = {
     id: BOT_ID,
     name: 'Pip',
-    agent: 'claude',
+    agent: options?.antigravity ? 'antigravity' : 'claude',
     folderWorkspaceId: HOME_ID,
     chatSessionId: SESSION,
     ...(options?.firstRun ? { firstRun: true } : {})
@@ -107,7 +111,6 @@ async function setupWiredBotChat(options?: {
   }
   let turnContext = makeTurnContext()
   let homeDir = ''
-  let turnSeq = 0
   let turnEnds = 0
   let now = HOST_TEST_NOW
   const planOrigins: string[] = []
@@ -130,7 +133,7 @@ async function setupWiredBotChat(options?: {
         ? { ...record, instructionsEachStart: false }
         : {
             sessionId: SESSION,
-            provider: 'claude',
+            provider: botState.agent,
             location,
             providerHandleChain: [],
             instructionsEachStart: false
@@ -149,7 +152,8 @@ async function setupWiredBotChat(options?: {
       return turnContext.launchUpdate?.(...args) ?? Promise.resolve(null)
     },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
-    compacted: (id: string) => turnContext.compacted?.(id),
+    compacted: (...args: Parameters<NonNullable<typeof turnContext.compacted>>) =>
+      turnContext.compacted?.(...args),
     providerDisconnected: (id: string) => turnContext.providerDisconnected?.(id),
     unrun: (id: string, messageId: string) => turnContext.unrun?.(id, messageId),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
@@ -187,7 +191,14 @@ async function setupWiredBotChat(options?: {
     idleSweep: { intervalMs: 3_600_000, idleMs: () => 30 * 60_000 },
     now: () => now,
     location,
-    attach: { providerHandle: undefined },
+    attach: options?.antigravity
+      ? {
+          provider: 'antigravity',
+          agent: 'antigravity',
+          providerHandle: undefined,
+          accountHome: { variable: 'GEMINI_HOME', path: '/private-fixture/antigravity' }
+        }
+      : { providerHandle: undefined },
     beforeAttach: (_host, root) => {
       homeDir = join(root, 'pip-home')
       mkdirSync(homeDir, { recursive: true })
@@ -195,6 +206,11 @@ async function setupWiredBotChat(options?: {
       writeFileSync(join(homeDir, 'MEMORY.md'), MEMORY_V1)
     },
     hostDeps: {
+      ...(options?.antigravity && {
+        agents: structuredAgentsDeclaringNothing([
+          acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
+        ])
+      }),
       turnContext: wiredTurnContext
     },
     wrapAdapter: (scripted) => ({
@@ -208,42 +224,7 @@ async function setupWiredBotChat(options?: {
   })
   wireFeeds()
 
-  const completeTurn = async (
-    sendId: string,
-    duringTurn?: (turnId: string) => Promise<void>
-  ): Promise<void> => {
-    turnSeq += 1
-    const turnId = `turn-${turnSeq}`
-    await rig!.settleAccepted(sendId, turnId)
-    rig!
-      .providerEvents()
-      .appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-open` },
-        { kind: 'turn', turnId, state: 'running', userItemId: `orca:${sendId}` },
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-    await duringTurn?.(turnId)
-    rig!
-      .providerEvents()
-      .appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-reply` },
-        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] },
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-    rig!.providerEvents().appendItem(
-      { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-open` },
-      {
-        kind: 'turn',
-        turnId,
-        state: 'completed',
-        outcome: 'success',
-        userItemId: `orca:${sendId}`
-      },
-      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    rig!.providerEvents().publish()
-    await rig!.host.flushStreamedEvents(SESSION)
-  }
+  const { completeTurn, emitCompaction } = botResumeEvents(rig, botState.agent)
 
   const sendAndComplete = async (
     body: AgentJournalMessageItem,
@@ -315,19 +296,7 @@ async function setupWiredBotChat(options?: {
       await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
     },
-    emitCompaction: async () => {
-      rig!.providerEvents().appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
-        claudeCompactionRow({
-          type: 'system',
-          subtype: 'compact_boundary',
-          compact_metadata: { pre_tokens: 180_000, post_tokens: 40_000 }
-        }),
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
-      )
-      rig!.providerEvents().publish()
-      await rig!.host.flushStreamedEvents(SESSION)
-    }
+    emitCompaction
   }
 }
 
@@ -391,6 +360,30 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   expect(resumed).not.toContain('Your SOUL.md was updated')
   expect(resumed).not.toContain('Your MEMORY.md changed')
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+it('keeps only Antigravity launch memory through compaction and a cold resume', async () => {
+  const chat = await setupWiredBotChat({ antigravity: true })
+  await chat.sendAndComplete(textMsg('Start'))
+  await waitForContextReceipt()
+  const memory = rig!.store.getRecord(SESSION)!.botContextKeys!.memory
+  await chat.emitCompaction()
+  const next = await chat.sendAndComplete(textMsg('Continue'))
+  expect(next).not.toContain('Your MEMORY.md changed')
+  expect(next).not.toContain(MEMORY_V1.trim())
+  expect(next).toContain(SOUL_V1.trim())
+  expect(next).toContain(RECENT_DIGEST.text)
+
+  await chat.writeMemory(`${MEMORY_V1}- 2026-11-05 deploy at noon\n`)
+  expect(await chat.sendAndComplete(textMsg('Read edits'))).toContain('deploy at noon')
+  await chat.emitCompaction()
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toEqual({ memory }))
+  await chat.restartOrca()
+  const resumed = await chat.sendAndComplete(textMsg('Resume'))
+  expect(resumed).toContain('deploy at noon')
+  expect(resumed).toContain(SOUL_V1.trim())
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(textMsg('Unknown prompt'))).toContain(MEMORY_V1.trim())
 })
 
 it('treats legacy sessions saved without botContextKeys as unknown and sends once without crashing', async () => {

@@ -79,7 +79,8 @@ export function createBotTurnContext(
     await Promise.all([turnEnd.stored(sessionId), firstRunEnd.stored(sessionId)])
     return given.get(sessionId)
   }
-  const update = (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>): void => {
+  type GivenUpdate = Partial<Omit<Given, 'botId' | 'folder'>>
+  const update = (sessionId: string, fields: GivenUpdate): void => {
     const entry = given.get(sessionId)
     if (entry) {
       given.set(sessionId, { ...entry, ...fields })
@@ -89,10 +90,7 @@ export function createBotTurnContext(
     update(sessionId, { lists })
     return { recentChats: botListKey(lists) }
   }
-  const markTurnActive = (
-    sessionId: string,
-    extra?: Partial<Omit<Given, 'botId' | 'folder'>>
-  ): void => {
+  const markTurnActive = (sessionId: string, extra?: GivenUpdate): void => {
     const entry = given.get(sessionId)
     if (entry) {
       update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
@@ -165,12 +163,14 @@ export function createBotTurnContext(
         : null
     },
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
-    compacted: (sessionId) => {
+    compacted: (sessionId, instructionsSurvive) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
+      const promptMemory = instructionsSurvive ? entry?.promptMemory : undefined
       if (entry) {
-        update(sessionId, clearedBotTurnFiles(entry))
+        update(sessionId, clearedBotTurnFiles(entry, promptMemory))
       }
+      return promptMemory?.memory
     },
     compactionGeneration,
     unrun: (sessionId, id) => {

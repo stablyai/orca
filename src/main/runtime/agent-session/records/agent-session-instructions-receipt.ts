@@ -100,16 +100,17 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
   return rest
 }
 
-/** Compaction drops earlier messages carrying home-file updates; clear only those keys. */
+/** After compaction only a surviving prompt can vouch for memory, never a later turn's receipt. */
 export function withoutAgentSessionBotContextKeys(
   record: AgentSessionRecord,
-  fence?: number
+  fence?: number,
+  retainedMemory?: string
 ): AgentSessionRecord {
   if (!record.botContextKeys || (fence !== undefined && record.lease.runtimeFence !== fence)) {
     return record
   }
   const { botContextKeys: _dropped, ...rest } = record
-  return rest
+  return retainedMemory ? { ...rest, botContextKeys: { memory: retainedMemory } } : rest
 }
 
 /** Merge self-edited home file keys into an already-receipted context. */

@@ -29,6 +29,8 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
+  /** A resume reads today's files without replacing the original prompt. */
+  promptMemory?: { memory: string; memoryText: string }
   /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
@@ -90,16 +92,18 @@ export function launchedBotTurnGiven(launch: {
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
+  const launchedText = delivered ? botMemoryKnown(null, files.memory) : null
   return {
     botId: launch.botId,
     folder: launch.folder,
     soul,
     memory,
-    memoryText: delivered
-      ? botMemoryKnown(null, files.memory)
-      : memory !== null && kept?.memory === memory
-        ? kept.memoryText
-        : null,
+    memoryText:
+      launchedText ?? (memory !== null && kept?.memory === memory ? kept.memoryText : null),
+    promptMemory:
+      launchedText !== null && launch.orcaRules.delivered
+        ? { memory: launchedHomeKeys.memory, memoryText: launchedText }
+        : kept?.promptMemory,
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? (resumed ? (recordedKeys?.soul ?? null) : null),
       memory:
@@ -129,11 +133,15 @@ export function launchedBotTurnGiven(launch: {
 
 /** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
  *  `lastHad` so the UI row names only files that actually changed. */
-export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
+export function clearedBotTurnFiles(
+  entry: BotTurnGiven,
+  promptMemory?: BotTurnGiven['promptMemory']
+): Partial<BotTurnGiven> {
   return {
     soul: null,
     memory: null,
     memoryText: null,
+    promptMemory,
     // An in-flight send can populate even a previously empty list after compaction.
     lists: unknownBotLists(),
     idleItems: null,
@@ -165,8 +173,10 @@ export function botTurnHomeUpdate(
 ) {
   const soul = fingerprint(files.soul)
   const memory = fingerprint(files.memory)
+  // Diff against the prompt after compaction, but keep the row relative to the last delivery.
+  const baseline = entry.memory === null && entry.promptMemory ? entry.promptMemory : entry
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
+    memory !== baseline.memory ? botMemoryUpdateText(baseline.memoryText, files.memory) : null
   const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
@@ -191,7 +201,7 @@ export function botTurnHomeUpdate(
     given: () => ({
       soul,
       memory,
-      memoryText: botMemoryKnown(entry.memoryText, files.memory),
+      memoryText: botMemoryKnown(baseline.memoryText, files.memory),
       memoryRecord,
       topics
     })

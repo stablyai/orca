@@ -88,9 +88,9 @@ function bot(
     recorded: () => ({ instructionsKey, botContextKeys }),
     started: () => launch([]),
     resumed: () => launch([{ nativeId: 'c1' }]),
-    compacted: () => {
-      context.compacted?.('s1')
-      botContextKeys = undefined
+    compacted: (retainsInstructions = false) => {
+      const memory = context.compacted?.('s1', retainsInstructions)
+      botContextKeys = memory ? { memory } : undefined
     },
     /** `taken: false`: the agent died before it took the turn. `held`: the record's rules receipt,
      *  which a rewind drops. */
@@ -203,6 +203,32 @@ it.each(['person', 'mail'] as const)(
     expect(sent?.note).toBeUndefined()
   }
 )
+
+it('diffs from the surviving prompt even after a turn delivered newer memory and the chat resumed', async () => {
+  const original = '- 2026-11-01 ships on Fridays'
+  const extra = '- 2026-11-02 likes tea'
+  const chat = bot('Be brief.', original)
+  await chat.started()
+  chat.write('MEMORY.md', `${original}\n${extra}`)
+  expect((await chat.send())?.text).toContain(extra)
+  await chat.resumed()
+  chat.compacted(true)
+  const update = await chat.send(true, 'mail')
+  expect(update?.text).toContain(extra)
+  expect(update?.text).not.toContain(original)
+  expect(update?.note).toBeUndefined()
+  expect(await chat.send()).toBeNull()
+})
+
+it('sends only facts added after compaction when the launch prompt survives', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  chat.compacted(true)
+  chat.write('MEMORY.md', '- 2026-11-01 ships on Fridays\n- 2026-11-02 likes tea')
+  const update = await chat.send()
+  expect(update?.text).toContain('likes tea')
+  expect(update?.text).not.toContain('ships on Fridays')
+})
 
 it('after compaction, whichever turn comes first resends the files, and only once', async () => {
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
