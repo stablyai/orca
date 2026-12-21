@@ -1,5 +1,6 @@
 // Share single-line previews and multiline bodies with surrogate-safe cuts; agent-status-types.ts owns payload shapes and caps.
 
+import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
@@ -12,6 +13,7 @@ export const AGENT_STATUS_TOOL_INPUT_MAX_LENGTH = 160
 export const AGENT_TYPE_MAX_LENGTH = 40
 export const AGENT_MODEL_MAX_LENGTH = 120
 
+const LINE_SEPARATORS = /[\n\r\u2028\u2029]/
 const SINGLE_LINE_FIELD_SCAN_OVERHEAD = 64
 const SINGLE_LINE_FIELD_SCAN_MULTIPLIER = 8
 
@@ -98,8 +100,9 @@ function normalizeSeparators(
   if (start === end) {
     return ''
   }
-  if (value.length <= 12 && value.length <= maxLength && !/[\n\r\u2028\u2029]/.test(value)) {
-    return value.slice(start, end)
+  if (value.length <= 512 && value.length <= maxLength && !LINE_SEPARATORS.test(value)) {
+    const plain = value.slice(start, end)
+    return plain.length <= 12 ? plain : flattenRetainedSlice(plain)
   }
   const keep = multiline ? 2 : 1
   const separator = multiline ? '\n'.charCodeAt(0) : ' '.charCodeAt(0)
