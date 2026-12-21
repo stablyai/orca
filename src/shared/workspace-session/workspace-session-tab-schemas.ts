@@ -50,7 +50,8 @@ export const terminalTabSchema = lazyZodSchema(() =>
     launchAgent: z
       .custom<TuiAgent>((v) => isTuiAgent(v))
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    launchAgentUnmanaged: z.literal(true).optional().catch(undefined)
   })
 )
 

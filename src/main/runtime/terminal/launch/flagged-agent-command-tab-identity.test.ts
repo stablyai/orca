@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { terminalTabSchema } from '../../../../shared/workspace-session/workspace-session-tab-schemas'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import {
@@ -142,8 +143,17 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
     const savedBefore = fixture
       .session()
       .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === created.tabId)
-    expect(savedBefore?.launchAgent).toBe('claude')
-    expect(savedBefore?.launchAgentUnmanaged).toBe(true)
+    if (!savedBefore) {
+      throw new Error('Expected saved tab for created flagged-command terminal')
+    }
+    expect(savedBefore.launchAgent).toBe('claude')
+    expect(savedBefore.launchAgentUnmanaged).toBe(true)
+
+    const parsedBefore = terminalTabSchema.parse(savedBefore)
+    expect(parsedBefore.launchAgentUnmanaged).toBe(true)
+    expect(
+      terminalTabSchema.parse({ ...savedBefore, launchAgentUnmanaged: false }).launchAgentUnmanaged
+    ).toBeUndefined()
 
     const layout = fixture.session().terminalLayoutsByTabId[created.tabId]
     const leafId = layout?.root?.type === 'leaf' ? layout.root.leafId : undefined
@@ -156,7 +166,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
       tabsByWorktree: {
         ...current.tabsByWorktree,
         [WORKTREE_ID]: (current.tabsByWorktree[WORKTREE_ID] ?? []).map((tab) =>
-          tab.id === created.tabId ? { ...tab, ptyId: null } : tab
+          tab.id === created.tabId ? { ...parsedBefore, ptyId: null } : tab
         )
       },
       terminalLayoutsByTabId: {
