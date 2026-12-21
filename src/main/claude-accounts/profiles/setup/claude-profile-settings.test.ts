@@ -443,6 +443,13 @@ for (const name of ['settings.json', 'settings.local.json']) {
     },
     { scenario: 'change user command', initial: userA, held: [userB], release: userB },
     {
+      scenario: 'account deletes user command',
+      initial: userA,
+      deleted: true,
+      held: [userA],
+      release: userA
+    },
+    {
       scenario: 'replace pending with user command',
       initial: statusLine,
       held: [latest, userB],
@@ -463,7 +470,7 @@ for (const name of ['settings.json', 'settings.local.json']) {
       own: edit,
       release: latest
     }
-  ])(`${name} – $scenario`, async ({ initial, held, own, release }) => {
+  ])(`${name} – $scenario`, async ({ initial, held, own, release, deleted }) => {
     const { home, profile, userHome, setup } = accountFixture()
     const source = join(home, name)
     const target = join(profile.home, name)
@@ -474,6 +481,9 @@ for (const name of ['settings.json', 'settings.local.json']) {
       await setup(false)
       expect(read(target)).toEqual(initial)
     }
+    if (deleted) {
+      writeFileSync(target, '{}')
+    }
     let copied = initial
     for (const personal of held) {
       writeFileSync(source, JSON.stringify({ statusLine: personal }))
@@ -481,7 +491,7 @@ for (const name of ['settings.json', 'settings.local.json']) {
       if (personal === userB) {
         copied = userB
       }
-      expect(read(target)).toEqual(copied)
+      expect(read(target)).toEqual(deleted ? undefined : copied)
       expect(read(record)).toEqual({
         copied: copied && digest(copied),
         ...((personal === statusLine || personal === latest) && { pending: true })
@@ -498,7 +508,7 @@ for (const name of ['settings.json', 'settings.local.json']) {
       resumeHooksOnly: true,
       installHooks: null
     })
-    expect(read(target)).toEqual(own ?? release)
+    expect(read(target)).toEqual(deleted ? undefined : (own ?? release))
     expect(read(record)).toEqual({ copied: own ? copied && digest(copied) : digest(release) })
   })
 }
