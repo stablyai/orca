@@ -66,18 +66,20 @@ const authOf = (dir: string, wslDistro?: string) => ({
   envPatch: { CLAUDE_CONFIG_DIR: dir },
   provenance: 'managed' as const
 })
-const rosterOf = (ids: readonly string[]) => ids.map((id) => ({ id }))
 const setToks = (ids: readonly string[]) =>
   ids.forEach((id) => testState.tokensByDir.set(`/accounts/${id}`, `tok-${id}`))
 const setIds = (s: RateLimitService, ids: string, toks = false) => {
   const list = ids.split(' ')
-  void (toks && setToks(list), s.setInactiveClaudeAccountsResolver(() => rosterOf(list)))
+  if (toks) {
+    setToks(list)
+  }
+  s.setInactiveClaudeAccountsResolver(() => list.map((id) => ({ id })))
 }
 const open = (s: RateLimitService, f = false) => s.fetchInactiveClaudeAccountsOnOpen(false, f)
 const mkList = (p: string, n: number) =>
   Array.from({ length: n }, (_, i) => {
-    testState.tokensByDir.set(`/accounts/${p}-${i}`, `tok-${p}-${i}`)
-    return { id: `${p}-${i}` }
+    const id = `${p}-${i}`
+    return (testState.tokensByDir.set(`/accounts/${id}`, `tok-${id}`), { id })
   })
 const readActive = (dir: string, explicit: boolean, signal?: AbortSignal) =>
   fetchActiveClaudeRateLimits({
@@ -242,23 +244,17 @@ it('paces distinct real dispatches by 2s, never parks interactive work, stops on
   void (testState.dirByAccountId.set('a1-alias', '/accounts/a1'), setToks(['a1', 'a2', 'a3']))
   setIds(service, 'a1 a1-alias a2 a3')
   const times: [string, number][] = []
-  mock.mockImplementation(
-    async (t) => (
-      times.push([t, Date.now() - start]),
-      okUsage(t === 'tok-a1' ? 11 : t === 'tok-a2' ? 22 : 33)
-    )
-  )
-  const pass = service.fetchInactiveClaudeAccountsOnOpen()
+  const pct = (t: string) => (t === 'tok-a1' ? 11 : t === 'tok-a2' ? 22 : 33)
+  mock.mockImplementation(async (t) => (times.push([t, Date.now() - start]), okUsage(pct(t))))
+  const pass = open(service)
   await tick(0)
   expect(times).toEqual([['tok-a1', 0]])
-  await tick(500)
-  await readActive('/accounts/a2', true)
+  await (await tick(500), readActive('/accounts/a2', true))
   expect(times).toEqual([
     ['tok-a1', 0],
     ['tok-a2', 500]
   ])
-  await tick(INACTIVE_CLAUDE_PACING_MS - 500)
-  await pass
+  await (await tick(INACTIVE_CLAUDE_PACING_MS - 500), pass)
   expect(times).toEqual([
     ['tok-a1', 0],
     ['tok-a2', 500],
@@ -267,21 +263,19 @@ it('paces distinct real dispatches by 2s, never parks interactive work, stops on
   expect((await service.getState()).inactiveClaudeAccounts.every((a) => !a.isFetching)).toBe(true)
 
   const svc2 = (resetRun(), new RateLimitService())
-  setIds(svc2, 'acc-1 acc-2 acc-3 acc-4 acc-5', true)
   const dispatched: string[] = []
+  setIds(svc2, 'acc-1 acc-2 acc-3 acc-4 acc-5', true)
   mock.mockImplementation(
     async (t) => (dispatched.push(t), t === 'tok-acc-3' ? Promise.reject(errOf(401)) : okUsage(25))
   )
   const pass1 = open(svc2)
-  await tick(10_000)
-  await pass1
+  await (await tick(10_000), pass1)
   expect(dispatched).toEqual(['tok-acc-1', 'tok-acc-2', 'tok-acc-3'])
   expect((await svc2.getState()).inactiveClaudeAccounts.some((a) => a.isFetching)).toBe(false)
   expect((await rowOf(svc2, 'acc-3'))?.status).toBe('error')
   void ((dispatched.length = 0), vi.setSystemTime(start + 70_000))
   const pass2 = open(svc2)
-  await tick(10_000)
-  await pass2
+  await (await tick(10_000), pass2)
   expect(dispatched).toEqual(['tok-acc-1', 'tok-acc-2', 'tok-acc-4', 'tok-acc-5'])
   expect((await rowOf(svc2, 'acc-5'))?.session?.usedPercent).toBe(25)
 })
@@ -295,13 +289,11 @@ it('stops mid-pass on overlapping chat denial, respects active fresh vs cached 4
   mock.mockImplementation(async (t) =>
     t === 'tok-active' ? Promise.reject(errOf(401)) : okUsage(30)
   )
-  await service.refreshClaudeForTarget(HOST, true)
-  await open(service, true)
+  await (await service.refreshClaudeForTarget(HOST, true), open(service, true))
   expect(mock).toHaveBeenCalledTimes(1)
   await service.refreshClaudeForTarget(HOST, true)
   const siblingPass = open(service, true)
-  await tick(INACTIVE_CLAUDE_PACING_MS)
-  await siblingPass
+  await (await tick(INACTIVE_CLAUDE_PACING_MS), siblingPass)
   expect(mock).toHaveBeenCalledTimes(3)
 
   testState.dirByAccountId.set('active-alias', '/accounts/active')
@@ -318,19 +310,14 @@ it('stops mid-pass on overlapping chat denial, respects active fresh vs cached 4
   const overlapped = open(service)
   await tick(500)
   await readActive('/accounts/chat', true)
-  await tick(INACTIVE_CLAUDE_PACING_MS)
-  await overlapped
+  await (await tick(INACTIVE_CLAUDE_PACING_MS), overlapped)
   expect(mock.mock.calls.map(([t]) => t)).toEqual(['tok-s1', 'tok-chat'])
   expect((await service.getState()).inactiveClaudeAccounts.map((a) => a.accountId)).toEqual(['s1'])
 
-  resetRun()
-  mock.mockResolvedValue(okUsage(50))
-  const roster = vi.fn(() => mkList('r', 50))
+  const roster = (resetRun(), mock.mockResolvedValue(okUsage(50)), vi.fn(() => mkList('r', 50)))
   void (service.setInactiveClaudeAccountsResolver(roster), vi.setSystemTime(start + 210_000))
   const abortedPass = open(service)
-  await tick(500)
-  service.stop()
-  await abortedPass
+  await (await tick(500), service.stop(), abortedPass)
   expect(roster).toHaveBeenCalledTimes(1)
   expect((await service.getState()).inactiveClaudeAccounts.some((a) => a.isFetching)).toBe(false)
 
@@ -339,29 +326,25 @@ it('stops mid-pass on overlapping chat denial, respects active fresh vs cached 4
   let [pct, frames, heldFrames] = [10, 0, 0]
   mock.mockImplementation(async () => okUsage(pct))
   const warmPass = open(warmSvc)
-  await tick(100 * INACTIVE_CLAUDE_PACING_MS)
-  await warmPass
+  await (await tick(100 * INACTIVE_CLAUDE_PACING_MS), warmPass)
   const unsub = warmSvc.onStateChange(() => void (frames += 1))
   void ((pct = 20), vi.setSystemTime(Date.now() + 61_000))
   const secondPass = open(warmSvc)
-  await tick(100 * INACTIVE_CLAUDE_PACING_MS)
-  await secondPass
-  void (await tick(0), unsub())
+  await (await tick(100 * INACTIVE_CLAUDE_PACING_MS), await secondPass, tick(0))
+  unsub()
   expect(frames).toBeLessThanOrEqual(101)
   expect((await warmSvc.getState()).inactiveClaudeAccounts.every((a) => !a.isFetching)).toBe(true)
 
   const [heldService, heldIds] = (resetRun(), [new RateLimitService(), ['h0', 'h1', 'h2']])
   setIds(heldService, 'h0 h1 h2', true)
   for (const id of heldIds) {
-    mock.mockRejectedValueOnce(errOf(401))
-    await readActive(`/accounts/${id}`, false)
+    await (mock.mockRejectedValueOnce(errOf(401)), readActive(`/accounts/${id}`, false))
   }
-  await open(heldService)
-  await tick(0)
+  await (await open(heldService), tick(0))
   const unsubHeld = heldService.onStateChange(() => void (heldFrames += 1))
   void (mock.mockClear(), vi.setSystemTime(Date.now() + 61_000))
-  await open(heldService)
-  void (await tick(0), unsubHeld())
+  await (await open(heldService), tick(0))
+  unsubHeld()
   expect([mock.mock.calls.length, heldFrames]).toEqual([0, 0])
 })
 
@@ -381,32 +364,27 @@ it('cancels before send on mid-prep denial or cancelled interactive joiner, and 
 
   for (const abortJoiner of [true, false]) {
     clearClaudeUsageAdmissionForTests()
-    const [id, entered, gate] = [abortJoiner ? 'c1' : 'c2', def(), def()]
+    const [id, entered, gate, ac] = [abortJoiner ? 'c1' : 'c2', def(), def(), new AbortController()]
     let gets = 0
-    setMainHttpClient({
-      fetch: async (_u, init) => (
-        entered.resolve(),
-        await gate.promise,
-        init?.beforeSend?.(),
-        (gets += 1),
-        json200(15)
-      ),
-      proxySession: () => null
-    })
-    mock.mockImplementation(actualOAuth.fn!)
+    const fetch = async (_u: string, init?: { beforeSend?: () => void }) => {
+      await (entered.resolve(), gate.promise)
+      return (init?.beforeSend?.(), (gets += 1), json200(15))
+    }
+    void (
+      setMainHttpClient({ fetch, proxySession: () => null }),
+      mock.mockImplementation(actualOAuth.fn!)
+    )
     const sub = new RateLimitService()
     setIds(sub, id)
     const inactiveP = open(sub)
     await entered.promise
-    const ac = new AbortController()
     const joinerP = readActive(`/accounts/${id}`, true, ac.signal)
     await tick(0)
     if (abortJoiner) {
       await (ac.abort(), joinerP)
     }
     recordClaudeHttpDenialSync('host:/accounts/other', 'other', 'base', 403)
-    gate.resolve()
-    await (abortJoiner ? inactiveP : Promise.all([inactiveP, joinerP]))
+    await (gate.resolve(), abortJoiner ? inactiveP : Promise.all([inactiveP, joinerP]))
     expect(gets).toBe(abortJoiner ? 0 : 1)
   }
 
@@ -436,18 +414,15 @@ it('cancels before send on mid-prep denial or cancelled interactive joiner, and 
   const proxySvc = new RateLimitService()
   setIds(proxySvc, 'bad1 bad2 ok1 ok2')
   const sweep = open(proxySvc)
-  await ok1Sent.promise
-  await tick(0)
-  await tick(INACTIVE_CLAUDE_PACING_MS)
-  await sweep
+  await (await ok1Sent.promise, await tick(0), await tick(INACTIVE_CLAUDE_PACING_MS), sweep)
   expect([proxySpy.mock.calls.length, fetchTimes]).toEqual([1, [0, INACTIVE_CLAUDE_PACING_MS]])
 
   void (mkDir('bad3', 'socks5://cancel.invalid:1080'), proxySpy.mockClear(), fetchSpy.mockClear())
   void (vi.setSystemTime(t0 + 70_000), setIds(proxySvc, 'bad3'))
   const cancelP = open(proxySvc)
-  await Promise.resolve()
-  recordClaudeHttpDenialSync('host:/accounts/other2', 'other2', 'base', 403)
-  await cancelP
+  await (await Promise.resolve(),
+  recordClaudeHttpDenialSync('host:/accounts/other2', 'other2', 'base', 403),
+  cancelP)
   expect([proxySpy.mock.calls.length, fetchSpy.mock.calls.length]).toEqual([0, 0])
 })
 
@@ -471,20 +446,42 @@ it('preserves active denial across overlaps/chat/sibling-eviction, clears on tar
     service.refreshClaudeForTarget(HOST, true),
     service.refreshClaudeForTarget(HOST, true)
   ])
-  await activeStarted.promise
-  activeGate.reject(errOf(401))
-  await pair
+  await (await activeStarted.promise, activeGate.reject(errOf(401)), pair)
   await readActive('/accounts/chat', true)
   const afterEvict = async (base: string[]) => {
     void (setIds(service, 'b1'), service.evictInactiveClaudeCache('b2'))
-    await service.refreshForClaudeAccountChange(undefined, HOST)
-    await open(service, true)
+    await (await service.refreshForClaudeAccountChange(undefined, HOST), open(service, true))
     expect(sent).toEqual(base)
-    await service.refreshClaudeForTarget(HOST, true)
-    await open(service, true)
+    await (await service.refreshClaudeForTarget(HOST, true), open(service, true))
     expect(sent).toEqual([...base, 'tok-b1'])
   }
   await afterEvict(['tok-active', 'tok-chat'])
+
+  const intrMock = (tok: string, st: number, ra?: number) => {
+    const [hdr, body] = [def(), def()]
+    const headers = ra ? { 'retry-after': String(ra / 1000) } : undefined
+    mock.mockImplementation(async (t, _s, _a, hooks) => {
+      sent.push(t)
+      if (t !== tok) {
+        return okUsage(35)
+      }
+      hooks?.onHttpErrorResponse?.(new Response(null, { status: st, headers }))
+      await (hdr.resolve(), body.promise)
+      throw errOf(st, ra)
+    })
+    return [hdr, body] as const
+  }
+
+  void (resetRun(), setIds(service, 'b1 b2'), (sent.length = 0))
+  const [actHdr, actBody] = intrMock('tok-active', 401)
+  const intrP = service.refreshClaudeForTarget(HOST, true)
+  await actHdr.promise
+  void (setIds(service, 'b1'), service.evictInactiveClaudeCache('b2'))
+  const chgP = service.refreshForClaudeAccountChange(undefined, HOST)
+  await (await (actBody.resolve(), Promise.all([intrP, chgP])), open(service, true))
+  expect(sent).toEqual(['tok-active'])
+  await (await service.refreshClaudeForTarget(HOST, true), open(service, true))
+  expect(sent).toEqual(['tok-active', 'tok-b1'])
 
   void (resetRun(), setIds(service, 'b1 b2'), (sent.length = 0))
   mock.mockImplementation(actualOAuth.fn!)
@@ -521,41 +518,23 @@ it('preserves active denial across overlaps/chat/sibling-eviction, clears on tar
     expect(sent).toEqual(mode ? seq : [...seq, 'tok-backup'])
   }
   void (setMainHttpClient(null), (sent.length = 0))
-  mock.mockImplementation(
-    async (t) => (
-      sent.push(t),
-      t === 'tok-chat-rl' ? Promise.reject(errOf(429, 300_000)) : okUsage(44)
-    )
-  )
-  await readActive('/accounts/chat-rl', true)
-  vi.setSystemTime(start + 70_000)
-  await open(service)
+  const chatRl = (t: string) =>
+    t === 'tok-chat-rl' ? Promise.reject(errOf(429, 300_000)) : okUsage(44)
+  mock.mockImplementation(async (t) => (sent.push(t), chatRl(t)))
+  await (await readActive('/accounts/chat-rl', true),
+  vi.setSystemTime(start + 70_000),
+  open(service))
   expect(sent).toEqual(['tok-chat-rl', 'tok-b1'])
 
-  clearClaudeUsageAdmissionForTests()
-  void (setClaudeUsageAdmissionRandomForTests(() => 0), (sent.length = 0))
-  const [hdrSeen, bodyGate, rlSvc] = [def(), def(), new RateLimitService()]
+  void (clearClaudeUsageAdmissionForTests(), setClaudeUsageAdmissionRandomForTests(() => 0))
+  const rlSvc = ((sent.length = 0), new RateLimitService())
   setIds(rlSvc, 'r1 r2 r3')
-  mock.mockImplementation(async (t, _s, _a, hooks) => {
-    sent.push(t)
-    if (t === 'tok-r1') {
-      hooks?.onHttpErrorResponse?.(
-        new Response(null, { status: 429, headers: { 'retry-after': '900' } })
-      )
-      hdrSeen.resolve()
-      await bodyGate.promise
-      throw errOf(429, 900_000)
-    }
-    return okUsage(55)
-  })
+  const [hdrSeen, bodyGate] = intrMock('tok-r1', 429, 900_000)
   const tRl = (vi.setSystemTime(start + 140_000), start + 140_000)
   const rlPass = open(rlSvc)
-  await hdrSeen.promise
-  await tick(100)
-  void (setIds(rlSvc, 'r2 r1'), rlSvc.evictInactiveClaudeCache('r3'), bodyGate.resolve())
-  await rlPass
-  vi.setSystemTime(tRl + 70_000)
-  await open(rlSvc, true)
+  await (await hdrSeen.promise, tick(100))
+  await (setIds(rlSvc, 'r2 r1'), rlSvc.evictInactiveClaudeCache('r3'), bodyGate.resolve(), rlPass)
+  await (vi.setSystemTime(tRl + 70_000), open(rlSvc, true))
   expect(sent).toEqual(['tok-r1'])
 
   void (clearClaudeUsageAdmissionForTests(), (sent.length = 0), setIds(service, 'q1 q2 q3'))
@@ -564,25 +543,20 @@ it('preserves active denial across overlaps/chat/sibling-eviction, clears on tar
   )
   vi.setSystemTime(start + 210_000)
   const p = open(service)
-  await tick(500)
-  await readActive('/accounts/denied', false)
+  await (await tick(500), readActive('/accounts/denied', false))
   void (setIds(service, 'q1 q2'), service.evictInactiveClaudeCache('q3'))
   const queuedForce = open(service, true)
-  await tick(INACTIVE_CLAUDE_PACING_MS * 2)
-  await Promise.all([p, queuedForce])
+  await (await tick(INACTIVE_CLAUDE_PACING_MS * 2), Promise.all([p, queuedForce]))
   expect(sent).toEqual(['tok-q1', 'tok-denied'])
 
-  clearClaudeUsageAdmissionForTests()
-  void ((sent.length = 0), testState.dirByAccountId.set('dup-alias', '/accounts/dup'))
+  void (clearClaudeUsageAdmissionForTests(), (sent.length = 0))
+  testState.dirByAccountId.set('dup-alias', '/accounts/dup')
   mock.mockImplementation(async (t) => (sent.push(t), Promise.reject(errOf(401))))
   const tBase = start + 280_000
-  void (setIds(service, 'dup dup-alias'), vi.setSystemTime(tBase))
-  await open(service)
-  vi.setSystemTime(tBase + 61_000)
-  await open(service)
+  await (setIds(service, 'dup dup-alias'), vi.setSystemTime(tBase), open(service))
+  await (vi.setSystemTime(tBase + 61_000), open(service))
   const aliasAt61 = (await rowOf(service, 'dup-alias'))?.updatedAt
-  vi.setSystemTime(tBase + 122_000)
-  await open(service)
+  await (vi.setSystemTime(tBase + 122_000), open(service))
   expect([sent, (await rowOf(service, 'dup'))?.updatedAt]).toEqual([['tok-dup'], tBase])
   expect((await rowOf(service, 'dup-alias'))?.updatedAt).toBe(aliasAt61)
 

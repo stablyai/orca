@@ -172,8 +172,7 @@ it.each([false, true])(
 
 it('evicts inactive Claude cache before async syncForCurrentSelection and clears holds only for unshared deleted folders', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-selection-remove-'))
-  roots.push(root)
-  holds.resetClaudeUsageHolds()
+  void (roots.push(root), holds.resetClaudeUsageHolds())
   try {
     let settings: GlobalSettings = {
       ...getDefaultSettings('/tmp'),
@@ -186,58 +185,55 @@ it('evicts inactive Claude cache before async syncForCurrentSelection and clears
       activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} }
     }
     const events: string[] = []
-    const [syncGate, noop] = [Promise.withResolvers<void>(), vi.fn(async () => {})]
+    const [syncGate, noop] = [Promise.withResolvers<void>(), async () => {}]
     let synced = false
     const home = (id: string) => join(root, id === 'b-shared' ? 'b' : id, 'home')
-    const personal = () => join(root, 'personal')
+    const p = () => join(root, 'personal')
+    const no = () => false
     const selection = new ClaudeAccountSelection(
       {
         getSettings: () => settings,
-        updateSettings: (p) => {
-          settings = { ...settings, ...p }
-          void (p.claudeManagedAccounts && events.push('save'))
-        }
+        updateSettings: (x) =>
+          void ((settings = { ...settings, ...x }), x.claudeManagedAccounts && events.push('save'))
       },
       {
         evictInactiveClaudeCache: (id) => void events.push(`evict:${id}`),
-        refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
+        refreshForClaudeAccountChange: async () => createEmptyRateLimitState()
       },
       {
         router: {
           accountHome: home,
-          userConfigDir: personal,
-          systemDefaultHome: personal,
-          copiedLoginIntoSystemDefault: () => false,
-          coveredBySystemDefault: () => false
+          userConfigDir: p,
+          systemDefaultHome: p,
+          copiedLoginIntoSystemDefault: no,
+          coveredBySystemDefault: no
         },
-        syncForCurrentSelection: vi.fn(async () => {
+        syncForCurrentSelection: async () => {
           if (!settings.claudeManagedAccounts.some((e) => e.id === 'a') && !synced) {
-            synced = true
-            events.push('sync')
-            await syncGate.promise
+            await ((synced = true), events.push('sync'), syncGate.promise)
           }
-        }),
+        },
         publishAll: noop,
         prepareAccountFolder: vi.fn(),
         removeAccountFolder: noop
       }
     )
     const dig = holds.hashClaudeUsageToken('tok-x')
-    const [keyA, keyB] = ['a', 'b'].map((id) =>
+    const [kA, kB] = ['a', 'b'].map((id) =>
       holds.resolveClaudeUsageHomeKey({ configDir: home(id) })
     )
-    holds.recordClaudeHttpDenialSync(keyA!, dig, 'base', 401)
-    holds.recordClaudeHttpDenialSync(keyB!, dig, 'base', 401)
-    const removingA = selection.remove('a')
+    for (const k of [kA!, kB!]) {
+      holds.recordClaudeHttpDenialSync(k, dig, 'base', 401)
+    }
+    const remA = selection.remove('a')
     for (let i = 0; i < 6 && !synced; i++) {
       await Promise.resolve()
     }
     expect(events).toEqual(['save', 'evict:a', 'sync'])
-    syncGate.resolve()
-    await removingA
-    expect(holds.checkClaudeEndpointHold(keyA!, dig, 'base', false)).toBeNull()
+    await (syncGate.resolve(), remA)
+    expect(holds.checkClaudeEndpointHold(kA!, dig, 'base', false)).toBeNull()
     await selection.remove('b')
-    expect(holds.checkClaudeEndpointHold(keyB!, dig, 'base', false)).not.toBeNull()
+    expect(holds.checkClaudeEndpointHold(kB!, dig, 'base', false)).not.toBeNull()
   } finally {
     holds.resetClaudeUsageHolds()
   }

@@ -252,66 +252,64 @@ it.each([10, 100])(
   }
 )
 
-it('never initiates inactive Claude sweeps from mobile broad or subscriber refresh, and runs explicit claude active-first bounded to 10s', async () => {
+it('never initiates inactive Claude sweeps from mobile broad or subscriber refresh, and bounds explicit claude inactive wait to remaining 25s RPC budget', async () => {
   vi.useFakeTimers()
-  const rateLimits = new RateLimitService()
-  const empty = await rateLimits.getState()
-  const refreshSpy = vi.spyOn(rateLimits, 'refresh').mockResolvedValue(empty)
-  const staleSpy = vi.spyOn(rateLimits, 'refreshIfStale').mockResolvedValue(empty)
-  const inactiveClaudeSpy = vi
-    .spyOn(rateLimits, 'fetchInactiveClaudeAccountsOnOpen')
-    .mockResolvedValue()
-  const inactiveCodexSpy = vi
-    .spyOn(rateLimits, 'fetchInactiveCodexAccountsOnOpen')
-    .mockResolvedValue()
-  const inactiveAgSpy = vi
-    .spyOn(rateLimits, 'fetchInactiveAntigravityAccountsOnOpen')
-    .mockResolvedValue()
-  const controller = new RuntimeAccountController()
+  const [rl, ctrl] = [new RateLimitService(), new RuntimeAccountController()]
+  const empty = await rl.getState()
+  const inactiveSpy = vi.spyOn(rl, 'fetchInactiveClaudeAccountsOnOpen').mockResolvedValue()
+  const spies = [
+    vi.spyOn(rl, 'refresh').mockResolvedValue(empty),
+    vi.spyOn(rl, 'refreshIfStale').mockResolvedValue(empty),
+    vi.spyOn(rl, 'fetchInactiveCodexAccountsOnOpen').mockResolvedValue(),
+    vi.spyOn(rl, 'fetchInactiveAntigravityAccountsOnOpen').mockResolvedValue(),
+    inactiveSpy
+  ]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mobile refresh methods only access rateLimits.
-  controller.setServices({ rateLimits } as Parameters<typeof controller.setServices>[0])
+  ctrl.setServices({ rateLimits: rl } as Parameters<typeof ctrl.setServices>[0])
   try {
-    await controller.refreshForMobile(['claude'])
-    await controller.refreshForMobile()
-    await controller.refreshForMobileSubscriber()
-    const spies = [refreshSpy, staleSpy, inactiveCodexSpy, inactiveAgSpy, inactiveClaudeSpy]
+    await ctrl.refreshForMobile(['claude'])
+    await ctrl.refreshForMobile()
+    await ctrl.refreshForMobileSubscriber()
     expect(spies.map((s) => s.mock.calls.length)).toEqual([2, 1, 3, 2, 0])
-
-    const [activeStarted, inactiveStarted, inactiveGate] = Array.from({ length: 3 }, () =>
-      Promise.withResolvers<void>()
-    )
-    const activeGate = Promise.withResolvers<typeof empty>()
-    const order: string[] = []
-    vi.spyOn(rateLimits, 'refreshClaudeForTarget').mockImplementationOnce(
-      () => (order.push('active:start'), activeStarted!.resolve(), activeGate.promise)
-    )
-    inactiveClaudeSpy.mockImplementationOnce(
-      () => (order.push('inactive:start'), inactiveStarted!.resolve(), inactiveGate!.promise)
-    )
-    const context: RpcContext = {
+    const ctx: RpcContext = {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: accounts.list only touches getUsageRateLimits and getAccountsSnapshot.
       runtime: {
-        getUsageRateLimits: () => rateLimits,
-        getAccountsSnapshot: async () => ({ rateLimits: await rateLimits.getState() })
+        getUsageRateLimits: () => rl,
+        getAccountsSnapshot: async () => ({ rateLimits: await rl.getState() })
       } as unknown as RpcContext['runtime'],
       caller: { kind: 'local-cli' }
     }
     if ('stream' in listMethod) {
       throw new Error('accounts.list streams')
     }
-    const rpcPromise = listMethod.handler(
-      listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'claude' }),
-      context
-    )
-    await activeStarted!.promise
-    expect(order).toEqual(['active:start'])
-    activeGate.resolve(empty)
-    await inactiveStarted!.promise
-    expect(order).toEqual(['active:start', 'inactive:start'])
-    await vi.advanceTimersByTimeAsync(10_000)
-    await rpcPromise
-    inactiveGate!.resolve()
+    const mk = <T = void>() => Promise.withResolvers<T>()
+    const params = listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'claude' })
+    for (const [activeMs, waitMs] of [
+      [0, 10_000],
+      [21_000, 4_000],
+      [26_000, 0]
+    ] as const) {
+      const [aS, iS, iG, aG] = [mk(), mk(), mk(), mk<typeof empty>()]
+      const ord: string[] = []
+      vi.spyOn(rl, 'refreshClaudeForTarget').mockImplementationOnce(
+        () => (ord.push('a'), aS.resolve(), aG.promise)
+      )
+      inactiveSpy.mockImplementationOnce(() => (ord.push('i'), iS.resolve(), iG.promise))
+      let settled = false
+      const rpc = Promise.resolve(listMethod.handler(params, ctx)).then(() => void (settled = true))
+      await aS.promise
+      expect(ord).toEqual(['a'])
+      await (activeMs && vi.advanceTimersByTimeAsync(activeMs))
+      await (aG.resolve(empty), iS.promise)
+      expect(ord).toEqual(['a', 'i'])
+      if (waitMs > 0) {
+        await vi.advanceTimersByTimeAsync(waitMs - 1)
+        expect(settled).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+      }
+      await (await rpc, expect(settled).toBe(true), iG.resolve())
+    }
   } finally {
-    void (rateLimits.stop(), vi.useRealTimers())
+    void (rl.stop(), vi.useRealTimers())
   }
 })

@@ -182,7 +182,10 @@ async function readRateLimits(
 }
 
 let pendingRefresh: Promise<RateLimitState> | null = null
-let pendingClaudeRefresh: Promise<RateLimitState> | null = null
+let pendingClaudeRefresh: {
+  environmentId: string | undefined
+  promise: Promise<RateLimitState>
+} | null = null
 
 // Share forced refresh slots; Accounts fires concurrent requests that wait for server provider fetches.
 function refreshRateLimits(
@@ -198,10 +201,17 @@ function refreshRateLimits(
 }
 
 function refreshClaudeRateLimits(): Promise<RateLimitState> {
-  pendingClaudeRefresh ??= readRateLimits(true, 'claude', ['claude']).finally(() => {
-    pendingClaudeRefresh = null
+  const environmentId = requireActiveEnvironmentOrNull()?.id
+  if (pendingClaudeRefresh && pendingClaudeRefresh.environmentId === environmentId) {
+    return pendingClaudeRefresh.promise
+  }
+  const promise = readRateLimits(true, 'claude', ['claude']).finally(() => {
+    if (pendingClaudeRefresh?.promise === promise) {
+      pendingClaudeRefresh = null
+    }
   })
-  return pendingClaudeRefresh
+  pendingClaudeRefresh = { environmentId, promise }
+  return promise
 }
 
 export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimits']> {

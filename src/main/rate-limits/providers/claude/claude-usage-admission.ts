@@ -13,13 +13,14 @@ type Slot = { ep: number; last: string | null; b: Cached<Base> | null; g: Cached
 type W<T> = [(v: T) => void, (e: unknown) => void, (() => void)?]
 type Join<T> = (sig: AbortSignal | undefined, onAbort: () => T, onLeave?: () => void) => Promise<T>
 type Cy = { k: string; s: number; ok: boolean; n: number; f: boolean }
-type WMeta = { int: boolean; cancel?: () => boolean; rl?: (ms: number) => void }
+type WMeta = { int: boolean; cancel?: () => boolean; dn?: (ms?: number) => void }
 type Fl<T> = {
   k: string
   id: number
   fenced: boolean
   w: Set<WMeta>
   cy: Cy | null
+  dn?: { r?: number }
   join: Join<Res<T>>
 }
 export type ClaudeDispatchHooks = {
@@ -40,7 +41,7 @@ type EpArgs<E extends Ep, T> = { ep: E; k: string; d: string; exp: boolean; gran
   sig?: AbortSignal
   pace?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
-  onRateLimitRetryAt?: (retryAtMs: number) => void
+  onFreshDenial?: (retryAtMs?: number) => void
   run: (s: AbortSignal, h: ClaudeDispatchHooks) => Promise<DRes<T>>
 }
 type Cfg<T> = { live: Map<string, Fl<T>>; get: (s: Slot) => Cached<T> | null } & {
@@ -169,8 +170,10 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
       const st: { s: ReturnType<typeof H.recordClaudeHttpDenialSync> } = { s: null }
       const deny = (status: number, o?: { ra?: string | number | null; msg?: string }) => {
         const rec = H.recordClaudeHttpDenialSync(k, d, e, status, o)
-        void (rec && clearDeniedCache(k, d, e, status))
-        void (rec?.retryAtMs && f.w.forEach((m) => m.rl?.(rec.retryAtMs!)))
+        if (rec) {
+          void (clearDeniedCache(k, d, e, status), (f.dn = { r: rec.retryAtMs }))
+          f.w.forEach((m) => m.dn?.(rec.retryAtMs))
+        }
         return rec
       }
       const onHttpErrorResponse = (r: Response) => {
@@ -233,10 +236,11 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
   const wm: WMeta = {
     int: !a.shouldCancelBeforeSend,
     cancel: a.shouldCancelBeforeSend,
-    rl: a.onRateLimitRetryAt
+    dn: a.onFreshDenial
   }
   const [cur, tracked] = [slots.get(k), Boolean(a.grant && fl.cy)]
   void (fl.w.add(wm), e === 'base' && cur && (cur.last = d), tracked && (fl.cy!.n += 1))
+  void (fl.dn && a.onFreshDenial?.(fl.dn.r))
   const onLeave = () => void (fl.w.delete(wm), tracked && finishClaudeBaseCycleGrant(fl.cy, true))
   const s = await fl.join(a.sig, () => ({ kind: 'aborted' as const }), onLeave)
   if (s.kind !== 'ok') {

@@ -6,11 +6,15 @@ import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-resu
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createRateLimitsApi } from './web-rate-limits-api'
 
-vi.mock('../../runtime/client/web-runtime-calls', () => ({
-  callRuntimeResult: vi.fn()
+const sessionState = vi.hoisted((): { env: { id: string } | null } => ({ env: { id: 'env-1' } }))
+vi.mock('../../runtime/client/web-runtime-calls', () => ({ callRuntimeResult: vi.fn() }))
+vi.mock('../../runtime/client/web-runtime-session', () => ({
+  getClientForEnvironment: vi.fn(),
+  requireActiveEnvironmentOrNull: () => sessionState.env
 }))
 
 beforeEach(() => {
+  sessionState.env = { id: 'env-1' }
   vi.mocked(callRuntimeResult)
     .mockReset()
     .mockResolvedValue({ rateLimits: createEmptyRateLimitState() })
@@ -56,25 +60,33 @@ const CLAUDE_RPC = [
   30_000
 ] as const
 
-it('shares pendingClaudeRefresh separately from broad refresh, falls back on invalid_argument, and sends one web RPC through the store while keeping desktop sequential', async () => {
+it('shares pendingClaudeRefresh per environment separately from broad refresh, falls back on invalid_argument, and sends one web RPC through the store while keeping desktop sequential', async () => {
   const [api, mock] = [createRateLimitsApi(), vi.mocked(callRuntimeResult)]
-  expect(api.claudeTargetRefreshIncludesInactive).toBe(true)
+  const host = { runtime: 'host' as const, wslDistro: null }
   const empty = () => ({ rateLimits: createEmptyRateLimitState() })
-  const [claudeGate, broadGate] = [
-    Promise.withResolvers<ReturnType<typeof empty>>(),
-    Promise.withResolvers<ReturnType<typeof empty>>()
-  ]
+  const mk = () => Promise.withResolvers<ReturnType<typeof empty>>()
+  expect(api.claudeTargetRefreshIncludesInactive).toBe(true)
+  const [g1, broad, dying, fresh] = [mk(), mk(), mk(), mk()]
   mock.mockImplementation((_m, p) =>
-    p && typeof p === 'object' && 'refreshProvider' in p ? claudeGate.promise : broadGate.promise
+    p && typeof p === 'object' && 'refreshProvider' in p ? g1.promise : broad.promise
   )
   const pending = Promise.all([
-    api.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }),
+    api.refreshClaudeForTarget(host),
     api.fetchInactiveClaudeAccounts(),
     api.refresh()
   ])
   expect(mock.mock.calls).toEqual([CLAUDE_RPC, ['accounts.list', { refreshUsage: true }, 30_000]])
-  void (claudeGate.resolve(empty()), broadGate.resolve(empty()))
-  await pending
+  await (g1.resolve(empty()), broad.resolve(empty()), pending)
+
+  mock.mockReset().mockReturnValueOnce(dying.promise).mockReturnValueOnce(fresh.promise)
+  const oldP = api.refreshClaudeForTarget(host)
+  sessionState.env = { id: 'env-2' }
+  const newP1 = api.refreshClaudeForTarget(host)
+  expect(mock).toHaveBeenCalledTimes(2)
+  await (dying.reject(new Error('old server disconnected')), oldP)
+  const newP2 = api.fetchInactiveClaudeAccounts()
+  expect(mock).toHaveBeenCalledTimes(2)
+  await (fresh.resolve(empty()), Promise.all([newP1, newP2]))
 
   const err = new RuntimeRpcCallError({
     id: '1',
@@ -97,16 +109,12 @@ it('shares pendingClaudeRefresh separately from broad refresh, falls back on inv
     expect(mock.mock.calls).toEqual([CLAUDE_RPC])
     await store.getState().refreshProviderUsage('claude')
     expect(mock).toHaveBeenCalledTimes(2)
-
     const order: string[] = []
-    vi.stubGlobal('window', {
-      api: {
-        rateLimits: {
-          refreshClaudeForTarget: async () => (order.push('active'), createEmptyRateLimitState()),
-          fetchInactiveClaudeAccounts: async () => void order.push('inactive')
-        }
-      }
-    })
+    const desktop = {
+      refreshClaudeForTarget: async () => (order.push('active'), createEmptyRateLimitState()),
+      fetchInactiveClaudeAccounts: async () => void order.push('inactive')
+    }
+    vi.stubGlobal('window', { api: { rateLimits: desktop } })
     await store.getState().refreshProviderUsage('claude')
     expect(order).toEqual(['active', 'inactive'])
   } finally {

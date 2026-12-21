@@ -160,8 +160,8 @@ async function readActiveClaudeRateLimits(
     auth && auth.runtime !== 'wsl'
       ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
       : undefined
-  const [at, onRateLimitRetryAt] = [options?.requestedAt, options?.onRateLimitRetryAt]
-  const req = { k: home, d: dig, exp, at, sig, onRateLimitRetryAt }
+  const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
+  const req = { k: home, d: dig, exp, at, sig, onFreshDenial }
   const bRes = await A.admitClaudeRead({
     ...req,
     ep: 'base',

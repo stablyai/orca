@@ -46,15 +46,15 @@ export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent =
   if (explicit && isCurrent() && c.explicitFreshDenial?.runId !== c.explicitRunId) {
     c.explicitFreshDenial = null
   }
-  return {
-    onRateLimitRetryAt: (ms: number) => noteSweepRetry(c, ms),
-    onAdmissionOutcome: (o: Out, r?: number) => {
-      void ((o === 'cached-429-hold' || o === 'fresh-http-denial') && noteSweepRetry(c, r))
-      if (explicit && o === 'fresh-http-denial' && isCurrent()) {
-        c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() }
-      }
+  const deny = (r?: number) => {
+    noteSweepRetry(c, r)
+    if (explicit && isCurrent()) {
+      c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() }
     }
   }
+  const onAdmissionOutcome = (o: Out, r?: number) =>
+    o === 'fresh-http-denial' ? deny(r) : noteSweepRetry(c, o === 'cached-429-hold' ? r : 0)
+  return { onFreshDenial: deny, onAdmissionOutcome }
 }
 
 export type InactiveClaudeFetchHost = {
@@ -268,7 +268,7 @@ export async function runInactiveClaudeAccountsPass(
           paceBeforeDispatch,
           shouldCancelBeforeSend: () => checkStop(signal),
           onAdmissionOutcome: (o, r) => void ((row.o = o), (row.r = r)),
-          onRateLimitRetryAt: (ms) => noteSweepRetry(host.coord, ms),
+          onFreshDenial: (ms) => noteSweepRetry(host.coord, ms),
           signal
         })
         if (isCancelled() || !currentIds.has(account.id)) {

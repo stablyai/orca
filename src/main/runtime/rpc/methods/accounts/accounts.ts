@@ -31,6 +31,7 @@ import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-f
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
+const EXPLICIT_CLAUDE_RPC_BUDGET_MS = 25_000
 
 const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
@@ -60,14 +61,20 @@ async function refreshExplicitProviderUsage(
     return
   }
   if (provider === 'claude') {
+    const startedAt = Date.now()
     const state = await rateLimits.getState()
     await rateLimits.refreshClaudeForTarget(state.claudeTarget, true)
     // Keep remote explicit refreshes within the 30s RPC timeout while paced inactive reads stream.
-    await withTimeout(
-      rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true),
+    const remaining = Math.min(
       STALE_USAGE_WAIT_MS,
-      undefined
+      Math.max(0, EXPLICIT_CLAUDE_RPC_BUDGET_MS - (Date.now() - startedAt))
     )
+    const inactive = rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+    if (remaining > 0) {
+      await withTimeout(inactive, remaining, undefined)
+    } else {
+      void inactive.catch(() => {})
+    }
     return
   }
   if (provider === 'codex') {
