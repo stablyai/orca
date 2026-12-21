@@ -1,5 +1,7 @@
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   agentSessionAccountHome,
+  agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome,
   type AgentSessionLaunchedAccountRoute
@@ -13,6 +15,11 @@ import type {
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
+import {
+  bindReplayAccountIdentity,
+  replayAccountIdentityCurrent
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 
 export type CodexPreparedLaunchAccount = {
@@ -94,4 +101,35 @@ export function codexRunAccount(
       : {}),
     ...(route === 'managed' && binding?.accountId ? { accountId: binding.accountId } : {})
   }
+}
+
+export function codexReplayAccount(launch: {
+  codexHome: string | null
+  env?: NodeJS.ProcessEnv
+}): AgentSessionAccountHome {
+  const path = launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+  const epoch = codexAuthEpochForHome(path)
+  return bindReplayAccountIdentity(agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path), () =>
+    codexAuthIdentityCurrent(path, epoch)
+  )
+}
+
+export function codexReplayAccountMatches(
+  fence: AgentSessionAccountHome,
+  codexHome: string | null
+): boolean {
+  return (
+    replayAccountIdentityCurrent(fence, true) &&
+    agentSessionAccountHomesEqual(fence, codexReplayAccount({ codexHome }))
+  )
+}
+
+export function codexReplayHomeGuard(fence: AgentSessionAccountHome | undefined) {
+  return fence
+    ? (path: string | null) => {
+        if (!codexReplayAccountMatches(fence, path)) {
+          throw launchAccountFencedError()
+        }
+      }
+    : undefined
 }
