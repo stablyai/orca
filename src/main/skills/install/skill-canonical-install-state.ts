@@ -4,6 +4,7 @@ import type { SkillPackageManifestV1 } from '../../../shared/skills/packages/ski
 import type { SkillInstallReceiptV1 } from '../transaction-state/skill-install-provenance'
 import {
   nativeSkillInstallFilesystem,
+  type SkillFilesystemEntryKind,
   type SkillInstallFilesystem,
   type SkillInstalledFileMode
 } from '../filesystem/skill-install-filesystem'
@@ -25,7 +26,13 @@ export async function inspectSkillCanonicalState(input: {
 }): Promise<SkillCanonicalState> {
   const filesystem = input.filesystem ?? nativeSkillInstallFilesystem
   const requestedName = basename(input.canonicalPath)
-  const siblingNames = await readdir(dirname(input.canonicalPath)).catch(() => [])
+  const parentDirectory = dirname(input.canonicalPath)
+  const siblingNames = filesystem.listEntries
+    ? await filesystem
+        .listEntries([parentDirectory])
+        .then((entries) => entries.get(parentDirectory)?.map((entry) => entry.name) ?? [])
+        .catch(() => [])
+    : await readdir(parentDirectory).catch(() => [])
   if (
     siblingNames.some(
       (name) =>
@@ -35,14 +42,23 @@ export async function inspectSkillCanonicalState(input: {
   ) {
     return { kind: 'name-collision' }
   }
-  const destinationStat = await lstat(input.canonicalPath).catch(() => null)
-  if (!destinationStat) {
+  const destinationKind: SkillFilesystemEntryKind = filesystem.inspectPaths
+    ? await filesystem
+        .inspectPaths([input.canonicalPath])
+        .then((inspections) => inspections.get(input.canonicalPath)?.kind ?? 'missing')
+        .catch(() => 'missing')
+    : await lstat(input.canonicalPath)
+        .then((stat): SkillFilesystemEntryKind =>
+          stat.isSymbolicLink() ? 'symlink' : stat.isDirectory() ? 'directory' : 'other'
+        )
+        .catch(() => 'missing')
+  if (destinationKind === 'missing') {
     return { kind: 'missing' }
   }
-  if (destinationStat.isSymbolicLink()) {
+  if (destinationKind === 'symlink') {
     return { kind: 'external-link' }
   }
-  if (!destinationStat.isDirectory()) {
+  if (destinationKind !== 'directory') {
     return { kind: 'name-collision' }
   }
   const observe = async (files?: readonly SkillInstalledFileMode[]): Promise<string | undefined> =>
