@@ -87,7 +87,8 @@ export async function openExclusiveMoveSession(
   let [exited, buf] = [false, '']
   let [closing, escalate, fatal]: [Promise<void>?, (() => void)?, Error?] = []
   let lastFail: { step: string; code: string } | undefined
-  let pending: PromiseWithResolvers<string> | null = null
+  let pending: PromiseWithResolvers<string> | undefined
+  let cmdTimer: ReturnType<typeof setTimeout> | undefined
   const ready = Promise.withResolvers<void>()
   const fb = () => !exited && child.kill('SIGKILL')
   const kill = () => !exited && void signalProcessTree(child, 'SIGKILL').then((o) => !o && fb(), fb)
@@ -95,8 +96,9 @@ export async function openExclusiveMoveSession(
     fatal ??= error
     const starting = state === 'starting'
     state = 'closed'
+    clearTimeout(cmdTimer)
     pending?.reject(error)
-    pending = null
+    pending = cmdTimer = undefined
     if (starting) {
       ready.reject(error)
     }
@@ -127,6 +129,9 @@ export async function openExclusiveMoveSession(
       return (force && escalate?.(), closing)
     }
     state = 'closed'
+    clearTimeout(cmdTimer)
+    pending?.reject(err('failed', 'helper closed'))
+    pending = cmdTimer = undefined
     child.stdin.end()
     return (closing = new Promise<void>((res) => {
       if (exited) {
@@ -182,7 +187,7 @@ export async function openExclusiveMoveSession(
         }
       } else if (pending) {
         pending.resolve(line)
-        pending = null
+        pending = undefined
       } else {
         return abortWith(err('protocol', 'unsolicited output'))
       }
@@ -194,17 +199,16 @@ export async function openExclusiveMoveSession(
   })
   const bounded = async <T>(p: Promise<T>, label: string): Promise<T> => {
     const t = setTimeout(() => abortWith(err('timeout', `${label} timed out`)), timeoutMs)
+    cmdTimer = t
     try {
-      const v = await p
+      const v = await p.finally(() => (clearTimeout(t), cmdTimer === t && (cmdTimer = undefined)))
       if (fatal) {
         throw fatal
       }
       return v
     } catch (e) {
-      await close(true)
+      await (closing ?? close(true))
       throw e
-    } finally {
-      clearTimeout(t)
     }
   }
   await bounded(ready.promise, 'startup')

@@ -174,6 +174,7 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
     vi.useFakeTimers()
     try {
       let done8 = false
+      const m8 = s8.move(a, b).catch((e: unknown) => e)
       const [p8, p9] = [s8.close().then(() => (done8 = true)), s9.close()]
       await vi.advanceTimersByTimeAsync(999)
       expect([f8.killedByTest, done8]).toEqual([false, false])
@@ -189,6 +190,7 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
         0
       ])
       await p8
+      expect(await m8).toMatchObject({ kind: 'failed', message: 'helper closed' })
     } finally {
       vi.useRealTimers()
     }
