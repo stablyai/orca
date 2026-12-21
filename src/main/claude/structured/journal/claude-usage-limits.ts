@@ -286,8 +286,9 @@ export class ClaudeUsageLimits {
       }
     }
     const scope = line?.blockers?.[0]?.scope
-    if (scope === '5h' || scope === '7d') {
-      const key = scope === '5h' ? 'five_hour' : 'seven_day'
+    if (scope === '5h' || scope === '7d' || scope === 'fableWeekly') {
+      const key =
+        scope === '5h' ? 'five_hour' : scope === '7d' ? 'seven_day' : 'seven_day_overage_included'
       rejections.set(key, rejections.get(key) ?? line?.resetsAt)
     }
     if (rejections.size === 0) {

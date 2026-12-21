@@ -1,8 +1,10 @@
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
+import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
+import { WEB_TERMINAL_PANE_REQUEST_API } from './web-terminal-pane-request-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
@@ -47,16 +49,22 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
-  /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
+  const statusBarCompat = createWebStatusBarCompat()
+  const activeHostKey = () => webStatusBarHostKey(requireActiveEnvironmentOrNull())
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    return { environmentId, hostUpdates }
+    return { environmentId, hostKey: activeHostKey(), hostUpdates }
   }
+  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
+    statusBarCompat.send(hostKey, hostUpdates, {
+      sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
+      isStillActive: () => activeHostKey() === hostKey
+    })
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostUpdates } = prepareHostUpdates(updates)
-    await callRuntimeResult('ui.set', hostUpdates, 15_000)
+    const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
+    await sendHostUiSet(hostKey, hostUpdates)
     explorerRoots.acknowledge(environmentId, hostUpdates)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
@@ -96,12 +104,14 @@ export function createWebUiApi(): WebUiApi {
     get: async () => {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
+        const hostKey = activeHostKey()
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+        if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
+        statusBarCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+        if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
         return persistHostState(result.ui)
@@ -113,9 +123,9 @@ export function createWebUiApi(): WebUiApi {
     set: async (updates) => {
       persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostUpdates } = prepareHostUpdates(updates)
+      const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
       try {
-        await callRuntimeResult('ui.set', hostUpdates, 15_000)
+        await sendHostUiSet(hostKey, hostUpdates)
         explorerRoots.acknowledge(environmentId, hostUpdates)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
@@ -271,12 +281,7 @@ export function createWebUiApi(): WebUiApi {
     onStartupDraftNotPasted: () => noopUnsubscribe,
     onLaunchRecipe: () => noopUnsubscribe,
     replyAgentLaunchTabPublish: () => {},
-    onRevealTerminalPane: () => noopUnsubscribe,
-    replyTerminalPaneReveal: () => {},
-    onRequestPaneAgentRestart: () => noopUnsubscribe,
-    replyPaneAgentRestart: () => {},
-    onApplyAgentPaneActivity: () => noopUnsubscribe,
-    replyAgentPaneActivity: () => {},
+    ...WEB_TERMINAL_PANE_REQUEST_API,
     onSplitTerminal: () => noopUnsubscribe,
     onRenameTerminal: () => noopUnsubscribe,
     onSetPaneTitle: () => noopUnsubscribe,
