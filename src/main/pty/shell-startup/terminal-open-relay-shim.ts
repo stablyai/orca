@@ -118,9 +118,8 @@ async function writeRelayShim(dir: string, tool: RelayTool): Promise<boolean> {
 export function applyTerminalOpenRelayEnv(
   env: Record<string, string>,
   options: {
-    hasPairedRemoteClients?: boolean
     isWsl?: boolean
-    /** From prepareTerminalOpenRelayShimDir; null when the shim could not be written. */
+    /** From terminalOpenRelayDirFor: null unless a phone is paired and the shim was written. */
     terminalOpenRelayDir?: string | null
     inheritedEnv?: NodeJS.ProcessEnv
   },
@@ -132,13 +131,7 @@ export function applyTerminalOpenRelayEnv(
   const disabled =
     env[TERMINAL_OPEN_RELAY_DISABLE_ENV] === '1' ||
     inherited[TERMINAL_OPEN_RELAY_DISABLE_ENV] === '1'
-  if (
-    disabled ||
-    options.hasPairedRemoteClients !== true ||
-    options.isWsl === true ||
-    !cliLauncher ||
-    !options.terminalOpenRelayDir
-  ) {
+  if (disabled || options.isWsl === true || !cliLauncher || !options.terminalOpenRelayDir) {
     return
   }
   const dir = options.terminalOpenRelayDir
