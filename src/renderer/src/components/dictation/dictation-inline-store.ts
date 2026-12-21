@@ -5,6 +5,7 @@ import type { DictationState } from '../../../../shared/speech/speech-types'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import {
   followDictationDraft,
+  getDictationComposerElement,
   subscribeDictationComposerTargets
 } from './dictation-composer-registry'
 import { captureInsertionTarget, type DictationInsertionTarget } from './dictation-insertion-target'
@@ -163,9 +164,10 @@ export function captureDictationInsertionTarget(
   ) {
     return null
   }
-  const doc = target.root.ownerDocument
+  const root = getDictationComposerElement(target.scopeKey) ?? target.root
+  const doc = root.ownerDocument
   const activeEl = doc.activeElement
-  const chatRoot = target.root.closest('[data-native-chat-root]')
+  const chatRoot = root.closest('[data-native-chat-root]')
   const unfocusedBody =
     activeEl === null || activeEl === doc.body || activeEl === doc.documentElement
   const visibleChatRoots = unfocusedBody
@@ -175,7 +177,7 @@ export function captureDictationInsertionTarget(
     : []
   const ownsInteraction = unfocusedBody
     ? chatRoot !== null && visibleChatRoots.length === 1 && visibleChatRoots[0] === chatRoot
-    : target.root.contains(activeEl) || (chatRoot !== null && chatRoot.contains(activeEl))
+    : root.contains(activeEl) || (chatRoot !== null && chatRoot.contains(activeEl))
   if (!ownsInteraction) {
     return null
   }

@@ -299,8 +299,9 @@ export function DictationController() {
       if (stopQueued()) {
         stopCapture({ preserveBufferedAudio: true })
       }
+      const livePhase = sessionRef.current.phase
       setCaptureLive(true)
-      setRecordingClock((prev) => Inline.startDictationClock(prev, sessionRef.current.phase))
+      setRecordingClock((prev) => Inline.startDictationClock(prev, livePhase))
 
       await window.api.speech.startDictation(modelId, context, sessionId)
       if (isCurrent()) {
