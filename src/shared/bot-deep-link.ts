@@ -62,10 +62,11 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
     return null
   }
   const botItemParam = url.searchParams.get('botItem')
-  const newParam = url.searchParams.get('new')
-  if (newParam !== null) {
+  const newParams = url.searchParams.getAll('new')
+  if (newParams.length > 0) {
     if (
-      newParam !== 'side' ||
+      newParams.length !== 1 ||
+      newParams[0] !== 'side' ||
       botItemParam !== null ||
       url.searchParams.get('conversation') !== null ||
       url.searchParams.get('session') !== null ||

@@ -85,8 +85,34 @@ function makeBot(id: string, hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID):
   )
 }
 
+function navigateAway(nextWorktreeId: string): void {
+  const prev = { ...mocks.state }
+  mocks.state.activeWorktreeId = nextWorktreeId
+  for (const listener of mocks.listeners) {
+    listener(mocks.state, prev)
+  }
+}
+
+async function waitOutcome(payload: Record<string, unknown>): Promise<void> {
+  await vi.waitFor(() => {
+    expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('bot_deep_link_outcome', {
+      kind: 'new-side-chat',
+      ...payload
+    })
+  })
+}
+
+function expectNoSessionStart(): void {
+  expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
+    expect.anything(),
+    'bots.session.start',
+    expect.anything()
+  )
+}
+
 beforeEach(() => {
   cancelPendingBotThreadOpen()
+  mocks.state.activeWorktreeId = 'folder:other'
   mocks.listeners.clear()
   mocks.callRuntimeRpc.mockReset()
   mocks.openBotChatTab.mockReset().mockResolvedValue(true)
@@ -138,24 +164,16 @@ describe('desktop new-side-chat bot deep link', () => {
       botId: bot.id,
       sessionId: 'side-chat-101'
     })
+    expect(mocks.listeners.size).toBe(0)
   })
 
   it('logs missing, ambiguous, and unreachable outcomes without calling bots.session.start', async () => {
     // Missing bot (after refresh returns empty).
     mocks.callRuntimeRpc.mockResolvedValue({ bots: [] })
     openBotLink({ kind: 'new-side-chat', botId: 'unknown-bot' })
-    await vi.waitFor(() => {
-      expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('bot_deep_link_outcome', {
-        kind: 'new-side-chat',
-        outcome: 'missing',
-        botId: 'unknown-bot'
-      })
-    })
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
-      expect.anything(),
-      'bots.session.start',
-      expect.anything()
-    )
+    await waitOutcome({ outcome: 'missing', botId: 'unknown-bot' })
+    expectNoSessionStart()
+    expect(mocks.listeners.size).toBe(0)
 
     // Ambiguous (same bot id on two hosts -> pick).
     mocks.recordBreadcrumb.mockReset()
@@ -177,19 +195,10 @@ describe('desktop new-side-chat bot deep link', () => {
     )
 
     openBotLink({ kind: 'new-side-chat', botId: 'bot-dup' })
-    await vi.waitFor(() => {
-      expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('bot_deep_link_outcome', {
-        kind: 'new-side-chat',
-        outcome: 'failed',
-        botId: 'bot-dup'
-      })
-    })
+    await waitOutcome({ outcome: 'failed', botId: 'bot-dup' })
     expect(mocks.toastInfo).toHaveBeenCalledTimes(1)
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
-      expect.anything(),
-      'bots.session.start',
-      expect.anything()
-    )
+    expectNoSessionStart()
+    expect(mocks.listeners.size).toBe(0)
 
     // Unreachable host.
     mocks.recordBreadcrumb.mockReset()
@@ -206,19 +215,10 @@ describe('desktop new-side-chat bot deep link', () => {
     publishBots([], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
 
     openBotLink({ kind: 'new-side-chat', botId: 'remote-only-bot' })
-    await vi.waitFor(() => {
-      expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('bot_deep_link_outcome', {
-        kind: 'new-side-chat',
-        outcome: 'failed',
-        botId: 'remote-only-bot'
-      })
-    })
+    await waitOutcome({ outcome: 'failed', botId: 'remote-only-bot' })
     expect(mocks.toastInfo).toHaveBeenCalledTimes(1)
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
-      expect.anything(),
-      'bots.session.start',
-      expect.anything()
-    )
+    expectNoSessionStart()
+    expect(mocks.listeners.size).toBe(0)
   })
 
   it('shows an error toast via botErrorMessage and logs failed when bots.session.start rejects', async () => {
@@ -233,11 +233,75 @@ describe('desktop new-side-chat bot deep link', () => {
     })
     expect(mocks.toastError).toHaveBeenCalledWith("Couldn't verify this bot's folder.")
     expect(mocks.openBotChatTab).not.toHaveBeenCalled()
-    expect(mocks.recordBreadcrumb).toHaveBeenCalledWith('bot_deep_link_outcome', {
-      kind: 'new-side-chat',
-      outcome: 'failed',
-      botId: bot.id,
-      error: 'bot_folder_not_owned'
-    })
+    await waitOutcome({ outcome: 'failed', botId: bot.id, error: 'bot_folder_not_owned' })
+    expect(mocks.listeners.size).toBe(0)
+  })
+
+  it('cancels without starting a session if user navigates away during catalog refresh', async () => {
+    const bot = makeBot('bot-refresh-cancel')
+    let resolveList: ((value: { bots: Bot[] }) => void) | undefined
+    mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) =>
+      method === 'bots.list'
+        ? new Promise<{ bots: Bot[] }>((resolve) => {
+            resolveList = resolve
+          })
+        : Promise.resolve({ sessionId: 'side-chat-unexpected' })
+    )
+
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await vi.waitFor(() => expect(resolveList).toBeDefined())
+
+    navigateAway('folder:moved-during-refresh')
+    resolveList?.({ bots: [bot] })
+
+    await waitOutcome({ outcome: 'cancelled', botId: bot.id })
+    expectNoSessionStart()
+    expect(mocks.openBotChatTab).not.toHaveBeenCalled()
+    expect(mocks.listeners.size).toBe(0)
+  })
+
+  it('cancels before opening tab if user navigates away during bots.session.start', async () => {
+    const bot = makeBot('bot-rpc-cancel')
+    publishBots([bot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+    let resolveStart: ((value: { sessionId: string }) => void) | undefined
+    mocks.callRuntimeRpc.mockImplementation(
+      () =>
+        new Promise<{ sessionId: string }>((resolve) => {
+          resolveStart = resolve
+        })
+    )
+
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await vi.waitFor(() => expect(resolveStart).toBeDefined())
+
+    navigateAway('folder:moved-during-rpc')
+    resolveStart?.({ sessionId: 'side-chat-stale' })
+
+    await waitOutcome({ outcome: 'cancelled', botId: bot.id, sessionId: 'side-chat-stale' })
+    expect(mocks.openBotChatTab).not.toHaveBeenCalled()
+    expect(mocks.listeners.size).toBe(0)
+  })
+
+  it('suppresses error toast and logs cancelled when a superseded bots.session.start rejects', async () => {
+    const bot = makeBot('bot-rpc-reject-cancel')
+    publishBots([bot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+    let rejectStart: ((error: Error) => void) | undefined
+    mocks.callRuntimeRpc.mockImplementation(
+      () =>
+        new Promise<{ sessionId: string }>((_resolve, reject) => {
+          rejectStart = reject
+        })
+    )
+
+    openBotLink({ kind: 'new-side-chat', botId: bot.id })
+    await vi.waitFor(() => expect(rejectStart).toBeDefined())
+
+    navigateAway('folder:moved-before-reject')
+    rejectStart?.(new Error('bot_folder_not_owned'))
+
+    await waitOutcome({ outcome: 'cancelled', botId: bot.id })
+    expect(mocks.toastError).not.toHaveBeenCalled()
+    expect(mocks.openBotChatTab).not.toHaveBeenCalled()
+    expect(mocks.listeners.size).toBe(0)
   })
 })
