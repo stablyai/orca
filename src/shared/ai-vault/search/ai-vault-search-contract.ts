@@ -90,6 +90,7 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
     .object({
       accountHome: AiVaultSessionAccountHomeSchema,
       accountWslDistro: z.string().nullable().optional().catch(undefined),
+      predatesAgentSwitch: z.literal(true).optional().catch(undefined),
       agent: z.enum(AI_VAULT_AGENTS),
       executionHostId: executionHostIdSchema.optional(),
       sessionId: z.string(),

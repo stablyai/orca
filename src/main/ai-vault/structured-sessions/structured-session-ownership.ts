@@ -43,6 +43,7 @@ import {
 import { resumeOwnershipCandidates } from './resume-ownership-candidates'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
+  ownershipPredatesAgentSwitch,
   terminalResumeBlocked,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -213,7 +214,10 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   }
   const account = {
     accountHome: projectedAccountHome(ownership),
-    accountWslDistro: ownership.wslDistro
+    accountWslDistro: ownership.wslDistro,
+    ...(ownershipPredatesAgentSwitch(ownership, ownership.ownerProvider)
+      ? { predatesAgentSwitch: true as const }
+      : null)
   }
   const title =
     ownership.conversationName ??

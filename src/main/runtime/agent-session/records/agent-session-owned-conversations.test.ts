@@ -2,10 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { copyStructuredChatConversation } from '../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
 import {
   assertLegacyAiVaultResumeAllowed,
-  findResumeOwnership
+  findResumeOwnership,
+  OPENS_EVERY_STRUCTURED_CHAT,
+  projectStructuredAiVaultSessions
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { journalDeletedSession } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
@@ -24,6 +28,7 @@ import {
   saveRecords,
   switchedChat
 } from './agent-session-owned-conversations.test-fixture'
+import { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
 import {
   seedTestAgentSessionRecordStore,
   withTestAgentSessionDatabase
@@ -167,6 +172,61 @@ describe('displaced conversation ownership', () => {
     ).toBe(true)
     expect(reopened.listOwnedConversationsForSession('chat-handoff')).toEqual([])
     expect(reopened.isDeletedConversation('claude', 'adopted-1')).toBe(true)
+  })
+
+  it('offers a terminal copy of an earlier conversation only while the chat keeps its agent', async () => {
+    const agents = ['opencode', 'opencode2', 'omp'] as const
+    const home = (agent: string) =>
+      agent === 'omp'
+        ? '{"variable":"PI_CODING_AGENT_DIR","path":"/home/dev/.omp"}'
+        : '{"kind":"opencode","locator":{"kind":"unmanaged"}}'
+    const nativeId = 'ses_earlier0123456789'
+    const results: unknown[] = []
+    for (const source of agents) {
+      for (const current of agents) {
+        const record = { ...releasedChat('chat-1', 'claude', []), provider: current }
+        const view = agentSessionConversationView(record)
+        const row = {
+          sessionId: nativeId,
+          agent: source,
+          filePath: '/w/a',
+          executionHostId: 'local' as const
+        }
+        const owned = new AgentSessionOwnedConversationsIndex(
+          [{ provider: source, sessionId: 'chat-1', nativeId, accountHomeJson: home(source) }],
+          { records: new Map(), unreadableRecords: new Map() }
+        ).forOwner('chat-1')
+        const store = {
+          listConversations: () => [view],
+          conversationsKeyedBy: () => [],
+          getConversation: () => view,
+          getRecord: () => record,
+          selectWritableRecord: () => ({ kind: 'writable' }),
+          requireWritableRecord: () => record,
+          findOwnedConversations: () => owned,
+          listOwnedConversationsForSession: () => owned
+        }
+        const adapter = { copyConversation: async () => ({ sessionId: 'ses_copy', filePath: '' }) }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection and copy read only these members.
+        setStructuredAgentSessionHost({ deps: { store, adapter } } as never)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection reads only these row fields.
+        const listing = { sessions: [row] } as never
+        const [listed] = projectStructuredAiVaultSessions(
+          listing,
+          OPENS_EVERY_STRUCTURED_CHAT
+        ).sessions
+        const copy = copyStructuredChatConversation({ ...row, fork: true, codexHome: null })
+        const copied = await copy.then((r) => r?.forkedSession?.agent).catch(() => 'refused')
+        results.push([listed.structuredSession?.sessionId, !listed.predatesAgentSwitch, copied])
+      }
+    }
+    expect(results).toEqual(
+      agents.flatMap((source) =>
+        agents.map((current) =>
+          source === current ? ['chat-1', true, source] : ['chat-1', false, 'refused']
+        )
+      )
+    )
   })
 
   it('trusts only the committed tombstone after a rolled-back delete of a longer lineage', () => {

@@ -38,6 +38,14 @@ export type StructuredProviderSessionOwnership = {
   key: ConversationKey
 }
 
+/** A conversation from before its chat switched agents; launches read the live agent, so it cannot be copied. */
+export function ownershipPredatesAgentSwitch(
+  ownership: Pick<StructuredProviderSessionOwnership, 'displaced' | 'provider'>,
+  liveProvider: StructuredAgentId | undefined
+): boolean {
+  return ownership.displaced === true && ownership.provider !== liveProvider
+}
+
 /** Use registration-defined History row IDs for both ownership display and duplicate-adoption checks. */
 export function listStructuredProviderSessionOwnership(
   records: readonly AgentSessionConversationView[]

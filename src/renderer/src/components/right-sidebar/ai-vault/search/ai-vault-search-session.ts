@@ -36,7 +36,8 @@ export function aiVaultSearchHitToSession(
     ...(hit.accountHome !== undefined
       ? { accountHome: hit.accountHome, accountWslDistro: hit.accountWslDistro }
       : {}),
-    ...(hit.structuredSession ? { structuredSession: hit.structuredSession } : {})
+    ...(hit.structuredSession ? { structuredSession: hit.structuredSession } : {}),
+    ...(hit.predatesAgentSwitch ? { predatesAgentSwitch: true } : {})
   }
 }
 

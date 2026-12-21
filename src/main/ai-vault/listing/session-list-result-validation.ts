@@ -57,6 +57,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
   z.object({
     accountHome: AiVaultSessionAccountHomeSchema,
     accountWslDistro: z.string().nullable().optional().catch(undefined),
+    predatesAgentSwitch: z.literal(true).optional().catch(undefined),
     id: z.string(),
     executionHostId: executionHostIdSchema,
     executionHostPlatform: nodePlatformSchema.nullable().optional(),

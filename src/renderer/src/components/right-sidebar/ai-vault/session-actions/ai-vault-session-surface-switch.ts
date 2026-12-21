@@ -17,7 +17,13 @@ export type AiVaultSessionSurfaceSwitchTargets = {
 export function resolveAiVaultSessionSurfaceSwitchTargets(
   session: Pick<
     AiVaultSession,
-    'agent' | 'sessionId' | 'filePath' | 'messageCount' | 'previewMessages' | 'structuredSession'
+    | 'agent'
+    | 'sessionId'
+    | 'filePath'
+    | 'messageCount'
+    | 'previewMessages'
+    | 'structuredSession'
+    | 'predatesAgentSwitch'
   >,
   resumeState: AiVaultSessionResumeState | null,
   resumeInChat: AiVaultResumeInChatEligibility | null

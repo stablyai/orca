@@ -161,6 +161,8 @@ export type AiVaultSession = {
     sessionId: string
     workspaceId: string
   }
+  /** Its chat has since switched agents, so the host cannot copy this conversation to a new CLI. */
+  predatesAgentSwitch?: true
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number
 }

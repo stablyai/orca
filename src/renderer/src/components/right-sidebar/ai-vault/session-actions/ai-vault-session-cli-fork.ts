@@ -35,10 +35,18 @@ import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vaul
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 export function aiVaultSessionCliForkWorktreeId(
-  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
+  session: Pick<
+    AiVaultSession,
+    'agent' | 'sessionId' | 'filePath' | 'structuredSession' | 'predatesAgentSwitch'
+  >,
   resume: { worktreeId: string | null | undefined; disabled: boolean }
 ): string | null {
-  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
+  if (
+    !session.structuredSession ||
+    session.predatesAgentSwitch ||
+    resume.disabled ||
+    !resume.worktreeId
+  ) {
     return null
   }
   const providerSession = getAiVaultAgentProviderSession(session)
