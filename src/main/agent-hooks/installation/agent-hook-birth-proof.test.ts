@@ -62,12 +62,16 @@ vi.mock('../../claude/agent-view/agent-view-service', () => ({
     }
   })
 }))
-vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
-  applyAgentStatusHooksEnabled: async (
-    enabled: boolean,
-    settings?: Partial<GlobalSettings> | null,
-    options?: { agents?: readonly string[] }
-  ) => {
+const removed = vi.hoisted((): string[] => [])
+vi.mock('./managed-agent-hook-registry', () => ({
+  MANAGED_AGENT_HOOK_REMOVERS: [['hermes', () => removed.push('hermes')]]
+}))
+vi.mock(import('./managed-agent-hook-controls'), (importOriginal) => ({
+  applyAgentStatusHooksEnabled: async (enabled, settings, options) => {
+    if (enabled && options?.cleanupOnly) {
+      const controls = await importOriginal()
+      return controls.applyAgentStatusHooksEnabled(enabled, settings, options)
+    }
     hookDispatches.push({
       enabled,
       agents: options?.agents,
@@ -100,6 +104,7 @@ const makeTempDir = (prefix: string): string => {
 }
 
 afterEach(() => {
+  removed.length = 0
   hookDispatches.length = 0
   agentViewReconciles.length = 0
   startupManagedDispatches.count = 0
@@ -151,21 +156,16 @@ function createAsyncTestStore(
 }
 
 function gateFirstWrite() {
-  let release!: () => void
-  let reject!: (err: Error) => void
-  let started = false
+  const started = Promise.withResolvers<void>()
+  const write = Promise.withResolvers<void>()
   return {
-    writeDomains: () =>
-      started
-        ? Promise.resolve()
-        : ((started = true),
-          new Promise<void>((res, rej) => {
-            release = res
-            reject = rej
-          })),
-    waitStarted: () => vi.waitFor(() => expect(started).toBe(true)),
-    release: () => release(),
-    reject: (err: Error) => reject(err)
+    writeDomains: () => {
+      started.resolve()
+      return write.promise
+    },
+    started: started.promise,
+    release: write.resolve,
+    reject: write.reject
   }
 }
 
@@ -185,11 +185,8 @@ const startProof = (
   })
 
 function holdProof(store: Store) {
-  let release!: (value: LocalAgentHookFootprint) => void
-  const footprint = new Promise<LocalAgentHookFootprint>((resolve) => {
-    release = resolve
-  })
-  return { proof: startProof(store, () => footprint), release }
+  const footprint = Promise.withResolvers<LocalAgentHookFootprint>()
+  return { proof: startProof(store, () => footprint.promise), release: footprint.resolve }
 }
 
 const localFootprint =
@@ -371,7 +368,7 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
   runAfterAgentHookBirthProof(successProof, () => {
     observed.push(flushingStore.getSettings().agentHookAdmission)
   })
-  await flushGate.waitStarted()
+  await flushGate.started
   expect(observed).toEqual([])
   flushGate.release()
   await successProof
@@ -389,7 +386,7 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
     runAfterAgentHookBirthProof(failedProof, () => {
       seenAfterRelease = failingStore.getSettings().agentHookAdmission
     })
-    await failGate.waitStarted()
+    await failGate.started
     failGate.reject(error)
     await failedProof
     expect(seenAfterRelease).toBeUndefined()
@@ -417,7 +414,7 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
   const queueGate = gateFirstWrite()
   const queuedStore = createAsyncTestStore(dir, undefined, queueGate.writeDomains)
   const priorFlush = queuedStore.updateSettingsAndFlush({ theme: 'dark' })
-  await queueGate.waitStarted()
+  await queueGate.started
   const committed = holdProof(queuedStore)
   runAfterAgentHookBirthProof(committed.proof, () =>
     reconcileStartupManagedAgentHooks({
@@ -439,8 +436,6 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
 it('drops superseded hook directions held behind birth proof, preserves repairs, and honors committed vs vetoable quit', async () => {
   const store = createAsyncTestStore(makeTempDir('orca-birth-settings-race-'))
   const { proof, release } = holdProof(store)
-
-  // Unrelated saves finish immediately; concurrent off then on drops the superseded off.
   await applyUpdate(store, { uiLanguage: 'de' })
   expect(pendingAgentHookBirthProof()).toBe(proof)
   expect(hookDispatches).toEqual([])
@@ -450,32 +445,31 @@ it('drops superseded hook directions held behind birth proof, preserves repairs,
   await Promise.all([proof, offSideEffect, onSideEffect])
   expect(hookDispatches).toEqual([{ enabled: true, agents: undefined, hermesHome: undefined }])
 
-  // Explicit-on repair runs under vetoable quit, but committed quit skips positive work while keeping disable cleanup.
   const controller = new RuntimeClientSettingsController(store)
+  const enable = () => [
+    applyUpdate(store, { agentStatusHooksEnabled: true }),
+    controller.update({ agentStatusHooksEnabled: true })
+  ]
   hookDispatches.length = 0
   agentViewReconciles.length = 0
   markHostQuitPending()
   expect(isHookStartupQuitting(store)).toBe(false)
-  await runHeld(store, () => [
-    applyUpdate(store, { agentStatusHooksEnabled: true }),
-    controller.update({ agentStatusHooksEnabled: true })
-  ])
+  await runHeld(store, enable)
   clearHostQuitPending()
   expect(hookDispatches).toHaveLength(2)
   expect(agentViewReconciles).toEqual([true, true])
 
   hookDispatches.length = 0
   agentViewReconciles.length = 0
-  await runHeld(
-    store,
-    () => [
-      applyUpdate(store, { agentStatusHooksEnabled: true }),
-      controller.update({ agentStatusHooksEnabled: true })
-    ],
-    () => quitTeardownStartGate.tryStart({ preventDefault: () => {} })
-  )
+  await runHeld(store, enable, () => quitTeardownStartGate.tryStart({ preventDefault: () => {} }))
   expect(hookDispatches).toEqual([])
   expect(agentViewReconciles).toEqual([])
+
+  const disable: Partial<GlobalSettings> = { disabledTuiAgents: ['hermes'] }
+  await runHeld(store, () => [applyUpdate(store, disable)])
+  store.updateSettings({ disabledTuiAgents: [] })
+  await runHeld(store, () => [controller.update(disable)])
+  expect(removed).toEqual(['hermes', 'hermes'])
 
   await runHeld(store, () => [applyUpdate(store, { agentStatusHooksEnabled: false })])
   store.updateSettings({ agentStatusHooksEnabled: true })
@@ -498,14 +492,38 @@ it('keeps and coalesces held Hermes plugin repairs across IPC and runtime settin
   ])
   expect(hookDispatches).toEqual([{ enabled: true, agents: ['hermes'], hermesHome: homeB }])
 
-  // RuntimeClientSettingsController coalesces held Hermes repairs (B -> C) to one install for home C.
   hookDispatches.length = 0
   const controller = new RuntimeClientSettingsController(store)
   await runHeld(store, () => [
-    controller.update(hermesEnvPatch(homeB)),
+    controller.update(hermesEnvPatch(join(dir, 'hermes-a'))),
     controller.update(hermesEnvPatch(homeC))
   ])
   expect(hookDispatches).toEqual([{ enabled: true, agents: ['hermes'], hermesHome: homeC }])
+})
+
+it('repairs a queued durable Hermes home change after the held repair dispatched', async () => {
+  const dir = makeTempDir('orca-birth-queued-')
+  const gate = gateFirstWrite()
+  const store = createAsyncTestStore(dir, undefined, gate.writeDomains)
+  const controller = new RuntimeClientSettingsController(store)
+  const held = holdProof(store)
+  const first = controller.update(hermesEnvPatch(join(dir, 'B')))
+  const blocked = store.updateSettingsAndFlush({ theme: 'dark' })
+  await gate.started
+  const value = join(dir, 'D')
+  const queued = controller.mutateAgentLaunch({
+    type: 'environment-set',
+    agent: 'hermes',
+    name: 'HERMES_HOME',
+    value
+  })
+  expect(pendingAgentHookBirthProof()).toBe(held.proof)
+  held.release('present')
+  await first
+  gate.release()
+  await Promise.all([blocked, queued])
+  await controller['reconciliationTail']
+  expect(hookDispatches.map((entry) => entry.hermesHome)).toEqual([join(dir, 'B'), value])
 })
 
 it('parses login-shell printenv results and requires the completion marker while rejecting stderr, CR, errors, or truncation', () => {

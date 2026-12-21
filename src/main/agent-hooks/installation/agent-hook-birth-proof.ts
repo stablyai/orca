@@ -17,18 +17,6 @@ let pendingProof: Promise<void> | null = null
 
 export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
 
-const dispatchedHeldHermesRepairs = new WeakMap<Promise<void>, WeakSet<object>>()
-
-export function claimHeldHermesRepair(proof: Promise<void>, owner: object): boolean {
-  const owners = dispatchedHeldHermesRepairs.get(proof) ?? new WeakSet<object>()
-  dispatchedHeldHermesRepairs.set(proof, owners)
-  if (owners.has(owner)) {
-    return false
-  }
-  owners.add(owner)
-  return true
-}
-
 export function isHookStartupQuitting(store?: Pick<BirthProofStore, 'isWritesFrozen'>): boolean {
   return Boolean(
     isHostShuttingDown() || quitTeardownStartGate.hasStarted() || store?.isWritesFrozen?.()

@@ -6,13 +6,15 @@ import {
   type AgentStatusHooksSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
-  claimHeldHermesRepair,
   isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
+import {
+  claimHeldHermesRepair,
+  hermesLaunchNeedsPlugin
+} from '../../../hermes/hermes-arguments-profile'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
@@ -38,15 +40,18 @@ export async function runManagedHookReconcile(args: {
     return
   }
   const enabled = settings.agentStatusHooksEnabled !== false
-  if (heldProof && enabled && isHookStartupQuitting(store ?? undefined)) {
-    return
-  }
-  if (heldProof && !claimHeldHermesRepair(heldProof, owner) && hermesOnly) {
+  const cleanupOnly = Boolean(heldProof && isHookStartupQuitting(store ?? undefined))
+  if (
+    heldProof &&
+    ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, owner, settings)) &&
+    hermesOnly
+  ) {
     return
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
   await applyAgentStatusHooksEnabled(enabled, settings, {
+    cleanupOnly,
     agents: hermesOnly ? ['hermes'] : undefined,
     // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
     keepSharedEntries: isWslHostOrcadProcess(),
@@ -56,7 +61,7 @@ export async function runManagedHookReconcile(args: {
       const current = store?.getSettings?.()
       return (
         current !== undefined &&
-        (!heldProof || !isHookStartupQuitting(store ?? undefined)) &&
+        (!heldProof || cleanupOnly || !isHookStartupQuitting(store ?? undefined)) &&
         isAgentStatusHooksEnabledForAgent(current, agent)
       )
     }

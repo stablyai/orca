@@ -12,7 +12,6 @@ import {
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
-  claimHeldHermesRepair,
   isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
@@ -24,11 +23,11 @@ import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/wor
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
-  hermesArgumentsProfile,
+  claimHeldHermesRepair,
+  hermesSettingsNamedProfile,
   hermesLaunchNeedsPlugin,
   hermesSettingsHome
 } from '../../hermes/hermes-arguments-profile'
-import { structuredAgentConfiguredArgs } from '../../native-chat/agent-launch/structured-agent-configured-args'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -40,11 +39,6 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showTitlebarAppName'
 ]
 
-function hermesNamedProfile(settings: GlobalSettings): string | null {
-  const profile = hermesArgumentsProfile(() => structuredAgentConfiguredArgs('hermes', settings))
-  return profile === 'default' ? null : profile
-}
-
 function hermesRepairCurrent(
   before: GlobalSettings,
   result: GlobalSettings,
@@ -54,10 +48,10 @@ function hermesRepairCurrent(
     return false
   }
   const home = hermesSettingsHome(latest, '')
-  const profile = hermesNamedProfile(latest)
+  const profile = hermesSettingsNamedProfile(latest)
   return (
     home === hermesSettingsHome(result, '') &&
-    (profile === hermesNamedProfile(result) ||
+    (profile === hermesSettingsNamedProfile(result) ||
       (profile === null && hermesSettingsHome(before, '') !== home))
   )
 }
@@ -135,12 +129,8 @@ export async function applySettingsUpdateSideEffects(args: {
       (!hermesOnly ||
         (hermesRepairCurrent(before, result, latestSettings) &&
           (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
-          claimHeldHermesRepair(birthProof, store))))
-  if (
-    (hookSettingChanged || hermesOnly) &&
-    hookDirectionCurrent &&
-    (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false)
-  ) {
+          claimHeldHermesRepair(birthProof, store, latestSettings))))
+  if ((hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
         await Promise.all([
@@ -149,11 +139,12 @@ export async function applySettingsUpdateSideEffects(args: {
         ])
       await applyAgentStatusHooksEnabled(latestSettings.agentStatusHooksEnabled, latestSettings, {
         agents: hermesOnly ? ['hermes'] : undefined,
+        cleanupOnly: quittingAfterProof,
         userInitiated: true,
         shouldHydrateShellPath: app.isPackaged,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
-          (!birthProof || !isHookStartupQuitting(store)) &&
+          (!birthProof || quittingAfterProof || !isHookStartupQuitting(store)) &&
           isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
       })
     } catch (error) {
