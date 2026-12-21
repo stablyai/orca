@@ -3,22 +3,24 @@ import {
   BROWSER_PINCH_ZOOM_CHANNEL,
   type BrowserPinchZoomCommand
 } from '../../../shared/browser/guest-lifecycle/browser-pinch-zoom'
+import { isVerticalScroller, ownsHorizontalScroll } from '../../history-swipe/history-swipe-wheel'
 
 // Chromium's own limits for a page's scale.
 const MAX_SCALE = process.platform === 'darwin' ? 3 : 4
 const SETTLE_MS = 200
 const SETTLE_TO_1X_BELOW = 1.05
 
-function scrollsItself(target: EventTarget, { deltaX, deltaY }: WheelEvent): boolean {
-  if (!(target instanceof Element) || [document.scrollingElement, document.body].includes(target)) {
-    return false
-  }
-  const { overflowX, overflowY } = getComputedStyle(target)
-  const hasRoom = (overflow: string, delta: number, position: number, range: number): boolean =>
-    /^(auto|scroll)$/.test(overflow) && (delta < 0 ? position > 0 : delta > 0 && position < range)
+/** Whether something inside the page can scroll that way before the view moves. */
+function scrollsInside(event: WheelEvent): boolean {
+  const inside = event.composedPath().filter((target) => target !== document.scrollingElement)
   return (
-    hasRoom(overflowY, deltaY, target.scrollTop, target.scrollHeight - target.clientHeight - 1) ||
-    hasRoom(overflowX, deltaX, target.scrollLeft, target.scrollWidth - target.clientWidth - 1)
+    ownsHorizontalScroll(inside, event.deltaX) ||
+    inside.filter(isVerticalScroller).some((target) => {
+      const range = target.scrollHeight - target.clientHeight
+      const reversed = getComputedStyle(target).flexDirection === 'column-reverse'
+      const top = target.scrollTop + (reversed ? range : 0)
+      return event.deltaY < 0 ? top > 1 : event.deltaY > 0 && top < range - 1
+    })
   )
 }
 
@@ -59,12 +61,7 @@ export function installBrowserGuestPinchZoom(
     }
   }
   const pan = (event: WheelEvent): void => {
-    if (
-      event.ctrlKey ||
-      event.defaultPrevented ||
-      !event.cancelable ||
-      event.composedPath().some((target) => scrollsItself(target, event))
-    ) {
+    if (event.ctrlKey || event.defaultPrevented || !event.cancelable || scrollsInside(event)) {
       return
     }
     event.preventDefault()

@@ -12,23 +12,24 @@ export function enableBrowserPinchZoom(webview: Electron.WebviewTag): void {
     // Fails while the guest is gone; a new one starts at 1x.
     await webview.send(BROWSER_PINCH_ZOOM_CHANNEL, command)
   }
-  const clear = (): void => webview.style.setProperty('transform', '')
+  const draw = (transform = ''): void => {
+    webview.style.transform = transform
+    drawn = new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }
   webview.style.transformOrigin = '0 0'
   webview.addEventListener('dom-ready', () => void send('enable').catch(() => {}))
-  webview.addEventListener('did-navigate', clear)
-  webview.addEventListener('render-process-gone', clear)
+  webview.addEventListener('did-navigate', () => draw())
+  webview.addEventListener('render-process-gone', () => draw())
   // The element hears only its own guest, so a page can zoom only its own tab.
   webview.addEventListener('ipc-message', ({ channel, args: [scale, left, top] }) => {
     if (channel === BROWSER_PINCH_ZOOM_CHANNEL && [scale, left, top].every(Number.isFinite)) {
-      webview.style.transform =
-        scale > 1 ? `translate(${-left * 100}%, ${-top * 100}%) scale(${scale})` : ''
+      draw(scale > 1 ? `translate(${-left * 100}%, ${-top * 100}%) scale(${scale})` : '')
     }
   })
   resets.set(webview, () => {
     if (webview.style.transform) {
-      clear()
+      draw()
       void send('reset').catch(() => {})
-      drawn = new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     }
     return drawn
   })
