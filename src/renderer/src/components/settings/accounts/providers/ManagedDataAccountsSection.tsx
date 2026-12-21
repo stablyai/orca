@@ -112,6 +112,17 @@ export function ManagedDataAccountsSection({
   }
 
   const command = `orca account add --agent ${provider}`
+  const setupInstructions = (
+    <>
+      <code className="text-foreground [overflow-wrap:anywhere]">{command}</code>
+      <p>
+        {t(
+          'accounts.managedData.description',
+          'Run this command on the Orca host. Your choice applies to new explicit launches there. Direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+        )}
+      </p>
+    </>
+  )
   const system = t('accounts.managedData.system', 'System default')
   const saved = state?.accounts ?? []
   const accounts = saved.map((account) => {
@@ -144,13 +155,7 @@ export function ManagedDataAccountsSection({
       headerAction={
         <AddAccountDropdown provider={name} onOpenChange={() => setCopied(false)}>
           <div className="w-72 max-w-full space-y-2 px-2 py-2 text-xs text-muted-foreground">
-            <code className="text-foreground [overflow-wrap:anywhere]">{command}</code>
-            <p>
-              {t(
-                'accounts.managedData.description',
-                'Run this command on the Orca host. Your choice applies to new explicit launches there. Direct SSH relay and Windows-hosted WSL launches use their own credentials.'
-              )}
-            </p>
+            {setupInstructions}
             {!state && !error && (
               <p>
                 {t(
@@ -216,7 +221,7 @@ export function ManagedDataAccountsSection({
       )}
       {state && !accounts.length && !error && (
         <AccountCardPlaceholder>
-          <code className="text-foreground [overflow-wrap:anywhere]">{command}</code>
+          <div className="space-y-2">{setupInstructions}</div>
         </AccountCardPlaceholder>
       )}
       <SavedAccountList
