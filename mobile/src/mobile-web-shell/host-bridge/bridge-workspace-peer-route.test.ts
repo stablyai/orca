@@ -11,9 +11,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createBridgeHost } from './bridge-host'
-import type { BridgeHostDiagnostic } from './bridge-host-contract'
+import type { BridgeHostOptions } from './bridge-host-contract'
 import {
   bridgeId,
   clientFrame,
@@ -29,27 +28,21 @@ const VALID_STATUS: HostStatusReply = {
   capabilities: ['worktree.ps']
 }
 
-function makeHost(args: {
-  client: RpcClient
-  post: (json: string) => Promise<void>
-  readHostStatus?: () => HostStatusReply | null
-  onDiagnostic?: (diagnostic: BridgeHostDiagnostic) => void
-  onRouteRefused?: (issue: string) => void
-  sessionEstablished?: boolean
-  route?: import('../bridge/protocol/bridge-init-route').BridgeInitRoute
-  sessionBack?: import('./bridge-host-back').BridgeSessionBack
-}) {
+function makeHost(
+  args: Pick<BridgeHostOptions, 'client' | 'sessionEstablished' | 'sessionBack'> &
+    Partial<Pick<BridgeHostOptions, 'route' | 'onRouteRefused'>>
+) {
   return createBridgeHost({
     client: args.client,
-    post: args.post,
+    post: async () => {},
     buildId: 'build-1',
     sessionId: 'session-1',
     route: args.route ?? { pathname: '/h/host-1' },
     sessionBack: args.sessionBack,
     pageRoutes: ['/h/[hostId]'],
     routeGrants: [],
-    readHostStatus: args.readHostStatus,
-    sessionEstablished: args.sessionEstablished ?? false,
+    readHostStatus: () => VALID_STATUS,
+    sessionEstablished: args.sessionEstablished,
     host: { id: 'host-1', name: 'Host 1', endpoint: 'ws://127.0.0.1:4100', lastConnected: 0 },
     readClientIdentity: () => null,
     readStorage: () => ({ storage: {}, storageOversize: [] }),
@@ -65,8 +58,7 @@ function makeHost(args: {
     onPageBackClaim: () => {},
     onPageLocation: () => {},
     onRouteParamClear: () => {},
-    onRouteRefused: args.onRouteRefused ?? (() => {}),
-    onDiagnostic: args.onDiagnostic
+    onRouteRefused: args.onRouteRefused ?? (() => {})
   })
 }
 
@@ -81,9 +73,7 @@ it.each([false, true])(
     const host = makeHost({
       client,
       route: pinned,
-      sessionEstablished: established,
-      post: async () => {},
-      readHostStatus: () => VALID_STATUS
+      sessionEstablished: established
     })
     try {
       host.receive(clientFrame({ type: 'ready' }))
@@ -124,9 +114,7 @@ it.each([false, true])(
         client,
         route: pinned,
         sessionEstablished: true,
-        sessionBack: host.readSessionBack(),
-        post: async () => {},
-        readHostStatus: () => VALID_STATUS
+        sessionBack: host.readSessionBack()
       })
       rebuilt.receive(
         clientFrame({
@@ -153,9 +141,7 @@ it('keeps a legacy signed-in document eligible for unpinned routes and refuses a
   const host = makeHost({
     client,
     onRouteRefused: (issue) => refusals.push(issue),
-    sessionEstablished: true,
-    post: async () => {},
-    readHostStatus: () => VALID_STATUS
+    sessionEstablished: true
   })
   try {
     host.receive(clientFrame({ type: 'ready' }))
