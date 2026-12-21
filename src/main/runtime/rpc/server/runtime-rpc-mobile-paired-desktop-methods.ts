@@ -67,7 +67,6 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.hostSignInStart',
   'accounts.hostSignInSubmitCode',
   'accounts.hostSignInWait',
-  'accounts.list',
   // The paired desktop owns the cloud session. Phones may only read the library.
   'artifacts.mobileAvailability',
   'artifacts.mobileList',

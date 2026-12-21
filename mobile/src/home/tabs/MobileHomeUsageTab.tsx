@@ -6,7 +6,14 @@ import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
 import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
-import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
+import { MOBILE_RELAY_USAGE_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { decodeHostStatusReply, readHostStatusReply } from '../../query/host-status-query'
+import {
+  relaysToServers,
+  rpcClientForExecutionHost
+} from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
+import { decodeAccountsSnapshot, type AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -81,8 +88,84 @@ export function MobileHomeUsageTab(props: {
   })
   const { client } = useHostClient(host?.id, { passive: true })
   const connected = host != null && props.hostStates[host.id] === 'connected'
+  const [selection, select] = useState<{ desktop: string; server: string; label: string } | null>(
+    null
+  )
+  const remote = selection && selection.desktop === host?.id ? selection : null
+  const activeClient = props.active !== false && connected ? client : null
+  const epoch = activeClient?.getLastConnectedAt()
+  const [gate, setGate] = useState<{
+    client: typeof client
+    epoch: typeof epoch
+    caps: readonly string[]
+  } | null>(null)
+  useEffect(() => {
+    if (!activeClient) return
+    let current = true
+    void readHostStatusReply(activeClient)
+      .then((reply) => {
+        const caps = decodeHostStatusReply(reply)?.status?.capabilities ?? []
+        if (
+          current &&
+          relaysToServers(activeClient, caps) &&
+          caps.includes(MOBILE_RELAY_USAGE_RUNTIME_CAPABILITY)
+        ) {
+          setGate({ client: activeClient, epoch, caps })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [activeClient, epoch])
+  const caps = gate && gate.client === activeClient && gate.epoch === epoch ? gate.caps : null
+  const servers = useRelayHosts(caps ? activeClient : null, caps ?? [])
+  const available = servers?.filter((s) => !s.wsl && s.relay === 'ready') ?? []
+  const server = available.find((s) => s.hostId === remote?.server)
+  const scoped =
+    server && activeClient && caps
+      ? rpcClientForExecutionHost(activeClient, caps, server.hostId)
+      : null
+  const [revision, reload] = useState(0)
+  const request = useMemo(
+    () => (scoped ? { scoped, revision, epoch, runtime: server?.runtimeId } : null),
+    [scoped, revision, epoch, server?.runtimeId]
+  )
+  const [result, setResult] = useState<{
+    request: typeof request
+    data: AccountsSnapshot | null
+  } | null>(null)
+  useEffect(() => {
+    if (!request) {
+      setResult(null)
+      return
+    }
+    let current = true
+    const controller = new AbortController()
+    async function load() {
+      if (!request) return
+      try {
+        const reply = await request.scoped.sendRequest(
+          'accounts.list',
+          { refreshStaleUsage: true },
+          { signal: controller.signal, failWhenDisconnected: true }
+        )
+        if (current)
+          setResult({ request, data: reply.ok ? decodeAccountsSnapshot(reply.result) : null })
+      } catch {
+        if (current) setResult({ request, data: null })
+      }
+    }
+    void load()
+    return () => {
+      current = false
+      controller.abort()
+    }
+  }, [request])
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
-  const refreshing = host != null && refreshingHostId === host.id
+  const refreshing = remote
+    ? !!request && result?.request !== request
+    : host != null && refreshingHostId === host.id
   const snapshot = host ? (props.accountsByHost[host.id] ?? null) : null
 
   // Why: the host pushes the refreshed usage over accounts.subscribe too, so the reply goes unread.
@@ -109,15 +192,34 @@ export function MobileHomeUsageTab(props: {
   const title = t('home.tabs.usage', 'Usage')
   const hostTitle = useHostDisplay(host).title
   const computerOptions = useMemo(() => hostPickerOptions(t, [...props.hosts]), [props.hosts, t])
+  const via = (label: string) =>
+    t('home.usage.serverVia', '{{server}} via {{desktop}}', { server: label, desktop: hostTitle })
+  const shownTitle = remote ? via(server?.label ?? remote.label) : hostTitle
   const { computer, picker } = useHomeTabComputer({
-    label: hostTitle,
-    state: host ? (props.hostStates[host.id] ?? 'disconnected') : null,
+    label: shownTitle,
+    state:
+      remote && !scoped
+        ? 'disconnected'
+        : host
+          ? (props.hostStates[host.id] ?? 'disconnected')
+          : null,
     pickerTitle: t('home.usage.showUsageFor', 'Show usage for'),
-    options: computerOptions,
-    selected: host?.id ?? '',
-    onPick: pick,
+    options: [
+      ...computerOptions,
+      ...available.map((s) => ({ value: s.hostId, label: via(s.label) })),
+      ...(remote && !server ? [{ value: remote.server, label: shownTitle, disabled: true }] : [])
+    ],
+    selected: remote?.server ?? host?.id ?? '',
+    onPick: (value) => {
+      const target = available.find((s) => s.hostId === value)
+      if (target && host) select({ desktop: host.id, server: target.hostId, label: target.label })
+      else if (computerOptions.some((o) => o.value === value)) {
+        select(null)
+        pick(value)
+      }
+    },
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
-      desktop: hostTitle
+      desktop: shownTitle
     })
   })
   // A wait shorter than the spinner delay shows nothing, so a quick refresh never flashes.
@@ -134,9 +236,9 @@ export function MobileHomeUsageTab(props: {
             <NavBarButton
               icon={showSpinner ? RefreshSpinner : RefreshCw}
               busy={refreshing}
-              disabled={!connected || !client}
+              disabled={!connected || !client || (!!remote && !scoped)}
               accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
-              onPress={() => void refresh()}
+              onPress={() => (remote ? reload((n) => n + 1) : void refresh())}
             />
           ) : undefined
         }
@@ -155,6 +257,23 @@ export function MobileHomeUsageTab(props: {
               loading
               title={t('accounts.screen.loadingAccounts', 'Loading accounts…')}
             />
+          ) : remote && host ? (
+            !request || (result?.request === request && !result.data) ? (
+              <UsageEmpty
+                message={t(
+                  'home.usage.remoteUnavailable',
+                  'Server usage unavailable. Check the connection and refresh.'
+                )}
+              />
+            ) : (
+              <HostUsage
+                active={props.active !== false}
+                host={host}
+                connected
+                snapshot={result?.request === request ? result.data : null}
+                first={!props.stats}
+              />
+            )
           ) : host ? (
             <HostUsage
               active={props.active !== false}
@@ -201,7 +320,7 @@ function HostUsage(props: {
   connected: boolean
   snapshot: AccountsSnapshot | null
   first: boolean
-  onOpenAccounts: (hostId: string) => void
+  onOpenAccounts?: (hostId: string) => void
 }) {
   const t = useMobileTranslation()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
@@ -263,7 +382,9 @@ function HostUsage(props: {
                 separated={cardIndex > 0}
                 now={now}
                 reducedMotion={reducedMotion}
-                onPress={() => props.onOpenAccounts(props.host.id)}
+                onPress={
+                  props.onOpenAccounts ? () => props.onOpenAccounts?.(props.host.id) : undefined
+                }
               />
             ))}
           </View>
@@ -278,7 +399,7 @@ function UsageCard(props: {
   separated: boolean
   now: number
   reducedMotion: boolean
-  onPress: () => void
+  onPress?: () => void
 }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
@@ -303,11 +424,16 @@ function UsageCard(props: {
     : []
   return (
     <Pressable
-      accessibilityRole="button"
+      disabled={!props.onPress}
+      accessibilityRole={props.onPress ? 'button' : undefined}
       accessibilityLabel={[title, subtitle, card.active ? t('home.usage.active', 'Active') : null]
         .filter(Boolean)
         .join(', ')}
-      accessibilityHint={t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')}
+      accessibilityHint={
+        props.onPress
+          ? t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')
+          : undefined
+      }
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       onPress={props.onPress}

@@ -9,6 +9,9 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../sidebar-list/feed/sidebar-inp
 // Send executionHost only after capability negotiation: older desktops ignore it and would execute locally.
 export const MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY = 'mobile.desktop-relay.v1' as const
 
+// Older desktops answer targeted accounts.list locally, so the phone must negotiate this first.
+export const MOBILE_RELAY_USAGE_RUNTIME_CAPABILITY = 'mobile.relay-usage.v1' as const
+
 // The desktop answers server-row snapshots and row deltas, as worktree.ps does for its own rows.
 export const MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY =
   'mobile.relay-host-worktree-deltas.v1' as const
@@ -41,6 +44,7 @@ export const MOBILE_RELAY_RUNTIME_CAPABILITIES = [
   DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY,
   DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY,
   MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_USAGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
