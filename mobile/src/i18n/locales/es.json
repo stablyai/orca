@@ -1809,7 +1809,10 @@
     "unknown": "Desconocido",
     "waitingForHost": "Esperando al host…",
     "connectingToHost": "Conectando con el host…",
-    "loading": "Cargando…"
+    "loading": "Cargando…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} y {{last}}",
+    "listOr": "{{head}} o {{last}}"
   },
   "components": {
     "accountsSnapshot": {

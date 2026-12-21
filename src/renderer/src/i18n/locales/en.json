@@ -31587,14 +31587,6 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Switch {{name}} to {{agent}}?",
-      "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
-      "kept": "Kept: soul, memory, automations, connectors",
-      "notKept": "Not kept: the current conversation",
-      "threads": "Slack threads with an existing Orca chat keep that chat's agent",
-      "action": "Switch to {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "That image is over 10 MB.",
@@ -35045,7 +35037,7 @@
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "body": "This chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
