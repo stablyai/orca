@@ -26313,7 +26313,8 @@
         "ghostHostLine": "{{host}} ya no es un host guardado. Sus archivos se quedan en él.",
         "disconnectedHostLine": "{{host}} no está conectado. Sus archivos se quedan en el host.",
         "filesStayLine": "Sus archivos se quedan en {{host}}.",
-        "removing": "Quitando…"
+        "removing": "Quitando…",
+        "wslOfflineLine": "{{name}} está dentro de {{distro}}, que Orca ya no abre desde Windows. Orca detiene sus terminales y lo olvida. Sus archivos se quedan en WSL; ábrelos desde una terminal de WSL."
       }
     },
     "terminal": {
@@ -30952,9 +30953,9 @@
       "remove": "Quitar de Orca…",
       "refusal": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
       "driveRefusal": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
-      "driveProjectRefusal": "Este espacio de trabajo está en {{distro}}, que Orca ya no abre desde Windows. Quita el espacio de trabajo o ábrelo desde un terminal de WSL para conservar sus cambios.",
+      "driveProjectRefusal": "Este espacio de trabajo está dentro de {{distro}}, que Orca ya no abre desde Windows. Quítalo de Orca (sus archivos se quedan en {{distro}}) o ábrelo desde una terminal de WSL.",
       "workspaceTitle": "Sin conexión: en {{distro}}",
-      "workspaceWhy": "Orca ya no abre carpetas de WSL desde Windows. Quita este espacio de trabajo o ábrelo desde un terminal de WSL para conservar sus cambios.",
+      "workspaceWhy": "Orca ya no abre carpetas dentro de WSL desde Windows. Quítalo de Orca (sus archivos se quedan en WSL) o ábrelo desde una terminal de WSL.",
       "folderRestartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir estos espacios de trabajo de carpeta desde Windows, o quítalos de Orca. Tus archivos se quedan donde están.",
       "restartWhy": "Los hosts de WSL están desactivados. Reinicia Orca para volver a abrir este proyecto desde Windows, o quítalo de Orca. Tus archivos se quedan donde están.",
       "folderWsl1": "{{distro}} usa WSL 1, que no puede ejecutar un host de Orca. Conviértelo con {{command}} y luego mueve estos espacios de trabajo de carpeta a su host, o quítalos de Orca.",

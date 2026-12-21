@@ -11,6 +11,10 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -41,6 +45,13 @@ export function runWorktreeDeleteWithToast(
     ...(options.snapshotPruneBatchId ? { snapshotPruneBatchId: options.snapshotPruneBatchId } : {}),
     ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
     ...(options.assertBeforeDispatch ? { assertBeforeDispatch: options.assertBeforeDispatch } : {})
+  }
+  const openOfflineForget = (distro: string | undefined): void => {
+    const current = useAppStore.getState()
+    const row = getWorktreeOnHostFromState(current, worktreeId, target.executionHostId ?? undefined)
+    if (row && distro) {
+      openWslOfflineWorkspaceForget(current, row, distro)
+    }
   }
   const showFailureToast = (
     error: string,
@@ -86,7 +97,13 @@ export function runWorktreeDeleteWithToast(
           executionHostId: target.executionHostId,
           worktreeName,
           nestedRemovalTarget: route ? target : undefined,
-          onNestedDeleted: () => options.onForceDeleted?.(target)
+          onNestedDeleted: () => options.onForceDeleted?.(target),
+          // Only this computer's own rows can be forgotten here; paired clients have no forget on their host.
+          ...(state?.wslOfflineDistro &&
+          !isPairedWebClientWindow() &&
+          (!target.executionHostId || target.executionHostId === LOCAL_EXECUTION_HOST_ID)
+            ? { onRemoveFromOrca: () => openOfflineForget(state.wslOfflineDistro) }
+            : {})
         })
       },
       (importError: unknown) => {

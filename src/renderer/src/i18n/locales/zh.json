@@ -25869,7 +25869,8 @@
         "ghostHostLine": "{{host}} 已不再是已保存的主机。文件会保留在该主机上",
         "disconnectedHostLine": "{{host}} 未连接。文件会保留在主机上",
         "filesStayLine": "文件会保留在 {{host}} 上",
-        "removing": "正在移除…"
+        "removing": "正在移除…",
+        "wslOfflineLine": "{{name}} 位于 {{distro}} 内，Orca 不再从 Windows 打开它。Orca 会停止其终端并忘记它。文件保留在 WSL 中；请从 WSL 终端打开。"
       }
     },
     "bots": {
@@ -30276,9 +30277,9 @@
       "remove": "从 Orca 中移除…",
       "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
       "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
-      "driveProjectRefusal": "此工作区位于 {{distro}} 中，Orca 已不再从 Windows 打开它。请移除该工作区，或从 WSL 终端打开它以保留其更改。",
+      "driveProjectRefusal": "此工作区位于 {{distro}} 内，Orca 不再从 Windows 打开它。请将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
       "workspaceTitle": "离线：位于 {{distro}} 中",
-      "workspaceWhy": "Orca 已不再从 Windows 打开 WSL 中的文件夹。请移除此工作区，或从 WSL 终端打开它以保留其更改。",
+      "workspaceWhy": "Orca 不再从 Windows 打开 WSL 内的文件夹。请将其从 Orca 中移除（文件保留在 WSL 中），或从 WSL 终端打开。",
       "folderRestartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开这些文件夹工作区，或将其从 Orca 中移除。你的文件会保留在原处。",
       "restartWhy": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此项目，或将其从 Orca 中移除。你的文件会保留在原处。",
       "folderWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后将这些文件夹工作区移到其主机，或从 Orca 中移除。",
