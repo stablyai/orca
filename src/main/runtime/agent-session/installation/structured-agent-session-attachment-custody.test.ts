@@ -27,7 +27,11 @@ import {
   observeJournalLegacyCustody
 } from '../../../native-chat/agent-session-journal/database/journal-legacy-custody'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
-import { publishJournalSessionEpoch } from '../../../native-chat/agent-session-journal/durable-rows/journal-row-table'
+import {
+  insertJournalRow,
+  publishJournalSessionEpoch
+} from '../../../native-chat/agent-session-journal/durable-rows/journal-row-table'
+import { journalSqlRetryRows } from '../../../native-chat/agent-session-journal/journal-sql-retry-rows.test-fixture'
 import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/journal-legacy-v1-4-219.test-fixture'
 import {
   journalSqlReaderPath,
@@ -772,3 +776,60 @@ it.each(['destination-claim', 'legacy-change'])(
     }
   }
 )
+
+it('claims attachments named by legacy queued cards imported at open so the sweep keeps them', async () => {
+  const root = profile()
+  const ownedPath = upload(root, OWNED)
+  upload(root, ORPHAN)
+  original(root, (db) => {
+    chat(db, 'session-kept')
+    for (const row of journalSqlRetryRows(true)) {
+      insertJournalRow(db, 'session-kept', row)
+    }
+    db.prepare(
+      `INSERT INTO queued_messages
+        (session_id,message_id,position,body_json,fingerprint,created_at,host_instance,state)
+        VALUES(?,?,?,?,?,?,?,?)`
+    ).run(
+      'session-kept',
+      'legacy-queued-card',
+      1,
+      JSON.stringify({
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'image-ref', path: ownedPath }]
+      }),
+      'fingerprint',
+      1000,
+      'older-host',
+      'waiting'
+    )
+  })
+
+  const database = await open(root)
+  try {
+    const journal = await SqlAgentSessionJournal.open({
+      database,
+      identity: {
+        sessionId: 'session-kept',
+        workspaceId: 'workspace',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      }
+    })
+    const queued = await journal.queuedMessages.list()
+    expect(queued.map((card) => card.messageId)).toContain('legacy-queued-card')
+    const swept = await sweepAgentSessionAttachments(
+      attachments(root),
+      structuredAgentSessionAttachmentSweepFacts(database)
+    )
+    expect(swept.removed.map((dir) => basename(dir))).toEqual([ORPHAN])
+  } finally {
+    await database.close()
+  }
+
+  expect(claims(root)).toEqual([OWNED])
+  expect(stored(root, OWNED)).toBe(true)
+  expect(stored(root, ORPHAN)).toBe(false)
+})

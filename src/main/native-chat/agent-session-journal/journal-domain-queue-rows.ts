@@ -3,7 +3,12 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/queued-message-table'
+import {
+  isUnsettledQueuedMessage,
+  type QueuedMessageRow,
+  type QueuedMessageState
+} from './queued-messages/queued-message-table'
+import { claimAgentSessionAttachmentsInTransaction } from '../agent-session-attachments/agent-session-attachment-claims'
 import {
   extractJournalQueueCardOwner,
   hydrateJournalQueueCardOwner
@@ -85,6 +90,29 @@ export function insertJournalDomainQueueRow(
     stored.payload,
     stored.ownerJson
   )
+}
+
+export function insertJournalDomainImportedQueueRows(
+  db: Database.Database,
+  target: Target,
+  cards: readonly QueuedMessageRow[],
+  stateDirectory?: string,
+  now = Date.now()
+): void {
+  for (const card of cards) {
+    if (!journalDomainQueueRow(db, target, card.messageId)) {
+      insertJournalDomainQueueRow(db, target, card)
+    }
+    if (stateDirectory && isUnsettledQueuedMessage(card)) {
+      claimAgentSessionAttachmentsInTransaction(db, {
+        stateDirectory,
+        sessionId: target.sessionId,
+        body: card.body,
+        required: false,
+        now
+      })
+    }
+  }
 }
 
 /** Rewrites content or state in place; the next revision ends edit holds on the addressed one. */

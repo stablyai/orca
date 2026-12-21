@@ -144,7 +144,8 @@ export type JournalSqlMaintenanceResult =
 
 export function applyJournalSqlMaintenance(
   db: Database.Database,
-  operation: JournalSqlMaintenance
+  operation: JournalSqlMaintenance,
+  stateDirectory?: string
 ): JournalSqlMaintenanceResult {
   switch (operation.kind) {
     case 'prompt-eligibility-page':
@@ -261,7 +262,7 @@ export function applyJournalSqlMaintenance(
         keys: updateJournalConnectorAcknowledgement(db, operation.acknowledgement)
       }
     case 'import-page':
-      return insertJournalDomainImportPage(db, operation.target, operation.page)
+      return insertJournalDomainImportPage(db, operation.target, operation.page, stateDirectory)
     case 'import-finish':
       return finishJournalDomainImport(db, operation.header)
     case 'domain-retired-prune':

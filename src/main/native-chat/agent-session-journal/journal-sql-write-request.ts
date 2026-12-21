@@ -64,7 +64,7 @@ export async function applyJournalSqlWriteRequest(
           command.operation.kind === 'fork-stage-page' ||
           command.operation.kind === 'fork-abort'
             ? forks.apply(command.operation, Date.now())
-            : applyJournalSqlMaintenance(database, command.operation)
+            : applyJournalSqlMaintenance(database, command.operation, stateDirectory)
       }
     }
     return command.type === 'write'

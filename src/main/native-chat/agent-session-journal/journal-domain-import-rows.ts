@@ -6,7 +6,7 @@ import {
 } from './journal-domain-item-read-columns'
 import { journalDomainItemPlacement } from './journal-domain-item-placement'
 import type Database from '../../sqlite/sync-database'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
+import { insertJournalDomainImportedQueueRows } from './journal-domain-queue-rows'
 import type { JournalDomainImportHeader, JournalDomainImportPage } from './journal-domain-import'
 import { writeJournalDomainItemNames } from './journal-domain-item-names'
 import {
@@ -42,7 +42,8 @@ export function journalDomainImportState(
 export function insertJournalDomainImportPage(
   db: Database.Database,
   target: Pick<JournalDomainImportHeader, 'sessionId' | 'epoch'>,
-  page: JournalDomainImportPage
+  page: JournalDomainImportPage,
+  stateDirectory?: string
 ): boolean {
   if (!db.isTransaction) {
     throw new Error('journal domain import requires its writer transaction')
@@ -106,11 +107,7 @@ export function insertJournalDomainImportPage(
       break
     }
     case 'cards':
-      for (const card of page.rows) {
-        if (!journalDomainQueueRow(db, target, card.messageId)) {
-          insertJournalDomainQueueRow(db, target, card)
-        }
-      }
+      insertJournalDomainImportedQueueRows(db, target, page.rows, stateDirectory)
       break
     case 'settlements': {
       const insert = db.prepare(`INSERT INTO journal_settlements(session_id,epoch,settlement_id)
