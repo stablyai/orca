@@ -147,13 +147,9 @@ async function readActiveClaudeRateLimits(
       )
     }
   }
-  const [tok, rej, exp, sig] = [
-    credentials.token,
-    options?.rejectedTokensByHome,
-    options?.explicit === true,
-    options?.signal
-  ]
-  const [dig, prevRej] = [H.hashClaudeUsageToken(tok), rej?.get(home)]
+  const [tok, rej] = [credentials.token, options?.rejectedTokensByHome]
+  const [exp, sig, dig] = [options?.explicit === true, options?.signal, H.hashClaudeUsageToken(tok)]
+  const prevRej = rej?.get(home)
   if (prevRej?.fingerprint === dig) {
     options?.onAdmissionOutcome?.('cached-auth-or-400-hold')
     return usageErrorResult(prevRej.error, credentials, metadata)
@@ -173,17 +169,17 @@ async function readActiveClaudeRateLimits(
       return s.aborted && !ok ? { kind: 'aborted' } : { kind: 'ok', value, cacheable: ok }
     }
   })
+  if (bRes.kind === 'aborted') {
+    return abortedClaudeRateLimitResult()
+  }
   if (bRes.kind !== 'ok') {
-    if (bRes.kind === 'aborted') {
-      return abortedClaudeRateLimitResult()
-    }
-    const err = bRes.error
-    if (rej && err instanceof OAuthUsageError && (err.status === 401 || err.status === 403)) {
-      const error = H.sanitizeClaudeOAuthError(err)
+    const e = bRes.error
+    if (rej && e instanceof OAuthUsageError && (e.status === 401 || e.status === 403)) {
+      const error = H.sanitizeClaudeOAuthError(e)
       rej.set(home, { fingerprint: dig, error, rejectedAt: Date.now() })
     }
     options?.onAdmissionOutcome?.(bRes.outcome)
-    return usageErrorResult(err, credentials, metadata, bRes.retryAtMs)
+    return usageErrorResult(e, credentials, metadata, bRes.retryAtMs)
   }
   const usage = bRes.value
   if (usage.status !== 'ok') {
@@ -192,13 +188,8 @@ async function readActiveClaudeRateLimits(
     return usage
   }
   rej?.delete(home)
-  const elig = isClaudeResetGrantEligible(usage, {
-    ...options,
-    runtime: auth?.runtime,
-    explicit: exp,
-    authProvenance: prov,
-    readingAccount: auth?.readingAccount
-  })
+  const elO = { ...options, runtime: auth?.runtime, explicit: exp, authProvenance: prov }
+  const elig = isClaudeResetGrantEligible(usage, { ...elO, readingAccount: auth?.readingAccount })
   const runGrant = async (s: AbortSignal, h: A.ClaudeDispatchHooks) => {
     const f = { c: false, s: false }
     const gh = { ...h, onCacheable: () => void (f.c = true), onSkipped: () => void (f.s = true) }
@@ -215,13 +206,13 @@ async function readActiveClaudeRateLimits(
   }
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
   options?.onAdmissionOutcome?.(gDeny ? 'fresh-http-denial' : bRes.outcome)
-  const credits = grants
-    ? { claudeResetGrants: grants, rateLimitResetCredits: summarizeClaudeResetCredits(grants) }
-    : {}
   return {
     ...usage,
     ...(credentials.planType ? { planType: credentials.planType } : {}),
-    ...credits,
+    ...(grants && {
+      claudeResetGrants: grants,
+      rateLimitResetCredits: summarizeClaudeResetCredits(grants)
+    }),
     usageMetadata: { ...usage.usageMetadata, ...metadata, ...(retryAtMs ? { retryAtMs } : {}) }
   }
 }

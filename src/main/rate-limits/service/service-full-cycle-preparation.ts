@@ -14,7 +14,7 @@ import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; explicit?: boolean }
+    options?: { force?: boolean; explicit?: boolean; explicitTargetKey?: string }
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
@@ -83,10 +83,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGen0 !== this.minimaxFetchGeneration ||
       zcodeGen0 !== this.zcodeFetchGeneration
     if (generationChanged) {
-      this.fullFetchQueued = {
-        force: Boolean(this.fullFetchQueued?.force || options?.force),
-        explicit: Boolean(this.fullFetchQueued?.explicit || options?.explicit)
-      }
+      const [q, k, o] = [this.fullFetchQueued, this.claudeTargetKey(), options]
+      const ok = (x?: typeof o | null) => Boolean(x?.explicit && (x.explicitTargetKey ?? k) === k)
+      const [force, explicit] = [Boolean(q?.force || o?.force), ok(q) || ok(o)]
+      this.fullFetchQueued = { force, explicit, ...(explicit && { explicitTargetKey: k }) }
       return null
     }
     const settleCredentialProbe = (
@@ -217,9 +217,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (await this.credentialChangeWatcher.watchFullCycleHost(claudeWatch, codexWatch, signal)) {
       return null
     }
+    const tk = this.claudeTargetKey(claudeTarget)
+    const explicit = Boolean(options?.explicit && (options.explicitTargetKey ?? tk) === tk)
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
-      explicit: options?.explicit === true,
+      explicit,
       previousState,
       ...siblingGates,
       cycleSignal: signal,

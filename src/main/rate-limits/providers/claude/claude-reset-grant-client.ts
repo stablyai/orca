@@ -104,22 +104,22 @@ export async function claimClaudeResetGrant(args: {
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
-  const pre = H.reserveClaudeResetPostAdmission({ configDir: args.account?.configDir }, args.token)
+  const pre = A.reserveClaudeResetPostAdmission({ configDir: args.account?.configDir }, args.token)
   if (!pre.allowed) {
     return pre.outcome
-  }
-  const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion, args.signal)
-  if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
-    return (pre.release(), 'staleOffer')
-  }
-  if (!userAgent) {
-    console.warn('[claude-reset-grants] redeem skipped: Claude CLI version unknown')
-    return (pre.release(), 'failed')
   }
   let [dispatched, transportEntered] = [false, false]
   let resetSnapshot: A.ClaudeResetPostSnapshot | null = null
   const { homeKey, tokenDigest, release } = pre
   try {
+    const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion, args.signal)
+    if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
+      return 'staleOffer'
+    }
+    if (!userAgent) {
+      console.warn('[claude-reset-grants] redeem skipped: Claude CLI version unknown')
+      return 'failed'
+    }
     const response = await requestClaudeOAuthEndpoint(
       `https://api.anthropic.com/api/organizations/${args.organizationUuid}/reset_rate_limits`,
       args.token,

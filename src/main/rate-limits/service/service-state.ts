@@ -37,6 +37,7 @@ import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
 
 type QueuedGated = false | { allowDisabled: boolean; explicit?: boolean; targetKey?: string }
+type FullQueued = { force: boolean; explicit?: boolean; explicitTargetKey?: string }
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -106,7 +107,7 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean; explicit?: boolean } | null = null
+  protected fullFetchQueued: FullQueued | null = null
   protected codexOnlyFetchQueued: QueuedGated = false
   protected claudeOnlyFetchQueued: QueuedGated = false
   protected grokOnlyFetchQueued = false
@@ -309,10 +310,8 @@ export abstract class RateLimitServiceState {
     }
   }
 
-  protected claudeTargetKey = () =>
-    this.claudeFetchTarget.runtime === 'wsl'
-      ? `wsl:${(this.claudeFetchTarget.wslDistro ?? '').toLowerCase()}`
-      : 'host'
+  protected claudeTargetKey = (t = this.claudeFetchTarget) =>
+    t.runtime === 'wsl' ? `wsl:${(t.wslDistro ?? '').toLowerCase()}` : 'host'
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]
