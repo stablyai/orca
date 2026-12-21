@@ -84,8 +84,8 @@ export function WorkspaceGridViewMenuItems({
       <TooltipContent side="right" sideOffset={8} className="max-w-[200px]">
         {t(
           'auto.components.sidebar.WorktreeContextMenu.gridViewFull',
-          'Grid View holds up to {{value0}} workspaces. Remove one to add another.',
-          { value0: WORKSPACE_GRID_VIEW_MAX_MEMBERS }
+          'Grid View holds up to {{maxWorkspaces}} workspaces. Remove one to add another.',
+          { maxWorkspaces: WORKSPACE_GRID_VIEW_MAX_MEMBERS }
         )}
       </TooltipContent>
     </Tooltip>

@@ -56,8 +56,8 @@ export function WorkspaceGridViewEmptyCell({
             size="sm"
             aria-label={t(
               'auto.components.workspace-grid-view.WorkspaceGridViewEmptyCell.openNamedWorkspace',
-              'Open Workspace: {{value0}}',
-              { value0: spokenName }
+              'Open Workspace: {{workspaceName}}',
+              { workspaceName: spokenName }
             )}
             className="min-w-0 max-w-full"
             onClick={() => focusWorkspaceGridViewMember(workspaceId)}

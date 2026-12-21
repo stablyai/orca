@@ -88,8 +88,8 @@ export function useWorkspaceGridViewCellName(
   const spokenName = repoName
     ? t(
         'auto.components.workspace-grid-view.WorkspaceGridViewCellHeader.cellNameWithProject',
-        '{{value0}} ({{value1}})',
-        { value0: title, value1: repoName }
+        '{{workspaceName}} ({{projectName}})',
+        { workspaceName: title, projectName: repoName }
       )
     : title
   return { title, repoName, spokenName }
@@ -121,8 +121,8 @@ export function WorkspaceGridViewCellHeader({
   // Why name the workspace: every cell has a remove button, so the bare action is ambiguous.
   const removeAccessibleName = t(
     'auto.components.workspace-grid-view.WorkspaceGridViewCellHeader.removeNamedFromGridView',
-    'Remove from Grid View: {{value0}}',
-    { value0: spokenName }
+    'Remove from Grid View: {{workspaceName}}',
+    { workspaceName: spokenName }
   )
 
   return (

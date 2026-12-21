@@ -9630,7 +9630,7 @@
           "copyAutoNameError": "Auto-Name Error",
           "removeFromGridView": "Remove from Grid View",
           "addToGridView": "Add to Grid View",
-          "gridViewFull": "Grid View holds up to {{value0}} workspaces. Remove one to add another."
+          "gridViewFull": "Grid View holds up to {{maxWorkspaces}} workspaces. Remove one to add another."
         },
         "WorktreeList": {
           "7a8b9c0d1e": "Update required",
@@ -22827,13 +22827,13 @@
       },
       "workspace-grid-view": {
         "WorkspaceGridViewCellHeader": {
-          "cellNameWithProject": "{{value0}} ({{value1}})",
+          "cellNameWithProject": "{{workspaceName}} ({{projectName}})",
           "removeFromGridView": "Remove from Grid View",
-          "removeNamedFromGridView": "Remove from Grid View: {{value0}}"
+          "removeNamedFromGridView": "Remove from Grid View: {{workspaceName}}"
         },
         "WorkspaceGridViewEmptyCell": {
           "openingWorkspace": "Opening workspace…",
-          "openNamedWorkspace": "Open Workspace: {{value0}}",
+          "openNamedWorkspace": "Open Workspace: {{workspaceName}}",
           "openWorkspace": "Open Workspace"
         }
       },
