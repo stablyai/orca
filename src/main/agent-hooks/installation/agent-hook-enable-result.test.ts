@@ -101,6 +101,25 @@ describe('setAgentHookRow', () => {
     ])
     expect(saved().agentHookAdmission).toMatchObject({ selectedHookIds: [] })
   })
+
+  it('never lets an older turn-off of an off agent undo a turn-on saved while it read the disk', async () => {
+    const { store, saved } = profile(admitted(['pi']))
+    const read = Promise.withResolvers<AgentHookInstallStatus[]>()
+    vi.mocked(getManagedAgentHookStatuses).mockReturnValueOnce(read.promise)
+    const off = setAgentHookRow(store, { agent: 'codex', enabled: false })
+    await setAgentHookRow(store, { agent: 'codex', enabled: true })
+    read.resolve([
+      {
+        agent: 'codex',
+        state: 'installed',
+        configPath: '/qa/.codex/hooks.json',
+        managedHooksPresent: true,
+        detail: null
+      }
+    ])
+    await off
+    expect(saved().agentHookAdmission).toMatchObject({ selectedHookIds: ['pi', 'codex'] })
+  })
 })
 
 describe('agent hook install failures', () => {
