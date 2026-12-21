@@ -28,6 +28,7 @@ import {
   buildSummary,
   priceClaudeDailyRows
 } from './claude-usage-report-aggregation'
+import { totalClaudeTokens } from './claude-billable-tokens'
 import { buildRecentSessions } from './claude-usage-session-rows'
 import { resolveAutomationRunUsage } from './claude-usage-automation-attribution'
 import {
@@ -132,7 +133,7 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
     const rows = dailyRowsFrom(this.state.dailyAggregates, day)
     let tokens = 0
     for (const row of rows) {
-      tokens += row.inputTokens + row.outputTokens + row.cacheReadTokens + row.cacheWriteTokens
+      tokens += totalClaudeTokens(row)
     }
     return { day, tokens, ...priceClaudeDailyRows(rows) }
   }
