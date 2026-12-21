@@ -76,6 +76,8 @@ On the computer that should keep the sessions running:
 
 If the Tailscale address is missing, confirm Tailscale is connected and click the refresh button beside **Address**.
 
+To hide remote HTTP links, turn on **Require HTTPS for remote browser links** in **Share this computer**. Under **Custom address**, enter your HTTPS reverse proxy’s `wss://` URL or the loopback address of an authenticated tunnel. This option is off by default. It only controls the browser links shown here. It does not revoke existing links or affect the **Access link** for Orca clients.
+
 <ImagePlaceholder
   src="/docs/remote-server-share-desktop.png"
   caption="Share an Orca desktop runtime with another client over a private network."

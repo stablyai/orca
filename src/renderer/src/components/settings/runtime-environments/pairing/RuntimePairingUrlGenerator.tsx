@@ -16,6 +16,7 @@ import {
   followedRuntimePairingInterface,
   readRuntimePairingInterface,
   resolveAnotherDeviceAddress,
+  runtimePairingBrowserScheme,
   runtimePairingLinkCache,
   runtimePairingReachForIntent,
   selectRuntimePairingIntent,
@@ -70,6 +71,10 @@ export function RuntimePairingUrlGenerator({
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
   const updateSettings = appStoreActions.updateSettings
+  const requireHttps = useAppStoreKey(
+    'settings',
+    (settings) => settings?.runtimePairingRequireHttps === true
+  )
   const chosenInterface = useAppStoreKey('settings', (settings) =>
     readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
@@ -195,7 +200,7 @@ export function RuntimePairingUrlGenerator({
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
         announce(
-          result.webClientUrl
+          runtimePairingBrowserScheme(result.webClientUrl, requireHttps)
             ? t(
                 'auto.components.settings.RuntimePairingUrlGenerator.6dd594a507',
                 'Generated web client URL.'
@@ -363,6 +368,10 @@ export function RuntimePairingUrlGenerator({
           selectedAddress={selectedAddress}
           refreshingNetworkInterfaces={refreshingNetworkInterfaces}
           isGeneratingPairing={isGeneratingPairing}
+          requireHttps={requireHttps}
+          onRequireHttpsChange={(checked) =>
+            void updateSettings({ runtimePairingRequireHttps: checked })
+          }
           webClientUrl={webClientUrl}
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}
