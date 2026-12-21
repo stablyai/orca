@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, radii, type } from '../../theme/mobile-theme'
+import { feedback, spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
@@ -16,6 +16,8 @@ type ContentProps = {
   /** `null` drops the Cancel button, for a notice that only needs acknowledging. */
   cancelLabel?: string | null
   destructive?: boolean
+  /** The confirm waits for something in `details`, e.g. a typed email. */
+  confirmDisabled?: boolean
   /** Optional for a notice, whose one button only dismisses. */
   onConfirm?: () => void
   /** The Cancel button's own answer, e.g. Decline; closing any other way calls only `onCancel`. */
@@ -45,6 +47,7 @@ export function ConfirmContent({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  confirmDisabled = false,
   onConfirm,
   onCancelPress,
   onCancel
@@ -79,8 +82,10 @@ export function ConfirmContent({
           style={({ pressed }) => [
             styles.button,
             destructive ? styles.destructiveButton : styles.confirmButton,
-            pressed && styles.pressed
+            pressed && styles.pressed,
+            confirmDisabled && styles.disabled
           ]}
+          disabled={confirmDisabled}
           onPress={() => {
             onConfirm?.()
             onCancel()
@@ -120,7 +125,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.control,
-    alignItems: 'center'
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   cancelButton: {
     backgroundColor: colors.sheetGroup
@@ -134,17 +140,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pressed: {
     opacity: 0.7
   },
+  disabled: { opacity: feedback.disabledOpacity },
   cancelText: {
     ...type.button,
+    textAlign: 'center',
     color: colors.textSecondary
   },
   confirmText: {
     ...type.button,
+    textAlign: 'center',
     color: colors.bgBase
   },
   // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
   destructiveText: {
     ...type.button,
+    textAlign: 'center',
     color: colors.onStatusRed
   }
 }))
