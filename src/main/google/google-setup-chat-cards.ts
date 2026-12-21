@@ -205,17 +205,11 @@ export function recoverGoogleSetupCards(
     run?.cardWrites &&
     chat &&
     latest.get(run.botId)?.runId !== run.id &&
-    Object.values(run.cardWrites).some((write) => write.chat === chat)
+    ((run.state === 'failed' && run.cardWrites.progress) ||
+      Object.values(run.cardWrites).some((write) => write.chat === chat))
   ) {
     try {
-      if (run.state === 'running') {
-        restoreGoogleSetupCard(chat, run)
-      } else if (run.state === 'done' || run.state === 'failed') {
-        const card = run.state === 'done' ? 'connected' : 'progress'
-        if (run.cardWrites[card]?.chat === chat) {
-          postCards(chat, run, [{ botId: run.botId, runId: run.id, card }])
-        }
-      }
+      restoreGoogleSetupCard(chat, run)
     } catch (error) {
       console.warn('[bots] could not recover Google setup delivery', error)
     }
@@ -227,10 +221,19 @@ export function restoreGoogleSetupCard(
   run: GoogleSetupRun,
   bringForward = false
 ): void {
-  if (!chat || run.state !== 'running') {
+  if (!chat) {
     return
   }
   const ref = { botId: run.botId, runId: run.id }
+  if (run.state !== 'running') {
+    // A stopped setup still needs Continue if Home moved before the receipt was saved.
+    if (run.state === 'failed' && run.cardWrites?.progress) {
+      postCards(chat, run, [{ ...ref, card: 'progress' }])
+    } else if (run.state === 'done' && run.cardWrites?.connected?.chat === chat) {
+      postCards(chat, run, [{ ...ref, card: 'connected' }])
+    }
+    return
+  }
   const needsServices =
     run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
   const waiting: GoogleSetupCardRef = googleSetupWaitingCard(run) ?? {

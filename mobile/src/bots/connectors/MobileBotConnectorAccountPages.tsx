@@ -205,7 +205,13 @@ export function MobileBotConnectorAccountPage(
             'step',
             ['done', 'connect', ...(on ? [] : ['google-off'])],
             page.setupRunId
-          ).catch(() => {})
+          ).catch(() =>
+            props.showToast(
+              t('bots.google.continuesInChat', 'Google’s setup continues in {{name}}’s chat.', {
+                name: bot.name
+              })
+            )
+          )
         }
       }
       return (

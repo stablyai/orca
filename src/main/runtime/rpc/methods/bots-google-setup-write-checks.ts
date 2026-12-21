@@ -187,6 +187,14 @@ export function requireCurrentAnswer(
   if (copy === undefined && latest && card === 'step' && values[0] === 'take-over') {
     throw new InvalidArgumentError('Update Orca to hand this replacement step back to the bot.')
   }
+  if (
+    copy === undefined &&
+    latest &&
+    (card === 'account' || card === 'services' || (card === 'path' && values[0] !== 'import')) &&
+    run?.answers[card]
+  ) {
+    throw new InvalidArgumentError('Update Orca to answer this replacement setup card again.')
+  }
   const connected = card === 'step' && values[0] === 'done' && values[1] === 'connect'
   if (
     runId !== run?.id ||
