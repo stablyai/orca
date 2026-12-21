@@ -334,6 +334,15 @@ describe('Windows native ORIGINAL_PATH cleanup', () => {
     })
     expect(wslDistroOnly.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
 
+    const localWslWorktree = await assemble({
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\repo' },
+      cwd: 'C:\\repo',
+      isDaemonHostSpawn: false,
+      launchCommand: undefined,
+      shellOverride: 'powershell.exe'
+    })
+    expect(localWslWorktree.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+
     const ssh = await assemble({
       launchCommand: undefined,
       args: { cols: 80, rows: 24, connectionId: 'ssh-host' }
