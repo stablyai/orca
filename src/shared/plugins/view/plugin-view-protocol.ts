@@ -86,6 +86,8 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  /** A plugin's `tasks.openJiraIssue`: a Jira issue address, already checked to be one. */
+  | { kind: 'open-jira-issue'; url: string }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -121,8 +123,15 @@ export type PluginViewDrawnPanel = {
 }
 
 export type PluginViewReply =
-  /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back.
+   *  `opened`: on `open-jira-issue`, whether Tasks shows the issue. */
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      opened?: boolean
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */

@@ -218,6 +218,9 @@ ${PLUGIN_FRAME_FACADES_SCRIPT}  if (C.user) {
         })
       }
     })
+    orca.tasks = Object.freeze({
+      openJiraIssue: function (url) { return userCall(C.user.tasksOpenJiraIssue, { url: String(url) }) }
+    })
   }
   Object.defineProperty(orca, 'api', { get: function () { return api }, enumerable: true })
   Object.defineProperty(orca, 'locale', {

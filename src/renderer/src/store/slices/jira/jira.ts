@@ -29,6 +29,7 @@ export const createJiraSlice: StateCreator<AppState, [], [], JiraSlice> = (set, 
     () => import('./jira-async-actions').then((m) => m.createJiraAsyncActions(set, get)),
     [
       'checkJiraConnection',
+      'confirmJiraConnection',
       'readJiraStatus',
       'connectJira',
       'testJiraConnection',
@@ -41,6 +42,7 @@ export const createJiraSlice: StateCreator<AppState, [], [], JiraSlice> = (set, 
     ],
     {
       checkJiraConnection: () => settleFailedJiraStatusCheck(set, get),
+      confirmJiraConnection: () => false,
       connectJira: (error) => ({
         ok: false,
         error: error instanceof Error ? error.message : 'Connection failed'
