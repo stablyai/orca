@@ -1860,7 +1860,10 @@
       "title": "Ничего не найдено",
       "clearSearch": "Очистить поиск"
     },
-    "loading": "Загрузка…"
+    "loading": "Загрузка…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} и {{last}}",
+    "listOr": "{{head}} или {{last}}"
   },
   "components": {
     "accountsSnapshot": {
