@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { _internals as codexReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
-import { onAgentHookOutcomes, readAgentHookFailures } from './agent-hook-outcomes'
+import { readAgentHookFailures } from './agent-hook-outcomes'
 import { startDesktopAgentHooks } from './managed-agent-hook-startup'
 
 let home: string
@@ -36,12 +36,6 @@ async function startCodex(phase: 'awaiting_launch' | 'settled') {
     agentStatusHooksEnabled: true,
     agentHookAdmission: { version: 3, phase, selectedHookIds: ['codex'] }
   }
-  const recorded = new Promise<void>((resolve) => {
-    const off = onAgentHookOutcomes(() => {
-      off()
-      resolve()
-    })
-  })
   startDesktopAgentHooks({
     store: {
       profileBornThisLoad: false,
@@ -56,7 +50,7 @@ async function startCodex(phase: 'awaiting_launch' | 'settled') {
     resolveCodexLaunchHome: () => null
   })
   await codexReconcile.settledForTesting()
-  await recorded
+  await vi.dynamicImportSettled()
   return readAgentHookFailures(settings).find(({ status }) => status.agent === 'codex')?.status
 }
 
@@ -66,6 +60,7 @@ it('records no failure when the Codex CLI is missing', async () => {
 })
 
 it('records a Codex startup failure after a live hook already settled the profile', async () => {
+  writeFileSync(join(home, 'bin', 'codex'), '#!/bin/sh\n', { mode: 0o755 })
   writeFileSync(join(home, '.codex', 'hooks.json'), '{ not json')
   expect(await startCodex('settled')).toMatchObject({ agent: 'codex', state: 'error' })
 })

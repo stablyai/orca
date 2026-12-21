@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -43,10 +43,27 @@ export function registerSettingsHandlers(
     }
   })
 
+  // Only windows with the Agents hook list open hear outcomes; a reload or close drops them.
+  const outcomeWatchers = new Map<WebContents, number>()
+  const tracked = new WeakSet<WebContents>()
+  ipcMain.on('agentHooks:watchOutcomes', (event, watching: unknown) => {
+    const sender = event.sender
+    if (!tracked.has(sender)) {
+      tracked.add(sender)
+      sender.on('did-navigate', () => outcomeWatchers.delete(sender))
+      sender.once('destroyed', () => outcomeWatchers.delete(sender))
+    }
+    const count = (outcomeWatchers.get(sender) ?? 0) + (watching === true ? 1 : -1)
+    if (count > 0) {
+      outcomeWatchers.set(sender, count)
+    } else {
+      outcomeWatchers.delete(sender)
+    }
+  })
   onAgentHookOutcomes((agents) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send('agentHooks:outcomes', agents)
+    for (const sender of outcomeWatchers.keys()) {
+      if (!sender.isDestroyed()) {
+        sender.send('agentHooks:outcomes', agents)
       }
     }
   })

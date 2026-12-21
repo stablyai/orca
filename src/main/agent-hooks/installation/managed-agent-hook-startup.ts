@@ -10,7 +10,8 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   startCodexHooks,
-  reconcileCodexHooks
+  reconcileCodexHooks,
+  type CodexHookReconcileResult
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import type { CodexHookWriteError } from '../../codex/hooks/reconciliation/codex-real-home-hook-install'
 import {
@@ -107,13 +108,12 @@ export function startDesktopAgentHooks(host: {
       (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
-  // Codex installs outside the registry, so its result is read once its pass settles.
-  const recordCodex = (failed: CodexHookWriteError | undefined) =>
-    readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
+  const recordCodex = ({ worked, error }: CodexHookReconcileResult) =>
+    worked && readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
       ? import('../../codex/hooks/installation/hook-service')
           .then(({ codexHookService }) =>
             recordAgentHookOutcomes(
-              [codexStartupOutcome(codexHookService.getStatus(), failed)],
+              [codexStartupOutcome(codexHookService.getStatus(), error)],
               false
             )
           )

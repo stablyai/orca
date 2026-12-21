@@ -29,12 +29,13 @@ type ReconcileRequest = {
   realHomeLaunch?: boolean
 }
 
+export type CodexHookReconcileResult = { worked: boolean; error?: CodexHookWriteError }
+
 // CLI processes leave reconciliation to app main.
 let config: ReconcileConfig | null = null
 // Releases a startup run still held for `startAfter`, so a launch never waits on it.
 let releaseStartup: (() => void) | null = null
-// Resolves with the run's last real-home failure, which only desktop startup reads.
-let running: Promise<CodexHookWriteError | undefined> | null = null
+let running: Promise<CodexHookReconcileResult> | null = null
 let rerun = false
 // Retain conversion requests while hooks are off or another home is selected.
 let convertRequested = false
@@ -57,7 +58,7 @@ export function startCodexHooks({
   pathReady: Promise<unknown>
   /** Hold background work for host readiness or first paint; launches never wait on it. */
   startAfter?: Promise<unknown>
-}): Promise<CodexHookWriteError | undefined> {
+}): Promise<CodexHookReconcileResult> {
   const pathReady = hydrating.catch(() => {})
   config = appConfig
   const released = Promise.withResolvers<void>()
@@ -76,7 +77,7 @@ export function startCodexHooks({
 /** Concurrent calls request another pass; reconciliation failures are logged. */
 export function reconcileCodexHooks(
   request: ReconcileRequest = {}
-): Promise<CodexHookWriteError | undefined> {
+): Promise<CodexHookReconcileResult> {
   releaseStartup?.()
   return reconcileAfter(Promise.resolve(), request)
 }
@@ -84,7 +85,7 @@ export function reconcileCodexHooks(
 function reconcileAfter(
   ready: Promise<unknown>,
   request: ReconcileRequest
-): Promise<CodexHookWriteError | undefined> {
+): Promise<CodexHookReconcileResult> {
   prepareManagedRequested ||= request.convertOlderForms === true
   convertRequested ||= request.convertOlderForms === true
   realHomeLaunchRequested ||= request.realHomeLaunch === true
@@ -95,7 +96,7 @@ function reconcileAfter(
   }
   // Launches join only the real-home pass. Explicit repairs also wait for the account.
   return request.convertOlderForms && config?.isAdmitted?.()
-    ? running.then((failure) => managedRepair.then(() => failure))
+    ? running.then((reconciled) => managedRepair.then(() => reconciled))
     : running
 }
 
@@ -108,9 +109,9 @@ export function scheduleCodexHookReconcile(): void {
 }
 
 /** Bound reconciliation waits so real-home launches can proceed. */
-export function reconcileCodexHooksForLaunch(): Promise<CodexHookWriteError | undefined> {
+export function reconcileCodexHooksForLaunch(): Promise<void> {
   return withTimeout(
-    reconcileCodexHooks({ realHomeLaunch: true }),
+    reconcileCodexHooks({ realHomeLaunch: true }).then(() => {}),
     CODEX_HOOK_LAUNCH_WAIT_MS,
     undefined
   )
@@ -159,34 +160,41 @@ function scheduleAccountRepair(): void {
   }
 }
 
-async function runUntilSettled(): Promise<CodexHookWriteError | undefined> {
+async function runUntilSettled(): Promise<CodexHookReconcileResult> {
+  let result: CodexHookReconcileResult = { worked: false }
   for (;;) {
     rerun = false
     const realHomeLaunch = realHomeLaunchRequested
     realHomeLaunchRequested = false
-    let failure: CodexHookWriteError | undefined
     try {
-      failure = await reconcileOnce(realHomeLaunch)
+      const pass = await reconcileOnce(realHomeLaunch)
+      if (pass.worked) {
+        result = pass
+      }
     } catch (error) {
+      result = { worked: true }
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
     }
     // Clear running without yielding so new requests cannot join a finished run.
     if (!rerun) {
       running = null
       scheduleAccountRepair()
-      return failure
+      return result
     }
   }
 }
 
-async function reconcileOnce(realHomeLaunch: boolean): Promise<CodexHookWriteError | undefined> {
+/** Only a file pass or account repair warrants a startup status read. */
+async function reconcileOnce(realHomeLaunch: boolean): Promise<CodexHookReconcileResult> {
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()
-    return undefined
+    return { worked: false }
   }
-  if (!realHomeLaunch && resolveHome(current).kind !== 'real') {
-    return undefined
+  // The selected account's home is repaired after the run; an unresolved home has nothing to repair.
+  const home = realHomeLaunch ? 'real' : resolveHome(current).kind
+  if (home !== 'real') {
+    return { worked: home === 'managed' }
   }
   findingCodexAnswer = true
   let answer: CodexHookAnswer | null
@@ -196,15 +204,16 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<CodexHookWriteErr
     findingCodexAnswer = false
   }
   if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
-    return undefined
+    return { worked: false }
   }
   const convertOlderForms = convertRequested
   convertRequested = false
-  return reconcileRealHomeCodexHookEntries({
+  const error = await reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
     convertOlderForms
   })
+  return { worked: true, error }
 }
 
 async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {
