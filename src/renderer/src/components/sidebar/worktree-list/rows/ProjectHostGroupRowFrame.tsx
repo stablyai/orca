@@ -3,24 +3,44 @@ import { Laptop, Server } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import type { ProjectHostGroupMeta } from '../listing/project-host-groups'
 
+// 1px border-t + 4px pt-1 + 18px header row (2px pt-0.5 + 12px icon + 4px pb-1).
+const PROJECT_HOST_GROUP_HEADER_HEIGHT = 23
+
+export function getActiveFamilyBackdropVerticalBounds(
+  hostMeta: readonly (ProjectHostGroupMeta | null)[],
+  root: number,
+  first: { index: number; start: number },
+  last: { index: number; end: number },
+  rootFrame: { before: number; end: number },
+  lastFrame: { after: number }
+): { top: number; height: number } {
+  const topInset =
+    first.index === root && hostMeta[root]?.isFirst
+      ? Math.max(4, rootFrame.before) + PROJECT_HOST_GROUP_HEADER_HEIGHT
+      : 0
+  const bottomInset =
+    last.index === rootFrame.end
+      ? hostMeta[last.index]?.isLast
+        ? Math.max(8, lastFrame.after) + 1
+        : lastFrame.after
+      : 0
+  const top = first.start + topInset
+  return { top, height: Math.max(0, last.end - top - bottomInset) }
+}
+
 /** Wraps a workspace row slice in a rounded host container with a top-left host label header. */
 export function ProjectHostGroupRowFrame({
   meta,
   boxLeft,
-  before,
-  closing,
-  after,
-  hasLineageGuides = false,
+  frame,
   children
 }: {
   meta: ProjectHostGroupMeta
   boxLeft: number
-  before: number
-  closing: number
-  after: number
-  hasLineageGuides?: boolean
+  frame: { before: number; closing: number; after: number; guides?: unknown }
   children: React.ReactNode
 }): React.JSX.Element {
+  const { before, closing, after } = frame
   return (
     <div
       className="relative"
@@ -57,7 +77,7 @@ export function ProjectHostGroupRowFrame({
         ) : null}
         <div
           className="relative"
-          data-worktree-lineage-row={hasLineageGuides ? '' : undefined}
+          data-worktree-lineage-row={frame.guides ? '' : undefined}
           style={{
             paddingTop: meta.isFirst ? 0 : before,
             paddingBottom: meta.isLast ? Math.max(4, closing) : Math.max(2, closing)

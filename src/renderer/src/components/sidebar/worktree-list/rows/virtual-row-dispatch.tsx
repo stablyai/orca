@@ -35,7 +35,10 @@ import {
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
 import { getProjectGroupHeaderPaddingLeft } from './indentation'
-import { ProjectHostGroupRowFrame } from './ProjectHostGroupRowFrame'
+import {
+  getActiveFamilyBackdropVerticalBounds,
+  ProjectHostGroupRowFrame
+} from './ProjectHostGroupRowFrame'
 import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
@@ -284,14 +287,7 @@ export function renderWorktreeVirtualRow(
       }
     >
       {hostGroup ? (
-        <ProjectHostGroupRowFrame
-          meta={hostGroup}
-          boxLeft={boxLeft}
-          before={frame.before}
-          closing={frame.closing}
-          after={frame.after}
-          hasLineageGuides={Boolean(frame.guides)}
-        >
+        <ProjectHostGroupRowFrame meta={hostGroup} boxLeft={boxLeft} frame={frame}>
           {rowContent}
         </ProjectHostGroupRowFrame>
       ) : (
@@ -343,8 +339,14 @@ export function renderActiveFamilyBackdrops(
     const includesTop = first.index === root
     const includesBottom = last.index === rootFrame.end
     const lastFrame = ctx.projection.frames[last.index]
-    const top = first.start
-    const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
+    const { top, height } = getActiveFamilyBackdropVerticalBounds(
+      ctx.projectHostGroupMeta,
+      root,
+      first,
+      last,
+      rootFrame,
+      lastFrame
+    )
     const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
     const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
     const rootPreviewOffset =

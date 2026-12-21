@@ -200,15 +200,50 @@ export function buildProjectHostGroupMeta(
     hostLabelById.set(option.id, option.label)
   }
 
-  const hostIds: (ExecutionHostId | null)[] = rows.map((row) =>
-    isGroupableProjectWorkspace(row) ? getWorkspaceRowHostId(row, defaultHostId) : null
-  )
-  const sectionKeys: (string | null)[] = rows.map((row) =>
-    isGroupableProjectWorkspace(row) ? getWorkspaceRowSectionKey(row) : null
-  )
-  const groupDepths: (number | null)[] = rows.map((row) =>
-    isGroupableProjectWorkspace(row) ? row.groupDepth : null
-  )
+  const hostIds: (ExecutionHostId | null)[] = []
+  const hostLabels: (string | null)[] = []
+  const sectionKeys: (string | null)[] = []
+  const groupDepths: (number | null)[] = []
+  let activeRootHostId: ExecutionHostId | null = null
+  let activeRootHostLabel: string | null = null
+  let activeRootSectionKey: string | null = null
+  let activeRootGroupDepth: number | null = null
+
+  for (const row of rows) {
+    if (!isGroupableProjectWorkspace(row)) {
+      hostIds.push(null)
+      hostLabels.push(null)
+      sectionKeys.push(null)
+      groupDepths.push(null)
+      activeRootHostId = null
+      activeRootHostLabel = null
+      activeRootSectionKey = null
+      activeRootGroupDepth = null
+      continue
+    }
+    const sectionKey = getWorkspaceRowSectionKey(row)
+    const groupDepth = row.groupDepth
+    // Keep cross-host lineage descendants inside their lineage root's host box so tree guides stay unbroken.
+    const inheritRootHost =
+      row.depth > 0 &&
+      activeRootHostId !== null &&
+      activeRootSectionKey === sectionKey &&
+      activeRootGroupDepth === groupDepth
+    const hostId = inheritRootHost ? activeRootHostId! : getWorkspaceRowHostId(row, defaultHostId)
+    const hostLabel = inheritRootHost
+      ? activeRootHostLabel!
+      : resolveHostBoxLabel(row, hostId, hostLabelById)
+    if (!inheritRootHost) {
+      activeRootHostId = hostId
+      activeRootHostLabel = hostLabel
+      activeRootSectionKey = sectionKey
+      activeRootGroupDepth = groupDepth
+    }
+    hostIds.push(hostId)
+    hostLabels.push(hostLabel)
+    sectionKeys.push(sectionKey)
+    groupDepths.push(groupDepth)
+  }
 
   return rows.map((row, index) => {
     const hostId = hostIds[index]
@@ -229,7 +264,7 @@ export function buildProjectHostGroupMeta(
       groupDepths[index + 1] === groupDepth
     return {
       hostId,
-      hostLabel: resolveHostBoxLabel(row, hostId, hostLabelById),
+      hostLabel: hostLabels[index]!,
       isLocal: hostId === LOCAL_EXECUTION_HOST_ID,
       isFirst: !samePrev,
       isLast: !sameNext
