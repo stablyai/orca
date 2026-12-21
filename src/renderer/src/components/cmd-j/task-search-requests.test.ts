@@ -12,7 +12,11 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 import { EMPTY_PALETTE_FILTER } from './palette-filter'
 import { createCmdJTaskSearchRequests } from './task-search-requests'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 
+vi.mock('@/app-shell/platform/renderer-app-platform', () => ({
+  getRendererAppPlatform: vi.fn(() => 'darwin')
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCall>()),
   callRuntimeRpc: vi.fn()
@@ -44,6 +48,7 @@ const ROW = {
 }
 
 afterEach(() => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('darwin')
   vi.useRealTimers()
   vi.unstubAllGlobals()
   useAppStore.setState(initial, true)
@@ -135,4 +140,26 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
   await vi.advanceTimersByTimeAsync(0)
   expect(openRemoteCalls.size).toBe(0)
   expect(await freeProviderSlots()).toBe(8)
+})
+
+it('names a local repo inside WSL by its distro, not the Windows host it is listed under', () => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('win32')
+  const wsl = { ...repo('wsl-repo', 'local'), path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  const drive = { ...repo('drive-repo', 'local'), path: 'C:\\src\\app' }
+  useAppStore.setState({ repos: [wsl, drive] })
+  const requests = createCmdJTaskSearchRequests({
+    query: 'widget',
+    repos: [wsl, drive],
+    settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
+    accountBackedTaskSourceHostId: 'local',
+    filter: EMPTY_PALETTE_FILTER,
+    hostLabels: new Map([['local', 'local host']]),
+    unreachableHostIds: new Set(),
+    signal: new AbortController().signal
+  })
+
+  expect(requests.map((request) => [request.id, request.hostLabel])).toEqual([
+    ['github:local:wsl-repo', 'Ubuntu'],
+    ['github:local:drive-repo', 'local host']
+  ])
 })
