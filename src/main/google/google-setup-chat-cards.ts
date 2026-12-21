@@ -8,7 +8,8 @@ import {
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
-import { writeInChat } from '../bots/bot-chat-status-line'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { writeInChatThrough } from '../bots/bot-chat-status-line'
 import { googleSetupRuns } from './google-setup-runs'
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
@@ -104,35 +105,87 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   if (clientDone) {
     return { ...ref, card: 'connect' }
   }
-  return googleSetupAwaitsPath(run) ? { ...ref, card: 'path' } : null
+  if (googleSetupAwaitsPath(run)) {
+    return { ...ref, card: 'path' }
+  }
+  if (!answered(run, 'account') && (run.accounts?.length ?? 0) > 1) {
+    return { ...ref, card: 'account' }
+  }
+  return !answered(run, 'services') && run.cardCopies?.services !== undefined
+    ? { ...ref, card: 'services' }
+    : null
 }
 
-// The run revision each run's waiting card was last written again at, so a bot that keeps asking
-// before its owner does anything doesn't fill the chat with copies.
-// Keyed by bot, so it holds one entry per bot rather than one per run ever started.
-const rewrittenAt = new Map<string, { runId: string; revision: number }>()
+// A replacement Home needs its own copy even when the setup has not advanced.
+const latest = new Map<string, { chat: string; runId: string; rewrittenAt?: number }>()
 
-/**
- * Writes the waiting card again at the bottom of the chat, once per run revision: the copy higher up
- * may be screens away by now. Older copies go quiet on their own.
- */
+function postCards(
+  chat: string,
+  run: GoogleSetupRun,
+  cards: GoogleSetupCardRef[],
+  rewrite = false
+): void {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return
+  }
+  const copies = googleSetupRuns().stampCards(run.botId, cards)
+  const delivery = {
+    chat,
+    runId: run.id,
+    rewrittenAt: rewrite ? googleSetupRuns().get(run.botId)?.revision : undefined
+  }
+  latest.set(run.botId, delivery)
+  const writes = copies.map((card) =>
+    writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:')
+  )
+  void Promise.all(writes).then((results) => {
+    if (latest.get(run.botId) !== delivery) {
+      return
+    }
+    if (results.includes(false)) {
+      latest.delete(run.botId)
+      return
+    }
+    try {
+      googleSetupRuns().rememberCardChat(run.botId, run.id, chat)
+    } catch (error) {
+      console.warn('[bots] could not remember the Google setup chat', error)
+    }
+  })
+}
+
+export function restoreGoogleSetupCard(chat: string | undefined, run: GoogleSetupRun): void {
+  const last = latest.get(run.botId)
+  const postedIn = last?.runId === run.id ? last.chat : run.cardChatSessionId
+  if (!chat || postedIn === chat || run.state !== 'running') {
+    return
+  }
+  const needsServices =
+    run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
+  const card: GoogleSetupCardRef = googleSetupWaitingCard(run) ?? {
+    botId: run.botId,
+    runId: run.id,
+    card: needsServices ? 'services' : 'progress'
+  }
+  postCards(chat, run, [card], true)
+}
+
+/** Bring an owner action back to the bottom of the chat once per revision. */
 export function rewriteGoogleSetupWaitingCard(
   chatSessionId: string | undefined,
   run: GoogleSetupRun
 ): void {
   const card = googleSetupWaitingCard(run)
-  const last = rewrittenAt.get(run.botId)
-  // No chat to write in: stamping a copy no one sees would quiet the one already there.
-  if (!chatSessionId || !card || (last?.runId === run.id && last.revision === run.revision)) {
+  const last = latest.get(run.botId)
+  if (
+    !chatSessionId ||
+    !card ||
+    (last?.runId === run.id && last.chat === chatSessionId && last.rewrittenAt === run.revision)
+  ) {
     return
   }
-  const [stamped] = googleSetupRuns().stampCards(run.botId, [card])
-  // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
-  rewrittenAt.set(run.botId, {
-    runId: run.id,
-    revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision
-  })
-  writeInChat(chatSessionId, googleSetupCardBody(stamped ?? card), 'google-setup')
+  postCards(chatSessionId, run, [card], true)
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is
@@ -144,10 +197,9 @@ export function writeGoogleSetupCards(
 ): GoogleSetupCardRef[] {
   const due = googleSetupCardsDue(prev, next)
   if (due.length === 0) {
-    return []
-  }
-  for (const ref of googleSetupRuns().stampCards(next.botId, due)) {
-    writeInChat(chatSessionId, googleSetupCardBody(ref), 'google-setup')
+    restoreGoogleSetupCard(chatSessionId, next)
+  } else if (chatSessionId) {
+    postCards(chatSessionId, next, due)
   }
   return due
 }

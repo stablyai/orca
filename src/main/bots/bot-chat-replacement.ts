@@ -3,7 +3,9 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { restoreGoogleSetupCard } from '../google/google-setup-chat-cards'
+import { googleSetupRuns } from '../google/google-setup-runs'
+import { sameBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   closeStructuredAgentSessionChild,
@@ -49,6 +51,14 @@ export async function handOverReplacedBotChatRuns(
   })
   // After a handover no Run is bound here; if handover returned early, retire as before.
   retireChatRuns(runtime, replacedSessionId)
+  const setup = googleSetupRuns().get(bot.id)
+  if (homeOf && setup?.home && sameBotHome(setup.home, homeOf)) {
+    try {
+      restoreGoogleSetupCard(nextSessionId, setup)
+    } catch (error) {
+      console.warn('[bots] failed to restore Google setup in the new Home', error)
+    }
+  }
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */

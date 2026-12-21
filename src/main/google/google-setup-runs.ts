@@ -124,6 +124,13 @@ export class GoogleSetupRuns {
     return stamped
   }
 
+  rememberCardChat(botId: string, runId: string, chat: string): void {
+    const current = this.get(botId)
+    if (current?.id === runId && current.cardChatSessionId !== chat) {
+      this.save({ ...current, cardChatSessionId: chat })
+    }
+  }
+
   /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
   stampHome(botId: string, home: BotHomeOf): void {
     const current = this.get(botId)

@@ -20,6 +20,7 @@ import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
+  restoreGoogleSetupCard,
   rewriteGoogleSetupWaitingCard,
   writeGoogleSetupCards
 } from '../../../google/google-setup-chat-cards'
@@ -306,7 +307,9 @@ export const GOOGLE_SETUP_METHODS = [
       if (current?.state === 'running' && (!newApp || current.newApp)) {
         const existing = googleSetupRuns().get(botId) ?? current
         // Past the key only the owner's sign-in is left: bring its card back into view.
-        if (!googleSetupAwaitsKey(existing)) {
+        if (googleSetupAwaitsKey(existing)) {
+          restoreGoogleSetupCard(chatOf(context.runtime, botId), existing)
+        } else {
           rewriteGoogleSetupWaitingCard(chatOf(context.runtime, botId), existing)
         }
         return { run: googleSetupRuns().get(botId) ?? existing }
