@@ -88,6 +88,8 @@ export class LarkHostService {
         ),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      getSingleCardBotId: (appId) => this.appsCache.get(appId)?.botId,
+      readSingleCardProgress: deps.readSingleCardProgress,
       topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
     })
     this.router = new LarkRouter({

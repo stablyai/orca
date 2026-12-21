@@ -1,4 +1,6 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
+import { isSingleCardStatus } from './lark-single-card-scope'
+import { makeCard } from './lark-progress-cards'
 import type { LarkCard2 } from './lark-cards'
 import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
@@ -207,6 +209,17 @@ export async function updateOrRecallStatusCard(
       })
       throw error
     }
+    if (
+      stateStore &&
+      isSingleCardStatus(stateStore, stateStore.getPendingStatusCard(appId, messageId))
+    ) {
+      // 超时无法确认远端是否已更新，沿用发件箱重试同一卡，避免重复答案。
+      if ((isLarkTransientError(error) || isLarkQuotaExceededError(error)) && answerDeliveryId) {
+        throw error
+      }
+      stateStore.removePendingStatusCard(appId, messageId)
+      return false
+    }
     if (stateStore && answerDeliveryId) {
       writeCardPatchStateInMemory(stateStore, appId, messageId, {})
       await stateStore.flush()
@@ -247,6 +260,19 @@ export async function deletePendingStatusCard(
     !existing ||
     existing.patchedAnswerDeliveryId
   ) {
+    return
+  }
+  // 无公开答案的结束事件也在原卡收尾，不撤回或推断任务成功。
+  if (isSingleCardStatus(stateStore, existing)) {
+    await updateOrRecallStatusCard(
+      client,
+      stateStore,
+      appId,
+      messageId,
+      makeCard([
+        { tag: 'div', text: { tag: 'plain_text', content: 'Turn ended without a public result.' } }
+      ])
+    )
     return
   }
   inFlight.add(key)

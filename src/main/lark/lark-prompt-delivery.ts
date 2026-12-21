@@ -1,3 +1,8 @@
+import { isSingleCardGroup, isSingleCardStatus } from './lark-single-card-scope'
+import { clearTrailingPatchTimer } from './lark-activity-patch'
+import { patchLiveStatusCard } from './lark-status-card-patch'
+import { buildStatusCard } from './lark-progress-cards'
+import type { LarkTurnSlot } from './lark-status-cards'
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -152,11 +157,43 @@ export function handleLarkPromptSeamEvent(input: {
   getBotNameForApp: (appId: string) => string
   replyInThreadDisabled: Set<string>
   appId: string
+  activeSlot?: LarkTurnSlot
   activeTarget: LarkDeliveryTarget | undefined
   event: ConversationEvent
 }): Promise<boolean> {
   const { client, appId, event } = input
   const { externalId } = event.conversation
+  if (event.kind === 'prompt') {
+    const target =
+      input.activeTarget ??
+      resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
+    if (target?.isGroup && isSingleCardGroup(appId, target.chatId)) {
+      const slot = input.activeSlot
+      const card = slot?.statusRef
+        ? input.stateStore.getPendingStatusCard(appId, slot.statusRef)
+        : undefined
+      if (
+        !slot ||
+        !card ||
+        card.patchedAnswerDeliveryId ||
+        !isSingleCardStatus(input.stateStore, card)
+      ) {
+        return Promise.resolve(true)
+      }
+      clearTrailingPatchTimer(slot.meta)
+      return patchLiveStatusCard(
+        client,
+        input.stateStore,
+        appId,
+        card.messageId,
+        buildStatusCard({
+          statusText: event.answered ? 'Resuming' : 'Waiting for confirmation in Orca',
+          canStop: true,
+          stopValue: { action: 'stop', externalId }
+        })
+      ).then(() => true)
+    }
+  }
   return input.router.promptCards.handle(event, {
     post: async (prompt) => {
       const target =

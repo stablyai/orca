@@ -1,4 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
+import { isSingleCardGroup } from './lark-single-card-scope'
 import type { Bot } from '../../shared/bot-types'
 import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-connectors/admission'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -125,6 +126,19 @@ export class LarkRouter {
           rootMessageId: event.rootId
         })
       : null
+    // 指定机器人群聊仅接收本群真人当条直接提及，已绑定话题不替代本次授权。
+    if (
+      isGroup &&
+      bot.id === process.env.ORCA_LARK_SINGLE_CARD_BOT_ID &&
+      (isSingleCardGroup(app.appId, event.chatId) ||
+        (thread && isSingleCardGroup(app.appId, thread.chatId))) &&
+      (!mentionedBot ||
+        event.senderType !== 'user' ||
+        !event.senderOpenId ||
+        (thread && (thread.chatId !== event.chatId || thread.botId !== bot.id)))
+    ) {
+      return
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const decision = this.admission.evaluate(bot, app.ownerOpenId, {

@@ -1,13 +1,15 @@
 // Lark adapter over shared LocalTurnUi: Working/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
+import { isSingleCardStatus, initialLarkStatus } from './lark-single-card-scope'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
 import {
   deliverLarkMessage,
+  shouldUseSingleCard,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { LARK_WORKING_STATUS_TEXT, buildStatusCard } from './lark-cards'
+import { buildStatusCard } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -21,11 +23,12 @@ import {
 } from './lark-status-card-patch'
 
 export type LarkTurnContext = LarkDeliveryTarget &
-  LarkTurnActivityState & { inboundMessageId: string }
+  LarkTurnActivityState & { inboundMessageId: string; singleCardAsker?: string }
 export type LarkTurnSlot = ActiveTurnSlot<LarkTurnContext, string>
 export type LarkTurnUi = LocalTurnUi<LarkTurnContext, string>
 export type ClaimedLarkStatusCard = {
   messageId: string
+  singleCard?: boolean
   alreadyPatched: boolean
   alreadyFolded?: boolean
   createdAt?: number
@@ -55,7 +58,7 @@ export function createLarkTurnUi(p: {
     postStatus: async (s) => {
       const client = getClient(s.accountId)
       const card = buildStatusCard({
-        statusText: LARK_WORKING_STATUS_TEXT,
+        ...(await initialLarkStatus(client, s.meta.singleCard, s.meta.chatId)),
         canStop: true,
         stopValue: {
           action: 'stop',
@@ -63,13 +66,14 @@ export function createLarkTurnUi(p: {
           ...(s.turnId !== undefined ? { turnId: String(s.turnId) } : {})
         }
       })
-      const messageId = client
-        ? (
-            await deliverLarkMessage(client, s.meta, 'interactive', card, {
-              replyInThreadDisabled
-            }).catch(() => null)
-          )?.messageId
-        : undefined
+      if (!client) {
+        return
+      }
+      const result = await deliverLarkMessage(client, s.meta, 'interactive', card, {
+        ...(s.meta.singleCard ? { uuid: s.meta.inboundMessageId } : {}),
+        replyInThreadDisabled
+      }).catch(() => null)
+      const messageId = result?.messageId
       if (messageId) {
         s.meta.lastPatchedKey = INITIAL_STATUS_KEY
       }
@@ -94,11 +98,15 @@ export function createLarkTurnUi(p: {
         externalId: s.externalId,
         messageId,
         deliveryIds: [...s.deliveryIds],
-        createdAt: s.startedAt
+        createdAt: s.startedAt,
+        singleCard: s.meta.singleCard,
+        singleCardAsker:
+          s.deliveryIds[0] === s.meta.inboundMessageId ? s.meta.singleCardAsker : undefined
       }),
     listPersistedStatuses: (appId) =>
       stateStore
         .listPendingStatusCards(appId)
+        .filter((c) => !c.singleCardRoot || !isSingleCardStatus(stateStore, c))
         .map((c) => ({ statusRef: c.messageId, deliveryIds: c.deliveryIds }))
   })
 }
@@ -114,6 +122,7 @@ export function openLarkMessageTurn(
 ): Promise<LarkTurnSlot> {
   const { appId } = routed.app
   const { messageId } = routed.event
+  const singleCard = shouldUseSingleCard(routed) || undefined
   return openLarkTurn(turnUi, stateStore, client, {
     accountId: appId,
     externalId,
@@ -126,6 +135,8 @@ export function openLarkMessageTurn(
       replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
       isGroup: routed.isGroup,
       inboundMessageId: messageId,
+      singleCard,
+      singleCardAsker: singleCard ? routed.event.senderOpenId : undefined,
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})
     }
   })
@@ -249,6 +260,7 @@ function collectAnswered(
         messageId: card.messageId,
         alreadyPatched: confirmedMatch && !alreadyFolded,
         ...(alreadyFolded ? { alreadyFolded: true } : {}),
+        ...(isSingleCardStatus(stateStore, card) ? { singleCard: true } : {}),
         createdAt: card.createdAt
       })
     }

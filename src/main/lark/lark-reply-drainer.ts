@@ -1,4 +1,6 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
+import { SingleCardHandoffs } from './lark-single-card-handoffs'
+import type { ReadSingleCardProgress } from './lark-single-card-progress'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
@@ -20,9 +22,13 @@ const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
 
-type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
+export type FilledRow = JournalConnectorReplyRow & {
+  fill: NonNullable<JournalConnectorReplyRow['fill']>
+}
 
 export type LarkReplyDrainerDeps = {
+  getSingleCardBotId?: (appId: string) => string | undefined
+  readSingleCardProgress?: ReadSingleCardProgress
   stateStore: LarkStateStore
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
@@ -58,6 +64,7 @@ export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
   private readonly retryBaseMs: number
   private readonly running = new Map<string, Promise<void>>()
+  private readonly handoffs: SingleCardHandoffs
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
@@ -65,15 +72,18 @@ export class LarkReplyDrainer {
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
+    this.handoffs = new SingleCardHandoffs(deps)
     this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
   }
 
   stop(): void {
+    this.handoffs.stop()
     this.retryTimers.forEach((timer) => clearTimeout(timer))
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
+    this.handoffs.stop(appId)
     clearTimeout(this.retryTimers.get(appId))
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
       m.delete(appId)
@@ -115,6 +125,7 @@ export class LarkReplyDrainer {
     const account = larkReplyAccount(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)
+    this.handoffs.resume(appId)
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
     let after: string | null = null
     let hadFailure = false
@@ -216,16 +227,21 @@ export class LarkReplyDrainer {
       ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
     try {
+      const root = claimed?.singleCard ? await this.handoffs.findRoot(row) : undefined
       await deliverLarkTurnReply({
         client,
         stateStore,
         appId,
         target,
         fill: row.fill,
+        handedOff: Boolean(root),
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed
       })
+      if (root && claimed) {
+        await this.handoffs.follow(appId, root, claimed)
+      }
       return true
     } finally {
       claimed?.release()

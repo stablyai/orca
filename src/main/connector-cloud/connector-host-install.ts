@@ -20,6 +20,7 @@ import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
+import { readSingleCardProgress } from '../lark/lark-single-card-progress'
 import { installLarkHost } from '../lark/lark-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
@@ -241,6 +242,8 @@ export function installConnectorHost({
   })
   const larkInstall = installLarkHost({
     deps: {
+      readSingleCardProgress: (externalId, rootKey, follow) =>
+        readSingleCardProgress(runtime, externalId, rootKey, follow),
       userDataPath,
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),

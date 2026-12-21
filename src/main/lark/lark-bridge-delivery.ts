@@ -4,13 +4,7 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import {
-  LARK_WORKING_STATUS_TEXT,
-  buildNoteCard,
-  buildStatusCard,
-  prepareAnswerDelivery,
-  type LarkCard2
-} from './lark-cards'
+import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { isLarkTransientError, LarkApiError } from './lark-http-transport'
 import {
@@ -21,6 +15,16 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
+
+import { isSingleCardGroup, initialLarkStatus } from './lark-single-card-scope'
+export function shouldUseSingleCard(routed: LarkRoutedMessage): boolean {
+  return (
+    routed.isGroup &&
+    routed.mentionedBot === true &&
+    routed.bot.id === process.env.ORCA_LARK_SINGLE_CARD_BOT_ID &&
+    isSingleCardGroup(routed.app.appId, routed.event.chatId)
+  )
+}
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -101,6 +105,9 @@ export async function replyPreferringThread<T>(
   appId: string,
   chatId: string
 ): Promise<T> {
+  if (isSingleCardGroup(appId, chatId)) {
+    return reply(true)
+  }
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
     return reply(false)
@@ -132,6 +139,9 @@ export async function deliverLarkMessage(
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
+  if (target.isGroup && !replyToMessageId && isSingleCardGroup(target.appId, target.chatId)) {
+    throw new Error('Single-card replies require a thread root')
+  }
   if (!target.isGroup || !replyToMessageId) {
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
@@ -163,9 +173,11 @@ export async function openLarkGroupThread(
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
+  const singleCard = shouldUseSingleCard(routed)
+  const initial = await initialLarkStatus(client, singleCard, routed.event.chatId)
   const buildInitialCard = (externalId: string) =>
     buildStatusCard({
-      statusText: LARK_WORKING_STATUS_TEXT,
+      ...initial,
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
@@ -175,6 +187,7 @@ export async function openLarkGroupThread(
         messageId: routed.event.messageId,
         msgType: 'interactive',
         content: buildInitialCard(provisionalExternalId),
+        ...(singleCard ? { uuid: routed.event.messageId } : {}),
         replyInThread
       }),
     replyInThreadDisabled,

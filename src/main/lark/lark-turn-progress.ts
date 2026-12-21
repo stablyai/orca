@@ -11,6 +11,7 @@ import {
 import { LARK_STEP_TITLE_MAX_CHARS, clipCardChars } from './lark-progress-cards'
 
 export type LarkTurnActivityState = {
+  singleCard?: boolean
   currentActivity?: string
   planSteps?: ConnectorTurnActivityStep[]
   lastPatchedKey?: string
@@ -26,6 +27,15 @@ export function recordLarkTurnActivity(
   state: LarkTurnActivityState,
   event: { text?: string; steps?: readonly ConnectorTurnActivityStep[] }
 ): void {
+  if (state.singleCard) {
+    // Only fixed labels can reach the shared card. Tool arguments and plans stay local.
+    state.currentActivity = /^Reading/i.test(event.text ?? '')
+      ? 'Reading'
+      : /^Testing/i.test(event.text ?? '')
+        ? 'Testing'
+        : 'Executing'
+    return
+  }
   const text = event.text ? clipCardChars(event.text, LARK_STEP_TITLE_MAX_CHARS) : ''
   if (text) {
     state.currentActivity = text

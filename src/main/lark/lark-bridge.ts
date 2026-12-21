@@ -1,4 +1,5 @@
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
+import type { ReadSingleCardProgress } from './lark-single-card-progress'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -10,7 +11,7 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
-import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import { notifyLarkDispatchFailed, shouldUseSingleCard } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
@@ -54,6 +55,8 @@ export type LarkBridgeDeps = {
   now?: () => number
   patchThrottleMs?: number
   outboxRetryBaseMs?: number
+  getSingleCardBotId?: (appId: string) => string | undefined
+  readSingleCardProgress?: ReadSingleCardProgress
   topicHistoryTimeoutMs?: number
 }
 
@@ -148,7 +151,7 @@ export class LarkBridge {
       const { appId } = routed.app
       if (isLarkSendPermissionError(error)) {
         this.deps.onSendOutcome?.(appId, 'missing_permission')
-      } else {
+      } else if (!shouldUseSingleCard(routed)) {
         await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
       }
       await this.ackReactions.clear(appId, [routed.event.messageId])
@@ -174,7 +177,8 @@ export class LarkBridge {
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
-    const ack = client.addReaction(messageId, ACK_REACTION_EMOJI).then((r) => r.reactionId || null)
+    const emoji = shouldUseSingleCard(routed) ? 'Typing' : ACK_REACTION_EMOJI
+    const ack = client.addReaction(messageId, emoji).then((r) => r.reactionId || null)
     this.ackReactions.track(appId, messageId, ack)
 
     const { containerId, statusMessageId, replyToMessageId, existingThread } =
@@ -272,6 +276,7 @@ export class LarkBridge {
         router: this.deps.getRouter(),
         replyInThreadDisabled: this.replyInThreadDisabled,
         appId: parsed.appId,
+        activeSlot: this.turnUi.activeSlot(externalId),
         activeTarget: this.turnUi.turns.get(externalId)?.[0]?.meta,
         event
       }))

@@ -1,4 +1,5 @@
 // Dependencies the Feishu/Lark host service takes from its installer.
+import type { ReadSingleCardProgress } from './lark-single-card-progress'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -40,6 +41,7 @@ export type LarkHostServiceDeps = {
   connectRetryBaseMs?: number
   failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
+  readSingleCardProgress?: ReadSingleCardProgress
   topicHistoryTimeoutMs?: number
   onOwnerPaired?: (
     botId: string,

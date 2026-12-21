@@ -25,6 +25,8 @@ function fakeClient(opts: { failChat?: string } = {}) {
   const sentTo: string[] = []
   const replies: { messageId: string; replyInThread: boolean }[] = []
   const client = {
+    appId: APP,
+    uploadImage: vi.fn(async () => ({ imageKey: 'img_test_loading' })),
     addReaction: vi.fn(async () => ({ reactionId: 'r' })),
     deleteReaction: vi.fn(async () => {}),
     sendMessage: vi.fn(async (input: { receiveId: string; content?: unknown }) => {
@@ -115,7 +117,7 @@ function memoryJournal(owed: JournalConnectorReplyRow[]) {
   return { journal, sent }
 }
 
-function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
+function setup(send: { outcome: 'accepted'; inTurn?: boolean }, handoff = false) {
   const { client, deleted, raw } = fakeClient()
   const listeners = new Set<ConversationWatchListener>()
   const linked = new Set<string>()
@@ -150,6 +152,18 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     getRouter: () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only reads promptCards here
       ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
+    getSingleCardBotId: () => 'bot-1',
+    readSingleCardProgress: async (_externalId, _root, follow) => {
+      if (!handoff) {
+        return []
+      }
+      if (follow) {
+        await follow.update('Waiting', false)
+        await follow.update('Completed', true)
+        follow.controller.abort('settled')
+      }
+      return ['Waiting']
+    },
     replyJournal: () => journal,
     now: () => nowMs
   })
@@ -799,3 +813,78 @@ describe('LarkBridge status card recall', () => {
     clearGate.resolve()
   })
 })
+
+it.each(['answered', 'handoff', 'rejected', 'failed', 'cancelled'] as const)(
+  'keeps one message throughout %s, including repeated drains',
+  async (outcome) => {
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP)
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_group')
+    vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', '1')
+    const test = setup({ outcome: 'accepted' }, outcome === 'handoff')
+    const { bridge, routed, store, owed, raw, close, emitActivity, advanceNow } = test
+    try {
+      store.upsertThread({
+        appId: APP,
+        threadId: 'oc_dm',
+        rootMessageId: 'om_root',
+        chatId: 'oc_group',
+        botId: 'bot-1',
+        now: 1
+      })
+      const msg = routed('om_msg_0001')
+      Object.assign(msg, {
+        isGroup: true,
+        mentionedBot: true,
+        existingThreadId: 'oc_dm',
+        existingRootMessageId: 'om_root'
+      })
+      Object.assign(msg.event, { chatType: 'group', chatId: 'oc_group' })
+      await bridge.dispatchInbound(msg)
+      advanceNow(4000)
+      emitActivity('Reading secret', [{ title: 'secret', status: 'in_progress' }])
+      await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalled())
+      if (outcome === 'rejected') {
+        raw.patchCardMessage.mockRejectedValueOnce(
+          new LarkApiError({
+            httpStatus: 400,
+            code: 230001,
+            apiMessage: 'invalid',
+            path: '/open-apis/im/v1/messages/om_reply_1'
+          })
+        )
+      }
+      const answer = answeredRow(1, 'oc_dm')
+      if (outcome !== 'rejected' && outcome !== 'handoff') {
+        answer.fill!.outcome = outcome
+      }
+      owed.push(answer)
+      await bridge.drainReplies(APP)
+      await bridge.drainReplies(APP)
+      if (outcome === 'handoff') {
+        await vi.waitFor(() =>
+          expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('Completed')
+        )
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls)).toContain('Waiting')
+      }
+      expect(raw.uploadImage).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(raw.replyMessage.mock.calls)).toContain('img_test_loading')
+      expect(raw.replyMessage.mock.calls[0][0]).toMatchObject({ uuid: 'om_msg_0001' })
+      expect(raw.replyMessage).toHaveBeenCalledTimes(1)
+      expect(raw.sendMessage).not.toHaveBeenCalled()
+      expect(raw.patchCardMessage.mock.calls.every(([id]) => id === 'om_reply_1')).toBe(true)
+      const patches = JSON.stringify(raw.patchCardMessage.mock.calls)
+      expect(patches.match(/<at id=ou_owner>/g) ?? []).toHaveLength(
+        answer.fill!.outcome === 'answered' ? 1 : 0
+      )
+      expect(raw.deleteMessage).not.toHaveBeenCalled()
+      if (answer.fill!.outcome === 'answered' && outcome !== 'handoff') {
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('answer 1')
+      }
+      expect(JSON.stringify(raw.patchCardMessage.mock.calls)).not.toContain('secret')
+    } finally {
+      close()
+      vi.unstubAllEnvs()
+    }
+  }
+)
