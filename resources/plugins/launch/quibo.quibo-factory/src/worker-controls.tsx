@@ -217,7 +217,11 @@ export function TicketActions({
   const disabled = offline || read(ticketActing) !== null
   const offered =
     actions &&
-    (actions.launch || actions.approvalId || actions.approvalBlocked || actions.allowOnce.length)
+    (actions.launch ||
+      actions.conflict ||
+      actions.approvalId ||
+      actions.approvalBlocked ||
+      actions.allowOnce.length)
   if (!actions || !offered) {
     return null
   }
@@ -225,6 +229,10 @@ export function TicketActions({
   const target = { ticketId, organisation: state.organisation }
   const decide = (approved: boolean) =>
     approvalId && void approve(ticketId, state.organisation, approvalId, approved)
+  const resolve = (status: 'done' | 'open') =>
+    void ticketAction(ticketId, () =>
+      plugin.request('engine-resolve-conflict', { ...target, status })
+    )
   return (
     <Stack gap="xs">
       <Row wrap gap="xs">
@@ -234,6 +242,16 @@ export function TicketActions({
             onPress={() => void launch(ticketId, state.organisation)}
           >
             Launch
+          </Button>
+        ) : null}
+        {actions.conflict ? (
+          <Button disabled={disabled} onPress={() => resolve('done')}>
+            Keep result as done
+          </Button>
+        ) : null}
+        {actions.conflict ? (
+          <Button disabled={disabled} onPress={() => resolve('open')}>
+            Run again
           </Button>
         ) : null}
         {approvalId ? (

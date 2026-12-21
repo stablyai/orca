@@ -5,6 +5,8 @@ export type TicketActionSet = {
   approvalBlocked: boolean
   /** Machines this ticket may be allowed on once. */
   allowOnce: { id: string; name: string }[]
+  /** Two machines ran the ticket; a person keeps the result or queues it again. */
+  conflict?: boolean
 }
 
 export type EngineActions = {
@@ -28,6 +30,10 @@ declare module 'orca' {
     }
     'engine-approve': {
       params: { ticketId: string; organisation: string; approvalId: string; approved: boolean }
+      result: EngineActionResult
+    }
+    'engine-resolve-conflict': {
+      params: { ticketId: string; organisation: string; status: 'done' | 'open' }
       result: EngineActionResult
     }
     'engine-allow-machine': {

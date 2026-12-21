@@ -99,6 +99,7 @@ export function toTicketCard(row, rules) {
       (Array.isArray(body.humanGates) && body.humanGates.length > 0) ||
       waitsFor(body, rules.waiters),
     canary: rules.canary?.test(row.id) ?? false,
+    syncConflict: body.syncConflict === true,
     ...pipelineState(body, Array.isArray(body.prs) ? body.prs : [])
   }
 }

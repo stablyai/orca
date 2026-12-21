@@ -49423,6 +49423,8 @@ var PHASES = {
   cancelled: "done"
 };
 var NEEDS_HUMAN = /* @__PURE__ */ new Set(["needs-approval", "needs-owner"]);
+var OUTRUN = /claimed this ticket while one was offline/i;
+var isSyncConflict = (ticket) => ticket.status === "needs-owner" && OUTRUN.test(ticket.reason ?? "");
 var engineCardId = (ticket) => `T-${ticket.number}`;
 async function findEngineTicketId(source, cardId) {
   const tickets = await source.tickets.list();
@@ -49441,7 +49443,8 @@ function createEngineReader(source) {
         body: {
           spec: ticket.body,
           reason: ticket.reason ?? "",
-          humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : []
+          humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : [],
+          syncConflict: isSyncConflict(ticket)
         },
         updated_at: ticket.updatedAt
       }));
@@ -49513,6 +49516,7 @@ export {
   findEngineTicketId,
   findHubRoot,
   isFixtureMode,
+  isSyncConflict,
   listDisabledDefinitions,
   loadHubConfig,
   openDefinition,

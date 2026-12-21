@@ -121,8 +121,9 @@ function Card({ card, organisation, showPhase, review, draggable }: CardProps) {
             </Text>
             {card.workflow ? <Badge>{card.workflow}</Badge> : null}
           </Row>
-          {card.autoClose === null && !machine ? null : (
+          {card.autoClose === null && !machine && !card.syncConflict ? null : (
             <Row justify="start" wrap gap="xs">
+              {card.syncConflict ? <Badge tone="warning">Sync conflict</Badge> : null}
               {machine ? <Badge>{machine}</Badge> : null}
               {card.autoClose === null ? null : (
                 <Badge>{card.autoClose ? 'Auto close' : 'Manual close'}</Badge>

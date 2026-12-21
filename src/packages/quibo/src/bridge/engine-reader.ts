@@ -38,6 +38,13 @@ const PHASES: Record<string, string> = {
 
 const NEEDS_HUMAN = new Set(['needs-approval', 'needs-owner'])
 
+// The engine's OUTRUN_REASON; the ticket carries no other mark of a lost claim.
+const OUTRUN = /claimed this ticket while one was offline/i
+
+/** Two machines ran the ticket and the engine waits for a person to pick a result. */
+export const isSyncConflict = (ticket: { status: string; reason?: string | null }): boolean =>
+  ticket.status === 'needs-owner' && OUTRUN.test(ticket.reason ?? '')
+
 export const engineCardId = (ticket: { number: number }): string => `T-${ticket.number}`
 
 /** Panels name tickets by card id; engine calls need the engine's own id. */
@@ -66,7 +73,8 @@ export function createEngineReader(source: EngineTicketSource) {
           body: {
             spec: ticket.body,
             reason: ticket.reason ?? '',
-            humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : []
+            humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : [],
+            syncConflict: isSyncConflict(ticket)
           },
           updated_at: ticket.updatedAt
         }))

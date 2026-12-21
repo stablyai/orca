@@ -1,20 +1,30 @@
 import { isEngineError } from './engine.mjs'
-import { findEngineTicketId } from './quibo-core.mjs'
+import { findEngineTicketId, isSyncConflict } from './quibo-core.mjs'
 
 const OFFLINE_MS = 90_000
 const LAUNCHABLE = new Set(['open', 'waiting', 'needs-owner'])
 // The engine's reason is the only thing a client has that says a hold is about the pinned machine.
 const PINNED_HOLD = /pinned machine/i
+// Settling a conflict either keeps the finished result or queues the ticket to run again.
+const RESOLUTIONS = new Set(['done', 'open'])
 
-const describe = (error) => (isEngineError(error) ? error.message : 'The engine is unreachable')
+class EngineInputError extends Error {}
+
+const describe = (error) =>
+  isEngineError(error) || error instanceof EngineInputError
+    ? error.message
+    : 'The engine is unreachable'
 
 function actionsFor(ticket, approvals, machines, person) {
   const pending = approvals.find(
     (approval) => approval.ticketId === ticket.id && approval.decision === 'pending'
   )
   const allowable = person && ticket.status === 'needs-owner' && PINNED_HOLD.test(ticket.reason ?? '')
+  const conflict = isSyncConflict(ticket)
   return {
-    launch: LAUNCHABLE.has(ticket.status),
+    // Launching would leave the conflict's reason on a running ticket.
+    launch: LAUNCHABLE.has(ticket.status) && !conflict,
+    conflict,
     approvalId: person ? (pending?.id ?? null) : null,
     approvalBlocked: !person && Boolean(pending),
     allowOnce: allowable
@@ -92,6 +102,20 @@ export function registerEngineActions(orca, engine) {
         input.approved === true ? 'approved' : 'rejected'
       )
     )
+  )
+  orca.panels.handle('engine-resolve-conflict', (input) =>
+    act(input, async (client, id) => {
+      const status = String(input.status)
+      if (!RESOLUTIONS.has(status)) {
+        throw new EngineInputError('Choose done or open')
+      }
+      const ticket = await client.tickets.get(id)
+      if (!isSyncConflict(ticket)) {
+        throw new EngineInputError('This ticket no longer has a sync conflict')
+      }
+      // The version makes the engine refuse if the ticket moved since it was read.
+      await client.tickets.update(id, ticket.version, { status, reason: null })
+    })
   )
   orca.panels.handle('engine-allow-machine', (input) =>
     act(input, (client, id) => client.approvals.allowMachineOnce(id, String(input.machineId)))

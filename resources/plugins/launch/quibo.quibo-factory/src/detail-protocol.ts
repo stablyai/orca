@@ -20,6 +20,16 @@ export type TicketRun = {
   endedAt: number | null
 }
 
+/** The run whose result sync refused because another machine had claimed the ticket since. */
+export type TicketSyncConflict = {
+  /** The claim that outran the refused run; null when no conflict event names it. */
+  claimNumber: number | null
+  /** What the ticket kept, and what the outrun machine wanted. */
+  kept: string
+  rejected: string
+  at: number
+}
+
 export type TicketDetail = {
   id: string
   title: string
@@ -36,6 +46,8 @@ export type TicketDetail = {
   events: TicketEvent[]
   /** True when older events were left out. */
   truncated: boolean
+  /** Null unless the ticket waits for a person to settle a sync conflict. */
+  conflict: TicketSyncConflict | null
 }
 
 export type TicketDetailResult = {

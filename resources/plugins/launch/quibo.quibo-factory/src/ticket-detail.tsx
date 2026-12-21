@@ -3,6 +3,7 @@ import {
   Badge,
   Box,
   Button,
+  Callout,
   Heading,
   Link,
   Markdown,
@@ -210,6 +211,24 @@ function Branch({ branch }: { branch: string }) {
   )
 }
 
+function SyncConflict({ conflict }: { conflict: NonNullable<TicketDetail['conflict']> }) {
+  const claim = conflict.claimNumber === null ? 'Another machine' : `Run ${conflict.claimNumber}`
+  const outcome =
+    conflict.kept && conflict.rejected
+      ? ` The ticket kept ${conflict.kept}; the offline run's ${conflict.rejected} was set aside.`
+      : ''
+  return (
+    <Callout tone="warning" title="Sync conflict">
+      <Stack gap="xs">
+        <Text size="sm">
+          {`${claim} claimed this ticket while another machine worked on it offline.${outcome} Check the work of both, then keep the result or run the ticket again.`}
+        </Text>
+        {conflict.at ? <RelativeTime at={conflict.at} muted /> : null}
+      </Stack>
+    </Callout>
+  )
+}
+
 function Body({ ticket }: { ticket: TicketDetail }) {
   // The engine's pending approval is the spec's only while the ticket is in its spec phase.
   const approveLabel = /spec/i.test(ticket.phase) ? 'Approve spec' : 'Approve'
@@ -223,7 +242,8 @@ function Body({ ticket }: { ticket: TicketDetail }) {
           <Text size="xs" muted>{`Agent: ${ticket.worker || 'Unassigned'}`}</Text>
         </Row>
       </Stack>
-      {ticket.reason ? (
+      {ticket.conflict ? <SyncConflict conflict={ticket.conflict} /> : null}
+      {ticket.reason && !ticket.conflict ? (
         <Text size="sm" tone="warning">
           {ticket.reason}
         </Text>

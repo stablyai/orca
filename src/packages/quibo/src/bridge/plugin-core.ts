@@ -20,5 +20,10 @@ export {
 } from '../agent-definitions/writer'
 export { readReviewState } from '../agent-definitions/review-state'
 export { createOutbox, OutboxError, type OutboxEntry } from './outbox'
-export { createEngineReader, engineCardId, findEngineTicketId } from './engine-reader'
+export {
+  createEngineReader,
+  engineCardId,
+  findEngineTicketId,
+  isSyncConflict
+} from './engine-reader'
 export { EngineSettingsError, readEngineToken } from './engine-token'

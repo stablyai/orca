@@ -76,6 +76,27 @@ function toEvent(row) {
   }
 }
 
+const label = (value) =>
+  typeof value === 'string' || typeof value === 'number' ? clip(String(value), LABEL_LIMIT) : ''
+
+/** The newest lost-claim conflict event, when the engine still holds the ticket for a person. */
+export function syncConflict(body, rows) {
+  if (body.syncConflict !== true) {
+    return null
+  }
+  // Readers differ in row order, so the newest is picked by time.
+  const row = rows
+    .filter((each) => each.kind === 'ticket.conflict' && isRecord(each.body) && each.body.claimLost === true)
+    .sort((a, b) => eventAt(b) - eventAt(a) || b.id - a.id)[0]
+  const data = isRecord(row?.body) ? row.body : {}
+  return {
+    claimNumber: Number.isInteger(data.claimNumber) ? data.claimNumber : null,
+    kept: label(data.kept),
+    rejected: label(data.rejected),
+    at: row ? eventAt(row) : 0
+  }
+}
+
 /** The run branch from the ticket body, else from its newest event that names one. */
 export function branchName(body, rows) {
   const sources = [body, ...rows.map((row) => (isRecord(row.body) ? row.body : null))]
@@ -106,7 +127,8 @@ function toDetail(row, rows) {
       .slice(0, EVENT_LIMIT)
       .map(toEvent)
       .sort((a, b) => a.at - b.at || a.id - b.id),
-    truncated: rows.length > EVENT_LIMIT
+    truncated: rows.length > EVENT_LIMIT,
+    conflict: syncConflict(body, rows.slice(0, EVENT_LIMIT))
   }
 }
 

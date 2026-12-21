@@ -21,6 +21,8 @@ export type TicketCard = {
   merged?: boolean
   /** Why the engine holds the ticket where it is; empty when it gives none. */
   reason: string
+  /** Another machine claimed the ticket while one ran it offline; a person picks the result. */
+  syncConflict?: boolean
 }
 
 export type Board = {
