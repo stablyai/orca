@@ -470,8 +470,7 @@
       "removeFile": "Удалить {{name}}",
       "removeImage": "Удалить изображение",
       "uploadingFile": "Загрузка {{name}}",
-      "uploadingImage": "Загрузка изображения",
-      "imageNumber": "Изображение №{{number}}"
+      "uploadingImage": "Загрузка изображения"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Ожидание терминала…"

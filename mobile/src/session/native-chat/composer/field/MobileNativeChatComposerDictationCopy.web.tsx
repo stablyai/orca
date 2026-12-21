@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { botMentionsAt } from '../../../../../../src/shared/bots/bot-mention-context'
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { MobilePromptPill } from './MobileBotMentionPill.web'
-import { promptLinesIn } from './mobile-bot-prompt-document.web'
+import { MobileBotMentionPill } from './MobileBotMentionPill.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 
 export const FIELD_TEXT_STYLE: CSSProperties = {
@@ -22,10 +22,9 @@ export function DictationCopy(props: {
   preview: NonNullable<MobileNativeChatComposerFieldProps['dictationPreview']>
   skillToken: string | null
   bots: MobileNativeChatComposerFieldProps['mentionBots']
-  imageCount: number
   maxHeight: number
 }) {
-  const { preview, skillToken, bots, imageCount, maxHeight } = props
+  const { preview, skillToken, bots, maxHeight } = props
   const colors = useMobileColors()
   const frame = useRef<HTMLDivElement>(null)
   const heard = useRef<HTMLSpanElement>(null)
@@ -37,22 +36,18 @@ export function DictationCopy(props: {
     }
   })
   const skill = skillToken && preview.before.startsWith(skillToken) ? skillToken : ''
-  const full = preview.before + preview.text + preview.after
-  const heardEnd = preview.before.length + preview.text.length
-  const draft = (from: number, to: number): ReactNode[] =>
-    promptLinesIn(full, imageCount, from, to)
-      .flatMap((parts, line) => (line ? [{ type: 'text', text: '\n' }, ...parts] : parts))
-      .map((part, at) =>
-        part.type === 'text' ? (
-          part.text
-        ) : (
-          <MobilePromptPill
-            key={at}
-            pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
-            bots={bots}
-          />
-        )
+  const draft = (text: string): ReactNode[] => {
+    const parts: ReactNode[] = []
+    let at = 0
+    for (const { start, end, ...mention } of botMentionsAt(text)) {
+      parts.push(
+        text.slice(at, start),
+        <MobileBotMentionPill key={start} attrs={mention} selected={false} bots={bots} />
       )
+      at = end
+    }
+    return [...parts, text.slice(at)]
+  }
   return (
     <div
       ref={frame}
@@ -65,10 +60,10 @@ export function DictationCopy(props: {
             {skill}
           </span>
         ) : null}
-        {draft(skill.length, preview.before.length)}
+        {draft(preview.before.slice(skill.length))}
         <span style={{ color: colors.textMuted }}>{preview.text}</span>
         <span ref={heard} />
-        {draft(heardEnd, full.length)}
+        {draft(preview.after)}
       </div>
     </div>
   )

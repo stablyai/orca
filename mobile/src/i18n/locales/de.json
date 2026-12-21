@@ -454,8 +454,7 @@
       "removeFile": "{{name}} entfernen",
       "uploadingImage": "Bild wird hochgeladen",
       "removeImage": "Bild entfernen",
-      "uploadingFile": "{{name}} wird hochgeladen",
-      "imageNumber": "Bild #{{number}}"
+      "uploadingFile": "{{name}} wird hochgeladen"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Warten auf Terminal…"
