@@ -24,7 +24,7 @@ import {
 } from '../../../../shared/bots/bot-tool-draft'
 import { BotToolDetailsFields } from './BotToolDetailsFields'
 import { BotToolPastedServers } from './BotToolPastedServers'
-import { isPaste, submitOnEnter } from './source-box-events'
+import { BotToolPasteDecision } from './BotToolPasteDecision'
 import { isPaste, submitOnEnter } from './source-box-events'
 
 /** The editor outside a bot (Settings › MCP servers): its own words, and no bot facts. */
@@ -74,7 +74,6 @@ export function BotToolEditor({
     saved ? draftFromServer(saved.server) : initial ? draftFromServer(initial) : emptyBotToolDraft()
   )
   const [source, setSource] = useState('')
-  // Typed text is read when the box loses focus or on Enter, so `ht` is never read as a command.
   const [typed, setTyped] = useState(false)
   const [manual, setManual] = useState(Boolean(saved ?? initial))
   const [touched, setTouched] = useState(false)
@@ -115,7 +114,6 @@ export function BotToolEditor({
   // Don't show a red alert on a fresh prefilled catalog form before the user types or clicks Add,
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
-
   type Draft = ReturnType<typeof emptyBotToolDraft>
   const apply = (text: string): Draft | null => {
     let read: Draft | null = null
@@ -153,7 +151,6 @@ export function BotToolEditor({
     setTyped(false)
     if (manual) {
       setPending(true)
-      setPasteError(null)
       return null
     }
     return apply(text)
@@ -281,33 +278,16 @@ export function BotToolEditor({
             />
           ) : null}
           {pending ? (
-            <div className="space-y-2 rounded-md border border-border p-3" role="status">
-              <p className="text-sm">
-                {t(
-                  'settings.bots.tools.details.pasteDecision',
-                  'You’ve edited the details. Applying this paste will replace those edits.'
-                )}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="secondary" onClick={() => apply(source)}>
-                  {t('settings.bots.tools.details.usePaste', 'Use this paste')}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setPending(false)
-                    setSource('')
-                    setTyped(false)
-                    setPasteError(null)
-                    setExpanded(true)
-                  }}
-                >
-                  {t('settings.bots.tools.details.keepDetails', 'Keep my details')}
-                </Button>
-              </div>
-            </div>
+            <BotToolPasteDecision
+              onUse={() => apply(source)}
+              onKeep={() => {
+                setPending(false)
+                setSource('')
+                setTyped(false)
+                setPasteError(null)
+                setExpanded(true)
+              }}
+            />
           ) : null}
           <div className="!mb-2" hidden={many}>
             <Button
