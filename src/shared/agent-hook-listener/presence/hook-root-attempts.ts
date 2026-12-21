@@ -14,9 +14,9 @@ import {
 } from './hook-process-root-evidence'
 
 // One entry per process that tried to acquire a pane; an evicted entry only costs a re-read.
-const MAX_HOOK_ROOT_ATTEMPTS = 256
+export const MAX_HOOK_ROOT_ATTEMPTS = 256
 // Beyond this many unfinished reads the host is overloaded: answer unknown, retry next turn.
-const MAX_PENDING_HOOK_ROOT_ATTEMPTS = 64
+export const MAX_PENDING_HOOK_ROOT_ATTEMPTS = 64
 // The hook's curl gives up after 1.5s and spools its event; every hook of one process shares
 // this single answer deadline, counted from its first attempt's enqueue.
 const HOOK_ROOT_ANSWER_MS = 500

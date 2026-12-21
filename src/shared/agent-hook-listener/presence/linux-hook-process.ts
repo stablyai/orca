@@ -1,5 +1,9 @@
 import { readFile, readlink } from 'node:fs/promises'
-import type { AgentProcessIdentity } from '../../agent-status/process/agent-process-presence'
+import {
+  bindLinuxHookProcess,
+  matchesLinuxHookAlias,
+  type AgentProcessIdentity
+} from '../../agent-status/process/agent-process-presence'
 import { BoundedMap } from '../../collections/bounded-map'
 import {
   beforeDeadline,
@@ -9,13 +13,18 @@ import {
 import type { ParsedHookEnvelope } from '../hook-envelope'
 import { readHookTerminal, type HookPaneProcessIo } from './hook-process-root-evidence'
 import type { ProcessReadGate } from './tmux-host-attachment-probe'
-import { isHookRootTurn } from './hook-root-attempts'
+import {
+  isHookRootTurn,
+  MAX_HOOK_ROOT_ATTEMPTS,
+  MAX_PENDING_HOOK_ROOT_ATTEMPTS
+} from './hook-root-attempts'
 
 export type LinuxHookPidResolver = (
   envelope: ParsedHookEnvelope,
   sender: AgentProcessIdentity,
-  answerBy: number
-) => Promise<number | undefined> | undefined
+  answerBy: number,
+  owner?: AgentProcessIdentity
+) => Promise<AgentProcessIdentity | undefined> | undefined
 
 function pidNamespace(raw: unknown): string | undefined {
   if (typeof raw === 'string') {
@@ -75,10 +84,11 @@ export function createLinuxHookPidResolver(
     },
     () => undefined
   )
-  const cache = new BoundedMap<string, Promise<number | undefined> | number | null>({
-    maxEntries: 256
+  const cache = new BoundedMap<string, AgentProcessIdentity | null>({
+    maxEntries: MAX_HOOK_ROOT_ATTEMPTS
   })
-  return (envelope, sender, answerBy) => {
+  const pending = new Map<string, Promise<AgentProcessIdentity | undefined>>()
+  return (envelope, sender, answerBy, owner) => {
     const namespace = pidNamespace(envelope.record.agentProcess)
     if (!namespace || namespace === local) {
       return undefined
@@ -94,31 +104,38 @@ export function createLinuxHookPidResolver(
         sender.pid,
         sender.startTime
       ])
-      let entry = cache.get(key)
-      if (typeof entry === 'number') {
-        return entry
+      if (owner && matchesLinuxHookAlias(owner, key)) {
+        return owner
       }
-      // A first hook may beat PTY registration. Retry on a new turn, never on every tool call.
-      if (entry === null && !isHookRootTurn(envelope.eventName)) {
-        return undefined
+      const cached = cache.get(key)
+      if (cached) {
+        return cached
       }
-      if (!entry) {
-        if (monotonicNow() >= answerBy) {
+      let lookup = pending.get(key)
+      if (!lookup) {
+        // A first hook can beat PTY registration. Retry a miss on a new turn, not on every tool.
+        if (cached === null && !isHookRootTurn(envelope.eventName)) {
           return undefined
         }
-        const { io, gate } = createIo(AbortSignal.timeout(1000))
-        const pending = findLinuxSender(io, gate, envelope, sender, namespace).catch(
-          () => undefined
-        )
-        cache.set(key, pending)
-        void pending.then((pid) => {
-          if (cache.peek(key) === pending) {
-            cache.set(key, pid ?? null)
-          }
-        })
-        entry = pending
+        if (pending.size >= MAX_PENDING_HOOK_ROOT_ATTEMPTS || monotonicNow() >= answerBy) {
+          return undefined
+        }
+        const signal = AbortSignal.timeout(1000)
+        const { io, gate } = createIo(signal)
+        cache.delete(key)
+        lookup = findLinuxSender(io, gate, envelope, sender, namespace)
+          .then((pid) => {
+            const process = pid === undefined ? undefined : bindLinuxHookProcess(sender, pid, key)
+            if (process || !signal.aborted) {
+              cache.set(key, process ?? null)
+            }
+            return process
+          })
+          .catch(() => undefined)
+          .finally(() => pending.delete(key))
+        pending.set(key, lookup)
       }
-      const result = await beforeDeadline(entry, answerBy)
+      const result = await beforeDeadline(lookup, answerBy)
       return result === DEADLINE_PASSED ? undefined : result
     })
   }

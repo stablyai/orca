@@ -237,12 +237,17 @@ export function checkHookOwnerPresence(
   const sender = hook.sender.process
   if (acquisition && sender?.platform === 'linux' && acquisition.read.resolveLinuxPid) {
     const answerBy = Math.min(acquisition.answerBy ?? Infinity, hookRootAnswerDeadline())
-    const pending = acquisition.read.resolveLinuxPid(envelope, sender, answerBy)
+    const pending = acquisition.read.resolveLinuxPid(
+      envelope,
+      sender,
+      answerBy,
+      hook.owner?.process
+    )
     if (pending) {
-      return pending.then((pid) => {
+      return pending.then((process) => {
         // Both ownership checks and subsequent provider folds must see the same host identity.
-        if (pid !== undefined) {
-          envelope.record.agentProcess = { ...sender, pid }
+        if (process) {
+          envelope.record.agentProcess = process
         }
         const current = readPaneSender(state, source, envelope)
         return checkHookOwner(state, source, current, check, { ...acquisition, answerBy })
