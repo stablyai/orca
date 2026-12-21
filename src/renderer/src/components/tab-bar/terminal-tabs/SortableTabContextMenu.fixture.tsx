@@ -5,7 +5,7 @@ import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
 
-function makeMenuFixture(color: string | null) {
+function makeMenuFixture(color: string | null, chat = false) {
   return defineFixture({
     width: 320,
     render: () => (
@@ -19,6 +19,7 @@ function makeMenuFixture(color: string | null) {
           </ContextMenuTrigger>
           <SortableTabContextMenu
             open
+            nativeChat={chat ? { sessionId: 'fixture-chat', agent: 'omp' } : undefined}
             tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
             unifiedTabId="tab-1"
             groupId="group-1"
@@ -50,4 +51,5 @@ function makeMenuFixture(color: string | null) {
 }
 
 export const open = makeMenuFixture(null)
+export const chat = makeMenuFixture(null, true)
 export const openWithSelectedEndColor = makeMenuFixture('#14b8a6')

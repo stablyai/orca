@@ -242,7 +242,11 @@ export function parseHermesSqliteSession(args: {
       if (turns.length === 0) {
         return null
       }
-      if (includeTools && displayed.length > OPENCODE_CAPTURE_RECORD_LIMIT) {
+      if (
+        includeTools &&
+        !args.messages?.pushDisplayMessage &&
+        displayed.length > OPENCODE_CAPTURE_RECORD_LIMIT
+      ) {
         throw new Error('Hermes transcript exceeds capture limits; no partial read was published')
       }
       const segmentIds = conversation.segments.map((segment) => segment.id)

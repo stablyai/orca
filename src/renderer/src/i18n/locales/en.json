@@ -36100,5 +36100,14 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
     "startAndRetry": "Start and retry"
+  },
+  "chat": {
+    "copyConversation": {
+      "failed": "Could not copy the full conversation.",
+      "empty": "No messages to copy.",
+      "copied": "Conversation copied.",
+      "unavailable": "The full conversation is unavailable.",
+      "markdown": "Copy conversation as Markdown"
+    }
   }
 }

@@ -4,7 +4,10 @@ import {
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSessions
 } from '../structured-sessions/structured-session-ownership'
-import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
+import {
+  codexConversationPage,
+  mergeCodexPaginatedSessionRows
+} from './codex-paginated-session-rows'
 
 const THREAD_ID = '01a2120a-2e07-7000-ac8c-1611ab34fa49'
 const ROOT_PAGE = `/home/me/.codex/sessions/2026/11/25/rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl.zst`
@@ -70,6 +73,7 @@ test('folds a paginated Codex thread into one row anchored at its first rollout'
   })
 
   const rows = mergeCodexPaginatedSessionRows([revert, other, next, root])
+  expect(codexConversationPage(rows[0])).toBe(revert)
 
   expect(rows).toEqual([
     {

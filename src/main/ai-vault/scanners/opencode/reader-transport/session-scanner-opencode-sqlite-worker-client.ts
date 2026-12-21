@@ -188,6 +188,22 @@ export class OpenCodeSqliteWorkerClient {
     }
   }
 
+  async conversationMarkdown(
+    args: { dbPath: string; sessionId: string; agent?: SqliteReaderAgent },
+    signal?: AbortSignal
+  ): Promise<string> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id, platform: process.platform, kind: 'conversation-markdown' }),
+      CAPTURE_TIMEOUT_MS,
+      signal,
+      args.agent
+    )
+    if (typeof value !== 'string') {
+      throw new Error('Invalid conversation Markdown response.')
+    }
+    return value
+  }
+
   async readNativeChat(
     args: Omit<OpenCodeNativeChatReadRequest, 'id'>,
     signal?: AbortSignal

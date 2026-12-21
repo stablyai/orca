@@ -42,6 +42,7 @@ import {
 } from '../structured-sessions/structured-agent-session-policy'
 import {
   AiVaultDeleteSessionParams,
+  AiVaultConversationMarkdownParams,
   AiVaultListSessionsParams,
   AiVaultPrepareSessionHandoffParams,
   AiVaultPrepareSessionHandoffPromptParams,
@@ -50,6 +51,17 @@ import {
 } from '../../../../../shared/rpc-contract/ai-vault/ai-vault-params'
 
 export const AI_VAULT_METHODS = [
+  defineMethod({
+    name: 'aiVault.exportConversationMarkdown',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AiVaultConversationMarkdownParams,
+    handler: async (params) => {
+      const { exportHistoryConversationMarkdown } =
+        await import('../../../../ai-vault/transcripts/export-history-conversation-markdown')
+      return exportHistoryConversationMarkdown(params)
+    }
+  }),
   defineMethod({
     name: 'aiVault.searchSessions',
     requires: ['sessionSearch'],

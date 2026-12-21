@@ -12,10 +12,21 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  ConversationMarkdownMenuItem,
+  readStructuredConversationMarkdown
+} from '@/components/native-chat/messages/actions/ConversationMarkdownMenuItem'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import {
+  isAiVaultSessionResumableContent,
+  type AiVaultSession
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isCursorAcpSessionStorePath } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
 import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
 
 export function SessionActionMenuItems({
+  session,
   menuKind = 'dropdown',
   resumeDisabled,
   resumeLabel,
@@ -39,6 +50,7 @@ export function SessionActionMenuItems({
   onDelete
 }: {
   menuKind?: 'dropdown' | 'context'
+  session?: AiVaultSession
   resumeDisabled: boolean
   resumeLabel: string
   resumeHidden?: boolean
@@ -172,6 +184,28 @@ export function SessionActionMenuItems({
       <Item onSelect={onCopyId}>
         {t('auto.components.right.sidebar.AiVaultSessionRow.copySessionId', 'Copy Session ID')}
       </Item>
+      {session &&
+      isAiVaultSessionResumableContent(session) &&
+      (session.structuredSession || !isCursorAcpSessionStorePath(session.filePath)) ? (
+        <ConversationMarkdownMenuItem
+          menuKind={menuKind}
+          read={() => {
+            if (session.structuredSession) {
+              return readStructuredConversationMarkdown(
+                structuredAgentSessionTargetForHost(session.executionHostId),
+                session.structuredSession.sessionId
+              )
+            }
+            const { agent, sessionId, filePath, executionHostId } = session
+            return window.api.aiVault.exportConversationMarkdown({
+              agent,
+              sessionId,
+              filePath,
+              executionHostId
+            })
+          }}
+        />
+      ) : null}
       {onCopyPath ? (
         <Item onSelect={onCopyPath}>
           {t('auto.components.right.sidebar.AiVaultSessionRow.copyLogPath', 'Copy Log Path')}

@@ -308,6 +308,7 @@ export function VaultSessionRow({
       </ContextMenuTrigger>
       <ContextMenuContent>
         <SessionActionMenuItems
+          session={session}
           menuKind="context"
           resumeDisabled={resumeDisabled}
           resumeHidden={resumeHidden}

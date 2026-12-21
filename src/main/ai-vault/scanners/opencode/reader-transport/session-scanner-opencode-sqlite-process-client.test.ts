@@ -90,6 +90,24 @@ describe('OpenCode SQLite process teardown', () => {
     expect(launcher.kill).not.toHaveBeenCalled()
   })
 
+  it('reassembles a Markdown response split across SQLite process frames', async () => {
+    vi.useRealTimers()
+    const launcher = mockSpawnedLauncher()
+    const client = createOpenCodeSqliteProcessClient({ executable: 'wsl.exe', args: [] })
+    launcher.stdin.once('data', (bytes: Buffer) => {
+      const { id } = JSON.parse(bytes.toString())
+      launcher.stdout.write(`${JSON.stringify({ id, ok: true, markdownChunk: 'first\n\n' })}\n`)
+      launcher.stdout.write(`${JSON.stringify({ id, ok: true, value: '    last  ' })}\n`)
+    })
+    try {
+      expect(await client.conversationMarkdown({ dbPath: '/db', sessionId: 'chat' })).toBe(
+        'first\n\n    last  '
+      )
+    } finally {
+      client.dispose()
+    }
+  })
+
   it('kills a launcher that outlives the EOF grace', async () => {
     const launcher = await spawnThenRetire()
 

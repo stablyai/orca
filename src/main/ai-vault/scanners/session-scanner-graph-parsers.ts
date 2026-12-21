@@ -79,6 +79,9 @@ export async function parseRovoSessionFile(
 
   const contextPath = rovoTranscriptPathForMetadata(file.path)
   const context = await waitForAiVaultScan(readJsonObjectIfExists(contextPath, signal), signal)
+  if (!context) {
+    messages?.markIncomplete?.()
+  }
   if (context) {
     for (const message of arrayValue(context.messages)) {
       consumeRovoSessionContext(accumulator, { messages: [message] })

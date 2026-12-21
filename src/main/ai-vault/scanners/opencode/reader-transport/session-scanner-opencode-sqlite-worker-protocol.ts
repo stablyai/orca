@@ -103,6 +103,7 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest
   | OpenCodeSqliteParseRequest
   | OpenCodeSqliteCaptureRequest
+  | (Omit<OpenCodeSqliteCaptureRequest, 'kind'> & { kind: 'conversation-markdown' })
   | OpenCodeNativeChatReadRequest
   | OpenCodeForkCoverageRequest
   | OpenCodeStoredSessionIdsRequest

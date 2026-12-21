@@ -126,6 +126,10 @@ export const AiVaultPrepareSessionHandoffParams = lazyZodSchema(() =>
   })
 )
 
+export const AiVaultConversationMarkdownParams = lazyZodSchema(() =>
+  AiVaultPrepareSessionHandoffParams.required({ sessionId: true })
+)
+
 // Longer preview text is cut, not refused: the host bounds the transcript it builds anyway.
 const HANDOFF_PREVIEW_TEXT_MAX = 16 * 1024
 const handoffText = lazyZodSchema(() =>

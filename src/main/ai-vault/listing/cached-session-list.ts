@@ -9,6 +9,7 @@ import {
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
+  type AiVaultConversationMarkdownArgs,
   type AiVaultListArgs,
   type AiVaultListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -22,6 +23,10 @@ import {
   resolveLocalAiVaultScanRoots
 } from '../discovery/ai-vault-scan-roots'
 import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
+import {
+  codexConversationPage,
+  mergeCodexPaginatedSessionRows
+} from './codex-paginated-session-rows'
 import {
   attachAiVaultScopeCwdAliases,
   resolveAiVaultScopeRealPaths
@@ -228,6 +233,40 @@ function rememberCachedList(entry: CachedAiVaultList): void {
 
 export function aiVaultSessionListCacheGeneration(): number {
   return cacheGeneration
+}
+
+/** Resolve a row on its owning host before reading any client-supplied transcript path. */
+export async function findLocalHistorySession(
+  source: Omit<AiVaultConversationMarkdownArgs, 'executionHostId'>
+) {
+  const match = (result: AiVaultListResult) => {
+    const matches = (row: AiVaultListResult['sessions'][number]) =>
+      row.agent === source.agent &&
+      row.filePath === source.filePath &&
+      row.sessionId === source.sessionId
+    if (source.agent === 'codex') {
+      const merged = mergeCodexPaginatedSessionRows(result.sessions).find(matches)
+      if (merged) {
+        return codexConversationPage(merged)
+      }
+    }
+    return result.sessions.find(matches)
+  }
+  for (const entry of cachedLists.values()) {
+    if (source.agent === 'codex') {
+      break
+    } // A limited scan may omit a reverted or archived page.
+    const row = match(entry.result)
+    if (row) {
+      return row
+    }
+  }
+  return match(
+    await listAiVaultSessions({
+      unlimited: true,
+      includeAntigravityIdeSessions: source.agent === 'antigravity'
+    })
+  )
 }
 
 // Invalidate cached results and disarm in-flight cache writes after deletion.

@@ -108,6 +108,12 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     },
     // No RPC cancel verb; refreshId drops late results, but the unused scan runs until its timeout.
     cancelListSessions: () => Promise.resolve(),
+    exportConversationMarkdown: async ({ executionHostId, ...source }) => {
+      if (!addressesOwnRuntime(executionHostId)) {
+        throw new Error('Session History is unavailable for this host.')
+      }
+      return callRuntimeResult<string>('aiVault.exportConversationMarkdown', source)
+    },
     prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>
       callRuntimeResult<AiVaultPrepareSessionResumeResult>('aiVault.prepareSessionResume', args),
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.

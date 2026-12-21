@@ -11,7 +11,7 @@ const FIRST_NON_WHITESPACE = /\S/
  * The trimmed request after the last request marker when context precedes it. Other text, and a
  * wrapper with an empty request (attachments only), is returned unchanged so the turn still shows.
  */
-function codexUserRequestText(text: string): string {
+function codexUserRequestText(text: string, preserveWhitespace: boolean): string {
   const contextStart = text.search(FIRST_NON_WHITESPACE)
   // The context opens with a heading ("# Chrome tabs:") or a tag ("<page-comment-context>").
   const opening = text[contextStart]
@@ -29,16 +29,24 @@ function codexUserRequestText(text: string): string {
       requestStart = index + marker.length
     }
   }
-  return requestStart < 0 ? text : text.slice(requestStart).trim() || text
+  if (requestStart < 0) {
+    return text
+  }
+  const request = text.slice(requestStart)
+  return request.trim() ? (preserveWhitespace ? request : request.trim()) : text
 }
 
 /**
  * Apply codexUserRequestText to a string or to the text of each content block. Content without a
  * wrapper is returned as the same value, so callers can tell nothing was unwrapped.
  */
-export function codexUserRequestContent(content: unknown, initialCwd?: string | null): unknown {
+export function codexUserRequestContent(
+  content: unknown,
+  initialCwd?: string | null,
+  preserveWhitespace = false
+): unknown {
   if (typeof content === 'string') {
-    return codexUserRequestText(content)
+    return codexUserRequestText(content, preserveWhitespace)
   }
   if (!Array.isArray(content)) {
     return content
@@ -61,7 +69,7 @@ export function codexUserRequestContent(content: unknown, initialCwd?: string | 
     if (typeof record?.text !== 'string') {
       return item
     }
-    const text = codexUserRequestText(record.text)
+    const text = codexUserRequestText(record.text, preserveWhitespace)
     if (text === record.text) {
       return item
     }

@@ -13,6 +13,12 @@ type ContestedPage = {
 
 // Memoize per immutable scan array so cache-hit projections skip re-folding unchanged lists.
 const foldedRowsCache = new WeakMap<readonly AiVaultSession[], AiVaultSession[]>()
+const latestConversationPages = new WeakMap<AiVaultSession, AiVaultSession>()
+
+/** The row ID stays at the root even when a revert selects another physical page. */
+export function codexConversationPage(row: AiVaultSession): AiVaultSession {
+  return latestConversationPages.get(row) ?? row
+}
 
 function parseSortTime(updatedAt: string | null, modifiedAt: string): number {
   const time = Date.parse(updatedAt ?? modifiedAt)
@@ -243,6 +249,7 @@ export function mergeCodexPaginatedSessionRows(sessions: AiVaultSession[]): AiVa
         continue
       }
       const { latest, merged } = mergeThreadPages(pages)
+      latestConversationPages.set(merged, latest)
       mergedByLatest.set(latest, merged)
       for (const page of pages) {
         if (page.session !== latest) {

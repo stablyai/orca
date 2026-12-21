@@ -34,7 +34,7 @@ export function decodeOmpChatTranscriptLine(
   fallbackId: string
 ): NativeChatMessage | null {
   const record = parseJsonObject(line)
-  const row = decodeOmpRecord(record, fallbackId)
+  const row = decodeOmpRecord(record, fallbackId, true)
   return row &&
     asRecord(record?.message)?.role === 'developer' &&
     isOmpTodoReminderBlocks(row.blocks)
@@ -44,7 +44,8 @@ export function decodeOmpChatTranscriptLine(
 
 function decodeOmpRecord(
   record: Record<string, unknown> | null,
-  fallbackId: string
+  fallbackId: string,
+  preserveMarkdown = false
 ): NativeChatMessage | null {
   if (
     !record ||
@@ -126,7 +127,10 @@ function decodeOmpRecord(
   if ((role === 'custom' || role === 'hookMessage') && message.display !== true) {
     return null
   }
-  const blocks = ompContentBlocks(message.content)
+  const blocks = ompContentBlocks(
+    message.content,
+    preserveMarkdown && (role === 'user' || role === 'assistant')
+  )
   if (blocks.length === 0) {
     // Empty aborted messages still need interruption status; preserve any partial content otherwise.
     return role === 'assistant' && message.stopReason === 'aborted'
@@ -255,7 +259,7 @@ function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBloc
     : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
 }
 
-function ompContentBlocks(content: unknown): NativeChatBlock[] {
+function ompContentBlocks(content: unknown, preserveMarkdown = false): NativeChatBlock[] {
   if (typeof content === 'string') {
     return content.trim() ? [{ type: 'text', text: content }] : []
   }
@@ -264,7 +268,7 @@ function ompContentBlocks(content: unknown): NativeChatBlock[] {
   }
   const blocks: NativeChatBlock[] = []
   for (const item of content) {
-    const block = ompContentBlock(asRecord(item))
+    const block = ompContentBlock(asRecord(item), preserveMarkdown)
     if (block) {
       blocks.push(block)
     }
@@ -272,13 +276,19 @@ function ompContentBlocks(content: unknown): NativeChatBlock[] {
   return blocks
 }
 
-function ompContentBlock(record: Record<string, unknown> | null): NativeChatBlock | null {
+function ompContentBlock(
+  record: Record<string, unknown> | null,
+  preserveMarkdown: boolean
+): NativeChatBlock | null {
   if (!record) {
     return null
   }
   switch (record.type) {
     case 'text': {
-      const text = blockText(record.text)
+      const text =
+        preserveMarkdown && typeof record.text === 'string' && record.text.trim()
+          ? record.text
+          : blockText(record.text)
       return text ? { type: 'text', text } : null
     }
     case 'thinking': {

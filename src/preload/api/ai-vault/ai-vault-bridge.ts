@@ -18,6 +18,7 @@ import type {
 import {
   AI_VAULT_AGENTS,
   type AiVaultFirstUserPromptArgs,
+  type AiVaultConversationMarkdownArgs,
   type AiVaultListArgs,
   type AiVaultSubagentListArgs
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -160,6 +161,8 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:setSearchEnabled', executionHostId, enabled),
   clearSearchIndex: (): Promise<void> => ipcRenderer.invoke('aiVault:clearSearchIndex'),
   listSessions: (args?: AiVaultListArgs) => ipcRenderer.invoke('aiVault:listSessions', args),
+  exportConversationMarkdown: (args: AiVaultConversationMarkdownArgs): Promise<string> =>
+    ipcRenderer.invoke('aiVault:exportConversationMarkdown', args),
   resolveSessionTitles: (args: AiVaultSessionTitlesArgs) =>
     ipcRenderer.invoke('aiVault:resolveSessionTitles', args),
   cancelListSessions: (args: { requestToken: string }): Promise<void> =>

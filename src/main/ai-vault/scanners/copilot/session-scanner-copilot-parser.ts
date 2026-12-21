@@ -76,14 +76,15 @@ function consumeCopilotRecordLine(accumulator: SessionAccumulator, line: string)
   }
   if (record.type === 'user.message') {
     const source = extractString(data.source)
-    const content = extractString(data.content)
+    const content = typeof data.content === 'string' && data.content.trim() ? data.content : null
     // Synthetic context turns (memory, autopilot nudges) carry a source tag and no content.
     if (isCopilotAgentPrompt(source) || (content === null && source !== null)) {
       return
     }
     accumulator.messageCount++
     // Why: transformedContent is the prompt plus context Copilot injects (`<current_datetime>`).
-    const text = content ?? extractString(data.transformedContent)
+    const text =
+      content ?? (typeof data.transformedContent === 'string' ? data.transformedContent : null)
     accumulator.title ??= normalizeTitleText(text ?? '')
     addSessionText(accumulator, { role: 'user', text, timestamp: record.timestamp })
     return
@@ -92,7 +93,7 @@ function consumeCopilotRecordLine(accumulator: SessionAccumulator, line: string)
     accumulator.messageCount++
     addSessionText(accumulator, {
       role: 'assistant',
-      text: extractString(data.content),
+      text: typeof data.content === 'string' ? data.content : null,
       timestamp: record.timestamp
     })
     return
