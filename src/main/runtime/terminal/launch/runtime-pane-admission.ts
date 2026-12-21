@@ -68,7 +68,8 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     }
   }
   const row = placement?.kind === 'new-tab' ? placement.row : undefined
-  const launchAgent = args.launchAgent ?? resolveLaunchCommandPaneAgent(args.command) ?? undefined
+  const commandAgent = args.launchAgent ? null : resolveLaunchCommandPaneAgent(args.command)
+  const launchAgent = args.launchAgent ?? commandAgent ?? undefined
   return {
     type: 'createTerminalTab',
     workspace,
@@ -83,6 +84,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
           creation: {
             ...(args.cwd ? { startupCwd: args.cwd } : {}),
             ...(launchAgent ? { launchAgent } : {}),
+            ...(commandAgent ? { launchAgentUnmanaged: true as const } : {}),
             ...(args.launchRuntime?.pty.shellOverride
               ? { shellOverride: args.launchRuntime.pty.shellOverride }
               : {})

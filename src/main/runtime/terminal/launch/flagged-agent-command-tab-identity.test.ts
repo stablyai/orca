@@ -90,6 +90,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
       .session()
       .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === background.tabId)
     expect(savedBgTab?.launchAgent).toBe('claude')
+    expect(savedBgTab?.launchAgentUnmanaged).toBe(true)
     expect(publishedTabLaunchAgent(background.tabId)).toBe('claude')
 
     const mobileBg = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
@@ -108,6 +109,85 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
     expect(spawns[1]?.launchConfig).toBeUndefined()
     expect(reveals[0]?.launchAgent).toBe('claude')
     expect(publishedTabLaunchAgent(focused.tabId)).toBe('claude')
+
+    const managed = createdIds(
+      await runtime.createTerminal(WORKTREE_ID, {
+        launchAgent: 'claude',
+        presentation: 'background'
+      })
+    )
+    const savedManagedTab = fixture
+      .session()
+      .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === managed.tabId)
+    expect(savedManagedTab?.launchAgent).toBe('claude')
+    expect(savedManagedTab?.launchAgentUnmanaged).toBeUndefined()
+  })
+
+  it('keeps flagged-command launchAgent display-only on restore and clears both fields with clearLaunchAgent', async () => {
+    const { fixture, runtime, spawns } = await createFixture()
+    const resolveCommand = vi
+      .spyOn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spy targets the protected restore helper on OrcaRuntimeService.
+        runtime as unknown as { resolveMobileSessionTerminalCommand: () => Promise<unknown> },
+        'resolveMobileSessionTerminalCommand'
+      )
+      .mockResolvedValue({ command: 'claude', launchAgent: 'claude' })
+
+    const created = createdIds(
+      await runtime.createTerminal(WORKTREE_ID, {
+        command: 'claude --dangerously-skip-permissions',
+        presentation: 'background'
+      })
+    )
+    const savedBefore = fixture
+      .session()
+      .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === created.tabId)
+    expect(savedBefore?.launchAgent).toBe('claude')
+    expect(savedBefore?.launchAgentUnmanaged).toBe(true)
+
+    const layout = fixture.session().terminalLayoutsByTabId[created.tabId]
+    const leafId = layout?.root?.type === 'leaf' ? layout.root.leafId : undefined
+    if (!layout || !leafId) {
+      throw new Error('Expected single-leaf layout for created flagged-command tab')
+    }
+    const current = fixture.session()
+    fixture.setSession({
+      ...current,
+      tabsByWorktree: {
+        ...current.tabsByWorktree,
+        [WORKTREE_ID]: (current.tabsByWorktree[WORKTREE_ID] ?? []).map((tab) =>
+          tab.id === created.tabId ? { ...tab, ptyId: null } : tab
+        )
+      },
+      terminalLayoutsByTabId: {
+        ...current.terminalLayoutsByTabId,
+        [created.tabId]: { ...layout, ptyIdsByLeafId: {} }
+      }
+    })
+
+    const spawnCountBeforeRestore = spawns.length
+    const restored = await runtime.ensureRestoredPaneStarted({
+      worktreeId: WORKTREE_ID,
+      tabId: created.tabId,
+      leafId
+    })
+    expect(restored?.id).toBeTruthy()
+    expect(resolveCommand).not.toHaveBeenCalled()
+    expect(spawns[spawnCountBeforeRestore]?.command).toBeUndefined()
+    expect(spawns[spawnCountBeforeRestore]?.launchAgent).toBeUndefined()
+
+    const cleared = await runtime.applyLayoutCommand({
+      type: 'setTabProps',
+      workspace: WORKTREE_ID,
+      tabId: created.tabId,
+      clearLaunchAgent: true
+    })
+    expect(cleared.ok).toBe(true)
+    const savedAfter = fixture
+      .session()
+      .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === created.tabId)
+    expect(savedAfter?.launchAgent).toBeUndefined()
+    expect(savedAfter?.launchAgentUnmanaged).toBeUndefined()
   })
 
   it('leaves launchAgent unset for headless one-shot agent commands and plain shell commands', async () => {

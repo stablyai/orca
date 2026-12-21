@@ -242,17 +242,17 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
-    if (resumeStartup === undefined && tab.launchAgent) {
+    const savedTab = session?.tabsByWorktree?.[worktreeId]?.find((t) => t.id === tab.parentTabId)
+    const agent = savedTab?.launchAgentUnmanaged ? undefined : tab.launchAgent
+    if (resumeStartup === undefined && agent) {
       let workspace
       try {
         workspace = await resolveLaunchScope()
-        agentStartup = await this.resolveMobileSessionTerminalCommand(workspace, {
-          agent: tab.launchAgent
-        })
+        agentStartup = await this.resolveMobileSessionTerminalCommand(workspace, { agent })
       } catch {
         // Disabled/unresolvable agents fall back to a tappable shell; runtime repair errors still refuse rather than hide failure under an agent icon.
         if (workspace) {
-          this.resolveAgentLaunchRuntime(workspace, tab.launchAgent)
+          this.resolveAgentLaunchRuntime(workspace, agent)
         }
       }
     }
@@ -282,7 +282,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           launchConfig: agentStartup.launchConfig,
           ...(trigger.launchToken ? { launchToken: trigger.launchToken } : {}),
           ...(trigger.presentation ? { presentation: trigger.presentation } : {}),
-          launchAgent: agentStartup.launchAgent ?? tab.launchAgent,
+          launchAgent: agentStartup.launchAgent ?? agent,
           // Restore admission must authorize resumes too.
           ...('resumeProviderSession' in agentStartup
             ? {

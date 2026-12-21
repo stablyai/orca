@@ -74,7 +74,8 @@ export function saveTerminalRow(
       'shellOverride',
       'forceHostRuntime',
       'startupCwd',
-      'launchAgent'
+      'launchAgent',
+      'launchAgentUnmanaged'
     ])
   }
 }
