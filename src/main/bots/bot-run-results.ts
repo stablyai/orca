@@ -42,6 +42,7 @@ import { automationHome } from './bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import { botTurnFailureFields } from './bot-turn-failure-fields'
+import { automationRunProviderDetail } from '../../shared/automations/history/automation-run-failure-copy'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   postToOwner,
@@ -134,7 +135,12 @@ export async function deliverBotRunResult(
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
-    return { status: 'dispatch_failed', ...failed, error: why ?? error }
+    return {
+      status: 'dispatch_failed',
+      ...failed,
+      error: why ?? error,
+      ...automationRunProviderDetail(ended.providerDetail, [why ?? error])
+    }
   }
   const raw = ended.message.trim()
   const quiet = isQuietBotResult(raw)

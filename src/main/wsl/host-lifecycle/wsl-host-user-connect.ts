@@ -32,6 +32,7 @@ export async function connectWslHostForUser(
   {
     withdrawPendingRemoval,
     noBoot,
+    background,
     acceptReplacedDistro,
     ...options
   }: WslHostConnectRequest & { withdrawPendingRemoval: boolean }
@@ -54,6 +55,7 @@ export async function connectWslHostForUser(
         ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
         ...(signal ? { signal } : {}),
         ...(noBoot ? { noBoot } : {}),
+        ...(background ? { background } : {}),
         ...more
       })
     if (replacedGuid) {

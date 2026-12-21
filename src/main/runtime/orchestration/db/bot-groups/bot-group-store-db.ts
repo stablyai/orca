@@ -106,8 +106,12 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
   return indexRemoteAsks(this)
 }
 
-export function listBotGroups(this: OrchestrationDbConnection, strict = false): BotGroup[] {
-  return readRecords(this, strict).flatMap((group) =>
+export function listBotGroups(
+  this: OrchestrationDbConnection,
+  strict = false,
+  possibleSessionId?: string
+): BotGroup[] {
+  return readRecords(this, strict, possibleSessionId).flatMap((group) =>
     'folderWorkspaceId' in group ? [withoutClearedRoster(group)] : []
   )
 }

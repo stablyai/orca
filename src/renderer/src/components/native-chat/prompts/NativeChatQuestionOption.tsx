@@ -3,6 +3,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
+import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
 
 // Stable, so it runs when the preview opens rather than on every render; the option list is height-capped.
 function revealPreview(element: HTMLDivElement | null): void {
@@ -67,7 +68,7 @@ export function NativeChatQuestionOption({
         }}
         data-native-chat-question-option
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
+        className="flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-start focus-visible:outline-none disabled:pointer-events-none"
       >
         <span
           className={cn(
@@ -79,22 +80,28 @@ export function NativeChatQuestionOption({
         >
           {selected ? <Check className="size-3.5" strokeWidth={3} /> : badge}
         </span>
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-medium">
+        <span className="min-w-0 flex-1">
+          <span
+            dir={detectMarkdownTextDirection(shown)}
+            className="block break-words text-sm font-medium"
+          >
             {recommended ? <span className="sr-only">{label}</span> : null}
             <span aria-hidden={recommended || undefined}>{shown}</span>
             {recommended ? (
               <span
                 aria-hidden
                 data-native-chat-question-recommended
-                className="ml-1.5 inline-block rounded-full bg-status-success/16 px-1.5 align-[1px] text-2xs leading-4 font-semibold whitespace-nowrap text-status-success"
+                className="ms-1.5 inline-block rounded-full bg-status-success/16 px-1.5 align-[1px] text-2xs leading-4 font-semibold whitespace-nowrap text-status-success"
               >
                 {t('components.native-chat.question.recommended', 'Recommended')}
               </span>
             ) : null}
           </span>
           {description ? (
-            <span className="mt-px block whitespace-pre-wrap break-words text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground">
+            <span
+              dir={detectMarkdownTextDirection(description)}
+              className="mt-px block whitespace-pre-wrap break-words text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground"
+            >
               {description}
             </span>
           ) : null}

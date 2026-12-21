@@ -5,12 +5,8 @@ import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
-import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import {
-  endsPreviewHere,
-  promotePreviewTabsThroughLayoutOwner
-} from '../../tabs/preview-tab-promotion'
+import { endsPreviewHere } from '../../tabs/preview-tab-promotion'
 import {
   editorBufferOf,
   updateEditorBuffer,
@@ -142,7 +138,7 @@ export function createOpenFileMutations(
     },
 
     markFileDirty: (fileId, dirty, opts) => {
-      const promoted: Tab[] = []
+      let previewKept = false
       set((s) => {
         // Per-keystroke openFiles rebuilds caused typing lag; preserve no-op identity.
         const file = s.openFiles.find((f) => f.id === fileId)
@@ -173,9 +169,7 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        if (needsPreviewClear) {
-          promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId))
-        }
+        previewKept = needsPreviewClear === true
         return {
           ...writeEditorBuffer(
             s,
@@ -194,9 +188,10 @@ export function createOpenFileMutations(
             : {})
         }
       })
-      // Main makes the edited preview tabs permanent.
-      if (promoted.length > 0) {
-        promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
+      // An edit keeps the preview, as a double click: main promotes its tabs, including one its
+      // frame has yet to draw (an edit before the frame), once it does.
+      if (previewKept) {
+        get().makePreviewFilePermanent(fileId)
       }
     },
 

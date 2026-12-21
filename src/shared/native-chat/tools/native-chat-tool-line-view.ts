@@ -10,6 +10,7 @@ import {
   nativeChatToolLineLabel,
   type NativeChatToolLineLabel
 } from './native-chat-tool-line-label'
+import { nativeChatToolOutputText } from './native-chat-tool-output'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export type NativeChatToolLineView = {
@@ -46,7 +47,7 @@ export function nativeChatToolLineView(
     (call !== undefined && diffFromToolCall(call.name, call.input) !== null)
   let resultPreview = ''
   if (!call && body) {
-    const firstLine = body.output.trimStart().split('\n')[0]
+    const firstLine = nativeChatToolOutputText(body.output).trimStart().split('\n')[0]
     resultPreview = firstLine ? sliceAtCodeUnitLimit(firstLine, 80) : ''
   }
   return { call, label, body, resultPreview, failed, results, hasDetail }
