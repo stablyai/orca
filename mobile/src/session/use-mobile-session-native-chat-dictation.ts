@@ -112,7 +112,7 @@ export function useMobileSessionNativeChatDictation(
     activeSessionTab?.type === 'terminal' ? activeHandle : null,
     baseNativeChatController.nativeChatAgent ?? agentStatus?.agentType ?? null
   )
-  const agentExitResumePrompt = useHostAgentExitResumePrompt(client, connState)
+  const agentExitResumePrompt = useHostAgentExitResumePrompt(hostId, client, connState)
   // The terminal view of an agent's tab watches it too, to offer it back once it exits.
   const terminalAgentWatched = !showNativeChat && agentExitResumePrompt ? terminalAgent : null
   const nativeChatAgentPresence = useMobileNativeChatTrackedAgent({
