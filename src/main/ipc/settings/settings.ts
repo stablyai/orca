@@ -137,8 +137,7 @@ export function registerSettingsHandlers(
     )
     if (hookResult) {
       void import('../../agent-hooks/installation/agent-hook-enable-result').then(
-        async ({ sendSettingsHookResult }) =>
-          sendSettingsHookResult(sanitizedArgs, await hookResult)
+        async ({ publishAgentHookResult }) => publishAgentHookResult(store, await hookResult)
       )
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
@@ -157,6 +156,12 @@ export function registerSettingsHandlers(
     const { setAgentHookRow } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
     await setAgentHookRow(store, args)
+  })
+
+  ipcMain.handle('settings:get-agent-hook-install-failures', async () => {
+    const { readAgentHookInstallFailures } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return readAgentHookInstallFailures(store)
   })
 
   ipcMain.handle(

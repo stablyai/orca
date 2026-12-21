@@ -1,6 +1,5 @@
 import {
   AGENT_HOOK_WRITE_TARGETS,
-  isAgentHookInstallFailure,
   readAgentHookAdmission,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -179,12 +178,10 @@ export function prepareAgentHookEdit(
     finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const hookResult = dispatch(previous, result, source)
-        .then((statuses) => statuses.filter(isAgentHookInstallFailure))
-        .catch((error: unknown) => {
-          console.warn('[settings] failed to reconcile managed agent hooks:', error)
-          return []
-        })
+      const hookResult = dispatch(previous, result, source).catch((error: unknown) => {
+        console.warn('[settings] failed to reconcile managed agent hooks:', error)
+        return []
+      })
       return { before: previous, result, hookResult }
     }
   }

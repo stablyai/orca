@@ -53,8 +53,18 @@ export function readRealHomeHooksFileProblem(): { detail: string; unparsable: bo
     ? null
     : {
         detail: `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`,
-        unparsable: config === null
+        unparsable: config === null && !isJsonText(raw)
       }
+}
+
+// Valid JSON of the wrong shape (such as []) is not a syntax error.
+function isJsonText(raw: string): boolean {
+  try {
+    JSON.parse(raw.replace(/^\uFEFF/, ''))
+    return true
+  } catch {
+    return false
+  }
 }
 
 // Reject shapes Codex skips so adding Orca hooks cannot clobber unsupported user data.

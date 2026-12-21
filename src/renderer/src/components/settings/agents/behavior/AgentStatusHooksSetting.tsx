@@ -1,19 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronRight, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useAgentHookInstallFailures } from '@/components/agent-hooks/agent-hook-install-failures'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { cn } from '@/lib/class-names'
+import { appStoreActions } from '@/store/actions'
 import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { AgentHookInstallStatus } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
@@ -25,15 +26,14 @@ import {
   agentHookFailureLine
 } from './AgentHookInstallFailedDialog'
 
-type AgentStatusHooksSettingProps = {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
-}
+// Placeholder rows while a cold local detection runs, so the open list does not jump.
+const LOADING_ROW_COUNT = 3
 
 export function AgentStatusHooksSetting({
-  settings,
-  updateSettings
-}: AgentStatusHooksSettingProps): React.JSX.Element {
+  settings
+}: {
+  settings: GlobalSettings
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const enabled = settings.agentStatusHooksEnabled !== false
@@ -41,11 +41,16 @@ export function AgentStatusHooksSetting({
   const listed = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
   const title = getAgentStatusHooksTitle(t)
   const toggle = (): void => {
-    setOpen(false)
-    const save = Promise.resolve(updateSettings({ agentStatusHooksEnabled: !enabled }))
-    if (listed && enabled) {
-      void save.then(() => toast.success(t('agentHooks.disabledAll', 'Disabled CLI hooks')))
-    }
+    // Confirm only a committed save; a failed one leaves the switch on its saved value.
+    void appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: !enabled }).then(
+      () => {
+        setOpen(false)
+        if (listed && enabled) {
+          toast.success(t('agentHooks.disabledAll', 'Disabled CLI hooks'))
+        }
+      },
+      (error: unknown) => console.error('Failed to update settings:', error)
+    )
   }
   return (
     <>
@@ -55,6 +60,7 @@ export function AgentStatusHooksSetting({
             <button
               type="button"
               aria-expanded={open}
+              aria-label={title}
               onClick={() => setOpen(!open)}
               className="-mx-1 -my-0.5 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
             >
@@ -81,10 +87,30 @@ export function AgentStatusHooksSetting({
   )
 }
 
-function setAgentHookEnabled(agent: string, enabled: boolean): void {
+function setAgentHookEnabled(args: { agent: string; enabled: boolean; retry?: boolean }): void {
   void window.api.settings
-    .setAgentHookEnabled?.({ agent, enabled })
+    .setAgentHookEnabled?.(args)
     .catch((error: unknown) => console.error('Failed to save agent hooks:', error))
+}
+
+/** Main keeps each agent's latest failed install; an open list reads it and follows its updates. */
+function useAgentHookInstallFailures(): ReadonlyMap<string, AgentHookInstallStatus> {
+  const [failures, setFailures] = useState<ReadonlyMap<string, AgentHookInstallStatus>>(new Map())
+  useEffect(() => {
+    let live = true
+    const apply = (list: AgentHookInstallStatus[]): void => {
+      if (live) {
+        setFailures(new Map(list.map((status) => [status.agent, status])))
+      }
+    }
+    const unsubscribe = window.api.settings.onAgentHookInstallFailures?.(apply)
+    void window.api.settings.getAgentHookInstallFailures?.().then(apply)
+    return () => {
+      live = false
+      unsubscribe?.()
+    }
+  }, [])
+  return failures
 }
 
 function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.Element {
@@ -92,9 +118,24 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
   const { detectedIds } = useDetectedAgents({ kind: 'local' }, 'all')
   const failures = useAgentHookInstallFailures()
   const [details, setDetails] = useState<string | null>(null)
+  if (!detectedIds) {
+    return (
+      <SettingsGroupNestedRows className="pb-3">
+        <div aria-hidden>
+          {Array.from({ length: LOADING_ROW_COUNT }, (_, index) => (
+            <div key={index} className="flex min-h-7 items-center gap-2.5 py-0.5">
+              <span className="size-4 shrink-0 rounded-sm bg-muted" />
+              <span className="h-2 w-24 rounded-sm bg-muted" />
+              <span className="ml-auto h-5 w-9 shrink-0 rounded-full bg-muted" />
+            </div>
+          ))}
+        </div>
+      </SettingsGroupNestedRows>
+    )
+  }
   const agents = getAgentCatalog().filter(
     (entry) =>
-      detectedIds?.includes(entry.id) &&
+      detectedIds.includes(entry.id) &&
       normalizeAgentHookWriteTarget(entry.id) === entry.id &&
       isTuiAgentEnabled(entry.id, settings.disabledTuiAgents)
   )
@@ -103,9 +144,8 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
   return (
     <SettingsGroupNestedRows className="pb-3">
       {agents.map((entry) => {
-        const failure = failures.get(entry.id)
-        // A failed install reads as off, so turning the row on is the retry.
-        const checked = !failure && isAgentStatusHooksEnabledForAgent(settings, entry.id)
+        const checked = isAgentStatusHooksEnabledForAgent(settings, entry.id)
+        const failure = checked ? failures.get(entry.id) : undefined
         return (
           <div key={entry.id} className="flex min-h-7 items-start gap-2.5 py-0.5 text-sm">
             <span className="flex h-5 shrink-0 items-center">
@@ -121,7 +161,9 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
                   className="mt-0.5 mb-1.5 flex w-fit max-w-full items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-left text-xs text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" />
-                  <span className="min-w-0">{agentHookFailureLine(failure, t)}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {agentHookFailureLine(failure, t)}
+                  </span>
                   <ChevronRight
                     aria-hidden
                     className="mt-px size-3.5 shrink-0 text-muted-foreground"
@@ -132,7 +174,7 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
             <Switch
               checked={checked}
               aria-label={entry.label}
-              onCheckedChange={(next) => setAgentHookEnabled(entry.id, next)}
+              onCheckedChange={(next) => setAgentHookEnabled({ agent: entry.id, enabled: next })}
             />
           </div>
         )
@@ -142,7 +184,9 @@ function AgentHookRows({ settings }: { settings: GlobalSettings }): React.JSX.El
           status={detailsFailure}
           label={detailsEntry.label}
           onClose={() => setDetails(null)}
-          onTryAgain={() => setAgentHookEnabled(detailsEntry.id, true)}
+          onTryAgain={() =>
+            setAgentHookEnabled({ agent: detailsEntry.id, enabled: true, retry: true })
+          }
         />
       ) : null}
     </SettingsGroupNestedRows>

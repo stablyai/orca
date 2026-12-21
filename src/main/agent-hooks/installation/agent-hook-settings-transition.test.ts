@@ -3,7 +3,10 @@ import { existsSync, mkdtempDisposableSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  AGENT_HOOK_WRITE_TARGETS,
+  isAgentHookInstallFailure
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
@@ -243,7 +246,7 @@ it('returns the saved choice behind blocked startup and lets the CLI write finis
     gate.resolve()
   }
   await startup
-  expect(await saved.hookResult).toEqual([])
+  expect((await saved.hookResult).filter(isAgentHookInstallFailure)).toEqual([])
   expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
   expect(existsSync(join(home.path, '.cursor', 'hooks.json'))).toBe(false)
   writeFileSync(config, 'model = "keep"\n')

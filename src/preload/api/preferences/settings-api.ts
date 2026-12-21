@@ -5,7 +5,7 @@ import type {
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
-import type { AgentHookEnableResult } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -18,8 +18,15 @@ export type SettingsApi = {
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
   /** Desktop only: one row of the Agent status hooks list. */
-  setAgentHookEnabled?: (args: { agent: string; enabled: boolean }) => Promise<void>
-  onAgentHookEnableResult?: (callback: (result: AgentHookEnableResult) => void) => () => void
+  setAgentHookEnabled?: (args: {
+    agent: string
+    enabled: boolean
+    retry?: boolean
+  }) => Promise<void>
+  getAgentHookInstallFailures?: () => Promise<AgentHookInstallStatus[]>
+  onAgentHookInstallFailures?: (
+    callback: (failures: AgentHookInstallStatus[]) => void
+  ) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>
