@@ -1,3 +1,4 @@
+import { redactDialogueText } from '../../../../../shared/agent-conversations/visible-dialogue-redaction'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionHistoryResult } from '../../../../../shared/agent-session/agent-session-wire'
@@ -56,40 +57,6 @@ function safeId(value: string): boolean {
 
 function sameCursor(a: AgentJournalCursor, b: AgentJournalCursor): boolean {
   return a.epoch === b.epoch && a.sequence === b.sequence
-}
-
-function redactedText(words: string): string {
-  if (!words.isWellFormed()) {
-    refused()
-  }
-  return words
-    .replace(
-      /-----BEGIN [^\n]*PRIVATE KEY-----[\s\S]*?-----END [^\n]*PRIVATE KEY-----/g,
-      '[REDACTED]'
-    )
-    .replace(
-      /\b(?:authorization|api[_ -]?key|token|password|secret|cookie)\s*[:=][^\r\n]*/gi,
-      '[REDACTED]'
-    )
-    .replace(/hv[sb]\.[A-Za-z0-9._-]{16,}/g, '[REDACTED]')
-    .replace(/\b(?:sk|pk)-[A-Za-z0-9._-]{20,}/g, '[REDACTED]')
-    .replace(
-      /\b(?:plane_api_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}\b|glpat-[A-Za-z0-9_-]{16,})/g,
-      '[REDACTED]'
-    )
-    .replace(
-      new RegExp(
-        String.raw`(?<![A-Za-z0-9])(?:[A-Za-z0-9]+[_.-])*(?:token|secret|password|passwd|pat|api[_.-]?key|unseal[_.-]?key)(?:[_.-][A-Za-z0-9]+)*"?[\s\p{White_Space}]*[:=][^\r\n]*`,
-        'giu'
-      ),
-      '[REDACTED]'
-    )
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, '[REDACTED]')
-    .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[A-Za-z0-9_-]{8,}/g, '[REDACTED]')
-    .replace(/\b[^\s@]+@[^\s@]+\.[a-z]{2,}\b/gi, '[REDACTED]')
-    .replace(/(?:\+82[- .]?)?\b01[016789][- .]?\d{3,4}[- .]?\d{4}\b/g, '[REDACTED]')
-    .replace(/\b\d{6}-[1-8]\d{6}\b/g, '[REDACTED]')
-    .replace(/\0/g, '')
 }
 
 function isVisible(item: AgentJournalRenderItem): boolean {
@@ -193,7 +160,7 @@ export async function captureVisibleDialogue(sessionId: string, reader: Reader) 
       if (role) {
         visibleProof.set(rowId, digest([role, words]))
       }
-      const text = role ? redactedText(words) : null
+      const text = role ? redactDialogueText(words) : null
       const row: Row = [
         item.sequence,
         item.sequenceIndex ?? 0,

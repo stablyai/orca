@@ -16,6 +16,10 @@ const snapshot = {
     historical_deletions: 'unknown',
     non_visible_journal_integrity: 'not_verified'
   },
+  rows: [
+    [1, 0, 'one', 'user', 'first fixture', null, false],
+    [2, 0, 'two', 'assistant', 'second fixture', null, false]
+  ],
   manifest: {
     complete: true,
     source_count: 2,
@@ -81,6 +85,20 @@ describe('private dialogue artifact pair', () => {
       })
       await expect(readFile(collided)).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await readFile(`${collided}.receipt.json`, 'utf8')).toBe('existing fixture')
+
+      const badText = join(privateParent, 'invalid-content.json')
+      const fakePattern = ['hvs', 'Z'.repeat(24)].join('.')
+      for (const text of [fakePattern, `h\0${fakePattern.slice(1)}`]) {
+        const badSnapshot = {
+          ...snapshot,
+          rows: [[1, 0, 'one', 'user', text, null, false], snapshot.rows[1]]
+        }
+        await expect(writeVisibleDialogueFiles(badText, badSnapshot)).rejects.toThrow(
+          'redaction fixed point'
+        )
+        await expect(readFile(badText)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(readFile(`${badText}.receipt.json`)).rejects.toMatchObject({ code: 'ENOENT' })
+      }
 
       const output = join(privateParent, 'fresh.json')
       await writeVisibleDialogueFiles(output, snapshot)

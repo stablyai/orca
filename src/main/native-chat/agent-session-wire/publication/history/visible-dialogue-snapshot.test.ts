@@ -156,6 +156,18 @@ describe('visible dialogue snapshot', () => {
     expect(snapshot.rows[1][4]).toBe('[REDACTED]\n[REDACTED]\n한글 😺')
     expect(JSON.stringify(snapshot)).not.toContain(vault)
     expect(JSON.stringify(snapshot)).not.toContain(labeled)
+
+    const interruptedPattern = `h\0${vault.slice(1)}`
+    await expect(
+      captureVisibleDialogue('sample-chat', {
+        ...reader,
+        sourceProof: async () => proofRows([['user', interruptedPattern]]),
+        page: async () => ({
+          ok: true,
+          page: page([row('message', 2, 'user', interruptedPattern)], false)
+        })
+      })
+    ).rejects.toThrow('invalid visible text')
   })
 
   it('fails closed when native text was not captured, page replays or output exceeds its cap', async () => {

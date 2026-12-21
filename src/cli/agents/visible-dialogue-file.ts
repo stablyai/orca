@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto'
 import { lstat, open, unlink, type FileHandle } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { isRedactedDialogueText } from '../../shared/agent-conversations/visible-dialogue-redaction'
 import { requirePrivateDialogueOutput } from './private-dialogue-output'
 
 export type VisibleDialogueSnapshot = {
   schema?: string
+  rows?: unknown
   origin?: {
     method?: string
     coverage?: string
@@ -45,6 +47,24 @@ export async function writeVisibleDialogueFiles(output: string, snapshot: Visibl
     snapshot.manifest?.complete !== true
   ) {
     throw new Error('Host did not return a complete, native-verified dialogue snapshot.')
+  }
+  if (
+    !Array.isArray(snapshot.rows) ||
+    snapshot.rows.length !== snapshot.manifest.source_count ||
+    snapshot.rows.some((row: unknown) => {
+      if (!Array.isArray(row) || row.length !== 7) {
+        return true
+      }
+      const role: unknown = row[3]
+      const text: unknown = row[4]
+      return role === null
+        ? text !== null
+        : (role !== 'user' && role !== 'assistant') ||
+            typeof text !== 'string' ||
+            !isRedactedDialogueText(text)
+    })
+  ) {
+    throw new Error('Dialogue output refused: visible text is not at the redaction fixed point.')
   }
   const bytes = Buffer.from(`${JSON.stringify(snapshot)}\n`, 'utf8')
   const file_sha256 = createHash('sha256').update(bytes).digest('hex')
