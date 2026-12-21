@@ -39,5 +39,8 @@ describe('a "Show N more" collapse', () => {
     // hide 49px and 48px under a 57px cap, both less than 3 * 19 = 57px.
     expect(textCollapses(4 * 19 + 3 * 10, 3 * 19, 19)).toBe(false)
     expect(textCollapses(5 * 19 + 10, 3 * 19, 19)).toBe(false)
+    // Just below vs at the 3-line hidden threshold (56px vs 57px hidden).
+    expect(textCollapses(113, 57, 19)).toBe(false)
+    expect(textCollapses(114, 57, 19)).toBe(true)
   })
 })

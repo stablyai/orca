@@ -13,7 +13,7 @@ export function textCollapses(
   clampedHeight: number,
   lineHeight: number,
   minHiddenLines = 3,
-  tolerancePx = 1
+  tolerancePx = 0
 ): boolean {
   if (!(lineHeight > 0) || fullHeight <= clampedHeight) {
     return false
