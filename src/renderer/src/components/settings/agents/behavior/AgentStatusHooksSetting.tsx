@@ -11,7 +11,10 @@ import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentHookRowChecked,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { AgentHookRowState } from '../../../../../../preload/api/preferences/settings-api'
@@ -208,13 +211,8 @@ export function AgentHookRow({
         () => settle(true)
       )
   }
-  // A failed removal leaves hooks on disk; a failed install leaves none.
   const checked =
-    request && !request.failed
-      ? request.command.enabled
-      : failure
-        ? failure.removing
-        : selected && state?.present !== false
+    request && !request.failed ? request.command.enabled : isAgentHookRowChecked(selected, state)
   const saveLine = t(
     'settings.agents.localSaveFailedAgent',
     '{{agent}} settings could not be saved. Try again.',

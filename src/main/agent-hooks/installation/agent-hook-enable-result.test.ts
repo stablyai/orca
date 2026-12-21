@@ -12,11 +12,18 @@ import { join } from 'node:path'
 import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-hook-local-maintenance'
 import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
+import { grokHookService } from '../../grok/hook-service'
+import { jcodeHookService } from '../../jcode/hook-service'
+import { getKiroStandaloneHooksStatus } from '../../kiro/standalone-hooks'
 import { KiroHookService } from '../../kiro/hook-service'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  isAgentHookRowChecked,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
 import {
@@ -259,9 +266,9 @@ describe('agent hook install failures', () => {
     const skipped = outcome({ state: 'skipped', skipReason: 'cli_not_found', detail: null })
     recordAgentHookOutcomes(
       [...skipped, ...outcome({ agent: 'cursor', state: 'installed', detail: null })],
-      false
+      'enable'
     )
-    recordAgentHookOutcomes(skipped, false)
+    recordAgentHookOutcomes(skipped, 'enable')
     stop()
     expect(heard).toEqual([['cursor']])
   })
@@ -318,6 +325,7 @@ describe('hook repairs on disk', () => {
     ])
     vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [cursorHookService.remove()])
     return () => {
+      vi.mocked(installManagedAgentHooks).mockReset()
       vi.mocked(getManagedAgentHookStatuses).mockReset()
       vi.mocked(removeManagedAgentHooks).mockReset()
       vi.unstubAllEnvs()
@@ -325,12 +333,80 @@ describe('hook repairs on disk', () => {
     }
   })
 
+  it('keeps Jcode and Cursor off through retry and restart with their shared scripts intact', async ({
+    onTestFinished
+  }) => {
+    vi.stubEnv('JCODE_HOME', join(home.path, '.jcode'))
+    const { store } = profile(admitted(['jcode', 'cursor']))
+    const agents = ['jcode', 'cursor']
+    const services = [jcodeHookService, cursorHookService]
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async (ids) =>
+      services.map((service) => service.getStatus()).filter(({ agent }) => ids?.includes(agent))
+    )
+    const published: unknown[] = []
+    onTestFinished(
+      onAgentHookOutcomes((_, row) => {
+        if (row) {
+          published.push(row)
+        }
+      })
+    )
+    const off = agents.map((agent) => ({ agent, present: false, failure: undefined }))
+    for (const service of services) {
+      const { agent, state } = service.install()
+      expect(state).toBe('installed')
+      vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [service.remove()])
+      await setAgentHookRow(store, { agent, enabled: false })
+    }
+    expect(store.getSettings().agentHookAdmission).toMatchObject({ selectedHookIds: [] })
+    expect.soft(await readAgentHookRows(store, agents)).toEqual(off)
+    for (const service of services) {
+      const { agent } = service.getStatus()
+      vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [service.remove()])
+      await setAgentHookRow(store, { agent, enabled: false, retry: true })
+      const ext = process.platform === 'win32' ? 'cmd' : 'sh'
+      expect(existsSync(join(home.path, '.orca', 'agent-hooks', `${agent}-hook.${ext}`))).toBe(true)
+    }
+    expect.soft(published).toEqual(off)
+    expect.soft(await readAgentHookRows(store, agents)).toEqual(off)
+    vi.resetModules()
+    const cold = await import('./agent-hook-enable-result')
+    expect(await cold.readAgentHookRows(profile(admitted([])).store, agents)).toEqual(off)
+  })
+
+  it('preserves a Grok startup opt-out through a switch to Terminal until explicitly enabled', async () => {
+    const { store } = profile({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled' },
+      agentDefaultSurface: 'chat'
+    })
+    vi.stubEnv('GROK_HOME', join(home.path, '.grok'))
+    const dir = join(home.path, '.grok', 'hooks')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'orca-status.json')
+    writeFileSync(file, '{}')
+    vi.mocked(installManagedAgentHooks).mockImplementation(async (_, options) => [
+      grokHookService.install(options)
+    ])
+    await reconcileStartupManagedAgentHooks({
+      getSettings: store.getSettings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    const edit = await saveAgentHookEdit(store, { agentDefaultSurface: 'terminal' })
+    expect(await edit.hookResult).toEqual([])
+    expect(readFileSync(file, 'utf8')).toBe('{}')
+    expect(existsSync(`${file}.bak`)).toBe(false)
+    await setAgentHookRow(store, { agent: 'grok', enabled: true })
+    expect(grokHookService.getStatus().state).toBe('installed')
+  })
+
   it('clears failed installs and removals only once Cursor confirms the external repair', async () => {
     const { store } = profile(admitted(['cursor']))
     const { configPath } = cursorHookService.install()
     const good = readFileSync(configPath)
     writeFileSync(configPath, '{')
-    recordAgentHookOutcomes([cursorHookService.install()], false)
+    recordAgentHookOutcomes([cursorHookService.install()], 'enable')
     const read = () => readAgentHookRows(store, ['cursor'])
     expect(await read()).toMatchObject([{ failure: { removing: false } }])
     writeFileSync(configPath, good)
@@ -364,7 +440,7 @@ describe('hook repairs on disk', () => {
     expect(readAgentHookFailures(store.getSettings())).toEqual([])
 
     writeFileSync(configPath, '{')
-    recordAgentHookOutcomes([cursorHookService.remove()], true)
+    recordAgentHookOutcomes([cursorHookService.remove()], 'remove')
     const repaired = '{"version":1,"hooks":{}}'
     writeFileSync(configPath, repaired)
     await setAgentHookRow(store, retry)
@@ -384,7 +460,7 @@ describe('hook repairs on disk', () => {
     const remove = () => removeCodexAccountHooks([active, inactive], async () => status())
     vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [status()])
     vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [await remove()])
-    recordAgentHookOutcomes([await remove()], true)
+    recordAgentHookOutcomes([await remove()], 'remove')
     const read = () => readAgentHookRows(store, ['codex'])
     const retry = { agent: 'codex', enabled: false, retry: true }
     const failed = [{ failure: { removing: true, status: { state: 'error' } } }]
@@ -402,6 +478,35 @@ describe('hook repairs on disk', () => {
     vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [kiro.remove()])
     return kiro
   }
+
+  it('keeps installed Kiro globals on and removable after restart despite a malformed agent', async () => {
+    const { store } = profile(admitted(['kiro']))
+    const kiro = useKiro()
+    const dir = join(home.path, '.kiro', 'agents')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'bad.json'), '{')
+    kiro.install()
+    expect(getKiroStandaloneHooksStatus().state).toBe('installed')
+
+    vi.resetModules()
+    const startup = await import('./managed-agent-hook-startup')
+    const rows = await import('./agent-hook-enable-result')
+    vi.mocked(installManagedAgentHooks).mockImplementation(async () => [kiro.install()])
+    await startup.reconcileStartupManagedAgentHooks({
+      getSettings: store.getSettings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    const [row] = await rows.readAgentHookRows(store, ['kiro'])
+    expect(row).toMatchObject({
+      present: true,
+      failure: { removing: false, status: { detail: 'bad.json is not valid JSON' } }
+    })
+    const selected = isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kiro')
+    expect(isAgentHookRowChecked(selected, row)).toBe(true)
+    await rows.setAgentHookRow(store, { agent: 'kiro', enabled: false })
+    expect(existsSync(getKiroStandaloneHooksStatus().configPath)).toBe(false)
+  })
 
   it('removes known Kiro hooks despite a malformed custom agent', async () => {
     const { store } = profile(admitted([]))
@@ -430,7 +535,7 @@ describe('hook repairs on disk', () => {
       state: 'not_installed',
       detail: expect.stringContaining('parse')
     })
-    recordAgentHookOutcomes([{ ...status, state: 'error' }], true)
+    recordAgentHookOutcomes([{ ...status, state: 'error' }], 'remove')
     const read = () => readAgentHookRows(store, ['kiro'])
     expect(await read()).toMatchObject([{ failure: { removing: true } }])
     await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })

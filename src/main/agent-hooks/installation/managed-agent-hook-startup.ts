@@ -70,7 +70,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      recordAgentHookOutcomes(statuses, false)
+      recordAgentHookOutcomes(statuses, 'automatic')
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -114,7 +114,7 @@ export function startDesktopAgentHooks(host: {
           .then(({ codexHookService }) =>
             recordAgentHookOutcomes(
               [codexStartupOutcome(codexHookService.getStatus(), error)],
-              false
+              'automatic'
             )
           )
           .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))

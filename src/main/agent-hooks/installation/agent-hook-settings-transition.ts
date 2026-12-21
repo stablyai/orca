@@ -140,6 +140,7 @@ export function prepareAgentHookEdit(
   edit: Partial<GlobalSettings>,
   row?: RowCommand
 ) {
+  const explicitEnable = row?.enabled === true || edit.agentStatusHooksEnabled === true
   let before: GlobalSettings | undefined
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {
@@ -190,14 +191,14 @@ export function prepareAgentHookEdit(
         ...options,
         ...(source === 'runtime'
           ? { keepSharedEntries: isWslHostOrcadProcessAsync }
-          : { userInitiated: true })
+          : { userInitiated: explicitEnable })
       })
     }
     if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
       agents.push('hermes')
     }
     return agents.length
-      ? installManagedAgentHooks(result, { ...options, agents, userInitiated: true })
+      ? installManagedAgentHooks(result, { ...options, agents, userInitiated: explicitEnable })
       : []
   }
   return {
@@ -208,7 +209,11 @@ export function prepareAgentHookEdit(
       const removing = change.remove === true || result.agentStatusHooksEnabled === false
       const hookResult = dispatch(previous, result, source).then(
         (statuses) => {
-          recordAgentHookOutcomes(statuses, removing, change.checkLeftover)
+          recordAgentHookOutcomes(
+            statuses,
+            removing ? 'remove' : explicitEnable ? 'enable' : 'automatic',
+            change.checkLeftover
+          )
           return statuses
         },
         (error: unknown) => {
