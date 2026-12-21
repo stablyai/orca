@@ -35,11 +35,11 @@ async function resolveBareWindowsDiscoveryProgram(
   pathEnv: string | undefined,
   signal?: AbortSignal
 ): Promise<string | null> {
-  // Match Process Host: absolute PATH entries only (never search cwd via relative entries),
-  // .com/.exe before shims, and keep explicit extensions literal.
+  // Match Process Host (windows-path-executable.ts): absolute PATH entries only,
+  // native .com/.exe for extensionless bare names, and literal names for explicit extensions.
   const names = EXPLICIT_WINDOWS_EXEC_EXT.test(program)
     ? [program]
-    : [`${program}.com`, `${program}.exe`, `${program}.cmd`, `${program}.bat`]
+    : [`${program}.com`, `${program}.exe`]
   if (!pathEnv) {
     return null
   }
