@@ -8,6 +8,7 @@ import { waitForAgentBrowserSessionExit } from './agent-browser-session-reset'
 import { runOutsideRemoteCliBrowserScope } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { AgentBrowserRecordingKeepalive } from './agent-browser-recording-keepalive'
 import { captureBrowserUseAdmission } from './agent-browser-recording-admission'
+import { runWithoutExpectedPageUrl } from '../../cdp/input/browser-expected-page-url'
 
 export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawProcess {
   protected readonly recordingKeepalive = new AgentBrowserRecordingKeepalive({
@@ -20,11 +21,26 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     captureAdmission: captureBrowserUseAdmission
   })
 
+  protected abstract enqueueDesktopPageWork(
+    sessionName: string,
+    work: () => Promise<void>
+  ): Promise<unknown>
+
   /** Sends the keepalive's chosen command in the page's turn; nothing when `choose` says the take is gone. */
-  protected abstract sendRecordingCommand(
+  private sendRecordingCommand(
     sessionName: string,
     choose: () => readonly string[] | null
-  ): Promise<unknown>
+  ): Promise<unknown> {
+    // The timer inherits the starting command's --expect-url check, which no longer applies.
+    return this.enqueueDesktopPageWork(sessionName, () =>
+      runWithoutExpectedPageUrl(async () => {
+        const args = choose()
+        if (args) {
+          await this.execAgentBrowser(sessionName, [...args])
+        }
+      })
+    )
+  }
 
   async onTabClosed(webContentsId: number): Promise<void> {
     const browserPageId = this.resolveTabIdSafe(webContentsId)

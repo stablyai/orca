@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentBrowserBridge } from '../agent-browser-bridge'
 import { setAgentBrowserUseEnabledResolver } from '../../browser-team-policy'
 import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { runExpectingPageUrl } from '../../cdp/input/browser-expected-page-url'
 import {
   answerAgentBrowserCommands,
   mockBrowserManager,
@@ -205,6 +206,23 @@ it('stops and saves an agent take at its next renewal once Browser Use is turned
   expect([pings(), stops()]).toEqual([0, 1])
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
   expect([pings(), stops()]).toEqual([0, 1])
+})
+
+it('renews a take started with --expect-url after the page navigates', async () => {
+  await startTake()
+  const page = mocks.fromId(100)
+  // Fake timers drop async context, so run them inside the starting command's URL check, as
+  // real timers would.
+  await runExpectingPageUrl(
+    'https://example.com',
+    PAGE,
+    () => [page.getURL()],
+    async () => {
+      await page.loadURL('https://other.test/')
+      await vi.advanceTimersByTimeAsync(IDLE_MS)
+    }
+  )
+  expect(pings()).toBe(1)
 })
 
 it('stops renewing once the page closes', async () => {

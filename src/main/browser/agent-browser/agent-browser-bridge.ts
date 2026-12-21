@@ -256,18 +256,6 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     })
   }
 
-  protected sendRecordingCommand(
-    sessionName: string,
-    choose: () => readonly string[] | null
-  ): Promise<unknown> {
-    return this.enqueueDesktopPageWork(sessionName, async () => {
-      const args = choose()
-      if (args) {
-        await this.execAgentBrowser(sessionName, [...args])
-      }
-    })
-  }
-
   async exec(
     command: string,
     worktreeId?: string,
