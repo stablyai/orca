@@ -127,6 +127,12 @@ also holds its memory the whole time it is hidden.
 
 #### Git plugin updates
 
+In desktop Settings → Plugins, choose **Check for update** on an enabled Git plugin.
+Orca checks the recorded source only on request. A newer release appears on the row and
+in **Updates**. Choose **Update** to install it. If it asks for more access, Orca shows
+the same review as a panel request and keeps the current version until you approve.
+Commit pins have no update action.
+
 An installed Git plugin can show an update action in its desktop panel when
 `orca.host.has('plugin.checkForUpdate')` and `orca.host.has('plugin.requestUpdate')` are both true.
 The host checks the panel's own install and Git source. When

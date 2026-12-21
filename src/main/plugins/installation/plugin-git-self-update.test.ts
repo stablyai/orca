@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
+import { buildPluginList } from '../discovery/plugin-list-projection'
 import { PluginService } from '../plugin-service'
 import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
 import { installStagedPluginTree } from './plugin-install-staging'
@@ -179,6 +180,14 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
       getDevPluginPaths: () => []
     }))
     await plugins.refresh()
+    const projected = await buildPluginList(plugins, await readPluginLockfile(pluginsDir))
+    expect(projected.find((entry) => entry.pluginKey === 'samples.demo')?.source).toMatchObject({
+      kind: 'git',
+      url: 'https://example.com/samples/demo.git',
+      ref: 'v1.0.0',
+      refKind: 'tag',
+      resolvedCommit: '1'.repeat(40)
+    })
     let approvalAvailable = true
     const updater = new PluginGitSelfUpdater({
       service: plugins,

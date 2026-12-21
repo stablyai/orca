@@ -69,7 +69,7 @@ function selfUpdateContext(scope: PluginHostCallScope): {
   const window = callingWindow(scope)
   if (
     !loadSelfUpdater ||
-    !isTrustedUIRenderer(window.webContents) ||
+    !isFullTrustWindowSender(window.webContents) ||
     scope.panel?.surface !== 'panel'
   ) {
     throw new PluginHostCallError(

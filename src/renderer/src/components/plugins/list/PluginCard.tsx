@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BadgeCheck, Check } from 'lucide-react'
+import { ArrowUpCircle, BadgeCheck, Check } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
 import { pluginDisplayPublisher } from '../presentation/plugin-author'
@@ -84,7 +84,16 @@ export function PluginCard({
             tintKey={entry.pluginKey}
           />
         )}
-        {entry.installed ? (
+        {entry.gitCandidateId ? (
+          <Badge variant="dot" className="absolute top-2 left-2 max-w-[calc(100%-1rem)]">
+            <ArrowUpCircle aria-hidden="true" />
+            <span className="truncate">
+              {t('plugins.gitUpdate.available', 'Update available ({{version}})', {
+                version: entry.updateVersion
+              })}
+            </span>
+          </Badge>
+        ) : entry.installed ? (
           // Why on the art: the first thing a scan of the grid hits, readable over any cover.
           <Badge variant="dot" data-plugin-installed-badge="" className="absolute top-2 left-2">
             <Check className="text-status-success" aria-hidden="true" />

@@ -15,6 +15,7 @@ import { usePluginBrowseRequest } from '../state/use-plugin-browse-request'
 import { usePluginCatalog } from '../state/use-plugin-catalog'
 import { usePluginHoverPrefetch } from '../state/use-plugin-hover-prefetch'
 import { usePluginInstallAction } from '../state/use-plugin-install-action'
+import { usePluginGitUpdates } from '../state/use-plugin-git-updates'
 import { usePluginUpdateDialog } from '../state/use-plugin-update-dialog'
 import { PluginCatalogHighlights } from '../catalog/PluginCatalogHighlights'
 import {
@@ -79,7 +80,7 @@ export function PluginManager({
   plugins,
   pluginsLoading,
   pluginsError,
-  busyPluginKeys,
+  busyPluginKeys: pending,
   handlers,
   onRefreshInstalled,
   onInstalled,
@@ -126,13 +127,10 @@ export function PluginManager({
   })
   const prefetch = usePluginHoverPrefetch(catalog.fetchPreview)
   const orcaVersion = useOrcaVersion()
-  const entries = usePluginManagerEntries(
-    plugins,
-    catalog.listings,
-    catalog.sources,
-    orcaVersion,
-    t
-  )
+  const updateDialog = usePluginUpdateDialog()
+  const git = usePluginGitUpdates(updateDialog.open)
+  const busyPluginKeys = git.busy.size ? new Set([...pending, ...git.busy]) : pending
+  const entries = usePluginManagerEntries(plugins, catalog, orcaVersion, git.updates, t)
   const allEntries = [...entries.installed, ...entries.available]
   const query = search.trim()
   const filterSize = pluginFilterSize(listFilter)
@@ -150,12 +148,12 @@ export function PluginManager({
   // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
   const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
   const browsing = !openKey && (filter === 'all' || filter === 'available')
-  const updateDialog = usePluginUpdateDialog()
+  const catalogUpdates = updates.filter((entry) => entry.installed?.source?.kind === 'marketplace')
   const rowHandlers: InstalledRowHandlers = {
     ...handlers,
     onOpen: openEntry,
     onViewLogs: openEntry,
-    onCheckUpdate: (entry) => updateDialog.open([entry])
+    onCheckUpdate: (entry, intent) => void git.run(entry, intent)
   }
   const cardHandlers: CatalogCardHandlers = {
     install,
@@ -337,8 +335,9 @@ export function PluginManager({
         }
         toolbar={
           <PluginListToolbar
-            updateCount={filter === 'updates' ? updates.length : 0}
-            onUpdateAll={() => updateDialog.open(updates)}
+            updateCount={filter === 'updates' ? catalogUpdates.length : 0}
+            hasGitUpdates={updates.length > catalogUpdates.length}
+            onUpdateAll={() => updateDialog.open(catalogUpdates)}
             filter={listFilter}
             sources={catalog.sources}
             onFilterChange={setListFilter}

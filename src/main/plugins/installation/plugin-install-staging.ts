@@ -10,7 +10,7 @@ import {
   type PluginManifestWithPublisher
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { withPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { identityPublisher, type PluginInstallIdentity } from './plugin-install-publisher'
 import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { pluginManifestCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
@@ -83,15 +83,6 @@ async function readInstallManifest(
   return { ok: true, manifest: parsed.manifest }
 }
 
-/** Who names the install: a listing's exact key, or a publisher derived from the source. */
-export type PluginInstallIdentity = { pluginKey: string } | { publisher: string }
-
-function identityPublisher(identity: PluginInstallIdentity): string {
-  return 'pluginKey' in identity
-    ? (splitQualifiedPluginKey(identity.pluginKey)?.publisher ?? '')
-    : identity.publisher
-}
-
 /** Preview and install share tree verification so reviewed bytes obey install policy. */
 export async function inspectPluginInstallTree(input: {
   rootDir: string
@@ -152,9 +143,8 @@ export async function installStagedPluginTree(input: {
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
   /** Bytes approved at staging; refuse before copying if the source changed. */
-  expectedContentHash?: string
-  blockedPluginReason?: (pluginKey: string) => string | null
   expectedContent?: { pluginKey: string; contentHash: string }
+  blockedPluginReason?: (pluginKey: string) => string | null
   canReplace?: (previous: PluginLockEntry | undefined) => boolean
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
@@ -173,17 +163,15 @@ export async function installStagedPluginTree(input: {
     return sourceInspection
   }
   if (
-    input.expectedContentHash !== undefined &&
-    sourceInspection.contentHash !== input.expectedContentHash
-  ) {
-    return { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
-  }
-  if (
     input.expectedContent &&
     (input.expectedContent.pluginKey !== sourceInspection.pluginKey ||
       input.expectedContent.contentHash !== sourceInspection.contentHash)
   ) {
-    return { ok: false, error: PLUGIN_INSTALL_CANDIDATE_CHANGED }
+    const error =
+      input.source.kind === 'local-path'
+        ? 'the plugin folder changed while it was being installed; run again'
+        : PLUGIN_INSTALL_CANDIDATE_CHANGED
+    return { ok: false, error }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {

@@ -19,6 +19,11 @@ import { pluginDisplayNameFromKey } from './plugin-display-name'
 import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
 import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
 import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import {
+  canCheckGitUpdate,
+  currentGitCandidate,
+  type CheckedGitUpdate
+} from '../state/plugin-git-updates'
 import type { Translate } from '../../../i18n/use-translate'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
@@ -34,13 +39,14 @@ export type PluginListEntry = {
   types: readonly PluginCatalogType[]
   /** Oldest Orca the catalog release supports, e.g. "1.6.0". */
   minimumOrca: string | null
-  /** A newer catalog version than the installed one that this Orca can run, if any. */
+  /** A compatible catalog release or a checked Git candidate. */
   updateVersion: string | null
   /** Catalog release to reinstall over an installed copy that can't load: same version, other bytes. */
   reinstallVersion?: string | null
   /** Every catalog that lists this plugin, for filtering by catalog. */
   catalogIds: readonly string[]
-  /** The listing comes from the catalog this plugin was installed from, so it can update it. */
+  gitCandidateId?: string
+  /** The installed source supports checking for updates. */
   updatable: boolean
   /** What automatic updates did: the version installed unasked, or an update held for review. */
   autoUpdate: PluginEntryAutoUpdate
@@ -162,14 +168,18 @@ export function pluginListEntryFromInstalled(
   {
     catalogIds = [],
     orcaVersion = null,
+    gitUpdates,
     autoUpdates = null
   }: {
     catalogIds?: readonly string[]
     orcaVersion?: string | null
+    gitUpdates?: ReadonlyMap<string, CheckedGitUpdate> | null
     autoUpdates?: PluginAutoUpdateState | null
   } = {}
 ): PluginListEntry {
-  const updateVersion = newerCatalogVersion(plugin, listing, orcaVersion)
+  const git = gitUpdates !== null && canCheckGitUpdate(plugin)
+  const candidate = git ? currentGitCandidate(plugin, gitUpdates?.get(plugin.pluginKey)) : null
+  const updateVersion = candidate?.version ?? newerCatalogVersion(plugin, listing, orcaVersion)
   return {
     pluginKey: plugin.pluginKey,
     name: sanitizePluginDisplayText(plugin.name) || pluginDisplayNameFromKey(plugin.pluginKey),
@@ -183,8 +193,9 @@ export function pluginListEntryFromInstalled(
     updateVersion,
     reinstallVersion: updateVersion ? null : reinstallCatalogVersion(plugin, listing, orcaVersion),
     catalogIds,
-    updatable: plugin.source?.kind === 'marketplace' && listing !== null,
-    autoUpdate: entryAutoUpdate(plugin, updateVersion, autoUpdates),
+    gitCandidateId: candidate?.candidateId,
+    updatable: git || (plugin.source?.kind === 'marketplace' && listing !== null),
+    autoUpdate: git ? NO_AUTO_UPDATE : entryAutoUpdate(plugin, updateVersion, autoUpdates),
     installed: plugin,
     listing,
     verifiedSource: installedVerifiedSource(plugin, listing?.marketplaceName ?? null),
@@ -239,10 +250,12 @@ export function buildPluginListEntries(
   {
     sources = [],
     orcaVersion = null,
+    gitUpdates,
     autoUpdates = null
   }: {
     sources?: readonly PluginMarketplaceHostSourceState[]
     orcaVersion?: string | null
+    gitUpdates?: ReadonlyMap<string, CheckedGitUpdate> | null
     autoUpdates?: PluginAutoUpdateState | null
   } = {},
   t?: Translate
@@ -269,6 +282,7 @@ export function buildPluginListEntries(
         const entry = pluginListEntryFromInstalled(plugin, listing, {
           catalogIds: catalogIdsOf(plugin.pluginKey),
           orcaVersion,
+          gitUpdates,
           autoUpdates
         })
         const own = ownCatalog && plugin.source?.marketplace ? listing : null

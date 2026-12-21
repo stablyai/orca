@@ -11,12 +11,12 @@ import {
 import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { readPluginVmRecipeIdentities } from '../contributions/plugin-vm-recipe-identities'
 import { checkoutPluginGitSource } from './plugin-git-repository'
+import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 import {
-  declaredPublisher,
-  installedPublisherFor,
+  inspectPluginInstallTree,
+  installStagedPluginTree,
   type PluginInstallResult
-} from './plugin-install'
-import { inspectPluginInstallTree, installStagedPluginTree } from './plugin-install-staging'
+} from './plugin-install-staging'
 import { serializePluginMutation } from './plugin-mutation-queue'
 
 /** Bytes downloaded and verified but not installed yet, so approval can be decided first. */
@@ -152,7 +152,7 @@ export async function stagePluginLocalInstall(input: {
           source: { kind: 'local-path', path: input.path },
           resolvedCommit: null,
           identity: { publisher },
-          expectedContentHash: staged.contentHash,
+          expectedContent: staged,
           blockedPluginReason: input.blockedPluginReason
         })
       ),

@@ -139,6 +139,9 @@ export type PluginHostListEntry = {
     reference: string
     /** Structured install location; absent on older hosts and non-Git installs. */
     url?: string
+    /** Direct Git installs only. An empty ref tracks the default branch. */
+    ref?: string
+    refKind?: 'branch' | 'tag'
     path?: string
     /** The catalog's repository claim for this release; not verified authorship. */
     authorRepository?: string

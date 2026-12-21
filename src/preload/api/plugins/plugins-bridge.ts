@@ -127,6 +127,8 @@ export const pluginsApi = {
   getAutoUpdateState: () => ipcRenderer.invoke('plugins:getAutoUpdateState'),
   takeRequiredPluginFailures: () => ipcRenderer.invoke('plugins:takeRequiredPluginFailures'),
   takeUpdateReviewNotices: () => ipcRenderer.invoke('plugins:takeUpdateReviewNotices'),
+  checkGitUpdate: (args) => ipcRenderer.invoke('plugins:checkGitUpdate', args),
+  requestGitUpdate: (args) => ipcRenderer.invoke('plugins:requestGitUpdate', args),
   onGitUpdateReview: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, review: PluginGitUpdateReview): void =>
       callback(review)

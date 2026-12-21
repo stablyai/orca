@@ -47,7 +47,10 @@ import type { PluginStatusBarOverrides } from '../../../shared/plugins/contribut
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
-import type { PluginSelfUpdateRequest } from '../../../shared/plugins/workers/plugin-host-api-self-update'
+import type {
+  PluginSelfUpdateCheck,
+  PluginSelfUpdateRequest
+} from '../../../shared/plugins/workers/plugin-host-api-self-update'
 
 export type PluginHostLogLine = {
   ts: number
@@ -167,6 +170,7 @@ export type PluginUpdateReviewPreview = Pick<
   | 'bundled'
   | 'accessGrowth'
   | 'repositoryMoved'
+  | 'authorRepository'
 > &
   Partial<Pick<PluginMarketplaceHostInstallPreview, 'marketplaceName' | 'marketplaceCommit'>>
 
@@ -290,6 +294,11 @@ export type PluginsApi = {
   getAutoUpdateState: () => Promise<PluginAutoUpdateState>
   /** Held updates not yet told to the user, each returned once per version; never approves. */
   takeUpdateReviewNotices: () => Promise<PluginUpdateReviewNotice[]>
+  checkGitUpdate?: (args: { pluginKey: string }) => Promise<PluginSelfUpdateCheck>
+  requestGitUpdate?: (args: {
+    pluginKey: string
+    candidateId: string
+  }) => Promise<PluginSelfUpdateRequest>
   onGitUpdateReview?: (callback: (review: PluginGitUpdateReview) => void) => () => void
   decideGitUpdateReview?: (args: {
     reviewId: string

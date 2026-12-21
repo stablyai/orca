@@ -35167,6 +35167,13 @@
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
     },
+    "gitUpdate": {
+      "available": "Update available ({{version}})",
+      "current": "{{name}} is up to date.",
+      "checkFailed": "Couldn’t check for updates to {{name}}.",
+      "updateFailed": "Couldn’t update {{name}}. Check for updates again.",
+      "catalogOnly": "Update catalog plugins…"
+    },
     "gitUpdateReview": {
       "changed": "The plugin or update changed. Check for updates again.",
       "busy": "The plugin is busy. Try again.",

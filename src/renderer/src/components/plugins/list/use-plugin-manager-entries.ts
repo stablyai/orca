@@ -9,9 +9,15 @@ type EntryOptions = NonNullable<Parameters<typeof buildPluginListEntries>[2]>
 /** Installed and catalog entries for the plugin manager, installed ones needing attention first. */
 export function usePluginManagerEntries(
   plugins: Parameters<typeof buildPluginListEntries>[0],
-  listings: Parameters<typeof buildPluginListEntries>[1],
-  sources: EntryOptions['sources'],
+  {
+    listings,
+    sources
+  }: {
+    listings: Parameters<typeof buildPluginListEntries>[1]
+    sources: EntryOptions['sources']
+  },
   orcaVersion: EntryOptions['orcaVersion'],
+  gitUpdates: EntryOptions['gitUpdates'],
   t: Translate
 ): ReturnType<typeof buildPluginListEntries> {
   const autoUpdated = usePluginAutoUpdatesStore((state) => state.updated)
@@ -23,6 +29,7 @@ export function usePluginManagerEntries(
       {
         sources,
         orcaVersion,
+        gitUpdates,
         autoUpdates: { updated: autoUpdated, needsReview: autoNeedsReview }
       },
       t
@@ -31,5 +38,5 @@ export function usePluginManagerEntries(
       ...built,
       installed: sortByAttention(built.installed, (entry) => Boolean(entry.updateVersion))
     }
-  }, [plugins, listings, sources, orcaVersion, autoUpdated, autoNeedsReview, t])
+  }, [plugins, listings, sources, orcaVersion, gitUpdates, autoUpdated, autoNeedsReview, t])
 }
