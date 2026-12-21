@@ -206,6 +206,7 @@ export function useBotSidebarReorder(
     /** How many rows lead the list pinned. */
     pinnedCount,
     onHandlePointerDown,
-    dropIndicatorY: filing ? null : drag.state.dropIndicatorY
+    // Outside Manual a bot drag only moves out to another window, so it has no reorder gap.
+    dropIndicatorY: canReorder && !filing ? drag.state.dropIndicatorY : null
   }
 }
