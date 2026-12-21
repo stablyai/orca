@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, Link, RefreshCw } from 'lucide-react'
+import { Ellipsis, GitMerge, Link, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -19,7 +19,7 @@ import {
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
 import { useTranslate } from '@/i18n/use-translate'
-import { prStateColor } from './check-presentation'
+import { PullRequestIcon, prStateColor } from './check-presentation'
 import { ReviewIcon as HostedReviewIcon } from '@/components/github/review-status-icon'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
 
@@ -49,6 +49,7 @@ export function ChecksPanelReviewHeader({
   const t = useTranslate()
   const reviewNumberLabel = review.provider === 'gitlab' ? `!${review.number}` : `#${review.number}`
   const isQueued = review.state === 'open' && review.inMergeQueue === true
+  const ReviewIcon = review.provider === 'gitlab' ? GitMerge : PullRequestIcon
   const { providerName: reviewHostLabel, shortLabel: reviewShortLabel } = localizedHostedReviewCopy(
     resolveSupportedHostedReviewCopyProvider(review.provider),
     t
@@ -72,12 +73,16 @@ export function ChecksPanelReviewHeader({
 
   return (
     <div className="flex items-center gap-2">
-      <HostedReviewIcon
-        review={review}
-        className="size-4 shrink-0"
-        showChecks={false}
-        aria-hidden="true"
-      />
+      {isQueued ? (
+        <HostedReviewIcon
+          review={review}
+          className="size-4 shrink-0"
+          showChecks={false}
+          aria-hidden="true"
+        />
+      ) : (
+        <ReviewIcon className="size-4 text-muted-foreground shrink-0" />
+      )}
       <button
         type="button"
         className="rounded px-0.5 text-[12px] font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
