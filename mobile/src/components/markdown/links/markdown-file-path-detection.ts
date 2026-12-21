@@ -1,6 +1,7 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
 import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import { parseNativeChatLineFragment } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
@@ -128,6 +129,12 @@ export function splitFilePathLineSuffix(pathText: string): {
   if (/^file:\//i.test(pathText)) {
     const fileUri = parseTerminalFileUriDestination(pathText)
     if (fileUri) {
+      const hashIndex = pathText.indexOf('#')
+      const fragment =
+        hashIndex === -1 ? null : parseNativeChatLineFragment(pathText.slice(hashIndex + 1))
+      if (fragment) {
+        return { path: fileUri.pathText, line: fragment.line, column: fragment.column }
+      }
       return { path: fileUri.pathText, line: fileUri.line, column: fileUri.column }
     }
   }

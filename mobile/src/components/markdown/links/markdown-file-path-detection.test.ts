@@ -95,11 +95,12 @@ describe('detectFilePathSegments', () => {
     ])
     expect(
       linkedPaths(
-        'Open file:///tmp/name%3A123 and file:///tmp/name%3A123:42:7 and file:///tmp/name%3A123#L12'
+        'Open file:///tmp/name%3A123 and file:///tmp/name%3A123:42:7 and file:///tmp/name%3A123#L12 and file:///tmp/name%3A123#line-12'
       ).map(splitFilePathLineSuffix)
     ).toEqual([
       { path: '/tmp/name:123', line: null, column: null },
       { path: '/tmp/name:123', line: 42, column: 7 },
+      { path: '/tmp/name:123', line: 12, column: null },
       { path: '/tmp/name:123', line: 12, column: null }
     ])
     expect(
@@ -180,8 +181,11 @@ describe('isFilePathCodeSpan', () => {
 
     const encodedColonUri = 'file:///tmp/name%3A123'
     const encodedColonLineUri = 'file:///tmp/name%3A123#L12'
+    const lineAliasUri = 'file:///tmp/a.ts#line-12'
+    const encodedColonLineAliasUri = 'file:///tmp/name%3A123#line-12'
+    const lineAliasOverrideUri = 'file:///tmp/name%3A123:10#line12C4'
     const tree = parseMobileMarkdownTree(
-      `[Demo mock](${demoMock}), <${demoMock}>, [Encoded](${encodedColonUri}), and [Encoded line](${encodedColonLineUri})`,
+      `[Demo mock](${demoMock}), <${demoMock}>, [Encoded](${encodedColonUri}), [Encoded line](${encodedColonLineUri}), [Source](${lineAliasUri}), [Encoded alias](${encodedColonLineAliasUri}), and [Override](${lineAliasOverrideUri})`,
       false
     )
     const paragraph = tree.children[0]
@@ -190,7 +194,15 @@ describe('isFilePathCodeSpan', () => {
       paragraph?.type === 'paragraph'
         ? paragraph.children.flatMap((child) => (child.type === 'link' ? [child.url] : []))
         : []
-    expect(hrefs).toEqual([demoMock, demoMock, encodedColonUri, encodedColonLineUri])
+    expect(hrefs).toEqual([
+      demoMock,
+      demoMock,
+      encodedColonUri,
+      encodedColonLineUri,
+      lineAliasUri,
+      encodedColonLineAliasUri,
+      lineAliasOverrideUri
+    ])
     expect(
       hrefs.map((href) => {
         const route = routeMarkdownHref(href)
@@ -203,7 +215,10 @@ describe('isFilePathCodeSpan', () => {
       { path: '/workspace/demo/mock.html', line: null, column: null },
       { path: '/workspace/demo/mock.html', line: null, column: null },
       { path: '/tmp/name:123', line: null, column: null },
-      { path: '/tmp/name:123', line: 12, column: null }
+      { path: '/tmp/name:123', line: 12, column: null },
+      { path: '/tmp/a.ts', line: 12, column: null },
+      { path: '/tmp/name:123', line: 12, column: null },
+      { path: '/tmp/name:123', line: 12, column: 4 }
     ])
   })
 })
