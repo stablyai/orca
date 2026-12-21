@@ -9,6 +9,7 @@ import {
   rmSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import type * as NodeFs from 'node:fs'
@@ -22,6 +23,7 @@ vi.mock('node:fs', async (original) => {
     ...fs,
     linkSync: vi.fn(fs.linkSync),
     lstatSync: vi.fn(fs.lstatSync),
+    mkdirSync: vi.fn(fs.mkdirSync),
     readFileSync: vi.fn(fs.readFileSync),
     renameSync: vi.fn(fs.renameSync),
     unlinkSync: vi.fn(fs.unlinkSync)
@@ -185,101 +187,116 @@ describe('Claude profile namespace', () => {
     )
   })
 
-  it('preserves higher cleanupVersion, supports uncontended missing-home recreation, and rejects invalid/ENOTSUP', () => {
+  it('enforces cleanupVersion, missing-home recreation, races, and lock/held/symlink safety', () => {
     const [dir, userHome] = [root(), root()]
     const profile = describeClaudeProfile(dir, 'a', local)
-    const marker = claudeProfileMarkerPath(profile)
+    const [marker, lockP] = [
+      claudeProfileMarkerPath(profile),
+      `${claudeProfileMarkerPath(profile)}.lock`
+    ]
     const prep = () => prepareClaudeProfileDirectory(dir, profile, userHome)
     const rdJ = () => JSON.parse(readFileSync(marker, 'utf8'))
     const wrJ = (v: unknown) => writeFileSync(marker, `${JSON.stringify(v)}\n`)
+    const rmH = () => rmSync(profile.home, { recursive: true, force: true })
     const meta = (p: ReturnType<typeof prep>) => [
       p.firstSetup,
       p.cleanupVersion,
       p.eligibleForCleanup
     ]
+    const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
     const unv = { version: 1, accountId: 'a', runtime: 'host' }
-    const future = { ...unv, cleanupVersion: 2 }
-
+    const v2 = { ...unv, cleanupVersion: 2 }
     const fresh = prep()
-    expect(meta(fresh)).toEqual([true, null, false])
     fresh.markSetUp()
-    expect(rdJ().cleanupVersion).toBe(CLAUDE_PROFILE_CLEANUP_VERSION)
-
-    for (const seed of [unv, { ...unv, cleanupVersion: 1 }]) {
-      wrJ(seed)
-      rmSync(profile.home, { recursive: true, force: true })
-      const rec = prep()
-      expect([meta(rec), existsSync(profile.home)]).toEqual([[true, null, false], true])
-      rec.markSetUp()
-      expect(rdJ().cleanupVersion).toBe(1)
-    }
-
-    wrJ(unv)
-    const eligible = prep()
-    expect(meta(eligible)).toEqual([false, null, true])
-    wrJ(future)
-    eligible.markSetUp(1)
-    expect(rdJ()).toEqual(future)
-
-    rmSync(profile.home, { recursive: true, force: true })
-    const recreated = prep()
-    expect(meta(recreated)).toEqual([true, 2, false])
-    recreated.markSetUp()
-    expect(rdJ()).toEqual(future)
-
-    wrJ(unv)
-    const enotsup = prep()
-    vi.mocked(linkSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' })
-    })
-    expect(() => enotsup.markSetUp(1)).toThrow('unsupported')
-    expect(rdJ()).toEqual(unv)
-
-    const prepared = prep()
-    rmSync(profile.home, { recursive: true, force: true })
-    mkdirSync(profile.home, { recursive: true })
-    expect(() => prepared.markSetUp(1)).toThrow('identity changed')
-
-    for (const bad of [0, -1, 1.5, '1', null]) {
-      wrJ({ ...future, cleanupVersion: bad })
-      expect(() => prep()).toThrow('cleanup version invalid')
-    }
-  })
-
-  it('uses single-read completed setup and preserves v2 across mid-recreation and mid-publish races', () => {
-    const [dir, userHome] = [root(), root()]
-    const profile = describeClaudeProfile(dir, 'a', local)
-    const marker = claudeProfileMarkerPath(profile)
-    const v2 = { version: 1, accountId: 'a', runtime: 'host', cleanupVersion: 2 }
-    const prep = () => prepareClaudeProfileDirectory(dir, profile, userHome)
-    prep()()
-
+    eq([meta(fresh), rdJ().cleanupVersion], [[true, null, false], CLAUDE_PROFILE_CLEANUP_VERSION])
     vi.mocked(readFileSync).mockClear()
     vi.mocked(lstatSync).mockClear()
     for (let i = 0; i < 10; i++) {
       prep()()
     }
     const mReads = vi.mocked(readFileSync).mock.calls.filter(([p]) => p === marker).length
-    const mhStats = vi
-      .mocked(lstatSync)
-      .mock.calls.filter(([p]) => p === marker || p === profile.home).length
-    expect({ mReads, mhStats }).toEqual({ mReads: 10, mhStats: 30 })
-
-    const realRename = vi.mocked(renameSync).getMockImplementation()!
+    const isMH = (c: unknown[]) => c[0] === marker || c[0] === profile.home
+    eq([mReads, vi.mocked(lstatSync).mock.calls.filter(isMH).length], [10, 30])
+    for (const seed of [unv, { ...unv, cleanupVersion: 1 }]) {
+      wrJ(seed)
+      rmH()
+      const rec = prep()
+      rec.markSetUp()
+      eq(
+        [meta(rec), existsSync(profile.home), rdJ().cleanupVersion],
+        [[true, null, false], true, 1]
+      )
+    }
+    wrJ(unv)
+    const eligible = prep()
+    wrJ(v2)
+    eligible.markSetUp(1)
+    eq([meta(eligible), rdJ()], [[false, null, true], v2])
+    rmH()
+    const recreated = prep()
+    recreated.markSetUp()
+    eq([meta(recreated), rdJ()], [[true, 2, false], v2])
+    wrJ(unv)
+    const enotsup = prep()
+    vi.mocked(linkSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' })
+    })
+    expect(() => enotsup.markSetUp(1)).toThrow('unsupported')
+    eq(rdJ(), unv)
+    const lockCheck = prep()
+    writeFileSync(lockP, 'sentinel-file')
+    utimesSync(lockP, 0, 0)
+    expect(() => lockCheck.markSetUp(2)).toThrow('locked')
+    eq(readFileSync(lockP, 'utf8'), 'sentinel-file')
+    rmSync(lockP)
+    mkdirSync(lockP)
+    writeFileSync(join(lockP, 'keep'), 'sentinel-dir')
+    utimesSync(lockP, 0, 0)
+    expect(() => lockCheck.markSetUp(2)).toThrow('locked')
+    eq(readFileSync(join(lockP, 'keep'), 'utf8'), 'sentinel-dir')
+    rmSync(lockP, { recursive: true })
+    const realRen = vi.mocked(renameSync).getMockImplementation()!
+    vi.mocked(renameSync).mockImplementationOnce((a, b) => {
+      rmSync(lockP, { recursive: true })
+      mkdirSync(lockP)
+      return realRen(a, b)
+    })
+    lockCheck.markSetUp(2)
+    eq(existsSync(lockP), true)
+    rmSync(lockP, { recursive: true })
+    rmSync(marker, { force: true })
+    writeFileSync(`${marker}.held`, `${JSON.stringify(v2)}\n`)
+    const heldPrep = prep()
+    heldPrep.markSetUp(1)
+    eq([heldPrep.cleanupVersion, rdJ(), existsSync(`${marker}.held`)], [2, v2, false])
     const injectV2 = () =>
-      vi.mocked(renameSync).mockImplementationOnce((from, to) => {
-        writeFileSync(marker, `${JSON.stringify(v2)}\n`)
-        return realRename(from, to)
-      })
-    rmSync(profile.home, { recursive: true, force: true })
+      vi.mocked(renameSync).mockImplementationOnce((a, b) => (wrJ(v2), realRen(a, b)))
+    wrJ(unv)
+    rmH()
     injectV2()
     prep()()
-    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(v2)
-
-    writeFileSync(marker, `${JSON.stringify({ version: 1, accountId: 'a', runtime: 'host' })}\n`)
-    const prepared = prep()
+    eq(rdJ(), v2)
+    wrJ(unv)
+    const raced = prep()
     injectV2()
-    prepared.markSetUp(1)
-    expect(JSON.parse(readFileSync(marker, 'utf8'))).toEqual(v2)
+    raced.markSetUp(1)
+    eq(rdJ(), v2)
+    const prepared = prep()
+    rmH()
+    mkdirSync(profile.home, { recursive: true })
+    expect(() => prepared.markSetUp(1)).toThrow('identity changed')
+    rmH()
+    const outside = root()
+    const realMk = vi.mocked(mkdirSync).getMockImplementation()!
+    vi.mocked(mkdirSync).mockImplementationOnce((p, o) => {
+      symlinkSync(outside, profile.home, 'junction')
+      return realMk(p, o)
+    })
+    expect(() => prep()).toThrow('link')
+    rmH()
+    for (const bad of [0, -1, 1.5, '1', null]) {
+      wrJ({ ...v2, cleanupVersion: bad })
+      expect(() => prep()).toThrow('cleanup version invalid')
+    }
   })
 })

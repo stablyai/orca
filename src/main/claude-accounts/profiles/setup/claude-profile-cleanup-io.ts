@@ -1,138 +1,127 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
 import * as fsp from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { runKeyedSerializedOperation as runKeyed } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { isDefinitiveAbsence as isMiss } from '../../../../shared/errors/definitive-filesystem-absence'
 import * as br from '../../../../shared/file-content/node-bounded-file-reader'
 import * as ex from '../../../filesystem/exclusive-move-helper'
-import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
-import { linkWithoutReplacing } from '../../../filesystem/link-without-replacing'
+import { withFileTransactionLock as withLock } from '../../../filesystem/file-transaction-lock'
+import { linkWithoutReplacing as linkNew } from '../../../filesystem/link-without-replacing'
+import * as mk from '../claude-profile-marker'
 import * as paths from '../claude-profile-paths'
-import { ClaudeProfileSurfaceError, type ClaudeProfileWarningCode } from '../claude-profile-report'
+import { ClaudeProfileSurfaceError as SurfErr } from '../claude-profile-report'
 import * as flt from './claude-profile-legacy-filter'
-import { CLEANUP_MAX_BYTES, isPresent, SURFACES } from './claude-profile-cleanup-schema'
+import * as sch from './claude-profile-cleanup-schema'
 
 export * from './claude-profile-cleanup-schema'
-type TxDirIds = { parentDir: string; parentId: string; dir: string; dirId: string }
-export type OwnedTxIdentity = TxDirIds & { session?: { held: () => boolean } }
-type PubRes = 'written' | 'preserved-higher' | 'unchanged'
-const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
-const isReg = (s: BigIntStats) => s.isFile() && !s.isSymbolicLink() && s.nlink === 1n
-const idOf = (s: BigIntStats) => `${s.dev}:${s.ino}`
-const meta = (s: BigIntStats) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
-const absentNull = (e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e))
-const statNull = (p: string) => fsp.lstat(p, { bigint: true }).catch(absentNull)
-const errCode = (e: unknown) => (typeof e === 'object' && e && 'code' in e ? String(e.code) : '')
-const isWin = process.platform === 'win32'
-const noFlw = (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
-const READ_FLAGS = constants.O_RDONLY | (isWin ? 0 : noFlw)
-const HOLD_MAP = { unlinked: 'retired', absent: 'absent', mismatch: 'conflict' } as const
-const markerQueues = new Map<string, Promise<void>>()
-const queueKey = (p: string) => (isWin ? resolve(p).toLowerCase() : resolve(p))
-const exactBase = (p: string) => fsp.realpath(p).then((r) => basename(r) === basename(p))
-const [swallow, rand] = [() => {}, () => randomBytes(6).toString('hex')]
-type Code = ClaudeProfileWarningCode
+type Prof = paths.ClaudeProfileDescriptor
+type TxIds = { parentDir: string; parentId: string; dir: string; dirId: string }
+type TxSes = { held: () => boolean; move?: ex.ExclusiveMoveSession['move'] }
+export type OwnedTxIdentity = TxIds & { session?: TxSes; retireDir?: string; retireDirId?: string }
 type OpenOpts = { program?: string; spawn?: PipedProcessSpawner }
-export const createTxId = (): string => randomBytes(16).toString('hex')
-export const surfErr = (c: Code, m: string) => new ClaudeProfileSurfaceError(c, m)
-function must(ok: boolean, c: Code, m: string): asserts ok {
-  if (!ok) {
-    throw surfErr(c, m)
-  }
-}
-export function slotsFor(home: string, dir: string, s: flt.LegacySurface) {
-  const [p, y] = [s === 'settings.json' ? 's0' : 's1', s.replace('.json', '-sync.json')]
-  const at = (n: string) => join(dir, `${p}-${n}`)
-  const sync = join(dirname(home), y)
-  return [join(home, s), at('stage'), at('hold'), sync, at('sync-stage'), at('sync-hold')] as const
-}
+type VFn = (q: string) => Promise<boolean>
+type PubOpts = { profile: Prof; cleanupVersion: number; expectedHomeIdentity?: string }
+type RetOpts = OwnedTxIdentity & { txPath: string; txFileId: string }
+const { isFile: isF, idOf, errCode } = mk
+const req: typeof mk.req = mk.req
+const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
+const isReg = (s: BigIntStats) => isF(s) && s.nlink === 1n
+const meta = (s: BigIntStats) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
+const absNull = (e: unknown) => (isMiss(e) ? null : Promise.reject(e))
+const statNull = (p: string) => fsp.lstat(p, { bigint: true }).catch(absNull)
+const [isWin, swallow] = [process.platform === 'win32', () => {}]
+const noFlw = isWin ? 0 : (constants.O_NOFOLLOW ?? 0)
+const READ_FLAGS = constants.O_RDONLY | (isWin ? 0 : (constants.O_NONBLOCK ?? 0) | noFlw)
+const WX_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFlw
+const markerQueues = new Map<string, Promise<void>>()
+const isCanon = (p: string) => isAbsolute(p) && !p.includes('\0') && resolve(p) === p
+const dirId = (d: string) => assertRealDir(d).catch(() => '')
 export async function assertRealDir(dir: string): Promise<string> {
   const st = await fsp.lstat(dir, { bigint: true })
-  must(st.isDirectory() && !st.isSymbolicLink(), 'retained-conflict', 'Not a real directory')
+  req(mk.isDir(st), 'retained-conflict', 'Not a real directory')
   return idOf(st)
 }
-export const verifyOwnedTxPaths = (c: OwnedTxIdentity): Promise<boolean> =>
-  dirname(c.dir) !== c.parentDir
-    ? Promise.resolve(false)
-    : Promise.all([assertRealDir(c.parentDir), assertRealDir(c.dir), exactBase(c.dir)])
-        .then(([p, d, ok]) => p === c.parentId && d === c.dirId && ok)
-        .catch(() => false)
-async function moveNoOverwrite(from: string, to: string): Promise<boolean> {
-  const ok = await linkWithoutReplacing(from, to)
-  return (await (ok && fsp.unlink(from).catch(swallow)), ok)
+export async function verifyOwnedTxPaths(c: OwnedTxIdentity): Promise<boolean> {
+  const { parentDir: pd, dir: d, parentId: pi, dirId: di } = c
+  const ok = isCanon(pd) && isCanon(d) && d !== pd && dirname(d) === pd
+  const all = ok ? [assertRealDir(pd), assertRealDir(d), fsp.realpath(pd), fsp.realpath(d)] : []
+  const chk = ([p, x, rp, rd]: string[]) => p === pi && x === di && rp === pd && rd === d
+  return ok ? Promise.all(all).then(chk, () => false) : false
 }
-type UnlinkRes = 'unlinked' | 'absent' | 'mismatch'
-type UnlinkVerify = (q: string) => Promise<boolean>
-async function isolateUnlink(
-  p: string,
-  expId: string,
-  tx?: OwnedTxIdentity,
-  verify?: UnlinkVerify
-): Promise<UnlinkRes> {
+const moveExclusive = async (from: string, to: string) =>
+  (await linkNew(from, to)) && (await fsp.unlink(from).catch(absNull), true)
+async function isolateUnlink(p: string, id: string, tx?: OwnedTxIdentity, v?: VFn) {
   const held = () => !tx?.session || tx.session.held()
-  const [qp, qpId] = tx
-    ? [tx.parentDir, tx.parentId]
-    : [dirname(p), await assertRealDir(dirname(p)).catch(() => '')]
-  const okPre = tx
-    ? held() && dirname(p) === tx.dir && basename(p) !== 'tx.lock' && (await verifyOwnedTxPaths(tx))
-    : Boolean(qpId)
-  const pre = okPre ? await statNull(p).catch(() => 'err' as const) : ('err' as const)
-  if (pre === null || pre === 'err' || !isReg(pre) || idOf(pre) !== expId) {
+  const [qp, qpId] = tx ? [tx.parentDir, tx.parentId] : [dirname(p), await dirId(dirname(p))]
+  const okTx = async () => !tx || (held() && (await verifyOwnedTxPaths(tx)))
+  const inTx = tx ? dirname(p) === tx.dir && basename(p) !== 'tx.lock' : Boolean(qpId)
+  const pre = inTx && (await okTx()) ? await statNull(p).catch(() => 'err' as const) : 'err'
+  if (pre === null || pre === 'err' || !isReg(pre) || idOf(pre) !== id) {
     return pre === null ? 'absent' : 'mismatch'
   }
-  const qDir = join(qp, `.retire-${rand()}`)
-  await fsp.mkdir(qDir, { mode: 0o700 })
-  const [qDirId, q] = [await assertRealDir(qDir), join(qDir, 'item')]
-  try {
-    await fsp.rename(p, q)
-  } catch (e) {
-    return (await fsp.rmdir(qDir).catch(swallow), isDefinitiveAbsence(e) ? 'absent' : 'mismatch')
+  const mv = tx?.session?.move && tx.retireDir && tx.retireDirId ? tx.session.move : null
+  const qDir = mv ? tx!.retireDir! : join(qp, `.retire-${randomBytes(6).toString('hex')}`)
+  await (!mv && fsp.mkdir(qDir, { mode: 0o700 }))
+  const [qDirId, q] = [mv ? tx!.retireDirId! : await assertRealDir(qDir), join(qDir, 'item')]
+  const dOk = async () => (await dirId(qp)) === qpId && (await dirId(qDir)) === qDirId
+  const fin = async <R>(r: R) => (await (!mv && fsp.rmdir(qDir).catch(swallow)), r)
+  const r = mv && (await dOk()) ? await mv(p, q) : null
+  if (mv && !r?.ok) {
+    return r?.code === 'ENOENT' ? 'absent' : 'mismatch'
   }
-  const pOk = (await assertRealDir(qp).catch(() => '')) === qpId
-  const dOk = (await assertRealDir(qDir).catch(() => '')) === qDirId
-  const qSt = await statNull(q).catch(() => 'err' as const)
-  const idOk = pOk && dOk && qSt !== null && qSt !== 'err' && isReg(qSt) && idOf(qSt) === expId
-  const ok = held() && idOk && (!verify || (await verify(q)))
-  await (ok ? fsp.unlink(q) : moveNoOverwrite(q, p).catch(swallow))
-  return (await fsp.rmdir(qDir).catch(swallow), ok ? 'unlinked' : 'mismatch')
+  if (!mv) {
+    const lnk = await linkNew(p, q).catch((e) => (isMiss(e) ? null : false))
+    if (lnk !== true) {
+      return fin(lnk === null ? 'absent' : 'mismatch')
+    }
+    const [d1, q1, p1, tx1] = await Promise.all([dOk(), statNull(q), statNull(p), okTx()])
+    const same = isF(q1) && isF(p1) && idOf(q1) === id && idOf(p1) === id && q1.nlink === 2n
+    if (!d1 || !tx1 || !same || !(await fsp.unlink(p).then(() => true, isMiss))) {
+      const dup = d1 && isF(q1) && isF(p1) && idOf(q1) === idOf(p1) && q1.nlink >= 2n
+      await (dup && fsp.unlink(q).catch(swallow))
+      return fin('mismatch')
+    }
+  }
+  const [d2, q2] = await Promise.all([dOk(), statNull(q).catch(() => null)])
+  const ok = held() && d2 && isF(q2) && q2.nlink === 1n && idOf(q2) === id && (!v || (await v(q)))
+  await (ok ? fsp.unlink(q) : (mv ? mv(q, p) : moveExclusive(q, p)).catch(swallow))
+  return fin(ok ? 'unlinked' : 'mismatch')
 }
-export const unlinkVerifiedOwnedFile = (c: OwnedTxIdentity, p: string, expId: string) =>
-  isolateUnlink(p, expId, c)
-/** Retires tx.json via 0o700 quarantine, (dev,ino) and optional lock-held check; never unlinks tx.lock. */
-export async function retireCompletedCleanupTx(
-  o: OwnedTxIdentity & { txPath: string; txFileId: string }
-): Promise<'retired' | 'absent' | 'refused'> {
+export const unlinkVerifiedOwnedFile = (c: OwnedTxIdentity, p: string, id: string) =>
+  isolateUnlink(p, id, c)
+/** Non-replacing quarantine + (dev,ino)/lock retirement for tx.json; never unlinks tx.lock. */
+export async function retireCompletedCleanupTx(o: RetOpts) {
   const ok = o.txPath === join(o.dir, 'tx.json')
   const r = ok ? await isolateUnlink(o.txPath, o.txFileId, o) : 'mismatch'
-  return r === 'unlinked' ? 'retired' : r === 'absent' ? 'absent' : 'refused'
+  return ({ unlinked: 'retired', absent: 'absent', mismatch: 'refused' } as const)[r]
 }
 export async function openCleanupSession(home: string, opts?: OpenOpts) {
   const [parentDir, dir] = [dirname(home), join(dirname(home), '.cleanup-tx')]
-  const lockPath = join(dir, 'tx.lock')
+  const [lockPath, retireDir] = [join(dir, 'tx.lock'), join(parentDir, '.cleanup-retire')]
   const okE = (e: unknown) => (errCode(e) === 'EEXIST' ? undefined : Promise.reject(e))
   try {
     const [parentId, homeId] = await Promise.all([assertRealDir(parentDir), assertRealDir(home)])
-    await fsp.mkdir(dir, { mode: 0o700 }).catch(okE)
-    const dirId = await assertRealDir(dir)
-    await (!isWin && fsp.chmod(dir, 0o700))
+    await Promise.all([dir, retireDir].map((d) => fsp.mkdir(d, { mode: 0o700 }).catch(okE)))
+    const [dirIdV, retireDirId] = await Promise.all([assertRealDir(dir), assertRealDir(retireDir)])
+    await (!isWin && Promise.all([fsp.chmod(dir, 0o700), fsp.chmod(retireDir, 0o700)]))
     await fsp.open(lockPath, 'wx', 0o600).then((fh) => fh.close(), okE)
     const lSt = await fsp.lstat(lockPath, { bigint: true })
-    must(isReg(lSt), 'retained-conflict', 'Unsafe lock file')
-    const list = SURFACES.flatMap((s) => [...slotsFor(home, dir, s)])
-    const session = await ex.openExclusiveMoveSession({ lockPath, paths: list, ...opts })
-    const ctx = { parentDir, parentId, dir, dirId }
-    return { ...ctx, homeId, lockPath, lockId: idOf(lSt), txPath: join(dir, 'tx.json'), session }
+    req(isReg(lSt), 'retained-conflict', 'Unsafe lock file')
+    const [txPath, rp] = [join(dir, 'tx.json'), join(retireDir, 'item')]
+    const slots = [...sch.SURFACES.flatMap((s) => [...sch.slotsFor(home, dir, s)]), txPath, rp]
+    const session = await ex.openExclusiveMoveSession({ lockPath, paths: slots, ...opts })
+    const ctx = { parentDir, parentId, dir, dirId: dirIdV, retireDir, retireDirId }
+    return { ...ctx, homeId, lockPath, lockId: idOf(lSt), txPath, session }
   } catch (e) {
     const k = e instanceof ex.ExclusiveMoveSessionError ? e.kind : ''
     const c = k === 'busy' ? 'locked' : k === 'unsupported' ? 'cross-filesystem' : 'failed'
-    const msg = e instanceof Error ? e.message : String(e)
-    throw e instanceof ClaudeProfileSurfaceError ? e : surfErr(c, msg)
+    throw e instanceof SurfErr ? e : mk.err(c, e instanceof Error ? e.message : String(e))
   }
 }
-export async function readVerifiedFile(p: string, max = CLEANUP_MAX_BYTES) {
-  const [limit, name] = [Math.min(Math.max(0, max), CLEANUP_MAX_BYTES), basename(p)]
+export async function readVerifiedFile(p: string, max = sch.CLEANUP_MAX_BYTES) {
+  const [limit, name] = [Math.min(Math.max(0, max), sch.CLEANUP_MAX_BYTES), basename(p)]
   await assertRealDir(dirname(p))
   let fh: fsp.FileHandle | undefined
   try {
@@ -140,42 +129,40 @@ export async function readVerifiedFile(p: string, max = CLEANUP_MAX_BYTES) {
     if (!st) {
       return { snap: 'absent' as const }
     }
-    must(isReg(st) && (await exactBase(p)), 'retained-conflict', `Unsafe: ${name}`)
+    const baseOk = await fsp.realpath(p).then((r) => basename(r) === name)
+    req(isReg(st) && baseOk, 'retained-conflict', `Unsafe: ${name}`)
     fh = await fsp.open(p, READ_FLAGS)
     const fSt = await fh.stat({ bigint: true })
-    must(isReg(fSt) && idOf(fSt) === idOf(st), 'retained-conflict', `Unsafe: ${name}`)
+    req(isReg(fSt) && idOf(fSt) === idOf(st), 'retained-conflict', `Unsafe: ${name}`)
     const { buffer } = await br.readNodeFileHandleWithinLimit(fh, limit, { regularFileOnly: true })
     const after = await fsp.lstat(p, { bigint: true })
     const ok = isReg(after) && meta(after) === meta(st) && BigInt(buffer.length) === st.size
-    must(ok, 'locked', `Changed: ${name}`)
+    req(ok, 'locked', name)
     return { raw: buffer, fileId: idOf(st), snap: `${idOf(st)}:${buffer.length}:${sha(buffer)}` }
   } catch (e) {
     const bad = e instanceof br.NodeFileNotRegularError || /^(ELOOP|ENOTDIR)$/.test(errCode(e))
     const msg = e instanceof br.NodeFileReadTooLargeError ? e.message : `Read: ${name}`
-    const c = bad ? 'retained-conflict' : 'unreadable'
-    throw e instanceof ClaudeProfileSurfaceError ? e : surfErr(c, msg)
+    throw e instanceof SurfErr ? e : mk.err(bad ? 'retained-conflict' : 'unreadable', msg)
   } finally {
     await fh?.close()
   }
 }
-export async function verifySlot(p: string, exp: string): Promise<'match' | 'absent' | 'mismatch'> {
-  if (!isPresent(exp)) {
-    const abs = exp === 'absent' && (await statNull(p).catch(() => 'err')) === null
-    return abs ? 'match' : 'mismatch'
+export async function verifySlot(p: string, exp: string) {
+  if (!sch.isPresent(exp)) {
+    return exp === 'absent' && (await statNull(p).catch(() => 1)) === null ? 'match' : 'mismatch'
   }
-  const lim = Math.min(Number(exp.split(':')[2]), CLEANUP_MAX_BYTES)
   const chk = (r: { snap: string }) =>
     r.snap === 'absent' ? 'absent' : r.snap === exp ? 'match' : 'mismatch'
-  return readVerifiedFile(p, lim).then(chk, () => 'mismatch')
+  return readVerifiedFile(p, Number(exp.split(':')[2])).then(chk, () => 'mismatch')
 }
-export async function assertNoSourceAlias(src: string, targetSnap: string): Promise<void> {
-  const st = isPresent(targetSnap) ? await fsp.stat(src, { bigint: true }).catch(() => null) : null
-  must(!st || !targetSnap.startsWith(`${idOf(st)}:`), 'retained-conflict', 'Source/target alias')
+export async function assertNoSourceAlias(src: string, snap: string): Promise<void> {
+  const st = sch.isPresent(snap) ? await fsp.stat(src, { bigint: true }).catch(() => null) : null
+  req(!st || !snap.startsWith(`${idOf(st)}:`), 'retained-conflict', 'Source/target alias')
 }
 const unlinkOwnTemp = (p: string, expId: string) => isolateUnlink(p, expId).catch(swallow)
 export async function writeExclusiveFile(p: string, data: Buffer) {
-  must(data.length <= CLEANUP_MAX_BYTES, 'unreadable', 'Staged settings exceed limit')
-  const fh = await fsp.open(p, 'wx', 0o600)
+  req(data.length <= sch.CLEANUP_MAX_BYTES, 'unreadable', 'Staged settings exceed limit')
+  const fh = await fsp.open(p, WX_FLAGS, 0o600)
   let fileId: string | undefined
   try {
     fileId = idOf(await fh.stat({ bigint: true }))
@@ -189,93 +176,111 @@ export async function writeExclusiveFile(p: string, data: Buffer) {
     throw e
   }
 }
-type CommitFn<T> = (t: string, id: string) => Promise<T>
-async function stageTemp<T>(base: string, data: Buffer, commit: CommitFn<T>): Promise<T> {
-  const tmp = `${base}.${rand()}.tmp`
-  const { fileId } = await writeExclusiveFile(tmp, data)
+async function stageSlot<T>(base: string, data: Buffer, fn: (t: string, id: string) => Promise<T>) {
+  const tmp = `${base}.stage`
+  const retry = async (e: unknown) => {
+    if (errCode(e) === 'EEXIST') {
+      const fh = await fsp.open(tmp, READ_FLAGS).catch(absNull)
+      const st = fh && (await fh.stat({ bigint: true }).finally(() => fh.close().catch(swallow)))
+      const z = (q: string) => statNull(q).then((s) => s?.size === 0n)
+      const empty = !st || (isReg(st) && st.size === 0n)
+      const ok = !st || (empty && (await isolateUnlink(tmp, idOf(st), undefined, z)) !== 'mismatch')
+      if (ok) {
+        return writeExclusiveFile(tmp, data)
+      }
+    }
+    throw e
+  }
+  const { fileId } = await writeExclusiveFile(tmp, data).catch(retry)
   try {
     await (!isWin && fsp.chmod(tmp, 0o600))
-    return await commit(tmp, fileId)
+    return await fn(tmp, fileId)
   } finally {
     await unlinkOwnTemp(tmp, fileId)
   }
 }
 export async function writePrivateJsonAtomic(c: OwnedTxIdentity, p: string, val: unknown) {
   const ok = async () =>
-    must(dirname(p) === c.dir && (await verifyOwnedTxPaths(c)), 'retained-conflict', 'Tx dir')
+    req(dirname(p) === c.dir && (await verifyOwnedTxPaths(c)), 'retained-conflict', 'Tx dir')
   await ok()
   const body = Buffer.from(`${JSON.stringify(val)}\n`, 'utf8')
-  return stageTemp(p, body, async (tmp, id) => (await ok(), await fsp.rename(tmp, p), id))
+  return stageSlot(p, body, async (t, id) => (await ok(), await fsp.rename(t, p), id))
 }
-const verDone = (v: number | null, w: number): PubRes | null =>
-  (v ?? 0) < w ? null : v === w ? 'unchanged' : 'preserved-higher'
+const slotEq = (exp: string) => (q: string) => verifySlot(q, exp).then((r) => r === 'match')
+const verDone = (v: number | null | undefined, w: number) =>
+  (v ?? 0) < w ? null : v === w ? ('unchanged' as const) : ('preserved-higher' as const)
 /** Serialized, downgrade-safe async marker publication that never overwrites a higher version. */
-export async function publishClaudeProfileMarker(opts: {
-  profile: paths.ClaudeProfileDescriptor
-  cleanupVersion: number
-  expectedHomeIdentity?: string
-}): Promise<PubRes> {
+export async function publishClaudeProfileMarker(opts: PubOpts) {
   const { profile: prof, cleanupVersion: cv, expectedHomeIdentity: exp } = opts
-  must(Number.isSafeInteger(cv) && cv >= 1, 'invalid-profile', 'Cleanup version invalid')
+  req(mk.isValidCleanupVersion(cv), 'invalid-profile', 'Cleanup version invalid')
   const check = async () => {
     await assertRealDir(dirname(prof.home))
-    must(!exp || (await assertRealDir(prof.home)) === exp, 'retained-conflict', 'Home changed')
+    req(!exp || (await assertRealDir(prof.home)) === exp, 'retained-conflict', 'Home changed')
   }
   await check()
   const mPath = paths.claudeProfileMarkerPath(prof)
-  const body = Buffer.from(`${paths.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8')
+  const heldPath = `${mPath}.held`
+  const body = Buffer.from(`${mk.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8')
   const readVer = async (p: string) => {
     const cur = await readVerifiedFile(p, 64 * 1024)
     const obj = cur.raw ? flt.parseStrictProfileJson(cur.raw) : null
-    return { cur, live: obj ? paths.validateProfileMarkerObject(obj, prof) : null }
+    return { cur, live: obj ? mk.validateProfileMarkerObject(obj, prof) : null }
   }
-  const swap = async (src: string, want: number, depth = 0): Promise<PubRes> => {
-    const put = async (held: string) => {
-      const h = await readVer(held).catch(() => null)
-      if (!h?.live || depth > 1) {
-        return must(await moveNoOverwrite(held, mPath), 'retained-conflict', 'Restore failed')
+  const recover = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) {
+      const [hs, ms] = await Promise.all([statNull(heldPath), statNull(mPath)])
+      if (!hs) {
+        return
       }
-      const r = await swap(held, h.live.cleanupVersion ?? 0, depth + 1)
-      await (r !== 'written' && h.cur.fileId && unlinkOwnTemp(held, h.cur.fileId))
+      req(isF(hs), 'retained-conflict', 'Unsafe held marker')
+      if (isF(ms) && idOf(ms) === idOf(hs) && hs.nlink >= 2n) {
+        return void (await fsp.unlink(heldPath))
+      }
+      const [h, { cur, live }] = await Promise.all([readVer(heldPath), readVer(mPath)])
+      if (!h.live || (cur.raw && (live?.cleanupVersion ?? 0) >= (h.live.cleanupVersion ?? 0))) {
+        return void (h.cur.fileId && (await unlinkOwnTemp(heldPath, h.cur.fileId)))
+      }
+      const drop = () => isolateUnlink(mPath, cur.fileId!, undefined, slotEq(cur.snap))
+      await (!cur.raw ? linkNew(heldPath, mPath) : drop())
     }
+    throw mk.err('retained-conflict', 'Claude profile marker kept changing')
+  }
+  const mvErr = (e: unknown) => (isMiss(e) ? false : Promise.reject(e))
+  const swap = async (src: string) => {
     for (let i = 0; i < 4; i++) {
-      await (depth === 0 && check())
-      const { cur, live } = await readVer(mPath)
-      const done = live ? verDone(live.cleanupVersion, want) : null
-      if (done) {
-        return done
-      }
-      if (!cur.raw) {
-        if (await moveNoOverwrite(src, mPath)) {
-          return 'written'
-        }
-        continue
-      }
-      const pr = `${src}.p`
-      await ((await linkWithoutReplacing(src, pr)) && fsp.unlink(pr).catch(swallow))
-      const held = `${mPath}.${rand()}.held`
-      if (!(await fsp.rename(mPath, held).then(() => true, absentNull))) {
-        continue
-      }
-      const onErr = async (e: unknown) => (await put(held).catch(swallow), Promise.reject(e))
-      if (
-        (await verifySlot(held, cur.snap)) === 'match' &&
-        (await moveNoOverwrite(src, mPath).catch(onErr))
-      ) {
-        return (await fsp.unlink(held).catch(swallow), 'written')
-      }
-      await put(held)
-    }
-    throw surfErr('retained-conflict', 'Claude profile marker kept changing')
-  }
-  return runKeyedSerializedOperation(markerQueues, queueKey(mPath), () =>
-    withFileTransactionLock(mPath, async () => {
       await check()
+      await recover()
+      const { cur, live } = await readVer(mPath)
+      const done = verDone(live?.cleanupVersion, cv)
+      if (done || (!cur.raw && (await moveExclusive(src, mPath)))) {
+        return done ?? ('written' as const)
+      }
+      if (cur.raw) {
+        req(await linkNew(src, `${src}.p`), 'retained-conflict', 'Probe occupied')
+        await fsp.unlink(`${src}.p`).catch(swallow)
+        if (await moveExclusive(mPath, heldPath).catch(mvErr)) {
+          let pubErr: unknown
+          const okSlot = (await verifySlot(heldPath, cur.snap)) === 'match'
+          if (okSlot && (await moveExclusive(src, mPath).catch((e) => ((pubErr = e), false)))) {
+            return (await unlinkOwnTemp(heldPath, cur.fileId!), 'written' as const)
+          }
+          await recover()
+          if (pubErr) {
+            throw pubErr
+          }
+        }
+      }
+    }
+    throw mk.err('retained-conflict', 'Claude profile marker kept changing')
+  }
+  const run = () =>
+    withLock(mPath, async () => {
+      await check()
+      await recover()
       const { live } = await readVer(mPath)
-      const done = live ? verDone(live.cleanupVersion, cv) : null
-      return done ?? stageTemp(mPath, body, (t) => swap(t, cv))
+      return verDone(live?.cleanupVersion, cv) ?? stageSlot(mPath, body, swap)
     })
-  )
+  return runKeyed(markerQueues, isWin ? resolve(mPath).toLowerCase() : resolve(mPath), run)
 }
 export async function inspectOldDraft(home: string, s: flt.LegacySurface) {
   const b = join(dirname(home), `${s}.provider-cleanup-v1`)
@@ -288,10 +293,9 @@ export async function restoreHold(session: ex.ExclusiveMoveSession, hold: string
   return st === null || (st !== 'bad' && isReg(st) && (await session.move(hold, target)).ok)
 }
 /** Isolate and re-verify held bytes/identity before unlink; mismatches restore as `'conflict'`. */
-export async function retireHold(ctx: OwnedTxIdentity, hold: string, expSnap: string) {
-  const [dev, ino] = expSnap.split(':')
-  const chk = async (q: string) => (await verifySlot(q, expSnap)) === 'match'
-  return !isPresent(expSnap)
-    ? ('absent' as const)
-    : HOLD_MAP[await isolateUnlink(hold, `${dev}:${ino}`, ctx, chk)]
+export async function retireHold(ctx: OwnedTxIdentity, hold: string, exp: string) {
+  const [dev, ino] = exp.split(':')
+  const m = { unlinked: 'retired', absent: 'absent', mismatch: 'conflict' } as const
+  const eq = slotEq(exp)
+  return sch.isPresent(exp) ? m[await isolateUnlink(hold, `${dev}:${ino}`, ctx, eq)] : 'absent'
 }

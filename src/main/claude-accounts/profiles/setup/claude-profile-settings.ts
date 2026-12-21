@@ -32,12 +32,9 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-const ownVal = (o: Record<string, unknown>, k: string): unknown =>
-  Object.hasOwn(o, k) ? o[k] : undefined
-
-function setOwnProperty(obj: Record<string, unknown>, key: string, value: unknown): void {
+const ownVal = (o: Record<string, unknown>, k: string) => (Object.hasOwn(o, k) ? o[k] : undefined)
+const setOwnProperty = (obj: Record<string, unknown>, key: string, value: unknown) =>
   Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true })
-}
 
 export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')

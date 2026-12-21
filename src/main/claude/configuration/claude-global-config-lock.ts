@@ -68,12 +68,8 @@ export function withClaudeGlobalConfigLock<T>(
 }
 
 /** Acquire primary (`.claude.json`) strictly before legacy (`.config.json`). */
-export function withClaudeGlobalConfigLocks<T>(
-  primaryFile: string,
-  legacyFile: string,
-  edit: () => Promise<T>
-): Promise<T | 'locked'> {
-  return lockKey(primaryFile) === lockKey(legacyFile)
-    ? withClaudeGlobalConfigLock(primaryFile, edit)
-    : withClaudeGlobalConfigLock(primaryFile, () => withClaudeGlobalConfigLock(legacyFile, edit))
+export function withClaudeGlobalConfigLocks<T>(p: string, l: string, edit: () => Promise<T>) {
+  return lockKey(p) === lockKey(l)
+    ? withClaudeGlobalConfigLock(p, edit)
+    : withClaudeGlobalConfigLock(p, () => withClaudeGlobalConfigLock(l, edit))
 }
