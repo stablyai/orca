@@ -89,3 +89,26 @@ describe('buildBotGroupRailItems', () => {
     expect(botGroupRailReplyPreview(messages, 'missing')).toBe('')
   })
 })
+
+describe('botGroupRailReplyPreview with placed replies', () => {
+  it('includes replies the timeline moved out of their post into detached rows, in reply order', async () => {
+    const { botGroupRoomTimeline } = await import('../../../../shared/bots/bot-group-room-order')
+    const owner = { kind: 'owner' } as const
+    const loaded = [
+      post('m1', 1, owner, 'Status?', {
+        turns: [turn('o1', 'First done'), turn('o2', null), turn('o3', 'Third done')]
+      }),
+      post('m2', 2, owner, 'Next')
+    ]
+    const replies = [
+      { order: { after: 2, reply: 1 }, turn: turn('o1', 'First done') },
+      { order: { after: 2, reply: 2 }, turn: turn('o3', 'Third done') }
+    ]
+    const timeline = botGroupRoomTimeline(loaded, replies)
+    // The timeline took the placed replies off their parent post.
+    expect(timeline.find((row) => row.id === 'm1')?.turns.map((t) => t.operationId)).toEqual(['o2'])
+    expect(timeline.some((row) => row.detached)).toBe(true)
+    expect(botGroupRailReplyPreview(timeline, 'm1')).toBe('')
+    expect(botGroupRailReplyPreview(timeline, 'm1', loaded, replies)).toBe('First done Third done')
+  })
+})

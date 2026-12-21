@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupPostedReply } from '../../../../shared/bots/bot-group-schema'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_RAIL_MAX_TICKS,
@@ -20,16 +20,23 @@ type TimelineMessage = BotGroupMessage & { detached?: true }
 /** A row whose top is within this many pixels under the fold still counts as the one being read. */
 const ACTIVE_FOLD_SLACK_PX = 8
 
+const ignorePreview = (): void => undefined
+
 export function useBotGroupMessageRail({
   scrollRef,
   listRef,
   messages,
-  ownerRows
+  ownerRows,
+  loaded,
+  replies
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   listRef: React.RefObject<BotGroupMessageListHandle | null>
   messages: readonly TimelineMessage[]
   ownerRows: ReadonlyMap<string, NativeChatMessage>
+  /** The loaded posts as read, before the timeline moved placed replies into detached rows. */
+  loaded: readonly BotGroupMessage[]
+  replies: readonly BotGroupPostedReply[]
 }): NativeChatMessageRailState {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [wideEnough, setWideEnough] = useState(true)
@@ -120,15 +127,15 @@ export function useBotGroupMessageRail({
     return () => observer.disconnect()
   }, [scrollRef])
 
-  const [previewId, setPreviewId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
   const onActivate = useCallback((id: string) => {
     clickedRef.current = id
     setActiveId(id)
   }, [])
-  const previewReply = useMemo(
-    () => (previewId === null ? '' : botGroupRailReplyPreview(messages, previewId)),
-    [messages, previewId]
+  // The searchable list shows a row's replies, so look them up by id rather than by a hovered tick.
+  const replyPreview = useCallback(
+    (id: string) => botGroupRailReplyPreview(messages, id, loaded, replies),
+    [messages, loaded, replies]
   )
 
   return useMemo(
@@ -140,12 +147,13 @@ export function useBotGroupMessageRail({
       activeId: items.length === 0 ? null : activeId,
       onActivate,
       visible: wideEnough && items.length > 0,
-      previewId,
-      previewReply,
-      onPreview: setPreviewId,
+      previewId: null,
+      previewReply: '',
+      onPreview: ignorePreview,
+      replyPreview,
       focusId,
       onFocusItem: setFocusId
     }),
-    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
+    [items, activeId, onActivate, wideEnough, maxTicks, replyPreview, focusId]
   )
 }

@@ -338,6 +338,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
           onFocusLeave={() => list.close('blur')}
           onPointerEnter={list.pointerEnter}
           onPointerLeave={list.pointerLeave}
+          replyPreview={rail.replyPreview}
         />
       ) : null}
     </>

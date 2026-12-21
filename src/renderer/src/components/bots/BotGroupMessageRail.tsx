@@ -8,6 +8,7 @@ import {
   type Ref
 } from 'react'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { BotGroupPostedReply } from '../../../../shared/bots/bot-group-schema'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { NativeChatMessageRail } from '../native-chat/viewport/rail/NativeChatMessageRail'
 import {
@@ -69,12 +70,15 @@ export function BotGroupMessageRail({
   threadId,
   messages,
   ownerRows,
+  loaded,
+  replies,
   hasEarlier,
   loadEarlier,
   isVisible,
   scrollRef,
   listRef,
-  leaveEnd
+  leaveEnd,
+  onPendingChange
 }: {
   ref?: Ref<BotGroupMessageRailHandle>
   roomId: string
@@ -82,14 +86,26 @@ export function BotGroupMessageRail({
   threadId: string | undefined
   messages: readonly TimelineMessage[]
   ownerRows: ReadonlyMap<string, NativeChatMessage>
+  /** The loaded posts as read, before placed replies moved into detached rows. */
+  loaded: readonly BotGroupMessage[]
+  replies: readonly BotGroupPostedReply[]
   hasEarlier: boolean
   loadEarlier: () => Promise<unknown> | undefined
   isVisible: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
   listRef: React.RefObject<BotGroupMessageListHandle | null>
   leaveEnd: () => void
+  /** An older-history jump is paging in, so the room can offer to cancel it. */
+  onPendingChange?: (pending: boolean) => void
 }): React.JSX.Element {
-  const loadedRail = useBotGroupMessageRail({ scrollRef, listRef, messages, ownerRows })
+  const loadedRail = useBotGroupMessageRail({
+    scrollRef,
+    listRef,
+    messages,
+    ownerRows,
+    loaded,
+    replies
+  })
   const outline = useBotGroupRailOutline({
     group,
     threadId,
@@ -113,6 +129,9 @@ export function BotGroupMessageRail({
   const railRef = useRef<HTMLDivElement | null>(null)
   // A pick whose post sits in older history pulses while older pages load.
   const [pendingId, setPendingId] = useState<string | null>(null)
+  useEffect(() => {
+    onPendingChange?.(pendingId !== null)
+  }, [pendingId, onPendingChange])
   const activateRef = useRef(loadedRail.onActivate)
   const committedRef = useRef<CommittedRoom>({ messages, hasEarlier, loadEarlier })
   const waitersRef = useRef(new Set<() => void>())

@@ -19,6 +19,7 @@ import {
   findBotGroupRoom,
   type BotGroupMessage
 } from '../../../../shared/bots/bot-group'
+import type { BotGroupPostedReply } from '../../../../shared/bots/bot-group-schema'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
@@ -55,6 +56,7 @@ import type { NativeChatComposerHandle } from '../native-chat/composer/native-ch
 
 const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
+const EMPTY_REPLIES: BotGroupPostedReply[] = []
 
 export function BotGroupChat({
   roomId,
@@ -119,6 +121,7 @@ export function BotGroupChat({
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const messageListRef = useRef<BotGroupMessageListHandle>(null)
   const messageRailRef = useRef<BotGroupMessageRailHandle>(null)
+  const [railJumpPending, setRailJumpPending] = useState(false)
   const ownerRows = useMemo(
     () =>
       new Map(
@@ -268,7 +271,9 @@ export function BotGroupChat({
               scrollerProps={follow.scrollerProps}
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
-              showJump={follow.showJump}
+              // While an older-history jump pages in, Jump to latest stays as its cancel control,
+              // even when the transcript is still at the live end.
+              showJump={follow.showJump || railJumpPending}
               onJump={() => {
                 // Going back to the live discussion ends an older-history rail jump still paging.
                 messageRailRef.current?.cancelJump()
@@ -286,6 +291,9 @@ export function BotGroupChat({
                     threadId={threadId}
                     messages={messages}
                     ownerRows={ownerRows}
+                    loaded={loaded}
+                    replies={data?.replies ?? EMPTY_REPLIES}
+                    onPendingChange={setRailJumpPending}
                     hasEarlier={data?.hasEarlier === true}
                     loadEarlier={loadEarlier}
                     isVisible={isVisible}
@@ -305,7 +313,7 @@ export function BotGroupChat({
                 <NativeChatTranscriptColumn
                   ref={follow.contentRef}
                   className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
-                  data-bot-group-rail-clearance=""
+                  botGroupRailClearance
                 >
                   {data?.hasEarlier ? (
                     <Button variant="ghost" size="sm" onClick={loadEarlier}>

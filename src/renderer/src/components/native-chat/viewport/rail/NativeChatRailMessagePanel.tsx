@@ -35,7 +35,8 @@ export function NativeChatRailMessagePanel({
   onPromote,
   onFocusLeave,
   onPointerEnter,
-  onPointerLeave
+  onPointerLeave,
+  replyPreview
 }: {
   panelRef: React.RefObject<HTMLDivElement | null>
   panelId: string
@@ -52,6 +53,8 @@ export function NativeChatRailMessagePanel({
   onFocusLeave: () => void
   onPointerEnter: (event: React.PointerEvent) => void
   onPointerLeave: (event: React.PointerEvent) => void
+  /** Replies to one listed message, shown under the row the pointer or keyboard is on. */
+  replyPreview?: (id: string) => string
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -59,6 +62,7 @@ export function NativeChatRailMessagePanel({
   const focused = mode === 'focus'
   const [query, setQuery] = useState('')
   const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
   const filterRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const sizerRef = useRef<HTMLDivElement | null>(null)
@@ -139,6 +143,12 @@ export function NativeChatRailMessagePanel({
   }, [focusRequest, focused])
 
   const highlighted = highlightIndex < 0 ? undefined : results[highlightIndex]
+
+  const replyRowId = hoveredId ?? highlighted?.item.id ?? null
+  const replyText =
+    replyPreview && replyRowId !== null && results.some(({ item }) => item.id === replyRowId)
+      ? replyPreview(replyRowId)
+      : ''
   const highlightMounted = virtualItems.some((item) => item.index === highlightIndex)
 
   const move = (step: number): void => {
@@ -277,6 +287,7 @@ export function NativeChatRailMessagePanel({
         ref={listRef}
         className="scrollbar-sleek relative min-h-0 shrink overflow-y-auto overscroll-contain px-2"
         style={{ height: listHeight }}
+        onPointerLeave={() => setHoveredId(null)}
       >
         {noMatches === null ? null : (
           <p aria-hidden className="px-2 pt-2 text-xs text-muted-foreground">
@@ -316,6 +327,9 @@ export function NativeChatRailMessagePanel({
                   if (focused && highlightId !== item.id) {
                     setHighlightId(item.id)
                   }
+                  if (replyPreview && hoveredId !== item.id) {
+                    setHoveredId(item.id)
+                  }
                 }}
                 onClick={() => onPick(item.id)}
                 className={cn(
@@ -350,6 +364,14 @@ export function NativeChatRailMessagePanel({
           })}
         </div>
       </div>
+      {replyText.length > 0 ? (
+        <p
+          data-native-chat-rail-list-reply
+          className="mx-2 mb-2 line-clamp-3 shrink-0 border-t border-border/60 px-2 pt-2 text-xs leading-snug text-muted-foreground"
+        >
+          {replyText}
+        </p>
+      ) : null}
       <div
         ref={sizerRef}
         aria-hidden

@@ -18,6 +18,11 @@ type OutlineCache = {
   /** Sequence to read before next; null once the room's start was reached. */
   nextBefore: number | null
   pagesRead: number
+  /** The outline covers every post older than this sequence, up to where nextBefore stopped.
+   *  Only moves back as earlier pages load; a loaded window that starts later leaves a gap. */
+  coveredFrom: number
+  /** Sequences of the cached owner posts, so a refilled gap slots into the right place. */
+  sequences: Map<string, number>
 }
 
 function outlineEntry(message: BotGroupMessage): NativeChatRailOutlineEntry {
@@ -68,19 +73,44 @@ export function useBotGroupRailOutline({
       let current: OutlineCache =
         cacheRef.current !== null && cacheRef.current.room === room
           ? { ...cacheRef.current, entries: [...cacheRef.current.entries] }
-          : { room, entries: [], nextBefore: oldestSequence, pagesRead: 0 }
+          : {
+              room,
+              entries: [],
+              nextBefore: oldestSequence,
+              pagesRead: 0,
+              coveredFrom: oldestSequence,
+              sequences: new Map()
+            }
+      // A same-room reset (a member change replaces retained history) can move the loaded window
+      // forward and unload posts the outline never read. Read that gap again from the new start.
+      let gapEnd: number | null = null
+      if (oldestSequence > current.coveredFrom) {
+        gapEnd = current.coveredFrom
+        current.nextBefore = oldestSequence
+        current.coveredFrom = oldestSequence
+        current.pagesRead = 0
+      } else if (oldestSequence < current.coveredFrom) {
+        current.coveredFrom = oldestSequence
+      }
       // Earlier pages loaded into the transcript: continue above them only if not read yet.
       if (current.nextBefore !== null && current.nextBefore > oldestSequence) {
         current.nextBefore = oldestSequence
       }
-      if (current.nextBefore === null || current.pagesRead >= BOT_GROUP_RAIL_OUTLINE_MAX_PAGES) {
+      if (
+        current.nextBefore === null ||
+        (gapEnd === null && current.pagesRead >= BOT_GROUP_RAIL_OUTLINE_MAX_PAGES)
+      ) {
         return
       }
       const end = Math.min(
         current.pagesRead + BOT_GROUP_RAIL_OUTLINE_PAGES_PER_PASS,
         BOT_GROUP_RAIL_OUTLINE_MAX_PAGES
       )
-      while (!closed && current.nextBefore !== null && current.pagesRead < end) {
+      while (
+        !closed &&
+        current.nextBefore !== null &&
+        current.pagesRead < (gapEnd !== null ? BOT_GROUP_RAIL_OUTLINE_MAX_PAGES : end)
+      ) {
         const before = current.nextBefore
         const result = await callBotGroupRpc<BotGroupTranscript>({ hostId }, 'bots.groups.read', {
           groupId,
@@ -93,16 +123,27 @@ export function useBotGroupRailOutline({
         const older = result.messages.filter((message) => message.sequence < before)
         const known = new Set(current.entries.map((entry) => entry.id))
         const first = older[0]?.sequence
+        const sequences = new Map(current.sequences)
+        const added = older
+          .filter((message) => message.author.kind === 'owner' && !known.has(message.id))
+          .map((message) => {
+            sequences.set(message.id, message.sequence)
+            return outlineEntry(message)
+          })
+        const entries = [...current.entries, ...added].sort(
+          (a, b) => (sequences.get(a.id) ?? 0) - (sequences.get(b.id) ?? 0)
+        )
         current = {
           room,
-          entries: [
-            ...older
-              .filter((message) => message.author.kind === 'owner' && !known.has(message.id))
-              .map(outlineEntry),
-            ...current.entries
-          ],
+          entries,
+          sequences,
+          coveredFrom: current.coveredFrom,
           nextBefore: !result.hasEarlier || first === undefined || first >= before ? null : first,
           pagesRead: current.pagesRead + 1
+        }
+        // The gap is filled once a page reaches back to what the outline already covered.
+        if (gapEnd !== null && (current.nextBefore === null || current.nextBefore <= gapEnd)) {
+          gapEnd = null
         }
         setCache(current)
       }

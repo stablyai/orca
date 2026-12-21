@@ -45,6 +45,8 @@ export type NativeChatMessageRailState = {
   /** Reply to the previewed turn, including streaming text; empty without a reply. */
   previewReply: string
   onPreview: (id: string | null) => void
+  /** Replies to one listed message, shown under the list's hovered or highlighted row. */
+  replyPreview?: (id: string) => string
 }
 
 export function useNativeChatMessageRail({

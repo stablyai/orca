@@ -1,7 +1,7 @@
 // One rail tick per message the owner posted in a group room, from the loaded shared timeline.
 
 import { nativeChatUserMessagePreview } from '../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
-import type { BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupPostedReply } from '../../../../shared/bots/bot-group-schema'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { NativeChatRailItem } from '../native-chat/viewport/rail/native-chat-message-rail-items'
 
@@ -36,14 +36,25 @@ export function buildBotGroupRailItems(
   return items
 }
 
-/** The reply preview under a hovered tick: the bots' finished replies to that post, in order. */
-export function botGroupRailReplyPreview(messages: readonly TimelineMessage[], id: string): string {
-  const message = messages.find((candidate) => candidate.id === id)
+/** The reply preview under a hovered tick: the bots' finished replies to that post, in order.
+ *  The timeline moves placed replies out of their parent post into detached rows, so the replies
+ *  come from the loaded posts as read (loaded) and the posted replies, matched by turn. */
+export function botGroupRailReplyPreview(
+  messages: readonly TimelineMessage[],
+  id: string,
+  loaded: readonly BotGroupMessage[] = messages,
+  replies: readonly BotGroupPostedReply[] = []
+): string {
+  const message = loaded.find((candidate) => candidate.id === id)
   if (!message) {
     return ''
   }
+  const posted = new Map(replies.map((reply) => [reply.turn.operationId, reply.turn.reply]))
   return message.turns
-    .map((turn) => (typeof turn.reply === 'string' ? turn.reply : ''))
+    .map((turn) => {
+      const reply = posted.has(turn.operationId) ? posted.get(turn.operationId) : turn.reply
+      return typeof reply === 'string' ? reply : ''
+    })
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
