@@ -104,7 +104,7 @@ function routeExecutionHostId(route: WorktreeOperationRoute): ExecutionHostId | 
 
 export function terminalFileSourceHost(
   state: WorktreeOperationRouteState,
-  context: RuntimeFileOperationArgs | undefined
+  context: (RuntimeFileOperationArgs & { selectedHostId?: ExecutionHostId }) | undefined
 ): ExecutionHostId | null {
   const target = context?.target
   if (target?.kind === 'environment') {
@@ -124,6 +124,9 @@ export function terminalFileSourceHost(
   if (context?.connectionId) {
     return toSshExecutionHostId(context.connectionId)
   }
+  if (context?.selectedHostId) {
+    return context.selectedHostId
+  }
   if (!context?.worktreeId) {
     return 'local'
   }
@@ -139,7 +142,7 @@ export function terminalFileSourceHost(
 export function resolveKnownWorktreeRootPathLink(
   path: string,
   state: WorktreeRootPathState = useAppStore.getState(),
-  fileContext?: RuntimeFileOperationArgs
+  fileContext?: Parameters<typeof terminalFileSourceHost>[1]
 ): WorktreeRootPathLink | null {
   const pathComparisonKey = getWorktreeRootPathComparisonKey(path)
   const roots = getWorktreeRootPathIndex(state.worktreesByRepo).get(pathComparisonKey)

@@ -19,6 +19,8 @@ import { terminalFileSourceHost } from '../links/files/terminal-worktree-path-li
 export type TerminalFileContext = RuntimeFileOperationArgs & {
   /** False when no single owner names the terminal's host; file operations must refuse, not go local. */
   sourceHostResolved: boolean
+  /** The host the caller selected, which wins over the workspace's own route. */
+  selectedHostId?: ExecutionHostId
 }
 
 export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFileContext): boolean {
@@ -39,7 +41,8 @@ export function getTerminalFileContext(
     return {
       ...buildWorkspaceFileContext(worktreeId, worktreePath, runtimeEnvironmentId ?? null),
       connectionId: undefined,
-      sourceHostResolved: true
+      sourceHostResolved: true,
+      selectedHostId: LOCAL_EXECUTION_HOST_ID
     }
   }
   if (
