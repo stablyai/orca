@@ -34,7 +34,7 @@ describe('quibo-factory insights panel data', () => {
   })
 
   it('serves the sample traces and costs when sample data is on', async () => {
-    const load = setup({ sampleData: true, otelExportPath: '' })
+    const load = setup({ sampleData: true, otelExportDir: '' })
     const data = await load()
 
     expect(data).toMatchObject({ sample: true, configured: true, error: null })
@@ -51,7 +51,7 @@ describe('quibo-factory insights panel data', () => {
   })
 
   it('reports an unconfigured panel without throwing when no export file is set', async () => {
-    const load = setup({ sampleData: false, otelExportPath: '   ' })
+    const load = setup({ sampleData: false, otelExportDir: '   ' })
     const data = await load()
 
     expect(data).toMatchObject({
@@ -65,9 +65,8 @@ describe('quibo-factory insights panel data', () => {
   })
 
   it('returns empty traces and costs for an OTel export with no spans', async () => {
-    const file = join(dir, 'empty.json')
-    await writeFile(file, JSON.stringify({ resourceSpans: [] }))
-    const data = await setup({ sampleData: false, otelExportPath: file })()
+    await writeFile(join(dir, 'empty.jsonl'), JSON.stringify({ resourceSpans: [] }))
+    const data = await setup({ sampleData: false, otelExportDir: dir })()
 
     expect(data).toMatchObject({
       sample: false,
@@ -81,20 +80,21 @@ describe('quibo-factory insights panel data', () => {
   })
 
   it('returns empty data for an export file that is not JSON', async () => {
-    const file = join(dir, 'broken.json')
-    await writeFile(file, 'not json at all')
-    const data = await setup({ sampleData: false, otelExportPath: file })()
+    await writeFile(join(dir, 'broken.jsonl'), 'not json at all')
+    const data = await setup({ sampleData: false, otelExportDir: dir })()
 
     expect(data).toMatchObject({ configured: true, error: null, traces: [], byDay: [] })
     expect(data.totals.requests).toBe(0)
   })
 
-  it('reports an unreadable export file as an error instead of throwing', async () => {
-    const data = await setup({ sampleData: false, otelExportPath: join(dir, 'missing.json') })()
+  it('reports an export path that is not a folder as an error instead of throwing', async () => {
+    const file = join(dir, 'not-a-folder.jsonl')
+    await writeFile(file, '')
+    const data = await setup({ sampleData: false, otelExportDir: file })()
 
     expect(data).toMatchObject({
       configured: true,
-      error: 'Cannot read the OTel export file',
+      error: 'Cannot read the OTel export folder',
       traces: []
     })
   })

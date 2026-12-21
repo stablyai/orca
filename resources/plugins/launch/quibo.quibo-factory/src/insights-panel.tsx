@@ -1,5 +1,6 @@
 import { atom, Badge, Button, Heading, plugin, read, Row, set, Stack, Tab, Table, Tabs, Text } from 'orca'
 import type { Insights, InsightsBucket, InsightsTrace } from './insights-protocol'
+import { isInsights } from './plugin-reply'
 import { SampleNotice } from './sample-notice'
 
 const insights = atom<Insights | null>(null)
@@ -13,7 +14,11 @@ async function load(): Promise<void> {
   }
   loading = true
   try {
-    set(insights, await plugin.request('insights', null))
+    const reply = await plugin.request('insights', null)
+    if (!isInsights(reply)) {
+      throw new Error('The plugin worker did not answer')
+    }
+    set(insights, reply)
     set(note, '')
   } catch {
     set(note, 'The plugin worker did not answer')
@@ -114,6 +119,7 @@ export default function Panel() {
       </Row>
       <SampleNotice sample={data?.sample} error={unconfigured ? 'unconfigured' : data?.error} reload={load} />
       {read(note) ? <Text muted>{read(note)}</Text> : null}
+      {!data && !read(note) ? <Text muted>Loading insights…</Text> : null}
       {data?.error ? <Text tone="warning">{data.error}</Text> : null}
       {unconfigured ? (
         <Text muted>Set the OTel export file in the plugin settings to see traces and costs.</Text>

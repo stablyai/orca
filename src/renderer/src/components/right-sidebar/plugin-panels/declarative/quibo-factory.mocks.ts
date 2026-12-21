@@ -81,3 +81,25 @@ export const PIPELINE: Record<string, { ci?: string; review?: string; merged?: b
   'DEMO-114': { ci: 'passing', review: 'approved', merged: true },
   'DEMO-115': { ci: 'passing', review: 'approved', merged: true }
 }
+
+const MEMBERS = {
+  organisation: 'Acme',
+  members: [
+    { id: 'm-1', name: 'Alex Example', role: 'owner' },
+    { id: 'm-2', name: 'Robin Demo', role: 'member' }
+  ],
+  error: null
+}
+
+const INSIGHTS = {
+  sample: false,
+  configured: true,
+  error: null,
+  traces: [],
+  totals: { totalUsd: 0, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 },
+  byDay: [],
+  byModel: [],
+  bySession: []
+}
+
+export const SAMPLES: Record<string, unknown> = { members: MEMBERS, insights: INSIGHTS }

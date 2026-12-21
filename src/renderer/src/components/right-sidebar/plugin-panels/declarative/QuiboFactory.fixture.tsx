@@ -8,7 +8,7 @@ import {
 import { useFactoryDefaultLanding } from '@/components/factory-page/use-factory-default-landing'
 import { Button } from '@/components/ui/button'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
-import { MAIL, PANELS, PANEL_CONTENT, PIPELINE, reviewTicket } from './quibo-factory.mocks'
+import { MAIL, PANELS, PANEL_CONTENT, PIPELINE, reviewTicket, SAMPLES } from './quibo-factory.mocks'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -185,6 +185,9 @@ async function answer(name: string, input?: unknown): Promise<unknown> {
     }
     return { organisation: 'Acme', online: true, tickets, error: null }
   }
+  if (name in SAMPLES) {
+    return SAMPLES[name]
+  }
   return name === 'outage' ? { offline: [] } : 0
 }
 
@@ -290,18 +293,16 @@ export const pipeline = defineFixture({
   interact: (frame) => openTab(frame, 'Pipeline', 'DEMO-115')
 })
 
+export const insights = defineFixture({
+  width: 350,
+  render: () => <QuiboFactory />,
+  interact: (frame) => openTab(frame, 'Insights', 'No traces found')
+})
+
 export const org = defineFixture({
   width: 350,
   render: () => <QuiboFactory />,
-  interact: async (frame) => {
-    const tab = () =>
-      [...frame.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-        (element) => element.textContent === 'Org'
-      )
-    await until(() => Boolean(tab()))
-    tab()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
-    await until(() => Boolean(frame.textContent?.includes('Budgets')))
-  }
+  interact: (frame) => openTab(frame, 'Org', 'Budgets')
 })
 
 export const main = defineFixture({

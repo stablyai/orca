@@ -14,6 +14,7 @@ import {
   Text
 } from 'orca'
 import { watchOrganisation } from './org-switch'
+import { isMembersView } from './plugin-reply'
 import { SampleNotice } from './sample-notice'
 import type { MemberChange, MemberRole, MembersView, MemberSummary } from './members-protocol'
 
@@ -42,7 +43,11 @@ async function attempt(run: () => Promise<void>): Promise<void> {
 }
 
 async function load(): Promise<void> {
-  set(view, await plugin.request('members', null))
+  const reply = await plugin.request('members', null)
+  if (!isMembersView(reply)) {
+    throw new Error('The plugin worker did not answer')
+  }
+  set(view, reply)
 }
 
 function refresh(): void {
@@ -130,6 +135,7 @@ export default function Panel() {
       {current && !current.organisation && !current.error ? (
         <Text muted>Set the engine URL and token file in the plugin settings.</Text>
       ) : null}
+      {!current && !read(failure) ? <Text muted>Loading members…</Text> : null}
       {current?.members.map((member) => memberCard(member, current.sample))}
       {current?.organisation ? (
         <Card>
