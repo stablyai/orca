@@ -4,6 +4,7 @@ import { useNativeChatClipboardImagePaste } from './use-native-chat-clipboard-im
 import { useNativeChatPasteLifetime } from './use-native-chat-paste-lifetime'
 import {
   assertClipboardTextWithinLimit,
+  CLIPBOARD_TEXT_TOO_LARGE_ERROR,
   isClipboardReadInterruptedError
 } from '../../../../../shared/clipboard/clipboard-text'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
@@ -112,38 +113,38 @@ export function useNativeChatComposerPaste({
       // Finder events may hide file names; reserve chips before native clipboard reads so all outcomes settle the same operations across removals/unmounts.
       if (macOwner && ownerAcceptsClipboardImage(macOwner)) {
         const chips = startClipboardCandidateChips(macOwner, copiedFilePaths)
-        const [primary, ...extras] = chips.reserved
-        if (!primary) {
+        const { primaryId } = chips
+        if (!primaryId) {
           return
         }
         const continueFiles = captureCopiedFiles({ focus: false })
+        const transferFiles = (): void => {
+          void continueFiles(chips.transfer())
+        }
         void readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
           eventFilePaths: copiedFilePaths
         }).then(
           (read) => {
             if (read.copiedFilePaths.length > 0) {
-              void continueFiles(chips.transfer())
-              return
+              return transferFiles()
             }
-            extras.forEach(({ chipId }) => dropImagePaste(chipId))
             if (read.text && canPaste()) {
               insertTypedText(read.text)
             }
             if (read.text && runtimeHostKnownToLackAttachments(macOwner)) {
-              dropImagePaste(primary.chipId)
-              return
+              return chips.drop()
             }
             chips.reveal(read.clipboardChangeCount)
-            void saveClipboardImage(macOwner, primary.chipId, read.text !== '', {
-              clipboardChangeCount: read.clipboardChangeCount
-            })
+            void saveClipboardImage(macOwner, primaryId, read.text !== '', {
+              clipboardChangeCount: read.clipboardChangeCount,
+              onClipboardInterrupted: transferFiles
+            }).finally(chips.dropExtras)
           },
           (error) => {
             if (isClipboardReadInterruptedError(error)) {
-              void continueFiles(chips.transfer())
-              return
+              return transferFiles()
             }
-            chips.reserved.forEach(({ chipId }) => dropImagePaste(chipId))
+            chips.drop()
             if (canPaste()) {
               setNativeChatPasteFailure(setNotice, error)
             }
@@ -210,7 +211,6 @@ export function useNativeChatComposerPaste({
       canPaste,
       captureCopiedFiles,
       caret,
-      dropImagePaste,
       insertTypedText,
       showPasteUnavailable,
       resolveAttachmentOwner,
@@ -248,6 +248,9 @@ export function useNativeChatComposerPaste({
         if (isClipboardReadInterruptedError(error)) {
           return
         }
+      }
+      if (read?.textTooLarge && canPaste()) {
+        setNativeChatPasteFailure(setNotice, new Error(CLIPBOARD_TEXT_TOO_LARGE_ERROR))
       }
       if (read && read.copiedFilePaths.length > 0) {
         if (canComplete()) {

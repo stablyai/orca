@@ -95,6 +95,7 @@ export function clipboardEventPastedText(
 export type ClipboardPasteRead = {
   clipboardChangeCount?: number
   text: string
+  textTooLarge?: true
   copiedFilePaths: string[]
   /** Null when the read skipped the image check. */
   hasImage: boolean | null
@@ -118,7 +119,7 @@ export async function clipboardPasteHasImage(
     (hasImage) => hasImage === true,
     (error) => {
       // A failed read already showed its own notice.
-      if (read) {
+      if (read && !read.textTooLarge) {
         onError(error)
       }
       return false
@@ -144,6 +145,7 @@ export async function readClipboardPasteText(
   if (!copiesOnlyFiles(text, filePaths)) {
     return {
       text: withPastedLinks(text, read.linkHtml),
+      textTooLarge: read.textTooLarge,
       copiedFilePaths: [],
       clipboardChangeCount,
       hasImage,

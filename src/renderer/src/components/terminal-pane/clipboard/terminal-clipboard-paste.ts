@@ -148,7 +148,12 @@ export async function pasteTerminalClipboard({
     }
     return { status: 'pasted', kind: 'image-path' }
   } catch (error) {
-    if (!isClipboardReadInterruptedError(error)) {
+    if (isClipboardReadInterruptedError(error)) {
+      if (copiedFiles && eventCopiedFilePaths.length > 0) {
+        await copiedFiles.paste(eventCopiedFilePaths)
+        return { status: 'pasted', kind: 'file-paths' }
+      }
+    } else {
       onImagePasteError?.(error)
     }
     return { status: 'skipped', reason: 'image-paste-failed' }

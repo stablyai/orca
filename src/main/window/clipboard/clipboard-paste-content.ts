@@ -4,8 +4,10 @@ import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { clipboardHtmlMayHaveLinks } from '../../../shared/clipboard/clipboard-link-html'
 import {
-  assertClipboardTextWithinLimitWithYield,
   CLIPBOARD_READ_INTERRUPTED_ERROR,
+  CLIPBOARD_TEXT_TOO_LARGE_ERROR,
+  getClipboardTextReadMaxBytes,
+  isClipboardTextByteLengthOverLimitWithYield,
   throwIfClipboardReadInterrupted
 } from '../../../shared/clipboard/clipboard-text'
 import {
@@ -31,7 +33,23 @@ export async function readClipboardPasteContent(
     }
     throw error
   })
-  const text = await assertClipboardTextWithinLimitWithYield(plain ?? '', options)
+  const text = plain ?? ''
+  if (
+    await isClipboardTextByteLengthOverLimitWithYield(text, getClipboardTextReadMaxBytes(options))
+  ) {
+    if (!allowAlternateFormats || options.imageProbe !== 'always') {
+      throw new Error(CLIPBOARD_TEXT_TOO_LARGE_ERROR)
+    }
+    // Keep the original count for Native Chat's image fallback.
+    return {
+      text: '',
+      textTooLarge: true,
+      filePaths: [],
+      linkHtml: '',
+      hasImage: null,
+      clipboardChangeCount
+    }
+  }
   if (textOnly) {
     return { text, filePaths: [], linkHtml: '', hasImage: null }
   }

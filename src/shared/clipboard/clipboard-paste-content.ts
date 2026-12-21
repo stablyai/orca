@@ -40,6 +40,8 @@ export type ClipboardPasteContent = {
   /** Check the same Mac pasteboard before a subsequent image save or native paste. */
   clipboardChangeCount?: number
   text: string
+  /** An always-probed picture may still be usable when the text exceeds the limit. */
+  textTooLarge?: true
   /** Empty if no files were copied or the host cannot list them. */
   filePaths: string[]
   /** Empty unless requested and the HTML may carry links. */

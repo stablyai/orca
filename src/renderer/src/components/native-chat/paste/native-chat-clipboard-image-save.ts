@@ -7,6 +7,7 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { isClipboardReadInterruptedError } from '../../../../../shared/clipboard/clipboard-text'
 import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
@@ -96,6 +97,7 @@ export type NativeChatClipboardImageFailureCause = 'serverTooOld' | 'failed'
 
 export type NativeChatClipboardImage = {
   ready?: () => void
+  onClipboardInterrupted?: () => void
   clipboardChangeCount?: number
   /** The paste event's picture, saved instead of re-reading the clipboard. */
   eventImage?: Blob
@@ -117,7 +119,7 @@ export async function saveNativeChatClipboardImage(
     /** Save locally for staged background upload instead of blocking on a remote upload. */
     stageLocally?: boolean
   }
-): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
+): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' | 'transferred' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
     report.setNotice(nativeChatLocalAttachmentUnsupportedNotice(), 'failed')
     return { status: 'failed' }
@@ -171,6 +173,10 @@ export async function saveNativeChatClipboardImage(
     report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
     return { status: 'failed' }
   } catch (error) {
+    if (report.onClipboardInterrupted && isClipboardReadInterruptedError(error)) {
+      report.onClipboardInterrupted()
+      return { status: 'transferred' }
+    }
     // Report failed saves; silent SSH disconnects would look like a broken paste.
     setNativeChatPasteFailure(
       (notice, errorText) => {
@@ -197,6 +203,7 @@ export function saveNativeChatPastedClipboardImage(
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
+    onClipboardInterrupted: paste.onClipboardInterrupted,
     clipboardChangeCount: paste.clipboardChangeCount,
     eventImage: paste.eventImage,
     stageLocally: paste.stageLocally,

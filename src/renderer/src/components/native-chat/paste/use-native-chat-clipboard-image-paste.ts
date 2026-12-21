@@ -147,7 +147,9 @@ export function useNativeChatClipboardImagePaste({
         setNotice
       })
       if (saved.status !== 'saved') {
-        dropImagePaste(pendingId)
+        if (saved.status !== 'transferred') {
+          dropImagePaste(pendingId)
+        }
         return false
       }
 
