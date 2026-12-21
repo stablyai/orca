@@ -109,7 +109,7 @@ main() {
   version="$(awk '$1 == "version:" { print $2; exit }' dist/latest-mac.yml)"
   [[ "$version" == *-local.*".${head:0:12}" ]] || die "dist/latest-mac.yml is not a build of ${head:0:12}."
   local zip="dist/Quibo-$version-arm64-mac.zip"
-  local assets=("$zip" "$zip.blockmap" dist/orca-macos-arm64.dmg dist/orca-macos-arm64.dmg.blockmap dist/latest-mac.yml)
+  local assets=("$zip" "$zip.blockmap" dist/quibo-macos-arm64.dmg dist/quibo-macos-arm64.dmg.blockmap dist/latest-mac.yml)
   local asset
   for asset in "${assets[@]}"; do
     [[ -f "$asset" ]] || die "missing $asset."

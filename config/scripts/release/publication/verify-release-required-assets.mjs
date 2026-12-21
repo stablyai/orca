@@ -39,10 +39,10 @@ export function getRequiredReleaseAssetNames(tag) {
     `Orca-${version}-mac.zip.blockmap`,
     `Orca-${version}-arm64-mac.zip`,
     `Orca-${version}-arm64-mac.zip.blockmap`,
-    'orca-macos-x64.dmg',
-    'orca-macos-x64.dmg.blockmap',
-    'orca-macos-arm64.dmg',
-    'orca-macos-arm64.dmg.blockmap'
+    'quibo-macos-x64.dmg',
+    'quibo-macos-x64.dmg.blockmap',
+    'quibo-macos-arm64.dmg',
+    'quibo-macos-arm64.dmg.blockmap'
   ]
 }
 

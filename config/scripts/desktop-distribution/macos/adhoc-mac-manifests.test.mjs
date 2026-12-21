@@ -14,7 +14,7 @@ function makeRecords(overrides = {}) {
     version,
     files: [
       { url: `Orca-${version}-arm64-mac.zip`, sha512: HASH_ARM_ZIP, size: 1001 },
-      { url: 'orca-macos-arm64.dmg', sha512: HASH_ARM_DMG, size: 1002 }
+      { url: 'quibo-macos-arm64.dmg', sha512: HASH_ARM_DMG, size: 1002 }
     ],
     path: `Orca-${version}-arm64-mac.zip`,
     sha512: HASH_ARM_ZIP,
@@ -27,7 +27,7 @@ function makeRecords(overrides = {}) {
     version,
     files: [
       { url: `Orca-${version}-mac.zip`, sha512: HASH_X64_ZIP, size: 2001 },
-      { url: 'orca-macos-x64.dmg', sha512: HASH_X64_DMG, size: 2002 }
+      { url: 'quibo-macos-x64.dmg', sha512: HASH_X64_DMG, size: 2002 }
     ],
     path: `Orca-${version}-mac.zip`,
     sha512: HASH_X64_ZIP,
@@ -43,8 +43,8 @@ function makeRecords(overrides = {}) {
       assets: [
         { name: `Orca-${version}-arm64-mac.zip`, size: 1001 },
         { name: `Orca-${version}-arm64-mac.zip.blockmap`, size: 11 },
-        { name: 'orca-macos-arm64.dmg', size: 1002 },
-        { name: 'orca-macos-arm64.dmg.blockmap', size: 12 }
+        { name: 'quibo-macos-arm64.dmg', size: 1002 },
+        { name: 'quibo-macos-arm64.dmg.blockmap', size: 12 }
       ]
     },
     {
@@ -53,8 +53,8 @@ function makeRecords(overrides = {}) {
       assets: [
         { name: `Orca-${version}-mac.zip`, size: 2001 },
         { name: `Orca-${version}-mac.zip.blockmap`, size: 21 },
-        { name: 'orca-macos-x64.dmg', size: 2002 },
-        { name: 'orca-macos-x64.dmg.blockmap', size: 22 }
+        { name: 'quibo-macos-x64.dmg', size: 2002 },
+        { name: 'quibo-macos-x64.dmg.blockmap', size: 22 }
       ]
     }
   ]
@@ -73,8 +73,8 @@ describe('adhoc-mac-manifests', () => {
     expect(extractManifestAssetNames(yamlText).sort()).toEqual([
       'Orca-1.4.305-arm64-mac.zip',
       'Orca-1.4.305-mac.zip',
-      'orca-macos-arm64.dmg',
-      'orca-macos-x64.dmg'
+      'quibo-macos-arm64.dmg',
+      'quibo-macos-x64.dmg'
     ])
   })
 
