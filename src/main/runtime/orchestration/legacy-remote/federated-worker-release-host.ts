@@ -23,18 +23,16 @@ import {
   receiptForUnchangedRelease
 } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
-import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
 import {
   closeStoppedWorkerTerminals,
   closeWorkerBoundTerminals
 } from '../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 import type { inspectRemoteAttachment } from './federation-attachment-observation'
+import { classifyWorkerTerminalCloseError } from '../../rpc/methods/orchestration/worker/release/worker-release-close-error'
 import {
-  classifyWorkerTerminalCloseError,
-  TRANSIENT_WORKER_RELEASE_RECOVERY
-} from '../../rpc/methods/orchestration/worker/release/worker-release-close-error'
-import {
+  buildRemoteAttachmentTransientCloseReceipt,
+  markRemoteAttachmentCloseUnknown,
   projectArchivedOutputLiveness,
   remoteAttachmentLeaseIsCurrent,
   resolveRetainedRemoteAttachmentRelease,
@@ -252,36 +250,37 @@ async function completeRemoteAttachmentRelease(
     const close = await runtime.closeTerminal(observation.terminal.handle)
     // A host-certified exit survives a no-op kill; other state surviving close remains uncertain.
     if (!close.ptyKilled && observation.status !== 'exited') {
-      const reason = describeUnconfirmedAgentStop(close)
-      return {
+      return markRemoteAttachmentCloseUnknown({
+        db,
         dispatchId: attachment.dispatch_id,
-        state: 'release_unknown',
+        resourceId: resource.id,
+        reason: describeUnconfirmedAgentStop(close),
         processAction: 'closed_agent_terminal',
-        lastError: reason,
-        recovery: releaseUnknownRecovery(attachment.dispatch_id),
-        archive: archiveSummary(db.markWorkerTerminalReleaseUnknown(resource.id, reason)),
-        ...withOutput(close.ptyStopVerdict === 'live' ? 'live' : 'unverifiable')
-      }
+        withOutput,
+        liveness: close.ptyStopVerdict === 'live' ? 'live' : 'unverifiable'
+      })
     }
   } catch (error) {
     const closeError = classifyWorkerTerminalCloseError(error)
     // After certified exit, nothing-left-to-close is success; release_unknown would wedge retries on a stale handle.
     if (!(closeError.alreadyGone && observation.status === 'exited')) {
-      return {
-        dispatchId: attachment.dispatch_id,
-        state: closeError.transient ? 'release_pending' : 'release_unknown',
-        processAction: 'none',
-        lastError: closeError.reason,
-        recovery: closeError.transient
-          ? TRANSIENT_WORKER_RELEASE_RECOVERY
-          : releaseUnknownRecovery(attachment.dispatch_id),
-        archive: archiveSummary(
-          closeError.transient
-            ? releasing
-            : db.markWorkerTerminalReleaseUnknown(resource.id, closeError.reason)
-        ),
-        ...withOutput('unverifiable')
-      }
+      return closeError.transient
+        ? buildRemoteAttachmentTransientCloseReceipt({
+            db,
+            dispatchId: attachment.dispatch_id,
+            resourceId: resource.id,
+            reason: closeError.reason,
+            withOutput
+          })
+        : markRemoteAttachmentCloseUnknown({
+            db,
+            dispatchId: attachment.dispatch_id,
+            resourceId: resource.id,
+            reason: closeError.reason,
+            processAction: 'none',
+            withOutput,
+            liveness: 'unverifiable'
+          })
     }
   }
   const processAction =

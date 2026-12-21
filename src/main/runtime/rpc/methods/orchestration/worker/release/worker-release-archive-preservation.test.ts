@@ -321,24 +321,23 @@ describe('worker release archive preservation (#19219)', () => {
     }
   })
 
-  it('returns retained and does not mark a remote attachment released if Keep open wins during closeTerminal', async () => {
+  async function startPendingRemoteClose(dispatchId: string) {
     const f = setup()
-    const dispatchId = 'ctx_remote_keep_open_race'
-    const worktreeId = 'repo::/wt/remote-keep-open'
-    const remoteHandle = 'term_remote_worker'
+    const worktreeId = `repo::/wt/${dispatchId}`
+    const remoteHandle = `term_${dispatchId}`
     const remoteIncarnation = 'pty-remote:22222222-2222-4222-8222-222222222222'
     f.db.createRemoteDispatchAttachment({
       runId: f.activeRunId,
       dispatchId,
-      taskId: 't_keep_open_race',
+      taskId: `t_${dispatchId}`,
       homePeerFingerprint: 'peer_home',
       protocolVersion: 1,
       runtimeEpoch: 'epoch_remote',
       mutationReceipt: {
         callerFingerprint: 'peer_home',
-        requestId: 'req_keep_open_race',
+        requestId: `req_${dispatchId}`,
         method: 'orchestration.federationAttachStart',
-        payloadHash: 'h_keep_open_race'
+        payloadHash: `h_${dispatchId}`
       }
     })
     f.db.prepareRemoteAttachmentAuthority({
@@ -384,7 +383,7 @@ describe('worker release archive preservation (#19219)', () => {
           handle: remoteHandle,
           ptyId: 'pty-remote',
           worktreeId,
-          worktreePath: '/wt/remote-keep-open',
+          worktreePath: `/wt/${dispatchId}`,
           branch: 'main',
           tabId: 'tab-remote',
           leafId: 'leaf-remote',
@@ -400,19 +399,106 @@ describe('worker release archive preservation (#19219)', () => {
     })
     await vi.waitFor(() => expect(f.runtime.closeTerminal).toHaveBeenCalledTimes(1))
     const resource = f.db.getWorkerTerminalResourceByOwner(dispatchId)!
-    f.db.db
-      .prepare(
-        "UPDATE worker_terminal_resources SET release_state = 'retained', retained_reason = 'user_kept' WHERE id = ?"
-      )
-      .run(resource.id)
-    closing.resolve({ handle: remoteHandle, tabId: 'tab-remote', ptyKilled: true })
+    const keepOpen = () => {
+      f.db.db
+        .prepare(
+          "UPDATE worker_terminal_resources SET release_state = 'retained', retained_reason = 'user_kept' WHERE id = ?"
+        )
+        .run(resource.id)
+    }
+    return { f, remoteHandle, closing, releasePromise, resource, keepOpen }
+  }
 
-    await expect(releasePromise).resolves.toMatchObject({
+  it('returns retained and does not mark a remote attachment released if Keep open wins during closeTerminal', async () => {
+    const dispatchId = 'ctx_remote_keep_open_race'
+    const ctx = await startPendingRemoteClose(dispatchId)
+    ctx.keepOpen()
+    ctx.closing.resolve({ handle: ctx.remoteHandle, tabId: 'tab-remote', ptyKilled: true })
+
+    await expect(ctx.releasePromise).resolves.toMatchObject({
       dispatchId,
       state: 'retained',
       reason: 'user_kept',
       processAction: 'closed_agent_terminal'
     })
-    expect(f.db.getRemoteDispatchAttachment(dispatchId)?.stage).not.toBe('released')
+    expect(ctx.f.db.getRemoteDispatchAttachment(dispatchId)?.stage).not.toBe('released')
   })
+
+  it.each([
+    {
+      name: 'transient_rejection',
+      settle: (ctx: Awaited<ReturnType<typeof startPendingRemoteClose>>) =>
+        ctx.closing.reject(new Error('endpoint unavailable')),
+      expectedProcessAction: 'none'
+    },
+    {
+      name: 'nontransient_rejection',
+      settle: (ctx: Awaited<ReturnType<typeof startPendingRemoteClose>>) =>
+        ctx.closing.reject(new Error('close failed permanently')),
+      expectedProcessAction: 'none'
+    },
+    {
+      name: 'noop_close',
+      settle: (ctx: Awaited<ReturnType<typeof startPendingRemoteClose>>) =>
+        ctx.closing.resolve({ handle: ctx.remoteHandle, tabId: 'tab-remote', ptyKilled: false }),
+      expectedProcessAction: 'closed_agent_terminal'
+    }
+  ])(
+    'returns current custody state on remote close failure ($name) when Keep open wins',
+    async ({ name, settle, expectedProcessAction }) => {
+      const dispatchId = `ctx_remote_kept_${name}`
+      const ctx = await startPendingRemoteClose(dispatchId)
+      ctx.keepOpen()
+      settle(ctx)
+      await expect(ctx.releasePromise).resolves.toMatchObject({
+        dispatchId,
+        state: 'retained',
+        reason: 'user_kept',
+        processAction: expectedProcessAction
+      })
+      expect(ctx.f.db.getWorkerTerminalResource(ctx.resource.id)?.release_state).toBe('retained')
+    }
+  )
+
+  it.each([
+    {
+      name: 'transient_rejection',
+      settle: (ctx: Awaited<ReturnType<typeof startPendingRemoteClose>>) =>
+        ctx.closing.reject(new Error('endpoint unavailable')),
+      expectedState: 'release_pending',
+      expectedProcessAction: 'none',
+      expectedDbState: 'releasing'
+    },
+    {
+      name: 'nontransient_rejection',
+      settle: (ctx: Awaited<ReturnType<typeof startPendingRemoteClose>>) =>
+        ctx.closing.reject(new Error('close failed permanently')),
+      expectedState: 'release_unknown',
+      expectedProcessAction: 'none',
+      expectedDbState: 'unknown'
+    },
+    {
+      name: 'noop_close',
+      settle: (ctx: Awaited<ReturnType<typeof startPendingRemoteClose>>) =>
+        ctx.closing.resolve({ handle: ctx.remoteHandle, tabId: 'tab-remote', ptyKilled: false }),
+      expectedState: 'release_unknown',
+      expectedProcessAction: 'closed_agent_terminal',
+      expectedDbState: 'unknown'
+    }
+  ])(
+    'preserves failure receipt on remote close failure ($name) while still releasing',
+    async ({ name, settle, expectedState, expectedProcessAction, expectedDbState }) => {
+      const dispatchId = `ctx_remote_fail_${name}`
+      const ctx = await startPendingRemoteClose(dispatchId)
+      settle(ctx)
+      await expect(ctx.releasePromise).resolves.toMatchObject({
+        dispatchId,
+        state: expectedState,
+        processAction: expectedProcessAction
+      })
+      expect(ctx.f.db.getWorkerTerminalResource(ctx.resource.id)?.release_state).toBe(
+        expectedDbState
+      )
+    }
+  )
 })

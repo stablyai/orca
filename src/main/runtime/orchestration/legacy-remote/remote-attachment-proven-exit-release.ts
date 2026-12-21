@@ -1,3 +1,4 @@
+import type { OrchestrationDb } from '../db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import {
@@ -13,7 +14,13 @@ import {
 import { readWorkerTerminalReleaseAttempt } from '../db/worker-terminal/worker-terminal-release-attempt'
 import { observeRemoteAttachmentLiveness } from './federation-attachment-observation'
 import { readRemoteAttachmentOutputIfAvailable } from './remote-attachment-archive-read'
-import { archiveSummary } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
+import {
+  archiveSummary,
+  receiptForUnchangedRelease,
+  unknownWriteApplied
+} from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
+import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
+import { TRANSIENT_WORKER_RELEASE_RECOVERY } from '../../rpc/methods/orchestration/worker/release/worker-release-close-error'
 import { readRetainedWorkerReleaseState } from '../../rpc/methods/orchestration/worker/release/worker-release-proven-exit'
 import { closeWorkerBoundTerminals } from '../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
@@ -235,5 +242,60 @@ export function projectArchivedOutputLiveness<
       terminal: liveness === 'live' ? 'running' : liveness === 'exited' ? 'exited' : 'unknown',
       liveness
     }
+  }
+}
+
+export function markRemoteAttachmentCloseUnknown(args: {
+  db: OrchestrationDb
+  dispatchId: string
+  resourceId: string
+  reason: string
+  processAction: WorkerReleaseReceipt['processAction']
+  withOutput: (liveness: 'live' | 'unverifiable' | 'exited') => { output?: unknown }
+  liveness: 'live' | 'unverifiable'
+}): RemoteReleaseReceipt {
+  const unknown = args.db.markWorkerTerminalReleaseUnknown(
+    args.resourceId,
+    args.reason,
+    args.dispatchId
+  )
+  if (!unknownWriteApplied(unknown, args.dispatchId)) {
+    return receiptForUnchangedRelease(args.dispatchId, unknown, args.processAction)
+  }
+  return {
+    dispatchId: args.dispatchId,
+    state: 'release_unknown',
+    processAction: args.processAction,
+    lastError: unknown.release_error ?? args.reason,
+    recovery: releaseUnknownRecovery(args.dispatchId),
+    archive: archiveSummary(unknown),
+    ...args.withOutput(args.liveness)
+  }
+}
+
+export function buildRemoteAttachmentTransientCloseReceipt(args: {
+  db: OrchestrationDb
+  dispatchId: string
+  resourceId: string
+  reason: string
+  withOutput: (liveness: 'live' | 'unverifiable' | 'exited') => { output?: unknown }
+}): RemoteReleaseReceipt {
+  const current = args.db.getWorkerTerminalResource(args.resourceId)
+  if (
+    !current ||
+    current.owner_dispatch_id !== args.dispatchId ||
+    current.ownership_state !== 'owned' ||
+    (current.release_state !== 'requested' && current.release_state !== 'releasing')
+  ) {
+    return receiptForUnchangedRelease(args.dispatchId, current)
+  }
+  return {
+    dispatchId: args.dispatchId,
+    state: 'release_pending',
+    processAction: 'none',
+    lastError: args.reason,
+    recovery: TRANSIENT_WORKER_RELEASE_RECOVERY,
+    archive: archiveSummary(current),
+    ...args.withOutput('unverifiable')
   }
 }
