@@ -26,6 +26,7 @@ import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restor
 import { notifyWatchedWorktreeCatalogChanged } from './watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
 import { scanWorktreesStartingWslDistro } from './wsl-distro-starting-scan'
+import { setMissingWorktreeStructuredTabRuntime } from './missing-local-worktree-structured-tabs'
 
 export const DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS = 30_000
 
@@ -34,6 +35,7 @@ export function registerDetectedWorktreeHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   const { store, detectedWorktreeCancellations } = context
+  setMissingWorktreeStructuredTabRuntime(context.runtime)
   setWslStoppedWorktreeRescanNotifier((repoId) =>
     notifyWatchedWorktreeCatalogChanged(context.mainWindow, repoId)
   )

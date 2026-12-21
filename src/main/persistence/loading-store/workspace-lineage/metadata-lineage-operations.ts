@@ -33,6 +33,7 @@ import {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo as pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation,
   selectProbeableLocalWorktreeMetadataCandidates as selectProbeableLocalWorktreeMetadataCandidatesOperation
 } from '../../tracking-repos/missing-local-worktree-metadata-pruning'
+import { selectRemovableLocalWorktreeSessionOwners } from '../../tracking-repos/missing-local-worktree-session-pruning'
 import {
   findDeletedStaleWorktreeMeta,
   removeStillStaleWorktreeMeta
@@ -167,6 +168,19 @@ export class MetadataLineageOperations {
     return selectProbeableLocalWorktreeMetadataCandidatesOperation(
       this[metadataLineageOperationsContext].runtime.state,
       scan
+    )
+  }
+
+  selectRemovableLocalWorktreeOwnersForRepo(
+    repoId: string,
+    worktreeIds: readonly string[],
+    platform = process.platform
+  ): string[] {
+    return selectRemovableLocalWorktreeSessionOwners(
+      this[metadataLineageOperationsContext].runtime.state,
+      repoId,
+      worktreeIds,
+      platform
     )
   }
 

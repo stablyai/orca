@@ -20,6 +20,11 @@ import { isLocalWorktreeScanGenerationCurrent } from '../../../workspaces/catalo
 import { localWorktreePathsExistOrAreUnverifiable } from '../../../workspaces/catalog/local-worktree-path-presence'
 import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
+import type { StructuredWorktreeSweepRuntime } from '../../../runtime/workspaces/removal/structured-session-worktree-teardown'
+import {
+  collectMissingWorktreeStructuredTabCandidates,
+  retireMissingWorktreeStructuredTabs
+} from './missing-local-worktree-structured-tabs'
 
 type AuthoritativeLocalMetadataPruneStore = Pick<
   Store,
@@ -30,6 +35,7 @@ type AuthoritativeLocalMetadataPruneStore = Pick<
       Store,
       | 'selectProbeableLocalWorktreeMetadataCandidates'
       | 'selectRemovableLocalWorktreeSessionOwnersForRepo'
+      | 'selectRemovableLocalWorktreeOwnersForRepo'
       | 'pruneMissingLocalWorktreeSessionsForRepo'
     >
   >
@@ -57,6 +63,7 @@ type AuthoritativeLocalMetadataPruneArgs = {
   ) => Promise<ReadonlyMap<string, boolean>>
   isCallerCurrent?: () => boolean
   signal?: AbortSignal
+  runtime?: StructuredWorktreeSweepRuntime
 }
 
 export type AuthoritativeLocalMetadataPruneResult = Readonly<{
@@ -74,7 +81,8 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   platform = process.platform,
   pathsExistOrAreUnverifiable = localWorktreePathsExistOrAreUnverifiable,
   isCallerCurrent = () => true,
-  signal
+  signal,
+  runtime
 }: AuthoritativeLocalMetadataPruneArgs): Promise<AuthoritativeLocalMetadataPruneResult> {
   const result = (
     removedWorktreeIds: readonly string[],
@@ -125,9 +133,6 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   // Saved session state of a deleted worktree outlives its metadata; probe those owners too.
   const rawSessionCandidates =
     store.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id) ?? []
-  if (removableCandidates.length === 0 && rawSessionCandidates.length === 0) {
-    return result([], generationCurrent())
-  }
 
   const liveRawPaths = new Set<string>([repo.path])
   for (const worktree of gitWorktrees) {
@@ -149,7 +154,12 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     }
     return livePathKeys.has(worktreeRetentionPathComparisonKey(pathValue, platform))
   }
-  const isProbeable = (worktreeId: string): string | null => {
+  const prunablePathKeys = new Set(
+    gitWorktrees
+      .filter((w) => w.prunable && !w.isMainWorktree && !w.locked && !w.removalError && !w.removing)
+      .map((w) => worktreeRetentionPathComparisonKey(w.path, platform))
+  )
+  const isProbeable = (worktreeId: string, allowPrunable = false): string | null => {
     const parsed = splitWorktreeId(worktreeId)
     const nativeAbsolute = parsed
       ? platform === 'win32'
@@ -161,7 +171,11 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
       !nativeAbsolute ||
       isWslBackedPath(parsed.worktreePath) ||
       worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR) ||
-      isLivePath(parsed.worktreePath)
+      (isLivePath(parsed.worktreePath) &&
+        !(
+          allowPrunable &&
+          prunablePathKeys.has(worktreeRetentionPathComparisonKey(parsed.worktreePath, platform))
+        ))
     ) {
       return null
     }
@@ -182,7 +196,13 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
       sessionCandidates.push({ worktreeId, pathValue })
     }
   }
-  if (probeCandidates.length === 0 && sessionCandidates.length === 0) {
+  const structuredTabCandidates = collectMissingWorktreeStructuredTabCandidates(
+    store,
+    repo.id,
+    (worktreeId) => isProbeable(worktreeId, true),
+    platform
+  )
+  if (!probeCandidates.length && !sessionCandidates.length && !structuredTabCandidates.length) {
     return result([], generationCurrent())
   }
   const probePaths = new Set<string>()
@@ -190,6 +210,9 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     probePaths.add(pathValue)
   }
   for (const { pathValue } of sessionCandidates) {
+    probePaths.add(pathValue)
+  }
+  for (const { pathValue } of structuredTabCandidates) {
     probePaths.add(pathValue)
   }
   const presenceByPath = await pathsExistOrAreUnverifiable([...probePaths], { signal })
@@ -202,7 +225,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   let missingMetadata = probeCandidates.flatMap(({ metadata, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [metadata] : []
   )
-  if (missingMetadata.length === 0 && missingSessionIds.length === 0) {
+  const missingStructuredTabs = structuredTabCandidates.filter(
+    ({ pathValue }) => presenceByPath.get(pathValue) === false
+  )
+  if (!missingMetadata.length && !missingSessionIds.length && !missingStructuredTabs.length) {
     return result([], generationCurrent())
   }
 
@@ -240,9 +266,19 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     }))
     void pruneWorkspaceCleanupScanSnapshots(snapshotDirectory, targets)
     void pruneWorkspaceSpaceAnalysisSnapshots(snapshotDirectory, targets)
-    for (const worktreeId of removedIds) {
-      agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    }
+  }
+  const retiredStructuredIds =
+    missingStructuredTabs.length > 0
+      ? await retireMissingWorktreeStructuredTabs(
+          store,
+          repo.id,
+          missingStructuredTabs,
+          platform,
+          runtime
+        )
+      : []
+  for (const worktreeId of new Set([...removedIds, ...retiredStructuredIds])) {
+    agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, LOCAL_EXECUTION_HOST_ID)
   }
   return result(removedIds, generationCurrent())
 }
