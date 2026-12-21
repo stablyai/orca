@@ -6,6 +6,10 @@ import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { injectedSessionAddress } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  formatDispatchInspection,
+  type DispatchInspection
+} from '../../../shared/orchestration/orchestration-dispatch-inspection'
 
 export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration dispatch': async ({ flags, client, cwd, json }) => {
@@ -48,23 +52,20 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
         injectedSessionAddress() ??
         (await resolveCoordinatorTerminalHandle(flags, cwd, client)))
       : undefined
-    const result = await client.call<{
-      dispatch: { id: string; task_id: string; status: string } | null
-      preamble?: string
-    }>('orchestration.dispatchShow', {
-      task: getRequiredStringFlag(flags, 'task'),
-      preamble: showPreamble,
-      from,
-      devMode: isDevCliInvocation()
-    })
+    const result = await client.call<DispatchInspection & { preamble?: string }>(
+      'orchestration.dispatchShow',
+      {
+        task: getRequiredStringFlag(flags, 'task'),
+        preamble: showPreamble,
+        from,
+        devMode: isDevCliInvocation()
+      }
+    )
     printOrchestrationReceipt(result, { flags, json }, (value) => {
       if (value.preamble && showPreamble) {
         return value.preamble
       }
-      if (!value.dispatch) {
-        return 'No dispatch context found.'
-      }
-      return `${value.dispatch.id} task=${value.dispatch.task_id} [${value.dispatch.status}]`
+      return formatDispatchInspection(value)
     })
   },
 

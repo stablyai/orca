@@ -296,7 +296,21 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch: ctx ?? null, preamble }
       }
 
-      return { dispatch: ctx ?? null }
+      const taskStatus = db.getTask(params.task)?.status
+      const currentFailure =
+        ctx?.status === 'failed' &&
+        taskStatus === 'failed' &&
+        db.listWorkerTerminalResources({ dispatchIds: [ctx.id], limit: 1 })[0]
+          ?.failureIsHistorical === false
+      const next = currentFailure
+        ? [
+            `Read the failed attempt with orca orchestration worker-read --dispatch ${ctx.id}.`,
+            'If the original chat continued afterward, use orca agent read with its session ID and verify the published result before sending new work.',
+            `If the work is already complete, have its coordinator use orca orchestration task-update with --id ${ctx.task_id}, --status completed, and --result describing the verified evidence.`,
+            'If work still remains, use the follow-up action in the worker report. If Orca printed a request ID for an interrupted send, replay it with --retry-request before making another request.'
+          ].join(' ')
+        : undefined
+      return { dispatch: ctx ?? null, taskStatus, next }
     }
   }),
 

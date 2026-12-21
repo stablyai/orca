@@ -1,14 +1,23 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  formatDispatchInspection,
+  type DispatchInspection
+} from '../../../../../../../shared/orchestration/orchestration-dispatch-inspection'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { subscribeWorkerDock } from '../../../../../orchestration/dock/worker-dock-stream'
+import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { projectWorkerFleet } from './worker-list-projection'
 import { exposeWorkerTerminalResource } from '../release/worker-terminal-resource-presentation'
 
 const NOW = Date.parse('2026-11-24T12:00:00Z')
 let db: OrchestrationDb
+const harness = createOrchestrationRpcHarness()
+let ctx: ReturnType<typeof harness.setup>['ctx']
 beforeEach(() => {
-  db = new OrchestrationDb(':memory:')
+  ;({ db, ctx } = harness.setup())
 })
-afterEach(() => db.close())
+afterEach(() => harness.cleanup())
 
 function settledWorker(followUpOf?: string): string {
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
@@ -60,32 +69,79 @@ function project(
   }).workers[0]
 }
 
-it('keeps a failed dispatch actionable until the task has a durable completion', () => {
-  const dispatchId = settledWorker()
-  const taskId = db.getDispatchContextById(dispatchId)!.task_id
-  db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(dispatchId)
-  db.db
-    .prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?")
-    .run(dispatchId)
-  db.updateTaskStatus(taskId, 'failed', 'The worker reported a failure')
-
-  const readLiveChat = () => ({ status: 'live' as const })
-  expect(project(dispatchId, readLiveChat)).toMatchObject({
-    outcome: 'failed',
-    attention: { categories: ['failure'], requiresAction: true },
-    nextAction: { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
+it('reconciles verified work published from the original chat without another dispatch', async () => {
+  const session = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
+  const { id: taskId } = db.createTask({ spec: 'Publish a change' })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: session },
+    maxDepth: 10,
+    taskId,
+    startOptions: { agent: 'codex' }
   })
+  const dispatchId = dispatch.id
+  db.settleWorkerReport({ taskId, dispatchId, outcome: 'failed', result: 'Publication failed' })
 
-  db.updateTaskStatus(taskId, 'completed', 'The coordinator verified the recovered work')
-  expect(project(dispatchId)).toMatchObject({
-    outcome: 'failed',
-    attention: { categories: ['historical_failure'], requiresAction: false },
-    nextAction: { kind: 'none', argv: [] }
-  })
-  expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+  vi.useFakeTimers()
+  let current: string[] = []
+  const unsubscribe = subscribeWorkerDock(
+    db,
+    `orca_session_id:${session}`,
+    (snapshot) => {
+      current = snapshot.identities.map((row) => row.dispatchId)
+    },
+    undefined,
+    true,
+    true
+  )
+  try {
+    expect(current).toEqual([dispatchId])
+    const readLiveChat = () => ({ status: 'live' as const })
+    expect(project(dispatchId, readLiveChat)).toMatchObject({
+      outcome: 'failed',
+      attention: { categories: ['failure'], requiresAction: true },
+      nextAction: { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
+    })
+    const inspected = await harness.call('orchestration.dispatchShow', { task: taskId }, ctx)
+    expect(inspected).toMatchObject({
+      dispatch: { id: dispatchId, status: 'failed' },
+      taskStatus: 'failed'
+    })
+    const output = formatDispatchInspection(inspected as DispatchInspection)
+    expect(output).toContain('taskStatus=failed')
+    expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
+
+    await harness.call(
+      'orchestration.taskUpdate',
+      {
+        id: taskId,
+        status: 'completed',
+        result:
+          'Verified the published change from the original chat at https://example.invalid/pull/42'
+      },
+      ctx
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(current).toEqual([])
+    expect(project(dispatchId)).toMatchObject({
+      outcome: 'failed',
+      attention: { categories: ['historical_failure'], requiresAction: false },
+      nextAction: { kind: 'none', argv: [] }
+    })
+    expect(await harness.call('orchestration.dispatchShow', { task: taskId }, ctx)).toMatchObject({
+      dispatch: { id: dispatchId, status: 'failed' },
+      taskStatus: 'completed',
+      next: undefined
+    })
+    expect(db.listWorkerTerminalResources({ limit: 10 }).map((row) => row.dispatchId)).toEqual([
+      dispatchId
+    ])
+  } finally {
+    unsubscribe()
+    vi.useRealTimers()
+  }
 })
 
-it('keeps the prior failure as history when a linked follow-up fails in turn', () => {
+it('keeps the prior failure as history when a linked follow-up fails in turn', async () => {
   const predecessor = settledWorker()
   const followUp = settledWorker(predecessor)
   for (const dispatchId of [predecessor, followUp]) {
@@ -93,6 +149,8 @@ it('keeps the prior failure as history when a linked follow-up fails in turn', (
     db.db
       .prepare("UPDATE worker_dispatches SET state = 'failed' WHERE dispatch_id = ?")
       .run(dispatchId)
+    const taskId = db.getDispatchContextById(dispatchId)!.task_id
+    db.updateTaskStatus(taskId, 'failed', 'The worker reported a failure')
   }
 
   expect(project(predecessor)).toMatchObject({
@@ -102,6 +160,13 @@ it('keeps the prior failure as history when a linked follow-up fails in turn', (
   expect(project(followUp)).toMatchObject({
     outcome: 'failed',
     attention: { requiresAction: true }
+  })
+  const predecessorTask = db.getDispatchContextById(predecessor)!.task_id
+  expect(
+    await harness.call('orchestration.dispatchShow', { task: predecessorTask }, ctx)
+  ).toMatchObject({
+    taskStatus: 'failed',
+    next: undefined
   })
 })
 
