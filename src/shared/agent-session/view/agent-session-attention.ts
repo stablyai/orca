@@ -196,7 +196,7 @@ export function agentSessionQuestionAttentionKey(
 }
 
 export function isAgentSessionQuestionAttentionKey(key: string | undefined): boolean {
-  const parts = key?.split(':')
+  const parts = key?.startsWith('agent-attention:') ? key.split(':') : undefined
   return parts?.length === 5 && parts[0] === 'agent-attention' && parts[3] === 'question'
 }
 

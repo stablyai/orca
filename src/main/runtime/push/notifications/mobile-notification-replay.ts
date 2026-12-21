@@ -72,8 +72,16 @@ export function recordMobileNotificationDelivery(
 ): ReplayableMobileNotification | undefined {
   const persist = (seq: number): boolean => {
     try {
-      store?.record({ ...event, notificationSeq: seq, notificationEpoch: replay.epoch })
-      return store?.isSaved === true
+      const delivery = { ...event, notificationSeq: seq, notificationEpoch: replay.epoch }
+      store?.record(delivery)
+      return (
+        store?.isSaved === true &&
+        (!question ||
+          store.hasLiveDelivery(event.notificationId!, {
+            ...delivery,
+            notificationId: event.notificationId!
+          }))
+      )
     } catch {
       console.warn('[notifications] Could not persist dismissal recovery state')
       return false

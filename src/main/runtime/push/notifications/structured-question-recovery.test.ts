@@ -1,3 +1,4 @@
+import { applyDismissalEvent } from './mobile-notification-dismissal-entries'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -195,6 +196,14 @@ it('recovers original question deliveries after unread history, rekey, and an in
     observe(delivery, 'healthy')
     expect(published).toHaveLength(3)
     expect(JSON.stringify(published)).not.toContain('PRIVATE')
+    const event = { ...alert(q1), notificationEpoch: 'fixture', notificationSeq: 1 }
+    const history = Array.from({ length: 4096 }, (_, i) => ({
+      ...event,
+      notificationId: `blocking-${i}`,
+      dismissedThrough: -1,
+      expiresAt: 1000
+    }))
+    expect(applyDismissalEvent(history, event, 0)).toEqual(history)
   } finally {
     vi.restoreAllMocks()
     await original.closeDismissals()

@@ -13,10 +13,10 @@ import {
   dismissalEntryKey,
   dismissalRows,
   hasDistinctDeliveryKeys,
-  DISMISSAL_LIMIT,
   isLiveDismissalEntry,
   readDismissalEntries,
   readDismissalEntry,
+  retainDismissalEntries,
   type DeliveredNotificationRecord,
   type DismissalEvent,
   type DismissalRecordEntry
@@ -29,11 +29,7 @@ const DATABASE_FILE = 'mobile-notification-dismissals.db'
 const LEGACY_FILE = 'mobile-notification-dismissals.json'
 const RETRY_BACKOFF = { minMs: 100, maxMs: 60_000 }
 
-function warnPersistFailed(error: unknown): void {
-  console.warn('[notifications] Could not persist dismissal recovery state', error)
-}
-
-type PendingEvent = { event: DismissalEvent & { notificationId: string }; at: number }
+type PendingEvent = DismissalEvent & { notificationId: string; at: number }
 
 /**
  * One SQLite row per delivery, so each alert or dismissal saves only the rows it changed.
@@ -44,7 +40,7 @@ export class MobileNotificationDismissalStore {
   private entries: DismissalRecordEntry[] = []
   private hasDistinctKeys: boolean | undefined
   private historyKnown = false
-  private readonly pending: PendingEvent[] = []
+  private pending: PendingEvent[] = []
   private dirty = false
   private dirtyKeys: Set<string> | 'full' | null = null
   private reinsertedKeys = new Set<string>()
@@ -83,18 +79,20 @@ export class MobileNotificationDismissalStore {
     const previous = this.entries
     const next = applyDismissalEvent(previous, { ...event, notificationId }, now)
     this.entries = next
+    if (event.type === 'notification' && next.at(-1)?.notificationId !== notificationId) {
+      return
+    }
     if (!this.historyKnown) {
-      this.pending.push({ event: { ...event, notificationId }, at: now })
-      this.pending.splice(0, Math.max(0, this.pending.length - DISMISSAL_LIMIT))
+      this.pending.push({ ...event, notificationId, at: now })
+      this.pending = retainDismissalEntries(this.pending)
       if (this.closed) {
         // No retry timer runs after close: one bounded attempt, keeping the event on failure.
         this.attempt()
       }
       return
     }
-    if (this.hasDistinctKeys === undefined && event.type === 'notification') {
-      this.hasDistinctKeys = hasDistinctDeliveryKeys(previous)
-    }
+    this.hasDistinctKeys ??=
+      event.type === 'notification' ? hasDistinctDeliveryKeys(previous) : undefined
     this.hasDistinctKeys &&=
       !notificationId.includes('\u0000') && !event.notificationEpoch.includes('\u0000')
     const delivery =
@@ -238,10 +236,10 @@ export class MobileNotificationDismissalStore {
       }
       entries = loaded.value
     } else {
-      entries = loaded.rebuilt ? [] : streamed.slice(-DISMISSAL_LIMIT)
+      entries = loaded.rebuilt ? [] : retainDismissalEntries(streamed)
     }
-    for (const { event, at } of this.pending) {
-      entries = applyDismissalEvent(entries, event, at)
+    for (const event of this.pending) {
+      entries = applyDismissalEvent(entries, event, event.at)
     }
     this.dirty = this.pending.length > 0
     this.dirtyKeys = this.dirty ? 'full' : null
@@ -284,7 +282,7 @@ export class MobileNotificationDismissalStore {
       this.retryDelayMs = 0
       return true
     } catch (error) {
-      warnPersistFailed(error)
+      console.warn('[notifications] Could not persist dismissal recovery state', error)
       return false
     }
   }

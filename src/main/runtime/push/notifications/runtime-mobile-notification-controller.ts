@@ -32,7 +32,7 @@ import { MobileNotificationDismissalStore } from './mobile-notification-dismissa
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
-import { StructuredQuestionRecovery as Worker } from './structured-question-recovery'
+import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -104,24 +104,24 @@ export class RuntimeMobileNotificationController {
   private dismissalStore: MobileNotificationDismissalStore | null = null
   private readonly desktopClients = new DesktopClientPresenceTracker()
 
-  private readonly questions = new Worker(() => this.dismissalStore, this.retireDelivery.bind(this))
+  private readonly pending = new Recovery(() => this.dismissalStore, this.retireDelivery.bind(this))
 
   configureDismissalStore(userDataPath: string): void {
-    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, this.questions.recover)
-    this.questions.recover()
+    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, this.pending.recover)
+    this.pending.recover()
   }
 
-  recoverStructuredQuestions = this.questions.attach.bind(this.questions)
+  recoverStructuredQuestions = this.pending.attach.bind(this.pending)
 
   /** Waits for the pending dismissal write without closing the store. */
   async flushDismissals(): Promise<void> {
     await this.dismissalStore?.flush()
-    await this.questions.drain()
+    await this.pending.drain()
     await this.dismissalStore?.flush()
   }
 
   closeDismissals(): Promise<void> {
-    this.questions.close()
+    this.pending.close()
     return this.dismissalStore?.close() ?? Promise.resolve()
   }
 
@@ -187,7 +187,7 @@ export class RuntimeMobileNotificationController {
     return this.listeners.size
   }
 
-  dispatch(event: MobileNotificationEvent, retry?: Parameters<Worker['defer']>[1]): void {
+  dispatch(event: MobileNotificationEvent, retry?: Parameters<Recovery['defer']>[1]): void {
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
         return
@@ -214,7 +214,7 @@ export class RuntimeMobileNotificationController {
       this.replay,
       this.dismissalStore,
       event,
-      this.questions,
+      this.pending,
       this.legacyCooldown,
       retry
     )
@@ -284,7 +284,7 @@ export class RuntimeMobileNotificationController {
     }
   }
 
-  reconcileStructuredQuestionAttention = this.questions.reconcile
+  reconcileStructuredQuestionAttention = this.pending.reconcile
 
   async dispatchPlugin(input: {
     pluginId: string
