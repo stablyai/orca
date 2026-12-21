@@ -54,8 +54,9 @@ it('keeps releasing refused mail after its flight is retired', async () => {
 })
 
 // The hold admitted the mail for a live prompt channel, then the channel went stale before staging:
-// the pointer would be typed, so a person's draft holds it as it would have held the typed path.
-it('types no pointer into a held terminal when the admitted channel is gone by staging', () => {
+// the pointer would be typed, so a person's draft holds it, and a failed release must not let
+// recovery mark the unsent mail delivered.
+it('types no pointer into a held terminal when the admitted channel is gone by staging', async () => {
   vi.useFakeTimers()
   const db = new OrchestrationDb(':memory:')
   const message = db.insertMessage({
@@ -73,6 +74,15 @@ it('types no pointer into a held terminal when the admitted channel is gone by s
   }
   const state = new OrchestrationMailboxPointerState()
   const writePty = vi.fn(() => ({ outcome: 'accepted' as const }))
+  const release = db.releaseMailboxPointerEnter.bind(db)
+  let failures = 1
+  vi.spyOn(db, 'releaseMailboxPointerEnter').mockImplementation((...releaseArgs) => {
+    if (failures-- > 0) {
+      throw new Error('database is locked')
+    }
+    return release(...releaseArgs)
+  })
+  const redrive = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: staging before its write reads only these deps.
   const deps = {
     getDb: () => db,
@@ -91,9 +101,57 @@ it('types no pointer into a held terminal when the admitted channel is gone by s
     messages: [db.getMessageById(message.id)!],
     newestSequence: db.getMessageById(message.id)!.sequence,
     settle: (ptyId, flight) => void state.settleFlight(ptyId, flight),
-    redrive: () => {}
+    redrive
   })
   expect(writePty).not.toHaveBeenCalled()
+  expect(state.hasFlight('pty-1')).toBe(true)
+  await vi.advanceTimersByTimeAsync(REFUSED_PROMPT_RETRY_MS)
   expect(db.getPendingMailboxPointerMessages('term-1')).toEqual([])
+  expect(db.getMessageById(message.id)!.delivered_at).toBeNull()
+  expect(redrive).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(REFUSED_PROMPT_RETRY_MS)
+  expect(redrive).toHaveBeenCalledWith('term-1', true)
+  db.close()
+})
+
+// A Run moved between the plugin taking its notice and acknowledging it: the old terminal saw the
+// notice, but the new owner must still be pointed at the unread mail.
+it('leaves mail undelivered when its mailbox moved before the notice was acknowledged', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const message = db.insertMessage({
+    from: 'term_worker',
+    to: 'term-1',
+    subject: 's',
+    type: 'status'
+  })
+  const target = { ptyId: 'pty-1', processIncarnation: 'inc-1' }
+  expect(db.stageMailboxPointerEnter([message.id], target)).toBe(true)
+  expect(db.markMailboxPointerWriteAttempted([message.id], target)).toBe(true)
+  const state = new OrchestrationMailboxPointerState()
+  const flight = state.beginFlight('pty-1')
+  flight.stagedMessageIds.push(message.id)
+  let owns = true
+  submitPointerThroughChannel({
+    channel: async (_text, isCurrent) => {
+      expect(isCurrent()).toBe(true)
+      owns = false
+      return 'submitted'
+    },
+    text: 'pointer',
+    ...target,
+    terminalHandle: 'term-1',
+    mailboxHandle: 'term-1',
+    newestSequence: message.sequence,
+    flight,
+    state,
+    getDb: () => db,
+    settle: (ptyId, settled) => void state.settleFlight(ptyId, settled),
+    redrive: () => {},
+    ownsMailbox: () => owns
+  })
+  await vi.waitFor(() => expect(state.hasFlight('pty-1')).toBe(false))
+  const row = db.getMessageById(message.id)!
+  expect(row.delivered_at).toBeNull()
+  expect(row.pointer_enter_pending).toBe(0)
   db.close()
 })

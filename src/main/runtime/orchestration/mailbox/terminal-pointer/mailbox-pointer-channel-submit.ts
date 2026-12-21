@@ -20,15 +20,9 @@ export type AgentPromptChannel = (
 /** A prompt the agent declined is offered again only after this, so a refusing hook cannot spin. */
 export const REFUSED_PROMPT_RETRY_MS = 5000
 
-/** Sends a staged pointer through the agent's own prompt channel: one submission stands for the
- *  pointer text and its Enter, so the reservation settles as an Enter does. */
-export function submitPointerThroughChannel(args: {
-  channel: AgentPromptChannel
-  text: string
+type RefusedPointerArgs = {
   ptyId: string
   processIncarnation: string
-  /** The terminal the prompt goes to, which takes its questions as the typed path records. */
-  terminalHandle: string
   mailboxHandle: string
   newestSequence: number
   flight: OrchestrationMailboxDeliveryFlight
@@ -40,52 +34,96 @@ export function submitPointerThroughChannel(args: {
     excludedMailbox?: string | null
   ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
-  /** Whether this terminal still owns the mailbox, as the typed path rechecks before Enter. */
-  ownsMailbox: () => boolean
-}): void {
+}
+
+/** Settles a pointer proven never to have reached the agent and offers it again after a pause.
+ *  Until the release lands a current flight holds (settled first, a working edge or recovery would
+ *  mark the mail delivered) and a retired one's mail stays reserved. */
+export function releaseRefusedPointer(
+  args: RefusedPointerArgs,
+  releasePhases: readonly number[]
+): void {
+  const { ptyId, flight, mailboxHandle, newestSequence, state } = args
+  try {
+    args
+      .getDb()
+      ?.releaseMailboxPointerEnter(
+        flight.stagedMessageIds,
+        { ptyId, processIncarnation: args.processIncarnation },
+        releasePhases
+      )
+  } catch {
+    setTimeout(() => releaseRefusedPointer(args, releasePhases), REFUSED_PROMPT_RETRY_MS).unref?.()
+    return
+  }
+  if (!state.isCurrentFlight(ptyId, flight)) {
+    try {
+      args.redrive(mailboxHandle, true)
+    } catch {
+      // Runtime teardown can close the DB while a submission is settling.
+    }
+    return
+  }
+  // Refused mail waits for its scheduled retry, not the parked delivery this settle drains.
+  let excluded: string | null = null
+  try {
+    if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
+      excluded = mailboxHandle
+      setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
+    }
+  } finally {
+    args.settle(ptyId, flight, excluded)
+  }
+}
+
+/** Sends a staged pointer through the agent's own prompt channel: one submission stands for the
+ *  pointer text and its Enter, so the reservation settles as an Enter does. */
+export function submitPointerThroughChannel(
+  args: RefusedPointerArgs & {
+    channel: AgentPromptChannel
+    text: string
+    /** The terminal the prompt goes to, which takes its questions as the typed path records. */
+    terminalHandle: string
+    /** Whether this terminal still owns the mailbox, as the typed path rechecks before Enter. */
+    ownsMailbox: () => boolean
+  }
+): void {
   const { ptyId, flight, mailboxHandle, newestSequence, state } = args
   const ids = flight.stagedMessageIds
   const target = { ptyId, processIncarnation: args.processIncarnation }
+  const ownsMailboxNow = (): boolean => {
+    try {
+      return args.ownsMailbox()
+    } catch {
+      return true
+    }
+  }
   const settleWith = (
     outcome: AgentPromptOutcome,
     releasePhases: readonly number[] = [MAILBOX_POINTER_ENTER_ATTEMPTED]
   ): void => {
     if (outcome === 'refused') {
-      // A refusal proves the mail never arrived. Until the release lands a current flight holds (settled
-      // first, a working edge would mark the mail delivered) and a retired one's mail stays reserved.
-      try {
-        args.getDb()?.releaseMailboxPointerEnter(ids, target, releasePhases)
-      } catch {
-        setTimeout(() => settleWith(outcome, releasePhases), REFUSED_PROMPT_RETRY_MS).unref?.()
-        return
-      }
-    }
-    if (!state.isCurrentFlight(ptyId, flight)) {
-      if (outcome === 'refused') {
-        try {
-          args.redrive(mailboxHandle, true)
-        } catch {
-          // Runtime teardown can close the DB while a submission is settling.
-        }
-      }
+      releaseRefusedPointer(args, releasePhases)
       return
     }
-    // Refused mail waits for its scheduled retry, not the parked delivery this settle drains.
-    let excluded: string | null = null
+    if (!state.isCurrentFlight(ptyId, flight)) {
+      return
+    }
     try {
-      const db = args.getDb()
       if (outcome === 'submitted') {
-        db?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
-          kind: 'terminal',
-          handle: args.terminalHandle
-        })
+        const db = args.getDb()
+        if (ownsMailboxNow()) {
+          db?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
+            kind: 'terminal',
+            handle: args.terminalHandle
+          })
+        } else {
+          // The mailbox moved after its notice was taken: point its new owner at the mail too, as
+          // repointUnreadRunMail does for mail pointed before the move.
+          db?.releaseMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED])
+        }
         if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
           args.redrive(mailboxHandle)
-        }
-      } else if (outcome === 'refused') {
-        if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
-          excluded = mailboxHandle
-          setTimeout(() => args.redrive(mailboxHandle, true), REFUSED_PROMPT_RETRY_MS).unref?.()
         }
       } else {
         // Like an unverifiable Enter: neither delivery nor a safe resend is proven.
@@ -94,7 +132,7 @@ export function submitPointerThroughChannel(args: {
     } catch {
       // Runtime teardown can close the DB while a submission is settling.
     } finally {
-      args.settle(ptyId, flight, excluded)
+      args.settle(ptyId, flight)
     }
   }
   try {
