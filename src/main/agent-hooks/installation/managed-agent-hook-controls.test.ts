@@ -33,6 +33,7 @@ import { reconcileRetainedCodexHookHomes } from '../../codex/hooks/installation/
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
+import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { cleanupLegacyManagedHookRepresentations } from '../../codex/hooks/reconciliation/codex-hook-legacy-cleanup'
 
@@ -49,6 +50,7 @@ function suspension() {
   }
 }
 
+let mirrorGate: ReturnType<typeof suspension> | undefined
 let installGate: ReturnType<typeof suspension> | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
@@ -62,6 +64,9 @@ vi.mock('node:os', async (importOriginal) => {
 
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
+    if (request.mode === 'mirror' && mirrorGate) {
+      await mirrorGate.pause()
+    }
     if (request.mode === 'install' && installGate) {
       await installGate.pause()
     }
@@ -174,6 +179,7 @@ describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and o
 
   afterEach(() => {
     hashes._internals.resetForTesting()
+    mirrorGate = undefined
     installGate = undefined
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -504,29 +510,47 @@ describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and o
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
   })
 
-  it('mirrors and reuses Chat config without a managed script while the trust lane is held', async () => {
+  it('mirrors and reuses Chat config without a managed script', async () => {
     const { systemHomePath, runtimeHomePath, runtimeHooks } = codexHomes()
     const source = join(systemHomePath, 'config.toml')
     writeFileSync(source, 'model = "one"\n')
     const settings = { ...getDefaultSettings(testHome), ...admitted }
     settings.agentDefaultSurface = 'chat'
     const launch = () => launchHome(runtimeHomePath, () => settings, systemHomePath)
+    await launch()
+    await launch()
+    expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(true)
+    writeFileSync(source, 'model = "two"\n')
+    expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(false)
+    await launch()
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "two"')
+    expect(existsSync(runtimeHooks)).toBe(false)
+  })
+
+  it('serializes a Chat settings promotion and a project trust grant on the same TOML', async () => {
+    const { systemHomePath, runtimeHomePath } = codexHomes()
+    const source = join(systemHomePath, 'config.toml')
+    writeFileSync(source, 'model = "one"\n')
+    const settings = { ...getDefaultSettings(testHome), ...admitted }
+    settings.agentDefaultSurface = 'chat'
+    const launch = () => launchHome(runtimeHomePath, () => settings, systemHomePath)
+    await launch()
+    writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "two"\n')
     const gate = suspension()
-    const held = runExclusivelyForCodexTrustConfig(source, gate.pause)
+    mirrorGate = gate
+    const mirror = launch()
     await gate.entered
-    try {
-      await launch()
-      await launch()
-      expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(true)
-      writeFileSync(source, 'model = "two"\n')
-      expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(false)
-      await launch()
-      expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "two"')
-      expect(existsSync(runtimeHooks)).toBe(false)
-    } finally {
-      gate.release()
-      await held
-    }
+    const grant = runExclusivelyForCodexTrustConfig(source, async () => {
+      const beforeGrant = readFileSync(source, 'utf8')
+      grantCodexProjectTrust([source], testHome, join(testHome, 'ledger.json'))
+      return beforeGrant
+    })
+    gate.release()
+    const [, beforeGrant] = await Promise.all([mirror, grant])
+    expect(beforeGrant).toContain('model = "two"')
+    const saved = readFileSync(source, 'utf8')
+    expect(saved).toContain('model = "two"')
+    expect(saved).toContain('trust_level = "trusted"')
   })
 
   it('round-trips v3 admission, mode, overrides, enabled state, disabled agents, and cmd overrides across offline JSON and SQLite', () => {

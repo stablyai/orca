@@ -11,7 +11,10 @@ import {
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
+import {
+  isHookStartupQuitting,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
@@ -20,11 +23,11 @@ import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/wor
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
-  hermesArgumentsProfile,
+  claimHeldHermesRepair,
+  hermesSettingsNamedProfile,
   hermesLaunchNeedsPlugin,
   hermesSettingsHome
 } from '../../hermes/hermes-arguments-profile'
-import { structuredAgentConfiguredArgs } from '../../native-chat/agent-launch/structured-agent-configured-args'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -36,23 +39,6 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showTitlebarAppName'
 ]
 
-function hermesNamedProfile(settings: GlobalSettings): string | null {
-  const profile = hermesArgumentsProfile(() => structuredAgentConfiguredArgs('hermes', settings))
-  return profile === 'default' ? null : profile
-}
-
-const dispatchedHeldHermesRepairs = new WeakMap<Promise<void>, WeakSet<Store>>()
-
-function claimHeldHermesRepair(proof: Promise<void>, store: Store): boolean {
-  const stores = dispatchedHeldHermesRepairs.get(proof) ?? new WeakSet<Store>()
-  dispatchedHeldHermesRepairs.set(proof, stores)
-  if (stores.has(store)) {
-    return false
-  }
-  stores.add(store)
-  return true
-}
-
 function hermesRepairCurrent(
   before: GlobalSettings,
   result: GlobalSettings,
@@ -62,10 +48,10 @@ function hermesRepairCurrent(
     return false
   }
   const home = hermesSettingsHome(latest, '')
-  const profile = hermesNamedProfile(latest)
+  const profile = hermesSettingsNamedProfile(latest)
   return (
     home === hermesSettingsHome(result, '') &&
-    (profile === hermesNamedProfile(result) ||
+    (profile === hermesSettingsNamedProfile(result) ||
       (profile === null && hermesSettingsHome(before, '') !== home))
   )
 }
@@ -125,7 +111,14 @@ export async function applySettingsUpdateSideEffects(args: {
     await birthProof
   }
   const latestSettings = birthProof ? store.getSettings() : result
-  if (!birthProof || agentViewRelevant) {
+  const quittingAfterProof = Boolean(birthProof && isHookStartupQuitting(store))
+  if (
+    !birthProof ||
+    (agentViewRelevant &&
+      (!quittingAfterProof ||
+        latestSettings.claudeSubagentNavigationEnabled === false ||
+        !isAgentStatusHooksEnabledForAgent(latestSettings, 'claude')))
+  ) {
     const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
     await getClaudeAgentViewService().reconcile(latestSettings)
   }
@@ -135,7 +128,8 @@ export async function applySettingsUpdateSideEffects(args: {
       haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents) &&
       (!hermesOnly ||
         (hermesRepairCurrent(before, result, latestSettings) &&
-          claimHeldHermesRepair(birthProof, store))))
+          (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
+          claimHeldHermesRepair(birthProof, store, latestSettings))))
   if ((hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
@@ -145,11 +139,14 @@ export async function applySettingsUpdateSideEffects(args: {
         ])
       await applyAgentStatusHooksEnabled(latestSettings.agentStatusHooksEnabled, latestSettings, {
         agents: hermesOnly ? ['hermes'] : undefined,
+        cleanupOnly: quittingAfterProof,
         userInitiated: true,
         shouldHydrateShellPath: app.isPackaged,
         onInstallError: recordManagedHookInstallFailure,
         getSettings: () => store.getSettings(),
-        shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+        shouldContinue: (agent) =>
+          (!birthProof || quittingAfterProof || !isHookStartupQuitting(store)) &&
+          isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
       })
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)
