@@ -10,8 +10,13 @@ const HELPER_EXECUTABLE = 'orca-keyboard-layout'
 const HELPER_TIMEOUT_MS = 1000
 const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
 
+export type MacKeyboardLayoutReadResult =
+  | { status: 'ok'; snapshot: KeyboardLayoutSnapshot }
+  | { status: 'helper-missing' }
+  | { status: 'failed' }
+
 let cachedHelperPath: Promise<string | null> | undefined
-let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
+let readInFlight: Promise<MacKeyboardLayoutReadResult> | null = null
 
 function resolveHelperPath(): Promise<string | null> {
   if (cachedHelperPath === undefined) {
@@ -20,7 +25,10 @@ function resolveHelperPath(): Promise<string | null> {
       process.platform === 'darwin'
         ? access(candidate).then(
             () => candidate,
-            () => null
+            () => {
+              cachedHelperPath = undefined
+              return null
+            }
           )
         : Promise.resolve(null)
   }
@@ -42,7 +50,11 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
     return null
   }
   const record = parsed as Record<string, unknown>
-  if (!record.keyCharacters || typeof record.keyCharacters !== 'object') {
+  if (
+    !record.keyCharacters ||
+    typeof record.keyCharacters !== 'object' ||
+    Array.isArray(record.keyCharacters)
+  ) {
     return null
   }
   const keyCharacters: Record<string, KeyboardLayoutKeyCharacters> = {}
@@ -53,7 +65,9 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
     const characters = value as Record<string, unknown>
     keyCharacters[code] = {
       unmodified: optionalString(characters.unmodified),
-      shifted: optionalString(characters.shifted)
+      shifted: optionalString(characters.shifted),
+      command: optionalString(characters.command),
+      commandShifted: optionalString(characters.commandShifted)
     }
   }
   return {
@@ -63,13 +77,21 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
   }
 }
 
-export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
+export function readMacKeyboardLayoutSnapshotResult(): Promise<MacKeyboardLayoutReadResult> {
   readInFlight ??= resolveHelperPath()
-    .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
+    .then((helperPath): Promise<MacKeyboardLayoutReadResult> | MacKeyboardLayoutReadResult =>
+      helperPath ? runHelper(helperPath) : { status: 'helper-missing' }
+    )
     .finally(() => {
       readInFlight = null
     })
   return readInFlight
+}
+
+export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
+  return readMacKeyboardLayoutSnapshotResult().then((result) =>
+    result.status === 'ok' ? result.snapshot : null
+  )
 }
 
 export async function waitForMacKeyboardLayoutSnapshotIdle(): Promise<void> {
@@ -78,14 +100,15 @@ export async function waitForMacKeyboardLayoutSnapshotIdle(): Promise<void> {
   }
 }
 
-function runHelper(helperPath: string): Promise<KeyboardLayoutSnapshot | null> {
+function runHelper(helperPath: string): Promise<MacKeyboardLayoutReadResult> {
   return new Promise((resolve) => {
     execFile(
       helperPath,
       [],
       { timeout: HELPER_TIMEOUT_MS, maxBuffer: MAX_HELPER_OUTPUT_BYTES },
       (error, stdout) => {
-        resolve(error ? null : parseKeyboardLayoutSnapshot(String(stdout).trim()))
+        const snapshot = error ? null : parseKeyboardLayoutSnapshot(String(stdout).trim())
+        resolve(snapshot ? { status: 'ok', snapshot } : { status: 'failed' })
       }
     )
   })
