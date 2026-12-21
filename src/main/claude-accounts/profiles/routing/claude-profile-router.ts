@@ -6,7 +6,11 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
-import { pinnedClaudeTerminalEnv, preparePinnedClaudeLaunch } from './claude-worktree-account-pin'
+import {
+  PinnedClaudePointers,
+  pinnedClaudeTerminalEnv,
+  preparePinnedClaudeLaunch
+} from './claude-worktree-account-pin'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -64,6 +68,7 @@ export type ClaudeProfileRouterSettings = Pick<
 export class ClaudeProfileRouter {
   readonly pointerPath: string
   readonly setup: profileLifecycle.ClaudeProfileSetup
+  readonly pinnedPointers = new PinnedClaudePointers(this)
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
   readonly envReady: Promise<unknown>
@@ -159,6 +164,9 @@ export class ClaudeProfileRouter {
 
   /** Publish the pointer before starting background setup. */
   publish(): void {
+    void this.pinnedPointers.publishAll().catch((error: unknown) => {
+      console.warn('[claude-profile] Could not update worktree account pointers:', error)
+    })
     if (!this.writePointer()) {
       return
     }

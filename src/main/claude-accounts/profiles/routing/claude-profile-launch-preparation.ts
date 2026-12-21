@@ -8,12 +8,22 @@ import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/cl
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
-import { existsSync } from 'node:fs'
+import { access, lstat } from 'node:fs/promises'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
-import { isDirectory } from '../claude-profile-homes'
+
+export const isDirectoryAsync = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    (stats) => stats.isDirectory(),
+    () => false
+  )
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false
+  )
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
@@ -21,7 +31,10 @@ export async function prepareClaudeProfileForLaunch(
   setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>,
   waitMs = 5_000
 ): Promise<void> {
-  if (!isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
+  if (
+    !(await isDirectoryAsync(profile.home)) ||
+    !(await exists(claudeProfileMarkerPath(profile)))
+  ) {
     const report = await setUp(profile).catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()

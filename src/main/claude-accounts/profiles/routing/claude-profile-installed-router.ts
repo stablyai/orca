@@ -46,6 +46,21 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
   return profileEnv ? { ...env, ...profileEnv } : env
 }
 
+/** The terminal env a spawn uses, once the worktree's pinned pointer is written: its Claude never
+ *  starts on a missing or stale pointer. A pointer that cannot be written follows the selection. */
+export async function withClaudeProfileTerminalEnvAfterPin<
+  Env extends Record<string, string> | undefined
+>(env: Env, target: ClaudeAccountSelectionTarget, worktreeId?: string) {
+  const written = await installed?.pinnedPointers.ready(worktreeId).then(
+    () => true,
+    (error: unknown) => {
+      console.warn('[claude-profile] Could not write the worktree account pointer:', error)
+      return false
+    }
+  )
+  return withClaudeProfileTerminalEnv(env, target, written === false ? undefined : worktreeId)
+}
+
 /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
 export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): string[] {
   const homes = [

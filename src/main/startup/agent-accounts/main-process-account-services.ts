@@ -62,6 +62,12 @@ export async function initializeMainProcessAccountServices(
       services.codexRuntimeHome.importCodexHistoryInBackground({ settingChanged: true })
     }
   })
+  // A re-pinned worktree's open terminals read its pointer on their next `claude` (#9496).
+  store.onSettingsChanged((updates) => {
+    if ('claudeAccountPinsByWorktree' in updates) {
+      void services.claudeRuntimeAuth.router.pinnedPointers.publishAll().catch(() => {})
+    }
+  })
   core.codexAccounts = services.codexAccounts
   core.claudeRuntimeAuth = services.claudeRuntimeAuth
   core.claudeAccounts = services.claudeAccounts

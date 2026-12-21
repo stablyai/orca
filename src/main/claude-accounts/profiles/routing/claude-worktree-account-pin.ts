@@ -1,17 +1,19 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { writeFileDurable } from '../../../filesystem/durable-file-write'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import { isDirectory } from '../claude-profile-homes'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
-import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
+import {
+  isDirectoryAsync,
+  prepareClaudeProfileForLaunch
+} from './claude-profile-launch-preparation'
 import type { ClaudeProfileRouter } from './claude-profile-router'
 
 type PinRouter = Pick<
@@ -53,7 +55,7 @@ export async function preparePinnedClaudeLaunch(
       (value) => router.setup.setUp(value),
       router.args.refreshWaitMs
     )
-    if (!isDirectory(own.home)) {
+    if (!(await isDirectoryAsync(own.home))) {
       throw claudeProfileMissing()
     }
   }
@@ -69,9 +71,61 @@ export async function preparePinnedClaudeLaunch(
   }
 }
 
-/** Each pinned worktree reads its own pointer (empty is System default), so moving the selection pointer never reaches it. */
+/**
+ * Each pinned worktree's terminals read their own pointer file (empty is System default), so moving
+ * the selection pointer never reaches them. Writes are async and run in order per pointer; a spawn
+ * awaits `ready` so its Claude never reads a pointer that is missing or names an older pin.
+ */
+export class PinnedClaudePointers {
+  private readonly writes = new Map<string, Promise<void>>()
+
+  constructor(private readonly router: PinRouter) {}
+
+  path(worktreeId: string): string {
+    const name = createHash('sha256').update(worktreeId).digest('hex').slice(0, 32)
+    return join(dirname(this.router.pointerPath), 'worktrees', name)
+  }
+
+  /** Resolves once this worktree's pointer names its current pin; at once when it has none. */
+  ready(worktreeId: string | undefined): Promise<void> {
+    const pinned = pinnedClaudeProfile(this.router, worktreeId)
+    return pinned && worktreeId ? this.write(this.path(worktreeId), this.content(pinned)) : done
+  }
+
+  /** Republish every pin, after pins or account logins change. */
+  publishAll(): Promise<void> {
+    const pins = this.router.args.getSettings().claudeAccountPinsByWorktree ?? {}
+    return Promise.all(Object.keys(pins).map((worktreeId) => this.ready(worktreeId))).then(
+      () => undefined
+    )
+  }
+
+  private content(pinned: ClaudeProfileDescriptor): string {
+    return this.router.coveredBySystemDefault(pinned.accountId) ? '' : pinned.home
+  }
+
+  private write(path: string, content: string): Promise<void> {
+    const previous = this.writes.get(path) ?? done
+    const run = previous.then(async () => {
+      if ((await readFile(path, 'utf8').catch(() => null)) === content) {
+        return
+      }
+      await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+      await writeFileDurable(`${path}.${process.pid}.tmp`, path, content, 0o600)
+    })
+    // A failed write must not wedge later ones; the awaiting spawn still sees its error.
+    const settled = run.catch(() => {})
+    this.writes.set(path, settled)
+    void settled.then(() => this.writes.get(path) === settled && this.writes.delete(path))
+    return run
+  }
+}
+
+const done = Promise.resolve()
+
+/** The env of a pinned worktree's terminal; its pointer is written by `PinnedClaudePointers.ready`. */
 export function pinnedClaudeTerminalEnv(
-  router: PinRouter,
+  router: PinRouter & { pinnedPointers: PinnedClaudePointers },
   base: ClaudeEnvPatch,
   worktreeId: string | undefined
 ): ClaudeEnvPatch | null {
@@ -79,21 +133,6 @@ export function pinnedClaudeTerminalEnv(
   if (!pinned || !worktreeId) {
     return null
   }
-  const path = join(
-    dirname(router.pointerPath),
-    'worktrees',
-    createHash('sha256').update(worktreeId).digest('hex').slice(0, 32)
-  )
-  try {
-    const home = router.coveredBySystemDefault(pinned.accountId) ? '' : pinned.home
-    if (!existsSync(path) || readFileSync(path, 'utf8') !== home) {
-      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-      writeFileAtomically(path, home, { mode: 0o600 })
-    }
-    router.setup.setUpInBackground(pinned)
-    return { ...base, [CLAUDE_PROFILE_POINTER_ENV]: path }
-  } catch {
-    // A broken pin must not prevent opening a terminal.
-    return base
-  }
+  router.setup.setUpInBackground(pinned)
+  return { ...base, [CLAUDE_PROFILE_POINTER_ENV]: router.pinnedPointers.path(worktreeId) }
 }

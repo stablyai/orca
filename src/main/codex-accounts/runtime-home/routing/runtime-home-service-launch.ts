@@ -76,14 +76,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (pinned) {
       // Why not prepareSelfContainedManagedHomeForLaunch: that one also syncs the selection's state.
       const home = this.pinnedHomePath(pinned)
-      syncSystemCodexResourcesIntoManagedHome(home)
-      const homes = { runtimeHomePath: home, systemHomePath: getSystemCodexHomePath() }
-      if (options?.deferConfigSync) {
-        options.deferConfigSync(homes)
-      } else {
-        syncSystemConfigIntoManagedCodexHome(homes)
-      }
-      void this.prepareAccountHistory(home)
+      this.materializeAccountHome(home, options?.deferConfigSync)
       return home
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
@@ -167,7 +160,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       // selection or the setting may change while it runs, so prepare until both held still.
       let prepared: string | null = null
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const account = this.getSelfContainedManagedHostAccount()
+        // A pinned worktree's Codex starts on its own account's linked history (#9496).
+        const account =
+          this.pinnedHostAccount(options?.worktreeId) ?? this.getSelfContainedManagedHostAccount()
         const accountHome = account ? this.getTrustedSelfContainedManagedHomePath(account) : null
         const shared = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
         if (!accountHome || `${accountHome}\0${shared}` === prepared) {
