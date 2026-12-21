@@ -21,6 +21,8 @@ export type EnvironmentDoctorRunOptions = {
   guardGitPrompts?: boolean
   /** Settings snapshot the caller already read, so its proxy env and bypass args agree. */
   proxySettings?: NetworkProxySettings | null
+  /** Extra child environment, such as the GIT_CONFIG_* overflow from large bypass lists. */
+  extraEnv?: Record<string, string>
 }
 
 export type EnvironmentDoctorDeps = {

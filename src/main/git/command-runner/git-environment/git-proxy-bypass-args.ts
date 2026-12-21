@@ -72,13 +72,13 @@ function buildBypassConfig(
 /** One Settings read for the child environment and its bypass arguments. */
 export function gitProxyEnvironment(
   env: NodeJS.ProcessEnv | undefined,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  settings = readNetworkProxySettings()
 ): {
   env: NodeJS.ProcessEnv | undefined
   bypassArgs: string[]
   bypassEnv: Record<string, string>
 } {
-  const settings = readNetworkProxySettings()
   const config = buildBypassConfig(settings, platform, env ?? process.env)
   const proxied = withSettingsProxyEnv(env, settings, platform)
   return {
@@ -86,14 +86,6 @@ export function gitProxyEnvironment(
     bypassArgs: config.args,
     bypassEnv: config.env
   }
-}
-
-/** Settings bypass rules NO_PROXY widens, as empty per-URL proxies Git matches exactly. */
-export function gitProxyBypassConfigArgs(
-  settings = readNetworkProxySettings(),
-  platform: NodeJS.Platform = process.platform
-): string[] {
-  return buildBypassConfig(settings, platform, process.env).args
 }
 
 /** Adds the per-URL overrides in front of a resolved Git command. */

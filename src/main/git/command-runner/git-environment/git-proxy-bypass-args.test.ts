@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { setNetworkProxySettingsSource } from '../../../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { gitProxyBypassConfigArgs, gitProxyEnvironment } from './git-proxy-bypass-args'
+import { gitProxyEnvironment } from './git-proxy-bypass-args'
+
+const bypassArgs = (): string[] => gitProxyEnvironment({}, 'darwin').bypassArgs
 
 afterEach(() => {
   setNetworkProxySettingsSource(null)
@@ -12,7 +14,7 @@ it('emits exact per-URL proxies for rules NO_PROXY cannot match', () => {
     httpProxyBypassRules: 'corp.example;corp.example:80;https://api.example;https://a=b;*.internal'
   }))
 
-  expect(gitProxyBypassConfigArgs()).toEqual([
+  expect(bypassArgs()).toEqual([
     '-c',
     'http.http://corp.example:80.proxy=',
     '-c',
@@ -28,7 +30,7 @@ it('emits nothing when the Settings proxy is unset', () => {
     httpProxyBypassRules: 'corp.example'
   }))
 
-  expect(gitProxyBypassConfigArgs()).toEqual([])
+  expect(bypassArgs()).toEqual([])
 })
 
 it('moves a Windows overflow into GIT_CONFIG_PARAMETERS after inherited entries', () => {
@@ -58,7 +60,7 @@ it('emits both IPv6 spellings so either destination form matches', () => {
     httpProxyBypassRules: 'https://[2001:0db8:0:0:0:0:0:1]:8443'
   }))
 
-  expect(gitProxyBypassConfigArgs()).toEqual([
+  expect(bypassArgs()).toEqual([
     '-c',
     'http.https://[2001:0db8:0:0:0:0:0:1]:8443.proxy=',
     '-c',

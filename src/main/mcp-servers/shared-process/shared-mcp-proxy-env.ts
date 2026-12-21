@@ -14,32 +14,53 @@ import {
 } from '../../network/configured-proxy-child-env'
 import type { McpCommandServer } from '../mcp-shared-process-servers'
 
-/** The proxy variables the child receives: same inherited base and server overrides as launch. */
-async function effectiveProxyEnv(
-  server: McpCommandServer,
-  settings: NetworkProxySettings | null
-): Promise<Record<string, string | undefined>> {
-  const base = structuredAgentBaseEnvironment({
-    shellEnv: await hostShellEnvironment(),
-    policy: { inheritAll: true, names: [] }
-  })
-  const withSettings = withSettingsProxyEnv(base, settings) ?? base
-  const serverEnv = server.env ?? {}
-  dropProxyEnvOverriddenBy(withSettings, serverEnv, process.platform)
-  const resolved = overlayEnvironmentVariables(withSettings, serverEnv, process.platform)
-  return Object.fromEntries(
-    Object.entries(resolved).filter(
-      ([key, value]) => value !== undefined && PROXY_ENVIRONMENT_KEYS.includes(key)
-    )
+/** One login-shell snapshot, shared by a child's fingerprint and its launch environment. */
+export function mcpBaseEnvironment(): Promise<Record<string, string>> {
+  return hostShellEnvironment().then((shellEnv) =>
+    structuredAgentBaseEnvironment({
+      shellEnv,
+      policy: { inheritAll: true, names: [] }
+    })
   )
 }
 
-/** Restart only when the child's effective proxy environment changes. */
-export async function mcpProxyFingerprint(
+/** Windows reads env names case-insensitively, so its fingerprint keeps one canonical spelling. */
+function proxyEntries(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): [string, string][] {
+  const canonical = (key: string): string => (platform === 'win32' ? key.toUpperCase() : key)
+  const wanted = new Set(PROXY_ENVIRONMENT_KEYS.map(canonical))
+  const entries = new Map<string, string>()
+  for (const [key, value] of Object.entries(env)) {
+    if (value !== undefined && wanted.has(canonical(key))) {
+      entries.set(canonical(key), value)
+    }
+  }
+  return [...entries].sort(([left], [right]) => left.localeCompare(right))
+}
+
+/** The proxy variables the child receives: same inherited base and server overrides as launch. */
+function effectiveProxyEnv(
   server: McpCommandServer,
-  settings: NetworkProxySettings | null
-): Promise<string> {
-  const proxy = await effectiveProxyEnv(server, settings)
+  settings: NetworkProxySettings | null,
+  baseEnv: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform
+): Record<string, string> {
+  // Why clone: withSettingsProxyEnv returns its input when no Settings proxy is set,
+  // and dropProxyEnvOverriddenBy deletes keys in place.
+  const withSettings = withSettingsProxyEnv({ ...baseEnv }, settings, platform) ?? { ...baseEnv }
+  const serverEnv = server.env ?? {}
+  dropProxyEnvOverriddenBy(withSettings, serverEnv, platform)
+  const resolved = overlayEnvironmentVariables(withSettings, serverEnv, platform)
+  return Object.fromEntries(proxyEntries(resolved, platform))
+}
+
+/** Restart only when the child's effective proxy environment changes. */
+export function mcpProxyFingerprint(
+  server: McpCommandServer,
+  settings: NetworkProxySettings | null,
+  baseEnv: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const proxy = effectiveProxyEnv(server, settings, baseEnv, platform)
   return createHash('sha256')
     .update(JSON.stringify([server.command, server.args, server.env ?? {}, proxy]))
     .digest('hex')
