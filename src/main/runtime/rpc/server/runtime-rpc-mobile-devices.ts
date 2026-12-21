@@ -11,7 +11,7 @@ import {
 } from './pairing/device-entry'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
-import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
+import { isDirectlyPairedPhone, pairedDeviceTypistOf } from './pairing/paired-device-typist'
 import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
@@ -213,16 +213,16 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       return { id: teammate.accountId, name: botShareGivenName(bot ?? {}, teammate.accountId) }
     }
     const registry = this.deviceRegistry
-    const device = registry?.getDevice(deviceId)
-    if (device?.scope === 'mobile' && !device.parentDeviceId && !device.createdByDeviceId) {
+    const lookup = (id: string) => registry?.getDevice(id) ?? null
+    if (
+      registry &&
+      isDirectlyPairedPhone(deviceId, lookup, (id) => this.botShareDevices?.get(id) !== undefined)
+    ) {
       return { own: true }
     }
     return registry
-      ? pairedDeviceTypistOf(
-          deviceId,
-          (id) => registry.getDevice(id),
-          connectionClaim ?? null,
-          (ownerId, instance) => this.declaredDesktopClients.accountOfInstance(ownerId, instance)
+      ? pairedDeviceTypistOf(deviceId, lookup, connectionClaim ?? null, (ownerId, instance) =>
+          this.declaredDesktopClients.accountOfInstance(ownerId, instance)
         )
       : null
   }

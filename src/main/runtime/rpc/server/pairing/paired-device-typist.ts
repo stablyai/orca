@@ -17,9 +17,11 @@ export function pairedDeviceTypistOf(
   if (device.scope !== 'mobile') {
     return connectionClaim ? withComputer(connectionClaim, device) : null
   }
-  const ownerId = device.parentDeviceId ?? device.createdByDeviceId
-  let owner = ownerId ? getDevice(ownerId) : null
-  let origin = device.originClientInstanceId
+  // A device-key fork may predate the fork copying its creator, so read the lineage's.
+  const lineage = deviceLineage(deviceId, getDevice).devices
+  const ownerId = lineage.find((entry) => entry.parentDeviceId ?? entry.createdByDeviceId)
+  let owner = ownerId ? getDevice((ownerId.parentDeviceId ?? ownerId.createdByDeviceId)!) : null
+  let origin = lineage.find((entry) => entry.originClientInstanceId)?.originClientInstanceId
   // A phone's own pairing, minted through its relayed row, speaks for that row's desktop.
   const mintedThroughRelay = owner?.scope === 'mobile' && owner.parentDeviceId !== undefined
   if (mintedThroughRelay && owner?.parentDeviceId) {
@@ -33,6 +35,44 @@ export function pairedDeviceTypistOf(
   const account = withComputer(claim, owner)
   const phone = phoneNameOf(device, account.computer, mintedThroughRelay)
   return { ...account, ...(phone ? { phone } : {}) }
+}
+
+/** The device and each row it was forked from, nearest first; `complete` is false when an ancestor is
+ *  missing or the chain loops. */
+export function deviceLineage(
+  deviceId: string,
+  getDevice: (deviceId: string) => DeviceEntry | null
+): { devices: DeviceEntry[]; complete: boolean } {
+  const devices: DeviceEntry[] = []
+  const seen = new Set<string>()
+  let next: string | undefined = deviceId
+  while (next !== undefined) {
+    const device: DeviceEntry | null = seen.has(next) ? null : getDevice(next)
+    if (!device) {
+      return { devices, complete: false }
+    }
+    seen.add(next)
+    devices.push(device)
+    next = device.forkedFrom
+  }
+  return { devices, complete: true }
+}
+
+/** A phone paired straight to this host: mobile, no creating or parent desktop on any row of its
+ *  lineage, whole lineage present, and no share device among them. */
+export function isDirectlyPairedPhone(
+  deviceId: string,
+  getDevice: (deviceId: string) => DeviceEntry | null,
+  isShareDevice: (deviceId: string) => boolean
+): boolean {
+  const { devices, complete } = deviceLineage(deviceId, getDevice)
+  return (
+    complete &&
+    devices[0]?.scope === 'mobile' &&
+    devices.every(
+      (entry) => !entry.parentDeviceId && !entry.createdByDeviceId && !isShareDevice(entry.deviceId)
+    )
+  )
 }
 
 // Pairing names desktops "Runtime <date>" or "CLI <date>", which say nothing about the computer.

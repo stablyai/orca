@@ -17,7 +17,11 @@ export function requestAskersOf(
   if (turn.typedByAnother === true) {
     return distinctAskers([...turn.askers, { kind: 'unknown' }])
   }
-  return turn.typedByOwner === true ? [...OWNER_ACTS_FOR] : turn.askers
+  if (turn.typedByOwner === true) {
+    const known = turn.askers.filter((asker) => asker.kind !== 'unknown')
+    return known.length > 0 ? distinctAskers(known) : [...OWNER_ACTS_FOR]
+  }
+  return turn.askers
 }
 
 /** The turn, also acting for whom a paired computer's sending turn acted for. They join its own
