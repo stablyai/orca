@@ -30,7 +30,7 @@ export const BridgeInitRouteSchema = z.object({
     )
     .refine((params) => Object.keys(params).length <= BRIDGE_MAX_ROUTE_PARAMS)
     .optional(),
-  // The stack a replaced document had (renderer loss, relaunch), for its replacement to rebuild; older pages strip it.
+  // The stack a replaced document had (renderer loss), for its replacement to rebuild; older pages strip it.
   trail: BridgeRouteTrailSchema.optional()
 })
 

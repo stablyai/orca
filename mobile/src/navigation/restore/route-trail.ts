@@ -22,6 +22,7 @@ const SPENT_ROUTE_PARAMS: readonly string[] = [
   'hostWarning',
   'linkNotice',
   'itemOnly',
+  'new',
   // React Navigation's own nested-navigation params.
   'screen',
   'params',
@@ -92,17 +93,4 @@ export function readTrail(value: unknown): readonly string[] | null {
     value.every(isTrailHref)
     ? value
     : null
-}
-
-/** The host a trail href belongs to, decoded. */
-export function trailHrefHostId(href: string): string | null {
-  const segment = /^\/h\/([^/?#]+)/.exec(href)?.[1]
-  if (segment === undefined) {
-    return null
-  }
-  try {
-    return decodeURIComponent(segment)
-  } catch {
-    return null
-  }
 }

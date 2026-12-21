@@ -7,13 +7,6 @@ import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-pee
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { readTrail } from '../../navigation/restore/route-trail'
-import { isOverlayPageRoute } from '../../new-workspace/overlay-page-route'
-import {
-  pageTrailKey,
-  peekLaunchPageTrail,
-  recordPageTrail,
-  spendLaunchPageTrail
-} from '../../navigation/restore/page-trail-store'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   BRIDGE_OPEN_ROUTE_PARAM,
@@ -40,7 +33,7 @@ export function stripOpenIntentParam(href: string): string {
 }
 
 // What `open` the shown page gets. It waits for the build the shell activates: a page older than `open` gets the target pushed natively,
-// as it would hand back a route it doesn't serve. A document that replaces a lost one (renderer loss, retry, relaunch) rebuilds the stack
+// as it would hand back a route it doesn't serve. A document that replaces a lost one (renderer loss, retry) rebuilds the stack
 // its page last reported, so Back still returns through it; a page that reports none reopens where it last was.
 export function usePageOpenTarget(args: {
   route: BridgeInitRoute
@@ -57,28 +50,12 @@ export function usePageOpenTarget(args: {
   const { route, sessionId, pageVersion } = args
   const [located, setLocated] = useState<PageLocation | null>(null)
   const [restore, setRestore] = useState<string | null>(null)
-  // An overlay's page stack is not a place to return to.
-  const trailKey = isOverlayPageRoute(route.pathname) ? null : pageTrailKey(route)
-  // The stack this screen's page had when the app was last closed.
-  const [launchTrail] = useState(() => (trailKey === null ? null : peekLaunchPageTrail(trailKey)))
-  const [restoreTrail, setRestoreTrail] = useState<readonly string[] | null>(launchTrail)
-  useEffect(() => {
-    if (trailKey === null) {
-      return
-    }
-    // Held until the page reports its own, so a second close before it loads loses nothing.
-    if (launchTrail !== null) {
-      spendLaunchPageTrail(trailKey)
-      recordPageTrail(trailKey, launchTrail)
-    }
-    return () => recordPageTrail(trailKey, null)
-  }, [trailKey, launchTrail])
+  const [restoreTrail, setRestoreTrail] = useState<readonly string[] | null>(null)
   const [openIntentOwner, setOpenIntentOwner] = useState<string | null>(null)
   if (sessionId !== null && located !== null && located.sessionId !== sessionId) {
     setLocated({ sessionId, href: located.href, trail: located.trail })
-    if (located.trail !== null) {
-      setRestoreTrail(located.trail)
-    }
+    // A stack the page could not report (too deep) is not rebuilt from an older one.
+    setRestoreTrail(located.trail)
     // Only a place inside this screen, like a session its host list opened, that fits the param.
     const restorable =
       located.href.startsWith(`${route.pathname}/`) &&
@@ -146,9 +123,6 @@ export function usePageOpenTarget(args: {
     recordLocation: (rawHref, reported) => {
       const href = stripOpenIntentParam(rawHref)
       const trail = readTrail(reported)
-      if (trailKey !== null && trail !== null) {
-        recordPageTrail(trailKey, trail)
-      }
       if (sessionId !== null) {
         setLocated((current) =>
           current?.sessionId === sessionId &&

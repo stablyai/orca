@@ -57,13 +57,13 @@ export function useReportedTrailPane(
   settled: boolean
 ): void {
   const routeKey = use(BackClaimScopeContext)
-  const paneKey = settled ? trailPaneKeyOf(tab) : null
+  const paneKey = trailPaneKeyOf(tab)
   useEffect(() => {
-    // Keep the last pane through a reconnect's empty strip.
-    if (routeKey !== null && paneKey !== null) {
+    // Unsettled (loading, reconnecting) keeps the last pane; a settled file or browser tab clears it.
+    if (routeKey !== null && settled) {
       setPane(routeKey, paneKey)
     }
-  }, [routeKey, paneKey])
+  }, [routeKey, paneKey, settled])
   useEffect(() => (routeKey === null ? undefined : () => setPane(routeKey, null)), [routeKey])
 }
 
