@@ -250,7 +250,8 @@ export class RuntimeHostedReviewCommands {
       title: args.title,
       body: args.body,
       draft: args.draft,
-      ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
+      ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {}),
+      targetRepo: args.targetRepo
     }
     const executionHostId = getStoredRepoExecutionHostId(repo)
     const result = executionOptions
@@ -276,7 +277,8 @@ export class RuntimeHostedReviewCommands {
         title: args.title,
         body: args.body,
         draft: args.draft,
-        ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
+        ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {}),
+        targetRepo: args.targetRepo
       },
       getStoredRepoExecutionHostId(repo),
       executionOptions ?? {}

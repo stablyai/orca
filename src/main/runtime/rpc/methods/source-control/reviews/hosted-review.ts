@@ -97,7 +97,8 @@ export const HOSTED_REVIEW_METHODS = [
         title: params.title,
         body: params.body,
         draft: params.draft,
-        useTemplate: params.useTemplate
+        useTemplate: params.useTemplate,
+        targetRepo: params.targetRepo
       })
     }
   }),
@@ -119,7 +120,8 @@ export const HOSTED_REVIEW_METHODS = [
         title: params.title,
         body: params.body,
         draft: params.draft,
-        useTemplate: params.useTemplate
+        useTemplate: params.useTemplate,
+        targetRepo: params.targetRepo
       })
     }
   })

@@ -79,7 +79,10 @@ export function useSourceControlHostedReviewState({
     isGitHubPRSuppressed({ linkedPR, suppressedGitHubPR }, rawHostedReview.number)
   const hostedReview = hasSuppressedGitHubPR ? null : rawHostedReview
   const hostedReviewCreation =
-    hasSuppressedGitHubPR && rawHostedReview
+    // Eligibility looks the number up in the fork, so it misses the open review in the parent.
+    rawHostedReview &&
+    (hasSuppressedGitHubPR ||
+      (scopedHostedReviewCreation?.fork && /^(open|draft)$/.test(rawHostedReview.state)))
       ? {
           provider: 'github' as const,
           review: { number: rawHostedReview.number, url: rawHostedReview.url },

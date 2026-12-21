@@ -11,6 +11,7 @@ import { resolveCreatedHostedReviewLink } from './source-control-created-review-
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
+import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 import type { SourceControlLinkedReviews } from './use-linked-reviews'
 import type {
   CreatedHostedReview,
@@ -26,6 +27,7 @@ export function useSourceControlHostedReviewCreated({
   fetchHostedReviewForBranch,
   fetchPRForBranch,
   hostedReviewUrl,
+  hostedReviewCreation,
   linkedAzureDevOpsPR,
   linkedBitbucketPR,
   linkedGitHubPR,
@@ -43,6 +45,7 @@ export function useSourceControlHostedReviewCreated({
   fetchHostedReviewForBranch: SourceControlStoreActions['fetchHostedReviewForBranch']
   fetchPRForBranch: SourceControlStoreActions['fetchPRForBranch']
   hostedReviewUrl?: string | null
+  hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   linkedAzureDevOpsPR: SourceControlLinkedReviews['linkedAzureDevOpsPR']
   linkedBitbucketPR: SourceControlLinkedReviews['linkedBitbucketPR']
   linkedGitHubPR: SourceControlLinkedReviews['linkedGitHubPR']
@@ -93,7 +96,7 @@ export function useSourceControlHostedReviewCreated({
         openReview(worktreeId, result.url)
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
+        const createdLink = resolveCreatedHostedReviewLink(result, hostedReviewCreation?.fork)
         if (worktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(worktreeId, createdLink.worktree)
         }
@@ -168,6 +171,7 @@ export function useSourceControlHostedReviewCreated({
       fallbackGitHubPRNumber,
       fetchHostedReviewForBranch,
       fetchPRForBranch,
+      hostedReviewCreation,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,

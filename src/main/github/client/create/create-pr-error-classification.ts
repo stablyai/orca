@@ -1,6 +1,6 @@
 import type { CreateHostedReviewResult } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
-export function classifyCreatePRError(error: unknown): CreateHostedReviewResult {
+export function classifyCreatePRError(error: unknown, base: string): CreateHostedReviewResult {
   const { stderr, stdout } = extractExecError(error)
   const message = `${stderr}\n${stdout}`.trim()
   if (message) {
@@ -20,6 +20,16 @@ export function classifyCreatePRError(error: unknown): CreateHostedReviewResult 
       error:
         'Create PR failed: GitHub is not authenticated. Next step: run gh auth login in this environment.',
       reason: 'auth_required'
+    }
+  }
+  // Match the permission texts; rate limits share HTTP 403.
+  if (/correct permissions|must be a collaborator|resource not accessible/.test(lower)) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: `Create PR failed: GitHub does not allow this account to open a pull request against ${base}.`,
+      reason: 'target_permission',
+      base
     }
   }
   if (lower.includes('already exists') || lower.includes('a pull request already exists')) {

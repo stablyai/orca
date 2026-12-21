@@ -332,6 +332,8 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
     hardErrorObservedAt,
     confirmedReadinessInput,
     confirmedReadiness,
+    // The create form outlives hostedReviewCreation while that is asked again.
+    confirmedFork: hostedReviewCreationSnapshot?.data.fork,
     checksPanelHasHardRefreshError,
     activePullRequestGenerationKey,
     activePullRequestGenerationRecordCandidate,

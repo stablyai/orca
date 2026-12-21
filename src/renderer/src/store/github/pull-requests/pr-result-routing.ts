@@ -171,6 +171,10 @@ export function shouldWritePRCacheForHostedReviewSync(args: {
   if (args.hostedReviewSyncAccepted) {
     return true
   }
+  // A review lookup by number alone asks the fork, so its miss says nothing about a PR linked in the parent.
+  if (args.linkedPRNumber && args.hostedReviewEntry?.data === null) {
+    return args.pr?.number === args.linkedPRNumber
+  }
   const exactPRNumber = args.linkedPRNumber ?? args.fallbackPRNumber ?? null
   return (
     exactPRNumber !== null &&

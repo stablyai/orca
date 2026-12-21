@@ -66,6 +66,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fetchHostedReviewForBranch,
     fetchPRForBranch,
     hostedReviewUrl: hostedReview?.url ?? null,
+    hostedReviewCreation,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGitHubPR,

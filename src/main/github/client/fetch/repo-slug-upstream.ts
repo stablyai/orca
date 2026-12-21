@@ -55,7 +55,8 @@ export type RepoUpstreamProbe = {
   origin: GitHubApiRepository | null
 }
 
-async function queryGitHubForkParent(
+/** Null means GitHub says origin is no fork; undefined means it gave no clear answer. */
+export async function queryGitHubForkParent(
   origin: GitHubApiRepository,
   ghOptions: GitHubRepoExecOptions,
   signal?: AbortSignal

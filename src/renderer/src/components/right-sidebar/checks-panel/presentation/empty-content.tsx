@@ -2,6 +2,7 @@ import { githubCreationImageUploadAddress } from '@/components/github/github-cre
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
+import { PullRequestTargetRow } from '../../hosted-review/creation/PullRequestTargetRow'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import {
   getChecksPanelReviewState,
@@ -283,6 +284,7 @@ export function ChecksPanelEmptyContent({
         ) : null}
         {!operationInProgress && createComposerOpen ? (
           <div className="mt-4 border-t border-border pt-3">
+            <PullRequestTargetRow repo={model.repo} fork={model.confirmedFork} />
             <CreateHostedReviewComposer
               key={panelContextKey}
               className="p-0"

@@ -4,6 +4,7 @@ import { resolveCreatedHostedReviewLink } from '../../source-control/review/sour
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
@@ -28,6 +29,7 @@ export type ChecksPanelCreatedReviewInput = Pick<
     | 'linkedGitLabMR'
     | 'linkedPR'
   > &
+  Pick<ChecksPanelReviewState, 'confirmedFork'> &
   Pick<ChecksPanelPollingState, 'fetchGitLabDetails'> &
   Pick<ChecksPanelCheckAndReviewActionsState, 'refreshLinkedGitHubPullRequest'>
 
@@ -39,6 +41,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     fallbackGitHubPRNumber,
     fetchGitLabDetails,
     fetchHostedReviewForBranch,
+    confirmedFork,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
@@ -70,7 +73,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
         setRightSidebarTab('checks')
       }
       try {
-        const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
+        const createdLink = resolveCreatedHostedReviewLink(result, confirmedFork)
         if (activeWorktreeId && result.provider !== 'unsupported') {
           await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
         }
@@ -126,6 +129,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       fallbackGitHubPRNumber,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
+      confirmedFork,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,

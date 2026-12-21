@@ -8,6 +8,7 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import { getPullRequestFork } from '../github/client/create/fork-pull-request-target'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
 import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
@@ -183,13 +184,18 @@ export async function getHostedReviewCreationEligibility(
           args
         ).catch(() => null)
       : null
+  const fork =
+    provider === 'github' && !review
+      ? await getPullRequestFork(args.repoPath, githubRepository, args)
+      : undefined
   const baseResult = {
     provider,
     review: review ? { number: review.number, url: review.url } : null,
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
-    ...(githubRepository && isDefaultGitHubHost(githubRepository.host)
+    ...(fork ? { fork } : {}),
+    ...(!fork && githubRepository && isDefaultGitHubHost(githubRepository.host)
       ? { stackedCreationSupported: true }
       : {})
   }

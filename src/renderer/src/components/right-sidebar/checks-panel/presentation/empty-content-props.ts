@@ -44,6 +44,7 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'checksPanelHasHardRefreshError'
     | 'checksPanelReviewLookup'
     | 'checksPanelReviewLookupResult'
+    | 'confirmedFork'
     | 'confirmedReadiness'
     | 'createComposerOpen'
     | 'createPrPushFirst'

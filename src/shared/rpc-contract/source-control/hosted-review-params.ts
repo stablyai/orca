@@ -65,6 +65,7 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     title: requiredString('Missing title'),
     body: z.string().optional(),
     draft: z.boolean().optional(),
-    useTemplate: z.boolean().optional()
+    useTemplate: z.boolean().optional(),
+    targetRepo: z.string().optional()
   })
 )

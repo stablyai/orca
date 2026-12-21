@@ -172,6 +172,21 @@ function createFailureCopy(
           vars
         )
       )
+    case 'target_unconfirmed':
+      return detail(
+        t(
+          'sourceControl.createReviewFailure.targetUnconfirmed',
+          'Orca could not confirm the target repository, so nothing was created. Refresh source control and try again.'
+        )
+      )
+    case 'target_permission':
+      return detail(
+        t(
+          'sourceControl.createReviewFailure.targetPermission',
+          'GitHub does not allow this account to open a pull request against {{base}}.',
+          { base }
+        )
+      )
     case 'create_failed':
       return detail(
         t(

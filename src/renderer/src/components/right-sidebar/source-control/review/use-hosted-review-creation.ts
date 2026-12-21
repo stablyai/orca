@@ -25,6 +25,7 @@ import type { SourceControlPullRequestGeneration } from './use-pull-request-gene
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { pullRequestTargetRepo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -117,7 +118,6 @@ export function useSourceControlHostedReviewCreation({
       })
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
       const base = fields.base.trim()
-      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
 
       if (!title) {
@@ -132,7 +132,7 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!baseBranch || hostedReviewBaseMatchesHead(base, branchName)) {
+      if (!stripBaseRef(base) || hostedReviewBaseMatchesHead(base, branchName)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -162,7 +162,8 @@ export function useSourceControlHostedReviewCreation({
           body: fields.body,
           draft: fields.draft,
           worktreePath,
-          useTemplate: currentDefaults.useTemplate
+          useTemplate: currentDefaults.useTemplate,
+          targetRepo: pullRequestTargetRepo(hostedReviewCreation.fork, activeRepo)
         }
         const result = stacked
           ? await createStackedHostedReview(activeRepo.path, createInput)

@@ -215,7 +215,9 @@ export function useSourceControlCreatePrIntentReview({
               body: fields.body,
               draft: fields.draft,
               worktreePath: token.worktreePath,
-              useTemplate: currentDefaults.useTemplate
+              useTemplate: currentDefaults.useTemplate,
+              // The click's target; a fork found only during the run was never shown.
+              targetRepo: token.targetRepo ?? (eligibility.fork && '')
             })
 
             if (result.ok) {
