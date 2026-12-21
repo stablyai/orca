@@ -9,12 +9,8 @@ import type { ProviderSwitchSource } from '../native-chat/agent-session-wire/ope
 import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
-import { botEffectiveLaunchOptions } from './bot-start-options'
-import {
-  newChatPermissionMode,
-  newChatPermissionModeForSettings,
-  type NewChatPermissionSettings
-} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { botEffectiveLaunchOptions, botEffectivePermissionMode } from './bot-start-options'
+import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
@@ -120,12 +116,11 @@ export function createConfiguredPermissionMode(deps: {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
   getSettings: () => NewChatPermissionSettings
 }) {
-  return (agent: string, record: AgentSessionRecord): string | null => {
-    const pinned = deps.botOfRecord(record)?.permissionMode
-    return pinned
-      ? newChatPermissionMode(agent, pinned)
-      : newChatPermissionModeForSettings(agent, deps.getSettings())
-  }
+  return (agent: string, record: AgentSessionRecord): string | null =>
+    botEffectivePermissionMode(deps.getSettings(), {
+      agent,
+      permissionMode: deps.botOfRecord(record)?.permissionMode
+    }) ?? null
 }
 
 export function createBotProviderSwitchWiring(
