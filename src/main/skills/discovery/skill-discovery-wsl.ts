@@ -156,7 +156,8 @@ export function buildWslSkillDiscoveryCommand(
     '    return 0',
     '  fi',
     `  printf '%s\\0%s\\0%s\\0' R "$root_index" 1`,
-    `  find -L "$root_path" -mindepth 1 -maxdepth "$max_depth" \\( \\( -name '${SKILL_STAGING_GLOB}' -o ${claudeScratchPrune} \\) -prune \\) -o \\( -type f -name 'SKILL.md' -exec /bin/sh -c "$emit_skill_records" sh "$root_index" "$sent_file" {} + \\) 2>/dev/null`,
+    // BusyBox find never runs a batched -exec nested in parentheses, so it stays top-level.
+    `  find -L "$root_path" -mindepth 1 -maxdepth "$max_depth" \\( -name '${SKILL_STAGING_GLOB}' -o ${claudeScratchPrune} \\) -prune -o -type f -name 'SKILL.md' -exec /bin/sh -c "$emit_skill_records" sh "$root_index" "$sent_file" {} + 2>/dev/null`,
     // An unreadable subtree makes find exit nonzero; the rows it reached still stand.
     '  return 0',
     '}'
