@@ -28306,7 +28306,7 @@
         "disconnectedHostLine": "{{host}} não está conectado. Os arquivos continuam no host.",
         "filesStayLine": "Os arquivos continuam em {{host}}.",
         "removing": "Removendo…",
-        "wslOfflineLine": "{{name}} está dentro de {{distro}}, que o Orca não abre mais pelo Windows. O Orca encerra os terminais dele e o esquece. Os arquivos ficam no WSL; abra-os em um terminal WSL."
+        "wslOfflineLine": "{{name}} tem arquivos em {{distro}}, que o Orca não abre mais pelo Windows. O Orca encerra os terminais dele e o esquece, deixando cada arquivo onde está."
       }
     },
     "terminal": {
@@ -30870,6 +30870,7 @@
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
       "driveRefusal": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "driveProjectRefusal": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. Remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
+      "hostRefusal": "O Orca no computador host não consegue abrir este workspace enquanto {{distro}} estiver offline lá. Remova-o do Orca nesse computador.",
       "workspaceTitle": "Offline: em {{distro}}",
       "workspaceWhy": "O Orca não abre mais pastas dentro do WSL pelo Windows. Remova-o do Orca (os arquivos ficam no WSL) ou abra-o em um terminal WSL.",
       "folderRestartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir estes espaços de trabalho de pasta pelo Windows novamente, ou remova-os do Orca. Seus arquivos continuam onde estão.",

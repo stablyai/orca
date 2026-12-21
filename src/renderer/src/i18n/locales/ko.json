@@ -25844,7 +25844,7 @@
         "disconnectedHostLine": "{{host}}이(가) 연결되어 있지 않습니다. 파일은 호스트에 남습니다.",
         "filesStayLine": "파일은 {{host}}에 남습니다.",
         "removing": "제거 중…",
-        "wslOfflineLine": "{{name}}은(는) {{distro}} 안에 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca는 터미널을 중지하고 이 워크스페이스를 잊습니다. 파일은 WSL에 남으니 WSL 터미널에서 여세요."
+        "wslOfflineLine": "{{name}}에는 {{distro}} 안에 있는 파일이 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca는 터미널을 중지하고 이 워크스페이스를 잊으며, 모든 파일은 그대로 남습니다."
       }
     },
     "terminal": {
@@ -30348,6 +30348,7 @@
       "refusal": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
       "driveRefusal": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. Windows 드라이브 경로에서 열거나 Orca에서 제거하세요.",
       "driveProjectRefusal": "이 워크스페이스는 {{distro}} 안에 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. Orca에서 제거하거나(파일은 {{distro}}에 남습니다) WSL 터미널에서 여세요.",
+      "hostRefusal": "{{distro}}이(가) 호스트 컴퓨터에서 오프라인인 동안 그곳의 Orca는 이 워크스페이스를 열 수 없습니다. 해당 컴퓨터의 Orca에서 제거하세요.",
       "workspaceTitle": "오프라인: {{distro}} 안",
       "workspaceWhy": "Orca는 더 이상 Windows에서 WSL 안의 폴더를 열지 않습니다. Orca에서 제거하거나(파일은 WSL에 남습니다) WSL 터미널에서 여세요.",
       "folderRestartWhy": "WSL 호스트가 꺼져 있습니다. Orca를 다시 시작하면 이 폴더 워크스페이스를 Windows에서 다시 열 수 있습니다. Orca에서 제거할 수도 있습니다. 파일은 그대로 남아 있습니다.",
