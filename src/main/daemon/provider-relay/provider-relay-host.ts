@@ -1,7 +1,7 @@
 import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type * as relayProtocol from '../protocol/daemon-provider-relay-protocol'
+import type * as protocol from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
@@ -11,7 +11,7 @@ import { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-fron
 import { readProviderRelayDetachPolicy } from './provider-relay-idle-stop'
 import * as spawnSpec from './provider-relay-spawn-spec'
 import { observeProviderRelaySpawn } from './provider-relay-spawn-outcome'
-import * as relayDirectory from './provider-relay-directory'
+import * as directory from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
 import { providerRelayProcessOptions } from './provider-relay-process-options'
@@ -30,7 +30,7 @@ type RelayHostOptions = {
   /** Holds a tool relay front (only where the relay protocol is advertised). */
   toolRelayFront?: boolean
   platform?: NodeJS.Platform
-  prepareDirectory?: (runtimeDir: string) => Promise<relayDirectory.ProviderRelayDirectory>
+  prepareDirectory?: (runtimeDir: string) => Promise<directory.ProviderRelayDirectory>
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
   log: (event: string, details?: Record<string, unknown>) => void
@@ -51,7 +51,7 @@ export class ProviderRelayHost {
   readonly windowsJobs: ProviderRelayWindowsJobs
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   readonly supported: boolean
-  private ready: Promise<relayDirectory.ProviderRelayDirectory> | null = null
+  private ready: Promise<directory.ProviderRelayDirectory> | null = null
   private disposed = false
   private disposing: Promise<void> | null = null
   /** The loopback address this start holds for the agents it keeps; null where none relays. */
@@ -91,14 +91,14 @@ export class ProviderRelayHost {
   }
 
   async spawn(
-    spec: relayProtocol.ProviderRelaySpawnSpec | undefined,
+    spec: protocol.ProviderRelaySpawnSpec | undefined,
     chatKey: unknown,
     policy?: unknown,
     agent?: unknown,
     keep?: unknown,
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
     toolGrants?: unknown
-  ): Promise<relayProtocol.ProviderRelaySpawnResult> {
+  ): Promise<protocol.ProviderRelaySpawnResult> {
     const acceptsWork = () => !this.disposed && this.options.acceptsWork()
     const unavailable = () =>
       spawnSpec.refuseBeforeProviderSpawn(
@@ -205,7 +205,7 @@ export class ProviderRelayHost {
     fromSeq: unknown,
     policy?: unknown,
     kept?: unknown
-  ): Promise<relayProtocol.ProviderRelayAttachResult> {
+  ): Promise<protocol.ProviderRelayAttachResult> {
     // An ended relay's expiry keeps running through attaches: it lives at most a day after it ends.
     const relay = this.requireRelay(relayId)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
@@ -275,7 +275,7 @@ export class ProviderRelayHost {
     chatKeys?: unknown,
     fenceProof = false,
     callerClientId?: string
-  ): relayProtocol.ProviderRelayListResult {
+  ): protocol.ProviderRelayListResult {
     const kept = this.toolRelayFront?.kept
     const relays = this.byChat
       .listed(this.relays, named, chatKeys)
@@ -341,9 +341,9 @@ export class ProviderRelayHost {
     void (this.registered(relay) && this.retention.schedule(relay))
   }
 
-  private prepare(): Promise<relayDirectory.ProviderRelayDirectory> {
+  private prepare(): Promise<directory.ProviderRelayDirectory> {
     return (this.ready ??= (
-      this.options.prepareDirectory ?? relayDirectory.prepareProviderRelayDirectory
+      this.options.prepareDirectory ?? directory.prepareProviderRelayDirectory
     )(this.options.runtimeDir).catch(
       (error: unknown) => ((this.ready = null), Promise.reject(error))
     ))

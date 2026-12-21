@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   classifyPreparedCodexLaunchAccount,
+  refreshFencedCodexLaunchHome,
   type CodexPreparedLaunchAccount
 } from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -136,13 +137,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
-    // An unsent replay reuses its first attempt's prepared home; selection reads must not mutate another home.
-    const prepare = this.structuredAgentAccountHomeResolver(
-      provider,
-      '',
-      accountFence ? 'identity' : 'launch',
-      launchDirectory
-    )
+    const purpose = accountFence ? 'identity' : 'launch'
+    const prepare = this.structuredAgentAccountHomeResolver(provider, '', purpose, launchDirectory)
     if (!accountFence) {
       await this.accounts.prepareHostAgentLaunch(provider)
     }
@@ -160,7 +156,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     ) {
       return home
     }
-    return classifyPreparedCodexLaunchAccount(home, hostIdBefore, this.requireStore().getSettings())
+    return refreshFencedCodexLaunchHome(
+      classifyPreparedCodexLaunchAccount(home, hostIdBefore, this.requireStore().getSettings()),
+      accountFence
+    )
   }
 
   /** Prepare the host's selected managed Codex account home for a non-Codex chat; null leaves CODEX_HOME untouched. */

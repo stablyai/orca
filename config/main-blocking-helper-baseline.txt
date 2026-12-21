@@ -311,6 +311,7 @@
 7 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
 2 src/main/codex/structured/catalog/codex-at-rest-skills-probe.ts
 1 src/main/codex/structured/catalog/codex-model-catalog-probe.ts
+1 src/main/codex/structured/launch/codex-structured-launch-account.ts # exact-home config mirror once per fenced Codex startup, after account/ownership checks; no idle or discovery work
 1 src/main/codex/structured/launch/codex-structured-orca-hooks-off.ts
 3 src/main/codex/structured/session-lifecycle/codex-provider-session-rename.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts

@@ -117,7 +117,7 @@ export function structuredAgentSessionStartReplay(
       const why: StructuredAgentSessionReplayRefusal | undefined =
         startedFor === undefined
           ? 'notSendStart'
-          : spent.has(key)
+          : spent.has(key) || (key === 'codex-relay-no-spawn' && accountFence())
             ? 'spent'
             : number === 4
               ? 'lastAttempt'

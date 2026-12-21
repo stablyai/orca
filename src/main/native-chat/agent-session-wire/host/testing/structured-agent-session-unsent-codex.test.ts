@@ -45,16 +45,9 @@ afterEach(async () => {
   takeProviderRelayFrontRefused(chat)
 })
 
-it.each([
-  'refused',
-  'no-socket',
-  'disconnected',
-  'bare',
-  'ambiguous',
-  'retry-same',
-  'retry-switch',
-  'next-flight'
-] as const)('settles an unsent Codex start before deciding whether to replay: %s', async (mode) => {
+const modes =
+  'refused no-socket disconnected bare ambiguous retry-same retry-switch next-flight next-refusal'
+it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode) => {
   const SESSION = (chat = `unsent-${mode}`)
   daemon = new ProviderRelayHost({
     runtimeDir: join(tmpdir(), 'unused-unsent-codex'),
@@ -154,7 +147,7 @@ it.each([
             },
             openConnection: async (launch, handlers) => {
               opened++
-              if (attempts === 1) {
+              if (attempts === 1 || (attempts === 3 && mode === 'next-refusal')) {
                 pinProviderRelayFront(
                   { chatKey: SESSION, spawnToken: input.spawnToken },
                   'same-start'
@@ -164,14 +157,12 @@ it.each([
                   {
                     chatKey: SESSION,
                     markers: { agent: 'codex', markers: [] },
-                    ...(mode === 'disconnected'
-                      ? {
-                          beforeSpawn: async (spec: ProviderRelaySpawnSpec) => {
-                            connected = false
-                            return spec
-                          }
-                        }
-                      : {})
+                    beforeSpawn: async (spec: ProviderRelaySpawnSpec) => {
+                      if (mode === 'disconnected') {
+                        connected = false
+                      }
+                      return spec
+                    }
                   }
                 )
                 throw new Error('expected refused relay')
@@ -185,7 +176,7 @@ it.each([
                   )
                 )
               }
-              if (attempts === 2 && mode === 'next-flight') {
+              if (attempts === 2 && mode.startsWith('next-')) {
                 rig!.host.collaboratorsForTests().runtimeState.startFlights.get(SESSION)!.abort()
                 input.signal?.throwIfAborted()
               }
@@ -231,14 +222,16 @@ it.each([
   const queued = rig.send('one original message', undefined, { internal: true })
   await queued.result
   await eventually(() => expect(attempts).toBeGreaterThan(0))
-  if (mode === 'next-flight') {
+  if (mode.startsWith('next-')) {
     await eventually(() => expect(state.runtimeState.startFlights.has(SESSION)).toBe(false))
     expect((await rig.submission(queued.id))?.dispatchState).toBe('pending')
     expect(sendReplayAccount(state.sessions.get(SESSION)!.journal, queued.id)).toEqual({
       variable: 'CODEX_HOME',
       path: selected
     })
-    selected = join(tmpdir(), 'synthetic-account-b')
+    if (mode === 'next-flight') {
+      selected = join(tmpdir(), 'synthetic-account-b')
+    }
     await state.conversationDelivery.loop.wake(SESSION)
   }
   const succeeds =
@@ -257,9 +250,11 @@ it.each([
   } else {
     await eventually(() => expect(state.runtimeState.startFlights.has(SESSION)).toBe(false))
     expect(rig.dispatch).not.toHaveBeenCalled()
-    expect(opened).toBe(mode === 'retry-switch' || mode === 'next-flight' ? 2 : 1)
-    expect(attempts).toBe(mode === 'retry-switch' || mode === 'next-flight' ? 3 : 1)
+    expect(opened).toBe(
+      mode === 'next-refusal' ? 3 : mode === 'retry-switch' || mode === 'next-flight' ? 2 : 1
+    )
+    expect(attempts).toBe(mode === 'retry-switch' || mode.startsWith('next-') ? 3 : 1)
   }
-  expect(spawnRequests).toBe(mode === 'disconnected' ? 0 : 1)
+  expect(spawnRequests).toBe(mode === 'disconnected' ? 0 : mode === 'next-refusal' ? 2 : 1)
   expect(daemon.liveCount).toBe(0)
 })

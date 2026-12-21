@@ -1,5 +1,6 @@
 import {
   agentSessionAccountHome,
+  agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome,
   type AgentSessionLaunchedAccountRoute
@@ -12,13 +13,29 @@ import type {
   CodexAppServerConnection,
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
+import { syncSystemConfigIntoManagedCodexHome as mirrorConfig } from '../../configuration/settings/codex-config-mirror'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 
 export type CodexPreparedLaunchAccount = {
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
+}
+
+export function refreshFencedCodexLaunchHome(
+  prepared: CodexPreparedLaunchAccount,
+  fence?: AgentSessionAccountHome
+): CodexPreparedLaunchAccount {
+  const { path } = requireLegacyAgentSessionAccountHome(prepared.home)
+  const owned = prepared.route === 'managed' || path === resolveOrcaManagedCodexHomePath()
+  if (owned && fence && agentSessionAccountHomesEqual(fence, prepared.home)) {
+    mirrorConfig({ runtimeHomePath: path, systemHomePath: getSystemCodexHomePath() })
+  }
+  return prepared
 }
 
 export function classifyPreparedCodexLaunchAccount(
