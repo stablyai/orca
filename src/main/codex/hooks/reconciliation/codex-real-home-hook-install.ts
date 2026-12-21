@@ -70,6 +70,13 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 // Allow pruning, settlement and concurrent-save retries without looping indefinitely.
 const MAX_PASSES = 4
 
+// The latest failed pass per hooks.json, until that home's next pass completes.
+const writeErrors = new Map<string, { path: string; detail: string }>()
+
+export function readCodexHookWriteError(hooksJsonPath: string) {
+  return writeErrors.get(hooksJsonPath) ?? null
+}
+
 /** Approve before writing entries; roll back approvals if the entry write fails. */
 export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Promise<void> {
   await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
@@ -81,7 +88,7 @@ export async function reconcileCodexHookEntriesInHome(
   options: { pristineBackup: boolean } = { pristineBackup: false }
 ): Promise<void> {
   try {
-    return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+    await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       if (!args.isEnabled()) {
         return
       }
@@ -126,7 +133,15 @@ export async function reconcileCodexHookEntriesInHome(
       }
       throw new Error(`Orca entries in ${home.homePath} did not settle`)
     })
+    writeErrors.delete(home.hooksJsonPath)
   } catch (error) {
+    writeErrors.set(home.hooksJsonPath, {
+      path:
+        error instanceof Error && 'path' in error && typeof error.path === 'string'
+          ? error.path
+          : home.hooksJsonPath,
+      detail: error instanceof Error ? error.message : String(error)
+    })
     console.warn(
       `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
       error

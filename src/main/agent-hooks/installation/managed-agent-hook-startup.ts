@@ -12,6 +12,7 @@ import {
   startCodexHooks,
   reconcileCodexHooks
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
+import { readCodexHookWriteError } from '../../codex/hooks/reconciliation/codex-real-home-hook-install'
 import {
   ensureAgentHookBirthProof,
   isHookStartupQuitting,
@@ -29,6 +30,15 @@ type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHook
 function recordStartupOutcomes(statuses: AgentHookInstallStatus[]): void {
   recordAgentHookOutcomes(statuses, false)
   noteFirstLaunchInstall(statuses)
+}
+
+/** Codex's pass reports no status: its write error, else a skip when it installed nothing (no CLI or answer). */
+function codexStartupOutcome(status: AgentHookInstallStatus): AgentHookInstallStatus {
+  const failed = readCodexHookWriteError(status.configPath)
+  if (failed) {
+    return { ...status, state: 'error', configPath: failed.path, detail: failed.detail }
+  }
+  return status.state === 'not_installed' ? { ...status, state: 'skipped' } : status
 }
 
 export function reconcileStartupManagedAgentHooks(host: {
@@ -105,7 +115,9 @@ export function startDesktopAgentHooks(host: {
   const recordCodex = () =>
     readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
       ? import('../../codex/hooks/installation/hook-service')
-          .then(({ codexHookService }) => recordStartupOutcomes([codexHookService.getStatus()]))
+          .then(({ codexHookService }) =>
+            recordStartupOutcomes([codexStartupOutcome(codexHookService.getStatus())])
+          )
           .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
       : undefined
   void startCodexHooks({
