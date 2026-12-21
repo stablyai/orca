@@ -1,8 +1,10 @@
 import {
   buildCrossStoreLineageView,
+  isVisibleLineageStore,
   OWN_LINEAGE_STORE_KEY,
   type CrossStoreLineageView
 } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -52,7 +54,11 @@ export function selectLineageStoreInstallationId(
   statuses: RuntimeStatuses,
   storeKey: string
 ): string | undefined {
-  return buildView(state, statuses).get(storeKey)?.installationId
+  const entry = statuses.get(storeKey)
+  if (entry && isVisibleLineageStore(storeKey, entry, state.removedRuntimeEnvironmentIds)) {
+    return lastVerifiedRuntimeStatus(entry)?.hostDescriptor?.installationId
+  }
+  return storeKey === OWN_LINEAGE_STORE_KEY ? state.ownLineageInstallationId : undefined
 }
 
 type WorktreesByRepoMap = Record<string, Worktree[]>

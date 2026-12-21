@@ -60,7 +60,15 @@ jobs:
           # Reftable preserves case-only branch names that make the files backend fail on case-insensitive disks.
           scratch="$RUNNER_TEMP/vet-requested-ref"
           git init -q --bare --ref-format=reftable "$scratch"
-          git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          refs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
+          git -C "$scratch" fetch -q --depth=1 --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          # A pinned ancestor needs the full graph. Deepening thousands of shallow tips costs more than a fresh fetch.
+          if [[ "$REQUESTED_REF" =~ ^[0-9a-fA-F]{40}$ ]] &&
+             [[ -z "$(git --no-lazy-fetch -C "$scratch" for-each-ref --count=1 --format='%(refname)' --contains "$REQUESTED_REF" refs/heads refs/tags 2>/dev/null)" ]]; then
+            scratch="$RUNNER_TEMP/vet-requested-history"
+            git init -q --bare --ref-format=reftable "$scratch"
+            git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          fi
           # Resolve branches before tags, matching actions/checkout’s tie-break.
           sha=""
           case "$REQUESTED_REF" in
@@ -342,6 +350,13 @@ jobs:
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
+      # Save the key before Swift fills .build so cache cleanup can reuse it.
+      - name: Resolve macOS native helper cache key
+        id: macos-helper-key
+        env:
+          CACHE_KEY: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+        run: echo "key=$CACHE_KEY" >> "$GITHUB_OUTPUT"
+
       - name: Cache macOS native helpers
         id: macos-native-helpers
         uses: actions/cache@v5
@@ -354,7 +369,7 @@ jobs:
             native/process-footprint-macos/.build/release
             native/socket-owner-macos/.build/release
             native/worktree-cow-clone/.build
-          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+          key: ${{ steps.macos-helper-key.outputs.key }}
 
       # Hash the native sources before Swift writes debug output. verify:computer-native still runs swift test.
       - name: Compile Swift provider tests during dependency installation
@@ -362,9 +377,15 @@ jobs:
         if: hashFiles('native/computer-use-macos/Package.swift') != ''
         background: true
         continue-on-error: true
-        run: swift build --build-tests --package-path native/computer-use-macos
+        run: |
+          # Match the checked-out verifier so older releases can reuse this build too.
+          args=(--build-tests --package-path native/computer-use-macos)
+          if grep -Fq -- '--disable-index-store' config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs 2>/dev/null; then
+            args+=(--disable-index-store)
+          fi
+          swift build "${args[@]}"
 
-      # Install only host + target optional natives for this architecture leg.
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
         id: mac-dependencies
         background: true
@@ -373,7 +394,12 @@ jobs:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
 
       - name: Cache the pinned Node runtime
         uses: actions/cache@v5
@@ -416,11 +442,25 @@ jobs:
           # Leave build identity unset: telemetry accepts only official stable/rc, so branch artifacts stay silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
-      # Keep the standalone runtime outside the app tree while the signed package builds.
+      # The first packaged Mac addon needs host Node headers. Its real build still handles a miss.
+      - name: Prepare macOS addon headers
+        id: mac-addon-headers
+        background: true
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f node_modules/node-gyp/bin/node-gyp.js ]; then
+            node node_modules/node-gyp/bin/node-gyp.js install --ensure
+          fi
+
+      # Keep the standalone runtime outside the app tree for the separate upload.
       - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
         id: bun-aot
         background: true
         uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_ADHOC: '1'
+          ORCA_ADHOC_BUILD_VERSION: ${{ needs.orcad-template-support.outputs.version }}
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 
@@ -474,6 +514,20 @@ jobs:
 
       - wait: mac-rust
 
+      - wait: [bun-aot, mac-addon-headers]
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
         with:
@@ -488,6 +542,8 @@ jobs:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ needs.orcad-template-support.outputs.ships == 'true' && '1' || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           # Require Apple id/app-specific password/team: notarization authenticates separately from signing cert.
@@ -515,8 +571,6 @@ jobs:
           # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
           node .workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           node .workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
-
-      - wait: bun-aot
 
       - name: Mint adhoc repo token
         id: app_token
