@@ -23,9 +23,14 @@ function totalSleepGapMs(now: SocketDeadlineClockReading): number {
 
 export function recordSocketDeadlineAppState(state: string | null | undefined): void {
   const prevInBackground = inBackground
-  inBackground = state === 'background'
-  if (inBackground) {
+  if (state === 'background') {
+    inBackground = true
     wasBackgrounded = true
+  } else if (state === 'inactive') {
+    // Keep background true across iOS's background -> inactive -> active resume until active records resume and nudges reconnects.
+    inBackground = wasBackgrounded
+  } else {
+    inBackground = false
   }
   if (state === 'background' || state === 'inactive') {
     outsideForegroundSince ??= readSocketDeadlineClock()
