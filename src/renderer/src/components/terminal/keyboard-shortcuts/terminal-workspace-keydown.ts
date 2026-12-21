@@ -44,6 +44,10 @@ export function handleTerminalWorkspaceKeyDown(
     mobileEmulatorEnabled,
     terminalShortcutPolicy
   } = controller
+  // A refused split activation parks focus on the host, outside both chat editors.
+  if (event.target instanceof Element && event.target.hasAttribute('data-pane-activation-guard')) {
+    return
+  }
   // Let the focused Settings recorder capture shortcuts without executing them.
   if (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]')) {
     return
