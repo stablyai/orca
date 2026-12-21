@@ -28,6 +28,7 @@ export async function confirmPluginAttachmentOpen(input: {
   assertActive: () => void
 }): Promise<PluginActionConfirmation> {
   if (granted(input.store, input.pluginId)) {
+    input.assertActive()
     return 'allowed'
   }
   const host =

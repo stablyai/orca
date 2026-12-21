@@ -137,6 +137,29 @@ describe('attachment.open', () => {
     expect(await readdir(dir).catch(() => [])).toEqual([])
   })
 
+  it('stops reading once the plugin loses its approval mid-read', async () => {
+    const path = await stored(stores.server, 'scan.png', Buffer.alloc(5 * 1024 * 1024, 7))
+    const base = deps()
+    const revokeAfterProbe: PluginAttachmentOpenDeps = {
+      ...base,
+      readerFor: async (host) => {
+        const { read, hostName } = await base.readerFor(host)
+        return {
+          hostName,
+          read: (request) => {
+            revoked = true
+            return read(request)
+          }
+        }
+      }
+    }
+    await expect(
+      openPluginAttachment({ hostId: 'runtime:box', path }, revokeAfterProbe)
+    ).rejects.toThrow('plugin is no longer approved')
+    expect(reads).toHaveLength(1)
+    expect(opened).toEqual([])
+  })
+
   it("never removes another plugin's copy when one plugin is refused", async () => {
     const path = await stored(stores.local, 'report.pdf')
     await openPluginAttachment({ hostId: 'local', path }, deps('acme.files'))

@@ -87,8 +87,12 @@ export async function openPluginAttachment(
   if (answer !== 'allowed') {
     return { opened: false, reason: answer === 'cancelled' ? 'cancelled' : 'consent-unavailable' }
   }
+  // Each range first: a plugin that lost its approval mid-read fetches nothing more.
   const content = await readAttachmentBase64InRanges(
-    read,
+    (request) => {
+      deps.assertActive()
+      return read(request)
+    },
     params.path,
     AGENT_SESSION_ATTACHMENT_MAX_BYTES,
     { concurrency: 2 }

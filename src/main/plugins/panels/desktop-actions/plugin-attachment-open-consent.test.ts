@@ -42,6 +42,16 @@ describe('attachment.open consent', () => {
     expect(confirmPluginAction).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses a remembered plugin that lost its approval, before anything is read', async () => {
+    settings = { ...settings, pluginAttachmentOpenGrants: ['acme.files'] }
+    await expect(
+      ask(() => {
+        throw new Error('plugin is no longer approved')
+      })
+    ).rejects.toThrow('plugin is no longer approved')
+    expect(confirmPluginAction).not.toHaveBeenCalled()
+  })
+
   it('keeps no grant for a plugin removed while the person read the question', async () => {
     await expect(
       ask(() => {
