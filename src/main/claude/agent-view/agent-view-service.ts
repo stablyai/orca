@@ -4,18 +4,15 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   isAgentHookInstallAllowed,
-  isAgentHookInstallEnabled,
   type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
-import {
-  reconcileClaudeAgentViewConfig,
-  type ClaudeAgentViewReconcileOutcome
-} from './agent-view-config'
+import { reconcileClaudeAgentViewConfig } from './agent-view-config'
 import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
@@ -33,13 +30,8 @@ type NavigationSettings = Partial<
 > &
   AgentHookConsentGlobalSettings
 
-export type ClaudeAgentViewCleanupResult = {
-  cleanedDirs: string[]
-  unresolved: { configPath: string; detail: string }[]
-}
-
 type ServiceDeps = {
-  reconcileConfig: (p: string, e: boolean) => Promise<ClaudeAgentViewReconcileOutcome | void>
+  reconcileConfig: typeof reconcileClaudeAgentViewConfig
   ensurePlugin: typeof ensureClaudeAgentViewPluginAsync
   listProfiles: typeof listClaudeProfileHomesAsync
   loginEnv: typeof resolveLoginShellEnvironment
@@ -63,7 +55,6 @@ export class ClaudeAgentViewService {
   private tail: Promise<void> = Promise.resolve()
   private key?: string
   private generation = 0
-  private removeGeneration = 0
   private enabled = false
   private writesConfig = false
   private pluginRoot?: string
@@ -86,7 +77,7 @@ export class ClaudeAgentViewService {
     return isAgentHookInstallAllowed(settings, 'claude', this.deps.consentActive)
   }
 
-  reconcile(settings: NavigationSettings, options: { force?: boolean } = {}): Promise<void> {
+  reconcile(settings: NavigationSettings): Promise<void> {
     this.latestSettings = settings
     if (!this.isAllowed(settings)) {
       this.key = undefined
@@ -98,33 +89,34 @@ export class ClaudeAgentViewService {
     }
     const enabled =
       settings.claudeSubagentNavigationEnabled !== false &&
-      isAgentHookInstallEnabled(settings, 'claude', this.deps.consentActive)
+      isAgentStatusHooksEnabledForAgent(settings, 'claude')
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
-    if (!options.force && key === this.key) {
+    if (key === this.key) {
       return this.tail
     }
     this.key = key
     this.enabled = enabled
     this.pluginRoot = undefined
     const generation = ++this.generation
-    ++this.removeGeneration
     return this.enqueue(async () => {
       const birthProof = pendingAgentHookBirthProof()
       if (birthProof) {
         // Never write Claude settings while a brand-new profile is still proving its baseline.
         await birthProof
       }
-      if (generation !== this.generation || !this.isAllowed(this.latestSettings)) {
+      if (!this.isAllowed(this.latestSettings)) {
         return
       }
       const env = enabled ? await this.deps.loginEnv() : process.env
       // Without Claude, leave its config untouched: neither add the binding nor remove one.
       const writesConfig = !enabled || (await this.deps.claudeOnPath(settings).catch(() => false))
-      if (generation !== this.generation || !this.isAllowed(this.latestSettings)) {
+      if (!this.isAllowed(this.latestSettings)) {
         return
       }
-      this.writesConfig = writesConfig
+      if (generation === this.generation) {
+        this.writesConfig = writesConfig
+      }
       const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
       this.defaultConfig =
         env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
@@ -139,12 +131,12 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
-        if (generation !== this.generation || !this.isAllowed(this.latestSettings)) {
+        if (!this.isAllowed(this.latestSettings)) {
           return
         }
         await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
       }
-      if (generation !== this.generation || !this.isAllowed(this.latestSettings)) {
+      if (!this.isAllowed(this.latestSettings)) {
         return
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
@@ -154,84 +146,14 @@ export class ClaudeAgentViewService {
     })
   }
 
-  remove(
-    settings?: NavigationSettings,
-    options: { keepSharedEntries?: boolean } = {}
-  ): Promise<ClaudeAgentViewCleanupResult> {
-    if (options.keepSharedEntries) {
-      return this.tail.then(() => ({ cleanedDirs: [], unresolved: [] }))
-    }
-    this.latestSettings = settings ?? this.latestSettings
-    this.key = this.pluginRoot = undefined
-    this.enabled = this.writesConfig = false
-    ++this.generation
-    const removeGen = ++this.removeGeneration
-    const interrupted = 'Claude Agent View cleanup was interrupted before completion.'
-    const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
-    const p = this.tail.then(async (): Promise<ClaudeAgentViewCleanupResult> => {
-      const cleanedDirs: string[] = []
-      const unresolved: ClaudeAgentViewCleanupResult['unresolved'] = []
-      const fail = (configPath: string, detail: string) => unresolved.push({ configPath, detail })
-      const def = join(this.defaultConfig, 'keybindings.json')
-      if (removeGen !== this.removeGeneration) {
-        return { cleanedDirs, unresolved: [{ configPath: def, detail: interrupted }] }
-      }
-      const onErr =
-        <T>(path: string, fb: T) =>
-        (e: unknown) => (fail(path, errText(e)), fb)
-      const [loginEnv, profiles] = await Promise.all([
-        this.deps.loginEnv().catch(onErr(def, {} as Record<string, string>)),
-        this.deps
-          .listProfiles(this.userDataPath, { strictErrors: true })
-          .catch(onErr(join(this.userDataPath, 'claude-profiles'), [] as string[]))
-      ])
-      const custom = this.latestSettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
-      const rawDirs = [
-        ...this.configs,
-        this.defaultConfig,
-        join(homedir(), '.claude'),
-        process.env.CLAUDE_CONFIG_DIR,
-        loginEnv.CLAUDE_CONFIG_DIR,
-        custom,
-        ...profiles
-      ]
-      for (const dir of new Set(rawDirs.filter(Boolean).map((d) => resolve(d!)))) {
-        const path = join(dir, 'keybindings.json')
-        if (removeGen !== this.removeGeneration) {
-          fail(path, interrupted)
-          continue
-        }
-        try {
-          const out = await this.deps.reconcileConfig(join(dir, 'settings.json'), false)
-          if (out?.status === 'unresolved') {
-            fail(out.path, out.detail)
-          } else {
-            cleanedDirs.push(dir)
-          }
-        } catch (e) {
-          fail(path, errText(e))
-        }
-      }
-      return { cleanedDirs, unresolved }
-    })
-    const noop = () => undefined
-    this.tail = p.then(noop, noop)
-    return p
-  }
-
   prepareProfile(configDir: string): Promise<void> {
     const dir = resolve(configDir)
     if (this.configs.has(dir)) {
       return this.tail
     }
     this.configs.add(dir)
-    const generation = this.generation
     return this.enqueue(async () => {
-      if (
-        generation === this.generation &&
-        this.writesConfig &&
-        this.isAllowed(this.latestSettings)
-      ) {
+      if (this.writesConfig && this.isAllowed(this.latestSettings)) {
         await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
       }
     })
@@ -249,7 +171,8 @@ export class ClaudeAgentViewService {
   }): Promise<void> {
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
-      !isAgentHookInstallEnabled(args.settings, 'claude', this.deps.consentActive) ||
+      !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
+      !this.isAllowed(args.settings) ||
       args.isWsl ||
       (args.launchAgent
         ? args.launchAgent !== 'claude'

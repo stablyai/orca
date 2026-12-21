@@ -235,9 +235,7 @@ export async function installManagedAgentHooks(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
         ...(cliVersion ? { cliVersion } : {}),
-        ...(shouldContinue && (agent !== 'claude' || consentProfile)
-          ? { shouldContinue: () => shouldContinue(agent) }
-          : {}),
+        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
         ...(settings ? { launchSettings: settings } : {})
       })
     )

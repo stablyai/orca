@@ -1,71 +1,68 @@
 import { dirname, join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
-import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
-import * as kb from './agent-view-keybindings'
-import * as bp from './agent-view-binding-plan'
-import * as av from './agent-view-install'
+import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
+import {
+  parseClaudeAgentViewBindings,
+  removeClaudeAgentViewBindings,
+  serializeClaudeAgentViewBindings
+} from './agent-view-keybindings'
+import {
+  ownership,
+  markerName,
+  planClaudeAgentViewInstall,
+  planClaudeAgentViewDisable
+} from './agent-view-binding-plan'
+import { refreshClaudeAgentView } from './agent-view-install'
 import { serializeClaudeAgentViewConfig } from './agent-view-config-lock'
 
-export type ClaudeAgentViewReconcileOutcome =
-  | { status: 'installed' | 'cleaned' | 'noop' }
-  | { status: 'unresolved'; path: string; detail: string }
-
-const UNPARSABLE = 'Could not parse Claude keybindings.json; left unchanged.'
-const NOOP: ClaudeAgentViewReconcileOutcome = { status: 'noop' }
+async function readOptional(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, 'utf8')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
 
 export async function reconcileClaudeAgentViewConfig(
   configPath: string,
   enabled: boolean
-): Promise<ClaudeAgentViewReconcileOutcome> {
-  return await serializeClaudeAgentViewConfig(configPath, async () => {
+): Promise<void> {
+  await refreshClaudeAgentView(configPath)
+  await serializeClaudeAgentViewConfig(configPath, async () => {
     const configDir = dirname(configPath)
-    const markerPath = join(configDir, bp.markerName)
+    const markerPath = join(configDir, markerName)
+    const markerRaw = await readOptional(markerPath)
+    const previous = markerRaw === null ? undefined : parseHooksJsonText(markerRaw)
+    if (!enabled && previous?.owner !== ownership.owner) {
+      return
+    }
     const path = join(configDir, 'keybindings.json')
-    try {
-      await av.withAgentViewCas(() => av.retireLegacyClaudeAgentView(configPath))
-      return await av.withAgentViewCas(async (): Promise<ClaudeAgentViewReconcileOutcome> => {
-        const markerSnap = await av.readGuardedText(markerPath)
-        const previous = markerSnap.raw === null ? undefined : parseHooksJsonText(markerSnap.raw)
-        if (!enabled && previous?.owner !== bp.ownership.owner) {
-          const detail = 'Could not parse Claude Agent View marker; left unchanged.'
-          return markerSnap.raw !== null && previous === null
-            ? { status: 'unresolved', path: markerPath, detail }
-            : NOOP
-        }
-        const bindingsSnap = await av.readGuardedText(path)
-        const raw = bindingsSnap.raw
-        const config = kb.parseClaudeAgentViewBindings(raw)
-        if (enabled) {
-          const plan = config ? bp.planClaudeAgentViewInstall(raw, config, previous) : null
-          if (!config || !plan?.marker) {
-            return config ? NOOP : { status: 'unresolved', path, detail: UNPARSABLE }
-          }
-          if (plan.config !== config) {
-            const s = kb.serializeClaudeAgentViewBindings(raw, plan.config)
-            await av.writeGuardedJson(path, bindingsSnap, plan.config, s)
-          }
-          await av.writeGuardedJson(markerPath, markerSnap, plan.marker)
-          return { status: 'installed' }
-        }
-        if (!previous) {
-          return NOOP
-        }
-        const plan = bp.planClaudeAgentViewDisable(config, previous)
-        const cleaned = Boolean(config && raw !== null && plan.config && plan.removals.length > 0)
-        if (cleaned && raw !== null && plan.config) {
-          const s = kb.removeClaudeAgentViewBindings(raw, plan.removals)
-          await av.writeGuardedJson(path, bindingsSnap, plan.config, s)
-        }
-        await av.writeGuardedJson(markerPath, markerSnap, plan.marker)
-        return config
-          ? { status: cleaned ? 'cleaned' : 'noop' }
-          : { status: 'unresolved', path, detail: UNPARSABLE }
-      })
-    } catch (error) {
-      if (error instanceof ConcurrentFileEditError) {
-        return { status: 'unresolved', path, detail: error.message }
+    const raw = await readOptional(path)
+    const config = parseClaudeAgentViewBindings(raw)
+    if (enabled) {
+      if (!config) {
+        return
       }
-      throw error
+      const plan = planClaudeAgentViewInstall(raw, config, previous)
+      if (!plan.marker) {
+        return
+      }
+      await writeHooksJsonAsync(markerPath, plan.marker)
+      await writeHooksJsonAsync(path, plan.config, {
+        serialized: serializeClaudeAgentViewBindings(raw, plan.config)
+      })
+    } else if (previous) {
+      const plan = planClaudeAgentViewDisable(config, previous)
+      await writeHooksJsonAsync(markerPath, plan.marker)
+      if (raw !== null && plan.config && plan.removals.length > 0) {
+        await writeHooksJsonAsync(path, plan.config, {
+          serialized: removeClaudeAgentViewBindings(raw, plan.removals)
+        })
+      }
     }
   })
 }

@@ -9,9 +9,8 @@ import {
 import { dirname, join, posix } from 'node:path'
 import { existsSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { lstat, readFile, realpath, rm } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import type { SFTPWrapper } from 'ssh2'
-import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
@@ -99,89 +98,42 @@ function retirementMarker(
   }
 }
 
-export type GuardedSnapshot = { raw: string | null; target: string | null }
-const nullOnEnoent = (e: unknown) =>
-  e instanceof Error && 'code' in e && e.code === 'ENOENT' ? null : Promise.reject(e)
-
-async function resolveLinkTarget(filePath: string): Promise<string | null> {
-  const info = await lstat(filePath).catch(nullOnEnoent)
-  return !info ? null : info.isSymbolicLink() ? await realpath(filePath) : filePath
-}
-
-export async function readGuardedText(filePath: string): Promise<GuardedSnapshot> {
-  const target = await resolveLinkTarget(filePath)
-  const raw = target ? await readFile(target, 'utf8').catch(nullOnEnoent) : null
-  return raw === null ? { raw: null, target: null } : { raw, target }
-}
-
-export async function writeGuardedJson(
-  filePath: string,
-  snap: GuardedSnapshot,
-  config: HooksConfig,
-  serialized?: string
-): Promise<void> {
-  if ((await resolveLinkTarget(filePath)) !== snap.target) {
-    throw new ConcurrentFileEditError(filePath)
-  }
-  await writeHooksJsonAsync(filePath, config, { expectedRaw: snap.raw, serialized })
-}
-
-export async function withAgentViewCas<T>(run: () => Promise<T>): Promise<T> {
-  for (let i = 0; ; i++) {
-    try {
-      return await run()
-    } catch (e) {
-      if (!(e instanceof ConcurrentFileEditError) || i >= 2) {
-        throw e
-      }
-    }
-  }
-}
-
 export function refreshClaudeAgentView(configPath: string): Promise<void> {
-  return serializeClaudeAgentViewConfig(configPath, () =>
-    withAgentViewCas(() => retireLegacyClaudeAgentView(configPath))
-  )
+  return serializeClaudeAgentViewConfig(configPath, () => retireLegacyClaudeAgentView(configPath))
 }
 
-export async function retireLegacyClaudeAgentView(configPath: string): Promise<void> {
+async function retireLegacyClaudeAgentView(configPath: string): Promise<void> {
   const configDir = dirname(configPath)
   const root = join(configDir, 'skills', CLAUDE_AGENT_VIEW_PLUGIN)
   const legacy = parseHooksJsonText(
     await readFile(join(root, '.claude-plugin', 'orca-managed.json'), 'utf8').catch(() => '{}')
   )
   const markerPath = join(configDir, markerName)
-  const markerSnap = await readGuardedText(markerPath)
-  const previous = markerSnap.raw === null ? null : parseHooksJsonText(markerSnap.raw)
-  if (markerSnap.raw !== null && previous === null) {
-    return
-  }
+  const previous = parseHooksJsonText(await readFile(markerPath, 'utf8').catch(() => '{}'))
   const marker =
     legacy?.owner === ownership.owner ? legacy : previous?.cleanupPending === true ? previous : null
   if (marker?.owner !== ownership.owner) {
     return
   }
   const keybindings = join(configDir, 'keybindings.json')
-  const bindingsSnap = await readGuardedText(keybindings).catch((error: unknown) => {
+  const raw = await readFile(keybindings, 'utf8').catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
     console.warn('[agent-hooks] Claude agent view binding cleanup deferred', error)
     return undefined
   })
-  const raw = bindingsSnap?.raw
   const config = raw === undefined ? null : parseClaudeAgentViewBindings(raw)
   const planned = config ? planOwnedBindingRemoval(config, marker) : null
-  if (planned && bindingsSnap && raw !== undefined && raw !== null && planned.removals.length > 0) {
-    await writeGuardedJson(
-      keybindings,
-      bindingsSnap,
-      planned.config,
-      removeClaudeAgentViewBindings(raw, planned.removals)
-    )
-  }
-  await writeGuardedJson(
+  await writeHooksJsonAsync(
     markerPath,
-    markerSnap,
     retirementMarker(previous, marker, config, (planned?.removals.length ?? 0) > 0)
   )
+  if (planned && raw !== undefined && raw !== null && planned.removals.length > 0) {
+    await writeHooksJsonAsync(keybindings, planned.config, {
+      serialized: removeClaudeAgentViewBindings(raw, planned.removals)
+    })
+  }
   if (legacy?.owner === ownership.owner) {
     await rm(root, { recursive: true, force: true })
   }

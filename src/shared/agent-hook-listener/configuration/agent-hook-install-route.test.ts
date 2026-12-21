@@ -1,7 +1,6 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import {
   AGENT_HOOK_CONSENT_TARGETS,
-  agentHookMasterOffPatch,
   agentHookMasterOffPatchFromResults,
   agentHookMasterOffPendingPatch,
   agentHookMasterOnPatch,
@@ -126,8 +125,7 @@ it('fails closed when protected consent fields are malformed', () => {
     { agentHookAdmission: born, agentHookPrompt: 'all', agentHookConsent: { claude: 'maybe' } },
     { agentHookAdmission: born, agentHookPrompt: 'all', agentHookConsent: { unknown: 'declined' } }
   ]
-  for (const raw of cases) {
-    const malformed = JSON.parse(JSON.stringify(raw))
+  for (const malformed of cases) {
     expect(hasValidAgentHookConsentFields(malformed)).toBe(false)
     expect(isLocalAgentStatusHooksEnabled(malformed, true)).toBe(false)
     expect(isAgentHookInstallAllowed(malformed, 'claude', true)).toBe(false)
@@ -166,7 +164,6 @@ it('applies master all, never, and sparse exclusions separately across the five 
 it('replaces the exclusion map instead of merging stale entries', () => {
   const before = { claude: 'declined' as const, codex: 'granted' as const }
   expect(agentHookMasterOnPatch()).toEqual({ agentHookPrompt: 'all', agentHookConsent: {} })
-  expect(agentHookMasterOffPatch()).toEqual({ agentHookPrompt: 'never' })
   expect(replaceAgentHookExclusion(before, 'gemini', true)).toEqual({
     claude: 'declined',
     gemini: 'declined'
@@ -176,7 +173,7 @@ it('replaces the exclusion map instead of merging stale entries', () => {
   ).toEqual({ gemini: 'declined' })
   expect(readAgentHookExclusions({ agentHookConsent: before })).toEqual(['claude'])
 
-  // Ruling 10 & 11: step 1 declines all targets while keeping 'all'; step 3 saves 'never' + {} only if all verified.
+  // Ruling 10, 11 & 18: step 1 declines all targets while keeping 'all'; step 3 settles 'never' only when every pending agent is verified removed (or the pending roster is verifiably empty).
   const pendingOff = agentHookMasterOffPendingPatch()
   expect(pendingOff.agentHookPrompt).toBe('all')
   expect(Object.keys(pendingOff.agentHookConsent ?? {}).sort()).toEqual(
@@ -187,21 +184,71 @@ it('replaces the exclusion map instead of merging stale entries', () => {
       isAgentHookInstallAllowed({ agentHookAdmission: born, ...pendingOff }, agent, true)
     ).toBe(false)
   }
+
+  // Empty aggregate against a non-empty pending map never settles off.
   expect(
     agentHookMasterOffPatchFromResults(pendingOff.agentHookConsent, {
+      pendingAgents: [],
+      removedAgents: [],
+      failedAgents: []
+    })
+  ).toEqual({ agentHookPrompt: 'all', agentHookConsent: {} })
+  // Partial coverage against the full pending roster leaves missing agents unresolved.
+  expect(
+    agentHookMasterOffPatchFromResults(pendingOff.agentHookConsent, {
+      pendingAgents: ['cursor', 'claude'],
       removedAgents: ['cursor', 'claude'],
       failedAgents: []
     })
+  ).toEqual({
+    agentHookPrompt: 'all',
+    agentHookConsent: { cursor: 'declined', claude: 'declined' }
+  })
+  // Missing agent in an explicit pending roster stays unresolved.
+  expect(
+    agentHookMasterOffPatchFromResults(undefined, {
+      pendingAgents: ['cursor', 'kimi'],
+      removedAgents: ['cursor'],
+      failedAgents: []
+    })
+  ).toEqual({ agentHookPrompt: 'all', agentHookConsent: { cursor: 'declined' } })
+  // Full coverage across the pending roster settles off.
+  expect(
+    agentHookMasterOffPatchFromResults(pendingOff.agentHookConsent, {
+      pendingAgents: AGENT_HOOK_CONSENT_TARGETS,
+      removedAgents: AGENT_HOOK_CONSENT_TARGETS,
+      failedAgents: []
+    })
   ).toEqual({ agentHookPrompt: 'never', agentHookConsent: {} })
+  // Verifiably empty pending roster settles off.
+  expect(
+    agentHookMasterOffPatchFromResults(undefined, {
+      pendingAgents: [],
+      removedAgents: [],
+      failedAgents: []
+    })
+  ).toEqual({ agentHookPrompt: 'never', agentHookConsent: {} })
+  expect(
+    agentHookMasterOffPatchFromResults(
+      {},
+      { pendingAgents: [], removedAgents: [], failedAgents: [] }
+    )
+  ).toEqual({ agentHookPrompt: 'never', agentHookConsent: {} })
+
   const partialOff = agentHookMasterOffPatchFromResults(
     { gemini: 'declined', claude: 'declined', codex: 'granted' },
-    { removedAgents: ['cursor', 'claude'], failedAgents: ['claude'] }
+    {
+      pendingAgents: ['gemini', 'cursor', 'claude'],
+      removedAgents: ['gemini', 'cursor', 'claude'],
+      failedAgents: ['claude']
+    }
   )
   expect(partialOff).toEqual({
     agentHookPrompt: 'all',
     agentHookConsent: { gemini: 'declined', cursor: 'declined' }
   })
   const retainedSharedOff = agentHookMasterOffPatchFromResults(undefined, {
+    pendingAgents: ['kimi', 'cursor'],
     removedAgents: ['kimi'],
     failedAgents: [],
     retainedSharedAgents: ['cursor']

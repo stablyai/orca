@@ -69,7 +69,15 @@ export type AgentHookConsentGlobalSettings = {
   agentHookConsent?: AgentHookConsent
 }
 
-type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
+type ConsentSettings =
+  | AgentHookConsentGlobalSettings
+  | {
+      agentHookAdmission?: AgentHookAdmission
+      agentHookPrompt?: unknown
+      agentHookConsent?: unknown
+    }
+  | null
+  | undefined
 
 /** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
 export function isAgentHookConsentProfile(
@@ -90,15 +98,22 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const isDecision = (v: unknown): v is AgentHookConsentDecision =>
   v === 'granted' || v === 'declined'
 
-export const hasValidAgentHookConsentFields = (s: ConsentSettings): boolean =>
-  (s?.agentHookPrompt === undefined ||
-    s.agentHookPrompt === 'never' ||
-    s.agentHookPrompt === 'all') &&
-  (s?.agentHookConsent === undefined ||
-    (isRecord(s.agentHookConsent) &&
-      Object.entries(s.agentHookConsent).every(
-        ([k, d]) => isAgentHookConsentTarget(k) && isDecision(d)
-      )))
+export const hasValidAgentHookConsentFields = (s: unknown): boolean => {
+  if (s === null || s === undefined) {
+    return true
+  }
+  if (!isRecord(s)) {
+    return false
+  }
+  const prompt = Reflect.get(s, 'agentHookPrompt')
+  const consent = Reflect.get(s, 'agentHookConsent')
+  return (
+    (prompt === undefined || prompt === 'never' || prompt === 'all') &&
+    (consent === undefined ||
+      (isRecord(consent) &&
+        Object.entries(consent).every(([k, d]) => isAgentHookConsentTarget(k) && isDecision(d))))
+  )
+}
 
 export const isLocalAgentStatusHooksEnabled = (
   settings: AgentStatusHooksSettings & ConsentSettings,
@@ -173,8 +188,10 @@ export const agentHookMasterOnPatch = (): OffPatch => ({
   agentHookConsent: {}
 })
 export const agentHookMasterOffPatch = () => ({ agentHookPrompt: 'never' }) as const
-export const agentHookMasterOffPendingPatch = (): OffPatch => {
-  const entries = AGENT_HOOK_CONSENT_TARGETS.map((a) => [a, 'declined'] as const)
+export const agentHookMasterOffPendingPatch = (
+  agents: readonly AgentHookConsentTarget[] = AGENT_HOOK_CONSENT_TARGETS
+): OffPatch => {
+  const entries = agents.map((a) => [a, 'declined'] as const)
   return { agentHookPrompt: 'all', agentHookConsent: Object.fromEntries(entries) }
 }
 
@@ -199,21 +216,47 @@ export const replaceAgentHookExclusion = (
   ...(excluded ? { [agent]: 'declined' as const } : {})
 })
 
+export type AgentHookMasterOffResults = {
+  /** Every agent whose removal must be verified before master can settle to `'never'`. */
+  pendingAgents: readonly AgentHookConsentTarget[]
+  removedAgents: readonly AgentHookConsentTarget[]
+  failedAgents: readonly AgentHookConsentTarget[]
+  retainedSharedAgents?: readonly AgentHookConsentTarget[]
+}
+
 export function agentHookMasterOffPatchFromResults(
   cur: AgentHookConsent | undefined,
-  res: {
-    removedAgents: readonly AgentHookConsentTarget[]
-    failedAgents: readonly AgentHookConsentTarget[]
-    retainedSharedAgents?: readonly AgentHookConsentTarget[]
-  }
+  res: AgentHookMasterOffResults
 ): OffPatch {
-  const unresolved = new Set([...res.failedAgents, ...(res.retainedSharedAgents ?? [])])
-  if (!unresolved.size) {
+  if (
+    !Array.isArray(res.pendingAgents) ||
+    !hasValidAgentHookConsentFields({ agentHookConsent: cur })
+  ) {
+    return { agentHookPrompt: 'all', agentHookConsent: {} }
+  }
+  const curDeclined = declined(cur)
+  const pending = new Set<AgentHookConsentTarget>([
+    ...res.pendingAgents.filter(isAgentHookConsentTarget),
+    ...(Object.keys(curDeclined) as AgentHookConsentTarget[])
+  ])
+  const explicitUnresolved = new Set<AgentHookConsentTarget>([
+    ...res.failedAgents.filter(isAgentHookConsentTarget),
+    ...(res.retainedSharedAgents ?? []).filter(isAgentHookConsentTarget)
+  ])
+  const removed = new Set<AgentHookConsentTarget>(
+    res.removedAgents.filter((a) => isAgentHookConsentTarget(a) && !explicitUnresolved.has(a))
+  )
+  const unresolved = new Set<AgentHookConsentTarget>(explicitUnresolved)
+  for (const agent of pending) {
+    if (!removed.has(agent)) {
+      unresolved.add(agent)
+    }
+  }
+  const hasInvalidPending = res.pendingAgents.some((a) => !isAgentHookConsentTarget(a))
+  if (!unresolved.size && !hasInvalidPending) {
     return { agentHookPrompt: 'never', agentHookConsent: {} }
   }
-  const cleared = res.removedAgents
-    .filter((a) => !unresolved.has(a))
-    .map((a) => [a, 'declined'] as const)
+  const cleared = [...removed].map((a) => [a, 'declined'] as const)
   const agentHookConsent = { ...declined(cur, unresolved), ...Object.fromEntries(cleared) }
   return { agentHookPrompt: 'all', agentHookConsent }
 }

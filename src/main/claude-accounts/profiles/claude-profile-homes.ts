@@ -13,33 +13,15 @@ export function isDirectory(path: string): boolean {
   }
 }
 
-export function listClaudeProfileHomes(
-  dataRoot: string,
-  options?: { strictErrors?: boolean }
-): string[] {
+export function listClaudeProfileHomes(dataRoot: string): string[] {
   const root = join(dataRoot, 'claude-profiles')
-  const check = (e: unknown): false => {
-    if (options?.strictErrors && !isDefinitiveAbsence(e)) {
-      throw e
-    }
-    return false
-  }
   let ids: string[]
   try {
     ids = readdirSync(root)
-  } catch (e) {
-    check(e)
+  } catch {
     return []
   }
-  return ids
-    .map((id) => join(root, id, 'home'))
-    .filter((h) => {
-      try {
-        return lstatSync(h).isDirectory()
-      } catch (e) {
-        return check(e)
-      }
-    })
+  return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
 }
 
 type ProfileHomes = { homes: string[]; complete: boolean; failure?: { error: unknown } }
@@ -76,15 +58,8 @@ async function listClaudeProfileHomesWithCompletenessAsync(
   return { homes: homes.filter((home) => home !== null), complete, failure }
 }
 
-export async function listClaudeProfileHomesAsync(
-  dataRoot: string,
-  options?: { strictErrors?: boolean }
-): Promise<string[]> {
-  const { homes, failure } = await listClaudeProfileHomesWithCompletenessAsync(dataRoot)
-  if (options?.strictErrors && failure) {
-    throw failure.error
-  }
-  return homes
+export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<string[]> {
+  return (await listClaudeProfileHomesWithCompletenessAsync(dataRoot)).homes
 }
 
 /** Non-blocking marker and profile-home probes cached per router root for usage polling. */
