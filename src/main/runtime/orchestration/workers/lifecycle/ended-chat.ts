@@ -63,9 +63,9 @@ const HOLDING_WORK_SQL = `SELECT s.value AS root FROM json_each(?) AS s
 /** Settles the work of each chat that runs its lineage now: each open Dispatch it works ends through its
  *  worker's exit, then its local Runs are unbound. A bot's chat is left to its handover, and a chat
  *  already closed keeps what it held unless `hidden`: this end just closed it. Idempotent; never throws.
- *  Returns the chats it judged ending. */
+ *  Returns the chats it judged ending; without a database it only judges them. */
 export function settleChatWork(
-  db: OrchestrationDb,
+  db: OrchestrationDb | null,
   runtimeId: string,
   sessionIds: readonly string[],
   end: ChatEnd,
@@ -90,6 +90,9 @@ export function settleChatWork(
         const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId, store) : null
         chats.push({ sessionId, root, workspaceId: record.location.workspaceId })
       }
+    }
+    if (!db) {
+      return chats.map(({ sessionId }) => sessionId)
     }
     const roots = chats.flatMap(({ root }) => (root ? [root] : []))
     const holding = new Set(
@@ -129,16 +132,16 @@ export function settleChatWork(
 }
 
 /** A closing hide's settle, before its commit; returns the settle to run again once it commits, for
- *  work admitted to these chats while the hide was being written. */
+ *  work admitted to these chats while the hide was being written, including in a database created then. */
 export function settleClosingChats(
-  db: OrchestrationDb,
+  openDb: () => OrchestrationDb | null,
   runtimeId: string,
   sessionIds: readonly string[],
   deps: ChatWorkDeps
 ): (() => void) | undefined {
-  const ending = settleChatWork(db, runtimeId, sessionIds, 'closed', deps)
+  const ending = settleChatWork(openDb(), runtimeId, sessionIds, 'closed', deps)
   return ending.length
-    ? () => void settleChatWork(db, runtimeId, ending, 'closed', deps, true)
+    ? () => void settleChatWork(openDb(), runtimeId, ending, 'closed', deps, true)
     : undefined
 }
 

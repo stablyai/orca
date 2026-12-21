@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { agentSessionRecordFixture } from '../../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../../agent-session/records/agent-session-record-store-test-harness'
@@ -16,6 +19,12 @@ import {
 const id = (n: number) => testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a${20 + n}`)
 const [coordinator, worker, other, background, leftover] = [1, 2, 3, 4, 5].map(id)
 const location = { workspaceId: 'repo::/a' }
+const callerOf = (orcaSessionId: OrcaSessionId) => ({
+  address: formatOrcaSessionAddress(orcaSessionId),
+  terminalHandle: null,
+  paneKey: null,
+  orcaSessionId
+})
 
 let rig: HideRig | undefined
 afterEach(async () => {
@@ -151,13 +160,38 @@ it('settles work a chat takes while its hide is being written, once the hide com
     creator: { kind: 'system' },
     maxDepth: 5
   })
-  const caller = { terminalHandle: null, paneKey: null, orcaSessionId: worker }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBoundRun reads the three fields above.
-  const run = createBoundRun(runtime, caller as never, 'from', 'late')
+  const run = createBoundRun(runtime, callerOf(worker), 'from', 'late')
   commit()
   await hiding
   expect(r.store.isSessionTabVisible(worker)).toBe(false)
   expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+  expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBeNull()
+})
+
+it('settles a Run bound while the hide is written in a database that first opens then', async () => {
+  rig = await open()
+  const r = rig
+  let created = false
+  r.openDb = () => (created ? r.db : null)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBoundRun reads only these two.
+  const runtime = {
+    getOrchestrationDb: () => ((created = true), r.db),
+    cancelMessageWaiters: () => {}
+  } as never as OrcaRuntimeService
+  const journal = await openTestAgentSessionDatabase(r.dir)
+  const write = journal.effects.bind(journal)
+  let commit!: () => void
+  vi.spyOn(journal, 'effects').mockImplementationOnce(
+    (effects) => new Promise((resolve) => (commit = () => resolve(write(effects))))
+  )
+  const hiding = r.hide(worker)
+  await vi.waitFor(() => expect(commit).toBeDefined())
+  // The chat's first run-create creates the orchestration database during the hide's write.
+  const run = createBoundRun(runtime, callerOf(worker), 'from', 'first')
+  expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBe(worker)
+  commit()
+  await hiding
+  expect(r.store.isSessionTabVisible(worker)).toBe(false)
   expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBeNull()
 })
 

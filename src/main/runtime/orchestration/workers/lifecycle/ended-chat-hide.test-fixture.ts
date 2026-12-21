@@ -25,6 +25,8 @@ import { settleClosingChats, type ChatWorkDeps } from './ended-chat'
 export type HideRig = {
   dir: string
   db: OrchestrationDb
+  /** The hook's database lookup, `db` unless a test replaces it. */
+  openDb: () => OrchestrationDb | null
   store: AgentSessionRecordStore
   deps: ChatWorkDeps
   host: StructuredAgentSessionHost
@@ -54,7 +56,7 @@ export async function openHideRig(seed: {
     bots: seed.bots ?? (() => [])
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install() sets the store and host, and the methods are assigned below before the rig is returned.
-  const rig = { dir, db, deps } as HideRig
+  const rig = { dir, db, deps, openDb: () => db } as HideRig
   const install = async () => {
     rig.store = seed.readOnly
       ? await openReadOnlyStore(dir)
@@ -67,7 +69,8 @@ export async function openHideRig(seed: {
       deps: {
         store: rig.store,
         logger: { warn: () => {}, error: () => {} },
-        onSessionTabsHiding: (ids: readonly string[]) => settleClosingChats(db, 'epoch', ids, deps)
+        onSessionTabsHiding: (ids: readonly string[]) =>
+          settleClosingChats(() => rig.openDb(), 'epoch', ids, deps)
       },
       restartResume: { dismiss: async () => 0 },
       getSessionTabId: (id: string) => rig.store.getSessionTabId(id),

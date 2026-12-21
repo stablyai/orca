@@ -231,10 +231,10 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
    *  keep theirs. Settles again once the hide commits, for work admitted while it was being written. */
   onStructuredSessionTabsHiding(sessionIds: readonly string[]): (() => void) | undefined {
     try {
-      const db = this.getExistingOrchestrationDb()
+      const openDb = () => this.getExistingOrchestrationDb()
       const store = this.store
       const deps = { ...this.workerTurnStopReportDeps, bots: () => store?.getBots?.() }
-      return db ? settleClosingChats(db, this.getRuntimeId(), sessionIds, deps) : undefined
+      return settleClosingChats(openDb, this.getRuntimeId(), sessionIds, deps)
     } catch (error) {
       console.warn('[orchestration] settling a closing chat failed', sessionIds[0], error)
       return undefined
