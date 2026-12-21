@@ -790,8 +790,7 @@ describe('LarkHostService + LarkBridge', () => {
     )
     await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
     const refusedCard = server.ops.find(
-      (op) =>
-        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Working')
     )!
     await vi.waitFor(() =>
       expect(
@@ -816,8 +815,7 @@ describe('LarkHostService + LarkBridge', () => {
     await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
 
     const secondCard = server.ops.findLast(
-      (op) =>
-        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+      (op) => op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Working')
     )!
     fake.emit({
       kind: 'turn-ended',

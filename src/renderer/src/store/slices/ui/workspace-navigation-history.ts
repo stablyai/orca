@@ -153,9 +153,12 @@ type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
 export function isLiveEntry(
   entry: WorktreeNavHistoryEntry,
-  state: WorkspaceCatalog,
+  state: WorkspaceCatalog & Partial<Pick<AppState, 'settings'>>,
   snap?: OwnershipSnap
 ): boolean {
+  if (entry === 'skills') {
+    return state.settings?.skillsPageAvailable === true
+  }
   return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
 }
 

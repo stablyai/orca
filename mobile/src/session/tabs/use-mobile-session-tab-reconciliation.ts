@@ -34,6 +34,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     terminalsRef,
     appliedSessionTabsRevisionRef,
     closedTabTombstonesRef,
+    orphanedMarkdownTabIdsRef,
     setMarkdownDocs,
     setShowQuickCommands,
     terminalGestureInputQueuesRef,
@@ -72,8 +73,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       effectiveTabs: readonly MobileSessionTab[],
       source: SessionTabsStreamSource
     ): void => {
-      // Only host-accepted strips; the controller is per worktree, so the key is always this snapshot's.
-      rememberLastSessionTabs(effectiveTabs)
+      // Only host-accepted strips; exclude synthetic orphaned draft tabs so discarded drafts never flash on reopen.
+      rememberLastSessionTabs(
+        effectiveTabs.filter((tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id))
+      )
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
         source,
