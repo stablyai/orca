@@ -17,14 +17,9 @@ export type AiVaultSessionSurfaceSwitchTargets = {
 export function resolveAiVaultSessionSurfaceSwitchTargets(
   session: Pick<
     AiVaultSession,
-    | 'agent'
-    | 'sessionId'
-    | 'filePath'
-    | 'messageCount'
-    | 'previewMessages'
-    | 'structuredSession'
-    | 'predatesAgentSwitch'
-  >,
+    'agent' | 'sessionId' | 'filePath' | 'messageCount' | 'previewMessages' | 'structuredSession'
+  > &
+    Pick<AiVaultSession, 'cliCopyUnavailable'>,
   resumeState: AiVaultSessionResumeState | null,
   resumeInChat: AiVaultResumeInChatEligibility | null
 ): AiVaultSessionSurfaceSwitchTargets {
@@ -32,7 +27,9 @@ export function resolveAiVaultSessionSurfaceSwitchTargets(
     resumeInNewChatWorkspaceId: resumeInChat?.available ? resumeInChat.workspaceId : null,
     resumeInNewCliWorktreeId: aiVaultSessionCliForkWorktreeId(session, {
       worktreeId: resumeState?.worktreeId,
-      disabled: aiVaultSessionRowResumeGating(session, resumeState).resumeDisabled
+      disabled:
+        !!session.cliCopyUnavailable ||
+        aiVaultSessionRowResumeGating(session, resumeState).resumeDisabled
     })
   }
 }

@@ -43,7 +43,7 @@ import {
 import { resumeOwnershipCandidates } from './resume-ownership-candidates'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
-  ownershipPredatesAgentSwitch,
+  ownershipCopyLaunchesElsewhere,
   terminalResumeBlocked,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -208,6 +208,7 @@ export async function searchWithStructuredOwners(
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
+  const store = getStructuredAgentSessionHost()?.deps.store
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId
@@ -215,8 +216,8 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   const account = {
     accountHome: projectedAccountHome(ownership),
     accountWslDistro: ownership.wslDistro,
-    ...(ownershipPredatesAgentSwitch(ownership, ownership.ownerProvider)
-      ? { predatesAgentSwitch: true as const }
+    ...(ownershipCopyLaunchesElsewhere(ownership, store?.getRecord(ownership.sessionId))
+      ? { cliCopyUnavailable: true as const }
       : null)
   }
   const title =

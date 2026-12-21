@@ -4,6 +4,9 @@ import type {
   AgentSessionConversationView
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentForksThroughChat } from '../../../../shared/agent-launch/startup/agent-resume-argv'
 import { agentSessionOwnerObservationVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import {
@@ -38,12 +41,18 @@ export type StructuredProviderSessionOwnership = {
   key: ConversationKey
 }
 
-/** A conversation from before its chat switched agents; launches read the live agent, so it cannot be copied. */
-export function ownershipPredatesAgentSwitch(
-  ownership: Pick<StructuredProviderSessionOwnership, 'displaced' | 'provider'>,
-  liveProvider: StructuredAgentId | undefined
+/** A chat-adapter copy launches under the chat's live agent and home, so an earlier conversation captured under others cannot be copied. */
+export function ownershipCopyLaunchesElsewhere(
+  ownership: Pick<StructuredProviderSessionOwnership, 'displaced' | 'provider' | 'key'>,
+  live: Pick<AgentSessionRecord, 'provider' | 'accountHome'> | null | undefined
 ): boolean {
-  return ownership.displaced === true && ownership.provider !== liveProvider
+  const { home } = ownership.key
+  return (
+    ownership.displaced === true &&
+    agentForksThroughChat(ownership.provider) &&
+    (ownership.provider !== live?.provider ||
+      !(home && agentSessionAccountHomesEqual(home, live.accountHome)))
+  )
 }
 
 /** Use registration-defined History row IDs for both ownership display and duplicate-adoption checks. */

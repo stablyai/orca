@@ -12,7 +12,7 @@ import type {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import { findResumeOwnership } from './structured-session-ownership'
-import { ownershipPredatesAgentSwitch } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
+import { ownershipCopyLaunchesElsewhere } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 
 /** On the chat’s execution host, create an unowned copy for agents whose adapters handle forks. */
 export async function copyStructuredChatConversation(
@@ -30,8 +30,8 @@ export async function copyStructuredChatConversation(
       ? host.deps.store.requireWritableRecord(ownership.sessionId)
       : undefined
   const copy = host?.deps.adapter.copyConversation
-  const switched = ownership && record && ownershipPredatesAgentSwitch(ownership, record.provider)
-  if (!host || !ownership || !record || !copy || switched) {
+  const elsewhere = ownership && ownershipCopyLaunchesElsewhere(ownership, record)
+  if (!host || !ownership || !record || !copy || elsewhere) {
     throw new Error('This chat is no longer in Orca, so it cannot be copied to a new CLI.')
   }
   return copyStructuredChatRecordConversation(

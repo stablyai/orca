@@ -174,26 +174,25 @@ describe('displaced conversation ownership', () => {
     expect(reopened.isDeletedConversation('claude', 'adopted-1')).toBe(true)
   })
 
-  it('offers a terminal copy of an earlier conversation only while the chat keeps its agent', async () => {
-    const agents = ['opencode', 'opencode2', 'omp'] as const
-    const home = (agent: string) =>
-      agent === 'omp'
-        ? '{"variable":"PI_CODING_AGENT_DIR","path":"/home/dev/.omp"}'
-        : '{"kind":"opencode","locator":{"kind":"unmanaged"}}'
-    const nativeId = 'ses_earlier0123456789'
+  it('offers a chat-adapter terminal copy of an earlier conversation only under the chat’s agent and account', async () => {
+    const opencode = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
+    const omp = (path: string) => ({ variable: 'PI_CODING_AGENT_DIR', path })
+    const homes = { opencode, opencode2: opencode, omp: omp('/a'), claude: HOMES.claude }
+    const chatHomes = { ...homes, 'omp@b': omp('/b'), codex: HOMES.codex }
+    const local = 'local' as const
+    const base = releasedChat('chat-1', 'claude', [])
+    const sources = ['opencode', 'opencode2', 'omp', 'claude'] as const
+    const chats = [...sources.slice(0, 3), 'omp@b', 'codex'] as const
     const results: unknown[] = []
-    for (const source of agents) {
-      for (const current of agents) {
-        const record = { ...releasedChat('chat-1', 'claude', []), provider: current }
+    for (const source of sources) {
+      for (const chat of chats) {
+        const provider = chat === 'omp@b' ? 'omp' : chat
+        const record = { ...base, provider, accountHome: chatHomes[chat] }
         const view = agentSessionConversationView(record)
-        const row = {
-          sessionId: nativeId,
-          agent: source,
-          filePath: '/w/a',
-          executionHostId: 'local' as const
-        }
+        const row = { sessionId: 'ses_1', agent: source, filePath: '', executionHostId: local }
+        const accountHomeJson = JSON.stringify(homes[source])
         const owned = new AgentSessionOwnedConversationsIndex(
-          [{ provider: source, sessionId: 'chat-1', nativeId, accountHomeJson: home(source) }],
+          [{ provider: source, sessionId: 'chat-1', nativeId: 'ses_1', accountHomeJson }],
           { records: new Map(), unreadableRecords: new Map() }
         ).forOwner('chat-1')
         const store = {
@@ -217,13 +216,18 @@ describe('displaced conversation ownership', () => {
         ).sessions
         const copy = copyStructuredChatConversation({ ...row, fork: true, codexHome: null })
         const copied = await copy.then((r) => r?.forkedSession?.agent).catch(() => 'refused')
-        results.push([listed.structuredSession?.sessionId, !listed.predatesAgentSwitch, copied])
+        results.push([listed.structuredSession?.sessionId, !listed.cliCopyUnavailable, copied])
       }
     }
+    // Claude and Codex fork through their own CLI, so their rows stay offered.
     expect(results).toEqual(
-      agents.flatMap((source) =>
-        agents.map((current) =>
-          source === current ? ['chat-1', true, source] : ['chat-1', false, 'refused']
+      sources.flatMap((source) =>
+        chats.map((chat) =>
+          source === 'claude'
+            ? ['chat-1', true, undefined]
+            : source === chat
+              ? ['chat-1', true, source]
+              : ['chat-1', false, 'refused']
         )
       )
     )
