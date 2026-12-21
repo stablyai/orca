@@ -187,6 +187,14 @@ export function protectDraftsOnMailRelease(
     ) &&
     failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn).released
   ) {
+    // Earlier readers require an explicit personal flag to keep legacy drafts held after mail.
+    db.prepare(`UPDATE journal_queue_cards INDEXED BY journal_queue_order
+      SET payload_json=json_set(payload_json,'$.unattended',json('false'))
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+        AND json_type(payload_json,'$.unattended') IS NULL AND json_type(payload_json,'$.body.from') IS NULL`).run(
+      target.sessionId,
+      target.epoch
+    )
     writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
   }
 }
@@ -194,22 +202,26 @@ export function protectDraftsOnMailRelease(
 export function extendDraftMailHold(
   db: Database.Database,
   target: Target,
-  input: { unattended?: boolean; body: { from?: AgentMessageSource } },
+  card: { unattended?: boolean; body: { from?: AgentMessageSource } },
   sequence: number
 ): void {
-  if (input.unattended || input.body.from) {
+  if (card.unattended || card.body.from) {
     return
   }
   const head = db
-    .prepare(`SELECT queue_held_sequence FROM journal_chat_state
+    .prepare(`SELECT queue_held_sequence FROM journal_chat_state head
       WHERE session_id=? AND epoch=? AND queue_held_sequence>queue_resumed_sequence
-        AND queue_held_sequence=queue_mail_held_sequence AND queue_held_sequence=queue_reopened_sequence`)
+        AND queue_held_sequence=queue_mail_held_sequence AND queue_held_sequence=queue_reopened_sequence
+        AND NOT EXISTS (SELECT 1 FROM journal_submission_attempts attempt
+          WHERE attempt.session_id=head.session_id AND attempt.epoch=head.epoch
+            AND dispatch_state='accepted' AND admitted_personal=1 AND accepted_sequence>=queue_held_sequence)`)
     .get(target.sessionId, target.epoch)
   if (!head) {
     return
   }
   const { failedAt } = readJournalDomainQueueFailure(db, target)
   if (failedAt && Number(head.queue_held_sequence) >= failedAt) {
+    card.unattended = false
     writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
   }
 }

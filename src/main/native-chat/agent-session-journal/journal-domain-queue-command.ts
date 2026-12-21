@@ -148,7 +148,7 @@ export function applyJournalDomainQueueCommand(
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
-      extendDraftMailHold(db, target, input, cursor.sequence + 1)
+      extendDraftMailHold(db, target, card, cursor.sequence + 1)
       changes = [{ prior: null, card }]
       result = { kind: 'queue-insert', card }
       recordJournalConnectorReplies(db, target, input.messageId, true, input.body)

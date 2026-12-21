@@ -203,7 +203,7 @@ export function deriveQueuePauses(
 
 function heldSince(sequence: number, card: QueueCard, input: QueuePauseFacts): boolean {
   const accepted =
-    (card.unattended !== true && !card.body?.from) || card.body?.origin === 'automation-run'
+    card.unattended === false || card.body?.origin === 'automation-run'
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
       : input.latestAcceptedTurnSequence
   return sequence > Math.max(accepted, input.marks.resumedSequence)
