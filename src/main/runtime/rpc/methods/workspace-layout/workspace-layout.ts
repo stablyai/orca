@@ -1,4 +1,8 @@
 import {
+  retainRemoteLayoutReader,
+  hasRemoteLayoutReader
+} from '../../workspace-client-views/workspace-layout-remote-readers'
+import {
   withoutGitGraph,
   type LayoutClientVisibility
 } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
@@ -42,7 +46,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
       // Main's and secondary windows' first snapshot waits for the restore reserve (§6.5 step 4).
-      if (windowKey !== undefined) {
+      if (windowKey !== undefined || connectionId !== undefined) {
         await runtime.windowOwnership.ready
         if (signal?.aborted) {
           emitFrame({ type: 'end' })
@@ -157,6 +161,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
               )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
+        const releaseRemoteReader = retainRemoteLayoutReader(runtime, connectionId, windowKey)
         if (windowKey !== undefined) {
           runtime.noteWindowLayoutSubscriptionOpened(windowKey)
         }
@@ -164,6 +169,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
           cleanupKey,
           () => {
             unsubscribe()
+            releaseRemoteReader()
             if (windowKey !== undefined) {
               runtime.noteWindowLayoutSubscriptionClosed(windowKey)
             }
@@ -244,7 +250,10 @@ export const LAYOUT_APPLY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+    handler: async (
+      params,
+      { runtime, clientCapabilities, pairedDeviceId, windowKey, connectionId }
+    ) => {
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -259,7 +268,8 @@ export const LAYOUT_APPLY_METHODS = [
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
         visibility,
-        params.durable === true
+        params.durable === true,
+        windowKey === undefined && hasRemoteLayoutReader(runtime, connectionId)
       )
     }
   }),

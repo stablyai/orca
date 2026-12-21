@@ -1,5 +1,6 @@
 // Main's side of a split workspace for the runtime: its layout reads, in-write applies, and a sender's share.
 
+import { remoteLayoutVisibility } from './window-group-remote-projection'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
@@ -182,10 +183,7 @@ function writerAttributionForWindow(
     return undefined
   }
   const active = currentWindowWriteAttribution()
-  if (active?.windowKey === windowKey) {
-    return active
-  }
-  return { windowKey }
+  return active?.windowKey === windowKey ? active : { windowKey }
 }
 
 function traceRejectedLayoutWrite(
@@ -307,8 +305,10 @@ export class RuntimeSplitWorkspaces {
     command: WindowLayoutCommand,
     windowKey: string | undefined,
     base: LayoutClientVisibility | undefined,
-    durable = false
+    durable = false,
+    remote = false
   ): Promise<LayoutApplyReply> {
+    base = remote ? remoteLayoutVisibility(this.deps, command, base) : base
     return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
   }
 

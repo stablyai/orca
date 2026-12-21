@@ -87,6 +87,14 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.remoteServerLayouts.isPartitionExcludedFromLocalCaches(hostId)
   }
 
+  protected remoteLayoutSources() {
+    return {
+      remoteTerminalHandle: (ptyId: string) => this.resolveRemotePaneTerminalHandle(ptyId),
+      remoteGroupIds: (key: string) =>
+        this.windowOwnership.groups.remoteView(this.resolveWorkspaceIdentity(key))?.groupIds
+    }
+  }
+
   protected wireWindowOwnership(getLocalBotGroups?: () => readonly CatalogBotGroupRef[]): void {
     this.remoteServerLayouts.partitions.onExclusionChanged((hostId) =>
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)

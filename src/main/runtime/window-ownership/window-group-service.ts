@@ -1,5 +1,6 @@
 // The stage 2 entry points of the ownership service: tab windows and the commands that touch split workspaces.
 
+import { remoteLayoutView } from './window-group-remote-projection'
 import {
   isTabWindowClaims,
   MAIN_WINDOW_KEY,
@@ -82,6 +83,8 @@ export class WindowGroupOwnership {
     return shareOf(this.state, (key) => this.read(key), windowKey, ws)
   }
 
+  readonly remoteView = (ws: WorkspaceIdentity) => remoteLayoutView(this.state, ws)
+
   /** A claimed group's window, else the workspace's owner. */
   ownerOfGroup(ws: WorkspaceIdentity, groupId: string): string {
     return ownerOfGroup(ownershipLevelsOf(this.state), ws, groupId)
@@ -140,9 +143,7 @@ export class WindowGroupOwnership {
   }
 
   /** True while some group of the workspace is in a tab window. */
-  isSplitWorkspace(ws: WorkspaceIdentity): boolean {
-    return this.state.appliedGroups.has(ws)
-  }
+  isSplitWorkspace = (ws: WorkspaceIdentity): boolean => this.state.appliedGroups.has(ws)
 
   hasNonMainClaim(ws: WorkspaceIdentity): boolean {
     return this.state.applied.has(ws) || this.state.appliedGroups.has(ws)

@@ -80,6 +80,7 @@ export class WorkspaceLayoutStream {
       store: deps.store,
       homeHostId: deps.homeHostId,
       remoteTerminalHandle: deps.remoteTerminalHandle,
+      remoteGroupIds: deps.remoteGroupIds,
       logFailure: this.logFailure
     })
     this.windowPool = pools.windowPool
@@ -178,8 +179,12 @@ export class WorkspaceLayoutStream {
         workspaces,
         this.listeners,
         () => ++this.seq,
-        this.remotePool.listeners
+        this.remotePool.listeners,
+        (keys) => this.remotePool.projectOwnerChange(keys)
       )
+      if (this.remotePool.hasDirty) {
+        this.schedule()
+      }
     }
   }
 
