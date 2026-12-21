@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   LinuxPackageInstallRecovery,
   LinuxRootPackageType
@@ -111,10 +112,10 @@ function resolveExpectedSha512(
 /** Trust only the release event’s digest; retain the download for manual recovery. */
 export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifact | null {
   const packageType = getLinuxRootPackageType()
-  if (!packageType || !event) {
+  if (!packageType || !isRecord(event)) {
     return null
   }
-  const { downloadedFile, version, files } = event as Record<string, unknown>
+  const { downloadedFile, version, files } = event
   if (typeof downloadedFile !== 'string' || !path.isAbsolute(downloadedFile)) {
     return null
   }
