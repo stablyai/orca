@@ -4,11 +4,11 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { botLarkApps, botTelegramBots, type Bot } from '../../../../shared/bot-types'
 import {
   botConnectorServices,
-  withChosenGitHubPlaces,
   type BotConnectorWorkspace,
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../shared/bots/bot-connectors-view'
+import { withChosenGitHubPlaces } from '../../../../shared/bots/bot-connectors-github-repos'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'

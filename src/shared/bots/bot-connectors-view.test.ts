@@ -4,9 +4,9 @@ import type { GoogleAccountView } from '../google/google-connect-types'
 import {
   botConnectorServices,
   formatBotConnectors,
-  withChosenGitHubPlaces,
   type BotConnectorWorkspace
 } from './bot-connectors-view'
+import { withChosenGitHubPlaces } from './bot-connectors-github-repos'
 import { makeTestBot } from './bot.test-fixture'
 
 const account = (email: string): GoogleAccountView => ({
