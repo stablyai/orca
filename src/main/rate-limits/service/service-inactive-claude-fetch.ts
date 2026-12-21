@@ -36,22 +36,23 @@ export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => (
   explicitFreshDenial: null
 })
 
-const noteSweepRetry = (c: InactiveClaudeCoordinatorState, ms?: number) =>
+type Coord = InactiveClaudeCoordinatorState
+export type ActiveClaudeOutcomeHooks = ReturnType<typeof bindActiveClaudeOutcome>
+
+const noteSweepRetry = (c: Coord, ms?: number) =>
   void (ms && ms > c.sweepRetryAtMs && (c.sweepRetryAtMs = ms))
 
-export function bindActiveClaudeOutcome(c: InactiveClaudeCoordinatorState, explicit: boolean) {
-  if (explicit && c.explicitFreshDenial?.runId !== c.explicitRunId) {
+export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent = () => true) {
+  if (explicit && isCurrent() && c.explicitFreshDenial?.runId !== c.explicitRunId) {
     c.explicitFreshDenial = null
   }
   return {
     onRateLimitRetryAt: (ms: number) => noteSweepRetry(c, ms),
     onAdmissionOutcome: (o: Out, r?: number) => {
       void ((o === 'cached-429-hold' || o === 'fresh-http-denial') && noteSweepRetry(c, r))
-      void (
-        explicit &&
-        o === 'fresh-http-denial' &&
-        (c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() })
-      )
+      if (explicit && o === 'fresh-http-denial' && isCurrent()) {
+        c.explicitFreshDenial = { runId: c.explicitRunId, at: Date.now() }
+      }
     }
   }
 }

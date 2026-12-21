@@ -488,30 +488,39 @@ it('preserves active denial across overlaps/chat/sibling-eviction, clears on tar
 
   void (resetRun(), setIds(service, 'b1 b2'), (sent.length = 0))
   mock.mockImplementation(actualOAuth.fn!)
+  let [gOn, gGo, wsl401]: [PromiseWithResolvers<void>?, PromiseWithResolvers<void>?, boolean?] = []
   const gFetch = async (u: string, i?: RequestInit) => {
     const g = u.includes('cedar_ember')
     const tok = new Headers(i?.headers).get('authorization')?.slice(7) ?? ''
-    return (sent.push(g ? `${tok}:g` : tok), g ? new Response(null, { status: 400 }) : json200(20))
+    await (g && gGo && (gOn?.resolve(), gGo.promise))
+    sent.push(g ? `${tok}:g` : tok)
+    const st = g ? 400 : wsl401 && tok === 'tok-wsl' ? 401 : 200
+    return st === 200 ? json200(20) : new Response(null, { status: st })
   }
   setMainHttpClient({ fetch: gFetch, proxySession: () => null })
-  await service.refreshClaudeForTarget(HOST, true)
-  await afterEvict(['tok-active', 'tok-active:g'])
-  const sw = (resetRun(), (sent.length = 0), new RateLimitService())
-  sw.setClaudeAuthPreparationResolver(async (t) =>
-    authOf(t?.runtime === 'wsl' ? '/accounts/wsl' : '/accounts/active', t?.wslDistro ?? undefined)
-  )
-  void (setIds(sw, 'backup'), mock.mockImplementation(actualOAuth.fn!))
-  await sw.refreshClaudeForTarget(HOST, true)
-  await sw.refreshClaudeForTarget(HOST)
-  await open(sw, true)
-  expect(sent).toEqual(['tok-active', 'tok-active:g'])
-  vi.setSystemTime(Date.now() + 1_000)
-  await sw.refreshClaudeForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-  await open(sw, true)
-  expect(sent).toEqual(['tok-active', 'tok-active:g', 'tok-wsl', 'tok-backup'])
-  setMainHttpClient(null)
-
-  sent.length = 0
+  const WSL = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+  const seq = ['tok-active', 'tok-active:g', 'tok-wsl']
+  await (await service.refreshClaudeForTarget(HOST, true), afterEvict(seq.slice(0, 2)))
+  for (const mode of [null, false, true] as const) {
+    const s = (resetRun(), (sent.length = 0), new RateLimitService())
+    s.setClaudeAuthPreparationResolver(async (t) =>
+      authOf(t?.runtime === 'wsl' ? '/accounts/wsl' : '/accounts/active', t?.wslDistro ?? undefined)
+    )
+    void (setIds(s, 'backup'), mock.mockImplementation(actualOAuth.fn!))
+    ;[gOn, gGo, wsl401] = mode === null ? [] : [def(), def(), mode]
+    const hostP = s.refreshClaudeForTarget(HOST, true)
+    if (mode === null) {
+      await (await hostP, await s.refreshClaudeForTarget(HOST), open(s, true))
+      expect(sent).toEqual(seq.slice(0, 2))
+    } else {
+      await gOn!.promise
+    }
+    const wslP =
+      (vi.setSystemTime(Date.now() + 1_000), s.refreshClaudeForTarget(WSL, Boolean(mode)))
+    await (await (gGo?.resolve(), (gGo = undefined), Promise.all([hostP, wslP])), open(s, true))
+    expect(sent).toEqual(mode ? seq : [...seq, 'tok-backup'])
+  }
+  void (setMainHttpClient(null), (sent.length = 0))
   mock.mockImplementation(
     async (t) => (
       sent.push(t),

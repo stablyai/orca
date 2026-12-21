@@ -34,10 +34,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
-import {
-  createInactiveClaudeCoord,
-  type InactiveClaudeCoordinatorState
-} from './service-inactive-claude-fetch'
+import * as icf from './service-inactive-claude-fetch'
 import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
@@ -196,7 +193,7 @@ export abstract class RateLimitServiceState {
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected claudeResetInFlight = false
   protected inactiveClaudeFetching = new Set<string>()
-  protected inactiveClaudeCoord: InactiveClaudeCoordinatorState = createInactiveClaudeCoord()
+  protected inactiveClaudeCoord = icf.createInactiveClaudeCoord()
   protected get inactiveClaudeQueuedForce() {
     return this.inactiveClaudeCoord.queuedForce
   }
@@ -309,6 +306,11 @@ export abstract class RateLimitServiceState {
   protected claudeTargetKey = (t = this.claudeFetchTarget) =>
     t.runtime === 'wsl' ? `wsl:${(t.wslDistro ?? '').toLowerCase()}` : 'host'
   protected claudeScope = () => ({ k: this.claudeTargetKey(), g: this.claudeFetchGeneration })
+  protected bindClaudeOutcome = (exp: boolean, t: typeof this.claudeFetchTarget, g: number) => {
+    const k = this.claudeTargetKey(t)
+    const ok = () => g === this.claudeFetchGeneration && k === this.claudeTargetKey()
+    return icf.bindActiveClaudeOutcome(this.inactiveClaudeCoord, exp, ok)
+  }
 
   getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
     return [this.claudeFetchGeneration, this.codexFetchGeneration]

@@ -2,7 +2,6 @@ import { RateLimitServiceFullCycleApplication } from './service-full-cycle-appli
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
-import { bindActiveClaudeOutcome } from './service-inactive-claude-fetch'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -176,7 +175,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               explicit,
               requestedAt: options?.requestedAt,
               previousReading: previousState.claude,
-              ...bindActiveClaudeOutcome(this.inactiveClaudeCoord, explicit),
+              ...this.bindClaudeOutcome(explicit, claudeTarget, claudeGeneration),
               signal: claudeSignal
             })
       )
