@@ -21,7 +21,7 @@ import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-dr
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
 type StructuredLaunchInput = {
-  assertHome?: (home: string | null) => void
+  assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   launchEnv: NodeJS.ProcessEnv
   pollWindowsSandboxMarker?: boolean

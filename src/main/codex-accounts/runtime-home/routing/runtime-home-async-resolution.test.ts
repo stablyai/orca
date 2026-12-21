@@ -88,9 +88,9 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     writeFileSync(join(a, 'rules', 'default.rules'), 'synthetic-local')
     writeFileSync(join(systemRules, 'global.rules'), 'synthetic-restriction')
     await service.prepareAccountHistory(a, { forLaunch: true })
-    const original = codexReplayAccount({ codexHome: a })
-    const assertHome = (home: string | null) => {
-      if (!codexReplayAccountMatches(original, { codexHome: home })) {
+    const original = await codexReplayAccount({ codexHome: a })
+    const assertHome = async (home: string | null) => {
+      if (!(await codexReplayAccountMatches(original, { codexHome: home }))) {
         throw new Error('synthetic identity fence')
       }
     }
@@ -99,20 +99,20 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       'synthetic-restriction'
     )
     expect(readFileSync(join(a, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
-    const policyPin = codexReplayAccount({ codexHome: a })
+    const policyPin = await codexReplayAccount({ codexHome: a })
     writeFileSync(
       join(testState.fakeHomeDir, '.codex', 'config.toml'),
       'model = "synthetic-policy"\n'
     )
-    expect(codexReplayAccountMatches(policyPin, { codexHome: a })).toBe(false)
-    const pinned = codexReplayAccount({ codexHome: a })
+    expect(await codexReplayAccountMatches(policyPin, { codexHome: a })).toBe(false)
+    const pinned = await codexReplayAccount({ codexHome: a })
     writeFileSync(
       join(a, 'replacement.json'),
       createCodexAuthJson('new@synthetic.test', 'new', 'new')
     )
     renameSync(join(a, 'replacement.json'), join(a, 'auth.json'))
     expect(codexAuthEpochForHome(a)).toBe(0)
-    expect(codexReplayAccountMatches(pinned, { codexHome: a })).toBe(false)
+    expect(await codexReplayAccountMatches(pinned, { codexHome: a })).toBe(false)
     store.updateSettings({
       activeCodexManagedAccountId: 'B',
       activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
@@ -122,7 +122,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       'synthetic identity fence'
     )
     expect(readFileSync(join(b, 'config.toml'), 'utf8')).toBe(beforeB)
-    const beforeImport = codexReplayAccount({ codexHome: a })
+    const beforeImport = await codexReplayAccount({ codexHome: a })
     await expect(
       Reflect.apply(
         Reflect.get(CodexAccountRegistration.prototype, 'loginThroughStagingHome'),
@@ -132,7 +132,9 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
               importAuthFromHome: async () => {
                 expect(codexAuthEpochForHome(a)).toBe(0)
                 expect(
-                  codexReplayAccountMatches(codexReplayAccount({ codexHome: a }), { codexHome: a })
+                  await codexReplayAccountMatches(await codexReplayAccount({ codexHome: a }), {
+                    codexHome: a
+                  })
                 ).toBe(false)
                 throw new Error('synthetic import failure')
               }
@@ -150,7 +152,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     ).rejects.toThrow('synthetic import failure')
     expect(codexAuthEpochForHome(a)).toBe(0)
     expect(isCodexHomeAuthRetired(a, 0)).toBe(false)
-    expect(codexReplayAccountMatches(beforeImport, { codexHome: a })).toBe(false)
+    expect(await codexReplayAccountMatches(beforeImport, { codexHome: a })).toBe(false)
     retireCodexAuthForHome(a)
     expect(isCodexHomeAuthRetired(a, 0)).toBe(true)
   })
@@ -167,20 +169,20 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       chmodSync(join(mirror, 'auth.json'), 0o000)
       try {
-        const unreadable = codexReplayAccount({ codexHome: mirror })
-        expect(codexReplayAccountMatches(unreadable, { codexHome: mirror })).toBe(false)
+        const unreadable = await codexReplayAccount({ codexHome: mirror })
+        expect(await codexReplayAccountMatches(unreadable, { codexHome: mirror })).toBe(false)
       } finally {
         chmodSync(join(mirror, 'auth.json'), 0o600)
       }
     }
-    const original = codexReplayAccount({ codexHome: mirror })
+    const original = await codexReplayAccount({ codexHome: mirror })
     const config = readFileSync(join(mirror, 'config.toml'), 'utf8')
     writeFileSync(join(system, 'auth.json'), createCodexAuthJson('b@synthetic.test', 'B', 'b'))
     writeFileSync(join(system, 'config.toml'), 'model = "synthetic-b"\n')
     await expect(
       service.prepareForCodexLaunchAsync(undefined, undefined, {
-        assertHome: (home) => {
-          if (!codexReplayAccountMatches(original, { codexHome: home })) {
+        assertHome: async (home) => {
+          if (!(await codexReplayAccountMatches(original, { codexHome: home }))) {
             throw new Error('synthetic mirror fence')
           }
         }

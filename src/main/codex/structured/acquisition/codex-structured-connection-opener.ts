@@ -253,7 +253,7 @@ export async function prepareCodexConnectionLaunch(
   })
   if (
     acquireInput.accountFence &&
-    !codexReplayAccountMatches(acquireInput.accountFence, resolvedLaunch)
+    !(await codexReplayAccountMatches(acquireInput.accountFence, resolvedLaunch))
   ) {
     throw launchAccountFencedError()
   }

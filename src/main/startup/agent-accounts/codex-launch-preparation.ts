@@ -15,7 +15,7 @@ export const codexStructuredLaunchHomeResolvers = {
     reusePreparedLaunch
   }: {
     launchEnv: NodeJS.ProcessEnv
-    assertHome?: (home: string | null) => void
+    assertHome?: (home: string | null) => void | Promise<void>
     reusePreparedLaunch?: boolean
     pollWindowsSandboxMarker?: boolean
   }) =>

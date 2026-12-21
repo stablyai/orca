@@ -100,24 +100,25 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     return homes
   }
 
-  protected prepareSelfContainedManagedHomeForLaunch(
+  protected async prepareSelfContainedManagedHomeForLaunch(
     account: CodexManagedAccount,
     unavailableManagedHomePath?: string,
     deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync'],
     assertHome?: CodexHomeLaunchOptions['assertHome']
-  ): string | null {
+  ): Promise<string | null> {
     const resolved = this.resolveSelfContainedManagedHome(account)
     if (resolved.kind === 'indeterminate') {
       // Refuse launch without switching accounts behind a UI that still shows this selection.
       throw new ManagedCodexHomeTemporarilyUnavailableError()
     }
-    if (resolved.kind === 'untrusted') {
-      assertHome?.(null)
+    const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
+    if (assertHome) {
+      await assertHome(perAccountHome)
+    }
+    if (perAccountHome === null) {
       this.clearSelfContainedManagedSelection(account)
       return null
     }
-    const perAccountHome = resolved.homePath
-    assertHome?.(perAccountHome)
     if (
       unavailableManagedHomePath &&
       normalizeRuntimePathForComparison(unavailableManagedHomePath) ===
