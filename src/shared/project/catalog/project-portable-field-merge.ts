@@ -42,6 +42,7 @@ function mergeProjectConfigFieldWise(
     baseAt,
     overlayAt
   )
+  const agentCwd = pickNewerPortableField(base.agentCwd, overlay.agentCwd, baseAt, overlayAt)
   const instructionsPath = pickNewerPortableField(
     base.instructionsPath,
     overlay.instructionsPath,
@@ -69,6 +70,9 @@ function mergeProjectConfigFieldWise(
   }
   if (agentDefaults !== undefined) {
     merged.agentDefaults = agentDefaults
+  }
+  if (agentCwd !== undefined) {
+    merged.agentCwd = agentCwd
   }
   if (instructionsPath !== undefined) {
     merged.instructionsPath = instructionsPath

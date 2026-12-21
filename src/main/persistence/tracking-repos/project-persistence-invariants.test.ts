@@ -130,7 +130,7 @@ describe('Project persistence invariants', () => {
       displayName: 'app',
       badgeColor: '#146c54',
       shortCode: 'APP',
-      config: { agentDefaults: { model: 'claude-fable-5-2' } },
+      config: { agentCwd: 'repo-a', agentDefaults: { model: 'claude-fable-5-2' } },
       configUpdatedAt: 9000,
       sourceRepoIds: ['r1'],
       createdAt: 1000,
@@ -141,7 +141,7 @@ describe('Project persistence invariants', () => {
       displayName: 'app',
       badgeColor: '#146c54',
       shortCode: 'OLD',
-      config: { agentDefaults: { model: 'old-model' } },
+      config: { agentCwd: 'repo-old', agentDefaults: { model: 'old-model' } },
       configUpdatedAt: 3000,
       sourceRepoIds: ['r2'],
       createdAt: 1000,
@@ -150,7 +150,10 @@ describe('Project persistence invariants', () => {
 
     const merged = mergeProjectCompatibilityProject(newer, staleOverlay)
     expect(merged.shortCode).toBe('APP')
-    expect(merged.config).toEqual({ agentDefaults: { model: 'claude-fable-5-2' } })
+    expect(merged.config).toEqual({
+      agentCwd: 'repo-a',
+      agentDefaults: { model: 'claude-fable-5-2' }
+    })
     expect(merged.configUpdatedAt).toBe(9000)
     expect(merged.sourceRepoIds).toEqual(['r1', 'r2'])
   })

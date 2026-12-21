@@ -124,6 +124,7 @@ const ProjectSecretConnectorsIpcArgs = lazyZodSchema(() =>
 
 const ProjectConfigIpcArgs = lazyZodSchema(() =>
   z.object({
+    agentCwd: z.string().optional(),
     instructionsPath: z.string().optional(),
     disabledSkills: z.record(z.string(), z.boolean()).optional(),
     envVars: z.record(z.string(), z.string()).optional(),

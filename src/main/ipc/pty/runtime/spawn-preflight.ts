@@ -91,7 +91,9 @@ export async function prepareRuntimePtySpawn(
     preAdopted: ctx.preAdoptedStablePane !== null,
     getSettings: ctx.deps.getSettings,
     resolveStartupCwd: (id, cwd, fallback) =>
-      ctx.deps.resolvePtySpawnStartupCwd(id, cwd, fallback, args.connectionId),
+      ctx.deps.resolvePtySpawnStartupCwd(id, cwd, fallback, args.connectionId, {
+        isAgentLaunch: Boolean(args.launchAgent)
+      }),
     // The same verdict as spawn-options' `wslBackgroundStart`, held before the cwd probe and any provider.
     ...(isRuntimeWslBackgroundStart(ctx)
       ? { wslStartHold: { wslBackgroundStart: true, sessionId: ctx.sessionId } }

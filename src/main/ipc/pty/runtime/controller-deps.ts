@@ -33,7 +33,8 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
     worktreeId: string | undefined,
     cwd: string | undefined,
     missingDirFallback?: TerminalStartupCwdMissingDirFallback,
-    connectionId?: string | null
+    connectionId?: string | null,
+    options?: { isAgentLaunch?: boolean }
   ) => string | undefined
   requestSerializedBuffer: (
     ptyId: string,

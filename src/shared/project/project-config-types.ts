@@ -84,6 +84,8 @@ export type ProjectConfig = {
   /** Sparse per-name overrides: `true` disables an inherited skill, `false` re-enables it. */
   disabledSkills?: Record<string, boolean>
   agentDefaults?: ProjectAgentDefaults
+  /** Optional relative path within a multi-repo TaskFolder root where agents launch by default. */
+  agentCwd?: string
   /** Optional project-relative path to shared instructions (e.g. AGENTS.md). */
   instructionsPath?: string
   /** Plain, non-secret environment variables injected into worktrees, agents, and hooks. */

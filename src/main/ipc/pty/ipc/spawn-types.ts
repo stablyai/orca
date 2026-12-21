@@ -137,7 +137,8 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     worktreeId: string | undefined,
     cwd: string | undefined,
     missingDirFallback?: TerminalStartupCwdMissingDirFallback,
-    connectionId?: string | null
+    connectionId?: string | null,
+    options?: { isAgentLaunch?: boolean }
   ) => string | undefined
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void
   trustedTerminalHandleEnv: Set<string>

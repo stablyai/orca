@@ -20,6 +20,7 @@ import {
   isAgentSessionOperationOutcomeUnknown
 } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { AgentLaunchUnbuildableError } from '../../terminal/launch/runtime-agent-terminal-startup'
+import { resolveAgentLaunchCwdForWorktree } from '../../workspaces/task-folder/project-agent-cwd-lookup'
 
 export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithGetAgentSessionExecutionNamespace {
   abstract resolveWorkspaceTerminalStartupCwd(
@@ -129,7 +130,15 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
         // Legacy launch remains client-owned until this pre-spawn check passes.
         throw new Error('agent_session_legacy_required')
       }
-      const startupCwd = this.resolveWorkspaceTerminalStartupCwd(workspace, request.startupCwd)
+      const startupCwd = this.resolveWorkspaceTerminalStartupCwd(
+        workspace,
+        resolveAgentLaunchCwdForWorktree(this.store, {
+          worktreeId: workspace.id,
+          repoId: workspace.repo?.id,
+          connectionId: workspace.connectionId,
+          requestedCwd: request.startupCwd
+        })
+      )
       // Fingerprint resolved authority in fixed order; aliases/property order are only client syntax.
       const resolvedFingerprint = createHash('sha256')
         .update(

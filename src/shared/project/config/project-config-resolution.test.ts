@@ -13,6 +13,7 @@ describe('resolveProjectConfig', () => {
         disabledSkills: { legacy: true }
       },
       orcaYaml: {
+        agentCwd: 'repo-a',
         instructionsPath: 'AGENTS.md',
         secretDeclarations: [{ name: 'DATABASE_URL', required: true, stage: 'runtime' }]
       },
@@ -24,6 +25,7 @@ describe('resolveProjectConfig', () => {
         disabledSkills: { noisy: true }
       },
       projectOverride: {
+        agentCwd: 'repo-b',
         agentDefaults: { permissionMode: 'acceptEdits' },
         mcpServers: {
           linear: false,
@@ -61,6 +63,9 @@ describe('resolveProjectConfig', () => {
 
     expect(resolved.effective.disabledSkills).toEqual({ legacy: false, noisy: true })
     expect(resolved.sources.disabledSkills).toEqual({ legacy: 'project', noisy: 'host' })
+
+    expect(resolved.effective.agentCwd).toBe('repo-b')
+    expect(resolved.sources.agentCwd).toBe('project')
 
     expect(resolved.effective.instructionsPath).toBe('AGENTS.md')
     expect(resolved.sources.instructionsPath).toBe('orca.yaml')

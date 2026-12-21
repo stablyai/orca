@@ -123,7 +123,7 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,
-      launchCwd: session.worktree?.path
+      launchCwd: session.deps.cwd || session.worktree?.taskFolderRoot || session.worktree?.path
     })
     if (!startupPlan) {
       return null

@@ -26,7 +26,8 @@ import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-se
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   agentTabLaunchStore,
-  resolveAgentLaunchExecutionContext
+  resolveAgentLaunchExecutionContext,
+  resolveProjectAgentLaunchCwd
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
 import '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -69,7 +70,7 @@ function openAgentInNewTab(
     prompt,
     agentArgs,
     sessionOptions,
-    initialCwd,
+    initialCwd: requestedInitialCwd,
     trustWorktreeId,
     promptDelivery = 'auto-submit',
     launchSource,
@@ -82,6 +83,11 @@ function openAgentInNewTab(
     activate
   } = args
   const store = agentTabLaunchStore(useAppStore.getState(), args)
+  const initialCwd = resolveProjectAgentLaunchCwd(store, {
+    worktreeId,
+    workspaceExecutionHostId: args.workspaceExecutionHostId,
+    initialCwd: requestedInitialCwd
+  })
   const trimmedPrompt = prompt?.trim() ?? ''
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
