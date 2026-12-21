@@ -223,7 +223,7 @@ export function ConversationTab({
             prNumber: item.number,
             prRepo,
             commentId: comment.id,
-            body: replyBody,
+            body: replyBody.trim(),
             threadId: comment.threadId,
             path: comment.path,
             line: comment.line
