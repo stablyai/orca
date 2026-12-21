@@ -336,4 +336,34 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(log).toContain(`suspend ${A}`)
     expect(log).toContain(`suspend ${LOOKED_UP}`)
   })
+
+  it('refuses a forced Sleep that binds behind a later-arrived running ordinary Sleep', async () => {
+    const { sleeps, log, resolveLookupCall } = await coordinator({ ownsVm: true })
+    load.resolve()
+    // Forced batch first: its looked-up target reserves seq0 and keeps resolving.
+    const forced = sleeps.sleep({ targets: [target(LOOKED_UP), target(A)], hostGone: true })
+    await flush()
+    const ordinary = sleeps.sleep({ targets: [target(LOOKED_UP), target(A)] })
+    await flush()
+    // Ordinary binds first and, past the bounded lookup-order wait, runs ahead on both queues.
+    resolveLookupCall(1)
+    await vi.waitFor(
+      () => {
+        expect(log).toContain(`stop ${LOOKED_UP}`)
+        expect(log).toContain(`stop ${A}`)
+      },
+      { timeout: 3_000, interval: 10 }
+    )
+    resolveLookupCall(0)
+
+    const [ordinaryOutcomes, forcedOutcomes] = await Promise.all([ordinary, forced])
+    expect(ordinaryOutcomes.map((outcome) => outcome.failure)).toEqual([undefined, undefined])
+    expect(forcedOutcomes.map((outcome) => outcome.failure)).toEqual([
+      'workspace_lifecycle_paused',
+      undefined
+    ])
+    expect(log.filter((entry) => entry.startsWith('suspend'))).toHaveLength(2)
+    expect(log).toContain(`suspend ${LOOKED_UP}`)
+    expect(log).toContain(`suspend ${A}`)
+  })
 })

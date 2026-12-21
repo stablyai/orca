@@ -25,7 +25,7 @@ import {
   cancelQueuedEntries,
   enqueueLifecycleEntry,
   forcedSleepFencedByPause,
-  isSupersededLateSleep
+  lateSleepRefusal
 } from './workspace-lifecycle-queue-cancel'
 import {
   awaitLifecycleOwner,
@@ -199,10 +199,11 @@ export class WorkspaceLifecycleQueue {
         SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR
       )
     }
-    // A Sleep still resolving when a later forced Sleep arrived was already superseded by it;
+    // A Sleep still resolving when a later Sleep arrived was already superseded by it;
     // queueing it behind that Sleep can deadlock the two batches at their suspend barriers.
-    if (isSupersededLateSleep(queue.entries, seq, command)) {
-      return Promise.reject(new Error(SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR))
+    const lateRefusal = lateSleepRefusal(queue.entries, seq, command)
+    if (lateRefusal) {
+      return Promise.reject(new Error(lateRefusal))
     }
     let settle!: (attempt: LifecycleAttempt) => void
     const reply = new Promise<unknown>((resolve, reject) => {

@@ -43,23 +43,31 @@ export function blocksForcedHostGoneSleep(entry: QueuedKind): boolean {
   return entry.state === 'queued' && entry.kind === 'sleep' && entry.command?.force !== true
 }
 
-/** An unforced Sleep that arrives (binds) after a later forced Sleep already superseded it. */
-export function isSupersededLateSleep<T extends QueuedKind & { seq: number }>(
+/** Refusal for a Sleep binding out of seq order: superseded by a later forced Sleep, or a forced Sleep behind a later running one. */
+export function lateSleepRefusal<T extends QueuedKind & { seq: number }>(
   entries: readonly T[],
   seq: number,
   command: { kind: string; force?: boolean }
-): boolean {
-  return (
-    command.kind === 'sleep' &&
-    command.force !== true &&
+): string | null {
+  const laterSleep = (forced: boolean, states: readonly string[]) =>
     entries.some(
       (entry) =>
-        (entry.state === 'queued' || entry.state === 'running') &&
+        states.includes(entry.state) &&
         entry.kind === 'sleep' &&
-        entry.command?.force === true &&
+        (entry.command?.force === true) === forced &&
         entry.seq > seq
     )
-  )
+  if (
+    command.kind === 'sleep' &&
+    command.force !== true &&
+    laterSleep(true, ['queued', 'running'])
+  ) {
+    return SUPERSEDED_BY_HOST_GONE_SLEEP_ERROR
+  }
+  if (command.kind === 'sleep' && command.force === true && laterSleep(false, ['running'])) {
+    return WORKSPACE_LIFECYCLE_PAUSED_ERROR
+  }
+  return null
 }
 
 function isQueuedForcedSleep(entry: QueuedKind): boolean {
