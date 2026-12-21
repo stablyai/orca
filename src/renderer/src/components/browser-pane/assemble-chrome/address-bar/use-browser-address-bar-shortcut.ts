@@ -12,6 +12,7 @@ import {
   shortcutProducesText,
   textInputOwnsComposition
 } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
 import { isEditableKeyboardTarget } from '../../host-guest/input/browser-keyboard'
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
@@ -75,13 +76,21 @@ export function useBrowserAddressBarShortcut({
         shortcutPlatform,
         keybindings
       )
-      if (
-        !focus &&
-        (!keybindingMatchesAction('browser.copyPageUrl', event, shortcutPlatform, keybindings) ||
-          textInputOwnsComposition(event) ||
-          (shortcutProducesText(event, shortcutPlatform) && isEditableKeyboardTarget(event.target)))
-      ) {
-        return
+      if (!focus) {
+        if (
+          !keybindingMatchesAction('browser.copyPageUrl', event, shortcutPlatform, keybindings) ||
+          textInputOwnsComposition(event)
+        ) {
+          return
+        }
+        const target = event.target
+        if (
+          shortcutProducesText(event, shortcutPlatform) &&
+          (isEditableKeyboardTarget(target) ||
+            (target instanceof Element && target.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)))
+        ) {
+          return
+        }
       }
       if (!browserChromeShortcutOwnsEvent(chromeShortcutScope, event, workspaceId)) {
         return
