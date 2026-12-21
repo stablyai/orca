@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type * as Fs from 'node:fs'
 import type * as Promises from 'node:fs/promises'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -20,9 +20,10 @@ import {
   TEST_PROVIDER_SESSION_ID as provider
 } from './antigravity-transcript-reconcile.test-fixture'
 
-const { calls, count, stall } = vi.hoisted(() => {
+const { calls, count, stall, freezeDir } = vi.hoisted(() => {
   const calls: string[] = []
   const stall = { stat: false }
+  const freezeDir = { active: false }
   const count =
     (name: string, fn: (...args: never[]) => unknown) =>
     (...args: never[]) => {
@@ -30,9 +31,30 @@ const { calls, count, stall } = vi.hoisted(() => {
       if (name === 'stat' && stall.stat) {
         return new Promise(() => {})
       }
-      return fn(...args)
+      const result = fn(...args)
+      if (name === 'stat' && freezeDir.active) {
+        return Promise.resolve(result).then((info) => {
+          if (
+            !info ||
+            typeof info !== 'object' ||
+            !('isDirectory' in info) ||
+            typeof info.isDirectory !== 'function' ||
+            !info.isDirectory()
+          ) {
+            return info
+          }
+          return Object.assign(Object.create(Object.getPrototypeOf(info)), info, {
+            size: 'size' in info && typeof info.size === 'bigint' ? 0n : 0,
+            mtimeNs: 1n,
+            ctimeNs: 1n,
+            mtimeMs: 1,
+            ctimeMs: 1
+          })
+        })
+      }
+      return result
     }
-  return { calls, count, stall }
+  return { calls, count, stall, freezeDir }
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof Promises>()
@@ -55,6 +77,7 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 afterEach(async () => {
   stall.stat = false
+  freezeDir.active = false
   vi.useRealTimers()
   vi.restoreAllMocks()
   await cleanupAntigravityReconcileHarnesses()
@@ -97,6 +120,8 @@ async function setup(name: string, warm: boolean) {
   await mkdir(chunks, { recursive: true })
   const write = (path: string, rows: string[]) =>
     writeFile(join(logs, path), `${rows.join('\n')}\n`)
+  const writeAccount = (path: string, rows: string[]) =>
+    writeFile(join(h.logsDir, path), `${rows.join('\n')}\n`)
   const view = { ...h.view, ownerObservation: { ...h.view.ownerObservation } }
   if (warm) {
     view.ownerObservation.claimStatus = 'live'
@@ -198,6 +223,8 @@ async function setup(name: string, warm: boolean) {
   return {
     focus,
     write,
+    writeAccount,
+    logs,
     journal,
     close,
     turnItem,
@@ -416,6 +443,50 @@ it('frees the live proof flight at the existing deadline when a transcript stat 
     expect(ended).toBe(true)
     stall.stat = false
     expect(await focus()).toContain('open')
+  } finally {
+    close()
+  }
+})
+
+it('re-checks skipped oversized chunk directories with frozen stamps when 257 chunks drop to 256', async () => {
+  const { focus, write, writeAccount, logs, close } = await setup('focus-oversized', true)
+  try {
+    freezeDir.active = true
+    await writeAccount(mono, base)
+    await write(chunk(1), base)
+    for (let i = 2; i <= 255; i++) {
+      await write(chunk(i), [
+        JSON.stringify({ step_index: i, type: 'GENERIC', source: 'MODEL', status: 'DONE' })
+      ])
+    }
+    await write(chunk(256), [prompt(256, 'Outside'), reply(257, 'Terminal')])
+    await write(chunk(257), [
+      JSON.stringify({ step_index: 258, type: 'GENERIC', source: 'MODEL', status: 'DONE' })
+    ])
+
+    const fallback = await focus()
+    expect(fallback).toContain('open')
+    expect(fallback).not.toContain('retire')
+
+    const unchanged = await focus()
+    expect(unchanged).not.toContain('open')
+    expect(unchanged).not.toContain('readFile')
+    expect(unchanged).not.toContain('journal')
+    expect(unchanged).not.toContain('retire')
+    expect(unchanged.filter((call) => call === 'readdir')).toHaveLength(1)
+    expect(unchanged.every((call) => call === 'stat' || call === 'readdir')).toBe(true)
+
+    await unlink(join(logs, chunk(257)))
+    const promoted = await focus()
+    expect(promoted).toContain('open')
+    expect(promoted).toContain('retire')
+
+    const steady = await focus()
+    expect(steady).not.toContain('open')
+    expect(steady).not.toContain('readFile')
+    expect(steady).not.toContain('journal')
+    expect(steady.filter((call) => call === 'readdir')).toHaveLength(1)
+    expect(steady.at(-1)).toBe('retire')
   } finally {
     close()
   }

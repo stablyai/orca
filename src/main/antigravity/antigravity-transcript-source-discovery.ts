@@ -30,7 +30,7 @@ export type AntigravityTranscriptSource = {
   chunkDir?: string
   isFullTranscript: boolean
   selection: ReadonlyMap<string, string | null>
-  emptyChunkDirs?: readonly string[]
+  skippedChunkDirs?: ReadonlyMap<string, 'empty' | 'too-large'>
   stamp: string
   cacheKey: string
 }
@@ -120,9 +120,10 @@ export async function revalidateAntigravitySourceStamp(
     }
   }
   // NTFS directory stats keep size=0 and coarse mtime ticks, so check chunk membership via readdir.
-  if (source.emptyChunkDirs) {
-    for (const dir of source.emptyChunkDirs) {
-      if ((await listChunkNamesOrChanged(dir, signal)) !== null) {
+  if (source.skippedChunkDirs) {
+    for (const [dir, expected] of source.skippedChunkDirs) {
+      const names = await listChunkNamesOrChanged(dir, signal)
+      if (expected === 'empty' ? names !== null : names !== 'too-large') {
         return null
       }
     }
@@ -146,7 +147,7 @@ async function probeLogsDir(
   providerSessionId: string,
   isFullTranscript: boolean,
   selection: Map<string, string | null>,
-  emptyChunkDirs: string[],
+  skippedChunkDirs: Map<string, 'empty' | 'too-large'>,
   signal: AbortSignal
 ): Promise<FindAntigravityTranscriptResult | null> {
   const monoName = isFullTranscript ? FULL_TRANSCRIPT : COMPACT_TRANSCRIPT
@@ -160,7 +161,7 @@ async function probeLogsDir(
           files: [filePath],
           isFullTranscript,
           selection,
-          ...(emptyChunkDirs.length > 0 ? { emptyChunkDirs } : {}),
+          ...(skippedChunkDirs.size > 0 ? { skippedChunkDirs } : {}),
           stamp: formatAntigravityFileStamp(info),
           cacheKey: filePath
         }
@@ -179,18 +180,18 @@ async function probeLogsDir(
     return { kind: 'changed' }
   }
   if (names === 'too-large') {
-    selection.set(chunkDir, formatAntigravityFileStamp(dir))
+    skippedChunkDirs.set(chunkDir, 'too-large')
     return { kind: 'too-large', cacheKey: chunkDir }
   }
   if (!names) {
-    emptyChunkDirs.push(chunkDir)
+    skippedChunkDirs.set(chunkDir, 'empty')
     return null
   }
   const files = names.map((name) => join(chunkDir, name))
   if (
     files.some((file) => antigravityConversationIdFromTranscriptPath(file) !== providerSessionId)
   ) {
-    emptyChunkDirs.push(chunkDir)
+    skippedChunkDirs.set(chunkDir, 'empty')
     return null
   }
   const stamp = await computeFilesStamp(files, signal)
@@ -204,7 +205,7 @@ async function probeLogsDir(
       chunkDir,
       isFullTranscript,
       selection,
-      ...(emptyChunkDirs.length > 0 ? { emptyChunkDirs } : {}),
+      ...(skippedChunkDirs.size > 0 ? { skippedChunkDirs } : {}),
       stamp,
       cacheKey: `${chunkDir}#${names.length}`
     }
@@ -253,14 +254,14 @@ export async function findAntigravityTranscriptSource(
   // before falling back, and never let a compact source override an oversized full transcript.
   let oversizedFull: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
   const selection = new Map<string, string | null>()
-  const emptyChunkDirs: string[] = []
+  const skippedChunkDirs = new Map<string, 'empty' | 'too-large'>()
   for (const logs of logDirs) {
     const result = await probeLogsDir(
       logs,
       providerSessionId,
       true,
       selection,
-      emptyChunkDirs,
+      skippedChunkDirs,
       signal
     )
     if (result?.kind === 'found' || result?.kind === 'changed') {
@@ -281,7 +282,7 @@ export async function findAntigravityTranscriptSource(
       providerSessionId,
       false,
       selection,
-      emptyChunkDirs,
+      skippedChunkDirs,
       signal
     )
     if (result?.kind === 'found' || result?.kind === 'changed') {
