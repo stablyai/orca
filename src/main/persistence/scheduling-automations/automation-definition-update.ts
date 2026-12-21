@@ -107,6 +107,13 @@ export function mergeAutomationUpdate(
   updates: AutomationUpdateInput,
   options?: AutomationUpdatePreconditions & { resolvedRepo?: Repo }
 ): Automation {
+  if (
+    current.enabled &&
+    updates.githubPRWatch &&
+    updates.githubPRWatch.armedAt !== current.githubPRWatch?.armedAt
+  ) {
+    throw new Error('The pull request watch changed while it was resuming. Try again.')
+  }
   const projectionContext = automationProjectionContext(
     operations.state,
     operations.storageAuthority,
