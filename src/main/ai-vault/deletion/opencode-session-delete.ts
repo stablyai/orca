@@ -52,7 +52,7 @@ export async function deleteHostOpenCodeSession(
   if ('error' in target) {
     return { outcome: 'failed', agent, error: target.error }
   }
-  // A store removed since the scan is already deleted; the row only needs its caches cleared.
+  // A store removed since the scan is already deleted; reconcile without claiming a removal.
   if (target.missing) {
     onAlreadyAbsent?.()
     return { outcome: 'deleted' }

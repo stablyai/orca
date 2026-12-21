@@ -127,9 +127,10 @@ export async function deleteHostAiVaultSessionsPermanently(
     filePath: string
   }) => Promise<boolean> = async () => true,
   signal?: AbortSignal
-): Promise<{ deleted: number; failed: number; freedBytes: number }> {
+): Promise<{ deleted: number; failed: number; freedBytes: number; alreadyAbsent?: number }> {
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const deletedPaths: string[] = []
+  let absent = 0
   let deleted = 0
   let failed = 0
   let freedBytes = 0
@@ -160,7 +161,9 @@ export async function deleteHostAiVaultSessionsPermanently(
       }
       if (result.outcome === 'deleted') {
         // Cleanup reports drive a second refresh path. Count only actual transcript removals.
-        if (!alreadyAbsent) {
+        if (alreadyAbsent) {
+          absent += 1
+        } else {
           deleted += 1
         }
         deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
@@ -175,7 +178,7 @@ export async function deleteHostAiVaultSessionsPermanently(
       deleted > 0
     )
   }
-  return { deleted, failed, freedBytes }
+  return { deleted, failed, freedBytes, ...(absent ? { alreadyAbsent: absent } : {}) }
 }
 
 function deletedCachePaths(
@@ -202,11 +205,12 @@ export async function invalidateDeletedAiVaultSessionPaths(
     return
   }
   await invalidateHostSessionCaches(deletedPaths, deps)
-  if (!changed) {
-    return
-  }
   try {
-    deps.onLocalSessionDeleted?.()
+    if (changed) {
+      deps.onLocalSessionDeleted?.()
+    } else {
+      deps.onLocalSessionDeleted?.('already-absent')
+    }
   } catch (error) {
     console.warn('[ai-vault] could not notify desktop of session deletion', error)
   }
@@ -239,10 +243,7 @@ export async function prepareAntigravitySlotTerminalResume(
     return
   }
   if (await prepareAntigravitySlotResumeForTerminal({ dataDirectory, filePath, sessionId })) {
-    await invalidateHostSessionCaches(
-      deletedCachePaths('antigravity', filePath),
-      getRemoteAiVaultSessionDeleteDeps()
-    )
+    await invalidateDeletedAiVaultSessionPaths(deletedCachePaths('antigravity', filePath))
   }
 }
 

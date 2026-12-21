@@ -74,11 +74,16 @@ export function useAiVaultSessionHostRefreshEvents(
     if (!invalidateTransient) {
       return
     }
-    return window.api.aiVault.onLocalSessionDeleted?.(() => {
+    return window.api.aiVault.onLocalSessionDeleted?.((reason) => {
+      if (reason === 'already-absent') {
+        // Reconcile a stale row without blanking the list or bypassing the focus budget.
+        requestRescan()
+        return
+      }
       invalidateTransient()
       void refresh({ background: true, force: false, poll: true })
     })
-  }, [invalidateTransient, refresh])
+  }, [invalidateTransient, refresh, requestRescan])
 
   // Refocus checks the shared host cache without forcing another transcript scan.
   useEffect(() => {

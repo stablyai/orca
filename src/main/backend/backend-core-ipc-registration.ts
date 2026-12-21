@@ -1,3 +1,4 @@
+import type { AiVaultLocalSessionChange } from '../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   type BackendCoreIpcHostSendChannel
@@ -206,9 +207,9 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
     getFolderWorkspacePathsById
   })
-  const onLocalSessionDeleted = (): void => {
+  const onLocalSessionDeleted: AiVaultLocalSessionChange = (reason) => {
     if (hasLiveDesktopRenderer()) {
-      hostSend(null, 'aiVault:localSessionDeleted', [])
+      hostSend(null, 'aiVault:localSessionDeleted', reason ? [reason] : [])
     }
   }
   configureRemoteAiVaultSessionDelete({ removePath, onLocalSessionDeleted })

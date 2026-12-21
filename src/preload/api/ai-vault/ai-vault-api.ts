@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type {
   AiVaultDeleteSessionArgs,
+  AiVaultLocalSessionChange,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type {
@@ -64,8 +65,8 @@ export type AiVaultApi = {
   getFirstUserPrompt: (args: AiVaultFirstUserPromptArgs) => Promise<AiVaultFirstUserPromptResult>
   /** Moves a deletable session's transcript to the OS trash; local sessions only. */
   deleteSession: (args: AiVaultDeleteSessionArgs) => Promise<AiVaultDeleteSessionResult>
-  /** A paired client removed a local session. Carries no session data. */
-  onLocalSessionDeleted?: (callback: () => void) => () => void
+  /** The host reconciled local sessions. Carries no session data. */
+  onLocalSessionDeleted?: (callback: AiVaultLocalSessionChange) => () => void
   /** Fires when any app window regains OS focus. */
   onWindowFocused: (callback: () => void) => () => void
   /** The local scan entry for a request key, if it is still retained. */

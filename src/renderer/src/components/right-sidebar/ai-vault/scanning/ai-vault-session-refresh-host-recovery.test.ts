@@ -281,8 +281,8 @@ describe('useAiVaultSessionRefresh wake intent', () => {
 })
 
 it('hides the sidebar on a paired delete until a post-delete scan publishes', async () => {
-  let deleted: (() => void) | undefined
-  const onLocalSessionDeleted = (listener: () => void) => {
+  let deleted: ((reason?: 'already-absent') => void) | undefined
+  const onLocalSessionDeleted = (listener: (reason?: 'already-absent') => void) => {
     deleted = listener
     return () => {
       deleted = undefined
@@ -295,6 +295,12 @@ it('hides the sidebar on a paired delete until a post-delete scan publishes', as
   const result = { ...hostIssueResult(), issues: [] }
   await answerScan(result)
   expect(view.result.current.scanResult).not.toBeNull()
+  // An absent retry can refresh the data, but it must not hide unrelated rows.
+  act(() => deleted?.('already-absent'))
+  expect(view.result.current.scanResult).not.toBeNull()
+  await answerScan(result)
+  act(() => deleted?.('already-absent'))
+  expect(harness.pendingScans).toHaveLength(0)
   act(() => {
     void view.result.current.refresh()
   })

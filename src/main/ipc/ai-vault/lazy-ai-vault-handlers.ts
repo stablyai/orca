@@ -1,3 +1,4 @@
+import type { AiVaultLocalSessionChange } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { app, BrowserWindow, shell } from 'electron'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
@@ -38,10 +39,10 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
     getFolderWorkspacePathsById: options.getFolderWorkspacePathsById
   })
-  const onLocalSessionDeleted = (): void => {
+  const onLocalSessionDeleted: AiVaultLocalSessionChange = (reason) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
-        window.webContents.send('aiVault:localSessionDeleted')
+        window.webContents.send('aiVault:localSessionDeleted', ...(reason ? [reason] : []))
       }
     }
   }

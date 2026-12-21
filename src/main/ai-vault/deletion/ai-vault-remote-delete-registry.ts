@@ -1,9 +1,10 @@
+import type { AiVaultLocalSessionChange } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { rm, unlink } from 'node:fs/promises'
 import type { AiVaultSessionPathRemover } from './session-delete'
 
 export type HostAiVaultSessionDeleteDeps = {
   removePath: AiVaultSessionPathRemover
-  onLocalSessionDeleted?: () => void
+  onLocalSessionDeleted?: AiVaultLocalSessionChange
   invalidateMultiHostListCache?: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
 }

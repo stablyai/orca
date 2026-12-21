@@ -196,7 +196,7 @@ export function partitionSessionsForSweep(
 
 export function buildSplitTranscriptResult(
   claudeCount: number,
-  swept: ChatHistorySweepResult,
+  swept: ChatHistorySweepResult & { alreadyAbsent?: number },
   codexCount: number,
   rollouts: ChatHistorySweepResult
 ): ChatHistorySweepResult {
@@ -209,7 +209,7 @@ export function buildSplitTranscriptResult(
         deleted: swept.deleted,
         bytes: swept.freedBytes,
         failed: swept.failed,
-        kept: Math.max(0, claudeCount - swept.deleted - swept.failed)
+        kept: Math.max(0, claudeCount - swept.deleted - swept.failed - (swept.alreadyAbsent ?? 0))
       },
       codex: {
         deleted: rollouts.deleted,

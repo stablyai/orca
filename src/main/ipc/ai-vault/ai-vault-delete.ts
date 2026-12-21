@@ -8,6 +8,7 @@ import {
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
   AiVaultDeleteSessionArgs,
+  AiVaultLocalSessionChange,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 
@@ -18,7 +19,7 @@ export type RuntimeAiVaultSessionDeleter = (
 
 // Inject invalidation because ai-vault.ts owns the multi-host cache choice.
 type AiVaultDeleteDeps = {
-  onLocalSessionDeleted?: () => void
+  onLocalSessionDeleted?: AiVaultLocalSessionChange
   invalidateMultiHostListCache: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
   ensureStructuredSessionOwnership?: () => Promise<void>

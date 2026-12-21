@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buildSplitTranscriptResult } from '../../workspaces/cleanup/chat-history/chat-history-cleanup-telemetry-builder'
 import { expect, it, vi } from 'vitest'
 import {
   configureRemoteAiVaultSessionDelete,
@@ -61,7 +62,7 @@ it('invalidates an already deleted transcript when the next safety check aborts'
   }
 })
 
-it('signals the desktop only after a paired deletion succeeds and its cache is invalidated', async () => {
+it('distinguishes a removed transcript from an absent one after cache invalidation', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-paired-delete-'))
   const previousDeps = getRemoteAiVaultSessionDeleteDeps()
   const events: string[] = []
@@ -76,8 +77,8 @@ it('signals the desktop only after a paired deletion succeeds and its cache is i
       invalidateBackgroundCache: async () => {
         events.push('invalidated')
       },
-      onLocalSessionDeleted: () => {
-        events.push('notify')
+      onLocalSessionDeleted: (reason) => {
+        events.push(reason ?? 'notify')
       }
     })
     const rejected = await deleteAiVaultSessionForRemoteClient({ agent: 'claude', filePath: '' })
@@ -93,25 +94,27 @@ it('signals the desktop only after a paired deletion succeeds and its cache is i
     const retry = await deleteAiVaultSessionForRemoteClient({ agent: 'claude', filePath })
     expect(retry).toEqual({ outcome: 'deleted' })
     expect(existsSync(companion)).toBe(false)
-    expect(events).toEqual(['invalidated', 'notify', 'invalidated'])
+    expect(events.splice(0)).toEqual(['invalidated', 'notify', 'invalidated', 'already-absent'])
 
     writeFileSync(filePath, '')
     const target = { agent: 'claude', filePath } as const
     const batch = await deleteHostAiVaultSessionsPermanently([target], async () => true)
     expect(batch).toEqual({ deleted: 1, failed: 0, freedBytes: 0 })
-    expect(events.slice(3)).toEqual(['invalidated', 'notify'])
+    expect(events.splice(0)).toEqual(['invalidated', 'notify'])
 
     const again = await deleteHostAiVaultSessionsPermanently([target], async () => true)
-    expect(again).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
-    expect(events.slice(5)).toEqual(['invalidated'])
+    expect(again).toEqual({ deleted: 0, failed: 0, freedBytes: 0, alreadyAbsent: 1 })
+    expect(events.splice(0)).toEqual(['invalidated', 'already-absent'])
 
     writeFileSync(filePath, 'gone')
     const moved = await deleteHostAiVaultSessionsPermanently([target], async () => {
       rmSync(filePath)
       return true
     })
-    expect(moved).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
-    expect(events.slice(6)).toEqual(['invalidated'])
+    expect(moved).toEqual({ deleted: 0, failed: 0, freedBytes: 0, alreadyAbsent: 1 })
+    const totals = buildSplitTranscriptResult(2, moved, 0, { deleted: 0, failed: 0, freedBytes: 0 })
+    expect(totals.byAgent?.claude).toEqual({ deleted: 0, bytes: 0, failed: 0, kept: 1 })
+    expect(events.splice(0)).toEqual(['invalidated', 'already-absent'])
 
     writeFileSync(filePath, 'once')
     const results = await Promise.all([
@@ -119,8 +122,8 @@ it('signals the desktop only after a paired deletion succeeds and its cache is i
       deleteHostAiVaultSessionsPermanently([target])
     ])
     expect(results).toContainEqual({ deleted: 1, failed: 0, freedBytes: 4 })
-    expect(results).toContainEqual({ deleted: 0, failed: 0, freedBytes: 0 })
-    expect(events.slice(7).sort()).toEqual(['invalidated', 'invalidated', 'notify'])
+    expect(results).toContainEqual({ deleted: 0, failed: 0, freedBytes: 0, alreadyAbsent: 1 })
+    expect(events.sort()).toEqual(['already-absent', 'invalidated', 'invalidated', 'notify'])
   } finally {
     configureRemoteAiVaultSessionDelete(previousDeps)
     vi.unstubAllEnvs()

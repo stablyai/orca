@@ -19,7 +19,10 @@ import {
   cancelledAiVaultListResult,
   mergeAiVaultListResults
 } from '../../ai-vault/listing/session-list-results'
-import type { AiVaultDeleteSessionArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import type {
+  AiVaultDeleteSessionArgs,
+  AiVaultLocalSessionChange
+} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 
 import {
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
@@ -75,7 +78,7 @@ type AiVaultHandlerOptions = AiVaultSessionSources &
   AiVaultResumeHandlerOptions & {
     getUserDataPath?: () => string
     removePath?: AiVaultSessionPathRemover
-    onLocalSessionDeleted?: () => void
+    onLocalSessionDeleted?: AiVaultLocalSessionChange
     broadcastScanProgress?: (update: AiVaultScanProgressUpdate) => void
     broadcastScanPartialSessions?: (update: AiVaultScanPartialSessionsUpdate) => void
     getActiveRuntimeAiVaultHostInfos?: () =>
