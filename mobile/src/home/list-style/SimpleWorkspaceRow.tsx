@@ -372,7 +372,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   where: { ...type.rowSubtitle, color: colors.textMuted },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The chat's name gives way early so the time after it always shows.
-  session: { flexShrink: 1, maxWidth: '55%' },
+  session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
   when: {
     ...type.meta,

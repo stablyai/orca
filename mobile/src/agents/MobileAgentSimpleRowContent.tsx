@@ -155,7 +155,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A request stops well short of the age, so long ones don't run the width of the row.
-  whereBot: { maxWidth: '60%' },
+  whereBot: { maxWidth: '70%' },
   age: {
     ...type.meta,
     marginLeft: 'auto',
