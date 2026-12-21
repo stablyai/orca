@@ -113,6 +113,7 @@ it('distinguishes a removed transcript from an absent one after cache invalidati
     })
     expect(moved).toEqual({ deleted: 0, failed: 0, freedBytes: 0, alreadyAbsent: 1 })
     const totals = buildSplitTranscriptResult(2, moved, 0, { deleted: 0, failed: 0, freedBytes: 0 })
+    expect(totals).toMatchObject({ alreadyAbsent: 1, deleted: 0, failed: 0, freedBytes: 0 })
     expect(totals.byAgent?.claude).toEqual({ deleted: 0, bytes: 0, failed: 0, kept: 1 })
     expect(events.splice(0)).toEqual(['invalidated', 'already-absent'])
 

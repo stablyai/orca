@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
+import { aiVaultSessionAt } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
@@ -313,6 +314,41 @@ it('hides the sidebar on a paired delete until a post-delete scan publishes', as
   view.unmount()
   expect(deleted).toBeUndefined()
 })
+
+it.each([null, WSL_X])(
+  'reconciles History when an absence-only cleanup on %s races an older scan',
+  async (environmentId) => {
+    const view = renderRefresh()
+    const stale = aiVaultSessionAt('/gone')
+    const kept = aiVaultSessionAt('/kept')
+    const initial = { ...hostIssueResult(), sessions: [stale, kept], issues: [] }
+    await answerScan(initial)
+    const run = {
+      id: 'gone',
+      trigger: 'run-now' as const,
+      startedAt: 1,
+      finishedAt: 2,
+      counts: { removed: 0, archived: 0, kept: 0, failed: 0 },
+      freedBytes: 0,
+      chatHistory: { deleted: 0, failed: 0, freedBytes: 0 }
+    }
+    act(() => emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId: null, run }))
+    expect(harness.pendingScans).toHaveLength(0)
+    act(() => {
+      void view.result.current.refresh()
+      emitWorkspaceCleanupRunFinishedWindowEvent({
+        environmentId,
+        run: { ...run, chatHistory: { ...run.chatHistory, alreadyAbsent: 1 } }
+      })
+    })
+    expect(view.result.current.scanResult).not.toBeNull()
+    await answerScan(initial)
+    expect(view.result.current.sessions).toEqual([stale, kept])
+    await answerScan({ ...initial, sessions: [kept] })
+    expect(view.result.current.sessions).toEqual([kept])
+    expect(harness.pendingScans).toHaveLength(0)
+  }
+)
 
 it('keeps a pre-cleanup snapshot hidden through a late result and a cancelled rescan', async () => {
   const view = renderHook(() =>

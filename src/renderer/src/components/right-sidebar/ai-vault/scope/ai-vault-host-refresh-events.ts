@@ -110,7 +110,9 @@ export function useAiVaultSessionHostRefreshEvents(
   useEffect(
     () =>
       onWorkspaceCleanupRunFinished(({ environmentId, run }) => {
-        if ((run.chatHistory?.deleted ?? 0) > 0) {
+        // Imported chats already reconcile absences through their budgeted local notification.
+        const reconcileHistory = !invalidateTransient && (run.chatHistory?.alreadyAbsent ?? 0) > 0
+        if ((run.chatHistory?.deleted ?? 0) > 0 || reconcileHistory) {
           if (environmentId === null) {
             invalidateTransient?.()
           }
