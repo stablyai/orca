@@ -1,6 +1,6 @@
 import type { List, ListItem } from 'mdast'
 import { Square, SquareCheck } from 'lucide-react-native'
-import { Text, View } from 'react-native'
+import { Text, useWindowDimensions, View } from 'react-native'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
 import type { MarkdownBlockContext } from './mobile-markdown-blocks'
@@ -29,9 +29,11 @@ export function MobileMarkdownListMarker({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const { styles, textScale, lineSpacing, listMarker: numberStyle } = ctx
-  const lineHeight = styles.listText.lineHeight * textScale * lineSpacing
+  // Drawn marks grow with the system text size too, as the item's own Text does.
+  const { fontScale: systemScale } = useWindowDimensions()
+  const lineHeight = styles.listText.lineHeight * textScale * lineSpacing * systemScale
   if (item.checked != null) {
-    const markerSize = styles.markerIcon.width * textScale
+    const markerSize = styles.markerIcon.width * textScale * systemScale
     return (
       // A GitHub task's read-only box, centred on the item's first line.
       <View
@@ -66,7 +68,7 @@ export function MobileMarkdownListMarker({
   return (
     <MobileMarkdownBullet
       level={level}
-      fontSize={styles.listText.fontSize * textScale}
+      fontSize={styles.listText.fontSize * textScale * systemScale}
       lineHeight={lineHeight}
       rtl={rtl}
       styles={styles}

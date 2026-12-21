@@ -100,7 +100,6 @@ function FileBody({
     key: `turn-diff-card:${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}`,
     patch: nativeChatTurnDiffEditFile(edit)
   }))
-  const deleted = patches.some(({ patch }) => patch?.changeKind === 'deleted')
   return (
     <View>
       {patches.map(({ key, patch }) =>
@@ -115,7 +114,8 @@ function FileBody({
           />
         ) : null
       )}
-      {openFile && !deleted ? (
+      {/* The turn's last word on the file: one deleted then recreated still opens. */}
+      {openFile && !file.deleted ? (
         <Pressable
           style={({ pressed }) => [styles.file, styles.openFile, pressed && pressedStyle]}
           accessibilityRole="button"
