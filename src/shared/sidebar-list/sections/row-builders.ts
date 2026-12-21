@@ -2,7 +2,7 @@ import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import {
-  getRepoExecutionHostId,
+  getRepoExecutionHostIdOrDefault,
   getWorktreeExecutionHostId
 } from '../../execution-host/execution-host'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
@@ -24,7 +24,6 @@ import type {
   LineageChildRef,
   NewExternalWorktreesInboxCandidate,
   NewExternalWorktreesInboxRow,
-  PendingCreationRef,
   PendingCreationRow,
   RepoOfWorktree,
   Row
@@ -36,27 +35,16 @@ type PendingRows = {
 }
 const NO_PENDING: PendingRows = { pendingByRepo: new Map(), standalone: [] }
 
-function pendingCreationRepo(
-  creation: PendingCreationRef,
-  repoMap: Map<string, Repo>,
-  repoOf: RepoOfWorktree
-): Repo | undefined {
-  if (!creation.hostId) {
-    return repoMap.get(creation.repoId)
-  }
-  const repo = repoOf(creation)
-  return repo && getRepoExecutionHostId(repo) === creation.hostId ? repo : undefined
-}
-
 export function planPendingCreations(
   {
     pendingCreations,
     groupBy,
     projectWindowScope,
+    defaultHostId,
     visibleHostIds
   }: Pick<
     SidebarRowPlanInputs,
-    'pendingCreations' | 'groupBy' | 'projectWindowScope' | 'visibleHostIds'
+    'pendingCreations' | 'groupBy' | 'projectWindowScope' | 'defaultHostId' | 'visibleHostIds'
   >,
   repoMap: Map<string, Repo>,
   repoOf: RepoOfWorktree
@@ -68,12 +56,15 @@ export function planPendingCreations(
   const standalone: PendingCreationRow[] = []
   for (const creation of pendingCreations) {
     const { creationId, hostId, repoId } = creation
-    const repo = pendingCreationRepo(creation, repoMap, repoOf)
-    const target = hostId ?? (repo && getRepoExecutionHostId(repo))
+    const candidate = hostId ? repoOf(creation) : repoMap.get(repoId)
+    const repoHost = candidate && getRepoExecutionHostIdOrDefault(candidate, defaultHostId)
+    const repo = hostId && repoHost !== hostId ? undefined : candidate
+    const target = hostId ?? repoHost
     const inScope = projectWindowScope
       ? matchesScopedRepoTarget(repoId, hostId, projectWindowScope)
       : !target || !visibleHostIds || visibleHostIds.has(target)
-    if (!inScope && !creation.inWindow) {
+    // An older sender's missing host makes a filtered registration inconclusive.
+    if (!inScope && !creation.inWindow && (hostId || projectWindowScope)) {
       continue
     }
     const row: PendingCreationRow = {
@@ -83,7 +74,7 @@ export function planPendingCreations(
       hostId: inScope ? hostId : undefined,
       repo: inScope ? repo : undefined
     }
-    // Keep this window's progress without adding actions for a filtered or missing host.
+    // Show progress without adding actions for a filtered or missing host.
     if (groupBy !== 'repo' || !inScope || ((hostId || projectWindowScope) && !repo)) {
       standalone.push(row)
       continue
