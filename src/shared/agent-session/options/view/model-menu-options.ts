@@ -9,6 +9,7 @@ import {
 } from '../structured-agent-session-options'
 import { structuredAgentSessionShownSnapshot } from './structured-agent-session-option-view'
 import { withoutUnprovenNewLaunchDefault } from '../model-catalog/host-model-catalog-snapshot-rules'
+import { savedModelLabel } from '../model-catalog/model-id-label'
 
 export type ModelMenuSurface = 'chat' | 'terminal' | 'textGeneration'
 export type ModelMenuInput = {
@@ -110,7 +111,9 @@ export function modelMenuOptions(
           kind: {
             ...descriptor.kind,
             choices: descriptor.kind.choices.map((choice) =>
-              choice.value === savedModel ? { ...choice, label: savedModel } : choice
+              choice.value === savedModel
+                ? { ...choice, label: savedModelLabel(input.agent, savedModel) }
+                : choice
             )
           }
         }
