@@ -51,11 +51,11 @@ export function pickedAudioFiles(
     return { picked, restored }
   }
   for (const [index, paragraph] of document.content.entries()) {
-    if (!Array.isArray(paragraph?.content)) {
-      continue
-    }
     if (index) {
       source += '\n'
+    }
+    if (!Array.isArray(paragraph?.content)) {
+      continue
     }
     for (const node of paragraph.content) {
       if (!node) {
@@ -82,15 +82,24 @@ export function pickedAudioFiles(
     const spans = (value: string) =>
       nativeChatAttachmentSpans(value, (path) => CODEX_AUDIO_FILE.test(path))
     // Agent routing notes repeat the labels, including any paths inside them.
+    const originals = spans(source)
     if (source !== text && promptHasAgentReferences(document)) {
-      const { notes } = projectAgentReferences(source, document)
+      const { body, notes } = projectAgentReferences(source, document)
       const suffix = `\n\n${notes.join('\n')}`
-      if (notes.length && text.endsWith(suffix)) {
+      if (notes.length) {
+        const projected = spans(body)
+        if (
+          !text.endsWith(suffix) ||
+          projected.length !== originals.length ||
+          projected.some((span, index) => span.token !== originals[index].token)
+        ) {
+          return { picked, restored }
+        }
         text = text.slice(0, -suffix.length)
       }
     }
     const sent = spans(text)
-    for (const original of spans(source).toReversed()) {
+    for (const original of originals.toReversed()) {
       const span = sent.pop()
       if (!span || span.token !== original.token) {
         continue

@@ -667,15 +667,25 @@ it('keeps the selected file separate from matching paths in agent labels and rou
   const file = { type: FILE_REFERENCE_NODE, attrs: { token, path, pickedFile: true } }
   const attrs = { label: 'see @/client/a.wav here', address: 'term_abc', hostKey: 'local' }
   const agent = { type: 'nativeChatAgentReference', attrs }
-  const space = { type: 'text', text: ' ' }
   for (const first of [true, false]) {
-    const content = first ? [file, space, agent] : [agent, space, file]
-    const document = { type: 'doc', content: [{ type: 'paragraph', content }] }
+    const [left, right] = first ? [file, agent] : [agent, file]
     const label = agentReferenceToken(attrs)
-    const raw = first ? `${token} ${label}` : `${label} ${token}`
-    const text = serializeNativeChatAgentReferences(raw, document)
-    expect(pickedAudioFiles(document, text).picked.map((span) => span.start)).toEqual([
-      first ? 0 : 25
-    ])
+    for (const gap of [' ', '\n\n']) {
+      const content =
+        gap === ' '
+          ? [{ type: 'paragraph', content: [left, { type: 'text', text: gap }, right] }]
+          : [
+              { type: 'paragraph', content: [left] },
+              { type: 'paragraph' },
+              { type: 'paragraph', content: [right] }
+            ]
+      const document = { type: 'doc', content }
+      const raw = first ? `${token}${gap}${label}` : `${label}${gap}${token}`
+      const text = serializeNativeChatAgentReferences(raw, document)
+      expect(pickedAudioFiles(document, text).picked.map((span) => span.start)).toEqual([
+        first ? 0 : 24 + gap.length
+      ])
+      expect(pickedAudioFiles(document, `${text} extra`).picked).toEqual([])
+    }
   }
 })
