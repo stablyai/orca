@@ -62,6 +62,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       this.pendingSoftLeavers.delete(ptyId)
     }
     const softTimer = setTimeout(() => {
+      const soft = this.pendingSoftLeavers.get(ptyId)
       this.pendingSoftLeavers.delete(ptyId)
       if (!this.mobileSubscribers.has(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
@@ -72,6 +73,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
           void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
+      soft?.reportFocusLost?.()
     }, SOFT_LEAVE_GRACE_MS)
     if (typeof softTimer.unref === 'function') {
       softTimer.unref()
@@ -79,6 +81,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.pendingSoftLeavers.set(ptyId, {
       clientId,
       timer: softTimer,
+      reportFocusLost: existingSoft?.reportFocusLost,
       record: {
         clientId: subscriber.clientId,
         viewport: subscriber.viewport,

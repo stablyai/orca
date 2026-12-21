@@ -33,6 +33,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
       clearTimeout(soft.timer)
       this.pendingSoftLeavers.delete(ptyId)
+      soft.reportFocusLost?.()
 
       const pending = this.pendingRestoreTimers.get(ptyId)
       if (pending) {

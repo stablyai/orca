@@ -87,6 +87,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     if (pendingSoft) {
       clearTimeout(pendingSoft.timer)
       this.pendingSoftLeavers.delete(ptyId)
+      pendingSoft.reportFocusLost?.()
     }
   }
 

@@ -6,7 +6,6 @@ import {
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
 } from '../output/provider-sequence-reconciliation'
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -31,21 +30,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   protected abstract serializeTerminalBufferFromAvailableState(
     ptyId: string,
     opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless' | 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null>
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number },
@@ -65,11 +50,21 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
    */
   protected reportFocusLostForDepartedDevice(deviceClientId: string): void {
     for (const ptyId of this.terminalViewerDevices.takeDeparted(deviceClientId)) {
-      if (
-        !this.terminalViewSubscribers.mayBeShownRemotely(ptyId) &&
-        this.ptyController?.hasRendererSerializer?.(ptyId) !== true
-      ) {
-        void this.ptyController?.reportFocusLost?.(ptyId)
+      const reportFocusLost = () => {
+        if (
+          !this.terminalViewSubscribers.mayBeShownRemotely(ptyId) &&
+          this.ptyController?.hasRendererSerializer?.(ptyId) !== true
+        ) {
+          void this.ptyController?.reportFocusLost?.(ptyId)
+        }
+      }
+      const soft = this.pendingSoftLeavers.get(ptyId)
+      const driver = this.getDriver(ptyId)
+      // Subscription grace still authorizes queued mobile input; blur when that grace ends.
+      if (soft && driver.kind === 'mobile' && driver.clientId === soft.clientId) {
+        soft.reportFocusLost = reportFocusLost
+      } else {
+        reportFocusLost()
       }
     }
   }
