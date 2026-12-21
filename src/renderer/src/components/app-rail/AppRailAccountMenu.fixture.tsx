@@ -29,24 +29,16 @@ const SETUP: SetupMilestones = { done: 3, total: 5 }
 
 function RailShell({
   milestones = null,
-  height = 600,
-  settingsActive = false
+  height = 600
 }: {
   milestones?: SetupMilestones | null
   height?: number
-  settingsActive?: boolean
 }): React.JSX.Element {
   const help = useHelpMenuController(null, 'grouped')
   return (
     <div className="flex" style={{ height }}>
       <div className="flex w-10 shrink-0 flex-col items-center justify-end border-r border-worktree-sidebar-border bg-worktree-sidebar pb-1">
-        <AppRailAccountMenu
-          help={help}
-          milestones={milestones}
-          settingsActive={settingsActive}
-          onOpenSettings={() => {}}
-          tabStop
-        />
+        <AppRailAccountMenu help={help} milestones={milestones} tabStop />
       </div>
       <div className="flex-1 bg-background" />
       {help.dialog}
@@ -54,12 +46,19 @@ function RailShell({
   )
 }
 
-/** Open the menu the way a keyboard user would. */
-function openMenu(frame: HTMLElement): Promise<void> {
+/** Open the menu the way a keyboard user would and wait for lazy Help rows to settle. */
+async function openMenu(frame: HTMLElement): Promise<void> {
   const button = frame.querySelector<HTMLElement>('[data-app-rail-item="account"]')
   button?.focus()
   button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  return new Promise((resolve) => setTimeout(resolve, 300))
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    if (document.querySelectorAll('[role="menuitem"]').length > 2) {
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
 export const signedIn = defineFixture({
@@ -71,17 +70,6 @@ export const signedOut = defineFixture({
   width: 300,
   store: { orcaProfileAuthStatus: SIGNED_OUT },
   render: () => <RailShell height={120} />
-})
-/** Settings is the open page: the avatar's own fill strengthens, with no tile behind it. */
-export const signedInActive = defineFixture({
-  width: 300,
-  store: { orcaProfileAuthStatus: ALEX },
-  render: () => <RailShell height={120} settingsActive />
-})
-export const signedOutActive = defineFixture({
-  width: 300,
-  store: { orcaProfileAuthStatus: SIGNED_OUT },
-  render: () => <RailShell height={120} settingsActive />
 })
 export const setupSignedIn = defineFixture({
   width: 300,
@@ -147,7 +135,7 @@ function FullRail({ height }: { height: number }): React.JSX.Element {
 export const railTall = defineFixture({
   width: 300,
   store: { orcaProfileAuthStatus: ALEX },
-  render: () => <FullRail height={420} />
+  render: () => <FullRail height={480} />
 })
 export const railShort = defineFixture({
   width: 300,

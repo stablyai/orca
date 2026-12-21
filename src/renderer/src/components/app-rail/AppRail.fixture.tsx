@@ -4,9 +4,9 @@ import { useAppStore } from '@/store'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AppRail } from './AppRail'
 
-// Tall enough for every page plus "…"; the short one folds into More.
-const TALL_PX = 420
-const SHORT_PX = 200
+// Tall enough for every page plus "…"; the short one folds into More while keeping fixed slots visible.
+const TALL_PX = 480
+const SHORT_PX = 320
 
 function RailFrame({ height }: { height: number }): React.JSX.Element {
   return (
@@ -121,4 +121,14 @@ export const shortFoldedSignedIn = defineFixture({
   store: SIGNED_IN_STORE,
   setup: () => echoSettingsWrites(),
   render: () => <RailFrame height={SHORT_PX} />
+})
+
+export const settingsActive = defineFixture({
+  width: 300,
+  store: SIGNED_IN_STORE,
+  setup: () => {
+    echoSettingsWrites()
+    useAppStore.setState({ activeView: 'settings' })
+  },
+  render: () => <RailFrame height={TALL_PX} />
 })

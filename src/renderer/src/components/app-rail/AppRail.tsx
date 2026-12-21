@@ -8,7 +8,8 @@ import {
   Layers,
   List,
   PanelLeftDashed,
-  Smartphone
+  Smartphone,
+  type LucideIcon
 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -27,6 +28,7 @@ import {
 } from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
+import { SettingsRailButton } from './SettingsRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
@@ -55,6 +57,15 @@ import {
 } from './app-rail-destinations'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+
+const DESTINATION_ICONS: Record<AppRailDestinationId, LucideIcon> = {
+  tasks: List,
+  automations: CalendarClock,
+  artifacts: Files,
+  skills: BookOpen,
+  plugins: Blocks,
+  mobile: Smartphone
+}
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
 export function AppRail({
@@ -135,8 +146,9 @@ export function AppRail({
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
+  // Settings never folds, so it always takes one slot alongside Workspaces, "…" and Account.
   const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+    1 + (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -152,6 +164,7 @@ export function AppRail({
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
+    'settings',
     'account'
   ]
   const shownCurrentDestination =
@@ -165,7 +178,7 @@ export function AppRail({
           ? shownCurrentDestination
           : 'more'
         : settingsActive
-          ? 'account'
+          ? 'settings'
           : null
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
@@ -259,21 +272,8 @@ export function AppRail({
     strokeWidth?: number,
     className?: string
   ): React.ReactNode => {
-    const props = { size, strokeWidth, className, 'aria-hidden': true }
-    switch (id) {
-      case 'tasks':
-        return <List {...props} />
-      case 'automations':
-        return <CalendarClock {...props} />
-      case 'artifacts':
-        return <Files {...props} />
-      case 'skills':
-        return <BookOpen {...props} />
-      case 'plugins':
-        return <Blocks {...props} />
-      case 'mobile':
-        return <Smartphone {...props} />
-    }
+    const Icon = DESTINATION_ICONS[id]
+    return <Icon size={size} strokeWidth={strokeWidth} className={className} aria-hidden />
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
@@ -297,7 +297,6 @@ export function AppRail({
       appStoreActions.updateAppRailPreferences({ appRailAutoHide: !autoHide })
     }
   })
-  const openSettings = (): void => useAppStore.getState().openSettingsPage()
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const items = Array.from(
@@ -424,11 +423,14 @@ export function AppRail({
           {workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
+          <SettingsRailButton
+            active={settingsActive}
+            tabStop={tabStopItem === 'settings'}
+            onClick={appStoreActions.openSettingsPage}
+          />
           <AppRailAccountMenu
             help={help}
             milestones={milestones}
-            settingsActive={settingsActive}
-            onOpenSettings={openSettings}
             tabStop={tabStopItem === 'account'}
           />
         </div>
