@@ -1,14 +1,6 @@
 import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
-import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
-import {
-  claimWindowItems,
-  currentWindowKey,
-  planWindowMoveFromSnapshot,
-  releaseWindowItemsToTarget,
-  releaseWindowItemToTarget
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { dispatchWindowDropClaims, dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
-import type { WindowMoveAction } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useState } from 'react'
 import type React from 'react'
@@ -82,56 +74,27 @@ export function useBotSidebarReorder(
     const draggedIds = batch.keys.includes(id) ? batch.keys : [id]
     const clearSelection = batch.clearSelection
     return dropOutsideWindow(event, (target, dropPoint) => {
-      const sourceWindowKey = currentWindowKey()
       const claims: BotWindowClaim[] = []
-      const planned: WindowMoveAction[] = []
       for (const draggedId of draggedIds) {
         const entry = entries.find((candidate) => candidate.id === draggedId)
         if (!entry) {
           return undefined
         }
         const item = entry.kind === 'bot' ? entry.bot : entry.group
-        const claim: BotWindowClaim = {
+        claims.push({
           kind: 'bot',
           hostId: item.hostId,
           homeWorkspaceKey: folderWorkspaceKey(entry.home.id),
           botId: item.id
-        }
-        const available = readBotHostState(item.hostId) === 'live'
-        const action = planWindowMoveFromSnapshot(claim, target, {
-          sourceWindowKey,
-          available,
+        })
+      }
+      return dispatchWindowDropClaims(claims, target, dropPoint, {
+        planOptions: (claim) => ({
+          available: readBotHostState(claim.hostId) === 'live',
           allowReleaseWhenUnavailable: true
-        })
-        if (action.action === 'refuse') {
-          return undefined
-        }
-        claims.push(claim)
-        planned.push(action)
-      }
-      if (claims.length === 0) {
-        return undefined
-      }
-      const move =
-        target === null
-          ? claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
-          : planned.every((action) => action.action === 'release')
-            ? claims.length === 1 && planned[0].action === 'release'
-              ? releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
-                  targetWindowKey: target,
-                  sourceWindowKey: planned[0].releaseWindowKey
-                })
-              : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
-            : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
-      if (clearSelection) {
-        return move.then((result) => {
-          if (result.ok) {
-            clearSelection()
-          }
-          return result
-        })
-      }
-      return move
+        }),
+        onSuccess: clearSelection
+      })
     })
   }
 
@@ -209,6 +172,7 @@ export function useBotSidebarReorder(
       kind: 'bot-entries',
       pressed,
       selected: selectedEntries,
+      labelEntries: useSelection && selected ? selected : [pressed],
       totalCount: keys.length
     }
     const session = drag.onHandlePointerDown(event, id, keys.length, pill)

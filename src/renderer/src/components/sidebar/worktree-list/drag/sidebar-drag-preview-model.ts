@@ -4,7 +4,6 @@ import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-works
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../../shared/repository/appearance/repo-badge-color'
 import {
-  repoMarkKey,
   resolveRepoMarkAppearances,
   type RepoMarkAppearance
 } from '../../../../../../shared/repository/appearance/repo-mark-appearance'
@@ -30,12 +29,6 @@ export type SidebarDragPreviewCountNoun = 'bot' | 'group' | 'item' | 'workspace'
 export type SidebarDragPreviewLabelSpec =
   | { kind: 'single'; title: string }
   | { kind: 'count'; noun: SidebarDragPreviewCountNoun; count: number }
-
-export type WorkspaceDragPreviewBadge = {
-  id: string
-  projectKey: string
-  appearance: RepoMarkAppearance
-}
 
 const FOLDER_FALLBACK_APPEARANCE: RepoMarkAppearance = {
   icon: { type: 'lucide', name: 'Folder' },
@@ -125,23 +118,16 @@ export function resolveWorkspaceDragPreviewBadges(args: {
   repos: readonly Repo[]
   folders: readonly FolderWorkspace[]
   projectGroups?: readonly Pick<ProjectGroup, 'id' | 'createdFrom'>[]
-  homeProjectGroupIds?: ReadonlySet<string>
 }): {
-  pressed: SidebarDragPreviewEntry<WorkspaceDragPreviewBadge>
-  selected: SidebarDragPreviewEntry<WorkspaceDragPreviewBadge>[]
+  pressed: SidebarDragPreviewEntry<RepoMarkAppearance>
+  selected: SidebarDragPreviewEntry<RepoMarkAppearance>[]
 } {
-  const homeGroupIds =
-    args.homeProjectGroupIds ??
-    new Set(
-      (args.projectGroups ?? [])
-        .filter((group) => group.createdFrom === 'thread-home')
-        .map((group) => group.id)
-    )
+  const homeGroupIds = new Set(
+    (args.projectGroups ?? [])
+      .filter((group) => group.createdFrom === 'thread-home')
+      .map((group) => group.id)
+  )
   const appearances = resolveRepoMarkAppearances(args.repos)
-  const repoKeyByHostAndId = new Map<string, string>()
-  for (const repo of args.repos) {
-    repoKeyByHostAndId.set(repoMarkKey(repo), repoMarkKey(repo))
-  }
   const normalizedWorktreeKey = (copy: Pick<Worktree, 'id' | 'hostId'>): string =>
     getWorktreeHostIdentity({ id: copy.id, hostId: getWorktreeExecutionHostId(copy, undefined) })
 
@@ -164,7 +150,7 @@ export function resolveWorkspaceDragPreviewBadges(args: {
   const entryForKey = (
     key: string,
     copy?: Pick<Worktree, 'id' | 'hostId'>
-  ): SidebarDragPreviewEntry<WorkspaceDragPreviewBadge> => {
+  ): SidebarDragPreviewEntry<RepoMarkAppearance> => {
     const lookupKey = copy ? normalizedWorktreeKey(copy) : key
     const wt = worktreeByKey.get(lookupKey) ?? worktreeByKey.get(key)
     const folder = folderByHostKey.get(lookupKey) ?? folderByHostKey.get(key)
@@ -173,12 +159,7 @@ export function resolveWorkspaceDragPreviewBadges(args: {
       const markKey = `${hostId}\0${wt.repoId}`
       const appearance = appearances.get(markKey)
       if (appearance) {
-        return {
-          id: key,
-          kind: 'workspace',
-          projectKey: repoKeyByHostAndId.get(markKey) ?? markKey,
-          data: { id: key, projectKey: markKey, appearance }
-        }
+        return { id: key, kind: 'workspace', projectKey: markKey, data: appearance }
       }
     }
     const groupId = folder?.projectGroupId ?? wt?.repoId ?? key
@@ -187,13 +168,7 @@ export function resolveWorkspaceDragPreviewBadges(args: {
       (homeGroupIds.has(folder.projectGroupId) || folder.projectGroupId.startsWith('home'))
     )
     const appearance = isHome ? HOME_FOLDER_APPEARANCE : FOLDER_FALLBACK_APPEARANCE
-    const projectKey = `folder\0${groupId}`
-    return {
-      id: key,
-      kind: 'workspace',
-      projectKey,
-      data: { id: key, projectKey, appearance }
-    }
+    return { id: key, kind: 'workspace', projectKey: `folder\0${groupId}`, data: appearance }
   }
 
   const pressed = entryForKey(args.pressedKey)

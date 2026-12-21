@@ -2,32 +2,23 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 
-function bot(id: string, name: string): Bot {
-  return {
+const bot = (id: string, name: string): Bot =>
+  makeTestBot({
     id,
     name,
     hostId: 'local',
     folder: id,
     folderWorkspaceId: `fw-${id}`,
     agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    chatSessionId: `chat-${id}`,
-    createdAt: 1,
-    updatedAt: 1
-  }
-}
+    chatSessionId: `chat-${id}`
+  })
 
 const triage = bot('triage', 'Triage bot')
 const disk = bot('disk', 'Disk Space')

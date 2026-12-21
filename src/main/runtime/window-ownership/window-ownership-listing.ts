@@ -6,7 +6,7 @@ import {
 import {
   formatWindowClaimsTitle,
   selectWindowTitleClaims
-} from '../../../shared/window-ownership/window-move-planner'
+} from '../../../shared/window-ownership/window-claim-title-format'
 import type {
   WindowListEntry,
   WindowOwnershipListResult

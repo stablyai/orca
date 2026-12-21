@@ -1,65 +1,18 @@
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
-import {
-  claimWindowItems,
-  currentWindowKey,
-  planWindowMoveFromSnapshot,
-  releaseWindowItemsToTarget,
-  releaseWindowItemToTarget
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { dispatchWindowDropClaims, dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
 import { useAppStore } from '@/store'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type {
-  ProjectWindowClaim,
-  WorkspaceWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
-import type {
-  WindowDropPoint,
-  WindowMoveAction
-} from '../../../../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
-function moveClaims(
-  claims: (ProjectWindowClaim | WorkspaceWindowClaim)[],
-  target: string | null,
-  dropPoint: WindowDropPoint
-) {
-  if (!claims.length) {
-    return
-  }
-  const sourceWindowKey = currentWindowKey()
-  const planned: WindowMoveAction[] = []
-  for (const claim of claims) {
-    const action = planWindowMoveFromSnapshot(claim, target, { sourceWindowKey })
-    if (action.action === 'refuse') {
-      return undefined
-    }
-    planned.push(action)
-  }
-
-  if (target === null) {
-    return claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
-  }
-  if (planned.every((action) => action.action === 'release')) {
-    if (claims.length === 1 && planned[0].action === 'release') {
-      return releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
-        targetWindowKey: target,
-        sourceWindowKey: planned[0].releaseWindowKey
-      })
-    }
-    return releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
-  }
-  return claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
-}
-
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {
   return dropOutsideWindow(event, (target, point) =>
-    moveClaims(
+    dispatchWindowDropClaims(
       [{ kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id }],
       target,
       point
@@ -92,6 +45,6 @@ export function dropWorkspacesOutsideWindow(
         ...(row.instanceId ? { instanceId: row.instanceId } : {})
       })
     }
-    return moveClaims(claims, target, point)
+    return dispatchWindowDropClaims(claims, target, point)
   })
 }

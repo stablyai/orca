@@ -23,6 +23,7 @@ import {
   selectWindowTitleClaims
 } from './window-claim-title-format'
 import { planWindowMoveAction, planWindowMoveDestinations } from './window-move-planner'
+import type { WindowMoveAction } from './window-ownership-contracts'
 import { desiredOwners, ownerByWorkspaceRecord } from './window-owner-resolution'
 import { releaseOwnersByWorkspaceOf, resolveClaimReleaseOwner } from './window-release-owners'
 import { botClaim as fixtureBotClaim, folderParentsOf } from './window-bot-claims.test-fixture'
@@ -123,171 +124,75 @@ describe('shared window move planner', () => {
         sourceWindowKey !== undefined ? { sourceWindowKey } : undefined
       )
 
-    // Bot on Main -> new-window, claim into bot windows, refuse main/ws/proj/tab
-    expect(planFor(botMain, null, MAIN_WINDOW_KEY)).toEqual({ action: 'new-window' })
-    expect(planFor(botMain, MAIN_WINDOW_KEY, MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'same_window'
-    })
-    expect(planFor(botMain, 'win-bot-solo', MAIN_WINDOW_KEY)).toEqual({
+    const claim = (targetWindowKey: string): WindowMoveAction => ({
       action: 'claim',
-      targetWindowKey: 'win-bot-solo'
+      targetWindowKey
     })
-    expect(planFor(botMain, 'win-bot-multi', MAIN_WINDOW_KEY)).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-bot-multi'
-    })
-    expect(planFor(botMain, 'win-ws-solo', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(botMain, 'win-proj', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(botMain, 'win-tab', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-
-    // Sole bot in bot window -> refuse new-window, release to Main, claim into other bot window
-    expect(planFor(botSolo, null, 'win-bot-solo')).toEqual({
-      action: 'refuse',
-      reason: 'already_sole_claim'
-    })
-    expect(planFor(botSolo, MAIN_WINDOW_KEY, 'win-bot-solo')).toEqual({
+    const release = (releaseWindowKey: string, landingWindowKey: string): WindowMoveAction => ({
       action: 'release',
-      releaseWindowKey: 'win-bot-solo',
-      landingWindowKey: MAIN_WINDOW_KEY
+      releaseWindowKey,
+      landingWindowKey
     })
-    expect(planFor(botSolo, 'win-bot-multi', 'win-bot-solo')).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-bot-multi'
-    })
-    expect(planFor(botSolo, 'win-bot-solo', 'win-bot-solo')).toEqual({
-      action: 'refuse',
-      reason: 'same_window'
-    })
-    expect(planFor(botSolo, 'win-ws-solo', 'win-bot-solo')).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
+    const refuse = (
+      reason: Extract<WindowMoveAction, { action: 'refuse' }>['reason']
+    ): WindowMoveAction => ({ action: 'refuse', reason })
+    const newWindow: WindowMoveAction = { action: 'new-window' }
 
-    // Multi-claim bot -> can tear off into new-window, release to Main, or claim into other bot window
-    expect(planFor(botMultiA, null, 'win-bot-multi')).toEqual({ action: 'new-window' })
-    expect(planFor(botMultiA, MAIN_WINDOW_KEY, 'win-bot-multi')).toEqual({
-      action: 'release',
-      releaseWindowKey: 'win-bot-multi',
-      landingWindowKey: MAIN_WINDOW_KEY
-    })
-    expect(planFor(botMultiA, 'win-bot-solo', 'win-bot-multi')).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-bot-solo'
-    })
+    const cases: readonly [WindowClaim, string | null, string | undefined, WindowMoveAction][] = [
+      // Bot on Main -> new-window, claim into bot windows, refuse main/ws/proj/tab
+      [botMain, null, MAIN_WINDOW_KEY, newWindow],
+      [botMain, MAIN_WINDOW_KEY, MAIN_WINDOW_KEY, refuse('same_window')],
+      [botMain, 'win-bot-solo', MAIN_WINDOW_KEY, claim('win-bot-solo')],
+      [botMain, 'win-bot-multi', MAIN_WINDOW_KEY, claim('win-bot-multi')],
+      [botMain, 'win-ws-solo', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [botMain, 'win-proj', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [botMain, 'win-tab', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      // Sole bot -> refuse new-window, release to Main, claim into other bot window
+      [botSolo, null, 'win-bot-solo', refuse('already_sole_claim')],
+      [botSolo, MAIN_WINDOW_KEY, 'win-bot-solo', release('win-bot-solo', MAIN_WINDOW_KEY)],
+      [botSolo, 'win-bot-multi', 'win-bot-solo', claim('win-bot-multi')],
+      [botSolo, 'win-bot-solo', 'win-bot-solo', refuse('same_window')],
+      [botSolo, 'win-ws-solo', 'win-bot-solo', refuse('incompatible_target')],
+      // Multi-claim bot -> tear off, release to Main, or claim into other bot window
+      [botMultiA, null, 'win-bot-multi', newWindow],
+      [botMultiA, MAIN_WINDOW_KEY, 'win-bot-multi', release('win-bot-multi', MAIN_WINDOW_KEY)],
+      [botMultiA, 'win-bot-solo', 'win-bot-multi', claim('win-bot-solo')],
+      // Workspace on Main -> new-window, claim into workspace windows, refuse bot/proj/tab
+      [wsMain, null, MAIN_WINDOW_KEY, newWindow],
+      [wsMain, 'win-ws-solo', MAIN_WINDOW_KEY, claim('win-ws-solo')],
+      [wsMain, 'win-ws-multi', MAIN_WINDOW_KEY, claim('win-ws-multi')],
+      [wsMain, 'win-bot-solo', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [wsMain, 'win-proj', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [wsMain, 'win-tab', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      // Sole workspace -> refuse new-window, release to Main, claim into other workspace window
+      [wsSolo, null, 'win-ws-solo', refuse('already_sole_claim')],
+      [wsSolo, MAIN_WINDOW_KEY, 'win-ws-solo', release('win-ws-solo', MAIN_WINDOW_KEY)],
+      [wsSolo, 'win-ws-multi', 'win-ws-solo', claim('win-ws-multi')],
+      // Multi-claim workspace -> tear off or claim into other workspace window
+      [wsMultiA, null, 'win-ws-multi', newWindow],
+      [wsMultiA, 'win-ws-solo', 'win-ws-multi', claim('win-ws-solo')],
+      // Workspace owned transitively by project window -> tear off or claim, cannot release to Main
+      [wsInheritedInProj, null, 'win-proj', newWindow],
+      [wsInheritedInProj, 'win-ws-solo', 'win-proj', claim('win-ws-solo')],
+      [wsInheritedInProj, MAIN_WINDOW_KEY, 'win-proj', refuse('incompatible_target')],
+      // Project on Main vs popped-out project -> only new-window / release to Main
+      [projMain, null, MAIN_WINDOW_KEY, newWindow],
+      [projMain, 'win-ws-solo', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [projMain, 'win-bot-solo', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [projMain, 'win-proj', MAIN_WINDOW_KEY, refuse('incompatible_target')],
+      [projPopped, null, 'win-proj', refuse('already_sole_claim')],
+      [projPopped, MAIN_WINDOW_KEY, 'win-proj', release('win-proj', MAIN_WINDOW_KEY)],
+      // Unsupported items and wrong sourceWindowKey
+      [groupClaim(wsMain.workspaceKey), null, undefined, refuse('unsupported_item')],
+      [floatingClaim, 'win-ws-solo', undefined, refuse('unsupported_item')],
+      [wsClaim(botSolo.homeWorkspaceKey), 'win-ws-solo', undefined, refuse('unsupported_item')],
+      [projClaim(folderWorkspaceRepoId('g1')), null, undefined, refuse('unsupported_item')],
+      [botSolo, MAIN_WINDOW_KEY, MAIN_WINDOW_KEY, refuse('not_owned_by_source')]
+    ]
 
-    // Workspace on Main -> new-window, claim into workspace windows, refuse main/bot/proj/tab
-    expect(planFor(wsMain, null, MAIN_WINDOW_KEY)).toEqual({ action: 'new-window' })
-    expect(planFor(wsMain, 'win-ws-solo', MAIN_WINDOW_KEY)).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-ws-solo'
-    })
-    expect(planFor(wsMain, 'win-ws-multi', MAIN_WINDOW_KEY)).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-ws-multi'
-    })
-    expect(planFor(wsMain, 'win-bot-solo', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(wsMain, 'win-proj', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(wsMain, 'win-tab', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-
-    // Sole workspace -> refuse new-window, release to Main, claim into other workspace window
-    expect(planFor(wsSolo, null, 'win-ws-solo')).toEqual({
-      action: 'refuse',
-      reason: 'already_sole_claim'
-    })
-    expect(planFor(wsSolo, MAIN_WINDOW_KEY, 'win-ws-solo')).toEqual({
-      action: 'release',
-      releaseWindowKey: 'win-ws-solo',
-      landingWindowKey: MAIN_WINDOW_KEY
-    })
-    expect(planFor(wsSolo, 'win-ws-multi', 'win-ws-solo')).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-ws-multi'
-    })
-
-    // Multi-claim workspace -> can tear off, release to Main, or claim into other workspace window
-    expect(planFor(wsMultiA, null, 'win-ws-multi')).toEqual({ action: 'new-window' })
-    expect(planFor(wsMultiA, 'win-ws-solo', 'win-ws-multi')).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-ws-solo'
-    })
-
-    // Workspace owned transitively by project window -> can tear off or claim into workspace window, cannot release to Main
-    expect(planFor(wsInheritedInProj, null, 'win-proj')).toEqual({ action: 'new-window' })
-    expect(planFor(wsInheritedInProj, 'win-ws-solo', 'win-proj')).toEqual({
-      action: 'claim',
-      targetWindowKey: 'win-ws-solo'
-    })
-    expect(planFor(wsInheritedInProj, MAIN_WINDOW_KEY, 'win-proj')).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-
-    // Project on Main vs popped-out project -> only new-window / release to Main; never claim into other secondary windows
-    expect(planFor(projMain, null, MAIN_WINDOW_KEY)).toEqual({ action: 'new-window' })
-    expect(planFor(projMain, 'win-ws-solo', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(projMain, 'win-bot-solo', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(projMain, 'win-proj', MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'incompatible_target'
-    })
-    expect(planFor(projPopped, null, 'win-proj')).toEqual({
-      action: 'refuse',
-      reason: 'already_sole_claim'
-    })
-    expect(planFor(projPopped, MAIN_WINDOW_KEY, 'win-proj')).toEqual({
-      action: 'release',
-      releaseWindowKey: 'win-proj',
-      landingWindowKey: MAIN_WINDOW_KEY
-    })
-
-    // Group, floating terminal, bot home as workspace, folder-group project -> unsupported_item
-    expect(planFor(groupClaim(wsMain.workspaceKey), null)).toEqual({
-      action: 'refuse',
-      reason: 'unsupported_item'
-    })
-    expect(planFor(floatingClaim, 'win-ws-solo')).toEqual({
-      action: 'refuse',
-      reason: 'unsupported_item'
-    })
-    expect(planFor(wsClaim(botSolo.homeWorkspaceKey), 'win-ws-solo')).toEqual({
-      action: 'refuse',
-      reason: 'unsupported_item'
-    })
-    expect(planFor(projClaim(folderWorkspaceRepoId('g1')), null)).toEqual({
-      action: 'refuse',
-      reason: 'unsupported_item'
-    })
-
-    // Wrong sourceWindowKey -> not_owned_by_source
-    expect(planFor(botSolo, MAIN_WINDOW_KEY, MAIN_WINDOW_KEY)).toEqual({
-      action: 'refuse',
-      reason: 'not_owned_by_source'
-    })
+    for (const [item, target, sourceWindowKey, expected] of cases) {
+      expect(planFor(item, target, sourceWindowKey)).toEqual(expected)
+    }
   })
 
   it('never counts the floating terminal as a second bot, workspace, or project for tear-off eligibility or window titles', () => {

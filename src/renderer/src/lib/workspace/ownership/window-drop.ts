@@ -1,10 +1,19 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import type { WindowClaim } from '../../../../../shared/window-ownership/window-claims'
 import type {
   ClaimResult,
-  WindowDropPoint
+  WindowDropPoint,
+  WindowMoveAction
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { currentWindowKey } from './window-ownership-client'
+import {
+  claimWindowItems,
+  currentWindowKey,
+  planWindowMoveFromSnapshot,
+  releaseWindowItemsToTarget,
+  releaseWindowItemToTarget,
+  type WindowMoveDestinationsOptions
+} from './window-ownership-client'
 
 type DropResult = ClaimResult | boolean | undefined
 
@@ -37,6 +46,55 @@ export function classifyWindowDropRelease(args: {
     return 'transfer'
   }
   return 'cancel'
+}
+
+/** Plan and execute a window drop for one or more claims; returns undefined if any claim is refused. */
+export function dispatchWindowDropClaims<T extends Exclude<WindowClaim, { kind: 'group' }>>(
+  claims: readonly T[],
+  target: string | null,
+  dropPoint: WindowDropPoint,
+  options?: {
+    readonly planOptions?: (claim: T) => WindowMoveDestinationsOptions
+    readonly onSuccess?: () => void
+  }
+): Promise<ClaimResult> | undefined {
+  if (claims.length === 0) {
+    return undefined
+  }
+  const sourceWindowKey = currentWindowKey()
+  const planned: WindowMoveAction[] = []
+  for (const claim of claims) {
+    const action = planWindowMoveFromSnapshot(claim, target, {
+      ...options?.planOptions?.(claim),
+      sourceWindowKey
+    })
+    if (action.action === 'refuse') {
+      return undefined
+    }
+    planned.push(action)
+  }
+
+  const move =
+    target === null
+      ? claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
+      : planned.every((action) => action.action === 'release')
+        ? claims.length === 1 && planned[0].action === 'release'
+          ? releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
+              targetWindowKey: target,
+              sourceWindowKey: planned[0].releaseWindowKey
+            })
+          : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
+        : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
+
+  const onSuccess = options?.onSuccess
+  return onSuccess
+    ? move.then((result) => {
+        if (result.ok) {
+          onSuccess()
+        }
+        return result
+      })
+    : move
 }
 
 /** Consume an outside release synchronously, before a stale local drop preview can commit. */

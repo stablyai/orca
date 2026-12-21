@@ -2,9 +2,8 @@ import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-
 import { admitsClaim, hasBotClaimOnWorkspace } from './window-claim-mutations'
 import {
   fallbackTitleForWindowClaim,
-  formatWindowClaimsTitle,
-  formatWindowClaimsTitleParts,
-  selectWindowTitleClaims
+  formatWindowClaimsTitleFromParts,
+  formatWindowClaimsTitleParts
 } from './window-claim-title-format'
 import {
   MAIN_WINDOW_KEY,
@@ -45,14 +44,7 @@ export type WindowMovePlanInput = {
   readonly fallbackWindowLabel?: (windowKey: string, entry?: WindowClaims) => string
 }
 
-export {
-  fallbackTitleForWindowClaim,
-  formatWindowClaimsTitle,
-  formatWindowClaimsTitleParts,
-  selectWindowTitleClaims
-}
-
-function isUnsupportedMoveItem(
+export function isUnsupportedMoveItem(
   item: WindowClaim,
   windows: readonly WindowClaims[],
   isBotHome?: boolean
@@ -83,22 +75,13 @@ function resolveWindowLabel(
   readonly overflowLabel?: string
 } {
   if (describeClaim) {
-    const titleOptions = {
+    const parts = formatWindowClaimsTitleParts(entry.claims, (claim) => describeClaim(claim), {
       fallbackForClaim: fallbackTitleForWindowClaim,
       formatOverflow
-    }
-    const parts = formatWindowClaimsTitleParts(
-      entry.claims,
-      (claim) => describeClaim(claim),
-      titleOptions
-    )
-    const label = formatWindowClaimsTitle(
-      entry.claims,
-      (claim) => describeClaim(claim),
-      titleOptions
-    )
-    if (label) {
-      return parts && parts.overflowCount > 0 && parts.overflowLabel
+    })
+    if (parts) {
+      const label = formatWindowClaimsTitleFromParts(parts)
+      return parts.overflowCount > 0 && parts.overflowLabel
         ? { label, namesLabel: parts.names, overflowLabel: parts.overflowLabel }
         : { label }
     }

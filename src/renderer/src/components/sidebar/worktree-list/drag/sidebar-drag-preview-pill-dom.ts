@@ -1,3 +1,8 @@
+import React from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { Users, type LucideIcon } from 'lucide-react'
+import { getRepoLucideIcon } from '@/components/repo/repo-icon'
 import { translate } from '@/i18n/i18n'
 import {
   DEFAULT_REPO_BADGE_COLOR,
@@ -10,8 +15,7 @@ import {
   resolveDragPreviewLabel,
   selectDragPreviewEntries,
   type SidebarDragPreviewEntry,
-  type SidebarDragPreviewLabelSpec,
-  type WorkspaceDragPreviewBadge
+  type SidebarDragPreviewLabelSpec
 } from './sidebar-drag-preview-model'
 
 export const POINTER_DRAG_PILL_ATTR = 'data-worktree-sidebar-drag-pill'
@@ -24,12 +28,14 @@ export type SidebarDragPreviewPillSpec =
       kind: 'bot-entries'
       pressed: SidebarDragPreviewEntry<HTMLElement>
       selected: readonly SidebarDragPreviewEntry<HTMLElement>[]
+      /** Full selection kinds (including offscreen rows) so mixed counts stay accurate. */
+      labelEntries?: readonly Pick<SidebarDragPreviewEntry, 'kind'>[]
       totalCount: number
     }
   | {
       kind: 'workspaces'
-      pressed: SidebarDragPreviewEntry<WorkspaceDragPreviewBadge>
-      selected: readonly SidebarDragPreviewEntry<WorkspaceDragPreviewBadge>[]
+      pressed: SidebarDragPreviewEntry<RepoMarkAppearance>
+      selected: readonly SidebarDragPreviewEntry<RepoMarkAppearance>[]
       totalCount: number
     }
 
@@ -52,62 +58,21 @@ export function extractSidebarRowTitle(row: HTMLElement): string {
   return row.textContent?.trim().split('\n')[0]?.trim() ?? ''
 }
 
-function createSvgIcon(
-  size: number,
-  build: (ns: string, svg: SVGSVGElement) => void
-): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg'
-  const svg = document.createElementNS(ns, 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('width', String(size))
-  svg.setAttribute('height', String(size))
-  svg.setAttribute('fill', 'none')
-  svg.setAttribute('stroke', 'currentColor')
-  svg.setAttribute('stroke-width', '2')
-  svg.setAttribute('stroke-linecap', 'round')
-  svg.setAttribute('stroke-linejoin', 'round')
-  build(ns, svg)
-  return svg
-}
-
-function createHouseIconSvg(size = 13): SVGSVGElement {
-  return createSvgIcon(size, (ns, svg) => {
-    const p1 = document.createElementNS(ns, 'path')
-    p1.setAttribute('d', 'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8')
-    const p2 = document.createElementNS(ns, 'path')
-    p2.setAttribute(
-      'd',
-      'M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'
-    )
-    svg.append(p1, p2)
-  })
-}
-
-function createFolderIconSvg(size = 13): SVGSVGElement {
-  return createSvgIcon(size, (ns, svg) => {
-    const p = document.createElementNS(ns, 'path')
-    p.setAttribute(
-      'd',
-      'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
-    )
-    svg.append(p)
-  })
-}
-
-function createUsersIconSvg(size = 12): SVGSVGElement {
-  return createSvgIcon(size, (ns, svg) => {
-    const p1 = document.createElementNS(ns, 'path')
-    p1.setAttribute('d', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2')
-    const c1 = document.createElementNS(ns, 'circle')
-    c1.setAttribute('cx', '9')
-    c1.setAttribute('cy', '7')
-    c1.setAttribute('r', '4')
-    const p2 = document.createElementNS(ns, 'path')
-    p2.setAttribute('d', 'M22 21v-2a4 4 0 0 0-3-3.87')
-    const p3 = document.createElementNS(ns, 'path')
-    p3.setAttribute('d', 'M16 3.13a4 4 0 0 1 0 7.75')
-    svg.append(p1, c1, p2, p3)
-  })
+function renderLucideIconSvg(Icon: LucideIcon, size: number): SVGSVGElement | null {
+  const host = document.createElement('span')
+  const root = createRoot(host)
+  try {
+    flushSync(() => {
+      root.render(React.createElement(Icon, { size, strokeWidth: 2, 'aria-hidden': true }))
+    })
+    const cloned =
+      host.firstElementChild instanceof SVGSVGElement
+        ? host.firstElementChild.cloneNode(true)
+        : null
+    return cloned instanceof SVGSVGElement ? cloned : null
+  } finally {
+    root.unmount()
+  }
 }
 
 function cloneScaledGroupFaces(
@@ -150,7 +115,10 @@ function buildBotOrGroupAvatar(
       chip.appendChild(scaled)
       return chip
     }
-    chip.appendChild(createUsersIconSvg(12))
+    const usersIcon = renderLucideIconSvg(Users, 12)
+    if (usersIcon) {
+      chip.appendChild(usersIcon)
+    }
     return chip
   }
 
@@ -222,7 +190,10 @@ function buildWorkspaceProjectBadge(appearance: RepoMarkAppearance, index: numbe
     chip.style.backgroundColor = `color-mix(in srgb, ${color} 16%, var(--popover))`
     chip.style.color = color
   }
-  chip.appendChild(icon.name === 'House' ? createHouseIconSvg(13) : createFolderIconSvg(13))
+  const svg = renderLucideIconSvg(getRepoLucideIcon(icon.name), 13)
+  if (svg) {
+    chip.appendChild(svg)
+  }
   return chip
 }
 
@@ -269,38 +240,28 @@ export function populateSidebarDragPreviewPill(args: {
 
   const avatars = document.createElement('span')
   avatars.setAttribute(POINTER_DRAG_PILL_AVATARS_ATTR, 'true')
-  const isSingle = pill.totalCount <= 1
-
-  let labelSpec: SidebarDragPreviewLabelSpec
+  const maxFaces = pill.totalCount <= 1 ? 1 : MAX_SIDEBAR_DRAG_PREVIEW_FACES
   if (pill.kind === 'bot-entries') {
-    const visible = selectDragPreviewEntries(
-      pill.pressed,
-      pill.selected,
-      isSingle ? 1 : MAX_SIDEBAR_DRAG_PREVIEW_FACES
-    )
-    visible.forEach((entry, index) => {
+    selectDragPreviewEntries(pill.pressed, pill.selected, maxFaces).forEach((entry, index) => {
       avatars.appendChild(buildBotOrGroupAvatar(entry, index, cloneSource))
     })
-    labelSpec = resolveDragPreviewLabel({
-      entries: pill.selected.length > 0 ? pill.selected : [pill.pressed],
-      totalCount: pill.totalCount,
-      singleTitle: extractSidebarRowTitle(sourceRow)
-    })
   } else {
-    const visible = selectDragPreviewEntries(
-      pill.pressed,
-      pill.selected,
-      isSingle ? 1 : MAX_SIDEBAR_DRAG_PREVIEW_FACES
-    )
-    visible.forEach((entry, index) => {
-      avatars.appendChild(buildWorkspaceProjectBadge(entry.data.appearance, index))
-    })
-    labelSpec = resolveDragPreviewLabel({
-      entries: pill.selected.length > 0 ? pill.selected : [pill.pressed],
-      totalCount: pill.totalCount,
-      singleTitle: extractSidebarRowTitle(sourceRow)
+    selectDragPreviewEntries(pill.pressed, pill.selected, maxFaces).forEach((entry, index) => {
+      avatars.appendChild(buildWorkspaceProjectBadge(entry.data, index))
     })
   }
+
+  const labelEntries =
+    pill.kind === 'bot-entries' && pill.labelEntries && pill.labelEntries.length > 0
+      ? pill.labelEntries
+      : pill.selected.length > 0
+        ? pill.selected
+        : [pill.pressed]
+  const labelSpec = resolveDragPreviewLabel({
+    entries: labelEntries,
+    totalCount: pill.totalCount,
+    singleTitle: extractSidebarRowTitle(sourceRow)
+  })
 
   const label = document.createElement('span')
   label.setAttribute(POINTER_DRAG_PILL_LABEL_ATTR, 'true')

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
@@ -11,23 +11,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
-function makeHome(id: string): FolderWorkspace {
-  return {
-    id,
-    projectGroupId: 'bots-root',
-    name: id,
-    folderPath: `/bots/${id}`,
-    linkedTask: null,
-    comment: '',
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0,
-    createdAt: 0,
-    updatedAt: 0
-  }
-}
+const makeHome = (id: string) =>
+  makeFolderWorkspace({ id, projectGroupId: 'bots-root', name: id, folderPath: `/bots/${id}` })
 
 function makeBotEntry(id: string): BotSidebarSelectionEntry {
   const home = makeHome(`home-${id}`)

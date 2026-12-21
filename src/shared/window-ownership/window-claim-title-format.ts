@@ -14,7 +14,6 @@ export type WindowClaimsTitleParts = {
 export type FormatWindowClaimsTitleOptions = {
   readonly fallbackForClaim?: (claim: WindowClaim) => string | null | undefined
   readonly formatOverflow?: (count: number) => string
-  readonly maxOverflowNamesLength?: number
 }
 
 /** Qualify a window claim label with its remote host label when non-local. */
@@ -67,17 +66,6 @@ export function fallbackTitleForWindowClaim(claim: WindowClaim): string {
   }
 }
 
-function normalizeTitleOptions(
-  fallbackOrOptions?:
-    | ((claim: WindowClaim) => string | null | undefined)
-    | FormatWindowClaimsTitleOptions
-): FormatWindowClaimsTitleOptions {
-  if (typeof fallbackOrOptions === 'function') {
-    return { fallbackForClaim: fallbackOrOptions }
-  }
-  return fallbackOrOptions ?? {}
-}
-
 function shortenNamesForOverflow(names: string, maxLength: number): string {
   if (names.length <= maxLength || maxLength < 2) {
     return names
@@ -89,15 +77,12 @@ function shortenNamesForOverflow(names: string, maxLength: number): string {
 export function formatWindowClaimsTitleParts(
   claims: readonly WindowClaim[] | undefined,
   describeClaim: (claim: WindowClaim, index: number) => string | null | undefined,
-  fallbackOrOptions?:
-    | ((claim: WindowClaim) => string | null | undefined)
-    | FormatWindowClaimsTitleOptions
+  options: FormatWindowClaimsTitleOptions = {}
 ): WindowClaimsTitleParts | null {
   const titleClaims = selectWindowTitleClaims(claims)
   if (titleClaims.length === 0) {
     return null
   }
-  const options = normalizeTitleOptions(fallbackOrOptions)
   let describedAny = false
   const resolved = titleClaims.map((claim, index) => {
     const label = describeClaim(claim, index)?.trim()
@@ -130,23 +115,20 @@ export function formatWindowClaimsTitleParts(
   return { names: shown, overflowCount, overflowLabel }
 }
 
+/** Render precomputed title parts into a single title string, keeping overflow intact. */
+export function formatWindowClaimsTitleFromParts(parts: WindowClaimsTitleParts): string {
+  if (parts.overflowCount === 0 || !parts.overflowLabel) {
+    return parts.names
+  }
+  return `${shortenNamesForOverflow(parts.names, MAX_OVERFLOW_TITLE_NAMES_LENGTH)} ${parts.overflowLabel}`
+}
+
 /** Format a secondary window title listing up to 3 held non-floating items plus `and N more`. */
 export function formatWindowClaimsTitle(
   claims: readonly WindowClaim[] | undefined,
   describeClaim: (claim: WindowClaim, index: number) => string | null | undefined,
-  fallbackOrOptions?:
-    | ((claim: WindowClaim) => string | null | undefined)
-    | FormatWindowClaimsTitleOptions
+  options?: FormatWindowClaimsTitleOptions
 ): string | null {
-  const options = normalizeTitleOptions(fallbackOrOptions)
   const parts = formatWindowClaimsTitleParts(claims, describeClaim, options)
-  if (!parts) {
-    return null
-  }
-  if (parts.overflowCount === 0 || !parts.overflowLabel) {
-    return parts.names
-  }
-  const maxLen = options.maxOverflowNamesLength ?? MAX_OVERFLOW_TITLE_NAMES_LENGTH
-  const displayNames = shortenNamesForOverflow(parts.names, maxLen)
-  return `${displayNames} ${parts.overflowLabel}`
+  return parts ? formatWindowClaimsTitleFromParts(parts) : null
 }

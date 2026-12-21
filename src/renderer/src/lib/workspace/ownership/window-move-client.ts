@@ -1,12 +1,10 @@
 import { translate } from '@/i18n/i18n'
-import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { hasBotClaimOnWorkspace } from '../../../../../shared/window-ownership/window-claim-mutations'
-import {
-  isFloatingTerminalWindowClaim,
-  type WindowClaim,
-  type WindowOwnershipSnapshot
+import type {
+  WindowClaim,
+  WindowOwnershipSnapshot
 } from '../../../../../shared/window-ownership/window-claims'
 import {
+  isUnsupportedMoveItem,
   planWindowMoveAction,
   planWindowMoveDestinations,
   type WindowMovePlanInput
@@ -27,27 +25,6 @@ export type WindowMoveDestinationsOptions = {
   readonly available?: boolean
   readonly allowReleaseWhenUnavailable?: boolean
   readonly describeClaim?: (claim: WindowClaim) => string | null
-  readonly formatOverflow?: (count: number) => string
-}
-
-function isEligibleMenuItem(
-  item: WindowClaim,
-  snapshot: WindowOwnershipSnapshot,
-  isBotHome?: boolean
-): boolean {
-  if (item.kind === 'group') {
-    return false
-  }
-  if (item.kind === 'project') {
-    return projectGroupIdFromRepoId(item.repoId) === null
-  }
-  if (item.kind === 'workspace') {
-    if (isFloatingTerminalWindowClaim(item) || isBotHome) {
-      return false
-    }
-    return !hasBotClaimOnWorkspace(snapshot.claims, item.hostId, item.workspaceKey)
-  }
-  return true
 }
 
 function buildMovePlanInput(
@@ -73,8 +50,7 @@ function buildMovePlanInput(
     },
     mainWindowLabel: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
     describeClaim: options?.describeClaim,
-    formatOverflow:
-      options?.formatOverflow ?? ((count) => formatRendererWindowClaimsOverflow(count)),
+    formatOverflow: (count) => formatRendererWindowClaimsOverflow(count),
     fallbackWindowLabel: (windowKey) => formatWindowLabelFromSnapshot(windowKey, snapshot)
   }
 }
@@ -87,7 +63,7 @@ export function resolveWindowMoveDestinations(
 ): WindowMoveDestinationsResult | null {
   const effectiveSnapshot = options?.snapshot ?? snapshot
   const input = buildMovePlanInput(item, effectiveSnapshot, hydrated, options)
-  if (!input || !isEligibleMenuItem(item, effectiveSnapshot, options?.isBotHome)) {
+  if (!input || isUnsupportedMoveItem(item, effectiveSnapshot.claims, options?.isBotHome)) {
     return null
   }
   return planWindowMoveDestinations(input)

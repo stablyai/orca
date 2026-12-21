@@ -35,14 +35,12 @@ export function BotRowWindowMenuItems({
   bot,
   home,
   windowKey,
-  offline,
-  allowPopOut = true
+  offline
 }: {
   bot: Pick<Bot, 'id' | 'hostId'>
   home: FolderWorkspace
   windowKey: string | null
   offline: boolean
-  allowPopOut?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
@@ -73,7 +71,7 @@ export function BotRowWindowMenuItems({
   const thisWindowKey = currentWindowKey()
   const ownerKey = windowKey ?? resolved.currentOwnerWindowKey
   const showShowWindow = ownerKey !== thisWindowKey
-  const canOpenInNewWindow = allowPopOut && resolved.canOpenInNewWindow
+  const canOpenInNewWindow = resolved.canOpenInNewWindow
   const mainReleaseDestination =
     resolved.destinations.find(
       (destination) => destination.action === 'release' && destination.windowKey === MAIN_WINDOW_KEY

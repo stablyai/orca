@@ -1,7 +1,6 @@
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
-  MAIN_WINDOW_KEY,
   claimItemIdentity,
   type BotWindowClaim,
   type ClaimItemIdentity,
@@ -64,7 +63,6 @@ function resolveBatchMoveDestinations(args: {
     for (const destination of plan.destinations) {
       if (
         destination.action === 'claim' &&
-        destination.windowKey !== MAIN_WINDOW_KEY &&
         !destination.disabled &&
         !candidatesByKey.has(destination.windowKey)
       ) {
@@ -74,22 +72,15 @@ function resolveBatchMoveDestinations(args: {
   }
   const shared: WindowMoveDestination[] = []
   for (const [windowKey, destination] of candidatesByKey) {
-    let anyNeedsMove = false
-    const allCompatible = perClaimPlans.every((plan) => {
-      if (plan.currentOwnerWindowKey === windowKey) {
-        return true
-      }
-      const match = plan.destinations.find(
-        (candidate) =>
-          candidate.action === 'claim' && candidate.windowKey === windowKey && !candidate.disabled
-      )
-      if (match) {
-        anyNeedsMove = true
-        return true
-      }
-      return false
-    })
-    if (allCompatible && anyNeedsMove) {
+    const allCompatible = perClaimPlans.every(
+      (plan) =>
+        plan.currentOwnerWindowKey === windowKey ||
+        plan.destinations.some(
+          (candidate) =>
+            candidate.action === 'claim' && candidate.windowKey === windowKey && !candidate.disabled
+        )
+    )
+    if (allCompatible) {
       shared.push(destination)
     }
   }
@@ -142,22 +133,26 @@ export function resolveBotBatchMenuPlan(args: {
       }
     }
 
-    if (entry.kind === 'group') {
-      const offline = isHostOffline(entry.group.hostId)
-      if (!offline) {
-        const claim: BotWindowClaim = {
-          kind: 'bot',
-          hostId: entry.group.hostId,
-          homeWorkspaceKey: workspaceId,
-          botId: entry.group.id
-        }
-        const itemId = claimItemIdentity(claim)
-        if (!seenClaims.has(itemId)) {
-          seenClaims.add(itemId)
-          eligibleBotClaims.push(claim)
+    const owner = entry.kind === 'group' ? entry.group : entry.bot
+    const offline = isHostOffline(owner.hostId)
+    if (!offline) {
+      const claim: BotWindowClaim = {
+        kind: 'bot',
+        hostId: owner.hostId,
+        homeWorkspaceKey: workspaceId,
+        botId: owner.id
+      }
+      const itemId = claimItemIdentity(claim)
+      if (!seenClaims.has(itemId)) {
+        seenClaims.add(itemId)
+        eligibleBotClaims.push(claim)
+        if (entry.kind === 'group') {
           eligibleGroupCount += 1
         }
       }
+    }
+
+    if (entry.kind === 'group') {
       const target: BotBatchReadTarget = { workspaceId, hostId: entry.group.hostId }
       readToggleTargets.push(target)
       if (entry.home.isUnread) {
@@ -167,22 +162,7 @@ export function resolveBotBatchMenuPlan(args: {
     }
 
     const { bot, home } = entry
-    const offline = isHostOffline(bot.hostId)
     const shared = isSharedHost(bot.hostId)
-
-    if (!offline) {
-      const claim: BotWindowClaim = {
-        kind: 'bot',
-        hostId: bot.hostId,
-        homeWorkspaceKey: workspaceId,
-        botId: bot.id
-      }
-      const itemId = claimItemIdentity(claim)
-      if (!seenClaims.has(itemId)) {
-        seenClaims.add(itemId)
-        eligibleBotClaims.push(claim)
-      }
-    }
 
     if (!offline && !shared) {
       if (bot.paused) {
