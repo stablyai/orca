@@ -320,8 +320,10 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ),
       cP.replace(`echo ${ct}`, 'echo {}'),
       editE(cP, `RESPONSE = '${ct}'`, "RESPONSE = '{}'"),
+      editE(cP, `$env:ORCA_CURSOR_HOOK_RESPONSE = '${ct}'; `, ''),
       editE(cP, `LASTEXITCODE }; Write-Output '${ct}'`, "LASTEXITCODE }; Write-Output '{}'"),
       editE(cS, "RESPONSE = '{}'", `RESPONSE = '${ct}'`),
+      editE(cS, "$env:ORCA_CURSOR_HOOK_RESPONSE = '{}'; ", ''),
       editE(cS, "LASTEXITCODE }; Write-Output '{}'", `LASTEXITCODE }; Write-Output '${ct}'`)
     ]) {
       expect(matchesCursor(c)).toBe(false)

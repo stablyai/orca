@@ -66,10 +66,6 @@ export function wrapWindowsPowerShellEncodedCommand(
 
 const STRICT_ORCA_SCRIPT_PATH =
   /^(?:[A-Za-z]:\/+|\/+)(?:[^/\r\n]+\/+)*\.orca\/agent-hooks\/([^/]+)$/i
-const STRICT_ORCA_NATIVE_EXE = new RegExp(
-  `^(?:[A-Za-z]:\\/+|\\/+)(?:[^/\\r\\n]+\\/+)*\\.orca\\/agent-hooks\\/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME.replaceAll('.', '\\.')}$`,
-  'i'
-)
 const CMD_INLINE_PS_PREFIX =
   /^\(if\s+not\s+defined\s+ORCA_PANE_KEY\s+if\s+not\s+defined\s+ORCA_AGENT_PANE\s+(?:exit\s+0|\(echo\s+(\{\}|\{"continue":true\})&\s+exit\s+0\))\)\s+&\s+/i
 const LEGACY_KIRO_PS_PREFIX = /^if\s+defined\s+ORCA_PANE_KEY\s+/i
@@ -99,23 +95,22 @@ export type PowerShellOwnershipDeps = {
   isAllowedBatchArg: (agentName: string, arg: string | undefined) => boolean
 }
 
-const isAllowedPaneGuardOutput = (out: string | null | undefined, agent: string): boolean =>
+const isAgy = (a: string) => a === 'antigravity' || a.startsWith('antigravity-')
+const isAllowedPaneGuardOutput = (out: string | null | undefined, a: string): boolean =>
   out == null ||
   out === '{}' ||
-  (out === '{"continue":true}' && agent === 'cursor') ||
-  (out === '{"decision":""}' && (agent === 'antigravity' || agent.startsWith('antigravity-')))
-
+  (out === '{"continue":true}' && a === 'cursor') ||
+  (out === '{"decision":""}' && isAgy(a))
 const isAllowedHookEnvAssignment = (name: string, val: string, deps: PowerShellOwnershipDeps) =>
   name === 'ORCA_CURSOR_HOOK_RESPONSE'
     ? deps.agentName === 'cursor' && (val === '{}' || val === '{"continue":true}')
     : name === 'ORCA_COPILOT_HOOK_EVENT'
       ? deps.agentName === 'copilot' && deps.isAllowedBatchArg('copilot', val)
-      : (deps.agentName === 'antigravity' || deps.agentName.startsWith('antigravity-')) &&
-        /^[A-Za-z_]+$/.test(val)
+      : isAgy(deps.agentName) && /^[A-Za-z_]+$/.test(val)
 
 type ReplyState = string | null | undefined | false
-const mergeReply = (cur: ReplyState, next: string | null, agent: string): ReplyState =>
-  cur !== false && isAllowedPaneGuardOutput(next, agent) && (cur === undefined || cur === next)
+const mergeReply = (cur: ReplyState, next: string | null, a: string): ReplyState =>
+  cur !== false && isAllowedPaneGuardOutput(next, a) && (cur === undefined || cur === next)
     ? next
     : false
 
@@ -126,14 +121,15 @@ function isOrcaPowerShellTail(tail: string, agent: string, expected?: ReplyState
   if (expected === false || (out && !isAllowedPaneGuardOutput(tailReply, agent))) {
     return false
   }
-  const guard = WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
+  const g = WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
   rest = out ? rest.slice(out[0].length) : rest
   rest = (
-    rest.startsWith(guard) ? rest.slice(guard.length).trimStart().replace(/^;\s*/, '') : rest
+    rest.startsWith(g) ? rest.slice(g.length).trimStart().replace(/^;\s*/, '') : rest
   ).replace(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i, '')
-  if (!out && /^Write-Output\s+'\{\}';\s*/i.test(rest)) {
+  const fb = !out ? rest.match(/^Write-Output\s+'\{\}';\s*/i) : null
+  if (fb) {
     tailReply = '{}'
-    rest = rest.replace(/^Write-Output\s+'\{\}';\s*/i, '')
+    rest = rest.slice(fb[0].length)
   }
   return (
     (expected === undefined || tailReply === expected) &&
@@ -167,10 +163,10 @@ export function isManagedPowerShellScript(
     ) {
       return false
     }
-    if (deps.nativeExeSuffix.test(norm)) {
-      return arg === deps.agentName && STRICT_ORCA_NATIVE_EXE.test(norm)
-    }
     const sm = norm.match(STRICT_ORCA_SCRIPT_PATH)
+    if (deps.nativeExeSuffix.test(norm)) {
+      return arg === deps.agentName && sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+    }
     const ok =
       pane !== null || requireStrictRoot
         ? sm !== null && deps.scriptNames.has(sm[1])
@@ -200,12 +196,7 @@ export function isManagedPowerShellEncodedCommand(
   if (!match) {
     return false
   }
-  let rest = ''
-  try {
-    rest = Buffer.from(match[3], 'base64').toString('utf16le').trim()
-  } catch {
-    return false
-  }
+  let rest = Buffer.from(match[3], 'base64').toString('utf16le').trim()
   for (const prefix of POWERSHELL_STRIP_PREFIXES) {
     rest = rest.replace(prefix, '')
     const pane = rest.match(POWERSHELL_PANE_GUARD_PREFIX)
@@ -222,6 +213,7 @@ export function isManagedPowerShellEncodedCommand(
   ) {
     return false
   }
+  let cursorEnv = false
   for (
     let m = rest.match(POWERSHELL_ENV_ASSIGNMENT);
     m;
@@ -232,9 +224,13 @@ export function isManagedPowerShellEncodedCommand(
       return false
     }
     if (m[1].toUpperCase() === 'ORCA_CURSOR_HOOK_RESPONSE') {
+      cursorEnv = true
       reply = mergeReply(reply, val, deps.agentName)
     }
     rest = rest.slice(m[0].length)
   }
-  return isManagedPowerShellScript(rest, deps, guarded, reply)
+  return (
+    (!guarded || deps.agentName !== 'cursor' || cursorEnv) &&
+    isManagedPowerShellScript(rest, deps, guarded, reply)
+  )
 }
