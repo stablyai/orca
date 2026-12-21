@@ -305,6 +305,7 @@ function AgentSectionHeading(props: {
       title={titles[section.kind] ?? section.title ?? ''}
       // No plain count: the red needs-you count is the one that matters.
       flush
+      prominent
       aside={aside}
       asideIcon={seen?.offline ? WifiOff : undefined}
       badge={entry.needsYou > 0 ? { count: entry.needsYou, label: needYou } : undefined}
