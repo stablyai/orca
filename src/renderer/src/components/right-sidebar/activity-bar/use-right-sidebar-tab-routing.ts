@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
@@ -42,8 +44,11 @@ export function useRightSidebarTabSelection(
       pluginSystemEnabled && pluginFetchStatus === 'ready' ? installedPluginTabKeys : undefined
   }).rightSidebarTab
   const remembered = useAppStoreEntry('rightSidebarTabByWorktree', activeFolderWorkspaceKey)
+  const routeWorktreeId = useAppStoreKey('rightSidebarRouteWorktreeId')
   const requestedFolderTab =
-    activeFolderWorkspaceKey && rightSidebarRouteRequestId !== lastRequestId
+    activeFolderWorkspaceKey &&
+    rightSidebarRouteRequestId !== lastRequestId &&
+    (!routeWorktreeId || physicalWorkspaceOf(routeWorktreeId) === activeFolderWorkspaceKey)
       ? normalizedActiveTab
       : null
   const choice = requestedFolderTab ?? remembered ?? null
@@ -113,11 +118,14 @@ export function useRightSidebarTabRouting(
     if (!choice) {
       return
     }
+    // Failed refreshes hide panels until retry. Only a ready catalog can reject a plugin choice.
+    const pendingPlugin =
+      pluginSystemEnabled && pluginFetchStatus !== 'ready' && isPluginPanelTabKey(choice)
     appStoreActions.rememberRightSidebarTab(
       activeFolderWorkspaceKey,
-      choice === effectiveTab ? choice : null
+      choice === effectiveTab || pendingPlugin ? choice : null
     )
-  }, [activeFolderWorkspaceKey, effectiveTab, choice])
+  }, [activeFolderWorkspaceKey, effectiveTab, choice, pluginSystemEnabled, pluginFetchStatus])
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {

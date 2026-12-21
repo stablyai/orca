@@ -75,6 +75,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         rightSidebarTab: 'explorer',
         rightSidebarExplorerView: 'files',
         rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        rightSidebarRouteWorktreeId: worktreeId,
         rightSidebarExplorerViewByWorktree: {
           ...s.rightSidebarExplorerViewByWorktree,
           [worktreeId]: 'files'

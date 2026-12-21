@@ -106,3 +106,36 @@ it('cleans an uninstalled global route without replacing another group selection
   expect(useAppStore.getState().rightSidebarTab).toBe('explorer')
   expect(published()).toBe(insights)
 })
+
+it('keeps the group choice through a failed refresh until a ready catalog rules it out', () => {
+  const group = groupTabs('folder:retry', insights)
+  const empty = groupTabs('folder:retry')
+  const { result, rerender } = renderHook(useRightSidebarTabRouting, { initialProps: group })
+  act(() => result.current.selectActivityTab(insights, false))
+  expect(published()).toBe(insights)
+
+  rerender({ ...empty, pluginFetchStatus: 'error' })
+  expect(published()).toBe('bot-activity')
+  rerender({ ...empty, pluginFetchStatus: 'loading' })
+  rerender(group)
+  expect(published()).toBe(insights)
+
+  rerender({ ...empty, installedPluginTabKeys: new Set([insights]) })
+  rerender(group)
+  expect(published()).toBe('bot-activity')
+})
+
+it('does not apply a pending Explorer reveal to a different folder on mount', () => {
+  const group = groupTabs('folder:b', insights)
+  const first = renderHook(useRightSidebarTabRouting, { initialProps: group })
+  act(() => first.result.current.selectActivityTab(insights, false))
+  first.unmount()
+
+  useAppStore.getState().revealInExplorer('folder:a', '/a/example.txt')
+  renderHook(useRightSidebarTabRouting, { initialProps: group })
+  expect(published()).toBe(insights)
+  expect(useAppStore.getState().rightSidebarTabByWorktree['folder:b']).toBe(insights)
+
+  act(() => useAppStore.getState().showRightSidebarFiles())
+  expect(published()).toBe('bot-activity')
+})
