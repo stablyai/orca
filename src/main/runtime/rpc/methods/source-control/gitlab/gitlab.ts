@@ -12,10 +12,9 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
-  RepoSelector,
+  RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
-  Todos,
   UpdateIssue,
   UpdateMr,
   UpdateMrReviewers,
@@ -80,7 +79,7 @@ export const GITLAB_METHODS = [
     name: 'gitlab.todos',
     permission: 'workspace',
     share: 'not-shared',
-    params: Todos,
+    params: RepoReadWithWslWake,
     handler: async (params, { runtime }) =>
       runtime.listGitLabRepoTodos(params.repo, params.wakeWslDistro === true)
   }),
@@ -102,15 +101,17 @@ export const GITLAB_METHODS = [
     name: 'gitlab.listLabels',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoLabels(params.repo)
+    params: RepoReadWithWslWake,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoLabels(params.repo, params.wakeWslDistro)
   }),
   defineMethod({
     name: 'gitlab.listAssignableUsers',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoAssignableUsers(params.repo)
+    params: RepoReadWithWslWake,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoAssignableUsers(params.repo, params.wakeWslDistro)
   }),
   defineMethod({
     name: 'gitlab.createIssue',
