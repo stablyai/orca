@@ -62,6 +62,8 @@ let commands: string[][] = []
 let answerStop: (cb: ExecFileCallback) => void
 // Answers `wait`; a test can hold it to keep the page's turn busy.
 let answerWait: (cb: ExecFileCallback) => void
+// Answers other commands by their first two words, such as `get url`.
+let answers: Record<string, (cb: ExecFileCallback) => void> = {}
 
 function pings(): number {
   return commands.filter(([command, what]) => command === 'get' && what === 'url').length
@@ -87,6 +89,7 @@ beforeEach(() => {
   commands = []
   answerStop = (cb) => reply(cb, { path: '/tmp/run.webm', fps: 30, frames: 30 })
   answerWait = (cb) => reply(cb, {})
+  answers = {}
   answerAgentBrowserCommands(mocks.exec, mocks.stdin, (command, cb) => {
     commands.push(command)
     if (command[0] === 'record' && command[1] === 'stop') {
@@ -95,6 +98,11 @@ beforeEach(() => {
     }
     if (command[0] === 'wait') {
       answerWait(cb)
+      return
+    }
+    const answer = answers[`${command[0]} ${command[1]}`]
+    if (answer) {
+      answer(cb)
       return
     }
     reply(cb, command[0] === 'record' ? { path: '/tmp/run.webm', fps: 30 } : {})
@@ -152,6 +160,26 @@ it('tries again shortly when its own hour-limit stop never reached the helper', 
   expect(stops()).toBe(2)
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
   expect(stops()).toBe(2)
+})
+
+it('keeps renewing but never stops a take that a lost restart reply may have replaced', async () => {
+  const bridge = await startTake()
+  answers['record restart'] = EMFILE
+  await expect(bridge.exec("record restart '/tmp/next.webm'", undefined, PAGE)).rejects.toThrow()
+
+  await vi.advanceTimersByTimeAsync(60 * 60_000 + 3 * IDLE_MS)
+  expect(stops()).toBe(0)
+  expect(pings()).toBeGreaterThan(0)
+})
+
+it('keeps the page session when renewals time out', async () => {
+  const bridge = await startTake()
+  answers['get url'] = (cb) => cb(Object.assign(new Error('timed out'), { killed: true }), '', '')
+  await vi.advanceTimersByTimeAsync(IDLE_MS + 2 * 60_000)
+  expect(pings()).toBeGreaterThanOrEqual(3)
+
+  await bridge.exec('get title', undefined, PAGE)
+  expect(mocks.proxies).toHaveLength(1)
 })
 
 it('stops renewing after a batch that records, which may have ended the take', async () => {

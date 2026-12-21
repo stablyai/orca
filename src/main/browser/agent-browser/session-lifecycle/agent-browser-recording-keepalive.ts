@@ -35,6 +35,8 @@ type Take = {
   endsAt: number
   admit: () => void
   unsent: number
+  // False once a start or restart may have replaced the take unseen: renew it, but never stop it.
+  mayStop: boolean
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -66,8 +68,15 @@ export class AgentBrowserRecordingKeepalive {
       if (outcome !== 'unsent') {
         this.stop(sessionName)
       }
-    } else if (outcome === 'ok' && (args[1] === 'start' || args[1] === 'restart')) {
-      this.start(sessionName)
+    } else if (args[1] === 'start' || args[1] === 'restart') {
+      if (outcome === 'ok') {
+        this.start(sessionName)
+      } else if (outcome === 'unsent') {
+        const take = this.takes.get(sessionName)
+        if (take) {
+          take.mayStop = false
+        }
+      }
     }
   }
 
@@ -84,7 +93,8 @@ export class AgentBrowserRecordingKeepalive {
     const take: Take = {
       endsAt: Date.now() + RECORDING_LIMIT_MS,
       admit: this.host.captureAdmission(),
-      unsent: 0
+      unsent: 0,
+      mayStop: true
     }
     this.takes.set(sessionName, take)
     this.arm(sessionName, take)
@@ -181,16 +191,24 @@ export class AgentBrowserRecordingKeepalive {
     if (!this.isCurrent(sessionName, take)) {
       return null
     }
-    if (Date.now() >= take.endsAt) {
+    if (Date.now() < take.endsAt && this.admits(take)) {
+      return RENEW
+    }
+    if (take.mayStop) {
       return FINISH
     }
+    this.stop(sessionName)
+    return null
+  }
+
+  private admits(take: Take): boolean {
     try {
       take.admit()
+      return true
     } catch {
       // Browser Use was withdrawn: end the capture now and keep what it recorded while allowed.
-      return FINISH
+      return false
     }
-    return RENEW
   }
 }
 

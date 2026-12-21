@@ -36,7 +36,10 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
       runWithoutExpectedPageUrl(async () => {
         const args = choose()
         if (args) {
-          await this.execAgentBrowser(sessionName, [...args])
+          // A timeout here retries in the keepalive and doesn't count toward retiring the session.
+          await this.execAgentBrowser(sessionName, [...args], {
+            timeoutError: new BrowserError('browser_error', 'Recording keepalive timed out')
+          })
         }
       })
     )
