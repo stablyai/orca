@@ -44,10 +44,18 @@ export const ONCE_START_RETRY_DELAYS_MS: readonly number[] = [
 /** Maximum total start attempts (initial attempt + retries) for a one-time wait before stopping. */
 export const ONCE_MAX_START_ATTEMPTS = ONCE_START_RETRY_DELAYS_MS.length + 1
 
-function isRetryableStartFailure(
+export function isRetryableStartFailure(
   run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
   return run.status === 'dispatch_failed' && run.retryableStartFailure === true
+}
+
+/** A recurring slot that failed to start transiently gets a fresh row for its retry. */
+export function retriesScheduledSlot(
+  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>,
+  trigger: AutomationRun['trigger']
+): boolean {
+  return trigger === 'scheduled' && isRetryableStartFailure(run)
 }
 
 /** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
