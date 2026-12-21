@@ -162,15 +162,20 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         force: args.force === true && attempt++ === 0
       })
       const appImageUpdate = supervisedAppImageUpdate(executable, userDataPath, args.force === true)
-      const orcadUpdate = appImageUpdate
-        ? null
-        : await loadSupervisedOrcadUpdate({
-            appRoot,
+      const orcadUpdate = await loadSupervisedOrcadUpdate({
+        executable,
+        appRoot,
+        userDataPath,
+        args,
+        serve: (slot, onChild, appImageRelaunchTarget) =>
+          serveOnce(
+            executable,
+            { ...nextAttemptArgs(), appImageRelaunchTarget },
             userDataPath,
-            args,
-            serve: (slot, onChild) =>
-              serveOnce(executable, nextAttemptArgs(), userDataPath, { onChild }, slot ?? undefined)
-          })
+            { onChild },
+            slot ?? undefined
+          )
+      })
       return superviseServeService({
         userDataPath,
         executable,

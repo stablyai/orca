@@ -1,9 +1,5 @@
 import { z } from 'zod'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
-import {
-  readRemoteBrowserEvalJson,
-  type RemoteBrowserRuntimeTarget
-} from './remote-browser-page-input-model'
+import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 
 // Why: a <select>'s option list is a browser widget outside the page's compositor surface, so
 // the screencast never shows it. The pane draws the list itself from what the page reports.
@@ -168,51 +164,4 @@ export function groupRemoteSelectPopupOptions(
     }
   })
   return groups
-}
-
-export type RemoteBrowserPress = {
-  target: RemoteBrowserRuntimeTarget
-  pageId: string
-  operationToken: RemoteBrowserOperationToken
-}
-
-export type RemoteSelectPopupState = RemoteSelectPopup &
-  RemoteBrowserPress & {
-    clientRect: { left: number; top: number; width: number; height: number }
-  }
-
-// Script can move focus unseen (a dialog, a reload, an agent), so "not a select" holds only briefly.
-const NOT_SELECT_TRUSTED_MS = 2_000
-
-/** Whether the page's focused element was a select when last read, so keys typed in a text field cost no read. */
-export class RemotePageSelectFocus {
-  private known: { page: string; selectFocused: boolean; at: number } | null = null
-  private epoch = 0
-
-  /** A press, Tab or Escape may have moved focus; reads already in flight no longer count. */
-  forget(): void {
-    this.epoch += 1
-    this.known = null
-  }
-
-  currentEpoch(): number {
-    return this.epoch
-  }
-
-  note(page: string, epoch: number, selectFocused: boolean): void {
-    if (epoch === this.epoch) {
-      this.known = { page, selectFocused, at: performance.now() }
-    }
-  }
-
-  /** Steady typing in a text field reads at most once per trust window. */
-  ruledOut(page: string): boolean {
-    const known = this.known
-    return Boolean(
-      known &&
-      !known.selectFocused &&
-      known.page === page &&
-      performance.now() - known.at < NOT_SELECT_TRUSTED_MS
-    )
-  }
 }
