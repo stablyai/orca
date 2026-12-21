@@ -300,7 +300,10 @@
     },
     "waitingForHost": "Waiting for host…",
     "connectingToHost": "Connecting to host…",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} and {{last}}",
+    "listOr": "{{head}} or {{last}}"
   },
   "host": {
     "edit": {
