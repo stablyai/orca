@@ -1,4 +1,4 @@
-import { LINE_BREAK_TAG, type InlineLineBreaks } from './html-inline-elements'
+import { LINE_BREAK_TAG, keepingBareUrlTails, type InlineLineBreaks } from './html-inline-elements'
 import { runInline } from './html-inline-marks'
 
 export {
@@ -30,16 +30,16 @@ export function inlineMarkdown(
   node: Node | null | undefined,
   breaks: InlineLineBreaks = 'newline'
 ): string {
-  return node ? runInline([node], breaks) : ''
+  return node ? keepingBareUrlTails(() => runInline([node], breaks), breaks) : ''
 }
 
 export function inlineChildren(element: Element, breaks: InlineLineBreaks = 'newline'): string {
-  return runInline(element.childNodes, breaks)
+  return keepingBareUrlTails(() => runInline(element.childNodes, breaks), breaks)
 }
 
 export function inlineNodesMarkdown(
   nodes: Iterable<Node>,
   breaks: InlineLineBreaks = 'newline'
 ): string {
-  return runInline(nodes, breaks)
+  return keepingBareUrlTails(() => runInline(nodes, breaks), breaks)
 }

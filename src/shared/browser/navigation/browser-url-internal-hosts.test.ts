@@ -91,4 +91,58 @@ describe('internal addresses with paths or query params', () => {
       'https://192.168.1.20:3000/'
     )
   })
+
+  it.each([
+    ['[2001:db8::1]:443', 'https://[2001:db8::1]/'],
+    ['[2001:DB8::1]:8080', 'https://[2001:db8::1]:8080/'],
+    ['[2001:db8::1]', 'https://[2001:db8::1]/'],
+    ['[2606:4700::1111]:8080/app?x=1', 'https://[2606:4700::1111]:8080/app?x=1'],
+    ['[fc::1]:3000', 'https://[fc::1]:3000/'],
+    ['[fec0::1]:3000', 'https://[fec0::1]:3000/'],
+    ['[::ffff:8.8.8.8]:443', 'https://[::ffff:808:808]/'],
+    ['[::ffff:808:808]:8080', 'https://[::ffff:808:808]:8080/'],
+    ['[::1]:3000', 'http://[::1]:3000/'],
+    ['[::1]:443', 'https://[::1]/'],
+    ['[0:0:0:0:0:0:0:1]:3000', 'http://[::1]:3000/'],
+    ['[::]:3000', 'http://[::]:3000/'],
+    ['[fd00::1]:3000', 'http://[fd00::1]:3000/'],
+    ['[fc00::1]:3000/app', 'http://[fc00::1]:3000/app'],
+    ['[fc00::1]:443', 'https://[fc00::1]/'],
+    ['[fe80::1]:3000', 'http://[fe80::1]:3000/'],
+    ['[febf::1]:3000', 'http://[febf::1]:3000/'],
+    ['[::ffff:127.0.0.1]:3000', 'http://[::ffff:7f00:1]:3000/'],
+    ['[::ffff:192.168.1.5]:3000', 'http://[::ffff:c0a8:105]:3000/'],
+    ['[::ffff:192.168.1.5]:443', 'https://[::ffff:c0a8:105]/'],
+    ['http://[2001:db8::1]:3000', 'http://[2001:db8::1]:3000/']
+  ])('opens %s at %s', (input, url) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+  })
+
+  it('navigates single-label host:port addresses over HTTP instead of rejecting them', () => {
+    expect(normalizeBrowserNavigationUrl('devbox:3000', 'google')).toBe('http://devbox:3000/')
+    expect(normalizeBrowserNavigationUrl('my-nas:5000', 'google')).toBe('http://my-nas:5000/')
+    expect(normalizeBrowserNavigationUrl('RaspberryPi:8080/admin?tab=1#top', 'google')).toBe(
+      'http://raspberrypi:8080/admin?tab=1#top'
+    )
+    // The parser rewrites this to public IPv4 8.8.8.8, which must not lose HTTPS.
+    expect(normalizeBrowserNavigationUrl('0x08080808:8080', 'google')).toBe('https://8.8.8.8:8080/')
+    // Absolute trailing-dot names keep HTTPS.
+    expect(normalizeBrowserNavigationUrl('devbox.:3000', 'google')).toBe('https://devbox.:3000/')
+    // Guest navigation guards pass no search engine; a custom scheme there stays an app launch.
+    expect(normalizeBrowserNavigationUrl('devbox:3000')).toBe(null)
+  })
+
+  it('keeps malformed or scheme-like word:number text off the single-label host path', () => {
+    for (const input of [
+      'tel:911',
+      'sms:12345',
+      'javascript:1',
+      'about:1',
+      'c:80',
+      'devbox:99999'
+    ]) {
+      expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(null)
+    }
+    expect(normalizeBrowserNavigationUrl('user:pass@devbox:3000', 'google')).toBe(null)
+  })
 })

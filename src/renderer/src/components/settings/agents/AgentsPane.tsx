@@ -1,8 +1,10 @@
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
-import { Lock } from 'lucide-react'
-import { useState } from 'react'
+import { CircleHelp, Info, Lock } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import {
   getOrcaCloudTeamCapabilities,
@@ -15,13 +17,19 @@ import {
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getClaudeSubagentNavigationTitle,
-  getClaudeSubagentNavigationDescription
+  getClaudeSubagentNavigationDescription,
+  getClaudeSubagentNavigationHelpLabel,
+  getClaudeSubagentNavigationHelpTooltip,
+  getClaudeSubagentNavigationPolicyTitle,
+  getClaudeSubagentNavigationPolicyBody
 } from './behavior/claude-subagent-navigation-copy'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { AgentAwakeSetting } from './behavior/AgentAwakeSetting'
+import { KeepScreenOnSetting } from './behavior/KeepScreenOnSetting'
 import { AgentCacheTimerSection } from './behavior/AgentCacheTimerSection'
 import { AgentRuntimeSetting } from './runtime/AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './runtime/CodexTerminalServerIsolationSetting'
@@ -130,16 +138,10 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <SettingsSwitchRow
-          label={getClaudeSubagentNavigationTitle(t)}
-          description={getClaudeSubagentNavigationDescription(t)}
-          checked={settings.claudeSubagentNavigationEnabled !== false}
-          onChange={() =>
-            updateSettings({
-              claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled === false
-            })
-          }
-          ariaLabel={getClaudeSubagentNavigationTitle(t)}
+        <ClaudeSubagentNavigationSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
         />
         {!isPairedWebClientWindow() ? (
           <>
@@ -152,7 +154,10 @@ export function AgentsPane({
         ) : null}
         <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
         {!isPairedWebClientWindow() ? (
-          <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
+          <>
+            <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
+            <KeepScreenOnSetting settings={settings} updateSettings={updateSettings} />
+          </>
         ) : null}
       </SettingsGroup>
       <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
@@ -178,6 +183,93 @@ function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps
   )
 }
 
+export function ClaudeSubagentNavigationSetting({
+  settings,
+  updateSettings,
+  hostScope
+}: AgentSettingProps & { hostScope: SettingsHostScope }): React.JSX.Element {
+  const t = useTranslate()
+  const [policyBlocked, setPolicyBlocked] = useState(false)
+  const targetKind = hostScope.target.kind
+  const targetEnvironmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : undefined
+  const hostAvailable = hostScope.available
+  const configuredClaudeDir = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
+
+  useEffect(() => {
+    setPolicyBlocked(false)
+    if (!hostAvailable) {
+      return
+    }
+    const target =
+      targetKind === 'environment' && targetEnvironmentId
+        ? ({ kind: 'environment', environmentId: targetEnvironmentId } as const)
+        : ({ kind: 'local' } as const)
+    let active = true
+    void callRuntimeRpc<{ blocked: boolean }>(target, 'agentHooks.getClaudeSideloadPolicy', null)
+      .then((result) => {
+        if (active) {
+          setPolicyBlocked(result.blocked === true)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPolicyBlocked(false)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [targetKind, targetEnvironmentId, hostAvailable, configuredClaudeDir])
+
+  const title = getClaudeSubagentNavigationTitle(t)
+  return (
+    <SettingsSwitchRow
+      label={title}
+      description={getClaudeSubagentNavigationDescription(t)}
+      labelAccessory={
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={getClaudeSubagentNavigationHelpLabel(t)}
+              className="grid size-4 place-items-center rounded text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <CircleHelp className="size-3" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6} className="max-w-xs">
+            {getClaudeSubagentNavigationHelpTooltip(t)}
+          </TooltipContent>
+        </Tooltip>
+      }
+      note={
+        policyBlocked ? (
+          <div
+            role="note"
+            className="mt-2.5 flex w-fit max-w-full items-start gap-2 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground"
+          >
+            <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              <strong className="font-medium text-foreground">
+                {getClaudeSubagentNavigationPolicyTitle(t)}
+              </strong>{' '}
+              {getClaudeSubagentNavigationPolicyBody(t)}
+            </span>
+          </div>
+        ) : null
+      }
+      checked={settings.claudeSubagentNavigationEnabled !== false}
+      onChange={() =>
+        updateSettings({
+          claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled === false
+        })
+      }
+      ariaLabel={title}
+    />
+  )
+}
+
 export function MachineUpdates({
   settings,
   hostScope
@@ -195,9 +287,11 @@ export function AgentCliUpdateCheckSetting({
   const paired = !fleet
   const host = fleet?.current
   const consent = host?.skip ? undefined : host?.consent
-  const webPolicy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
-  const webVeto = useAppStore((s) =>
-    managesUpdates(getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy)
+  const webPolicy = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    agentCliPolicy(orcaProfileAuthStatus)
+  )
+  const webVeto = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    managesUpdates(getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy)
   )
   const policy = fleet ? (consent?.policy ?? 'member') : webPolicy
   const veto = fleet ? consent?.canAuto === false : webVeto
@@ -234,7 +328,7 @@ export function AgentCliUpdateCheckSetting({
   ) : mode === 'auto' && !paired ? (
     t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
   ) : (
-    t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
+    t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
   const labels = {
     off: t('settings.automaticUpdates.modeOff', 'Off'),

@@ -20,11 +20,11 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
 
 export const EXPIRING_AGENT_MODEL_LISTING_TTL_MS = 15 * 60_000
 
-/** OpenCode providers and Codex's account model list change their advertised models without
- *  touching any local config file, so their listings expire on a clock. opencode2 is the same CLI
- *  under its 2.x alias. */
+/** OpenCode providers, Codex's account model list, and Pi (shimmed installs or extensions) can
+ *  change their advertised models without touching watched local files, so their listings expire
+ *  on a clock. opencode2 is the same CLI under its 2.x alias. */
 export function expiresAgentModelListing(agent: string): boolean {
-  return agent === 'opencode' || agent === 'opencode2' || agent === 'codex'
+  return agent === 'opencode' || agent === 'opencode2' || agent === 'codex' || agent === 'pi'
 }
 
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
@@ -35,7 +35,9 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'kilo' ||
     agent === 'dsh' ||
     agent === 'devin' ||
-    agent === 'kimi'
+    agent === 'kimi' ||
+    agent === 'copilot' ||
+    agent === 'goose'
   )
 }
 

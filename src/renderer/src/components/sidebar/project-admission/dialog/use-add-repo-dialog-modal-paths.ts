@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -70,17 +70,21 @@ export function useAddRepoDialogModalPaths(
   preferredHostId: ExecutionHostId | null
   entryRequest: AddRepoDialogEntryRequest | null
 } {
-  const droppedLocalPath = useAppStore((s) =>
-    !hosted && typeof s.modalData.droppedLocalPath === 'string' ? s.modalData.droppedLocalPath : ''
+  const droppedLocalPath = useAppStoreKey('modalData', (modalData) =>
+    !hosted && typeof modalData.droppedLocalPath === 'string' ? modalData.droppedLocalPath : ''
   )
   // A Windows drive folder refused by a WSL host, reopened here for this computer.
-  const addOnThisComputerPath = useAppStore((s) =>
-    !hosted && typeof s.modalData.addOnThisComputerPath === 'string'
-      ? s.modalData.addOnThisComputerPath
+  const addOnThisComputerPath = useAppStoreKey('modalData', (modalData) =>
+    !hosted && typeof modalData.addOnThisComputerPath === 'string'
+      ? modalData.addOnThisComputerPath
       : ''
   )
-  const droppedHostPathData = useAppStore((s) => (hosted ? undefined : s.modalData.droppedHostPath))
-  const storeEntryRequestData = useAppStore((s) => (hosted ? undefined : s.modalData.entryRequest))
+  const droppedHostPathData = useAppStoreKey('modalData', (modalData) =>
+    hosted ? undefined : modalData.droppedHostPath
+  )
+  const storeEntryRequestData = useAppStoreKey('modalData', (modalData) =>
+    hosted ? undefined : modalData.entryRequest
+  )
   const entryRequest = useMemo(
     () => (hosted ? (hostedEntryRequest ?? null) : readModalEntryRequest(storeEntryRequestData)),
     [hosted, hostedEntryRequest, storeEntryRequestData]

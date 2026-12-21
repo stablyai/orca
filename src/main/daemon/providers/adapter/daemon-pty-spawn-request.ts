@@ -1,3 +1,8 @@
+import {
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError
+} from '../lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
@@ -155,6 +160,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
       const { opts } = context
+      if (isHostStoppingOrShuttingDown()) {
+        throw new Error('Terminal startup canceled during shutdown')
+      }
+      if (this.respawnAdoptionClosed || isDaemonRestartInFlight()) {
+        throw new LocalPtyProviderChangedError()
+      }
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
@@ -162,6 +173,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
+        ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
         env: opts.env,
         envToDelete: opts.envToDelete,
@@ -198,14 +210,16 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.client)
-      const created = await (opts.signal
-        ? this.client.request<CreateOrAttachResult>(
-            'createOrAttach',
-            payload,
-            undefined,
-            opts.signal
-          )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      const created = await this.focusTracker.trackCreateOrAttach(context.sessionId, () =>
+        opts.signal
+          ? this.client.request<CreateOrAttachResult>(
+              'createOrAttach',
+              payload,
+              undefined,
+              opts.signal
+            )
+          : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      )
       return { ...created, answeringConnection }
     }
 

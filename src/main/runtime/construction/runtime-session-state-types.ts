@@ -10,6 +10,7 @@ export type ScopedTitleAuthorityObserver = {
 }
 
 export type AcceptedRendererMobileSnapshot = {
+  windowId?: number
   publicationEpoch: string
   rendererVersion: number
   rendererTabCount: number

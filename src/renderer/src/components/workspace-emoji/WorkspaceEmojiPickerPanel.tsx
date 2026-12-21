@@ -9,6 +9,11 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceEmojiPickerDefaults } from '@/lib/workspace/display/workspace-emoji-picker-defaults'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset,
+  useWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { searchWorkspaceEmojiShortcodes } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
 
@@ -24,12 +29,15 @@ export function WorkspaceEmojiPickerPanel({
 }: WorkspaceEmojiPickerPanelProps): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
+  const datasetReady = useWorkspaceEmojiShortcodeDataset()
   const items = useMemo<readonly StandardEmojiShortcodeEntry[]>(
     () =>
       query.trim()
-        ? searchWorkspaceEmojiShortcodes(query, SEARCH_LIMIT)
+        ? datasetReady
+          ? searchWorkspaceEmojiShortcodes(query, SEARCH_LIMIT)
+          : []
         : getWorkspaceEmojiPickerDefaults(),
-    [query]
+    [datasetReady, query]
   )
 
   return (
@@ -47,7 +55,12 @@ export function WorkspaceEmojiPickerPanel({
     >
       <CommandInput
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(nextQuery) => {
+          if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+            void loadWorkspaceEmojiShortcodeDataset()
+          }
+          setQuery(nextQuery)
+        }}
         placeholder={t(
           'auto.components.settings.RepositoryIconPicker.searchEmojiPlaceholder',
           'Search emoji'

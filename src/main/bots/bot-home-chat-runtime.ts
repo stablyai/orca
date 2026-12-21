@@ -40,6 +40,7 @@ export function runtimeBotChats(
     ...(automatic
       ? { replacementVisibility: 'preserve' as const, replacementSource: automatic.liveSessionId }
       : {}),
+    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
     host: async () => (awaitedHost = await requireStructuredHost(runtime)),
     createChat: async (bot, sessionId, of) => {
       if (automatic && !automatic.admit()) {

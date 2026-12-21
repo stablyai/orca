@@ -1,5 +1,11 @@
+import { parseDshModelTuple } from './dsh-model-id'
+
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
+  const dshModel = parseDshModelTuple(id)?.[1]
+  if (dshModel) {
+    return labelFromModelId(dshModel)
+  }
   return (
     id
       // Ids spell a dotted version with dashes after the name (claude-opus-5-5, grok-4-1-fast);
@@ -16,6 +22,9 @@ export function labelFromModelId(id: string): string {
       .map((part) => {
         if (/^gpt$/i.test(part)) {
           return 'GPT'
+        }
+        if (/^deepseek$/i.test(part)) {
+          return 'DeepSeek'
         }
         return part.length <= 3 && /^\d/.test(part)
           ? part.toUpperCase()
@@ -36,10 +45,18 @@ export function withoutClaudeVendor(label: string): string {
   return label.replace(/^Claude (?=[a-z])/i, '')
 }
 
+const MODEL_WINDOW_SUFFIX = /\[[^\]]*\]$/u
+
+export function hasWindowSuffix(model: string): boolean {
+  return MODEL_WINDOW_SUFFIX.test(model)
+}
+
+/** A model id without its window suffix (`claude-opus-5-5[1m]` -> `claude-opus-5-5`). */
+export function withoutWindowSuffix(model: string): string {
+  return model.replace(MODEL_WINDOW_SUFFIX, '')
+}
+
 /** Window suffixes (`[1m]`) and casing do not change model identity. */
 export function baseModelId(model: string): string {
-  return model
-    .replace(/\[[^\]]*\]$/u, '')
-    .trim()
-    .toLowerCase()
+  return withoutWindowSuffix(model).trim().toLowerCase()
 }

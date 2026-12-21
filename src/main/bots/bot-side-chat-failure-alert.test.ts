@@ -266,6 +266,7 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
   return {
     bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     ensureStructuredAgentSessionHost: async () => {},
     notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }),
     lookAround: {

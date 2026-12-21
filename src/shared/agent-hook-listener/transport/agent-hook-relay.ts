@@ -113,6 +113,8 @@ export type AgentHookRelayEnvelope = {
   version?: string
   /** Pre-normalized by the relay; ingestRemote validates again at the SSH trust boundary. */
   evidenceAgeMs?: number
+  /** Guest-clock age of a spooled event handed over on attach; absent on live and cached-row envelopes. */
+  spooledAgeMs?: number
   payload: ParsedAgentStatusPayload
 }
 

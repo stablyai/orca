@@ -8,7 +8,11 @@ import {
 } from './browser-host-capability-selection'
 import { BrowserHostLeaseReconnectController } from './browser-host-lease-reconnect'
 import type { BrowserHostLeaseRegistry } from './browser-host-lease-registry'
-import type { BrowserHostLeaseIdentity, BrowserHostLeaseState } from './browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseIdentity,
+  type BrowserHostLeaseState
+} from './browser-host-lease-records'
 import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser-host-page-placement'
 import type { BrowserClientPageExecutionHostGrant } from '../client-pages/browser-host-client-page-creation'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
@@ -76,15 +80,16 @@ export function createBrowserHostLeaseControllers(
   leasesByRegistry.set(registry, dependencies.leases)
   const reconciliations = new BrowserHostPageReconciliationOrchestrator(registry, placements)
   const fenceReconciliation = (state: BrowserHostLeaseState): void => {
-    if (dependencies.leases.get(state.lease.browserHostClientId) === state) {
-      activePairedPageHosts.delete(state.lease.browserHostClientId)
+    const key = browserHostLeaseKey(state.lease)
+    if (dependencies.leases.get(key) === state) {
+      activePairedPageHosts.delete(key)
     }
     initializations.fence(state)
     reconciliations.fence(state)
   }
   const reconnects = new BrowserHostLeaseReconnectController({
     graceMs: dependencies.reconnectGraceMs ?? 15_000,
-    leasesByClientId: dependencies.leases,
+    leasesByKey: dependencies.leases,
     fenceReconciliation,
     fenceLease: dependencies.fence,
     fenceRoute: (state, reason) => dependencies.tunnels.fence(state, reason)
@@ -98,7 +103,7 @@ export function createBrowserHostLeaseControllers(
       identity: BrowserHostLeaseIdentity & { connectionId?: string },
       blocked: boolean
     ) => {
-      const state = dependencies.leases.get(identity.browserHostClientId)
+      const state = dependencies.leases.get(browserHostLeaseKey(identity))
       if (
         !state ||
         state.status !== 'active' ||
@@ -116,10 +121,11 @@ export function createBrowserHostLeaseControllers(
         state: BrowserHostLeaseState,
         inventory: readonly BrowserClientHostedPageInventory[] | undefined
       ) => {
+        const key = browserHostLeaseKey(state.lease)
         if (isCapablePairedPageHost(state)) {
-          activePairedPageHosts.add(state.lease.browserHostClientId)
+          activePairedPageHosts.add(key)
         } else {
-          activePairedPageHosts.delete(state.lease.browserHostClientId)
+          activePairedPageHosts.delete(key)
         }
         initializations.observeAttach(state, inventory, complete)
         reconciliations.observeInventory(state)
