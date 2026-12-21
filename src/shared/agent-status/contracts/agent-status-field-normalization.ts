@@ -68,31 +68,11 @@ function normalizeSingleLinePreview(value: string, maxLength: number): string {
     index++
   }
 
-  let normalized = ''
-  let lineSeparatorRun = false
-  while (index < scanEnd && normalized.length < maxLength) {
-    const code = value.charCodeAt(index)
-    if (isSingleLineSeparator(code)) {
-      if (code === 13 && value.charCodeAt(index + 1) === 10) {
-        index++
-      }
-      if (!lineSeparatorRun) {
-        normalized += ' '
-      }
-      lineSeparatorRun = true
-      index++
-      continue
-    }
-
-    normalized += value[index]
-    lineSeparatorRun = false
-    index++
-  }
-
-  if (normalized.length < maxLength) {
-    normalized = trimTrailingWhitespace(normalized)
-  }
-  return truncatePreservingSurrogates(normalized, maxLength)
+  const normalized = normalizeSeparators(value, index, scanEnd, maxLength, false)
+  return truncatePreservingSurrogates(
+    normalized.length < maxLength ? trimTrailingWhitespace(normalized) : normalized,
+    maxLength
+  )
 }
 
 // Preserve pre-wrap paragraph structure; normalize CRLF and cap paragraph gaps at one blank line.
@@ -101,38 +81,61 @@ function normalizeMultilineField(value: unknown, maxLength: number): string {
     return ''
   }
   // Fold U+2028/U+2029 before capping blank lines: pre-wrap renders them as breaks, otherwise paragraph-separator runs bypass the cap. Order: CRLF, bare CR, Unicode separators, blank-line collapse.
-  const { start, end } = getTrimmedStringBounds(value)
-  let normalized = ''
-  let newlineRun = 0
-  for (let index = start; index < end && normalized.length < maxLength; index++) {
-    const code = value.charCodeAt(index)
-    if (code === 13 || code === 10 || code === 0x2028 || code === 0x2029) {
-      if (code === 13 && value.charCodeAt(index + 1) === 10) {
-        index++
-      }
-      if (newlineRun < 2) {
-        normalized += '\n'
-      }
-      newlineRun++
-      continue
-    }
-
-    normalized += value[index]
-    newlineRun = 0
-  }
-  return truncatePreservingSurrogates(normalized, maxLength)
+  const trimmed = value.trim()
+  return truncatePreservingSurrogates(
+    normalizeSeparators(trimmed, 0, trimmed.length, maxLength, true),
+    maxLength
+  )
 }
 
-function getTrimmedStringBounds(value: string): { start: number; end: number } {
-  let start = 0
-  let end = value.length
-  while (start < end && isEcmaTrimWhitespace(value.charCodeAt(start))) {
-    start++
+function normalizeSeparators(
+  value: string,
+  start: number,
+  end: number,
+  maxLength: number,
+  multiline: boolean
+): string {
+  if (start === end) {
+    return ''
   }
-  while (end > start && isEcmaTrimWhitespace(value.charCodeAt(end - 1))) {
-    end--
+  if (value.length <= 12 && value.length <= maxLength && !/[\n\r\u2028\u2029]/.test(value)) {
+    return value.slice(start, end)
   }
-  return { start, end }
+  const keep = multiline ? 2 : 1
+  const separator = multiline ? '\n'.charCodeAt(0) : ' '.charCodeAt(0)
+  let text = ''
+  let newlineRun = 0
+  let index = start
+  // Bounded code-unit batches keep long replies from retaining a string node per character.
+  const units: number[] = []
+  while (index < end && text.length < maxLength) {
+    const limit = Math.ceil(Math.min(512, maxLength - text.length, end - index))
+    if (!units.length) {
+      units.length = limit
+    }
+    let count = 0
+    while (index < end && count < limit) {
+      const code = value.charCodeAt(index)
+      index++
+      if (!isSingleLineSeparator(code)) {
+        units[count++] = code
+        newlineRun = 0
+        continue
+      }
+      if (code === 13 && value.charCodeAt(index) === 10) {
+        index++
+      }
+      if (newlineRun < keep) {
+        units[count++] = separator
+        newlineRun++
+      }
+    }
+    if (count < units.length) {
+      units.length = count
+    }
+    text += String.fromCharCode(...units)
+  }
+  return text
 }
 
 function trimTrailingWhitespace(value: string): string {
