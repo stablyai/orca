@@ -219,6 +219,43 @@ describe('nativeChatMyConversationSlots', () => {
     expect(hidden.has('p2')).toBe(false)
   })
 
+  it("keeps the next turn when mail folded within a person's turn is followed by a turn no person or coordination opened", () => {
+    const tool = (id: string): NativeChatMessage =>
+      row(id, 'assistant', '', {
+        blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'ls' } }]
+      })
+    const slots = build(
+      [
+        row('p1', 'user', 'Hi'),
+        mail('m1'),
+        mail('m2'),
+        tool('t1'),
+        row('c2', 'assistant', 'Working on it.')
+      ],
+      ['p1', 'p1', 'p1', 'c', 'c']
+    )
+    const fold = slots.find((slot) => slot.kind === 'message' && slot.updates !== undefined)
+    expect(fold?.kind === 'message' && fold.updateTurnKeys).toEqual(['p1', 'p1'])
+    const result = nativeChatMyConversationSlots(slots)
+    expect(result.hiddenTurnKeys.has('c')).toBe(false)
+    expect(ids(result.slots)).toContain('t1')
+
+    // The fold's head is not coordination, and the mail after it is still in the person's turn.
+    const afterStart = build(
+      [
+        row('p1', 'user', 'Hi'),
+        row('s1', 'assistant', '', { agentStart: true }),
+        mail('m1'),
+        tool('t1'),
+        row('c2', 'assistant', 'Working on it.')
+      ],
+      ['p1', 'p1', 'p1', 'c', 'c']
+    )
+    const started = nativeChatMyConversationSlots(afterStart)
+    expect(started.hiddenTurnKeys.has('c')).toBe(false)
+    expect(ids(started.slots)).toContain('t1')
+  })
+
   it("keeps a failed worker's report in a hidden turn and inside a person's turn", () => {
     const report = mail('m9', 'Relay', 'd-fail')
     const hiddenTurn = build(
