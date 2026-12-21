@@ -131,7 +131,8 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
         return home[1].toLowerCase() === 'openclaude' ? 'openclaude' : 'claude'
       }
     }
-    return paneKey ? this.hookPaneAgent?.(paneKey) : undefined
+    const paneAgent = paneKey ? this.hookPaneAgent?.(paneKey) : undefined
+    return paneAgent === 'openclaude' || paneAgent === 'claude' ? paneAgent : undefined
   }
 
   private hookPaneKey(body: unknown) {
