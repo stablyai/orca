@@ -31,7 +31,7 @@ import {
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
 import {
-  settleChatWork,
+  settleChatsOnCommit,
   settleClosingChats,
   type ChatEnd
 } from '../../workers/lifecycle/ended-chat'
@@ -231,18 +231,19 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     structuredSessionIdleEdgeMailboxes(sessionId, openDb).forEach(deliver)
   }
 
-  /** Chats about to end hold no more work; /clear predecessors and bot chats keep theirs. A close settles
-   *  again once its hide commits, for work admitted while it was being written. */
-  onStructuredChatsEnding(sessionIds: readonly string[], end: ChatEnd): (() => void) | undefined {
+  /** Chats that end hold no more work; /clear predecessors and bot chats keep theirs. A close settles now
+   *  and again once its hide commits; a delete or sweep only once its commit lands. */
+  onStructuredChatsEnding(
+    sessionIds: readonly string[],
+    end: ChatEnd
+  ): ((removed?: readonly string[]) => void) | undefined {
     try {
       const openDb = () => this.getExistingOrchestrationDb()
       const store = this.store
       const deps = { ...this.workerTurnStopReportDeps, bots: () => store?.getBots?.() }
-      if (end !== 'closed') {
-        settleChatWork(openDb(), this.getRuntimeId(), sessionIds, end, deps)
-        return undefined
-      }
-      return settleClosingChats(openDb, this.getRuntimeId(), sessionIds, deps)
+      return end === 'closed'
+        ? settleClosingChats(openDb, this.getRuntimeId(), sessionIds, deps)
+        : settleChatsOnCommit(openDb, this.getRuntimeId(), sessionIds, end, deps)
     } catch (error) {
       console.warn('[orchestration] settling a closing chat failed', sessionIds[0], error)
       return undefined

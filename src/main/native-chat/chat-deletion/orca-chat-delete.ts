@@ -101,8 +101,8 @@ function commitChatDeletion(
     if (ownsOpenDispatch(host, current)) {
       return 'worker'
     }
-    // Before the commit, so a crash between the two leaves the chat listed with its work settled.
-    host.deps.onChatsEnding?.(sessionIds, 'deleted')
+    // Read while the records exist; its work settles once the commit lands, the writer can still refuse.
+    const settle = host.deps.onChatsEnding?.(sessionIds, 'deleted')
     const forgotten = await host.deps.store
       .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
       .catch((error: unknown) => {
@@ -112,6 +112,7 @@ function commitChatDeletion(
     if (!forgotten) {
       return 'refused'
     }
+    settle?.()
     // Lists, usage-limit stops and phones read the status feed, which would keep the rows.
     host.mutations.removeStatus(
       records.map(({ sessionId, provider }) => ({ sessionId, agent: provider }))

@@ -1,4 +1,5 @@
-// A real chat store and orchestration database behind the two production tab-hide seams.
+// A real chat store and orchestration database behind the production chat-end seams: tab hides, delete
+// and the deleted-workspace sweep.
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { setStructuredAgentSessionTabVisibility } from '../../../../native-chat/
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { AgentSessionTabVisibilityOptions } from '../../../agent-session/records/agent-session-tab-table'
 import { AgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store'
+import type { TeammateHomeBots } from '../../../agent-session/records/agent-session-record-home-names'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase,
@@ -20,7 +22,12 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
-import { settleClosingChats, type ChatWorkDeps } from './ended-chat'
+import {
+  settleChatsOnCommit,
+  settleClosingChats,
+  type ChatEnd,
+  type ChatWorkDeps
+} from './ended-chat'
 
 export type HideRig = {
   dir: string
@@ -40,6 +47,7 @@ export async function openHideRig(seed: {
   records: AgentSessionRecord[]
   sessionTabs: { tabId: string; sessionId: string }[]
   bots?: ChatWorkDeps['bots']
+  teammateHomeBots?: TeammateHomeBots
   /** Saved by a newer Orca, so this one opens it read-only. */
   readOnly?: boolean
 }): Promise<HideRig> {
@@ -60,7 +68,7 @@ export async function openHideRig(seed: {
   const install = async () => {
     rig.store = seed.readOnly
       ? await openReadOnlyStore(dir)
-      : await openTestAgentSessionRecordStore(dir)
+      : await openTestAgentSessionRecordStore(dir, { teammateHomeBots: seed.teammateHomeBots })
     if (!rig.store.readOnly) {
       await rig.store.backfillBackgroundSessions(() => false)
     }
@@ -69,13 +77,19 @@ export async function openHideRig(seed: {
       deps: {
         store: rig.store,
         logger: { warn: () => {}, error: () => {} },
-        onChatsEnding: (ids: readonly string[]) =>
-          settleClosingChats(() => rig.openDb(), 'epoch', ids, deps)
+        // As the runtime's onStructuredChatsEnding.
+        onChatsEnding: (ids: readonly string[], end: ChatEnd) =>
+          end === 'closed'
+            ? settleClosingChats(() => rig.openDb(), 'epoch', ids, deps)
+            : settleChatsOnCommit(() => rig.openDb(), 'epoch', ids, end, deps)
       },
       restartResume: { dismiss: async () => 0 },
       getSessionTabId: (id: string) => rig.store.getSessionTabId(id),
       finishHiddenSessionTabs: () => {},
       hasSession: () => false,
+      isSessionTabVisible: (id: string) => rig.store.isSessionTabVisible(id),
+      serialize: (_id: string, work: () => Promise<unknown>) => work(),
+      mutations: { removeStatus: () => {} },
       reads: { agentStarting: () => false }
     } as unknown as StructuredAgentSessionHost
     setStructuredAgentSessionHost(rig.host)

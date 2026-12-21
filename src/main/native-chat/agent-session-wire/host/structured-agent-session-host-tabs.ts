@@ -1,4 +1,3 @@
-import type { ChatEnd } from '../../../runtime/orchestration/workers/lifecycle/ended-chat'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { seedSavedStructuredSessionTabs } from '../observations/structured-agent-session-saved-status'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
@@ -24,7 +23,7 @@ export async function setStructuredAgentSessionTabVisibility(
           options?: AgentSessionTabVisibilityOptions
         ) => Promise<void>
       }
-      onChatsEnding?: (sessionIds: readonly string[], end: ChatEnd) => (() => void) | undefined
+      onChatsEnding?: StructuredAgentSessionHostDeps['onChatsEnding']
     }
     restartResume: { dismiss: (sessionIds: readonly string[]) => Promise<number> }
   },
