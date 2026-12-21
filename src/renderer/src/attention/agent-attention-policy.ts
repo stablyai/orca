@@ -11,8 +11,9 @@ export type AgentAttentionRequest = {
   settlesTurn: boolean
   /** Out-of-band proof the subject just produced work, used when no live session is visible. */
   hasFreshActivityEvidence: boolean
-  /** A dispatched worker finished: its coordinator gets the result, so the person gets nothing. */
+  /** A dispatched worker finished and its coordinator gets the result. */
   coordinatorOnlyNews?: boolean | (() => boolean)
+  activeWorkerCompletion?: boolean | (() => boolean)
   /** An agent started by a bot finished, asked a question or rang a bell: its bot handles it. */
   botSpawnedNews?: boolean | (() => boolean)
   /** Delivered, but no tab can read it, so it leaves no unread (a bot's tabless thread or run). */
@@ -31,6 +32,7 @@ export type AgentAttentionDeliveryRequest = {
   subjectKey: string | null
   /** Carried so the delivery owner can apply its own suppress-while-focused policy. */
   workspaceIsActive: boolean
+  desktopOnly?: true
 }
 
 export type AgentAttentionDecision =
@@ -71,10 +73,12 @@ export function resolveAgentAttention(
   if (surface.isWorkspaceMuted(workspaceId)) {
     return { admitted: false, cause: 'muted-workspace' }
   }
-  if (holds(request.coordinatorOnlyNews)) {
-    return { admitted: false, cause: 'coordinator-only-news' }
-  }
-  if (holds(request.botSpawnedNews)) {
+  const coordinatorOnly = holds(request.coordinatorOnlyNews)
+  if (coordinatorOnly) {
+    if (!holds(request.activeWorkerCompletion)) {
+      return { admitted: false, cause: 'coordinator-only-news' }
+    }
+  } else if (holds(request.botSpawnedNews)) {
     return { admitted: false, cause: 'bot-spawned-news' }
   }
   const subjectKey = request.subject.surfaceKey ?? null
@@ -98,9 +102,10 @@ export function resolveAgentAttention(
   const delivery: AgentAttentionDeliveryRequest = {
     workspaceId,
     subjectKey,
-    workspaceIsActive: surface.isWorkspaceActive(workspaceId)
+    workspaceIsActive: surface.isWorkspaceActive(workspaceId),
+    ...(coordinatorOnly ? { desktopOnly: true } : {})
   }
-  if (!request.settlesTurn) {
+  if (!request.settlesTurn || coordinatorOnly) {
     return { admitted: true, unread: null, delivery }
   }
 

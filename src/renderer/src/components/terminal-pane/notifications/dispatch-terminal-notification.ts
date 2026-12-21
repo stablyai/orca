@@ -1,5 +1,6 @@
 import {
   resolveTerminalNotificationOwner,
+  selectActiveWorkerTab,
   type TerminalNotificationBinding
 } from '../../../attention/notification-subject-owner'
 import {
@@ -8,6 +9,7 @@ import {
   notificationSourceForOwner
 } from '../../../../../shared/notifications/notification-source'
 import { useAppStore } from '../../../store/index'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 import { buildAgentNotificationId } from '../../../../../shared/agent-status/presentation/agent-notification-id'
@@ -183,6 +185,7 @@ export function dispatchTerminalNotification(
     event.source === 'agent-task-complete'
       ? { agentState: turnState, toolName: agentStatus?.toolName }
       : terminalBellBotSpawnedNews(state, event.paneKey, terminalTitle ?? undefined)
+  const readOwner = () => resolveTerminalNotificationOwner(state, worktreeId, event)
   const attentionDecision = resolveAgentAttention(
     {
       subject: { workspaceId: worktreeId, surfaceKey: event.paneKey },
@@ -193,15 +196,30 @@ export function dispatchTerminalNotification(
       coordinatorOnlyNews: () =>
         event.source === 'agent-task-complete' &&
         isCoordinatorOnlyNews(turnState, readOrchestration),
+      activeWorkerCompletion: () => {
+        const pane = event.paneKey && parsePaneKey(event.paneKey)
+        if (event.ownerWindowClosed || !pane) {
+          return false
+        }
+        const front = selectActiveWorkerTab(state, worktreeId, () =>
+          executionHostIdForNotificationOwner(readOwner())
+        )
+        if (front?.contentType !== 'terminal' || front.entityId !== pane.tabId) {
+          return false
+        }
+        const layout = state.terminalLayoutsByTabId[pane.tabId]
+        const ptyId = layout?.ptyIdsByLeafId?.[pane.leafId]
+        return (
+          layout?.activeLeafId === pane.leafId && (!event.ptyId || !ptyId || event.ptyId === ptyId)
+        )
+      },
       botSpawnedNews: () =>
         isBotSpawnedNewsMuted(
           botNews,
           () =>
             readBotWorkspacePlace(state, worktreeId, {
               statuses: readRuntimeStatuses(),
-              executionHostId: executionHostIdForNotificationOwner(
-                resolveTerminalNotificationOwner(state, worktreeId, event)
-              )
+              executionHostId: executionHostIdForNotificationOwner(readOwner())
             }),
           readOrchestration
         )
@@ -220,7 +238,11 @@ export function dispatchTerminalNotification(
     }
     return false
   }
-  if (event.source === 'agent-task-complete' && attentionDecision.unread === null) {
+  if (
+    event.source === 'agent-task-complete' &&
+    attentionDecision.unread === null &&
+    !attentionDecision.delivery.desktopOnly
+  ) {
     recordAgentFinishDropped('viewed', { workspaceId: worktreeId, paneKey: event.paneKey })
   }
 
@@ -246,11 +268,12 @@ export function dispatchTerminalNotification(
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true
-    const owner = resolveTerminalNotificationOwner(state, worktreeId, event)
+    const owner = readOwner()
     const executionHost = notificationExecutionHostForOwner(owner)
     deliverAgentAttentionNotification(
       {
         source: event.source,
+        ...(request.desktopOnly ? { desktopOnly: true } : {}),
         ...(notificationId ? { notificationId } : {}),
         worktreeId: request.workspaceId,
         workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),

@@ -91,3 +91,38 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
 })
+
+it('a desktop-only completion leaves the tray clear and the next phone alert eligible', () => {
+  const phone: string[] = []
+  let trayAttention = false
+  const service = createNotificationDeliveryService({
+    readNotificationSettings: getDefaultNotificationSettings,
+    findActiveWindow: () => null,
+    isWindowVisible: () => false,
+    setTrayAttention: (attention) => {
+      trayAttention = attention
+    },
+    isNotificationSupported: () => true,
+    dispatchMobileNotification: (event) => {
+      if (event.type === 'notification' && event.notificationId) {
+        phone.push(event.notificationId)
+      }
+    },
+    readAuthorizationStatus: async () => 'authorized',
+    recordDeliveryOutcome: () => {},
+    deliverNative: () => ({ delivered: true }),
+    platform: 'linux',
+    now: () => 1
+  })
+  const done = { source: 'agent-task-complete', agentState: 'done', worktreeId: 'ws' } as const
+  expect(service.dispatch({ ...done, notificationId: 'worker', desktopOnly: true })).toEqual({
+    delivered: true
+  })
+  expect(trayAttention).toBe(false)
+  expect(service.dispatch({ ...done, notificationId: 'coordinator' })).toEqual({
+    delivered: false,
+    reason: 'cooldown'
+  })
+  expect(phone).toEqual(['coordinator'])
+  expect(trayAttention).toBe(true)
+})

@@ -130,7 +130,10 @@ export function createNotificationDeliveryService(
         return { delivered: false, reason: 'quiet-bot-reply' }
       }
       // Desktop gates must not suppress tray attention.
-      if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
+      if (
+        !request.desktopOnly &&
+        (request.source === 'agent-task-complete' || request.source === 'terminal-bell')
+      ) {
         if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
@@ -173,6 +176,7 @@ export function createNotificationDeliveryService(
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
       if (
+        !request.desktopOnly &&
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&

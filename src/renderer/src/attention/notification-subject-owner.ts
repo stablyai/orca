@@ -10,6 +10,8 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { getPtyExecutionHost } from '../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { PtyTransport } from '@/components/terminal-pane/pty-transport/pty-transport-types'
 import { resolveTerminalTabPtyOwnership } from '@/lib/workspace/tabs/terminal-tab-for-pty-id'
 import {
@@ -33,6 +35,28 @@ type SubjectOwnerState = WorktreeRuntimeOwnerState &
       'tabsByWorktree' | 'unifiedTabsByWorktree' | 'ptyIdsByTabId' | 'terminalLayoutsByTabId'
     >
   >
+
+export function selectActiveWorkerTab(
+  state: AppState,
+  workspaceId: string,
+  readHost: () => ExecutionHostId | undefined
+): Tab | null {
+  if (state.settings?.notifications?.notifyActiveWorkerComplete !== true) {
+    return null
+  }
+  const tab = selectFrontTab(state)
+  if (tab?.worktreeId !== workspaceId) {
+    return null
+  }
+  const host = readHost()
+  const activeHost = state.activeWorkspaceExecutionHostId
+  if (!host || (activeHost && activeHost !== host)) {
+    return null
+  }
+  return (tab.executionHostId ?? getKnownExecutionHostIdForWorktree(state, workspaceId)) === host
+    ? tab
+    : null
+}
 
 export function resolveNotificationTabOwner(
   state: WorktreeRuntimeOwnerState,
