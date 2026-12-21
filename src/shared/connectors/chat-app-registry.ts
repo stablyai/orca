@@ -40,7 +40,7 @@ export type ChatAppDescriptor = {
 export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
   slack: { source: 'slack', label: CONNECTOR_SOURCE_NAMES.slack, command: 'slack' },
   discord: { source: 'discord', label: CONNECTOR_SOURCE_NAMES.discord, command: null },
-  lark: { source: 'lark', label: CONNECTOR_SOURCE_NAMES.lark, command: null },
+  lark: { source: 'lark', label: CONNECTOR_SOURCE_NAMES.lark, command: 'lark' },
   telegram: { source: 'telegram', label: CONNECTOR_SOURCE_NAMES.telegram, command: null },
   imessage: {
     source: 'imessage',
@@ -51,9 +51,16 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage'] as const
+export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
+const LOCAL_CHAT_APP_SET: ReadonlySet<string> = new Set(LOCAL_CHAT_APP_SOURCES)
 
 export function isChatAppSource(value: string): value is ChatAppSource {
   return CHAT_APP_SET.has(value)
+}
+
+export function isLocalChatAppSource(value: string): value is LocalChatAppSource {
+  return LOCAL_CHAT_APP_SET.has(value)
 }
 
 /** Chat apps that currently expose a top-level `orca <command>` CLI. */

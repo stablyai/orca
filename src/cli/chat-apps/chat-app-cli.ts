@@ -1,5 +1,4 @@
-// Shared CLI engine for per-app chat commands (`orca slack`, `orca lark`, ...): parsing, dispatch, and errors.
-import { randomUUID } from 'node:crypto'
+// Shared CLI engine for per-app chat commands (`orca slack`, `orca lark`, ...): dispatch, attach, and errors.
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { isRefOf } from '../../shared/connector-place-names'
@@ -9,24 +8,18 @@ import {
   type ChatAppSource,
   type CoreChatVerb
 } from '../../shared/connectors/chat-app-registry'
-import { readTextOrFileFlag } from '../arguments/command-body-input'
-import {
-  getOptionalPositiveIntegerFlag,
-  getPresentNonBlankStringFlag,
-  getPresentStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   localFile,
   newPostId,
-  refuseForwardedShell,
   saveDownload,
   uploadArgs,
   uploadFile
 } from '../slack/slack-action-files'
+import { coreChatActionArgs, readMessageText, type CoreNonAttachVerb } from './chat-app-args'
 import {
   formatCoreActionResult,
   formatSaved,
@@ -37,18 +30,19 @@ import {
 } from './chat-app-format'
 
 export {
+  coreChatActionArgs,
   formatCoreActionResult,
   formatSaved,
+  readMessageText,
   refViewLine,
   type ActionResult,
+  type CoreNonAttachVerb,
   type MessageFile,
   type RefView
 }
 
 // The host retries an unavailable cloud itself, waiting out Retry-After.
 const ACT_TIMEOUT_MS = 180_000
-
-type MessageFileReader = (path: string, cwd: string) => Promise<string>
 
 export type ActResponse =
   | { ok: true; result: ActionResult }
@@ -61,8 +55,6 @@ export type ChatActParams = {
   ref?: string
   args: ConnectorActionArgs
 }
-
-export type CoreNonAttachVerb = Exclude<CoreChatVerb, 'attach'>
 
 export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
   readonly source: ChatAppSource
@@ -79,6 +71,7 @@ export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
     flags: HandlerContext['flags'],
     cwd: string
   ) => Promise<ConnectorActionArgs>
+  readonly attachMode?: 'direct-upload' | 'local-file'
   readonly attach?: CommandHandler
   readonly formatFindLine?: (view: RefView) => string
   readonly formatResult?: (verb: CoreChatVerb | ExtraVerb, result: ActionResult) => string
@@ -94,71 +87,6 @@ function isCoreChatVerb(verb: string): verb is CoreChatVerb {
 
 function isCoreNonAttachVerb(verb: string): verb is CoreNonAttachVerb {
   return verb !== 'attach' && isCoreChatVerb(verb)
-}
-
-/** A message's words from --text or --text-file <path|->; words that are only blanks post nothing. */
-export function readMessageText(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  required: true
-): Promise<string>
-export function readMessageText(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  required: boolean,
-  readFileInput?: MessageFileReader
-): Promise<string | undefined>
-export async function readMessageText(
-  flags: HandlerContext['flags'],
-  cwd: string,
-  required: boolean,
-  readFileInput?: MessageFileReader
-): Promise<string | undefined> {
-  const text = await readTextOrFileFlag(flags, cwd, 'text', required, readFileInput)
-  if (text !== undefined && !text.trim()) {
-    throw new RuntimeClientError('invalid_argument', 'The text is empty.')
-  }
-  return text
-}
-
-/** Shared argument parsing for core chat verbs. */
-export async function coreChatActionArgs(
-  verb: CoreNonAttachVerb,
-  flags: HandlerContext['flags'],
-  cwd: string
-): Promise<ConnectorActionArgs> {
-  switch (verb) {
-    case 'find': {
-      const workspace = getPresentNonBlankStringFlag(flags, 'workspace')
-      return workspace ? { workspace } : {}
-    }
-    case 'check':
-      return flags.get('join') === true ? { join: true } : {}
-    case 'read': {
-      const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-      const before = getPresentNonBlankStringFlag(flags, 'before')
-      const download = getPresentNonBlankStringFlag(flags, 'download')
-      if (download) {
-        refuseForwardedShell()
-      }
-      return {
-        ...(limit ? { limit } : {}),
-        ...(before ? { before } : {}),
-        ...(download ? { download, stream: true as const } : {})
-      }
-    }
-    case 'post':
-      return { text: await readMessageText(flags, cwd, true), postId: randomUUID() }
-    case 'react':
-      return {
-        emoji: getRequiredStringFlag(flags, 'emoji'),
-        ...(flags.get('remove') === true ? { remove: true as const } : {})
-      }
-    case 'edit':
-      return { text: await readMessageText(flags, cwd, true) }
-    case 'delete':
-      return {}
-  }
 }
 
 export function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
@@ -253,6 +181,39 @@ function directUploadAttach<ExtraVerb extends string>(
   }
 }
 
+function localFileAttach<ExtraVerb extends string>(
+  reg: ChatAppCliRegistration<ExtraVerb>
+): CommandHandler {
+  return async ({ flags, client, json, cwd }) => {
+    const sessionId = botSessionIdFor(reg.command)
+    const ref = getRequiredStringFlag(flags, 'ref')
+    refuseWrongSource(reg.source, ref)
+    const file = await localFile(cwd, getRequiredStringFlag(flags, 'file'))
+    const text = await readMessageText(flags, cwd, false)
+    const posted = await callChatAct(
+      client,
+      {
+        sessionId,
+        source: reg.source,
+        verb: 'attach',
+        ref,
+        args: {
+          filePath: file.path,
+          upload: { name: file.name, size: file.size },
+          ...(text ? { text } : {}),
+          postId: newPostId()
+        }
+      },
+      { command: reg.command, explainRefusal: reg.explainRefusal }
+    )
+    printResult(posted, json, (value) =>
+      reg.formatResult
+        ? reg.formatResult('attach', value)
+        : formatCoreActionResult('attach', value, { formatFindLine: reg.formatFindLine })
+    )
+  }
+}
+
 /** Creates command handlers for every core and native extra verb declared in a typed app registration. */
 export function createChatAppHandlers<ExtraVerb extends string = never>(
   reg: ChatAppCliRegistration<ExtraVerb>
@@ -300,7 +261,10 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
   }
   for (const verb of reg.verbs) {
     handlers[`${reg.command} ${verb}`] =
-      verb === 'attach' ? (reg.attach ?? directUploadAttach(reg)) : makeHandler(verb)
+      verb === 'attach'
+        ? (reg.attach ??
+          (reg.attachMode === 'local-file' ? localFileAttach(reg) : directUploadAttach(reg)))
+        : makeHandler(verb)
   }
   for (const verb of reg.extraVerbs ?? []) {
     handlers[`${reg.command} ${verb}`] = makeHandler(verb)
