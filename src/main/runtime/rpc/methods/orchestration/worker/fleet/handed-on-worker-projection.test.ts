@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  formatDispatchInspection,
-  type DispatchInspection
-} from '../../../../../../../shared/orchestration/orchestration-dispatch-inspection'
+import { z } from 'zod'
+import { formatDispatchInspection } from '../../../../../../../shared/orchestration/orchestration-dispatch-inspection'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../../../../../orchestration/db/dispatch-context/dispatch-circuit-breaker'
 import { subscribeWorkerDock } from '../../../../../orchestration/dock/worker-dock-stream'
@@ -12,6 +10,11 @@ import { projectWorkerFleet } from './worker-list-projection'
 import { exposeWorkerTerminalResource } from '../release/worker-terminal-resource-presentation'
 
 const NOW = Date.parse('2026-11-24T12:00:00Z')
+const dispatchInspection = z.object({
+  dispatch: z.object({ id: z.string(), task_id: z.string(), status: z.string() }).nullable(),
+  taskStatus: z.string().optional(),
+  next: z.string().optional()
+})
 let db: OrchestrationDb
 const harness = createOrchestrationRpcHarness()
 let ctx: ReturnType<typeof harness.setup>['ctx']
@@ -107,7 +110,7 @@ it('reconciles verified work published from the original chat without another di
       dispatch: { id: dispatchId, status: 'failed' },
       taskStatus: 'failed'
     })
-    const output = formatDispatchInspection(inspected as DispatchInspection)
+    const output = formatDispatchInspection(dispatchInspection.parse(inspected))
     expect(output).toContain('taskStatus=failed')
     expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
 
@@ -165,7 +168,7 @@ it('inspects a circuit-broken failure without offering another attempt', async (
     dispatch: { id: dispatch.id, status: 'circuit_broken' },
     taskStatus: 'failed'
   })
-  const output = formatDispatchInspection(inspected as DispatchInspection)
+  const output = formatDispatchInspection(dispatchInspection.parse(inspected))
   expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
   expect(output).toContain('report the blocker to the user')
   expect(output).not.toContain('use the follow-up action')
