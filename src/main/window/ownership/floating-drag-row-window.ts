@@ -31,6 +31,7 @@ type FloatingRow = {
   shown: boolean
   refused: boolean
   heardAt: number
+  heartbeat?: ReturnType<typeof setInterval>
 }
 
 // One pointer, so at most one floating row across every window.
@@ -46,9 +47,26 @@ function send(target: WebContents, event: FloatingRowEvent): void {
 function setShown(current: FloatingRow, shown: boolean): void {
   if (current.shown !== shown) {
     current.shown = shown
+    clearInterval(current.heartbeat)
+    if (shown) {
+      current.heardAt = Date.now()
+      current.heartbeat = setInterval(checkPage, PING_INTERVAL_MS)
+    }
     for (const listener of shownListeners) {
       listener()
     }
+  }
+}
+
+/** Main keeps the time: a covered page's own timers are slowed, but it still answers a message. */
+function checkPage(): void {
+  if (!row) {
+    return
+  }
+  if (Date.now() - row.heardAt > SILENCE_LIMIT_MS) {
+    closeRow()
+  } else {
+    send(row.source, { type: 'ping' })
   }
 }
 
@@ -124,17 +142,6 @@ export function adoptFloatingDragRow(source: WebContents, window: BrowserWindow)
       closeRow()
     }
   }
-  // Main keeps the time: a covered page's own timers are slowed, but it still answers a message.
-  const timer = setInterval(() => {
-    if (!row?.shown) {
-      return
-    }
-    if (Date.now() - row.heardAt > SILENCE_LIMIT_MS) {
-      closeRow()
-    } else {
-      send(source, { type: 'ping' })
-    }
-  }, PING_INTERVAL_MS)
   source.on('did-start-navigation', onSourceNavigation)
   source.once('render-process-gone', closeRow)
   source.once('destroyed', closeRow)
@@ -146,7 +153,6 @@ export function adoptFloatingDragRow(source: WebContents, window: BrowserWindow)
     refused: false,
     heardAt: Date.now(),
     detach: () => {
-      clearInterval(timer)
       source.off('did-start-navigation', onSourceNavigation)
       source.off('render-process-gone', closeRow)
       source.off('destroyed', closeRow)
@@ -162,7 +168,6 @@ function placeRow(current: FloatingRow, placement: FloatingRowPlacement): void {
   if (current.shown) {
     return
   }
-  current.heardAt = Date.now()
   if (!isBackgroundLaunch()) {
     current.window.showInactive()
   }

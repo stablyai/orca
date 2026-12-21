@@ -61,7 +61,11 @@ function appWindow(kind: AppWindowKind) {
 
 /** Has no setVisibleOnAllWorkspaces on purpose: calling it hides Orca's Dock icon, so it must throw here. */
 function rowWindow() {
-  const state = { destroyed: false, visible: false, bounds: null as unknown }
+  const state: { destroyed: boolean; visible: boolean; bounds: unknown } = {
+    destroyed: false,
+    visible: false,
+    bounds: null
+  }
   const window = Object.assign(new EventEmitter(), {
     webContents: Object.assign(new EventEmitter(), {
       setWindowOpenHandler: () => {},
