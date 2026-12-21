@@ -12,12 +12,34 @@ export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentD
 // Keep the consent surfaces off until all execution hosts can enforce admission.
 export const AGENT_HOOK_CONSENT_ACTIVE = false
 
-/** Version 1 came from builds that still installed by default, so it proves nothing. */
+export type AgentHookAdmissionPhase = 'waiting' | 'awaiting_launch' | 'settled'
+
+/** Versions 1 and 2 came from earlier builds and follow main's automatic behavior. */
 export type AgentHookAdmission =
   | { version: 1; state: 'candidate' | 'new' }
   | { version: 2; state: 'new' }
+  | { version: 3; phase: AgentHookAdmissionPhase }
 
-export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
+export const AGENT_HOOK_BIRTH_ADMISSION = { version: 3, phase: 'waiting' } as const
+
+export function parseAgentHookAdmission(
+  value: unknown
+): { version: 3; phase: AgentHookAdmissionPhase } | undefined {
+  if (value === null || typeof value !== 'object') {
+    return undefined
+  }
+  const phase: unknown = Reflect.get(value, 'phase')
+  return Reflect.get(value, 'version') === 3 &&
+    (phase === 'waiting' || phase === 'awaiting_launch' || phase === 'settled')
+    ? { version: 3, phase }
+    : undefined
+}
+
+export function readAgentHookAdmissionPhase(
+  settings: ConsentSettings
+): AgentHookAdmissionPhase | null {
+  return parseAgentHookAdmission(settings?.agentHookAdmission)?.phase ?? null
+}
 
 /** The whole-computer answer: never ask again, or install for every agent including ones added later. */
 export type AgentHookPrompt = 'never' | 'all'
@@ -74,7 +96,10 @@ export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
   settings: T,
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined }) {
-  if (!settings || !isAgentHookConsentProfile(settings, active)) {
+  if (
+    !settings ||
+    (!isAgentHookConsentProfile(settings, active) && readAgentHookAdmissionPhase(settings) === null)
+  ) {
     return settings
   }
   return { ...settings, agentHookAdmission: undefined }
@@ -154,11 +179,14 @@ export function parseAgentHookRoute(
 ): Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission' | 'agentHookPrompt'> {
   const settings: ConsentSettings = value !== null && typeof value === 'object' ? value : null
   const admission = settings?.agentHookAdmission
+  const v3Admission = parseAgentHookAdmission(admission)
   const prompt = readAgentHookPrompt(settings)
   return {
-    ...(admission?.version === 2 && admission.state === 'new'
-      ? { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
-      : {}),
+    ...(v3Admission
+      ? { agentHookAdmission: v3Admission }
+      : admission?.version === 2 && admission.state === 'new'
+        ? { agentHookAdmission: { version: 2, state: 'new' } as const }
+        : {}),
     ...(prompt ? { agentHookPrompt: prompt } : {})
   }
 }

@@ -49,6 +49,23 @@ it('fits omitted low priority entries back into tail-removal slack in their orig
   ])
 })
 
+it('prefers displaced user directories over low-priority seeds when refilling tail-removal slack', () => {
+  const segments = ['C:/tools', 'x'.repeat(100), 'C:/user', 'C:/seed']
+  const lowPriorityKeys = new Set(['C:/seed'].map(normalizeWindowsPathSegmentKey))
+  expect(fitWindowsPathSegments(segments, { maxChars: 17, lowPriorityKeys })).toEqual([
+    'C:/tools',
+    'C:/user'
+  ])
+  expect(fitWindowsPathSegments(segments, { maxChars: 24, lowPriorityKeys })).toEqual([
+    'C:/tools',
+    'C:/user',
+    'C:/seed'
+  ])
+  expect(
+    fitWindowsPathSegments(['C:/tools', 'x'.repeat(100), 'C:/user'], { maxChars: 17 })
+  ).toEqual(['C:/tools', 'C:/user'])
+})
+
 it('allows only a matching leading PTY launcher prefix within the final ceiling', () => {
   const base = `C:/user;${'x'.repeat(30_712)}`
   const path = `C:/Orca/bin;${base}`

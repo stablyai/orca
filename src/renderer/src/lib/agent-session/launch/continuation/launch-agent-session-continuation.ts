@@ -1,4 +1,5 @@
 import {
+  notifyContextNotSent,
   notifyDeliveryFailed,
   notifyDeliveryUnconfirmed,
   notifyStartUnconfirmed
@@ -136,7 +137,7 @@ export async function launchAgentSessionContinuation({
   chatSessionOptions,
   agentArgs,
   replacedSessionId
-}: LaunchAgentSessionContinuationArgs): Promise<boolean | 'unconfirmed'> {
+}: LaunchAgentSessionContinuationArgs): Promise<boolean | 'unconfirmed' | 'context-not-sent'> {
   const label = getAgentLabel(agent)
   // Blind PTY writes do not prove prompt delivery; claiming success can hide a lost handoff (#22479).
   let deliveryUnconfirmed = false
@@ -208,7 +209,9 @@ export async function launchAgentSessionContinuation({
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
   // Once a destination is lost, neither a retry nor a later prompt may revive this launch.
   let cancelled = false
-  let cancelledCreateRetry = false
+  const handoffReceipt = validateDestination
+    ? { createUnconfirmed: false, contextNotSent: false }
+    : undefined
   const canOpen = validateDestination
     ? () => {
         cancelled ||= signal?.aborted || !validateDestination(executionHostId)
@@ -227,9 +230,7 @@ export async function launchAgentSessionContinuation({
           }) !== false
       : undefined,
     canOpenAfterAdmission: canOpen,
-    onCancelledCreateRetry: () => {
-      cancelledCreateRetry = true
-    }
+    handoffReceipt
   })
   if (!result || 'refused' in result) {
     return false
@@ -257,12 +258,15 @@ export async function launchAgentSessionContinuation({
   ) {
     const settled = await settleAgentTabLaunch(result)
     if (settled.kind === 'cancelled' || settled.kind === 'failed') {
-      // Older hosts cannot look up a lost reply safely. Even a lookup can race the original request.
-      if (cancelledCreateRetry) {
+      if (handoffReceipt?.createUnconfirmed) {
         notifyStartUnconfirmed(label, workspaceName, prompt)
         return 'unconfirmed'
       }
       return false
+    }
+    if (handoffReceipt?.contextNotSent) {
+      notifyContextNotSent(label, workspaceName, prompt)
+      return 'context-not-sent'
     }
     if (settled.kind === 'structured') {
       adoptContinuedHome(settled.sessionId)

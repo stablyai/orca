@@ -58,10 +58,15 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   selectWorktree?: boolean
 }
 
+export type HandoffReceipt = {
+  createUnconfirmed: boolean
+  contextNotSent: boolean
+}
+
 export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionTerminalArgs & {
   environmentId: string | null
   isCancelled?: () => boolean
-  onCancelledCreateRetry?: () => void
+  handoffReceipt?: HandoffReceipt
 }
 
 export type CreatedWebRuntimeSessionTerminal = {

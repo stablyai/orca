@@ -188,7 +188,7 @@ function openAgentInNewTab(
     const webHostDelivery = launchAgentInWebHostTab({
       agent,
       worktreeId,
-      onCancelledCreateRetry: args.onCancelledCreateRetry,
+      handoffReceipt: args.handoffReceipt,
       isCancelled: canOpenAfterAdmission ? () => !canOpenAfterAdmission() : undefined,
       environmentId: runtimeEnvironmentId,
       workspaceExecutionHostId: args.workspaceExecutionHostId,

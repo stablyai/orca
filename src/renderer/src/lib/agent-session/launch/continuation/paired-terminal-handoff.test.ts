@@ -15,6 +15,13 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapabilities: capabilities,
   runtimeEnvironmentSupportsCapability: supports
 }))
+vi.mock(
+  import('@/runtime/agent-launch-settings/agent-launch-settings-transport'),
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    readHostAgentStartupSettings: async () => ({})
+  })
+)
 vi.mock('../inventory/host-chat-program-acquisition', () => ({
   acquireAgentLaunchChoices: async () => ({ detected: ['codex'], offered: ['codex'] })
 }))
@@ -34,11 +41,15 @@ it.each([
   ['lost during preparation', false, 0],
   ['lost during negotiation', false, 0],
   ['cancelled before dispatch', false, 0],
-  ['cancelled after dispatch', true, 1],
+  ['cancelled after dispatch', 'context-not-sent', 1],
+  ['lost after creation', 'context-not-sent', 1],
   ['lost after a dropped request', 'unconfirmed', 0],
   ['lost after a dropped request on an older host', 'unconfirmed', 0],
   ['lost after a dropped reply on an older host', 'unconfirmed', 1],
   ['available after a dropped request', true, 1],
+  ['available after a dropped request and final lost response', 'unconfirmed', 1],
+  ['available with a lost legacy response', 'unconfirmed', 1],
+  ['available but refused', false, 0],
   ['still available', true, 1]
 ] as const)(
   'settles a paired handoff only after terminal creation when the destination is %s',
@@ -98,6 +109,10 @@ it.each([
         return { ok: true, result: entry.status }
       }
       if (method === 'terminal.createAgentSession') {
+        if (destination.includes('legacy') || destination.includes('refused')) {
+          const code = destination.includes('legacy') ? 'method_not_found' : 'permission_denied'
+          return { ok: false, error: { code, message: code } }
+        }
         if (!dropped && destination.includes('dropped request')) {
           dropped = true
           available = !destination.startsWith('lost')
@@ -112,6 +127,12 @@ it.each([
           }
         }
         terminals.add(id)
+        if (destination === 'lost after creation') {
+          available = false
+        }
+        if (destination.includes('final lost response')) {
+          throw new Error('Lost final response')
+        }
         if (destination.includes('dropped reply') && !recovered) {
           available = false
           throw new Error('Lost create response')
@@ -122,6 +143,9 @@ it.each([
         }
       } else if (method === 'session.tabs.createTerminal') {
         terminals.add('legacy')
+        if (destination.includes('lost legacy response')) {
+          throw new Error('Lost legacy response')
+        }
       }
       return { ok: true, result: { terminal: {} } }
     }

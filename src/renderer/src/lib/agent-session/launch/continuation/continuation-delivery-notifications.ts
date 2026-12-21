@@ -12,6 +12,17 @@ export function notifyStartUnconfirmed(label: string, workspaceName: string, pro
   )
 }
 
+export function notifyContextNotSent(agent: string, workspace: string, prompt: string): void {
+  toast.warning(
+    translate(
+      'components.agentSessionContinuation.contextNotSent',
+      '{{agent}} started in {{workspace}}, but the context was not sent. Copy the prompt and paste it into the new terminal in that workspace.',
+      { agent, workspace }
+    ),
+    copyPromptToastAction(prompt)
+  )
+}
+
 export function notifyDeliveryFailed(agentLabel: string, prompt: string): void {
   toast.error(
     translate(

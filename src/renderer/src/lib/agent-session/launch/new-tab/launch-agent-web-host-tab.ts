@@ -17,7 +17,10 @@ import { toast } from 'sonner'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { completeWebHostAgentLaunch } from '@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion'
 import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-terminals/creation/web-runtime-created-agent-prompt-delivery'
-import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
+import type {
+  HandoffReceipt,
+  CreateWebRuntimeSessionTerminalOnHostArgs
+} from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import {
   planLaunchAgentStartupPrompt,
   planHostedAgentPrompt,
@@ -57,7 +60,7 @@ export async function launchAgentInWebHostTab(args: {
   onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
-  onCancelledCreateRetry?: () => void
+  handoffReceipt?: HandoffReceipt
 }): Promise<{ delivered: boolean; failureNotified: boolean } & AgentTerminalLaunchCompletion> {
   const {
     agent,
@@ -116,7 +119,7 @@ export async function launchAgentInWebHostTab(args: {
     launch = {
       worktreeId,
       environmentId,
-      onCancelledCreateRetry: args.onCancelledCreateRetry,
+      handoffReceipt: args.handoffReceipt,
       isCancelled: args.isCancelled,
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       targetGroupId: groupId,
@@ -245,15 +248,25 @@ export async function launchAgentInWebHostTab(args: {
     return { delivered: false, failureNotified: false, outcome: { status: 'failed', message: '' } }
   }
   const created = await createWebRuntimeSessionTerminalResult(launch)
-  if (args.isCancelled?.()) {
+  const receipt = args.handoffReceipt
+  if (created.outcome.status === 'failed' && receipt?.createUnconfirmed) {
     return { delivered: false, failureNotified: false, outcome: created.outcome }
+  }
+  const canDeliver = (): boolean => {
+    if (!args.isCancelled?.()) {
+      return true
+    }
+    if (receipt && created.outcome.status === 'created' && startup.pasteDraftAfterLaunch !== null) {
+      receipt.contextNotSent = true
+    }
+    return false
   }
   const promptDelivered =
     hasPrompt &&
-    !args.isCancelled?.() &&
+    canDeliver() &&
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
-      beforePaste: () => !args.isCancelled?.(),
+      beforePaste: canDeliver,
       onUnconfirmedDelivery: args.onPromptDeliveryUnconfirmed,
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))

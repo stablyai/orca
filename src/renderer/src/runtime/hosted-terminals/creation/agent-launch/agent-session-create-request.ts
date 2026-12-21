@@ -18,6 +18,10 @@ import {
 import { toRuntimeWorktreeSelector } from '../../../rpc/targets/runtime-worktree-selector'
 import type { captureRuntimeEnvironmentCall } from '../../../web-session-tabs-sync/identity/web-runtime-session-environment'
 
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '../../../rpc/calls/runtime-rpc-result'
 import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '../terminal-create-contracts'
 
 type AgentCreateCall =
@@ -29,8 +33,8 @@ export function guardAgentCreate(
   environmentId: string,
   {
     isCancelled,
-    onCancelledCreateRetry
-  }: Pick<CreateWebRuntimeSessionTerminalOnHostArgs, 'isCancelled' | 'onCancelledCreateRetry'>
+    handoffReceipt
+  }: Pick<CreateWebRuntimeSessionTerminalOnHostArgs, 'isCancelled' | 'handoffReceipt'>
 ) {
   let dispatchedId: string | undefined
   return async (request: AgentCreateCall & { timeoutMs: number }) => {
@@ -38,14 +42,29 @@ export function guardAgentCreate(
       if (request.method === 'terminal.createAgentSession') {
         dispatchedId = request.params.clientOperationId
       }
-      return call(request)
+      try {
+        const response = await call(request)
+        if (handoffReceipt) {
+          handoffReceipt.createUnconfirmed = false
+        }
+        return response
+      } catch (error) {
+        // A pre-dispatch stop cannot resolve a previous attempt whose reply was lost.
+        if (
+          handoffReceipt &&
+          !(error instanceof RuntimeConnectionChangedBeforeSendError) &&
+          !(error instanceof Error && error.name === 'AbortError')
+        ) {
+          handoffReceipt.createUnconfirmed = !(error instanceof RuntimeRpcCallError)
+        }
+        throw error
+      }
     }
     // A lost request and a lost reply look alike. Only the host knows whether it accepted the ID.
     if (
       request.method === 'terminal.createAgentSession' &&
       request.params.clientOperationId === dispatchedId
     ) {
-      onCancelledCreateRetry?.()
       if (
         await runtimeEnvironmentSupportsCapability(
           environmentId,

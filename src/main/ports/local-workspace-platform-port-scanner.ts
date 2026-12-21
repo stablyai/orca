@@ -131,14 +131,19 @@ async function dispatchPlatformListeningPortScan(
   throw new Error(`Port scanning is not supported on ${process.platform}`)
 }
 
+let darwinAttributionFailed = false
+
 async function scanDarwinLsofPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
-  const listeners = options.requireMetadata
-    ? null
-    : await runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(
-        () => null
-      )
+  const readFallback = () =>
+    runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(() => null)
+  const deferFallback =
+    !options.requireMetadata &&
+    options.deadline === undefined &&
+    !darwinAttributionFailed &&
+    (process.env.ORCA_MACOS_DEFER_PORT_NETSTAT ?? '1') === '1'
+  let listeners = options.requireMetadata || deferFallback ? null : await readFallback()
   try {
     const { stdout, spawnMs } = await runPortScanCommand(
       '/usr/sbin/lsof',
@@ -171,10 +176,20 @@ async function scanDarwinLsofPorts(
       metadataAvailable: true
     }
   } catch (error) {
-    if (options.requireMetadata || !listeners) {
+    if (deferFallback) {
+      // After any attribution failure, prefetch the fallback again for the rest of this session.
+      darwinAttributionFailed = true
+      listeners = await readFallback()
+    }
+    if (!listeners) {
       throw error
     }
-    return { ports: parseDarwinNetstatListeners(listeners.stdout), metadataAvailable: false }
+    try {
+      return { ports: parseDarwinNetstatListeners(listeners.stdout), metadataAvailable: false }
+    } catch (parseError) {
+      // A malformed deferred reply must not mask an attribution timeout and skip backoff.
+      throw deferFallback ? error : parseError
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import type { HandoffReceipt } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import type { AgentSessionLaunchRequest } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
@@ -62,7 +63,7 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   ) => boolean | void
   /** Recheck a delayed launch without repeating the workspace reveal. */
   canOpenAfterAdmission?: () => boolean
-  onCancelledCreateRetry?: () => void
+  handoffReceipt?: HandoffReceipt
   /** Opens instead of this agent's terminal when the host declines its structured chat. */
   onStructuredHostDeclined?: () => StructuredLaunchTerminal
 }
