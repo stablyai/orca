@@ -18,6 +18,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
 import { nixConfigurationPackage } from './agent-cli-nix-configuration'
@@ -111,7 +112,7 @@ export async function findOwnAgentCli(
   // ACP chats also search their installers' folders after PATH.
   const command = spec?.command ?? agent
   const pathEnv = [
-    env.PATH ?? env.Path,
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     ...(spec?.installDirectories({ env, homePath: homePath ?? homedir() }) ?? [])
   ]
     .filter(Boolean)
@@ -161,7 +162,11 @@ export async function findOwnAgentCli(
           program,
           realPath,
           // The PATH the command was found on, as the lookup falls back to Orca's own.
-          effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
+          effectivePathEnv ??
+            readWindowsDiscoveryPath(process.env) ??
+            process.env.PATH ??
+            process.env.Path ??
+            ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
   return {

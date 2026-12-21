@@ -273,6 +273,7 @@ export async function beginSubmissionHandover(
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {
+            await rideAlong.uncertain()
             await resolveHandover(
               { ...ctx, fence: ctx.record()?.lease.runtimeFence ?? ctx.fence },
               clientMessageId,
