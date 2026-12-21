@@ -31,8 +31,13 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
     }
     const prev = previousFloor ?? this.getDriver(ptyId)
     const currentMode = this.getMobileDisplayMode(ptyId)
-    // A deliberate mobile gesture clears desktop mode so phone-fit can reclaim the PTY (docs/mobile-presence-lock.md).
-    if (prev.kind === 'desktop' || currentMode === 'desktop') {
+    const pinnedDesktop = this.mobileDisplayModes.get(ptyId) === 'desktop'
+    // Mobile input clears temporary desktop holds and passive defaults while preserving explicit width choices.
+    if (pinnedDesktop) {
+      if (this.layouts.get(ptyId)?.kind === 'phone') {
+        await this.applyMobileDisplayMode(ptyId)
+      }
+    } else if (prev.kind === 'desktop' || currentMode === 'desktop') {
       if (currentMode === 'desktop') {
         this.setMobileDisplayMode(ptyId, 'auto')
       }
