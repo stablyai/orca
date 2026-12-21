@@ -4,7 +4,8 @@ import type { AppState } from '@/store/types'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type {
   ClaudeSessionAccount,
-  ClaudeSessionMoveResult
+  ClaudeSessionMoveResult,
+  ClaudeSessionTerminal
 } from '../../../../../../shared/agent-accounts/claude/claude-session-move'
 import { isWslLane, localClaudePanes, type LocalClaudePane } from './claude-pane-inventory'
 
@@ -58,6 +59,7 @@ export function moveClaudePaneToAccount(args: {
   accountId: string | null
   stopWork?: boolean
   sessionId: string
+  terminal: ClaudeSessionTerminal
 }): Promise<ClaudeSessionMoveResult> {
   return callRuntimeRpc<ClaudeSessionMoveResult>(
     { kind: 'local' },
@@ -66,7 +68,8 @@ export function moveClaudePaneToAccount(args: {
       paneKey: args.paneKey,
       accountId: args.accountId,
       ...(args.stopWork ? { stopWork: true } : {}),
-      sessionId: args.sessionId
+      sessionId: args.sessionId,
+      terminal: args.terminal
     },
     { timeoutMs: MOVE_TIMEOUT_MS }
   )
