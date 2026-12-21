@@ -114,11 +114,9 @@ export class RuntimeRpcCallQueuePool {
     // Capped reads can fill the backlog while leaving slots free. A call that starts immediately
     // needs no waiting slot, but still counts toward the retained byte limit.
     const immediate =
-      queueKey === selector &&
-      !background &&
-      current !== undefined &&
-      current.active < current.concurrency &&
-      current.reads.allows(read)
+      (current?.active ?? 0) < (current?.concurrency ?? this.concurrency) &&
+      (!background || (current?.backgroundActive ?? 0) < this.backgroundConcurrency) &&
+      (!current || current.reads.allows(read))
     if (!immediate && this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
