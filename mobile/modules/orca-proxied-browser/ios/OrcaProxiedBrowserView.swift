@@ -147,8 +147,13 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
     let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-    // WebKit loads a local address past the proxy, on the phone itself, so the host streams that page instead.
-    if let url = navigationAction.request.url, ProxiedBrowserLocalDestination.bypassesProxy(url) {
+    // WebKit loads a local address past the proxy, on the phone itself, so the host streams that page instead. On the
+    // phone's network only loopback goes to the host: a private-network address is the phone's to reach.
+    if let url = navigationAction.request.url,
+      direct
+        ? ProxiedBrowserLocalDestination.isLoopback(url)
+        : ProxiedBrowserLocalDestination.bypassesProxy(url)
+    {
       if mainFrame {
         decisionHandler(.cancel)
         // The handoff carries only the URL, so a form post would arrive at the host as a plain GET.
@@ -194,8 +199,12 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     _ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse,
     newRequest request: URLRequest, decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void
   ) {
-    let local = request.url.map(ProxiedBrowserLocalDestination.bypassesProxy) ?? true
-    decisionHandler(local ? .cancel : .allow)
+    // On the phone's network the download already travels there, so only a proxied view refuses.
+    guard let url = request.url else {
+      decisionHandler(.cancel)
+      return
+    }
+    decisionHandler(!direct && ProxiedBrowserLocalDestination.bypassesProxy(url) ? .cancel : .allow)
   }
 
   func download(

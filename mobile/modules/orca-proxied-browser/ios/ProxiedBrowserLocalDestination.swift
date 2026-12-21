@@ -6,13 +6,7 @@ import WebKit
 /// proxied view would load them on the phone itself. Same rule as proxy-bypassed-url.ts on the JavaScript side.
 enum ProxiedBrowserLocalDestination {
   static func bypassesProxy(_ url: URL) -> Bool {
-    guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-      var host = url.host?.lowercased()
-    else { return false }
-    host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-    if host.hasSuffix(".") {
-      host.removeLast()
-    }
+    guard let host = webHost(url) else { return false }
     if host == "localhost" || host.hasSuffix(".localhost") {
       return true
     }
@@ -28,6 +22,33 @@ enum ProxiedBrowserLocalDestination {
         || (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80)
     }
     return false
+  }
+
+  /// A loopback address names a service on the host. On the phone's own network it would reach the phone itself, so
+  /// even a direct view hands it to the host; private-network addresses stay with the phone's network.
+  static func isLoopback(_ url: URL) -> Bool {
+    guard let host = webHost(url) else { return false }
+    if host == "localhost" || host.hasSuffix(".localhost") {
+      return true
+    }
+    if let address = IPv4Address(host) {
+      return address.isLoopback || address == .any
+    }
+    if let address = IPv6Address(host) {
+      return address.isLoopback || address == .any || (address.asIPv4?.isLoopback ?? false)
+    }
+    return false
+  }
+
+  private static func webHost(_ url: URL) -> String? {
+    guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+      var host = url.host?.lowercased()
+    else { return nil }
+    host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+    if host.hasSuffix(".") {
+      host.removeLast()
+    }
+    return host
   }
 
   // Subresources never reach the navigation delegate, so a content rule list blocks the same addresses for them.
