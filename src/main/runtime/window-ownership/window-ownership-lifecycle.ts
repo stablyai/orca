@@ -32,6 +32,7 @@ export function applyRestoreReserveToState(
   state.claimByItem.clear()
   state.viewsByWindow.clear()
   state.applied.clear()
+  state.claimByWorkspace.clear()
   state.appliedGroups.clear()
   state.windowNumberByKey.clear()
   state.parentWindowKeyByWindow.clear()
@@ -50,7 +51,12 @@ export function applyRestoreReserveToState(
     return
   }
   const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-  const { roots, desired } = planWindowMembership(windowClaims, membershipInput, state)
+  const { roots, desired, claimByWorkspace } = planWindowMembership(
+    windowClaims,
+    membershipInput,
+    state
+  )
+  state.claimByWorkspace = claimByWorkspace
   state.syncParentWindowKeys(roots)
   state.applied = desired
   // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
@@ -106,9 +112,10 @@ export function reconcileNewProjectWorkspacesSync(
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const { desired } = planWindowMembership(pruned.windows, membershipInput, state)
+  const { desired, claimByWorkspace } = planWindowMembership(pruned.windows, membershipInput, state)
   const diff = diffWorkspaceOwners(state.applied, desired)
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
+  state.rememberAppliedClaims(claimByWorkspace, diff)
   const hasRemainingLiveChange =
     diff.changes.length > committedCount &&
     diff.changes.some(
@@ -239,11 +246,16 @@ export async function runMembershipReconcile(params: {
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const { roots, desired } = planWindowMembership(pruned.windows, membershipInput, state)
+  const { roots, desired, claimByWorkspace } = planWindowMembership(
+    pruned.windows,
+    membershipInput,
+    state
+  )
   const parentChanged = state.syncParentWindowKeys(roots)
   const diff = diffWorkspaceOwners(state.applied, desired)
   // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
+  state.rememberAppliedClaims(claimByWorkspace, diff)
   const hasRemainingLiveChange =
     diff.changes.length > committedImmediate &&
     diff.changes.some(

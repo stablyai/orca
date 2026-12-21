@@ -345,7 +345,12 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     const deferredScan = new Promise<{ worktrees: Worktree[] }>((resolve) => {
       resolveScan = resolve
     })
-    const scannedRows = [row(WS_1), row(WS_2)]
+    const sibling: WindowClaim = {
+      kind: 'workspace',
+      hostId: HOST,
+      workspaceKey: 'repo-a::/tmp/ws-3'
+    }
+    const scannedRows = [row(WS_1), row(WS_2), row(sibling.workspaceKey)]
     let cachedWorktrees: { worktrees: Worktree[] } | undefined
     vi.spyOn(runtime, 'listResolvedWorktrees').mockImplementation(async () => {
       const result = await deferredScan
@@ -382,8 +387,8 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
 
     cachedWorktrees = { worktrees: scannedRows }
-    const parent = await runtime.windowOwnership.claim(
-      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+    const parent = await runtime.windowOwnership.claimBatch(
+      [{ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }, sibling],
       'new-window',
       { cause: 'user' }
     )
@@ -391,6 +396,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     const parentKey = parent.ok ? parent.windowKey : ''
     expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(parentKey)
     cachedWorktrees = undefined
+    await runtime.windowOwnership.release(parentKey, sibling)
     await runtime.windowOwnership.reconcileMembershipNow()
     expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(parentKey)
 
