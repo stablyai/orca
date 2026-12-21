@@ -2,8 +2,6 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   parseOrcaChatLink,
   type OrcaChatLink
@@ -78,7 +76,7 @@ async function openOn(
       }
     )
     if (result.kind === 'opened' && link.message) {
-      if (isBotGroupMemberSession(parseOrcaSessionAddress(link.address))) {
+      if (result.tab.room) {
         // A group's member opens as the group's room, which cannot scroll to the member's own message.
         toast.info(
           translate('nativeChat.linkedMessageMissing', "Couldn't find that message."),
