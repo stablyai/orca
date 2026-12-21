@@ -42,6 +42,7 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import * as claudeVersions from '../../claude/cli-capabilities/claude-hook-event-versions'
+import * as loginShellEnv from '../../startup/shell-environment/login-shell-environment'
 import { claudeHookService } from '../../claude/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { grokHookService } from '../../grok/hook-service'
@@ -507,6 +508,10 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     expect(installClaudeAgentView(join(defaultClaude, 'settings.json'))).toBe(true)
 
     // Clean default-only install: main's remover clears hooks + Agent View and verification confirms gone.
+    vi.spyOn(loginShellEnv, 'captureLoginShellEnvironment').mockResolvedValueOnce({
+      status: 'captured',
+      env: {}
+    })
     const defaultClean = await cleanupManagedAgentHooks({ agents: ['claude'] })
     expect(defaultClean.pendingAgents).toEqual(['claude'])
     expect(defaultClean.removedAgents).toEqual(['claude'])
@@ -570,6 +575,91 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     expect(viewLeftover.failedAgents).toEqual(['claude'])
     expect(viewLeftover.statuses[0]?.detail).toMatch(/Agent View/i)
     expect(readFileSync(brokenMarkerPath, 'utf8')).toBe('{ broken marker')
+  })
+
+  it('keeps Claude unresolved when hooks remain in standard ~/.claude under a CLAUDE_CONFIG_DIR override or login-shell env is unknown', async () => {
+    const standardClaude = join(testHome, '.claude')
+    mkdirSync(standardClaude, { recursive: true })
+    expect(claudeHookService.install().state).toBe('installed')
+    const standardSettingsPath = join(standardClaude, 'settings.json')
+    const standardBefore = readFileSync(standardSettingsPath, 'utf8')
+
+    // Point CLAUDE_CONFIG_DIR at a clean override; standard ~/.claude still holds Orca hooks.
+    process.env.CLAUDE_CONFIG_DIR = join(testHome, 'clean-override')
+    const capturedSpy = vi
+      .spyOn(loginShellEnv, 'captureLoginShellEnvironment')
+      .mockResolvedValue({ status: 'captured', env: {} })
+    const standardLeftover = await cleanupManagedAgentHooks({ agents: ['claude'] })
+    capturedSpy.mockRestore()
+    expect(standardLeftover.removedAgents).toEqual([])
+    expect(standardLeftover.failedAgents).toEqual(['claude'])
+    expect(standardLeftover.statuses[0]).toMatchObject({
+      state: 'installed',
+      managedHooksPresent: true
+    })
+    expect(standardLeftover.statuses[0]?.detail).toMatch(/~\/\.claude/)
+    expect(readFileSync(standardSettingsPath, 'utf8')).toBe(standardBefore)
+
+    // Even when every local Claude home is clean, an empty login-shell cache or discovery error stays unresolved.
+    rmSync(standardSettingsPath, { force: true })
+    const uncapturedLoginEnv = await cleanupManagedAgentHooks({ agents: ['claude'] })
+    expect(uncapturedLoginEnv.removedAgents).toEqual([])
+    expect(uncapturedLoginEnv.failedAgents).toEqual(['claude'])
+    expect(uncapturedLoginEnv.statuses[0]?.state).toBe('error')
+
+    vi.spyOn(loginShellEnv, 'captureLoginShellEnvironment').mockRejectedValueOnce(
+      new Error('login shell discovery failed')
+    )
+    const erroredLoginEnv = await cleanupManagedAgentHooks({ agents: ['claude'] })
+    expect(erroredLoginEnv.removedAgents).toEqual([])
+    expect(erroredLoginEnv.failedAgents).toEqual(['claude'])
+    expect(erroredLoginEnv.statuses[0]?.state).toBe('error')
+  })
+
+  it('keeps Claude unresolved when an Orca Agent View binding is shadowed or an uncleaned ownership marker remains', async () => {
+    const shadowedCustom = join(testHome, 'shadowed-view ')
+    mkdirSync(shadowedCustom, { recursive: true })
+    expect(installClaudeAgentView(join(shadowedCustom, 'settings.json'))).toBe(true)
+
+    // Append a Chat null override for the same chord so the effective chord reader sees null.
+    const keybindingsPath = join(shadowedCustom, 'keybindings.json')
+    const parsed = JSON.parse(readFileSync(keybindingsPath, 'utf8')) as {
+      bindings: { context: string; bindings: Record<string, string | null> }[]
+    }
+    const installedChord = Object.keys(parsed.bindings[0]?.bindings ?? {})[0]
+    expect(installedChord).toBeTruthy()
+    parsed.bindings.push({ context: 'Chat', bindings: { [installedChord!]: null } })
+    writeFileSync(keybindingsPath, JSON.stringify(parsed, null, 2), 'utf8')
+
+    const capturedSpy = vi
+      .spyOn(loginShellEnv, 'captureLoginShellEnvironment')
+      .mockResolvedValue({ status: 'captured', env: {} })
+    const shadowedResult = await cleanupManagedAgentHooks({
+      agents: ['claude'],
+      launchSettings: { agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: shadowedCustom } } }
+    })
+    expect(shadowedResult.removedAgents).toEqual([])
+    expect(shadowedResult.failedAgents).toEqual(['claude'])
+    expect(shadowedResult.statuses[0]).toMatchObject({
+      state: 'installed',
+      managedHooksPresent: true
+    })
+    expect(shadowedResult.statuses[0]?.detail).toMatch(/Agent View.*custom CLAUDE_CONFIG_DIR/i)
+
+    // Removing keybindings.json still leaves the uncleaned ownership marker unresolved.
+    rmSync(keybindingsPath, { force: true })
+    const markerOnlyResult = await cleanupManagedAgentHooks({
+      agents: ['claude'],
+      launchSettings: { agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: shadowedCustom } } }
+    })
+    capturedSpy.mockRestore()
+    expect(markerOnlyResult.removedAgents).toEqual([])
+    expect(markerOnlyResult.failedAgents).toEqual(['claude'])
+    expect(markerOnlyResult.statuses[0]).toMatchObject({
+      state: 'installed',
+      managedHooksPresent: true
+    })
+    expect(markerOnlyResult.statuses[0]?.detail).toMatch(/Agent View.*custom CLAUDE_CONFIG_DIR/i)
   })
 
   it('preserves existing-profile parity and stops Claude on consent-profile probe decline', async () => {

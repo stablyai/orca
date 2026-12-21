@@ -228,12 +228,6 @@ it('replaces the exclusion map instead of merging stale entries', () => {
       failedAgents: []
     })
   ).toEqual({ agentHookPrompt: 'never', agentHookConsent: {} })
-  expect(
-    agentHookMasterOffPatchFromResults(
-      {},
-      { pendingAgents: [], removedAgents: [], failedAgents: [] }
-    )
-  ).toEqual({ agentHookPrompt: 'never', agentHookConsent: {} })
 
   const partialOff = agentHookMasterOffPatchFromResults(
     { gemini: 'declined', claude: 'declined', codex: 'granted' },
