@@ -159,6 +159,13 @@ export const uiClipboardAndWindowControlsApi = {
       return false
     }
   },
+  showDefinitionForSelection: async (): Promise<boolean> => {
+    try {
+      return (await ipcRenderer.invoke('ui:showDefinitionForSelection')) === true
+    } catch {
+      return false
+    }
+  },
   writeClipboardFile: (
     args:
       | {

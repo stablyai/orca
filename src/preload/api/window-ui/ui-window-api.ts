@@ -58,6 +58,8 @@ export type UiWindowApi = {
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
   /** Reports native action dispatch, not clipboard delivery. */
   performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
+  /** Opens macOS's native Look Up popover for the current DOM selection. */
+  showDefinitionForSelection: () => Promise<boolean>
   writeClipboardFile: (
     args:
       | {

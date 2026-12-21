@@ -20,6 +20,7 @@ type TerminalContextMenuTrigger = {
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
+  clientPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
   onContextMenuCapture: (event: React.MouseEvent<HTMLDivElement>) => void
   onMouseDownCapture: (event: React.MouseEvent<HTMLDivElement>) => void
@@ -36,6 +37,7 @@ export function useTerminalContextMenuTrigger({
   const menuOpenedAtRef = useRef(0)
   const [open, setOpen] = useState(false)
   const [point, setPoint] = useState({ x: 0, y: 0 })
+  const [clientPoint, setClientPoint] = useState({ x: 0, y: 0 })
 
   useEffect(() => {
     if (!open) {
@@ -92,6 +94,7 @@ export function useTerminalContextMenuTrigger({
     menuOpenedAtRef.current = Date.now()
     const bounds = boundsElement.getBoundingClientRect()
     setPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    setClientPoint({ x: event.clientX, y: event.clientY })
     setOpen(true)
   }
 
@@ -131,6 +134,7 @@ export function useTerminalContextMenuTrigger({
     open,
     setOpen,
     point,
+    clientPoint,
     menuOpenedAtRef,
     onContextMenuCapture,
     onMouseDownCapture,
