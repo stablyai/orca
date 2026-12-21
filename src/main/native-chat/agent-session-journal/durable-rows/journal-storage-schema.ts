@@ -240,7 +240,8 @@ export const storedSubmission = lazyZodSchema(() =>
         modelLabel: z.string().optional(),
         changedBy: AgentSessionChangeOriginSchema.optional()
       })
-      .optional()
+      .optional(),
+    defaultTarget: z.literal(true).optional()
   })
 )
 
