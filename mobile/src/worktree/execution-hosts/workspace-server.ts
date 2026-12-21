@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useWorkspacePeerRouteSupport } from '../../navigation/use-workspace-peer-route-support'
 import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { peerBoundRpcClient } from './peer-bound-rpc-client'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -37,10 +38,12 @@ export function useWorkspaceServer(args: {
 } {
   const { client, connState, desktopCapabilities, desktopGates = null, executionHost } = args
   const peer = args.expectedPeerFingerprint
+  const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   const routeHost =
     peer &&
-    executionHost?.startsWith('runtime:') &&
-    !desktopCapabilities.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)
+    (!supportsPeerRoutes ||
+      (executionHost?.startsWith('runtime:') &&
+        !desktopCapabilities.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)))
       ? null
       : workspaceRouteExecutionHost(client, desktopCapabilities, executionHost)
   const serverClient = useMemo(() => {

@@ -1,7 +1,11 @@
 import { useContext, useMemo, type ReactNode } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
+import {
+  firstParam,
+  readWorkspaceRouteExecutionHost,
+  workspaceExecutionHostsMatch
+} from './route-param-reader'
 import { WorkspacePeerContext } from './workspace-peer-route'
 import { WorkspaceExecutionHostContext } from './workspace-execution-host'
 import {
@@ -48,7 +52,8 @@ export function WorkspaceExecutionScope({
   const inherited = useContext(WorkspacePeerContext)
   const expectedPeerFingerprint =
     requestedPeer ??
-    (inherited?.hostId === hostId && inherited.executionHost === executionHost
+    (inherited?.hostId === hostId &&
+    workspaceExecutionHostsMatch(inherited.executionHost, executionHost)
       ? inherited.expectedPeerFingerprint
       : undefined)
   const { client, state } = useHostClient(hostId)

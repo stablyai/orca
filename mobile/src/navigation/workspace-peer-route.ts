@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import { stringifyRouteHref, type RouterHref } from './route-href'
+import { workspaceExecutionHostsMatch } from './route-param-reader'
 
 export type WorkspacePeer = {
   hostId: string
@@ -18,7 +19,10 @@ export function workspacePeerHref(href: RouterHref, peer: WorkspacePeer | undefi
   }
   const url = new URL(target, 'https://orca.invalid')
   if (
-    url.searchParams.get('executionHost') !== peer.executionHost ||
+    !workspaceExecutionHostsMatch(
+      url.searchParams.get('executionHost') ?? undefined,
+      peer.executionHost
+    ) ||
     url.searchParams.get('expectedPeerFingerprint')
   ) {
     return href

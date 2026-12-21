@@ -43,9 +43,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const routes = createBridgeHostRoute({
     opened: options.route,
     refused: routeGrantsIssue !== null,
-    sendInit: () => {
-      sendInit()
-    },
+    sendInit,
     onRefused: (issue) => options.onDiagnostic?.({ kind: 'route-update-refused', issue }),
     ...(options.safeAreaInsets === undefined ? {} : { safeAreaInsets: options.safeAreaInsets }),
     ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset }),
@@ -243,7 +241,10 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       return
     }
     // A session with no handshake has no grants/caps; refuse requests and streams too. Inherited handshake state keeps client-rebuilt hosts serving live pages.
-    if (!initSent && isDesktopBound(message)) {
+    if (
+      isDesktopBound(message) &&
+      (!initSent || !pageReaders.accepts(routes.current() ?? options.route))
+    ) {
       options.onDiagnostic?.({ kind: 'notify-refused', name: message.method, why: 'before-ready' })
       sendError(message.id, new BridgeCapExceededError('before-ready'))
       return

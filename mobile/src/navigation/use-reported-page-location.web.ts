@@ -6,10 +6,12 @@ import { workspaceRouteHref } from './workspace-execution-host'
 import { workspacePeerHref } from './workspace-peer-route'
 import { stringifyRouteHref } from './route-href'
 import { STANDALONE_SESSION_PARAM } from './host-stack-navigation'
+import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support.web'
 
 // Tell the shell which session this document shows, so it can treat a notification for it as already seen.
 export function useReportedPageLocation(): void {
   const client = usePageBridgeClient()
+  const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   const segments = useSegments()
   const params = useGlobalSearchParams<{
     hostId?: string | string[]
@@ -37,6 +39,8 @@ export function useReportedPageLocation(): void {
     })
   )
   useEffect(() => {
-    client.notifyPageLocation(pinned)
-  }, [client, pinned])
+    client.notifyPageLocation(
+      !supportsPeerRoutes && firstParam(params.expectedPeerFingerprint) ? host : pinned
+    )
+  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host])
 }
