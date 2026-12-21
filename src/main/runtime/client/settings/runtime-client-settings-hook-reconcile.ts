@@ -1,8 +1,8 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   isAgentStatusHooksEnabledForAgent,
+  needsFullHookReconcile,
   type AgentStatusHooksSettings
 } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
@@ -19,10 +19,7 @@ import {
 } from '../../../hermes/hermes-arguments-profile'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import {
-  buildRuntimeClientSettingsPatch,
-  type RuntimeClientSettingsUpdate
-} from './runtime-client-settings-shape'
+import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
 type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>['reconcile']>[0]
@@ -41,39 +38,14 @@ export type SettingsStore = Pick<
   | 'runDurableMutation'
   | 'isWritesFrozen'
 >
-type Snapshot = ReturnType<SettingsStore['getSettings']>
+export { loadAgentHookEdit } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 
-function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolean {
+export function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolean {
   return (
     typeof updates.agentStatusHooksEnabled !== 'boolean' &&
     updates.disabledTuiAgents === undefined &&
     ('agentDefaultSurface' in updates || 'nativeChatProviders' in updates)
   )
-}
-
-export function saveRuntimeSettings(
-  store: SettingsStore,
-  updates: RuntimeClientSettingsUpdate,
-  proof: Promise<void> | null
-): Snapshot | Promise<Snapshot> {
-  if (proof && typeof updates.agentStatusHooksEnabled === 'boolean') {
-    return proof.then(() => saveRuntimeSettings(store, updates, null))
-  }
-  const before = store.getSettings()
-  const patch = buildRuntimeClientSettingsPatch(before, updates, process.platform)
-  if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
-    return import('../../../agent-hooks/installation/agent-hook-settings-transition').then(
-      async ({ saveAgentHookEdit }) => {
-        const saved = await saveAgentHookEdit(store, patch)
-        if (!isModeOnlyHookEdit(updates)) {
-          await saved.hookResult
-        }
-        return saved.before
-      }
-    )
-  }
-  store.updateSettings?.(patch, { notifyListeners: true })
-  return before
 }
 
 export async function runManagedHookReconcile(args: {
@@ -166,14 +138,7 @@ export function settingsUpdateHookReconcile(
   if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
     return null
   }
-  if (
-    // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
-    updates.agentStatusHooksEnabled === true ||
-    (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-      (before.agentStatusHooksEnabled !== false) !== updates.agentStatusHooksEnabled) ||
-    (updates.disabledTuiAgents !== undefined &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
-  ) {
+  if (needsFullHookReconcile(before, after, updates)) {
     return 'all'
   }
   // Older clients still save Arguments here.

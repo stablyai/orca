@@ -31,7 +31,6 @@ export function applyClaudeAgentViewEnv(
   delete env.ORCA_CLAUDE_CONFIG_DIR
   if (
     !opts.agentStatusHooksEnabled ||
-    opts.allowLocalHook?.('claude') === false ||
     opts.claudeSubagentNavigationEnabled === false ||
     opts.claudeSideloadRefused === true ||
     !isTuiAgentEnabled('claude', opts.disabledTuiAgents) ||
@@ -61,7 +60,6 @@ export function applyClaudeHookPluginEnv(
 ): void {
   if (
     opts.isWsl !== true &&
-    opts.allowLocalHook?.('claude') !== false &&
     opts.claudeSideloadRefused !== true &&
     isTuiAgentEnabled('claude', opts.disabledTuiAgents)
   ) {

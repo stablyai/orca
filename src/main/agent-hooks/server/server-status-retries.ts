@@ -38,6 +38,8 @@ type TranscriptPoll = {
 }
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
+  protected abstract acceptsHook(source: AgentHookSource, body: unknown, paneKey?: string): boolean
+
   private observedLocalHook?: { accepted: boolean; receivedAt?: number }
   private readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
     current: (paneKey) => this.state.lastStatusByPaneKey.get(paneKey),
@@ -216,10 +218,12 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   }
 
   // Recheck ownership at callback time; newer events supersede this payload even if children remain.
-  private ownsTranscriptPoll(paneKey: string, { original }: TranscriptPoll): boolean {
+  private ownsTranscriptPoll(paneKey: string, { original, source, body }: TranscriptPoll): boolean {
     return (
       paneKey === original.paneKey &&
       Boolean(this.server) &&
+      this.statusHooksEnabled &&
+      this.acceptsHook(source, body, paneKey) &&
       this.state.lastStatusByPaneKey.get(original.paneKey) === original
     )
   }
@@ -304,6 +308,8 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
       | EnrichedAgentHookEventPayload
       | undefined
     if (
+      !this.statusHooksEnabled ||
+      !this.acceptsHook(source, body, original.paneKey) ||
       !current ||
       (requireExactOriginal && current !== original) ||
       current.payload.agentType !== original.payload.agentType ||

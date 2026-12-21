@@ -31,6 +31,7 @@ import {
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
 import {
+  buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
@@ -176,8 +177,19 @@ export class RuntimeClientSettingsController {
       }
     }
     const heldProof = hookReconcile.pendingBirthProof()
-    const saved = hookReconcile.saveRuntimeSettings(this.store, updates, heldProof)
-    const beforeSettings = saved instanceof Promise ? await saved : saved
+    const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
+    const hooks = pending ? await pending : null
+    let beforeSettings = this.store.getSettings()
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    if (hooks) {
+      const saved = await hooks.saveAgentHookEdit(this.store, patch)
+      beforeSettings = saved.before
+      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
+        await saved.hookResult
+      }
+    } else {
+      this.store.updateSettings(patch, { notifyListeners: true })
+    }
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store, heldProof)
