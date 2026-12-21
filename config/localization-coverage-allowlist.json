@@ -650,5 +650,40 @@
     "text": "Mobile",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-hosts/HostsTree.tsx",
+    "kind": "jsx-expression",
+    "text": "Tailscale",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-hosts/HostsTree.tsx",
+    "kind": "jsx-expression",
+    "text": "Offline",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-hosts/HostsTree.tsx",
+    "kind": "jsx-text",
+    "text": "working",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-hosts/HostsTree.tsx",
+    "kind": "jsx-attribute:aria-label",
+    "text": "Hosts",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-hosts/HostsTree.tsx",
+    "kind": "jsx-text",
+    "text": "Hosts",
+    "dynamic": false,
+    "count": 1
   }
 ]
