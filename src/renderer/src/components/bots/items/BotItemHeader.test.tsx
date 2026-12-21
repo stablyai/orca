@@ -44,7 +44,7 @@ function header(item: BotItem): React.JSX.Element {
 it('sends the version captured when editing began, not a refreshed one', async () => {
   callBotRpc.mockResolvedValue({ uid: 'uid-1', eventId: 'e11', unchanged: false })
   const { rerender } = render(header(makeTestBotItem(1, { title: 'Original', version: 3 })))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: '#1 Original' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Item title' }), {
     target: { value: 'My draft' }
   })
@@ -62,27 +62,23 @@ it('sends the version captured when editing began, not a refreshed one', async (
 it('waits for the committed snapshot before restarting the editor', async () => {
   callBotRpc.mockResolvedValue({ uid: 'uid-1', eventId: 'e11', unchanged: false })
   const { rerender } = render(header(makeTestBotItem(1, { title: 'Original', version: 3 })))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: 'Rename item' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Item title' }), {
     target: { value: 'First' }
   })
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Item title' }), { key: 'Enter' })
   await waitFor(() => expect(callBotRpc).toHaveBeenCalledOnce())
   await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull())
-  expect(screen.getAllByRole('button', { name: 'Rename item' })[0]!.textContent).toContain('First')
-  const renameButtons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Rename item' })
-  expect(renameButtons.every((button) => button.disabled)).toBe(true)
-  fireEvent.click(renameButtons[0]!)
+  const titleButton = screen.getByRole<HTMLButtonElement>('button', { name: '#1 First' })
+  const pencilButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Rename item' })
+  expect(titleButton.disabled).toBe(true)
+  expect(pencilButton.disabled).toBe(true)
+  fireEvent.click(titleButton)
   expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull()
   rerender(header(makeTestBotItem(1, { title: 'First', version: 4 })))
-  await waitFor(() =>
-    expect(
-      screen
-        .getAllByRole<HTMLButtonElement>('button', { name: 'Rename item' })
-        .every((button) => !button.disabled)
-    ).toBe(true)
-  )
-  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  expect(titleButton.disabled).toBe(false)
+  expect(pencilButton.disabled).toBe(false)
+  fireEvent.click(titleButton)
   const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Item title' })
   expect(input.value).toBe('First')
   fireEvent.change(input, { target: { value: 'Second' } })
@@ -96,7 +92,7 @@ it('keeps the draft on its original version across a conflict retry until the ed
   callBotRpc.mockRejectedValueOnce(new Error('item_changed'))
   callBotRpc.mockResolvedValueOnce({ uid: 'uid-1', eventId: 'e12', unchanged: false })
   const { rerender } = render(header(makeTestBotItem(1, { title: 'Original', version: 3 })))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: '#1 Original' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Item title' }), {
     target: { value: 'My draft' }
   })
@@ -109,7 +105,7 @@ it('keeps the draft on its original version across a conflict retry until the ed
   await waitFor(() => expect(callBotRpc).toHaveBeenCalledTimes(2))
   expect(callBotRpc.mock.calls[1]![2]).toMatchObject({ expectedVersion: 3 })
   fireEvent.keyDown(input(), { key: 'Escape' })
-  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: '#1 Theirs' }))
   fireEvent.change(input(), { target: { value: 'My draft' } })
   fireEvent.keyDown(input(), { key: 'Enter' })
   await waitFor(() => expect(callBotRpc).toHaveBeenCalledTimes(3))

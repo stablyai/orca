@@ -173,7 +173,6 @@ export function BotItemHeader({
               <button
                 type="button"
                 disabled={!canStartTitleEdit}
-                aria-label={t('bots.items.edit.rename', 'Rename item')}
                 onClick={beginTitleEdit}
                 className="line-clamp-2 break-words text-left enabled:hover:underline disabled:cursor-default [@media(max-height:620px)]:line-clamp-1"
               >
