@@ -17,6 +17,7 @@ export type TelegramRecentMessage = {
   senderName: string
   text: string
   attachments?: readonly TelegramAttachmentEntry[]
+  migratedFromChatId?: number
   timestampSec: number
 }
 
@@ -48,10 +49,11 @@ export const formatTelegramRecentFiles = (
 
 export const formatTelegramTeammateText = (
   rawText: string,
-  attachments: readonly TelegramAttachmentEntry[]
+  attachments: readonly TelegramAttachmentEntry[],
+  ref: string | null = null
 ): string | null =>
   attachments.length > 0
-    ? [clipTelegramContextText(rawText), formatTelegramRecentFiles(attachments, null)]
+    ? [clipTelegramContextText(rawText), formatTelegramRecentFiles(attachments, ref)]
         .filter(Boolean)
         .join('\n\n')
     : rawText || null
@@ -88,9 +90,12 @@ export class TelegramRecentContext {
     // Refresh LRU order by re-inserting.
     rings.delete(key)
     const clipped: TelegramRecentMessage = { ...entry, text, attachments }
-    const next = [...existing.filter((m) => m.messageId !== clipped.messageId), clipped].slice(
-      -this.maxMessages
-    )
+    const next = [
+      ...existing.filter(
+        (m) => m.messageId !== clipped.messageId || m.migratedFromChatId !== undefined
+      ),
+      clipped
+    ].slice(-this.maxMessages)
     rings.set(key, next)
     while (rings.size > this.maxRings) {
       const oldestKey = rings.keys().next().value
@@ -116,7 +121,9 @@ export class TelegramRecentContext {
       return
     }
     const list = this.perBot.get(botId)?.get(ringKey(msg.chat.id, telegramForumTopicId(msg)))
-    const idx = list ? list.findIndex((m) => m.messageId === msg.message_id) : -1
+    const idx = list
+      ? list.findIndex((m) => m.messageId === msg.message_id && m.migratedFromChatId === undefined)
+      : -1
     if (!list || idx === -1) {
       return
     }
@@ -144,16 +151,23 @@ export class TelegramRecentContext {
 
   findMessage(botId: string, chatId: number, topicId: number | undefined, messageId: number) {
     const rings = this.perBot.get(botId)
-    for (const id of [chatId, this.migratedChats.get(botId)?.get(chatId)]) {
-      const hit =
-        id === undefined
-          ? undefined
-          : rings?.get(ringKey(id, topicId))?.find((m) => m.messageId === messageId)
-      if (hit && id !== undefined) {
-        return { message: hit, resolvedChatId: id }
-      }
+    const directList = rings?.get(ringKey(chatId, topicId))
+    const direct =
+      directList?.find((m) => m.messageId === messageId && m.migratedFromChatId === undefined) ??
+      directList?.find((m) => m.messageId === messageId)
+    if (direct) {
+      return { message: direct, authChatIds: [chatId] }
     }
-    return null
+    const migrated = this.migratedChats.get(botId)?.get(chatId)
+    const moved =
+      migrated === undefined
+        ? undefined
+        : rings
+            ?.get(ringKey(migrated, topicId))
+            ?.find((m) => m.messageId === messageId && m.migratedFromChatId === chatId)
+    return moved && migrated !== undefined
+      ? { message: moved, authChatIds: [chatId, migrated] }
+      : null
   }
 
   readContextItems(
@@ -195,7 +209,11 @@ export class TelegramRecentContext {
       }
     }
     for (const [nextKey, list] of moved) {
-      rings.set(nextKey, [...list, ...(rings.get(nextKey) ?? [])].slice(-this.maxMessages))
+      const tagged = list.map((m) => ({
+        ...m,
+        migratedFromChatId: m.migratedFromChatId ?? oldChatId
+      }))
+      rings.set(nextKey, [...tagged, ...(rings.get(nextKey) ?? [])].slice(-this.maxMessages))
     }
   }
 

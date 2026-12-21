@@ -266,8 +266,8 @@ export const telegramChatActions: LocalChatActions = {
       ...base,
       available,
       ...(reason ? { unavailableReason: reason } : {}),
-      verbs: ['find', 'post'],
-      restrictions: ['no history', 'find lists owner & seen Who can ask']
+      verbs: ['find', 'read', 'post'],
+      restrictions: ['read: --download only (no history)', 'find lists owner & seen Who can ask']
     }
   },
   async act({ verb, ref, args }, context) {

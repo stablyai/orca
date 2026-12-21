@@ -23,6 +23,7 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { formatTelegramMessageRef } from './telegram-action-refs'
 import { listTelegramAttachments } from './telegram-media'
 import {
   formatTelegramTeammateText,
@@ -154,11 +155,10 @@ export class TelegramRouter {
         { accountId: botId, place, author, text: rawText },
         now
       )
-      if (decision.kind === 'notice') {
-        return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, threadId)
-      }
       if (decision.kind !== 'admit') {
-        return IGNORE
+        return decision.kind === 'notice'
+          ? telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, threadId)
+          : IGNORE
       }
       if (rawText === '/start') {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
@@ -213,21 +213,27 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
-    if (
-      !rawText &&
-      !hasMedia &&
-      localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, author.id)
-    ) {
+    const owner = botRef.ownerUserId
+    const chatStr = String(msg.chat.id)
+    const roleOf = (id: string) => localSenderRole(bot, 'telegram', botId, owner, id)
+    if (!rawText && !hasMedia && roleOf(author.id)) {
       return IGNORE
     }
+    const canDownload = (id: string) =>
+      canIncludeLocalGroupAttachments(bot, 'telegram', botId, owner, chatStr, id)
+    const ref =
+      hasMedia && canDownload(author.id)
+        ? formatTelegramMessageRef(botId, msg.chat.id, msg.message_id, topicId)
+        : null
+    const place = { kind: 'group' as const, chatId: chatStr, threadId: bound?.conversationId }
     const decision = this.admission.evaluate(
       bot,
-      botRef.ownerUserId,
+      owner,
       {
         accountId: botId,
-        place: { kind: 'group', chatId: String(msg.chat.id), threadId: bound?.conversationId },
+        place,
         author,
-        text: formatTelegramTeammateText(rawText, attachments),
+        text: formatTelegramTeammateText(rawText, attachments, ref),
         hasContent: Boolean(rawText || hasMedia),
         mentioned: addressed,
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
@@ -235,11 +241,10 @@ export class TelegramRouter {
       },
       now
     )
-    if (decision.kind === 'notice') {
-      return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, topicId)
-    }
     if (decision.kind !== 'admit') {
-      return IGNORE
+      return decision.kind === 'notice'
+        ? telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, topicId)
+        : IGNORE
     }
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
     const target: TelegramConversationTarget =
@@ -262,8 +267,6 @@ export class TelegramRouter {
       decision.restoreTeammateContext()
       throw error
     }
-    const owner = botRef.ownerUserId
-    const chatStr = String(msg.chat.id)
     const recent = bound
       ? []
       : this.deps.recentContext.readContextItems(
@@ -271,8 +274,8 @@ export class TelegramRouter {
           msg.chat.id,
           topicId,
           msg.message_id,
-          (id) => localSenderRole(bot, 'telegram', botId, owner, id),
-          (id) => canIncludeLocalGroupAttachments(bot, 'telegram', botId, owner, chatStr, id)
+          roleOf,
+          canDownload
         )
     const teammateItems = decision.teammateContext.map((l) => localConnectorContextItem(l, null))
     return {

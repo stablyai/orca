@@ -29,7 +29,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       extraFlags: ['download', 'out'],
       notes: [
         AS_BOT,
-        PLACE,
+        'Pass a Telegram message ref from an earlier-context placeholder (telegram:<botId>:<chatId>[:<threadId>]:<messageId>).',
         'Telegram has no chat history API; `read` only supports `--download <file id>` for media from earlier group or topic messages still in memory.',
         'Saves one file (up to 20 MB) to --out, or under its own name here (numbered when taken).'
       ]

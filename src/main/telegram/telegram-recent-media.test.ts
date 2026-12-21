@@ -539,6 +539,116 @@ describe('Telegram earlier media placeholders and read --download', () => {
       result: { ok: true, result: { download: { id: 'AQAD_mig' } } }
     })
 
+    // Post-migration media in the successor chat cannot borrow the old group's Who-can-ask grant.
+    bot = {
+      ...bot,
+      members: [
+        ...bot.members,
+        {
+          id: String(GROUP),
+          name: 'Old Ops',
+          kind: 'group',
+          source: 'telegram',
+          workspaceId: SCOUT
+        }
+      ]
+    }
+    fake.addDownloadableFile(SCOUT_TOKEN, 'post_mig_fid', 'photos/post.png', PNG_BYTES)
+    fake.pushUpdate(SCOUT_TOKEN, {
+      message: {
+        message_id: 400,
+        chat: { id: MIGRATED_GROUP, type: 'supergroup', title: 'Ops' },
+        from: { id: OUTSIDER, is_bot: false, first_name: 'Nora' },
+        date: NOW_SEC + 5,
+        photo: [
+          {
+            file_id: 'post_mig_fid',
+            file_unique_id: 'AQAD_post_mig',
+            width: 100,
+            height: 100,
+            file_size: PNG_BYTES.byteLength
+          }
+        ]
+      }
+    })
+    await vi.waitFor(() =>
+      expect(
+        host.recentContext.findMessage(SCOUT, MIGRATED_GROUP, undefined, 400)?.message.senderId
+      ).toBe(String(OUTSIDER))
+    )
+    // Old ref still points only to the pre-migration entry (never the post-migration outsider file).
+    expect(await actReadDownload(oldRef, 'AQAD_post_mig')).toMatchObject({
+      ok: true,
+      result: { ok: false, refusal: 'not_found' }
+    })
+    expect(await actReadDownload(newRef, 'AQAD_post_mig')).toMatchObject({
+      ok: true,
+      result: { ok: false, refusal: 'not_allowed' }
+    })
+    expect(await actReadDownload(oldRef, 'AQAD_mig')).toMatchObject({
+      ok: true,
+      result: { ok: true, result: { download: { id: 'AQAD_mig' } } }
+    })
+
+    // Allowed group in a bound forum topic keeps the downloadable ref in buffered teammate context.
+    bot = {
+      ...bot,
+      members: [
+        ...bot.members,
+        {
+          id: String(FORUM_GROUP),
+          name: 'Forum',
+          kind: 'group',
+          source: 'telegram',
+          workspaceId: SCOUT
+        }
+      ]
+    }
+    fake.pushUpdate(SCOUT_TOKEN, {
+      message: {
+        message_id: 302,
+        message_thread_id: 77,
+        is_topic_message: true,
+        chat: { id: FORUM_GROUP, type: 'supergroup', is_forum: true, title: 'Forum' },
+        from: { id: OUTSIDER, is_bot: false, first_name: 'Nora' },
+        date: NOW_SEC + 6,
+        photo: [
+          {
+            file_id: 'post_mig_fid',
+            file_unique_id: 'AQAD_bound_302',
+            width: 100,
+            height: 100,
+            file_size: PNG_BYTES.byteLength
+          }
+        ]
+      }
+    })
+    fake.pushUpdate(SCOUT_TOKEN, {
+      message: {
+        message_id: 303,
+        message_thread_id: 77,
+        is_topic_message: true,
+        chat: { id: FORUM_GROUP, type: 'supergroup', is_forum: true, title: 'Forum' },
+        from: { id: OWNER, is_bot: false, first_name: 'Maya' },
+        date: NOW_SEC + 7,
+        text: 'look at Nora photo'
+      }
+    })
+    await vi.waitFor(() => expect(started).toHaveLength(3), { timeout: 5_000 })
+    const boundRef = `telegram:${SCOUT}:${FORUM_GROUP}:77:302`
+    expect(started[2]!.asker?.context).toEqual([
+      {
+        kind: 'no_access',
+        userId: String(OUTSIDER),
+        name: 'Nora',
+        text: `[image AQAD_bound_302: photo-302.jpg, image/jpeg; \`orca telegram read ${boundRef} --download AQAD_bound_302\` saves it]`
+      }
+    ])
+    expect(await actReadDownload(boundRef, 'AQAD_bound_302')).toMatchObject({
+      ok: true,
+      result: { ok: true, result: { download: { id: 'AQAD_bound_302' } } }
+    })
+
     // Evicting past 20 messages forgets message 400 and returns the plain ask-again error.
     for (let i = 1; i <= 20; i += 1) {
       host.recentContext.push(SCOUT, MIGRATED_GROUP, undefined, {

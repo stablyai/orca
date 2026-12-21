@@ -75,7 +75,7 @@ export async function handleTelegramRead(
   if (!found) {
     return refuse('not_found', GONE)
   }
-  const { message, resolvedChatId } = found
+  const { message, authChatIds } = found
   const canDownload = (id: number) =>
     canIncludeLocalGroupAttachments(
       context.bot,
@@ -85,7 +85,7 @@ export async function handleTelegramRead(
       String(id),
       message.senderId
     )
-  if (!canDownload(chatId) && (resolvedChatId === chatId || !canDownload(resolvedChatId))) {
+  if (!authChatIds.some(canDownload)) {
     return refuse(
       'not_allowed',
       'Only files from senders allowed to ask this bot can be downloaded.'
@@ -118,6 +118,10 @@ export async function handleTelegramRead(
   }
   const { fileName: name, mimeType: type } = classifyDownloadedAttachment(item, bytes)
   const filePath = await store.storeFile(name, bytes)
+  const postAborted = abortedLocalAction(context.signal, 'The file was already saved.')
+  if (postAborted) {
+    return postAborted
+  }
   return {
     ok: true,
     result: {

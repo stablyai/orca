@@ -480,7 +480,7 @@ describe('orca telegram actions via connector.act', () => {
       source: 'telegram',
       tool: 'orca telegram',
       available: true,
-      verbs: ['find', 'post']
+      verbs: ['find', 'read', 'post']
     })
     expect(await act('read', `telegram:${SCOUT}:${OWNER}`)).toMatchObject({
       ok: true,
