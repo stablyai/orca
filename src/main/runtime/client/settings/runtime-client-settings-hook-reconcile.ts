@@ -1,25 +1,79 @@
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { AgentStatusHooksSettings } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
-  pendingAgentHookBirthProof,
-  runSyncOrAfterAgentHookBirthProof
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isHookStartupQuitting,
+  pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
+import {
+  claimHeldHermesRepair,
+  hermesLaunchNeedsPlugin
+} from '../../../hermes/hermes-arguments-profile'
+import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
 type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>['reconcile']>[0]
+type HookStore = {
+  getSettings?: () => HookReconcileSettings & AgentViewSettings
+  isWritesFrozen?: () => boolean
+}
 
-export const runAfterBirthProof = (run: () => Promise<void>): Promise<void> =>
-  runSyncOrAfterAgentHookBirthProof(run)
+export const pendingBirthProof = pendingAgentHookBirthProof
+
+export async function runManagedHookReconcile(args: {
+  owner: object
+  store: HookStore | null
+  hermesOnly: boolean
+  heldProof: Promise<void> | null
+  isCurrent: () => boolean
+}): Promise<void> {
+  const { owner, store, hermesOnly, heldProof, isCurrent } = args
+  const settings = store?.getSettings?.()
+  if (!isCurrent() || !settings) {
+    return
+  }
+  const enabled = settings.agentStatusHooksEnabled !== false
+  const cleanupOnly = Boolean(heldProof && isHookStartupQuitting(store ?? undefined))
+  if (
+    heldProof &&
+    ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, owner, settings)) &&
+    hermesOnly
+  ) {
+    return
+  }
+  const { applyAgentStatusHooksEnabled } =
+    await import('../../../agent-hooks/installation/managed-agent-hook-controls')
+  await applyAgentStatusHooksEnabled(enabled, settings, {
+    cleanupOnly,
+    agents: hermesOnly ? ['hermes'] : undefined,
+    // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+    keepSharedEntries: isWslHostOrcadProcess(),
+    shouldHydrateShellPath: getAppEnvironment().isPackaged(),
+    onInstallError: recordManagedHookInstallFailure,
+    getSettings: () => store?.getSettings?.() ?? null,
+    shouldContinue: (agent) => {
+      const current = store?.getSettings?.()
+      return (
+        current !== undefined &&
+        (!heldProof || cleanupOnly || !isHookStartupQuitting(store ?? undefined)) &&
+        isAgentStatusHooksEnabledForAgent(current, agent)
+      )
+    }
+  })
+}
 
 export function reconcileAgentView(
   before: HookReconcileSettings & AgentViewSettings,
   after: HookReconcileSettings & AgentViewSettings,
   updates: RuntimeClientSettingsUpdate,
-  store?: { getSettings?: () => AgentViewSettings } | null
+  store?: { getSettings?: () => AgentViewSettings; isWritesFrozen?: () => boolean } | null
 ): Promise<void> {
   const birthProof = pendingAgentHookBirthProof()
   if (!birthProof) {
@@ -32,7 +86,17 @@ export function reconcileAgentView(
     before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
       after.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
   return relevant
-    ? birthProof.then(() => getClaudeAgentViewService().reconcile(store?.getSettings?.() ?? after))
+    ? birthProof.then(() => {
+        const latest = store?.getSettings?.() ?? after
+        if (
+          isHookStartupQuitting(store ?? undefined) &&
+          latest.claudeSubagentNavigationEnabled !== false &&
+          isAgentStatusHooksEnabledForAgent(latest, 'claude')
+        ) {
+          return
+        }
+        return getClaudeAgentViewService().reconcile(latest)
+      })
     : Promise.resolve()
 }
 

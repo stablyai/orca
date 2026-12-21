@@ -1,4 +1,4 @@
-import { runSyncOrAfterAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   isAgentHookWriteAllowed,
   readAgentHookAdmissionPhase
@@ -18,38 +18,40 @@ type PinnedHomeDeps = {
 }
 
 // Pinned homes bypass the selected-account preparation done by pane spawn.
-export function prepareCodexPinnedLaunchHome(
+export async function prepareCodexPinnedLaunchHome(
   deps: PinnedHomeDeps,
   home: string,
   systemHomePath: string = getSystemCodexHomePath()
 ): Promise<void> {
-  return runSyncOrAfterAgentHookBirthProof(async () => {
-    const isSystemHome =
-      normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
-    const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
-    const isWriteAllowed =
-      readAgentHookAdmissionPhase(deps.getSettings()) === null
-        ? undefined
-        : () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
-    if (!isWriteAllowed || isWriteAllowed()) {
-      const work = isSystemHome
-        ? reconcileCodexHooksForLaunch()
-        : isHooksEnabled()
-          ? codexHookService.installForLaunchPrep(
-              home,
-              true,
-              isHooksEnabled,
-              undefined,
-              isWriteAllowed
-            )
-          : codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
-      await work.catch((error: unknown) =>
-        console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
-      )
-    }
-    if (!isSystemHome) {
-      await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
-      deps.ensureSocketGuard(home)
-    }
-  })
+  const birthProof = pendingAgentHookBirthProof()
+  if (birthProof) {
+    await birthProof
+  }
+  const isSystemHome =
+    normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
+  const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
+  const isWriteAllowed =
+    readAgentHookAdmissionPhase(deps.getSettings()) === null
+      ? undefined
+      : () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
+  if (!isWriteAllowed || isWriteAllowed()) {
+    const work = isSystemHome
+      ? reconcileCodexHooksForLaunch()
+      : isHooksEnabled()
+        ? codexHookService.installForLaunchPrep(
+            home,
+            true,
+            isHooksEnabled,
+            undefined,
+            isWriteAllowed
+          )
+        : codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
+    await work.catch((error: unknown) =>
+      console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)
+    )
+  }
+  if (!isSystemHome) {
+    await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
+    deps.ensureSocketGuard(home)
+  }
 }
