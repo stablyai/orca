@@ -3,6 +3,7 @@ import { Check } from 'lucide-react-native'
 import {
   CONNECTOR_OFFER_NAMES,
   connectorOfferWorkspace,
+  isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource
 } from '../../../../../src/shared/bots/bot-connector-offer'
@@ -42,10 +43,19 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
   if (offer.source === 'google') {
     return bot?.google === true
   }
-  if (!bot || bot[offer.source] == null) {
+  if (!bot) {
     return false
   }
-  return connectorOfferWorkspace(offer.source, offer.workspace) === undefined
+  return isLinkedConnectorOfferConnected(
+    {
+      slack: bot.slack ?? null,
+      slackApps: bot.slackApps,
+      linear: bot.linear ?? null,
+      linearWorkspaces: bot.linearWorkspaces,
+      github: bot.github ?? null
+    },
+    { source: offer.source, workspace: offer.workspace }
+  )
 }
 
 // As the desktop's card, AddConnectorDialog's line for the source.
@@ -165,7 +175,7 @@ export function MobileNativeChatConnectorOfferRow({
             <MobileGhSignedOutLine host={host.hostLabel} card={{ fontScale }} />
           ) : null}
           {/* As the desktop card's add action. */}
-          {offer.source !== 'google' ? (
+          {offer.addAccess && offer.source !== 'google' ? (
             openSetup ? (
               <MobileBotCardActions>
                 <MobileNativeChatNoticePill

@@ -33,12 +33,15 @@ afterEach(() => {
 })
 
 describe('orca bot connectors --offer --workspace', () => {
-  it('ignores --workspace for slack and linear, and keeps it for github', async () => {
+  it('passes --workspace only for github and ignores it for slack, linear, and google', async () => {
     expect(await runOffer('slack', 'acmegroup')).toEqual([
       { callerSessionId: 'session-1', source: 'slack' }
     ])
     expect(await runOffer('linear', 'acme')).toEqual([
       { callerSessionId: 'session-1', source: 'linear' }
+    ])
+    expect(await runOffer('google', 'acme')).toEqual([
+      { callerSessionId: 'session-1', source: 'google' }
     ])
     expect(await runOffer('github', 'acme-org')).toEqual([
       { callerSessionId: 'session-1', source: 'github', workspace: 'acme-org' }

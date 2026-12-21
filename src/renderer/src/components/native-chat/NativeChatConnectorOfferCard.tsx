@@ -13,6 +13,7 @@ import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
 import {
   connectorOfferWorkspace,
+  isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource,
   type LinkedOfferSource
@@ -105,10 +106,14 @@ function OfferCard({
   const setup = useConnectorSetup(bot)
   const connector = BOT_CONNECTORS.find((entry) => entry.id === offer.source)
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
-  const wanted = workspace?.toLowerCase()
-  const connected = wanted
-    ? names.some((name) => name.toLowerCase() === wanted)
-    : connectorAdded(bot, offer.source)
+  const connected =
+    offer.source === 'google'
+      ? connectorAdded(bot, offer.source)
+      : isLinkedConnectorOfferConnected(
+          bot,
+          { source: offer.source, workspace: offer.workspace },
+          names
+        )
   const label = connector?.label ?? offer.source
   // Connected, but its host's sign-in keeps the events away: never reads as done.
   const paused = connected && pause != null

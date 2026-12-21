@@ -122,6 +122,22 @@ function connected(bot: OfferingBot, source: LinkedOfferSource): boolean {
       : bot.github !== null
 }
 
+/** Whether a linked connect card (`slack`/`linear`/`github`) is connected; Slack and Linear are unscoped. */
+export function isLinkedConnectorOfferConnected(
+  bot: OfferingBot,
+  offer: Pick<ConnectorOffer, 'source' | 'workspace'> & { source: LinkedOfferSource },
+  connectedNames?: readonly string[]
+): boolean {
+  if (!connected(bot, offer.source)) {
+    return false
+  }
+  const wanted = connectorOfferWorkspace(offer.source, offer.workspace)?.toLowerCase()
+  if (!wanted) {
+    return true
+  }
+  return connectedNames?.some((name) => name.toLowerCase() === wanted) ?? false
+}
+
 /**
  * A host signed out of Orca offers Sign in for what reaches the bot through Orca Cloud: webhooks, or a
  * connector it already has (one it lacks gets the Connect card, whose setup asks for sign-in first).

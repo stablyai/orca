@@ -30,8 +30,7 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     if (!source) {
       throw new RuntimeClientError('invalid_argument', `Offer one of: ${OFFER_SOURCES.join(', ')}`)
     }
-    const scopedWorkspace =
-      source === 'google' ? workspace : connectorOfferWorkspace(source, workspace)
+    const scopedWorkspace = connectorOfferWorkspace(source, workspace)
     const result = await callBots<{ offered: boolean; message: string }>(
       client,
       'bots.connector.offer',
