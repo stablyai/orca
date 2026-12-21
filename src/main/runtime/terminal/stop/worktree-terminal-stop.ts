@@ -156,14 +156,20 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     options: WorktreeTerminalStopOptions
   ): Promise<{ stopped: number }> {
     // Why: this mutates live PTYs, so reject while the graph is reloading rather than act on cached leaf ownership.
-    const graphEpoch = this.captureReadyGraphEpoch()
+    const graphEpoch =
+      options.keepHistory && options.resolvedWorktreeId
+        ? this.captureRendererGraphFence()
+        : this.captureReadyGraphEpoch()
     const worktree = options.resolvedWorktreeId
       ? { id: options.resolvedWorktreeId }
       : await this.resolveWorkspaceSelector(worktreeSelector)
-    this.assertStableReadyGraph(graphEpoch)
+    this.assertRendererGraphFence(graphEpoch)
     const pastDeadline = (): boolean =>
       options.deadline !== undefined && Date.now() >= options.deadline
     if (pastDeadline() && !options.requestStopsPastDeadline) {
+      if (options.keepHistory) {
+        throw new Error('Terminal shutdown deadline expired')
+      }
       return { stopped: 0 }
     }
     // Preserve folder-instance suffixes while normalizing cross-platform path spelling.
@@ -185,6 +191,9 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     let stopped = 0
     for (const ptyId of ptyIds) {
       if (pastDeadline()) {
+        if (options.keepHistory) {
+          throw new Error('Terminal shutdown deadline expired')
+        }
         if (!options.requestStopsPastDeadline) {
           break
         }
@@ -196,28 +205,43 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         if (pastDeadline()) {
           return false
         }
+        // The exit can arrive before stopAndWait returns, so mark the pane for wake first.
+        const settle = options.keepHistory
+          ? this.intentionalPtyStops.mark(
+              ptyId,
+              'reversible',
+              this.ptysById.get(ptyId)?.incarnationId ?? null
+            )
+          : undefined
+        let confirmed = false
         try {
-          // Why: terminal.stop is a durable receipt; wait for provider exit so
-          // onPtyExit de-persists the tab before returning.
-          if (this.ptyController?.stopAndWait) {
-            // Why: the RPC deadline makes shutdown/list RPCs settle before the sweep deadline.
-            if (options.deadline !== undefined) {
-              return await this.ptyController.stopAndWait(ptyId, {
-                deadlineMs: teardownRpcDeadline(options.deadline)
-              })
-            }
+          if (!this.ptyController?.stopAndWait) {
+            return !options.keepHistory && Boolean(this.ptyController?.kill(ptyId))
+          }
+          if (options.deadline === undefined && !options.keepHistory) {
             return await this.ptyController.stopAndWait(ptyId)
           }
-          return Boolean(this.ptyController?.kill(ptyId))
+          confirmed = await this.ptyController.stopAndWait(ptyId, {
+            ...(options.keepHistory ? { keepHistory: true } : {}),
+            ...(options.deadline !== undefined
+              ? { deadlineMs: teardownRpcDeadline(options.deadline) }
+              : {})
+          })
+          return confirmed
         } catch (error) {
           // A worktree sweep is best-effort per PTY; continue after provider errors.
           console.warn(`[runtime] failed to stop terminal ${ptyId}`, error)
           return false
+        } finally {
+          settle?.(confirmed)
         }
       }
       const stopResult = options.stopPty
         ? await options.stopPty(ptyId, stop)
         : { stopped: await stop(), owner: true }
+      if (options.keepHistory && !stopResult.stopped) {
+        throw new Error('Could not confirm terminal shutdown with history preserved')
+      }
       if (stopResult.owner && stopResult.stopped) {
         stopped += 1
       }

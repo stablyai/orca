@@ -1,3 +1,4 @@
+import type { RelocatableRepo } from '../loading-store/project-catalog/repo-relocation-catalog'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getDefaultRepoHookSettings } from '../../../shared/workspace-setup/repo-hook-settings-defaults'
@@ -27,8 +28,12 @@ export function repoGitUsernameCacheKey(
   return `${getRepoExecutionHostId(repo)}\u0000${repo.path}`
 }
 
-export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, string>): Repo {
+export function hydrateRepo(
+  repo: RelocatableRepo,
+  gitUsernameCache: ReadonlyMap<string, string>
+): Repo {
   const {
+    pendingRelocation: _pendingRelocation,
     folderUpgradeGitRootPath,
     repoIcon: rawRepoIcon,
     upstream: rawUpstream,

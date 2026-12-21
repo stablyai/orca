@@ -88,6 +88,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'imessage-worker-entry',
   'agent-identity-worker-entry',
   'orchestration-reader-entry',
+  'repo-relocation-history-worker-entry',
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',

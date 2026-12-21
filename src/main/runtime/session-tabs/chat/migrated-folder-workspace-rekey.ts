@@ -54,7 +54,7 @@ export async function assertPersistedAgentSessionStoreWritable(
   const store = opened ?? (await openStore())
   if (store.readOnly) {
     throw new Error(
-      'Cannot upgrade project group while native chat history is open read-only from a newer Orca build.'
+      'Cannot migrate workspace sessions while native chat history is open read-only from a newer Orca build.'
     )
   }
 }

@@ -4,10 +4,9 @@
  * that crashed before its ledger entry finds its own earlier work and changes nothing.
  */
 import { existsSync, readdirSync, readFileSync, renameSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
-import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal-sql-owner'
+import { isRecord } from '../../../shared/validation/is-record'
 import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
 import {
   durableWriteTempPath,
@@ -23,7 +22,6 @@ export type WslDriveUncConversionStorePaths = {
   /** Shell history folders keyed by the worktree id's hash, native and per distro. */
   shellHistoryRoots: readonly string[]
   orchestrationDatabasePath: string
-  chatJournalDatabasePath: string
 }
 
 export type WslDriveUncConversionStore = {
@@ -41,7 +39,8 @@ export const WSL_DRIVE_UNC_MAIN_STORE_IDS = [
 
 /** In ledger order, as WSL_DRIVE_UNC_MAIN_STORE_IDS lists them. */
 export function wslDriveUncConversionStores(
-  paths: WslDriveUncConversionStorePaths
+  paths: WslDriveUncConversionStorePaths,
+  rewriteChatJournal: WslDriveUncConversionStore['run']
 ): WslDriveUncConversionStore[] {
   return [
     {
@@ -62,7 +61,7 @@ export function wslDriveUncConversionStores(
     },
     {
       id: 'chat-journal',
-      run: (ids) => rewriteChatJournal(paths.chatJournalDatabasePath, ids)
+      run: rewriteChatJournal
     }
   ]
 }
@@ -72,48 +71,64 @@ export function wslDriveUncConversionStores(
  * its folder (checkpoint, output log) follows the id, so wake restores its scrollback and folder.
  * The folder holds no id of its own (meta.json is cwd, size and times).
  */
-function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
+export function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
   if (!existsSync(dir)) {
     return
   }
   let renamed = false
-  for (const name of readdirSync(dir)) {
-    const sessionId = safeDecode(name)
-    const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
-    const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
-    if (!sessionId || !owner) {
-      continue
+  try {
+    for (const name of readdirSync(dir)) {
+      const sessionId = safeDecode(name)
+      const at = sessionId?.lastIndexOf(PTY_SESSION_ID_SEPARATOR) ?? -1
+      const owner = sessionId && at > 0 ? ids.get(sessionId.slice(0, at)) : undefined
+      if (!sessionId || !owner) {
+        continue
+      }
+      const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
+      // Already there: a resumed run, or a session the woken pane started since.
+      if (!existsSync(target)) {
+        renameSync(join(dir, name), target)
+        renamed = true
+      }
     }
-    const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
-    // Already there: a resumed run, or a session the woken pane started since.
-    if (!existsSync(target)) {
-      renameSync(join(dir, name), target)
-      renamed = true
+  } finally {
+    if (renamed) {
+      syncDirectoryDurablySync(dir)
     }
-  }
-  if (renamed) {
-    syncDirectoryDurablySync(dir)
   }
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */
-function renameShellHistories(root: string, ids: ReadonlyMap<string, string>): void {
+export function renameShellHistories(
+  root: string,
+  ids: ReadonlyMap<string, string>,
+  collision: 'skip' | 'fail' = 'skip'
+): void {
   if (!existsSync(root)) {
     return
   }
   let renamed = false
-  for (const [oldId, newId] of ids) {
-    const from = join(root, hashWorktreeId(oldId))
-    const to = join(root, hashWorktreeId(newId))
-    if (existsSync(from) && !existsSync(to)) {
-      renameSync(from, to)
-      renamed = true
+  try {
+    for (const [oldId, newId] of ids) {
+      const from = join(root, hashWorktreeId(oldId))
+      const to = join(root, hashWorktreeId(newId))
+      if (existsSync(from)) {
+        if (!existsSync(to)) {
+          renameSync(from, to)
+          renamed = true
+        } else if (from !== to && collision === 'fail') {
+          throw new Error(
+            `Shell history collision between ${from} and ${to}. Move the destination directory ${to} to a separate backup before retrying.`
+          )
+        }
+      }
+      // The history sweep keeps a folder whose meta names a live worktree.
+      rewriteShellHistoryMeta(to, oldId, newId)
     }
-    // The history sweep keeps a folder whose meta names a live worktree.
-    rewriteShellHistoryMeta(to, oldId, newId)
-  }
-  if (renamed) {
-    syncDirectoryDurablySync(root)
+  } finally {
+    if (renamed) {
+      syncDirectoryDurablySync(root)
+    }
   }
 }
 
@@ -130,28 +145,6 @@ function rewriteShellHistoryMeta(dir: string, oldId: string, newId: string): voi
   if (isRecord(meta) && meta.worktreeId === oldId) {
     const payload = JSON.stringify({ ...meta, worktreeId: newId })
     writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
-  }
-}
-
-/** Startup hands the database to the runtime only after this owner has physically exited. */
-async function rewriteChatJournal(
-  databasePath: string,
-  ids: ReadonlyMap<string, string>
-): Promise<void> {
-  if (ids.size === 0) {
-    return
-  }
-  const owner = await JournalSqlOwner.start(databasePath, dirname(databasePath))
-  try {
-    if (await owner.opened()) {
-      throw new Error('chat workspace conversion requires a writable journal')
-    }
-    const result = await owner.maintain({ kind: 'wsl-workspace-rekey', worktreeIds: [...ids] })
-    if (result !== true) {
-      throw new Error('chat workspace conversion did not complete')
-    }
-  } finally {
-    await owner.close()
   }
 }
 

@@ -1,3 +1,5 @@
+import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -78,6 +80,36 @@ export function hasLocalFolderWorkspaceRecords(
   return false
 }
 
+function rebaseLaunchDirectory(
+  directory: string,
+  target: AgentSessionWorkspaceRekey,
+  aliases: readonly AgentSessionWorkspaceRekey[]
+): string | null {
+  const to = splitWorktreeIdForFilesystem(target.toWorkspaceId)
+  const from = splitWorktreeIdForFilesystem(target.fromWorkspaceId)
+  if (!from || !to || from.repoId !== to.repoId) {
+    return null
+  }
+  const direct = rebasePathInsideRoot(directory, from.worktreePath, to.worktreePath)
+  if (direct) {
+    return direct
+  }
+  // The provider may have recorded the physical path for a workspace opened via a symlink.
+  for (const alias of aliases) {
+    if (alias === target || alias.executionHostId !== target.executionHostId) {
+      continue
+    }
+    const source = splitWorktreeIdForFilesystem(alias.fromWorkspaceId)
+    if (source?.repoId === to.repoId) {
+      const rebased = rebasePathInsideRoot(directory, source.worktreePath, to.worktreePath)
+      if (rebased) {
+        return rebased
+      }
+    }
+  }
+  return null
+}
+
 export function rekeyAgentSessionRecordWorkspaces(
   records: Map<string, AgentSessionRecord>,
   rekeys: readonly AgentSessionWorkspaceRekey[]
@@ -86,10 +118,14 @@ export function rekeyAgentSessionRecordWorkspaces(
     return []
   }
   const byFromId = new Map<string, AgentSessionWorkspaceRekey[]>()
+  const byDestination = new Map<string, AgentSessionWorkspaceRekey[]>()
   for (const entry of rekeys) {
     if (entry.fromWorkspaceId === entry.toWorkspaceId) {
       continue
     }
+    const aliases = byDestination.get(entry.toWorkspaceId) ?? []
+    aliases.push(entry)
+    byDestination.set(entry.toWorkspaceId, aliases)
     const list = byFromId.get(entry.fromWorkspaceId)
     if (list) {
       list.push(entry)
@@ -107,8 +143,16 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
+    const launchDirectory =
+      record.launchDirectory &&
+      rebaseLaunchDirectory(
+        record.launchDirectory,
+        target,
+        byDestination.get(target.toWorkspaceId) ?? []
+      )
     records.set(sessionId, {
       ...record,
+      ...(launchDirectory ? { launchDirectory } : {}),
       location: {
         ...record.location,
         workspaceId: target.toWorkspaceId,

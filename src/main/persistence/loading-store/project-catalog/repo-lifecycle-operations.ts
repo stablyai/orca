@@ -21,7 +21,14 @@ import { pruneWorktreeStateForRepo as pruneWorktreeStateForRepoOperation } from 
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
 import { retireLocalWorktreeMetadataPruneStateForRepo } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
+import type { RepoRelocationPersistenceOptions } from '../../tracking-repos/repo-relocation-persistence'
 import type { RepoUpdatePersistenceOperations } from '../../tracking-repos/repo-update-operations'
+import {
+  commitRepoRelocation,
+  pendingRepoRelocation,
+  saveRepoRelocationProgress,
+  type PendingRepoRelocation
+} from './repo-relocation-catalog'
 import {
   bumpLocalWorktreeScanGeneration,
   retireLocalWorktreeScanGeneration
@@ -234,6 +241,23 @@ export class RepoLifecycleOperations {
     updates: Parameters<RepoUpdatePersistenceOperations['updateRepo']>[1]
   ): Repo | null {
     return getRepoUpdateOperations(this).updateRepo(target, updates)
+  }
+
+  getPendingRepoRelocation(repo: Repo): PendingRepoRelocation | undefined {
+    return pendingRepoRelocation(this, repo)
+  }
+
+  saveRepoRelocationProgress(repo: Repo, pending: PendingRepoRelocation): void {
+    saveRepoRelocationProgress(this, repo, pending)
+  }
+
+  relocateRepoPath(
+    target: Repo,
+    newPath: string,
+    worktreeIds: ReadonlyMap<string, string>,
+    options?: RepoRelocationPersistenceOptions
+  ) {
+    return commitRepoRelocation(this, target, newPath, worktreeIds, options)
   }
 }
 

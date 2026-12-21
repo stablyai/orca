@@ -1,6 +1,6 @@
 /** Rewrite differing source/destination paths, such as WSL via \wsl.localhost; SSH identity rewriting must preserve payload bytes. */
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
+import { isRecord } from '../../../../shared/validation/is-record'
 import {
   decodeSavedLocalPtyId,
   PTY_SESSION_ID_SEPARATOR

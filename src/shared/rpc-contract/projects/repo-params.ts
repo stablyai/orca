@@ -58,6 +58,14 @@ export const RepoSetBaseRef = lazyZodSchema(() =>
 
 export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
 
+export const RepoRelocate = lazyZodSchema(() =>
+  z.object({
+    repo: requiredString('Missing repo selector'),
+    path: requiredString('Missing repo path'),
+    force: OptionalBoolean
+  })
+)
+
 /** `repo.setHidden`: sidebar-only; `repoHostId` picks one host's copy of a repo id set up on several. */
 export const RepoSetHidden = lazyZodSchema(() =>
   RepoWithHost.extend({

@@ -84,15 +84,20 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(result, json, formatRepoShow)
   },
-  'repo set': async ({ flags, client, json }) => {
+  'repo set': async ({ flags, client, cwd, json }) => {
     const repo = getRequiredStringFlag(flags, 'repo')
+    const newPath = getOptionalStringFlag(flags, 'path')
+    const force = flags.get('force') === true
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    if (visibility === undefined && browserProfile === undefined && newPath === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --path, --external-worktree-visibility, or --browser-profile.'
       )
+    }
+    if (force && newPath === undefined) {
+      throw new RuntimeClientError('invalid_argument', '--force requires --path.')
     }
     if (
       visibility !== undefined &&
@@ -109,28 +114,60 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       browserProfile === undefined
         ? undefined
         : await resolveBrowserProfileFlag(client, browserProfile)
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
-      repo,
-      updates: {
-        ...(visibility === undefined
-          ? {}
-          : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
-        ...(browserProfileId === undefined ? {} : { browserProfileId })
-      }
-    })
-    // A host from before per-repo browser profiles drops the field and still answers with its row.
-    if (
-      browserProfileId !== undefined &&
-      (result.result.repo.browserProfileId ?? null) !== browserProfileId
-    ) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        visibility === undefined
-          ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
-          : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+    let result: Awaited<ReturnType<typeof client.call<{ repo: Record<string, unknown> }>>> | null =
+      null
+    let targetRepoSelector = repo
+    if (newPath !== undefined) {
+      const resolvedPath = resolveRepoPathArgument(
+        newPath,
+        cwd,
+        client.isRemote,
+        'Remote repo set --path'
       )
+      result = await client
+        .call<{ repo: Record<string, unknown> }>('repo.relocate', {
+          repo: targetRepoSelector,
+          path: resolvedPath,
+          ...(force ? { force: true } : {})
+        })
+        .catch((error: unknown) => {
+          if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+            throw new RuntimeClientError(
+              'incompatible_runtime',
+              'This Orca host does not support relocating repository paths. Update Orca on that host.'
+            )
+          }
+          throw error
+        })
+      const relocatedId = result.result.repo.id
+      if (typeof relocatedId === 'string' && relocatedId.length > 0) {
+        targetRepoSelector = `id:${relocatedId}`
+      }
     }
-    printResult(result, json, formatRepoShow)
+    if (visibility !== undefined || browserProfileId !== undefined) {
+      result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
+        repo: targetRepoSelector,
+        updates: {
+          ...(visibility === undefined
+            ? {}
+            : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
+          ...(browserProfileId === undefined ? {} : { browserProfileId })
+        }
+      })
+      // A host from before per-repo browser profiles drops the field and still answers with its row.
+      if (
+        browserProfileId !== undefined &&
+        (result.result.repo.browserProfileId ?? null) !== browserProfileId
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          visibility === undefined
+            ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
+            : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+        )
+      }
+    }
+    printResult(result!, json, formatRepoShow)
   },
   'repo hide': (context) => setRepoHidden(context, true),
   'repo unhide': (context) => setRepoHidden(context, false),
