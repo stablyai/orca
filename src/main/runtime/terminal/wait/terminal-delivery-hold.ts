@@ -23,7 +23,7 @@ export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: stri
 }
 
 // Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
-function hasComposerDraft(
+export function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
 ): boolean {

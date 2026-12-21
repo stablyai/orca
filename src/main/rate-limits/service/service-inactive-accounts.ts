@@ -44,7 +44,16 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         fetching: this.inactiveClaudeFetching,
         mergeFetch: (fresh, before, current, startedAt) =>
           this.mergeInactiveClaudeFetch(fresh, before, current, startedAt),
-        recordReading: (limits, accountId) => this.recordUsageReading(limits, accountId),
+        recordReading: (limits, accountId) => {
+          this.recordUsageReading(limits, accountId)
+          // A cache-only reading still reaches usage listeners, so idle panes can move off it.
+          this.publishAccountUsage({
+            provider: 'claude',
+            accountId,
+            rateLimits: limits,
+            isFetching: false
+          })
+        },
         pushToRenderer: () => this.pushToRenderer(),
         getActivePass: () => this.inactiveClaudeActivePass,
         setActivePass: (pass) => {

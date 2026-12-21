@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events'
+import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OAuthUsageError } from '../providers/claude/claude-oauth-usage-error'
 import { fetchClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-request'
@@ -172,4 +174,72 @@ it('forces retry past retryAtMs holds and coalesces concurrent forced refreshes'
   expect(
     (await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent
   ).toBe(25)
+})
+
+it('publishes an inactive account reading to usage listeners', async () => {
+  const service = new RateLimitService()
+  service.setAccountUsageDeltasEnabled(() => true)
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+  vi.mocked(fetchClaudeOAuthUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: { usedPercent: 100, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start + 90_000,
+    error: null,
+    status: 'ok'
+  })
+  const batches: { provider: string; accountId: string | null }[][] = []
+  service.onUsageChange((updates) => {
+    batches.push(updates.map(({ provider, accountId }) => ({ provider, accountId })))
+  })
+
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(batches.flat()).toContainEqual({ provider: 'claude', accountId: 'idle' })
+  expect(batches.every((batch) => batch.length > 0)).toBe(true)
+})
+
+it('publishes an inactive account reading to usage listeners while a window is attached', async () => {
+  const service = new RateLimitService()
+  service.setAccountUsageDeltasEnabled(() => true)
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+  const window = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    isFocused: () => true,
+    webContents: { send: vi.fn() }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attach uses only the window methods above.
+  service.attach(window as unknown as BrowserWindow)
+  vi.mocked(fetchClaudeOAuthUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: { usedPercent: 100, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start + 90_000,
+    error: null,
+    status: 'ok'
+  })
+  const batches: { provider: string; accountId: string | null }[][] = []
+  service.onUsageChange((updates) => {
+    batches.push(updates.map(({ provider, accountId }) => ({ provider, accountId })))
+  })
+  const waitForSnapshot = () =>
+    new Promise<void>((resolve) => {
+      const stop = service.onStateChange(() => {
+        stop()
+        resolve()
+      })
+    })
+
+  const firstSnapshot = waitForSnapshot()
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  await firstSnapshot
+  const secondSnapshot = waitForSnapshot()
+  service.evictInactiveClaudeCache('other')
+  await secondSnapshot
+
+  expect(batches.flat()).toContainEqual({ provider: 'claude', accountId: 'idle' })
+  expect(batches.every((batch) => batch.length > 0)).toBe(true)
 })
