@@ -8,6 +8,7 @@ import {
   claimItemIdentity,
   encodeWindowOwnershipPayload,
   isFloatingTerminalWindowClaim,
+  persistedKindForWindowClaims,
   type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
@@ -195,8 +196,10 @@ export async function transferClaimsToWindow(params: {
         claims: initialPlan.claims,
         view: initialViewForClaim(primaryClaim, preview.diff, targetWindowKey)
       })
+      const kind = persistedKindForWindowClaims(initialPlan.claims)
       ports.persistence.setWindowPayload(targetWindowKey, pendingPayload, {
-        parentWindowKey: initialPlan.parentWindowKey(state.currentWindowClaims(), preview.roots)
+        parentWindowKey: initialPlan.parentWindowKey(state.currentWindowClaims(), preview.roots),
+        ...(kind !== undefined ? { kind } : {})
       })
       const opened = await Promise.resolve(
         ports.windows.openWindow({

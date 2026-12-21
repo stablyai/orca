@@ -6,12 +6,13 @@ import {
   type WindowChromeUIState
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { PlannedSecondaryRestoreWindow } from './window-list-types'
+import type { PlannedSecondaryRestoreWindow, SecondaryAppWindowKind } from './window-list-types'
 
 export type WindowListMetadata = {
   payload?: unknown
   hasPayload: boolean
   parentWindowKey?: string
+  kind?: SecondaryAppWindowKind
   ui?: WindowChromeUIState
 }
 
@@ -34,16 +35,27 @@ export class WindowListMetadataStore implements WindowListUIStore {
     return this.byKey
   }
 
-  setPayload(windowKey: string, payload: unknown, options?: { parentWindowKey?: string }): void {
+  setPayload(
+    windowKey: string,
+    payload: unknown,
+    options?: { parentWindowKey?: string; kind?: SecondaryAppWindowKind }
+  ): void {
     const existing = this.byKey.get(windowKey)
     const parentWindowKey =
       options && Object.hasOwn(options, 'parentWindowKey')
         ? options.parentWindowKey
         : existing?.parentWindowKey
+    const kind =
+      payload === undefined
+        ? undefined
+        : options && Object.hasOwn(options, 'kind')
+          ? options.kind
+          : existing?.kind
     this.byKey.set(windowKey, {
       payload,
       hasPayload: payload !== undefined,
       ...(parentWindowKey !== undefined ? { parentWindowKey } : {}),
+      ...(kind !== undefined ? { kind } : {}),
       ...(existing?.ui ? { ui: existing.ui } : {})
     })
   }
@@ -102,7 +114,8 @@ export class WindowListMetadataStore implements WindowListUIStore {
         hasPayload: existing.hasPayload,
         ...(existing.parentWindowKey !== undefined
           ? { parentWindowKey: existing.parentWindowKey }
-          : {})
+          : {}),
+        ...(existing.kind !== undefined ? { kind: existing.kind } : {})
       })
     }
     this.notifyChanged(windowKey)
@@ -119,7 +132,8 @@ export class WindowListMetadataStore implements WindowListUIStore {
   applyRestoredSecondary(planned: PlannedSecondaryRestoreWindow): void {
     if (Object.hasOwn(planned, 'payload') || planned.parentWindowKey !== undefined) {
       this.setPayload(planned.windowKey, planned.payload, {
-        parentWindowKey: planned.parentWindowKey
+        parentWindowKey: planned.parentWindowKey,
+        kind: planned.kind
       })
     }
     if (planned.ui) {
@@ -145,6 +159,7 @@ export class WindowListMetadataStore implements WindowListUIStore {
       ...(existing?.parentWindowKey !== undefined
         ? { parentWindowKey: existing.parentWindowKey }
         : {}),
+      ...(existing?.kind !== undefined ? { kind: existing.kind } : {}),
       ...(nextUI ? { ui: nextUI } : {})
     })
   }

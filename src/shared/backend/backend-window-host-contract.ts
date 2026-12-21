@@ -182,7 +182,8 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
       type: z.literal('payload'),
       windowKey: s(),
       payload: cz(isPay).optional(),
-      parentWindowKey: s().optional()
+      parentWindowKey: s().optional(),
+      kind: z.enum(['project', 'bot', 'workspace', 'tab']).optional()
     })
   ])
 )

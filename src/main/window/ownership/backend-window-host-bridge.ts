@@ -216,7 +216,13 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'titles') {
       menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
-      const opts = a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : undefined
+      const opts =
+        a.parentWindowKey || a.kind
+          ? {
+              ...(a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : {}),
+              ...(a.kind ? { kind: a.kind } : {})
+            }
+          : undefined
       if (a.payload) {
         p.setWindowPayload(a.windowKey, a.payload, opts)
       } else {
