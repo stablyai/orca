@@ -46,7 +46,7 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       }
     } else if (prev.kind === 'desktop' || currentMode === 'desktop') {
       if (currentMode === 'desktop') {
-        this.setMobileDisplayMode(ptyId, 'auto')
+        this.commitMobileDisplayMode(ptyId, 'auto')
       }
       await this.applyMobileDisplayMode(ptyId)
     }

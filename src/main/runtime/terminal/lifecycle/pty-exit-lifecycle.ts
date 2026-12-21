@@ -178,6 +178,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       this.terminalViewSubscribers.clearSubscribers(ptyId)
       this.mainDaemonAttachments.forget(ptyId)
       this.mobileDisplayModes.delete(ptyId)
+      this.mobileDisplayModeChoices.delete(ptyId)
       this.resizeListeners.delete(ptyId)
       this.lastRendererSizes.delete(ptyId)
       this.releaseRecentPtyOutput(ptyId, pty)

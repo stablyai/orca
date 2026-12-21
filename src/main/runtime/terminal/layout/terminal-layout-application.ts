@@ -195,6 +195,11 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
+    this.mobileDisplayModeChoices.set(ptyId, Symbol())
+    this.commitMobileDisplayMode(ptyId, mode)
+  }
+
+  protected commitMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
     if (mode === 'auto' && this.getDefaultMobileDisplayMode(ptyId) === 'auto') {
       this.mobileDisplayModes.delete(ptyId)
     } else {
@@ -203,6 +208,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
+    this.mobileDisplayModeChoices.set(ptyId, Symbol())
     if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
       return
     }
