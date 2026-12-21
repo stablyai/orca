@@ -46,6 +46,14 @@ does not allow a requeue, triage falls back to a diagnosis.
 - **Budget.** Each run passes `--max-budget-usd` (`maxCostPerRun`). No triage starts once spend in
   the last `budgetWindowHours`, plus a full `maxCostPerRun` for each triage still at work, would go
   over `maxCost`. The run is then recorded as `triage.refused`.
+- **Spend.** A triage's cost is recorded as ordinary spend (`spend.recorded`) on its ticket and on
+  the engine's machine (`dispatcher.machineId`), so ticket, project, machine and overall budgets
+  count it. An engine with no machine refuses triage. On a cloud machine, a used-up budget for the
+  ticket refuses triage as it refuses a run. The `triage.started` event carries the `spendUid` its
+  cost is recorded under, and the triage cap is summed from those spend rows.
+- **Restarts.** A triage this machine left open when its engine stopped can never report its cost.
+  The next triage claim closes it with `triage.failed`, counting only the spend it recorded. Open
+  triage on other machines still counts at `maxCostPerRun`.
 - **What it may do.** The agent is headless Claude Code with no tools, no MCP servers, no plugins
   and no hooks. It only answers. The engine acts on that answer, and the only writes it makes are
   ticket status, ticket body and comments. A requeued ticket starts from step 0, so every gate asks
@@ -139,7 +147,8 @@ Create one ticket. Its history then reads:
 ticket.updated   {"status":"running"}
 ticket.updated   {"status":"needs-owner","reason":"Error: ENOSPC: no space left on device"}
 claim.released
-triage.started   {"kind":"crash","step":"run","reason":"Error: ENOSPC: …"}
+triage.started   {"kind":"crash","step":"run","reason":"Error: ENOSPC: …","spendUid":"…"}
+spend.recorded   {"machineId":"m","amount":0.12}
 ticket.updated   {"body":"…Triage fix for the next run:\nRun `pnpm store prune` before building",
                   "reason":"Requeued by triage: The disk filled during the build","status":"open"}
 triage.finished  {"action":"retry","cost":0.12}
@@ -153,13 +162,11 @@ The first failure is triaged and retried with the fix. The second falls inside t
 second agent runs: the ticket stays in Needs you and the lead is told once.
 
 Tests: `src/packages/quibo-engine/src/triage/triage.test.ts` covers escalation, dedupe, the budget
-cap, and refusing to requeue a ticket that was changed or may still have an agent. The tests need
+cap, triage spend counted against budgets, closing a triage left open by a restart, and refusing to requeue a ticket that was changed or may still have an agent. The tests need
 `QUIBO_ENGINE_TEST_DSN`.
 
 ## Not done
 
-- Triage spend is recorded in its events. It does not count against ticket, project or machine
-  budgets.
-- A `triage.started` left open by an engine that died mid-triage counts at `maxCostPerRun` until it
-  leaves the budget window.
+- A triage left open by an engine that never comes back counts at `maxCostPerRun` until it leaves
+  the budget window.
 - The herdr runner cannot read terminal output yet, so its failures are triaged without it.

@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { cloudBudgetRefusal } from '../budget'
 import {
   EngineError,
   type Actor,
@@ -11,6 +12,7 @@ import {
   type TriageVerdict
 } from '../contracts'
 import { stripControls } from '../tickets/access'
+import { createTriageLedger } from './ledger'
 import { triageOptions, type TriageOptions } from './options'
 import { triageRole } from './role'
 
@@ -68,55 +70,12 @@ export function createTriage(
   const options = triageOptions.parse(context.config.options.triage ?? {})
   const running = new Set<Promise<void>>()
   const abort = new AbortController()
+  const { machineId, claim, bill } = createTriageLedger(context, options)
 
   const record = (ticketId: string, type: string, data: Record<string, unknown>) =>
     context.db.transaction((tx) =>
       context.events.append(tx, { ticketId, author: ENGINE, type: `triage.${type}`, data })
     )
-
-  /** False when the ticket had a triage this window; refused once the budget is spent. */
-  async function claim(failure: RunFailure): Promise<'claimed' | 'deduped' | string> {
-    const now = context.clock.now()
-    const since = new Date(now.getTime() - options.perTicketMinutes * 60_000)
-    const budgetSince = new Date(now.getTime() - options.budgetWindowHours * 3_600_000)
-    return context.db.transaction(async (tx) => {
-      // Why: the budget spans tickets, so counting and recording must not interleave.
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext('quibo-engine:triage'))`)
-      const recent = await tx.query(
-        `SELECT 1 FROM events WHERE ticket_id = $1 AND type = 'triage.started'
-         AND (data->>'at')::timestamptz > $2 LIMIT 1`,
-        [failure.ticketId, since]
-      )
-      if (recent.length > 0) {
-        return 'deduped'
-      }
-      const [spent] = await tx.query<{ total: number }>(
-        `SELECT coalesce(sum((data->>'cost')::numeric), 0)::float8 AS total FROM events
-         WHERE type IN ('triage.finished', 'triage.failed') AND (data->>'at')::timestamptz > $1`,
-        [budgetSince]
-      )
-      // A triage still at work has not reported its cost: count it at the most it may spend.
-      const [open] = await tx.query<{ count: number }>(
-        `SELECT count(*)::int AS count FROM events s WHERE s.type = 'triage.started'
-         AND (s.data->>'at')::timestamptz > $1 AND NOT EXISTS (
-           SELECT 1 FROM events e WHERE e.ticket_id = s.ticket_id
-           AND e.type IN ('triage.finished', 'triage.failed') AND e.sequence > s.sequence)`,
-        [budgetSince]
-      )
-      const committed = spent.total + open.count * options.maxCostPerRun
-      if (committed + options.maxCostPerRun > options.maxCost) {
-        return `The triage budget is used up: ${spent.total} of ${options.maxCost} spent in ${options.budgetWindowHours}h`
-      }
-      const { session: _session, ...facts } = failure
-      await context.events.append(tx, {
-        ticketId: failure.ticketId,
-        author: ENGINE,
-        type: 'triage.started',
-        data: { ...facts, at: now.toISOString() }
-      })
-      return 'claimed'
-    })
-  }
 
   /** Puts the ticket back in the queue only if nothing touched it since the failure. */
   async function requeue(before: Ticket, verdict: TriageVerdict): Promise<boolean> {
@@ -150,9 +109,15 @@ export function createTriage(
     })
   }
 
-  async function run(failure: RunFailure, guidance: string, model?: string): Promise<void> {
+  async function run(
+    failure: RunFailure,
+    billing: { machine: string; uid: string },
+    guidance: string,
+    model?: string
+  ): Promise<void> {
     const ticket = await context.tickets.get(ENGINE, failure.ticketId)
     let cost = 0
+    let billed = false
     try {
       const [comments, history, terminal] = await Promise.all([
         context.tickets.comments(ENGINE, ticket.id),
@@ -175,6 +140,9 @@ export function createTriage(
         abort.signal
       )
       cost = reply.cost
+      // Before acting on the verdict: the money is spent whatever happens next.
+      await bill(ticket.id, billing.machine, billing.uid, cost)
+      billed = true
       const { verdict } = reply
       const diagnosis = clip(verdict.diagnosis, 4000)
       const wantsRun = verdict.action === 'retry' || verdict.action === 'requeue'
@@ -200,6 +168,11 @@ export function createTriage(
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
+      if (!billed) {
+        await bill(ticket.id, billing.machine, billing.uid, cost).catch((billError: unknown) =>
+          console.error(`[triage] could not record spend for ticket ${ticket.number}`, billError)
+        )
+      }
       await record(ticket.id, 'failed', {
         error: reason,
         cost,
@@ -232,19 +205,28 @@ export function createTriage(
     if (!role || abort.signal.aborted) {
       return
     }
-    const claimed = await claim(failure)
-    if (claimed === 'deduped') {
+    const refuse = (reason: string) =>
+      record(failure.ticketId, 'refused', { reason, at: context.clock.now().toISOString() })
+    if (!machineId) {
+      await refuse('This engine has no machine to bill triage to (dispatcher.machineId)')
+      return
+    }
+    // The same hard stop as a run: a cloud machine does not spend past a full budget.
+    const overBudget = await cloudBudgetRefusal(context.db, failure.ticketId, machineId)
+    if (overBudget) {
+      await refuse(overBudget)
+      return
+    }
+    const claimed = await claim(failure, machineId)
+    if (claimed.kind === 'deduped') {
       await reportFailedRetry(failure)
       return
     }
-    if (claimed !== 'claimed') {
-      await record(failure.ticketId, 'refused', {
-        reason: claimed,
-        at: context.clock.now().toISOString()
-      })
+    if (claimed.kind === 'refused') {
+      await refuse(claimed.reason)
       return
     }
-    await run(failure, role.guidance, role.model)
+    await run(failure, { machine: machineId, uid: claimed.uid }, role.guidance, role.model)
   }
 
   return {

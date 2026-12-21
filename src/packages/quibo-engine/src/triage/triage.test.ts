@@ -6,6 +6,7 @@ import {
   type TriageAgent,
   type TriageVerdict
 } from '../contracts'
+import { createBudgetService } from '../budget'
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
@@ -23,6 +24,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('triage', () => {
   beforeEach(async () => {
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
+    await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
+    await temp.db.query(
+      `INSERT INTO machines (id, owner_id, name, kind) VALUES ('m', 'owner', 'M', 'computer')`
+    )
     await temp.db.query(`INSERT INTO projects (id, name, repo) VALUES ('p', 'P', '/repo')`)
     for (const id of ['a', 'b']) {
       await temp.db.query(
@@ -39,7 +44,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('triage', () => {
         host: '127.0.0.1',
         port: 0,
         runner: 'fake',
-        options: { triage: { maxCostPerRun: 1, maxCost: 2 } }
+        options: { triage: { maxCostPerRun: 1, maxCost: 2 }, dispatcher: { machineId: 'm' } }
       },
       clock: { now: () => now },
       runner: { tail: async () => 'Error: ENOSPC' },
@@ -50,12 +55,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('triage', () => {
     context.db = createDatabase(context)
     context.events = createEventStore(context)
     context.tickets = createTicketService(context)
+    context.budget = createBudgetService(context)
   })
 
   afterEach(async () => {
     await context.db.close()
     await temp.drop()
   })
+
+  const owner = { kind: 'engine', memberId: null, machineId: null, role: 'owner' } as const
 
   const failure = (ticketId: string, mayRequeue = true): RunFailure => ({
     ticketId,
@@ -145,7 +153,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('triage', () => {
     const lead = { tell: async (_ticket: unknown, message: string) => void told.push(message) }
     const racing = createTriage(context, slow, lead)
     racing.escalate(failure('b'), null)
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect.poll(() => events('triage.started')).toBe(2)
     await temp.db.query(
       `UPDATE tickets SET status = 'cancelled', version = version + 1 WHERE id = 'b'`
     )
@@ -176,5 +184,47 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('triage', () => {
     await third.triage.idle()
     expect(third.briefs).toHaveLength(0)
     expect(await events('triage.refused')).toBe(1)
+  })
+
+  it('bills its cost as ticket spend, so a ticket or project budget counts it', async () => {
+    const { triage } = triageWith({ action: 'diagnose', diagnosis: 'x' })
+    triage.escalate(failure('a'), null)
+    await triage.idle()
+
+    const project = await context.budget.spend(owner, { kind: 'project', id: 'p' })
+    expect(project).toMatchObject([{ ticketId: 'a', machineId: 'm', amount: 1 }])
+    expect(await events('spend.recorded')).toBe(1)
+  })
+
+  it('after a restart, counts a triage its dead engine left open at what it recorded', async () => {
+    // Spent the whole cap, then died before finishing; the 0.5 it recorded is what it cost.
+    const dead = createTriage(
+      context,
+      {
+        triage: () => new Promise(() => {})
+      },
+      { tell: async () => {} }
+    )
+    dead.escalate(failure('a'), null)
+    await expect.poll(() => events('triage.started')).toBe(1)
+    const [started] = await temp.db.query<{ uid: string }>(
+      `SELECT data->>'spendUid' AS uid FROM events WHERE type = 'triage.started'`
+    )
+    await context.budget.record(owner, {
+      ticketId: 'a',
+      machineId: 'm',
+      amount: 0.5,
+      uid: started.uid
+    })
+
+    // An open triage counts at 1, so 0.5 + 1 + 1 > 2 would refuse; closed, 0.5 + 1 fits.
+    const { triage, briefs } = triageWith({ action: 'diagnose', diagnosis: 'x' })
+    triage.escalate(failure('b'), null)
+    await triage.idle()
+    expect(briefs).toHaveLength(1)
+    const [abandoned] = await temp.db.query<{ cost: number }>(
+      `SELECT (data->>'cost')::float8 AS cost FROM events WHERE type = 'triage.failed'`
+    )
+    expect(abandoned).toEqual({ cost: 0.5 })
   })
 })
