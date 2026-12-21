@@ -4037,16 +4037,6 @@
         "targetNotFolder": "\"{{name}}\" already exists at this location and is not a folder."
       }
     },
-    "dragPreview": {
-      "bots_one": "{{count}} bot",
-      "bots_other": "{{count}} bots",
-      "groups_one": "{{count}} group",
-      "groups_other": "{{count}} groups",
-      "items_one": "{{count}} item",
-      "items_other": "{{count}} items",
-      "workspaces_one": "{{count}} workspace",
-      "workspaces_other": "{{count}} workspaces"
-    },
     "windowMenu": {
       "andMore_one": "and {{count}} more",
       "andMore_other": "and {{count}} more",

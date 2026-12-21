@@ -15,6 +15,9 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups, retainListedBotGroupHosts } from '@/lib/bot-group-catalog-snapshot'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { useAppStore } from '@/store/index'
 import { installSetWindowSelectionSync } from './set-window-selection-sync'
 import { installWindowOwnershipSelectionSync } from './window-ownership-selection-sync'
@@ -75,13 +78,18 @@ function makeFolderWorkspace(
   }
 }
 
-function stubWindowIdentity(windowKey: string, windowKind: 'workspace' | 'tab' | 'main'): void {
+function stubWindowIdentity(
+  windowKey: string,
+  windowKind: 'workspace' | 'tab' | 'main' | 'bot',
+  runtimeCall?: (req: unknown) => Promise<unknown>
+): void {
   vi.stubGlobal('window', {
     api: {
       ownership: {
         windowKey,
         windowKind
-      }
+      },
+      ...(runtimeCall ? { runtime: { call: runtimeCall } } : {})
     }
   })
 }
@@ -371,5 +379,97 @@ describe('window selection preservation across local workspace migration', () =>
 
     expect(useAppStore.getState().activeWorktreeId).toBe(NEW_WORKTREE_KEY)
     expect(useAppStore.getState().activeWorkspaceKey).toBe(worktreeWorkspaceKey(NEW_WORKTREE_KEY))
+  })
+
+  it('keeps a paired group claim alive when the host bot list is live, and retries release after a failed missing-bot release', async () => {
+    const winKey = 'win-bot-remote-group'
+    const remoteHost: ExecutionHostId = 'runtime:paired-group-check'
+    const groupHomeKey = folderWorkspaceKey('fw-remote-group')
+    const remoteGroup: BotGroup = {
+      id: 'group-remote-1',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      name: 'Paired Crew',
+      revision: 1,
+      folder: 'group-paired-crew',
+      folderWorkspaceId: 'fw-remote-group',
+      createdAt: 1,
+      members: [],
+      replyMode: { kind: 'all' }
+    }
+    const releaseCalls: unknown[] = []
+    let releaseAttempt = 0
+    const runtimeCall = vi.fn(async (req: unknown) => {
+      releaseCalls.push(req)
+      releaseAttempt += 1
+      return releaseAttempt === 1
+        ? { ok: false, error: 'busy' }
+        : { ok: true, result: { ok: true } }
+    })
+
+    stubWindowIdentity(winKey, 'bot', runtimeCall)
+    useAppStore.setState({ workspaceSessionReady: true })
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          {
+            windowKey: winKey,
+            claims: [
+              {
+                kind: 'bot',
+                hostId: remoteHost,
+                homeWorkspaceKey: groupHomeKey,
+                botId: remoteGroup.id
+              }
+            ]
+          }
+        ],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(remoteHost, groupHomeKey)]: winKey
+        }
+      },
+      { hydrated: true }
+    )
+
+    // Bot list is live and empty, group list has not landed yet -> must NOT release the paired group.
+    setBotHostListing({ hosts: [{ hostId: remoteHost, state: 'live' }], updateNeeded: [] })
+    publishBots([], { threadReplies: false, webhooks: undefined }, remoteHost)
+    installSetWindowSelectionSync(unsubs)
+    expect(releaseCalls).toHaveLength(0)
+
+    // Group list lands containing the paired group -> still must NOT release.
+    publishBotGroups([remoteGroup], remoteHost)
+    expect(releaseCalls).toHaveLength(0)
+
+    // Group is genuinely deleted (empty group list) -> release is attempted and fails once; next reconcile retries.
+    publishBotGroups([], remoteHost)
+    await vi.waitFor(() => expect(releaseCalls).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // Trigger another reconcile after the failed attempt: claim must not be stranded.
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          {
+            windowKey: winKey,
+            claims: [
+              {
+                kind: 'bot',
+                hostId: remoteHost,
+                homeWorkspaceKey: groupHomeKey,
+                botId: remoteGroup.id
+              }
+            ]
+          }
+        ],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(remoteHost, groupHomeKey)]: winKey
+        }
+      },
+      { hydrated: true }
+    )
+    await vi.waitFor(() => expect(releaseCalls).toHaveLength(2))
+
+    setBotHostListing({ hosts: [], updateNeeded: [] })
+    retainListedBotGroupHosts()
   })
 })

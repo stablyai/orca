@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent 
 import { matchesDragPointerEnd, matchesDragPointerMove } from './drag-pointer-match'
 import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import type { SidebarDragPreviewPillSpec } from './sidebar-drag-preview-pill-dom'
 import {
   createSidebarDragPreview,
   updateSidebarDragPreviewPosition
@@ -11,7 +10,6 @@ import {
 type FloatingDrag = {
   draggedCount: number
   sourceRow: HTMLElement
-  pill?: SidebarDragPreviewPillSpec
   pointer: { pointerX: number; pointerY: number }
   shown: ReturnType<typeof createSidebarDragPreview> | null
   release: () => void
@@ -24,7 +22,7 @@ function positionPreview(floating: FloatingDrag) {
   updateSidebarDragPreviewPosition({ ...floating.shown, ...floating.pointer })
 }
 
-/** A header drag that carries a floating pill preview of its row(s), with the others sliding open. */
+/** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
 export function useFloatingProjectGroupHeaderDrag(
   args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
 ) {
@@ -40,7 +38,6 @@ export function useFloatingProjectGroupHeaderDrag(
     // Drawn where the drag began moving, then it follows the pointer.
     floating.shown = createSidebarDragPreview({
       sourceRow: floating.sourceRow,
-      pill: floating.pill,
       ...floating.pointer,
       draggedCount: floating.draggedCount
     })
@@ -52,12 +49,7 @@ export function useFloatingProjectGroupHeaderDrag(
   }, [draggingGroupId])
   useEffect(() => () => floatingRef.current?.release(), [])
   const onFloatingHandlePointerDown = useCallback(
-    (
-      event: ReactPointerEvent<HTMLElement>,
-      groupId: string,
-      draggedCount = 1,
-      pill?: SidebarDragPreviewPillSpec
-    ) => {
+    (event: ReactPointerEvent<HTMLElement>, groupId: string, draggedCount = 1) => {
       const session = onHandlePointerDown(event, groupId)
       if (!session) {
         return null
@@ -81,7 +73,6 @@ export function useFloatingProjectGroupHeaderDrag(
       const floating: FloatingDrag = {
         draggedCount,
         sourceRow: event.currentTarget,
-        pill,
         pointer: { pointerX: event.clientX, pointerY: event.clientY },
         shown: null,
         release

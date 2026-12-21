@@ -14,6 +14,7 @@ import type { HeldPtyInputSegment } from '../../shared/window-ownership/window-o
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { MainHeldPtyInputSegment } from '../ipc/pty/delivery/pty-window-holder-bridge'
 import { executeMoveWorkspaceFromBackendMenu } from '../menu/app-menu-move-workspace'
+import { localBotGroupsForOwnership } from '../runtime/construction/lazy-bot-runtime-hosts'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
   WindowOwnershipPersistencePort,
@@ -278,6 +279,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         windowKey: req.args.windowKey,
         kind: req.args.kind,
         localBots: store?.getBots?.(),
+        getLocalBotGroups: () => localBotGroupsForOwnership(runtime),
         sendMoveFailed: (notice) => windows.sendMoveFailed(req.args.windowKey, notice)
       })
       return (await fifo, res)
@@ -301,8 +303,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       cancelAll()
       registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)
       registrar.removeListener?.('window:visibility', onVisibility)
-      const d = createNoopWindowOwnershipPorts()
-      own.setPorts({ windows: d.windows, persistence: d.persistence })
+      own.setPorts(createNoopWindowOwnershipPorts())
     }
   }
 }
