@@ -35,6 +35,7 @@ function reconcile(
     cache = typeof update === 'function' ? update(cache) : update
   }
   const tracker = createFileExplorerDirLoadTracker()
+  const refreshed: string[] = []
   const tokens = Object.fromEntries(
     Object.keys(latest).map((path) => [path, tracker.begin(path)] as const)
   )
@@ -48,7 +49,7 @@ function reconcile(
     setSelectedPath: (update) => {
       selectedPath = typeof update === 'function' ? update(selectedPath) : update
     },
-    refreshDir: () => {},
+    refreshDir: (dirPath) => refreshed.push(dirPath),
     refreshTree: () => {},
     invalidateDirLoads: (roots) => tracker.invalidateSubtree(createSubtreeMatcher(roots))
   })
@@ -56,9 +57,52 @@ function reconcile(
     cache: () => cache,
     selectedPath: () => selectedPath,
     isCurrent: (path: string) => tracker.isCurrent(tokens[path]),
-    expanded: () => useAppStore.getState().expandedDirs.W
+    expanded: () => useAppStore.getState().expandedDirs.W,
+    refreshed: () => refreshed
   }
 }
+
+describe('a folder created without a delete event', () => {
+  it.each([true, undefined])(
+    'rereads it so a cached read error cannot stick to the row (isDirectory: %s)',
+    (isDirectory) => {
+      const cache = {
+        '/r': dir('/r', ['d']),
+        '/r/d': { children: [], error: "ENOENT: no such file or directory, scandir '/r/d'" }
+      }
+      useAppStore.setState({ expandedDirs: { W: new Set(['/r/d']) } })
+
+      const result = reconcile(cache, cache, [
+        { kind: 'create', absolutePath: '/r/d', isDirectory }
+      ])
+
+      expect(result.refreshed().toSorted()).toEqual(['/r', '/r/d'])
+    }
+  )
+
+  it('rereads only the parent when a file now holds the path', () => {
+    const cache = { '/r': dir('/r', ['d']), '/r/d': dir('/r/d', ['a.ts']) }
+    useAppStore.setState({ expandedDirs: { W: new Set(['/r/d']) } })
+
+    const result = reconcile(cache, cache, [
+      { kind: 'create', absolutePath: '/r/d', isDirectory: false }
+    ])
+
+    expect(result.refreshed()).toEqual(['/r'])
+  })
+
+  it('does not reread a folder the batch also deletes', () => {
+    const cache = { '/r': dir('/r', ['d']), '/r/d': dir('/r/d', ['old.ts']) }
+    useAppStore.setState({ expandedDirs: { W: new Set(['/r/d']) } })
+
+    const result = reconcile(cache, cache, [
+      { kind: 'delete', absolutePath: '/r/d' },
+      { kind: 'create', absolutePath: '/r/d', isDirectory: true }
+    ])
+
+    expect(result.refreshed().filter((path) => path === '/r/d')).toHaveLength(1)
+  })
+})
 
 describe('owned watch batch targets', () => {
   it.each<FsChangeEvent>([

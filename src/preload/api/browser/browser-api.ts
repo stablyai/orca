@@ -49,6 +49,7 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserOpenLinkInOrcaTabEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
@@ -134,6 +135,8 @@ export type BrowserApi = {
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null
+    /** A load's reapply keeps an agent's viewport; anything else is the user's pick and drops it. */
+    reapplyOnLoad?: boolean
   }) => Promise<boolean>
   getPageSiteDisplay: (args: { browserPageId: string }) => Promise<BrowserPageSiteDisplay | null>
   /** Site zoom is scoped to the browser profile. */
@@ -194,9 +197,7 @@ export type BrowserApi = {
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
-  onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
-  ) => () => void
+  onOpenLinkInOrcaTab: (callback: (event: BrowserOpenLinkInOrcaTabEvent) => void) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
   /** Copies a download a paired server saved into this computer's Downloads; `canceled` only if Cancel stopped it, rejects on failure. */
   copyServerDownload: CopyBrowserServerDownload

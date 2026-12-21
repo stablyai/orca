@@ -32,6 +32,7 @@ import {
 } from './detected-worktree-refresh-admission'
 import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
 import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
@@ -117,7 +118,12 @@ export function mergeFetchedWorktrees(
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })
-    const worktrees = sanitizeHostedReviewLinksForBranchClears(incoming, currentWorktrees)
+    const worktrees = preserveLocalSharedUnread(
+      args.hostId,
+      sanitizeHostedReviewLinksForBranchClears(incoming, currentWorktrees),
+      currentWorktrees,
+      matchesRefreshHost
+    )
     const currentDetected = s.detectedWorktreesByRepo[args.repoId]
     const mergedDetected = mergeDetectedWorktreesForHost(
       currentDetected,

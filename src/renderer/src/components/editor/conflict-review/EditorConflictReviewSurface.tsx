@@ -4,6 +4,7 @@ import { toOpenConflictMetadata } from '@/store/slices/editor/git/git-status-rec
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
@@ -19,6 +20,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
 import type { EditorConflictNavigation } from './useEditorConflictNavigation'
+import { appStoreActions } from '@/store/actions'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -52,12 +54,12 @@ export function EditorConflictReviewSurface({
   reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openConflictReviewFile = useAppStore((s) => s.openConflictReviewFile)
-  const openConflictReview = useAppStore((s) => s.openConflictReview)
-  const closeFile = useAppStore((s) => s.closeFile)
+  const openConflictReviewFile = appStoreActions.openConflictReviewFile
+  const openConflictReview = appStoreActions.openConflictReview
+  const closeFile = appStoreActions.closeFile
   // Follow shared-record view ownership changes even when no other selector updates.
-  useAppStore((s) => s.editorBufferViews)
-  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
+  useAppStoreKey('editorBufferViews')
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const selectedConflictReviewFile = activeFile.conflictReview?.selectedFileId
     ? (openFiles.find((file) => file.id === activeFile.conflictReview?.selectedFileId) ?? null)
     : null

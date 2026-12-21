@@ -1,8 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
+  PUSH_SUMMARY_ERROR_LINE_PREFIX,
   REMOTE_READ_FAILURE_CAUSE_PATTERN,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
@@ -25,8 +27,6 @@ import {
 } from './source-control-remote-error-copy'
 
 const REMOTE_OPERATION_DETAIL_MAX_LENGTH = 200
-// Why: Git's closing push summary; it names the remote, not the cause.
-const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 const SYNC_PUSH_STAGE_ERROR = Symbol('source-control-sync-push-stage-error')
 type SyncPushStageMarkedError = Error & { [SYNC_PUSH_STAGE_ERROR]?: true }
 
@@ -35,18 +35,16 @@ function truncateDetail(detail: string): string {
   if (detail.length <= REMOTE_OPERATION_DETAIL_MAX_LENGTH) {
     return detail
   }
-  return `${detail.slice(0, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
+  return `${sliceAtCodeUnitLimit(detail, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
 }
 
 // Why: main's normalized message can be Git's `error:` cause line; it ranks below fatal: and remote: lines in raw stderr.
-// Callers pass a message already stripped of ANSI sequences and credentials.
+// Callers pass a message already IPC-unwrapped and stripped of ANSI sequences and credentials.
 function extractPublishFailureDetail(message: string): string | null {
   let remoteDetail: string | null = null
   let errorDetail: string | null = null
-  // Why: local IPC errors arrive as "Error invoking remote method ...: Error: <line>", so no line starts with a prefix.
-  const unwrapped = unwrapIpcErrorMessage(message) ?? ''
 
-  for (const rawLine of iterateRemoteErrorLines(unwrapped)) {
+  for (const rawLine of iterateRemoteErrorLines(message)) {
     const line = rawLine.trim()
     if (!line) {
       continue
@@ -63,6 +61,10 @@ function extractPublishFailureDetail(message: string): string | null {
         errorDetail ??= truncateDetail(line.slice('error:'.length).trim())
       }
       continue
+    }
+    // Why: the main process puts this ref status after the server's reason; it is the cause only alone.
+    if (line.startsWith('[remote rejected]')) {
+      return remoteDetail ?? errorDetail ?? truncateDetail(line)
     }
     // Why: ssh causes (publickey, host key) carry no prefix and precede Git's read-failure line.
     if (REMOTE_READ_FAILURE_CAUSE_PATTERN.test(line)) {
@@ -102,7 +104,7 @@ function resolveSubmodulePushFailureMessage(
   return detail ? operationFailedWithDetail(operation, truncateDetail(detail)) : null
 }
 
-function isNonFastForwardRemoteError(error: unknown): boolean {
+export function isNonFastForwardRemoteError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
@@ -122,6 +124,19 @@ export type RemoteOperationErrorOptions = {
   isFetch?: boolean
   isFastForward?: boolean
   isRebase?: boolean
+}
+
+export class SyncRequiresReviewError extends Error {
+  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  constructor(message?: string) {
+    super(
+      message ??
+        translate(
+          'sourceControl.remoteError.syncRequiresReview',
+          'Sync stopped. Review the diverged branches before pushing.'
+        )
+    )
+  }
 }
 
 export function markSyncPushStageError<T>(error: T): T {
@@ -167,11 +182,16 @@ export function resolveRemoteOperationErrorMessage(
   error: unknown,
   options?: RemoteOperationErrorOptions
 ): string {
+  if (error instanceof SyncRequiresReviewError) {
+    return error.message
+  }
   if (!(error instanceof Error)) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
 
-  const message = stripCredentialsFromMessage(stripAnsiEscapeSequences(error.message))
+  const message = stripCredentialsFromMessage(
+    stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
+  )
 
   const pullLikeOperation: PullLikeOperation = options?.isRebase
     ? 'rebase'
@@ -334,5 +354,3 @@ export function resolveRemoteOperationErrorMessage(
 
   return message
 }
-
-export { isNonFastForwardRemoteError }

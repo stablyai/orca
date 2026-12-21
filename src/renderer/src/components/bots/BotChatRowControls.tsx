@@ -1,12 +1,14 @@
 // A bot chat row's fold and paging controls, the same in the sidebar and the Activity panel.
 import { Fragment } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { appStoreActions } from '@/store/actions'
 
 /** A chat row's fold toggle, and a flash of its pane for a press on the row of the chat already in
  *  front. Whether the chat is in front comes from its list's one front-tab read, not from the row. */
@@ -17,7 +19,7 @@ export function useBotChatPress(
   toggle: (open: boolean) => void
   highlight: () => void
 } {
-  const setBotChatFold = useAppStore((s) => s.setBotChatFold)
+  const setBotChatFold = appStoreActions.setBotChatFold
   return {
     toggle: (open) => setBotChatFold(bot.hostId, bot.id, chatId, open ? 'folded' : 'open'),
     highlight: () => {
@@ -29,19 +31,17 @@ export function useBotChatPress(
   }
 }
 
-/** A fold chevron's square, shared by chat rows and bot rows so their toggles match. */
+/** Hides what a row's ⋯ replaces, on exactly the hover, focus and open that show the ⋯. The ⋯ and
+ *  the hidden text sit in one `group/chat-end`. */
 export const FOLD_TOGGLE_CLASS =
   'flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
-/** Hides what a row's ⋯ replaces, on exactly the hover, focus and open that show the ⋯. The ⋯ and
- *  the hidden text sit in one `group/chat-end`. */
-export const MENU_TAKES_PLACE =
+const MENU_TAKES_PLACE =
   'group-hover/bot-chat:invisible group-has-[[data-chat-menu]:focus-within]/chat-end:invisible group-has-[[data-state=open]]/chat-end:invisible'
 
 const END_TEXT = 'min-w-0 truncate text-3xs whitespace-nowrap text-muted-foreground tabular-nums'
 
-/** The row's right edge: its time or fold summary, which the row's ⋯ takes the place of on hover,
- *  then the fold chevron, shown while folded or unfolded. Rows using it carry `group/bot-chat`. */
+/** The menu replaces the time on hover. Rows using this carry `group/bot-chat`. */
 export function BotChatRowEnd({
   text,
   fold,
@@ -59,28 +59,32 @@ export function BotChatRowEnd({
   return (
     <span
       className={cn(
-        'group/chat-end relative flex min-w-0 shrink-0 items-center justify-end gap-1',
+        'group/chat-end pointer-events-none relative flex min-w-0 shrink-0 items-center justify-end',
         className
       )}
     >
-      <span className={cn(END_TEXT, 'min-w-6', menu && MENU_TAKES_PLACE)}>{text}</span>
-      <span
-        className="absolute top-1/2 right-0 -translate-y-1/2 data-[fold]:right-5"
-        data-fold={fold ? '' : undefined}
-      >
-        {menu}
-      </span>
+      {text || menu ? (
+        <span className="relative flex min-w-6 justify-center">
+          <span className={cn(END_TEXT, menu && MENU_TAKES_PLACE)}>{text}</span>
+          {menu ? (
+            <span className="pointer-events-auto absolute top-1/2 right-0 -translate-y-1/2">
+              {menu}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
       {fold ? (
-        <button
+        <Button
           type="button"
+          size="icon-xs"
+          variant="ghost-on-accent-inset"
           aria-expanded={fold.open}
           aria-label={
             fold.open
               ? t('bots.chats.fold', 'Fold {{name}}', { name: fold.name })
               : t('bots.chats.unfold', 'Unfold {{name}}', { name: fold.name })
           }
-          // Positioned, so it sits over a row's own full-size button.
-          className={cn('relative size-4', FOLD_TOGGLE_CLASS)}
+          className="pointer-events-auto"
           onClick={(event) => {
             event.stopPropagation()
             fold.onToggle()
@@ -88,7 +92,7 @@ export function BotChatRowEnd({
           onKeyDown={(event) => event.stopPropagation()}
         >
           <ChevronDown className={cn('size-3.5', !fold.open && '-rotate-90')} />
-        </button>
+        </Button>
       ) : null}
     </span>
   )

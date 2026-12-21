@@ -89,8 +89,7 @@ type ClaudeOAuthRequestOptions = {
 function oauthRequestInit(
   token: string,
   options: ClaudeOAuthRequestOptions,
-  signal: AbortSignal | undefined,
-  timeoutMs: number
+  signal: AbortSignal | undefined
 ): RequestInit {
   return {
     method: options.method ?? 'GET',
@@ -101,7 +100,7 @@ function oauthRequestInit(
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {})
     },
     ...(options.body !== undefined ? { body: options.body } : {}),
-    signal: abortSignalWithTimeout(signal, timeoutMs)
+    signal: abortSignalWithTimeout(signal, options.timeoutMs ?? API_TIMEOUT_MS)
   }
 }
 
@@ -111,7 +110,6 @@ export type ClaudeUsageAccount = {
   networkProxySettings?: NetworkProxySettings
 }
 
-const PROXY_ATTEMPT_TIMEOUT_MS = 3_000
 const FAILED_PROXY_BACKOFF_MS = 60_000
 const MAX_FAILED_PROXY_ENTRIES = 64
 const failedAccountProxyBackoff = new Map<string, { until: number; message: string }>()
@@ -171,16 +169,12 @@ export async function requestClaudeOAuthEndpoint(
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)
     }
-    const timeoutMs =
-      isPost || options.skipProxyBackoff
-        ? (options.timeoutMs ?? API_TIMEOUT_MS)
-        : PROXY_ATTEMPT_TIMEOUT_MS
     options.onBeforeDispatch?.()
     try {
       const response = await client.fetchThroughProxy(
         accountProxy,
         url,
-        oauthRequestInit(token, options, signal, timeoutMs)
+        oauthRequestInit(token, options, signal)
       )
       if (!options.skipProxyBackoff) {
         failedAccountProxyBackoff.delete(proxyKey)
@@ -205,10 +199,7 @@ export async function requestClaudeOAuthEndpoint(
     throw new DOMException('Request aborted before send', 'AbortError')
   }
   options.onBeforeDispatch?.()
-  return client.fetch(
-    url,
-    oauthRequestInit(token, options, signal, options.timeoutMs ?? API_TIMEOUT_MS)
-  )
+  return client.fetch(url, oauthRequestInit(token, options, signal))
 }
 
 export async function fetchClaudeOAuthUsage(

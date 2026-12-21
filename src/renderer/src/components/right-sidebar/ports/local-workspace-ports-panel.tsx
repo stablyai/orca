@@ -1,18 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   killWorkspacePortForTarget,
   openWorkspacePortInBrowser,
-  publishWorkspacePortScanForHost,
-  refreshWorkspacePortScanAfterStop,
-  scanWorkspacePortsForTarget,
-  workspacePortRuntimeTargetKey
+  refreshWorkspacePortScanAfterStop
 } from '@/lib/workspace-ports/workspace-port-actions'
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
+import { refreshWorkspacePortScanForTarget } from '@/lib/workspace-ports/workspace-port-scan-refresh'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { resolveLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { Button } from '@/components/ui/button'
@@ -27,13 +29,16 @@ import {
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
 import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
+import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
+import { RelayedForwardsHostNote } from './relayed-forwards-host-note'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { appStoreActions } from '@/store/actions'
 
 const NO_FORWARDS: readonly PortForwardEntry[] = []
 
@@ -55,12 +60,12 @@ export function LocalWorkspacePortsPanel({
   const activeWorktree = useActiveWorktree()
   // Use workspace repoId directly because folder workspaces have only a synthetic ID, not a repo row.
   const activeRepoId = activeWorktree?.repoId ?? null
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
-  const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
-  const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
-  const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
+  const scansByKey = useAppStoreKey('workspacePortScansByKey')
+  const refreshing = useAppStoreKey('workspacePortScanRefreshing')
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
+  const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const [forwardDialog, setForwardDialog] = useState<PortForwardDialogState>({ mode: 'closed' })
   const forwardOwner = useMemo<PortForwardOwner | null>(
@@ -72,9 +77,9 @@ export function LocalWorkspacePortsPanel({
           : null,
     [forwardEnvironmentId, sshForwardTargetId]
   )
-  const forwards = useAppStore((s) =>
+  const forwards = useAppStoreKey('portForwardsByConnection', (portForwardsByConnection) =>
     forwardOwner
-      ? (s.portForwardsByConnection[portForwardOwnerKey(forwardOwner)] ?? NO_FORWARDS)
+      ? (portForwardsByConnection[portForwardOwnerKey(forwardOwner)] ?? NO_FORWARDS)
       : NO_FORWARDS
   )
   // Older servers have no network.portForward, and web clients can't listen here, so neither offers Forward.
@@ -82,10 +87,11 @@ export function LocalWorkspacePortsPanel({
     window.api.runtimeEnvironments.portForwards ? forwardEnvironmentId : null,
     NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
   )
-  const sshConnected = useAppStore(
-    (s) =>
+  const sshConnected = useAppStoreKey(
+    'sshConnectionStates',
+    (sshConnectionStates) =>
       sshForwardTargetId !== null &&
-      s.sshConnectionStates.get(sshForwardTargetId)?.status === 'connected'
+      sshConnectionStates.get(sshForwardTargetId)?.status === 'connected'
   )
   const canForward = forwardOwner?.kind === 'ssh' ? sshConnected : serverForwards
   const showForwarded =
@@ -99,43 +105,33 @@ export function LocalWorkspacePortsPanel({
     external: true
   })
 
-  const scanKey = runtimeTarget ? `${workspacePortRuntimeTargetKey(runtimeTarget)}:all` : null
+  const sharedHost = useSharedBotHostOf(
+    runtimeTarget ? getRuntimeTargetHostId(runtimeTarget) : 'local'
+  )
+  const scanKey = runtimeTarget && !sharedHost ? workspacePortScanKeyForTarget(runtimeTarget) : null
 
   const refresh = useCallback(() => {
     if (!activeRepoId || !runtimeTarget || !scanKey) {
-      return Promise.resolve()
+      return
     }
     setWorkspacePortScanRefreshing(true)
-    const promise = scanWorkspacePortsForTarget(runtimeTarget)
-      .then((nextScan) => {
-        publishWorkspacePortScanForHost({
-          scanKey,
-          scan: nextScan,
-          replaceWorkspacePortScans,
-          getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
-        })
-      })
-      .catch((error) => {
-        const message = error instanceof Error ? error.message : String(error)
+    void refreshWorkspacePortScanForTarget({
+      runtimeTarget,
+      fresh: true,
+      replaceWorkspacePortScans,
+      getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey,
+      onError: (description) => {
         toast.error(
           translate(
             'auto.components.right.sidebar.PortsPanel.a00f3a2840',
             'Failed to refresh ports'
           ),
-          {
-            description:
-              message ||
-              translate(
-                'auto.components.right.sidebar.PortsPanel.740aca88ab',
-                'Workspace port scan failed.'
-              )
-          }
+          { description }
         )
-      })
-      .finally(() => {
-        setWorkspacePortScanRefreshing(false)
-      })
-    return promise
+      }
+    }).finally(() => {
+      setWorkspacePortScanRefreshing(false)
+    })
   }, [
     activeRepoId,
     runtimeTarget,
@@ -146,24 +142,7 @@ export function LocalWorkspacePortsPanel({
 
   // Scope WorkspacePortScanner's shared 30s results instead of starting another poll loop.
   const displayScan = isVisible && scanKey ? (scansByKey[scanKey] ?? null) : null
-  const hasDisplayScan = displayScan !== null
-  const firstScanRequestedKeyRef = useRef<string | null>(null)
-  const { pending: firstScanPending, scan: scanFirstView } = useQuietPortScan()
-
-  // Background scans publish silently, so opening the panel before any result scans once in view.
-  useEffect(() => {
-    if (
-      !isVisible ||
-      !runtimeTarget ||
-      !scanKey ||
-      hasDisplayScan ||
-      firstScanRequestedKeyRef.current === scanKey
-    ) {
-      return
-    }
-    firstScanRequestedKeyRef.current = scanKey
-    scanFirstView(runtimeTarget)
-  }, [isVisible, runtimeTarget, scanKey, hasDisplayScan, scanFirstView])
+  const firstScanPending = useQuietPortScan(isVisible && scanKey ? runtimeTarget : null)
 
   const toggleSection = useCallback((sectionId: string) => {
     setCollapsedSections((current) => ({ ...current, [sectionId]: !current[sectionId] }))
@@ -215,7 +194,6 @@ export function LocalWorkspacePortsPanel({
     async (port: WorkspacePort, event?: React.MouseEvent<HTMLButtonElement>) => {
       const result = await openWorkspacePortInBrowser({
         port,
-        activeWorktreeId: activeWorktree?.id,
         runtimeTarget,
         createBrowserTab,
         setRemoteBrowserPageHandle,
@@ -236,7 +214,7 @@ export function LocalWorkspacePortsPanel({
         )
       }
     },
-    [activeWorktree?.id, createBrowserTab, runtimeTarget, setRemoteBrowserPageHandle]
+    [createBrowserTab, runtimeTarget, setRemoteBrowserPageHandle]
   )
 
   const handleForwardPort = useCallback(
@@ -297,8 +275,8 @@ export function LocalWorkspacePortsPanel({
               variant="ghost"
               size="icon-xs"
               className="text-muted-foreground hover:text-foreground"
-              onClick={() => void refresh()}
-              disabled={refreshing || !runtimeTarget}
+              onClick={refresh}
+              disabled={refreshing || !scanKey}
               aria-label={t('auto.components.right.sidebar.PortsPanel.7822e3edc6', 'Refresh Ports')}
             >
               <RefreshCw size={14} className={cn(refreshing && 'animate-spin')} />
@@ -310,6 +288,9 @@ export function LocalWorkspacePortsPanel({
         </Tooltip>
       </div>
 
+      {forwardEnvironmentId && showForwarded && (
+        <RelayedForwardsHostNote environmentId={forwardEnvironmentId} />
+      )}
       {forwardOwner && showForwarded && (
         <SshForwardedPortsSection
           owner={forwardOwner}
@@ -319,16 +300,10 @@ export function LocalWorkspacePortsPanel({
       )}
 
       {displayScan?.unavailableReason && (
-        <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border">
-          {t(
-            'auto.components.right.sidebar.PortsPanel.f59c783b7a',
-            'Port scan unavailable on {{value0}}: {{value1}}',
-            {
-              value0: displayScan.platform,
-              value1: displayScan.unavailableReason
-            }
-          )}
-        </div>
+        <PortScanUnavailableNote
+          subject={displayScan.platform}
+          reason={displayScan.unavailableReason}
+        />
       )}
 
       {showPortSections && (

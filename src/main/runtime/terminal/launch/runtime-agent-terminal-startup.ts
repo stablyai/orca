@@ -34,7 +34,10 @@ import {
   agentLaunchProjectRuntime,
   resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
-import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
+import {
+  isQoderLaunchAgent,
+  resolveQoderTerminalCommand
+} from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
@@ -248,6 +251,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
     ...(env ? { env } : {}),
     launchConfig: startupPlan.launchConfig,
     launchAgent: agent,
+    ...(startupPlan.sessionOptions ? { appliedSessionOptions: startupPlan.sessionOptions } : {}),
     ...(fallbackPrompt && !opts.onStartupPromptCarry
       ? { startupFollowup: { agent, prompt: fallbackPrompt } }
       : {}),
@@ -257,14 +261,14 @@ async function buildRuntimeAgentTerminalStartupOptions(
   }
 }
 
-/** Qoder ships under two command names; the launch runs whichever the machine that runs it has. */
+/** Each Qoder agent ships under a primary command and an alias; the launch runs whichever the machine has. */
 function resolveQoderLaunchCommand(
   launch: TerminalCreateOptions,
   workspace: TerminalWorkspaceLaunchScope,
   store: RuntimeStore,
   runtime: AgentLaunchRuntime | undefined
 ): Promise<TerminalCreateOptions> {
-  if (launch.launchAgent !== 'qoder') {
+  if (!isQoderLaunchAgent(launch.launchAgent)) {
     return Promise.resolve(launch)
   }
   if (workspace.connectionId) {

@@ -9,8 +9,14 @@ export type StructuredAgentSessionAdapterAccount = {
   /** The account key a start of this session would record now; a running child whose
    *  `accountKey` differs launched on another account. Null when the agent has none. */
   launchAccountKey?(sessionId: string): string | null
+  /** Whether a running child's auth was retired and should recycle once idle (including same-account retirement). */
+  launchAuthRetired?(sessionId: string): boolean
+  /** Whether the child's auth config/credentials were replaced, counting as an account switch for keyless launches. */
+  launchAuthSwitched?(sessionId: string): boolean
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?(input: StructuredAgentSessionGoneRun): Promise<void>
+  /** Drops what reconciling cached for a closed chat. */
+  forgetAtRestHistory?(sessionId: string): void
 }
 
 /** How a provider stops, changes the permission mode of, and names the account of its children. */

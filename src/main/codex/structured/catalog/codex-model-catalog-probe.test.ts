@@ -8,6 +8,10 @@ import {
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-failures'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { createCodexModelCatalogProbe } from './codex-model-catalog-probe'
+import {
+  harness,
+  ids
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-list-test-support'
 
 const MINUTE = 60_000
 const tempDirs: string[] = []
@@ -69,6 +73,69 @@ function createProbeHarness(options: {
       })
   }
 }
+
+describe('codex-model-catalog-probe input stamp', () => {
+  it('answers a new workspace from the warm listing after trust changes but relists for model changes', async () => {
+    const home = await createTempCodexHome()
+    const config = join(home, 'config.toml')
+    const { probe } = createProbeHarness({ home, now: Date.now, onSession: () => ({}) })
+    const { service, resolve, resolveScope, runs } = harness('codex', {
+      resolveAccountHome: async () => ({ variable: 'CODEX_HOME', path: home })
+    })
+    resolve.mockImplementation(async (...args) => ({
+      ...(await probe.resolve!(...args)),
+      run: (await resolveScope(...args)).run
+    }))
+    const first = { agent: 'codex', workspacePath: join(home, 'first') }
+    const next = { agent: 'codex', workspacePath: join(home, 'next') }
+    await writeFile(config, 'model = "gpt-a"\n')
+    await service.demand(first)
+    const trust = `\n[projects.${JSON.stringify(next.workspacePath)}]\ntrust_level = "trusted"\n`
+    await writeFile(config, `model = "gpt-a"\n${trust}`)
+    const reopened = await service.demandAndRead(next)
+    expect(ids(reopened)).toEqual(['gpt-a', 'gpt-b', 'gpt-c'])
+    await service.demand(next)
+    expect(runs).toHaveLength(1)
+
+    await writeFile(config, `model = "gpt-b"\n${trust}`)
+    await service.demand(next)
+    expect(runs).toHaveLength(2)
+  })
+
+  it('keeps other project fields and malformed config in the stamp', async () => {
+    const home = await createTempCodexHome()
+    const { probe } = createProbeHarness({ home, now: Date.now, onSession: () => ({}) })
+    const stamp = async (body: string) => {
+      await writeFile(join(home, 'config.toml'), `[projects."/next"]\n${body}`)
+      return (await probe.resolve!({ variable: 'CODEX_HOME', path: home }, home, 'snapshot'))
+        .inputStamp
+    }
+    const trusted = 'trust_level = "trusted"\n'
+    const untrusted = 'trust_level = "untrusted"\n'
+    const before = await stamp(`${trusted}provider = "a"`)
+    expect(await stamp(`${untrusted}provider = "a"`)).toBe(before)
+    expect(await stamp(`${trusted}provider = "b"`)).not.toBe(before)
+    expect(await stamp(`${trusted}bad = [`)).not.toBe(await stamp(`${untrusted}bad = [`))
+  })
+
+  it('restamps when the model_catalog_json file changes and keeps the stamp for identical bytes', async () => {
+    const home = await createTempCodexHome()
+    const catalog = join(home, 'models.json')
+    await writeFile(join(home, 'config.toml'), 'model_catalog_json = "models.json"\n')
+    const { probe } = createProbeHarness({ home, now: Date.now, onSession: () => ({}) })
+    const stamp = async () =>
+      (await probe.resolve!({ variable: 'CODEX_HOME', path: home }, home, 'recover')).inputStamp
+
+    await writeFile(catalog, '{"models":["alpha"]}')
+    const before = await stamp()
+    await writeFile(catalog, '{"models":["alpha","beta"]}')
+    const changed = await stamp()
+    await writeFile(catalog, '{"models":["alpha","beta"]}')
+
+    expect(changed).not.toBe(before)
+    expect(await stamp()).toBe(changed)
+  })
+})
 
 describe('codex-model-catalog-probe offline bundled fallback handling', () => {
   it('preserves cached account models and backs off when an expired re-list falls back to bundled models', async () => {

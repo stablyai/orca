@@ -66,7 +66,9 @@ export const GITLAB_METHODS = [
         normalized.state,
         normalized.assignee,
         normalized.limit,
-        normalized.page
+        normalized.page,
+        // Raw, so the runtime command can reject an oversized query.
+        params.query
       )
     }
   }),
@@ -230,7 +232,8 @@ export const GITLAB_METHODS = [
         params.type,
         params.projectRef,
         params.includeReviewDetails,
-        params.markViewerComments
+        params.markViewerComments,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({

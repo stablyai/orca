@@ -13,6 +13,6 @@ export function sendSheetMessage(
     : load.kind === 'error'
       ? load.message
       : count === 1
-        ? t('components.diffReviewDrawers.unsentNotes_one', '{{count}} unsent notes', { count })
+        ? t('components.diffReviewDrawers.unsentNotes_one', '{{count}} unsent note', { count })
         : t('components.diffReviewDrawers.unsentNotes_other', '{{count}} unsent notes', { count })
 }

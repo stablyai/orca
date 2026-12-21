@@ -46,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setPlatform(realPlatform)
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   setMainHttpClient(null)
   rmSync(configDir, { recursive: true, force: true })
@@ -222,4 +223,37 @@ it('leaves the proxy backoff untouched for a request that skips it', async () =>
 
 it('keeps WSL accounts on the app-wide path', async () => {
   expect(await routedProxies({}, { runtime: 'wsl' })).toEqual([])
+})
+
+it('gives slow proxied usage GETs the regular API timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7892' })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), ms)
+      return controller.signal
+    })
+    const { promise: requestEntered, resolve: enterRequest } = Promise.withResolvers<void>()
+    const proxied = Promise.withResolvers<Response>()
+    setMainHttpClient({
+      fetch: async () => Response.json({ five_hour: { utilization: 12 } }),
+      fetchThroughProxy: (_proxy, _url, init) => {
+        init?.signal?.addEventListener('abort', () => proxied.reject(init.signal?.reason))
+        enterRequest()
+        return proxied.promise
+      },
+      proxySession: () => null
+    })
+    const usage = fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    await requestEntered
+    await vi.advanceTimersByTimeAsync(5_000)
+    proxied.resolve(Response.json({ five_hour: { utilization: 12 } }))
+    expect((await usage).status).toBe('ok')
+  } finally {
+    vi.useRealTimers()
+  }
 })

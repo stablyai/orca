@@ -63,6 +63,9 @@ export async function getIssueDetailsViaGraphQL(
   }
   try {
     noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+    const timelinePromise = getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
+    // Attach a handler immediately so early returns never emit an unhandled rejection; fresh still awaits timelinePromise.
+    const safeTimelinePromise = timelinePromise.catch((): GitHubIssueTimelineItem[] => [])
     let stdout: string
     let rejected = false
     try {
@@ -163,7 +166,7 @@ export async function getIssueDetailsViaGraphQL(
       assignees: assigneeUsers.map((assignee) => assignee.login),
       assigneeUsers,
       participants,
-      timelineItems: await getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
+      timelineItems: await (fresh ? timelinePromise : safeTimelinePromise)
     }
     return details
   } catch {
