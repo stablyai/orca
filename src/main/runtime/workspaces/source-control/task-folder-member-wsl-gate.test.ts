@@ -87,6 +87,11 @@ vi.mock('./multi-repo-status-aggregator', async (importOriginal) => {
 })
 
 import { resetWslStoppedDistroHoldsForTests } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests,
+  setWslBridgeOfflineProjectRoots
+} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 import { collectAuthorizedMultiRepoStatus } from './task-folder-workspace-status'
 import {
@@ -269,4 +274,26 @@ it("reads a member whose distro started outside Orca on the user's Refresh, and 
 
   expect(errors(await status({ wakeWslDistro: true }))).toEqual([null])
   expect(errors(await status({}))).toEqual([null])
+})
+
+it("never boots an offline bridge member's distro on Refresh, even through another allowed root in it", async () => {
+  noteWslBridgeOffline(true)
+  setWslBridgeOfflineProjectRoots(() => [member])
+  try {
+    const status = await collectAuthorizedMultiRepoStatus(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status read uses only host-qualified meta and allowed roots, both stubbed.
+      storeWith(member) as never,
+      {
+        worktreeId: 'folder::fix',
+        workspaceRoot: 'C:\\tasks\\fix',
+        discoverNested: false,
+        wakeWslDistro: true
+      }
+    )
+    expect(status.repositories[0]?.error).toMatch(/WSL_BRIDGE_OFFLINE 'Ubuntu'/)
+    expect(shareTouches()).toEqual([])
+    expect(fake.spawned).toEqual([])
+  } finally {
+    resetWslBridgeOfflineForTests()
+  }
 })

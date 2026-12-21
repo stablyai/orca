@@ -15,6 +15,7 @@ import {
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { noteWslDistrosRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { wslBridgeOfflineSubjectOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
@@ -35,7 +36,7 @@ export async function collectAuthorizedMultiRepoStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
-  if (!args.wakeWslDistro) {
+  if (args.wakeWslDistro !== true) {
     return collectStatus(store, args)
   }
   const meta = args.worktreeId
@@ -43,8 +44,9 @@ export async function collectAuthorizedMultiRepoStatus(
     : undefined
   const root = meta ? meta.taskFolderRoot : args.workspaceRoot
   const members = (meta ? meta.taskFolderMembers : args.explicitMembers) ?? []
+  // An offline bridge project is never started, and its distro must not be either (E9).
   const paths = [root, ...members.map((member) => member.checkoutPath)].filter(
-    (entry): entry is string => !!entry
+    (entry): entry is string => !!entry && !wslBridgeOfflineSubjectOfPath(entry)
   )
   await Promise.all(paths.map((entry) => refreshWslMappedDriveForUserAct(entry)))
   const snapshot = await runAsWslUserAct(
