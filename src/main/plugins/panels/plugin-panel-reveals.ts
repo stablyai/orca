@@ -8,6 +8,7 @@ const REVEAL_FALLBACK_MS = 2_000
 type RevealChannel = {
   pluginKey: string
   contributionId: string
+  surface: 'panel' | 'editor'
   deliver: (push: PluginPanelPush) => void
 }
 
@@ -23,13 +24,23 @@ export class PluginPanelReveals {
     private readonly now: () => number
   ) {}
 
-  /** Now to an open panel, else once one opens. */
+  /** Now to an open panel, else once one opens. A custom editor sharing the id never gets it. */
   reveal(pluginKey: string, panelId: string, payload: unknown): void {
     let delivered = false
-    for (const channel of this.channels.values()) {
-      if (channel.pluginKey === pluginKey && channel.contributionId === panelId) {
+    for (const [sessionId, channel] of this.channels) {
+      if (
+        channel.surface !== 'panel' ||
+        channel.pluginKey !== pluginKey ||
+        channel.contributionId !== panelId
+      ) {
+        continue
+      }
+      delivered = true
+      // Why replace: its page is not listening yet, and the older owed reveal must not land last.
+      if (this.owed.has(sessionId)) {
+        this.owed.set(sessionId, payload ?? null)
+      } else {
         channel.deliver({ kind: 'reveal', payload: payload ?? null })
-        delivered = true
       }
     }
     if (!delivered) {
