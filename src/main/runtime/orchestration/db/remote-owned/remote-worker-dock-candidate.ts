@@ -1,5 +1,9 @@
 export function remoteWorkerDockCandidateSql(row: 'OLD' | 'NEW' | 'rd'): string {
-  return `(${row}.status IN ('pending', 'dispatched') AND ${row}.task_settled_here = 0
+  return `(${row}.task_settled_here = 0 AND ${remoteWorkerPendingSql(row)})`
+}
+
+export function remoteWorkerPendingSql(row: 'OLD' | 'NEW' | 'rd'): string {
+  return `(${row}.status IN ('pending', 'dispatched') AND (${row}.task_settled_here = 0 OR ${row}.stop_owed = 1)
     AND (${row}.worker_state IS NULL
       OR ${row}.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
     AND EXISTS (SELECT 1 FROM main.remote_run_links link

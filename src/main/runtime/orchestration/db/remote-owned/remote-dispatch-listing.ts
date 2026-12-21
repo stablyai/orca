@@ -11,7 +11,6 @@ export type RemoteDispatchListingRow = {
   environmentId: string
   status: string
   workerState: string | null
-  lastFailure: string | null
   agent: string | null
   progressNote: string | null
   progressUpdatedAt: string | null
@@ -19,7 +18,6 @@ export type RemoteDispatchListingRow = {
   createdAt: string
   updatedAt: string
   worktreeId: string | null
-  linkState: string | null
   title: string
   summary: string | null
   pendingQuestion: boolean
@@ -28,13 +26,15 @@ export type RemoteDispatchListingRow = {
 const REMOTE_DISPATCH_LISTING_BY_IDS_SQL = `SELECT rd.dispatch_id, rd.task_id, rd.run_id, rd.environment_id,
   rd.status, rd.worker_state, rd.last_failure, rd.agent, rd.progress_note, rd.progress_updated_at,
   rd.task_settled_here, rd.created_at, rd.updated_at, rd.worktree_id,
-  link.state AS link_state,
-  t.spec AS task_spec, t.task_title, t.display_name AS task_display_name, t.result AS task_result,
+  rd.last_report,
+  t.spec AS task_spec, t.task_title, t.display_name AS task_display_name,
+  CASE WHEN p.dispatch_id = rd.dispatch_id AND t.status IN ('completed', 'failed')
+    THEN t.result END AS task_result,
   EXISTS (SELECT 1 FROM remote_owned_questions q JOIN messages m ON m.id = q.message_id
     WHERE q.run_id = rd.run_id AND q.dispatch_id = rd.dispatch_id AND q.ended IS NULL) AS pending_question
   FROM remote_dispatches rd
-  LEFT JOIN tasks t ON t.id = rd.task_id
-  LEFT JOIN remote_run_links link ON link.conversation_id = rd.conversation_id
+  LEFT JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id
+  LEFT JOIN remote_placements p ON p.task_id = rd.task_id AND p.state = 'accepted'
   WHERE rd.dispatch_id IN (SELECT value FROM json_each(?))
     AND (?2 IS NULL OR rd.creator_orca_session_id = ?2)
     AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
@@ -55,7 +55,7 @@ type RawRemoteDispatchListingRow = {
   created_at: string
   updated_at: string
   worktree_id: string | null
-  link_state: string | null
+  last_report: string | null
   task_spec: string | null
   task_title: string | null
   task_display_name: string | null
@@ -81,7 +81,7 @@ export function listRemoteDispatchListingByIds(
       taskTitle: row.task_title,
       displayName: row.task_display_name
     })
-    const result = dispatchWorkerResult(row.task_result, row.last_failure)
+    const result = dispatchWorkerResult(row.task_result, row.last_failure) || row.last_report
     return {
       dispatchId: row.dispatch_id,
       taskId: row.task_id,
@@ -89,7 +89,6 @@ export function listRemoteDispatchListingByIds(
       environmentId: row.environment_id,
       status: row.status,
       workerState: row.worker_state,
-      lastFailure: row.last_failure,
       agent: row.agent,
       progressNote: row.progress_note,
       progressUpdatedAt: row.progress_updated_at,
@@ -97,7 +96,6 @@ export function listRemoteDispatchListingByIds(
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       worktreeId: row.worktree_id,
-      linkState: row.link_state,
       title: display.taskTitle || display.displayName || row.task_id,
       pendingQuestion: row.pending_question === 1,
       summary: result ? workerResultSummary(result) : null

@@ -154,7 +154,8 @@ export function installWorkerStatusNotice(
     BEGIN
       SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written');
       SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id, 0)
-        WHERE (${REMOTE_DOCK_CHANGED}) OR OLD.last_report IS NOT NEW.last_report;
+        WHERE (${REMOTE_DOCK_CHANGED}) OR OLD.last_report IS NOT NEW.last_report
+          OR (NEW.task_settled_here <> 0 AND OLD.stop_owed IS NOT NEW.stop_owed);
       SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id, 0)
         WHERE OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id;
       SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id, CASE

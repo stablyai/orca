@@ -1,3 +1,4 @@
+import { remoteWorkerPendingSql } from '../remote-owned/remote-worker-dock-candidate'
 import type { DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -161,7 +162,7 @@ export function getDispatchContextById(
   return row
 }
 
-/** Keep open Dispatches ahead of settled history at the cutoff, then present newest first. */
+/** Rank open work above pending stop confirmations, then history. Display newest first. */
 export function listDispatchIdsCreatedBySession(
   this: OrchestrationDb,
   orcaSessionId: string,
@@ -169,16 +170,21 @@ export function listDispatchIdsCreatedBySession(
 ): string[] {
   const rows = this.db
     .prepare(
-      `SELECT id FROM (
-         SELECT * FROM (SELECT id, created_at, status IN ('pending', 'dispatched') AS active
+      `SELECT id FROM (SELECT id, created_at FROM (
+         SELECT * FROM (SELECT id, created_at, 2 * (status IN ('pending', 'dispatched')) AS active
            FROM dispatch_contexts WHERE creator_orca_session_id = ?1
-           ORDER BY active DESC, created_at DESC, id DESC LIMIT ?2)
+           ORDER BY (status IN ('pending', 'dispatched')) DESC, created_at DESC, id DESC LIMIT ?2)
          UNION ALL
-         SELECT * FROM (SELECT dispatch_id AS id, created_at, status IN ('pending', 'dispatched') AS active
+         SELECT * FROM (SELECT dispatch_id AS id, created_at, 1 + (task_settled_here = 0) AS active
+           FROM remote_dispatches rd WHERE creator_orca_session_id = ?1
+             AND ${remoteWorkerPendingSql('rd')}
+           ORDER BY (task_settled_here = 0) DESC, created_at DESC, id DESC LIMIT ?2)
+         UNION ALL
+         SELECT * FROM (SELECT dispatch_id AS id, created_at, 0 AS active
            FROM remote_dispatches rd WHERE creator_orca_session_id = ?1
              AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
-           ORDER BY active DESC, created_at DESC, id DESC LIMIT ?2)
-         ORDER BY active DESC, created_at DESC, id DESC LIMIT ?2
+           ORDER BY created_at DESC, id DESC LIMIT ?2)
+       ) GROUP BY id ORDER BY MAX(active) DESC, created_at DESC, id DESC LIMIT ?2
        ) ORDER BY created_at DESC, id DESC`
     )
     .all(orcaSessionId, limit)
