@@ -6,10 +6,6 @@ import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appe
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatComposerError } from '@/components/native-chat/composer/controls/use-native-chat-composer-notice'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
-import {
-  currentDraftScope,
-  nativeChatLaunchPromptDraftScopeKey
-} from '@/components/native-chat/drafts/native-chat-launch-draft-source'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -41,15 +37,19 @@ const idle = {
 export function EmptyWorkspaceComposer({ worktreeId, groupId }: Props): React.JSX.Element {
   const t = useTranslate()
   const appearance = useNativeChatStoreAppearanceStyle()
-  const { agent, executionHostId, sessionOptions, surface, snapshot, harnessSwitch, loading } =
-    useEmptyWorkspaceChatOptions(worktreeId)
+  const {
+    agent,
+    executionHostId,
+    scope,
+    sessionOptions,
+    surface,
+    snapshot,
+    harnessSwitch,
+    loading
+  } = useEmptyWorkspaceChatOptions(worktreeId)
   const worktree = useWorktreeById(worktreeId, executionHostId)
   const repo = useRepoById(worktree?.repoId ?? null)
   const branch = worktree && resolveWorktreeBranchLabel(worktree)
-  // The workspace owns the draft even when the user changes agents before sending.
-  const scope = currentDraftScope(
-    nativeChatLaunchPromptDraftScopeKey(worktreeId, 'empty-workspace', executionHostId)
-  )
   const { composerError, reportComposerError } = useNativeChatComposerError(idle, scope)
   const pending = useRef(false)
   const [launching, setLaunching] = useState(false)
