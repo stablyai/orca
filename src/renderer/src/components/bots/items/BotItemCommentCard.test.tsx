@@ -462,7 +462,9 @@ it('keeps an owner answer chronological under You and never shows it under the b
   ])
   const askCard = cards[0]!
   const answerCard = cards[2]!
-  expect(askCard.textContent).toContain(fixtureCos.name)
+  expect(askCard.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain(
+    fixtureCos.name
+  )
   expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).toContain(
     'Approve the release plan?'
   )
