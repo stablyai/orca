@@ -2,12 +2,15 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabled,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
 type HookReportSettings = Partial<
-  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+  Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
 > | null
 
 const lastInstallOutcomes = new Map<AgentHookTarget, AgentHookInstallStatus>()
@@ -39,7 +42,12 @@ export function mergeManagedAgentHookReport(
     if (status.state !== 'not_installed') {
       return status
     }
-    if (!hooksEnabled) {
+    if (
+      !hooksEnabled ||
+      (settings?.agentHookAdmission?.version === 3 &&
+        !disabled.has(status.agent) &&
+        !isAgentStatusHooksEnabledForAgent(settings, status.agent))
+    ) {
       return {
         ...status,
         state: 'skipped',
@@ -69,4 +77,29 @@ export function mergeManagedAgentHookReport(
     }
     return status
   })
+}
+
+export function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
+  return {
+    agent,
+    state: 'error',
+    configPath: '',
+    managedHooksPresent: false,
+    detail: error instanceof Error ? error.message : String(error)
+  }
+}
+
+export function skippedStatus(
+  agent: AgentHookTarget,
+  skipReason: NonNullable<AgentHookInstallStatus['skipReason']>,
+  detail: string
+): AgentHookInstallStatus {
+  return {
+    agent,
+    state: 'skipped',
+    configPath: '',
+    managedHooksPresent: false,
+    detail,
+    skipReason
+  }
 }

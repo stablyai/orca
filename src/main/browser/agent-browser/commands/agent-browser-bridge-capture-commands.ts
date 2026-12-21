@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { app, nativeImage, type WebContents } from 'electron'
 import type {
+  BrowserCaptureStartResult,
+  BrowserCaptureStopResult,
   BrowserScreenshotResult,
   BrowserEvalResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -21,6 +23,7 @@ import { AgentBrowserBridgePageMenuCommands } from './agent-browser-bridge-page-
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
+  assertBrowserPasswordAgentMayRead,
   captureUnlessBrowserPasswordAgentFilled,
   claimBrowserPasswordAgentScript
 } from '../../../browser-passwords/browser-password-agent-page-guard'
@@ -151,6 +154,44 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
       },
       { ensureSession: false }
     )
+  }
+
+  async captureStart(
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserCaptureStartResult> {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
+      // A HAR records request bodies, so it would keep the sign-in request's password.
+      assertBrowserPasswordAgentMayRead(target.webContentsId, '`capture start`')
+      const result = (await this.execAgentBrowser(sessionName, [
+        'network',
+        'har',
+        'start'
+      ])) as BrowserCaptureStartResult
+      const session = this.sessions.get(sessionName)
+      if (session) {
+        session.activeCapture = true
+      }
+      return result
+    })
+  }
+
+  async captureStop(
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserCaptureStopResult> {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
+      const result = (await this.execAgentBrowser(sessionName, [
+        'network',
+        'har',
+        'stop'
+      ])) as BrowserCaptureStopResult
+      const session = this.sessions.get(sessionName)
+      if (session) {
+        session.activeCapture = false
+      }
+      return result
+    })
   }
 }
 

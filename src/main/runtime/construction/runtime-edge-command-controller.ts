@@ -149,6 +149,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserProfileList',
   'browserProfileCreate',
   'browserProfileDelete',
+  'browserProfileSetDefault',
   'browserCloseServerPagesOfMissingProfiles',
   'browserProfileDetectBrowsers',
   'browserProfileImportFromBrowser',

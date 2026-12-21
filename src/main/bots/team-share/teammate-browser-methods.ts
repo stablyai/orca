@@ -148,6 +148,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.profileList',
     'browser.profileListSourceSites',
     'browser.profileRefreshCookies',
+    'browser.profileSetDefault',
     'browser.screencast.reclaimForDesktop'
   ]
 } as const satisfies Record<string, readonly `browser.${string}`[]>

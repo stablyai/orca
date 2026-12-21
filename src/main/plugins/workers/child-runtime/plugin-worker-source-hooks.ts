@@ -68,7 +68,7 @@ export function createPluginWorkerSourceHooks(pluginRoot: string): PluginWorkerS
       }
       const target = new URL(specifier, parentURL)
       // Encoded pathnames are `/`-separated on every platform, and extensions are plain ASCII.
-      for (const candidate of pluginModuleCandidatePaths(target.pathname.replace(/\/$/, ''))) {
+      for (const candidate of pluginModuleCandidatePaths(target.pathname)) {
         const url = new URL(target.href)
         url.pathname = candidate
         if (fileUrlInsideRoot(url.href) !== null && isFile(url)) {
