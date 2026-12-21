@@ -66,3 +66,26 @@ it('refuses a forced removal of an already resolved target, as archive and clean
     runtime.removeManagedWorktree(`id:${target.id}`, { force: true, resolvedTarget: target })
   ).rejects.toBeInstanceOf(WslBridgeOfflineError)
 })
+
+it('lets a plain folder workspace of an offline WSL folder project go on to its removal', async () => {
+  const folderRepo: Repo = { ...repo, id: 'notes', path: MIRRORED, kind: 'folder' }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({
+      getRepos: () => [folderRepo],
+      getRepo: (id) => (id === folderRepo.id ? folderRepo : undefined)
+    })
+  )
+  const draft = `${MIRRORED}\\draft`
+  const outcome = await runtime
+    .removeManagedWorktree(`id:notes::${draft}`, {
+      force: true,
+      resolvedTarget: {
+        id: `notes::${draft}`,
+        repoId: 'notes',
+        path: draft,
+        owner: { kind: 'resolved', repo: folderRepo, ownerCount: 1 }
+      }
+    })
+    .catch((error: unknown) => error)
+  expect(outcome).not.toBeInstanceOf(WslBridgeOfflineError)
+})

@@ -14,7 +14,6 @@
 1 src/main/ipc/worktrees/listing/register-host-catalog-handlers.ts
 1 src/main/ipc/worktrees/local-worktree-runtime-options.ts
 2 src/main/ipc/worktrees/removal/local-worktree-removal-admission.ts
-2 src/main/ipc/worktrees/removal/nested-worktree-removal.ts
 2 src/main/ipc/worktrees/removal/register-worktree-forget-handlers.ts
 1 src/main/ipc/worktrees/removal/register-worktree-removal-handlers.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-owner.ts

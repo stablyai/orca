@@ -73,10 +73,6 @@ export async function removeOrphanOrFolderWorktree({
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
-  if (repo) {
-    // Every runtime removal starts here: forced or not, an offline workspace's files are never read (E9).
-    assertWorktreeRemovalOnline(repo, removalTarget.path)
-  }
   if (!repo) {
     await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
@@ -137,6 +133,8 @@ export async function removeOrphanOrFolderWorktree({
   }
 
   if (!isFolderRepo(repo)) {
+    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read (E9).
+    assertWorktreeRemovalOnline(repo, removalTarget.path)
     return undefined
   }
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
