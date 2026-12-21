@@ -1,4 +1,3 @@
-import { toast } from 'sonner'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
@@ -7,7 +6,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   clearHostSettingOverride,
-  enqueueHostSettingOverridesWrite,
   getHostSettingOverride,
   setHostSettingOverride,
   type HostSettingOverrides
@@ -15,9 +13,6 @@ import {
 import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   runtimeEnvironmentById,
   runtimeEnvironmentByManagedSshTargetId
@@ -138,43 +133,6 @@ export function applyResolvedHostRename(
     next = clearHostRename({ hostSettingOverrides: next }, identity.legacyRuntimeHostId)
   }
   return { nextOverrides: next, changed: true }
-}
-
-type ClearRemovedHostDisplayLabelState = {
-  settings: OverridesSlice | null | undefined
-  updateSettingsOrThrow: (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => Promise<void>
-}
-
-/** Drop only the departed host's displayLabel override; awaits a throwing write and surfaces failure when `notice` is passed. */
-export function clearRemovedHostDisplayLabel(
-  stateOrReader: ClearRemovedHostDisplayLabelState | (() => ClearRemovedHostDisplayLabelState),
-  hostId: ExecutionHostId,
-  notice?: { displayName?: string; t?: Translate }
-): Promise<boolean> {
-  return enqueueHostSettingOverridesWrite(async () => {
-    const state = typeof stateOrReader === 'function' ? stateOrReader() : stateOrReader
-    if (getHostDisplayLabelOverride(state.settings, hostId) === undefined) {
-      return false
-    }
-    try {
-      await state.updateSettingsOrThrow({
-        hostSettingOverrides: clearHostRename(state.settings, hostId)
-      })
-      return true
-    } catch (err) {
-      if (!notice) {
-        throw err
-      }
-      const detail = readIpcErrorDetail(err)
-      const message = (notice.t ?? translate)(
-        'auto.components.settings.RuntimeEnvironmentsPane.clearDisplayLabelFailed',
-        'Removed {{value0}}, but could not clear its saved display name.',
-        { value0: notice.displayName ?? 'server' }
-      )
-      toast.error(detail ? `${message} (${detail})` : message)
-      return false
-    }
-  })
 }
 
 export type HostRemovalTarget =

@@ -18,7 +18,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { enqueueHostSettingOverridesWrite } from '../../../../../shared/execution-host/host-setting-overrides'
 import {
   applyResolvedHostRename,
   hasHostDisplayLabelIdentityChanged,
@@ -69,38 +68,35 @@ export function HostRenameDialog({
     if (saving) {
       return
     }
+    const liveState = useAppStore.getState()
+    const currentIdentity = resolveHostDisplayLabelIdentity(hostId, liveState)
+    const { nextOverrides, changed } = applyResolvedHostRename(
+      liveState.settings,
+      currentIdentity,
+      nextLabel
+    )
+    if (hasHostDisplayLabelIdentityChanged(openedIdentity, currentIdentity) || !changed) {
+      onOpenChange(false)
+      return
+    }
     setSaving(true)
     await runWithFinally(
-      () =>
-        enqueueHostSettingOverridesWrite(async () => {
-          const liveState = useAppStore.getState()
-          const currentIdentity = resolveHostDisplayLabelIdentity(hostId, liveState)
-          const { nextOverrides, changed } = applyResolvedHostRename(
-            liveState.settings,
-            currentIdentity,
-            nextLabel
+      async () => {
+        try {
+          await appStoreActions.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
+          if (mountedRef.current) {
+            onOpenChange(false)
+          }
+        } catch (err) {
+          toast.error(
+            readIpcErrorDetail(err) ??
+              t(
+                'auto.components.sidebar.HostRenameDialog.saveFailed',
+                'Failed to save display name'
+              )
           )
-          if (hasHostDisplayLabelIdentityChanged(openedIdentity, currentIdentity) || !changed) {
-            if (mountedRef.current) {
-              onOpenChange(false)
-            }
-            return
-          }
-          try {
-            await appStoreActions.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
-            if (mountedRef.current) {
-              onOpenChange(false)
-            }
-          } catch (err) {
-            toast.error(
-              readIpcErrorDetail(err) ??
-                t(
-                  'auto.components.sidebar.HostRenameDialog.saveFailed',
-                  'Failed to save display name'
-                )
-            )
-          }
-        }),
+        }
+      },
       () => {
         if (mountedRef.current) {
           setSaving(false)

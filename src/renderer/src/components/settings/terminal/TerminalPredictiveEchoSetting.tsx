@@ -1,7 +1,6 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isOwnedSshTargetId,
@@ -12,7 +11,6 @@ import {
 import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import {
   clearHostSettingOverride,
-  enqueueHostSettingOverridesWrite,
   getHostDisplayLabelOverrides,
   getHostSettingOverride,
   setHostSettingOverride
@@ -164,27 +162,25 @@ export function TerminalPredictiveEchoSetting({
     for (const hostId of editedHostIds) {
       pending.set(hostId, { value: nextMode, seq })
     }
+    let nextOverrides = settings.hostSettingOverrides
+    for (const [hostId, entry] of pending) {
+      nextOverrides =
+        entry.value === null
+          ? clearHostSettingOverride(
+              { hostSettingOverrides: nextOverrides },
+              hostId,
+              'terminalRemotePredictiveEcho'
+            )
+          : setHostSettingOverride(
+              { hostSettingOverrides: nextOverrides },
+              hostId,
+              'terminalRemotePredictiveEcho',
+              entry.value
+            )
+    }
     const saveHostSettings =
       updateSettings === storeUpdateSettings ? storeUpdateSettingsOrThrow : updateSettings
-    void enqueueHostSettingOverridesWrite(async () => {
-      let nextOverrides = (useAppStore.getState().settings ?? settings).hostSettingOverrides
-      for (const [hostId, entry] of pending) {
-        nextOverrides =
-          entry.value === null
-            ? clearHostSettingOverride(
-                { hostSettingOverrides: nextOverrides },
-                hostId,
-                'terminalRemotePredictiveEcho'
-              )
-            : setHostSettingOverride(
-                { hostSettingOverrides: nextOverrides },
-                hostId,
-                'terminalRemotePredictiveEcho',
-                entry.value
-              )
-      }
-      await Promise.resolve(saveHostSettings({ hostSettingOverrides: nextOverrides }))
-    })
+    void Promise.resolve(saveHostSettings({ hostSettingOverrides: nextOverrides }))
       .catch((error: unknown) => {
         console.error('[TerminalPredictiveEchoSetting] Failed to update host overrides:', error)
       })

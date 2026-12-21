@@ -25,7 +25,7 @@ import {
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
-import { clearRemovedHostDisplayLabel } from './host-rename-remove'
+import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
@@ -137,6 +137,14 @@ function HostRemoveDialogBody({
   const workspaceCount = sshResolution?.workspaceCount ?? 0
   const hasWorkspaces = workspaceCount > 0
 
+  // Drop orphaned label overrides so reused host IDs cannot inherit stale names.
+  const dropOverridesForHost = (): void => {
+    const state = useAppStore.getState()
+    void state.updateSettings({
+      hostSettingOverrides: clearHostRename(state.settings, hostId)
+    })
+  }
+
   // Reuse server Settings’ active-host switching and error handling through a preselected deep link.
   const handleRemoveRuntime = (environmentId: string): void => {
     const state = useAppStore.getState()
@@ -158,14 +166,8 @@ function HostRemoveDialogBody({
       async () => {
         try {
           if (target.kind === 'wsl') {
-            const serverStop = await removeWslHost(target.environmentId)
-            if (!(serverStop?.stopped === false && serverStop.kept)) {
-              // Drop orphaned label overrides via the throwing path so persistence failures surface.
-              await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, {
-                displayName: label,
-                t
-              })
-            }
+            await removeWslHost(target.environmentId)
+            dropOverridesForHost()
           } else {
             const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
             // Main refuses a managed server's host before any workspace is forgotten, and on

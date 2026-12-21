@@ -1,16 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { resolveHostDisplay } from '../../../../../shared/execution-host/host-display-resolution'
-import {
-  enqueueHostSettingOverridesWrite,
-  getHostDisplayLabelOverrides,
-  setHostSettingOverride
-} from '../../../../../shared/execution-host/host-setting-overrides'
+import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentStatusFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -20,7 +15,6 @@ import type { SshConnectionState } from '../../../../../shared/remote-runtime/ss
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   applyResolvedHostRename,
-  clearRemovedHostDisplayLabel,
   hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
   resolveHostDisplayLabelOverride,
@@ -264,47 +258,6 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
     ).toBe('Linux · builder')
   })
 
-  it('awaits removal label cleanup, preserves surviving twins, and surfaces write failures separately', async () => {
-    let written: unknown = null
-    const cleared = await clearRemovedHostDisplayLabel(
-      {
-        settings: {
-          hostSettingOverrides: {
-            [sshHostId]: { displayLabel: 'Keep SSH' },
-            [runtimeHostId]: { displayLabel: 'Drop Runtime', defaultWorktreeLocation: '/srv' }
-          }
-        },
-        updateSettingsOrThrow: async (updates) => {
-          written = updates.hostSettingOverrides
-        }
-      },
-      runtimeHostId
-    )
-    expect(cleared).toBe(true)
-    expect(written).toEqual({
-      [sshHostId]: { displayLabel: 'Keep SSH' },
-      [runtimeHostId]: { defaultWorktreeLocation: '/srv' }
-    })
-
-    const rejectingState = {
-      settings: { hostSettingOverrides: { [runtimeHostId]: { displayLabel: 'Drop Runtime' } } },
-      updateSettingsOrThrow: async () => {
-        throw new Error('Disk full')
-      }
-    }
-    await expect(clearRemovedHostDisplayLabel(rejectingState, runtimeHostId)).rejects.toThrow(
-      'Disk full'
-    )
-
-    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
-    const ok = await clearRemovedHostDisplayLabel(rejectingState, runtimeHostId, {
-      displayName: 'builder'
-    })
-    expect(ok).toBe(false)
-    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('builder'))
-    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('Disk full'))
-  })
-
   it('propagates parent renames to relayed WSL hosts and keeps direct-pairing reads and edits on the same identity', () => {
     const pairedWin = makeEnvironment({ id: 'win', name: 'Desk PC' })
     const directUbuntu = makeEnvironment({ id: 'direct-ubuntu', name: 'Ubuntu Direct' })
@@ -446,58 +399,5 @@ describe('managed-orcad twin display-label identity and reset invariants', () =>
         fresh
       )
     ).toBe('Custom Fresh')
-  })
-
-  it('serializes overlapping rename, preference override, and removal cleanup writes so none drops another', async () => {
-    const hostX = toRuntimeExecutionHostId('env-x')
-    const hostY = toRuntimeExecutionHostId('env-y')
-    const hostZ = toRuntimeExecutionHostId('env-z')
-    let persisted: GlobalSettings['hostSettingOverrides'] = {
-      [hostY]: { displayLabel: 'Departing Y' }
-    }
-    const firstWriteGate = Promise.withResolvers<void>()
-    let writeCount = 0
-
-    const stateReader = () => ({
-      settings: { hostSettingOverrides: persisted },
-      updateSettingsOrThrow: async (updates: Pick<GlobalSettings, 'hostSettingOverrides'>) => {
-        writeCount += 1
-        if (writeCount === 1) {
-          await firstWriteGate.promise
-        }
-        persisted = updates.hostSettingOverrides
-      }
-    })
-
-    const renamePromise = enqueueHostSettingOverridesWrite(async () => {
-      const state = stateReader()
-      const { nextOverrides } = applyResolvedHostRename(
-        state.settings,
-        { canonicalHostId: hostX },
-        'Renamed X'
-      )
-      await state.updateSettingsOrThrow({ hostSettingOverrides: nextOverrides })
-    })
-    const workDirPromise = enqueueHostSettingOverridesWrite(async () => {
-      const state = stateReader()
-      await state.updateSettingsOrThrow({
-        hostSettingOverrides: setHostSettingOverride(
-          state.settings,
-          hostZ,
-          'defaultWorktreeLocation',
-          '/srv/worktrees'
-        )
-      })
-    })
-    const cleanupPromise = clearRemovedHostDisplayLabel(stateReader, hostY)
-
-    await Promise.resolve()
-    firstWriteGate.resolve()
-    await Promise.all([renamePromise, workDirPromise, cleanupPromise])
-
-    expect(persisted).toEqual({
-      [hostX]: { displayLabel: 'Renamed X' },
-      [hostZ]: { defaultWorktreeLocation: '/srv/worktrees' }
-    })
   })
 })

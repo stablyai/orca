@@ -3,11 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  clearRemovedHostDisplayLabel,
-  resolveRuntimeEnvironmentDisplayLabel
-} from '../../../sidebar/host-lifecycle/host-rename-remove'
+import { resolveRuntimeEnvironmentDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -159,13 +155,8 @@ export function useRuntimeEnvironmentMutationActions({
         }
         return false
       }
-      const hostId = toRuntimeExecutionHostId(environment.id)
       const displayName = displayLabelOf(environment)
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
-      if (!(removal?.serverStop?.stopped === false && removal.serverStop.kept)) {
-        // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
-        await clearRemovedHostDisplayLabel(useAppStore.getState, hostId, { displayName, t })
-      }
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".

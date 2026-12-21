@@ -8,7 +8,7 @@ import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-ow
 import { wslHostStopReasonMessage } from '../host-admission/wsl/wsl-host-failure-text'
 
 /** Stop terminals/server, remove records and refresh hosts; report anything still running that keeps the distro alive. */
-async function removeWslHostImpl(environmentId: string): Promise<WslHostServerStop | undefined> {
+async function removeWslHostImpl(environmentId: string): Promise<void> {
   const api = window.api.runtimeEnvironments?.wslHosts
   if (!api) {
     throw new Error(
@@ -29,7 +29,6 @@ async function removeWslHostImpl(environmentId: string): Promise<WslHostServerSt
   }
   state.setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
   warnWslHostServerStop(serverStop)
-  return serverStop
 }
 
 /** Says what a WSL host's Remove left behind; true when it warned. Shared by every Remove entry. */
@@ -86,7 +85,7 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
   return true
 }
 
-export async function removeWslHost(environmentId: string): Promise<WslHostServerStop | undefined> {
+export async function removeWslHost(environmentId: string): Promise<void> {
   return runEnclosingWorktreeRemoval({ hostId: toRuntimeExecutionHostId(environmentId) }, () =>
     removeWslHostImpl(environmentId)
   )

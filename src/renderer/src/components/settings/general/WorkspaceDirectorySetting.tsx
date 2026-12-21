@@ -4,13 +4,11 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen, RotateCcw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
-  enqueueHostSettingOverridesWrite,
   getEffectiveHostSetting,
   getHostSettingOverride,
   setHostSettingOverride,
   clearHostSettingOverride
 } from '../../../../../shared/execution-host/host-setting-overrides'
-import { useAppStore } from '@/store/index'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
@@ -107,27 +105,19 @@ function LocalWorkspaceDirectorySetting({
     setDraftValue(next)
   }
 
-  const saveHostDir = (next: string | null): void => {
-    if (!editingHost) {
-      return
-    }
-    const targetScope = activeScope
-    void enqueueHostSettingOverridesWrite(async () => {
-      const base = useAppStore.getState().settings ?? settings
-      const hostSettingOverrides =
-        next === null
-          ? clearHostSettingOverride(base, targetScope, 'defaultWorktreeLocation')
-          : setHostSettingOverride(base, targetScope, 'defaultWorktreeLocation', next)
-      await Promise.resolve(updateSettings({ hostSettingOverrides }))
-    })
-  }
-
   const writeValue = (next: string): void => {
     if (!editingHost) {
       updateSettings({ workspaceDir: next })
       return
     }
-    saveHostDir(next)
+    updateSettings({
+      hostSettingOverrides: setHostSettingOverride(
+        settings,
+        activeScope,
+        'defaultWorktreeLocation',
+        next
+      )
+    })
   }
 
   const commitDraftValue = (): void => {
@@ -152,7 +142,18 @@ function LocalWorkspaceDirectorySetting({
     setDraft(value)
   }
 
-  const resetOverride = (): void => saveHostDir(null)
+  const resetOverride = (): void => {
+    if (!editingHost) {
+      return
+    }
+    updateSettings({
+      hostSettingOverrides: clearHostSettingOverride(
+        settings,
+        activeScope,
+        'defaultWorktreeLocation'
+      )
+    })
+  }
 
   const handleBrowse = async (): Promise<void> => {
     try {

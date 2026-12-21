@@ -9,11 +9,8 @@ import {
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { clearRemovedHostDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
 import { managedServerOutcomeLabel } from './managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Update anyway's consent plus the counted terminals its strip names. */
@@ -185,16 +182,6 @@ export function useManagedServerLifecycle({
       }
       if (message) {
         toast.message(message)
-      }
-      if (
-        (action === 'stop' && result.outcome === 'unlinked') ||
-        (action === 'forget' && result.outcome === 'forgotten')
-      ) {
-        await clearRemovedHostDisplayLabel(
-          useAppStore.getState,
-          toRuntimeExecutionHostId(environment.id),
-          {}
-        )
       }
       if (
         mountedRef.current &&
