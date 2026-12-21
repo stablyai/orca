@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleDefaultRead } from '../google/google-bot-accounts'
 import type { GoogleAccountView } from '../google/google-connect-types'
-import { botConnectorServices, formatBotConnectors } from './bot-connectors-view'
+import {
+  botConnectorServices,
+  formatBotConnectors,
+  withChosenGitHubPlaces,
+  type BotConnectorWorkspace
+} from './bot-connectors-view'
+import { makeTestBot } from './bot.test-fixture'
 
 const account = (email: string): GoogleAccountView => ({
   email,
@@ -110,5 +116,41 @@ describe('orca bot connectors, merged cloud and local chat apps', () => {
     expect(text).toContain('Orca Cloud offline.')
     expect(text).not.toContain('--offer lark')
     expect(text).not.toContain('--offer discord')
+  })
+})
+
+describe('orca bot connectors, chosen GitHub repositories', () => {
+  const workspaces: BotConnectorWorkspace[] = [
+    {
+      source: 'github',
+      ref: 'github:42:workspace',
+      label: 'acme',
+      places: [
+        { ref: 'github:42:777', label: 'acme/web' },
+        { ref: 'github:42:888', label: 'acme/api' }
+      ]
+    },
+    { source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme' }
+  ]
+
+  it('lists only the places of the repositories a limited bot listens to, and no chat app is narrowed', () => {
+    const bot = makeTestBot({ github: { repos: [{ fullName: 'acme/web' }] } })
+    const narrowed = withChosenGitHubPlaces(bot, workspaces)
+    expect(narrowed[0].places).toEqual([{ ref: 'github:42:777', label: 'acme/web' }])
+    expect(narrowed[1]).toEqual(workspaces[1])
+    expect(withChosenGitHubPlaces(makeTestBot({ github: {} }), workspaces)).toEqual(workspaces)
+
+    const text = formatBotConnectors({
+      bot: 'Scout',
+      services: botConnectorServices(bot, { gh: 'signed-in', linear: false }),
+      workspaces: narrowed
+    })
+    expect(text).toContain('Only these repositories: acme/web.')
+    expect(text).toContain(
+      'Where Scout is (refs for automations):\ngithub:42:workspace  github: acme'
+    )
+    expect(text).toContain('  github:42:777  acme/web')
+    expect(text).not.toContain('acme/api')
+    expect(text).toContain('Other chat places (not for automations):\nlark:cli_1:workspace')
   })
 })
