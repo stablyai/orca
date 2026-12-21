@@ -76,7 +76,7 @@ export function readJournalDomainQueuePauseContext(
     snapshot?.head ??
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
-    queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,
+    queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,queue_mail_held_sequence,
     queue_restart_released_sequence, queue_clear_sequence,
     queue_clear_operation_id, queue_clear_lifted, ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
     FROM journal_chat_state head
@@ -127,6 +127,7 @@ export function readJournalDomainQueuePauseContext(
       epoch: target.epoch,
       marks,
       ...accepted,
+      mailHeldSequence: Number(head.queue_mail_held_sequence ?? 0),
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
@@ -190,30 +191,27 @@ export function protectDraftsOnMailRelease(
   }
 }
 
-export function draftMailHold(
+export function extendDraftMailHold(
   db: Database.Database,
   target: Target,
-  input: { unattended?: boolean; body: { from?: AgentMessageSource } }
-): { mailHoldSequence?: number } {
+  input: { unattended?: boolean; body: { from?: AgentMessageSource } },
+  sequence: number
+): void {
   if (input.unattended || input.body.from) {
-    return {}
+    return
   }
-  const admission = db
-    .prepare(`SELECT head.queue_held_sequence, json_extract(attempt.admission_body_json, '$.from') AS sender
-      FROM journal_chat_state head CROSS JOIN journal_submission_attempts attempt
-      WHERE head.session_id=? AND head.epoch=? AND head.queue_held_sequence>head.queue_resumed_sequence
-        AND attempt.session_id=head.session_id AND attempt.epoch=head.epoch
-        AND attempt.current=1 AND attempt.submitted_sequence=head.queue_held_sequence`)
+  const head = db
+    .prepare(`SELECT queue_held_sequence FROM journal_chat_state
+      WHERE session_id=? AND epoch=? AND queue_held_sequence>queue_resumed_sequence
+        AND queue_held_sequence=queue_mail_held_sequence AND queue_held_sequence=queue_reopened_sequence`)
     .get(target.sessionId, target.epoch)
-  if (
-    typeof admission?.sender !== 'string' ||
-    !orchestrationMailNotice(JSON.parse(admission.sender))
-  ) {
-    return {}
+  if (!head) {
+    return
   }
-  const held = Number(admission.queue_held_sequence)
   const { failedAt } = readJournalDomainQueueFailure(db, target)
-  return failedAt && held >= failedAt ? { mailHoldSequence: held } : {}
+  if (failedAt && Number(head.queue_held_sequence) >= failedAt) {
+    writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
+  }
 }
 
 /** The command appends its own reopen event before the admission event. Every cause raises the
@@ -234,8 +232,9 @@ export function writeJournalDomainQueueReopenMark(
   const changed = db
     .prepare(`UPDATE journal_chat_state
     SET queue_reopened_sequence=MAX(queue_reopened_sequence,?),
-      queue_held_sequence=MAX(queue_held_sequence,?) WHERE session_id=? AND epoch=?`)
-    .run(start, held, target.sessionId, target.epoch)
+      queue_held_sequence=MAX(queue_held_sequence,?),
+      queue_mail_held_sequence=MAX(queue_mail_held_sequence,?) WHERE session_id=? AND epoch=?`)
+    .run(start, held, cause === 'mail' ? start : 0, target.sessionId, target.epoch)
   if (Number(changed.changes) !== 1) {
     throw new Error('journal queue reopen targets a retired chat epoch')
   }

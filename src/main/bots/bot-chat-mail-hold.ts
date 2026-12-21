@@ -15,7 +15,8 @@ export async function chatHoldsAgentMail(
     if (!(await (await host.conversation(sessionId)).journal.queuedMessages.failureHolds())) {
       return false
     }
-    return (await host.readUsageLimitContinue(sessionId).catch(() => null))?.state === 'failed'
+    const state = await host.readUsageLimitContinue(sessionId).catch(() => null)
+    return state?.state === 'failed' && host.deps.usageLimitAutoContinue?.isEnabled() !== false
       ? 'failed'
       : true
   } catch (error) {

@@ -52,7 +52,6 @@ type QueueCard = {
   state: string
   holdReason: string | null
   queuedAt: AgentJournalCursor | null
-  mailHoldSequence?: number
   unattended?: boolean
   body?: journalTypes.AgentJournalMessageItem
 }
@@ -102,6 +101,7 @@ export type QueuePauseFacts = {
   marks: JournalQueuePauseMarks
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
+  mailHeldSequence?: number
   failedAt?: number
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
@@ -144,7 +144,11 @@ export function createQueuePauseContext(
   }
   const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
   if (sequence > 0) {
-    pauses.push({ reason: 'restarted', since: { epoch, sequence } })
+    pauses.push({
+      reason: 'restarted',
+      since: { epoch, sequence },
+      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {})
+    })
   }
   return { ...input, pauses, clearMembers }
 }
@@ -232,7 +236,6 @@ function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
     since === null ||
     card.queuedAt === null ||
     card.queuedAt.epoch !== since.epoch ||
-    (pause.reason === 'restarted' && card.mailHoldSequence === since.sequence) ||
     card.queuedAt.sequence < since.sequence
   )
 }

@@ -30,7 +30,7 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
-import { draftMailHold } from './journal-domain-queue-pauses'
+import { extendDraftMailHold } from './journal-domain-queue-pauses'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
@@ -141,7 +141,6 @@ export function applyJournalDomainQueueCommand(
         returnedRejection: null,
         consumedAs: null,
         queuedAt: cursor,
-        ...draftMailHold(db, target, input),
         ...(options ? { options } : {}),
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
@@ -149,6 +148,7 @@ export function applyJournalDomainQueueCommand(
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
+      extendDraftMailHold(db, target, input, cursor.sequence + 1)
       changes = [{ prior: null, card }]
       result = { kind: 'queue-insert', card }
       recordJournalConnectorReplies(db, target, input.messageId, true, input.body)
