@@ -57,7 +57,7 @@ export function stampCleanTabDiskBaseline(
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
         if (diskSignature !== modelBaseline) {
-          setModelExternalMutation(state, id, 'changed')
+          setModelExternalMutation(state, id, 'changed', diskSignature)
         }
       }
       return

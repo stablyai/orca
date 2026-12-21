@@ -132,10 +132,12 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
       })
       attemptsByFileId.delete(file.id)
       const liveFile = disposed ? null : unchangedSinceRead(file)
+      if (!liveFile || result.isBinary) {
+        return
+      }
+      const signature = getDiskBaselineSignature(result.content)
       if (
-        !liveFile ||
-        result.isBinary ||
-        getDiskBaselineSignature(result.content) === file.lastKnownDiskSignature ||
+        signature === file.lastKnownDiskSignature ||
         // Why: disk already holds the draft, so the next save goes through clean.
         result.content === store.getState().editorDrafts[file.id] ||
         // Why: the tab's own save can land before it rebaselines.
@@ -145,7 +147,8 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
       }
       markFileChangedOnDisk(store.getState(), liveFile, {
         connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
-        origin: 'restore'
+        origin: 'restore',
+        signature
       })
     } catch (error) {
       if (disposed || isUncHostAccessCancelledError(error)) {

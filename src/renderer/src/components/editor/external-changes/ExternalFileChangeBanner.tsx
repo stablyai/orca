@@ -74,6 +74,10 @@ export function reloadTabContentFromDisk(
           const liveSiblings = modelTabs.filter((tab) =>
             siblings.some((reloaded) => reloaded.id === tab.id)
           )
+          const restoredSignature =
+            liveFile.lastKnownDiskSignature !== discardedDiskSignature
+              ? liveFile.lastKnownDiskSignature
+              : file.observedDiskChange?.signature
           if (discardedDiskSignature !== undefined) {
             // Restore the old disk signature so restart scans preserve the conflict alongside the recovered draft.
             setEditorDiskBaseline(current, file.id, discardedDiskSignature)
@@ -82,7 +86,7 @@ export function reloadTabContentFromDisk(
             current.setEditorDraft(tab.id, discardedDraft)
             current.markFileDirty(tab.id, true)
             // Restored edits still differ from disk, so restore the conflict and autosave suspension too.
-            setModelExternalMutation(current, tab.id, 'changed', file.observedDiskChange?.signature)
+            setModelExternalMutation(current, tab.id, 'changed', restoredSignature)
           }
           trackExternalChangeConflictAction(file, 'undo_reload')
         }
@@ -131,7 +135,8 @@ export function keepTabEditsOverExternalChange(file: OpenFile, comparedText?: st
       const changedAgain =
         comparedText !== undefined
           ? comparedText !== result.content
-          : file.observedDiskChange !== undefined && file.observedDiskChange.signature !== signature
+          : file.observedDiskChange?.signature !== undefined &&
+            file.observedDiskChange.signature !== signature
       if (changedAgain) {
         setModelExternalMutation(current, file.id, 'changed', signature)
         return

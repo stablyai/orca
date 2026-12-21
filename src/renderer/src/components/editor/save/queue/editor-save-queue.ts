@@ -233,6 +233,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       discarded(),
       changeAtSend
     )
+    if (settledViewIds === 'blocked-stale') {
+      return 'blocked-stale'
+    }
     if (settledViewIds.length === 0) {
       return 'written'
     }
