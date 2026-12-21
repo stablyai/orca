@@ -2,7 +2,7 @@ import {
   appendDiagnosticBundleLines,
   type CrashReportDiagnosticBundle
 } from './crash-reporting-diagnostic-bundle'
-import { appendMinidumpSignatureLines } from './crash-report-signature-lines'
+import { appendCrashReportSignatureLines } from './crash-report-signature-lines'
 import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
@@ -162,7 +162,7 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
     return
   }
   const inputWasClamped = notes.length > MAX_USER_NOTES_SANITIZE_LENGTH
-  const boundedNotes = notes.slice(0, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
+  const boundedNotes = sliceAtCodeUnitLimit(notes, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
   if (!boundedNotes) {
     return
   }
@@ -189,24 +189,42 @@ export function formatCrashReportText(
   notes?: string,
   diagnosticBundle?: CrashReportDiagnosticBundle
 ): string {
-  const lines = [
-    '[Crash Report]',
-    '',
-    `Report ID: ${report.id}`,
-    `Created: ${report.createdAt}`,
-    `Status: ${report.status}`,
-    `Source: ${report.source}`,
-    `Process: ${report.processType}`,
-    `Reason: ${report.reason}`,
-    `Exit code: ${formatCrashReportExitCode(report)}`,
-    `App version: ${report.appVersion}`,
-    `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
-    `Electron: ${report.electronVersion}`,
-    `Chrome: ${report.chromeVersion}`
-  ]
+  return formatCrashReportTextWithHeader(
+    [
+      `Report ID: ${report.id}`,
+      `Created: ${report.createdAt}`,
+      `Status: ${report.status}`,
+      `Source: ${report.source}`,
+      `Process: ${report.processType}`,
+      `Reason: ${report.reason}`,
+      `Exit code: ${formatCrashReportExitCode(report)}`,
+      `App version: ${report.appVersion}`,
+      `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
+      `Electron: ${report.electronVersion}`,
+      `Chrome: ${report.chromeVersion}`
+    ],
+    report,
+    notes,
+    diagnosticBundle,
+    report
+  )
+}
+
+/** The report under a caller's own header lines; Orca Mobile has no Electron or exit code to name. */
+export function formatCrashReportTextWithHeader(
+  header: string[],
+  report: Pick<CrashReportRecord, 'details' | 'breadcrumbs'>,
+  notes?: string,
+  diagnosticBundle?: CrashReportDiagnosticBundle,
+  // The desktop's exit-code and minidump signature; a phone's report has neither.
+  signatureSubject?: Parameters<typeof appendCrashReportSignatureLines>[1]
+): string {
+  const lines = ['[Crash Report]', '', ...header]
 
   appendUserNotesLines(lines, notes)
-  appendMinidumpSignatureLines(lines, report.details)
+  if (signatureSubject) {
+    appendCrashReportSignatureLines(lines, signatureSubject)
+  }
   appendBoundaryAttributionLines(lines, report.details)
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 

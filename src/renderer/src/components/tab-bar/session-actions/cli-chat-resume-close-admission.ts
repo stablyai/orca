@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { agentLabel } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
+import { askHostCreateSupport } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { structuredChatUnavailableToast } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { notifyHostPermissionRefused } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -19,6 +19,7 @@ import {
   type CliChatResumeClose
 } from '../../../../../shared/agent-session/view/cli-chat-resume-close-verdict'
 import { reportCliChatResumeOwner } from './cli-chat-resume-feedback'
+import { isWorkerTaskOpenRefusal, workerTaskOpenToastMessage } from './cli-chat-resume-worker-guard'
 import { agentSessionWriteFailureText } from '../../native-chat/messages/notices/agent-session-write-notice-text'
 import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { cliChatResumeClosingPaneKeys } from './cli-chat-resume-close-terminal'
@@ -137,7 +138,7 @@ export async function admitCliChatResumeClose(
   // folder; asked now, this terminal stays open. Its own panes are left out: the close stops them
   // before create.
   const support = await waitForPromiseWithSignal(
-    admitStructuredLaunchOnHost(
+    askHostCreateSupport(
       target,
       toRuntimeWorktreeSelector(source.workspaceId),
       agent,
@@ -145,7 +146,7 @@ export async function admitCliChatResumeClose(
         providerSessionId: source.providerSessionId,
         closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
       },
-      agent === 'antigravity' ? { signal, localWaitMs: 15_000 } : { signal }
+      { signal }
     ),
     signal
   )
@@ -155,18 +156,20 @@ export async function admitCliChatResumeClose(
   if (support.kind === 'refused') {
     const isIdentityRefusal = support.refusal.code === 'agent_session_identity_required'
     toast.error(
-      isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
-        ? translate(
-            'components.native-chat.resumeInNewChat.notSavedYet',
-            "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
-            { agent: agentLabel(source.agent) }
-          )
-        : isIdentityRefusal
-          ? agentSessionWriteFailureText(
-              agentSessionRefusalFailure(support.refusal),
-              'read-history'
+      isWorkerTaskOpenRefusal(support.refusal)
+        ? workerTaskOpenToastMessage()
+        : isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
+          ? translate(
+              'components.native-chat.resumeInNewChat.notSavedYet',
+              "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+              { agent: agentLabel(source.agent) }
             )
-          : cliConversationExitGuidance(source.agent)
+          : isIdentityRefusal
+            ? agentSessionWriteFailureText(
+                agentSessionRefusalFailure(support.refusal),
+                'read-history'
+              )
+            : cliConversationExitGuidance(source.agent)
     )
     return null
   }

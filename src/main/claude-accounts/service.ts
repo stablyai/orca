@@ -91,8 +91,8 @@ export class ClaudeAccountService {
     })
   }
 
-  listAccounts(): ClaudeRateLimitAccountsState {
-    return this.selection.list()
+  listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    return this.selection.list(mode)
   }
 
   /** `listAccounts` after reading, off main's thread, the state files it reads for each host
@@ -184,7 +184,11 @@ export class ClaudeAccountService {
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.mutateAccounts(() =>
+      this.trackSelection(() =>
+        this.registration.removeWithStagedCleanup(accountId, () => this.selection.remove(accountId))
+      )
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this

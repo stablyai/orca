@@ -8,7 +8,7 @@
     "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "spike": "tsx spike/run-all.ts",
-    "test": "vitest run",
+    "test": "vitest run && tsx test/alerts.ts",
     "test:schema": "tsx test/apply-schema.ts",
     "test:mvp": "tsx test/mvp.ts",
     "ingress-cidrs": "tsx scripts/ingress-source-cidrs.ts",
@@ -17,20 +17,20 @@
     "test:ingress-e2e": "tsx test/ingress-e2e.ts"
   },
   "dependencies": {
-    "jose": "^6.2.16",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "tweetnacl": "^1.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261103.1",
-    "@types/node": "^24.19.2",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5",
-    "wrangler": "^4.157.0",
-    "ws": "^8.22.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1",
+    "ws": "^8.23.2"
   }
 }

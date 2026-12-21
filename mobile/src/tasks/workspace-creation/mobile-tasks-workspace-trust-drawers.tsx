@@ -18,6 +18,7 @@ import {
   runReviewedCreatedSetup
 } from '../../new-workspace/creation/created-worktree-setup-review'
 import type { OrcaYamlTrustPrompt } from '../mobile-tasks-project-workspace-types'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 
 export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresentationModel) {
   const {
@@ -238,8 +239,11 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentati
       try {
         const setupApproval = await persistSetupHookTrust(prompt, alwaysTrust)
         if (prompt.created) {
-          notice = client
-            ? await runReviewedCreatedSetup(client, prompt.created.worktreeId, prompt.contentHash)
+          const { executionHost, worktreeId } = prompt.created
+          const setupClient =
+            client && executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
+          notice = setupClient
+            ? await runReviewedCreatedSetup(setupClient, worktreeId, prompt.contentHash)
             : createdSetupRunFailed()
           return
         }

@@ -7,7 +7,7 @@ const HEALTH_CACHE_MS = 30_000
 
 /** A timed-out operation remains owned until it completes; polling cannot flood a stuck pool. */
 export class DaemonAsyncIoProbe {
-  private pending: Promise<DaemonAsyncIoHealth> | null = null
+  private pending: (() => Promise<DaemonAsyncIoHealth>) | null = null
   private healthyUntil = 0
 
   constructor(
@@ -17,7 +17,7 @@ export class DaemonAsyncIoProbe {
 
   check(): Promise<DaemonAsyncIoHealth> {
     if (this.pending) {
-      return this.pending
+      return this.pending()
     }
     if (this.now() < this.healthyUntil) {
       return Promise.resolve({ state: 'healthy', pendingMs: 0 })
@@ -28,9 +28,15 @@ export class DaemonAsyncIoProbe {
     const pending = new Promise<DaemonAsyncIoHealth>((resolve) => {
       settle = resolve
     })
-    this.pending = pending
+    this.pending = () => pending
     const timer = setTimeout(() => {
-      settle({ state: 'stalled', pendingMs: Math.max(0, this.now() - startedAt) })
+      // Polls share the original operation, but its age keeps growing after the first timeout.
+      const stalled = (): DaemonAsyncIoHealth => ({
+        state: 'stalled',
+        pendingMs: Math.max(0, this.now() - startedAt)
+      })
+      this.pending = () => Promise.resolve(stalled())
+      settle(stalled())
     }, DAEMON_ASYNC_IO_TIMEOUT_MS)
     const done = (): void => {
       if (complete) {

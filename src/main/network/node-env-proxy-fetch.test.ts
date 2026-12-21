@@ -9,9 +9,8 @@ import { connect as netConnect, type Socket } from 'node:net'
 import * as tls from 'node:tls'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchGoogleIdentity } from '../antigravity/google-userinfo-identity'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import { setMainHttpClient } from './http-client'
+import { getMainHttpClient, setMainHttpClient } from './http-client'
 import { fetchWithNodeEnvProxy as proxyFetch } from './node-env-proxy-fetch'
 import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
 
@@ -110,7 +109,45 @@ describe('fetchWithNodeEnvProxy', () => {
     }
   })
 
-  it('tunnels HTTPS Google userinfo via HTTPS_PROXY with Basic auth, User-Agent, and redirect: error', async () => {
+  it('fences a pending POST but lets a submitted rotation follow its redirect', async () => {
+    let active = true
+    const proxy = await startProxy(cleanups, {
+      onHttp: (req, res) => {
+        active = false
+        if (req.url?.endsWith('/token')) {
+          res.writeHead(307, { location: '/rotated' }).end()
+        } else {
+          res.end('rotated')
+        }
+      }
+    })
+    vi.stubEnv('http_proxy', `http://127.0.0.1:${proxy.port}`)
+    vi.stubEnv('no_proxy', 'localhost')
+    const refresh = () =>
+      getMainHttpClient().fetch('http://provider.invalid/token', {
+        method: 'POST',
+        body: 'refresh',
+        beforeSend: () => {
+          if (!active) {
+            throw new Error('fenced')
+          }
+        }
+      })
+
+    const pending = refresh()
+    active = false
+    await expect(pending).rejects.toThrow('fenced')
+    expect(proxy.httpReqs).toHaveLength(0)
+
+    active = true
+    expect(await (await refresh()).text()).toBe('rotated')
+    expect(proxy.httpReqs.map(([method, url]) => [method, url])).toEqual([
+      ['POST', 'http://provider.invalid/token'],
+      ['POST', 'http://provider.invalid/rotated']
+    ])
+  })
+
+  it('tunnels HTTPS requests via HTTPS_PROXY with Basic auth, User-Agent, and redirect: error', async () => {
     let hdrs: IncomingMessage['headers'] = {}
     let redirect = false
     let originRequests = 0
@@ -146,10 +183,17 @@ describe('fetchWithNodeEnvProxy', () => {
     }
     vi.stubEnv('HTTPS_PROXY', `http://alice%40corp:s3cr%3At@127.0.0.1:${proxy.port}`)
 
-    expect(await fetchGoogleIdentity('tok-123')).toEqual({
-      issuer: 'https://accounts.google.com',
-      subject: 'sub-1',
-      email: 'headless@example.invalid'
+    const response = await getMainHttpClient().fetch(
+      'https://openidconnect.googleapis.com/v1/userinfo',
+      {
+        headers: { Authorization: 'Bearer tok-123' },
+        redirect: 'error'
+      }
+    )
+    expect(await response.json()).toEqual({
+      sub: 'sub-1',
+      email: 'headless@example.invalid',
+      email_verified: true
     })
     const auth = `Basic ${Buffer.from('alice@corp:s3cr:t').toString('base64')}`
     expect(proxy.connects).toEqual([{ url: 'openidconnect.googleapis.com:443', auth }])
@@ -160,7 +204,12 @@ describe('fetchWithNodeEnvProxy', () => {
     ])
 
     redirect = true
-    await expect(fetchGoogleIdentity('tok-123')).rejects.toThrow('Could not reach Google')
+    await expect(
+      getMainHttpClient().fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+        headers: { Authorization: 'Bearer tok-123' },
+        redirect: 'error'
+      })
+    ).rejects.toThrow()
     expect(originRequests).toBe(2)
     expect(proxy.connects.every((c) => c.url === 'openidconnect.googleapis.com:443')).toBe(true)
   })

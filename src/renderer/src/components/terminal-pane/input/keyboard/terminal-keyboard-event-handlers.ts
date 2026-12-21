@@ -135,9 +135,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       return
     }
 
-    const terminalPaneForImeShortcut = keyboardPane
     const hasPendingImeComposition = hasPendingTerminalImeComposition(
-      terminalPaneForImeShortcut?.terminal.element
+      keyboardPane?.terminal.element
     )
     const imeProcessEnter = isWindows && hasPendingImeComposition && isTerminalImeProcessEnter(e)
     if (isWindows && hasPendingImeComposition && !imeProcessEnter && isTerminalImeConsumedKey(e)) {
@@ -188,7 +187,11 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
           focusSearchInput()
         }
       }
-      return
+      // A chat cover's composer is editable, yet Focus next/previous pane must still leave it.
+      const inChatCoverInput = isInsideNativeChatCover(e.target) && !e.isComposing
+      if (!inChatCoverInput || resolveShortcutEvent(e)?.type !== 'focusPane') {
+        return
+      }
     }
 
     if (
@@ -221,9 +224,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     // Covering chat owns find, selection, and copy-last-response; the hidden terminal buffer is not the visible surface.
     if (
       isInsideNativeChatCover(e.target) &&
-      (action.type === 'toggleSearch' ||
-        action.type === 'selectAll' ||
-        action.type === 'copySelection' ||
+      (['toggleSearch', 'selectAll', 'copySelection'].includes(action.type) ||
         keybindingMatchesAction('chat.find', e, shortcutPlatform, keybindings) ||
         keybindingMatchesAction('chat.copyLastResponse', e, shortcutPlatform, keybindings))
     ) {
