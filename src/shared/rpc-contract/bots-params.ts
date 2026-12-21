@@ -19,8 +19,8 @@ import {
   type BotCancelledWait,
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
-import { normalizeBotFallbackAgents } from '../bots/bot-fallback-agents'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
+import { botFallbackFields } from '../bots/bot-fallback-agents'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
@@ -272,12 +272,15 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
   }
-  const fallbackAgents = normalizeBotFallbackAgents(next.agent, next.fallbackAgents)
-  if (fallbackAgents.length > 0) {
-    next.fallbackAgents = fallbackAgents
-  } else {
-    delete next.fallbackAgents
-  }
+  // An update with a list but no mode comes from a client before modes: a list is own, empty is off.
+  const listMode = updates.fallbackAgents?.length ? 'own' : 'off'
+  const fallback = botFallbackFields(
+    updates.fallbackMode ?? (updates.fallbackAgents ? listMode : next.fallbackMode),
+    next.fallbackAgents
+  )
+  delete next.fallbackMode
+  delete next.fallbackAgents
+  Object.assign(next, fallback)
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

@@ -25,10 +25,7 @@ import {
 import { SettableBotAvatar } from './bot-avatar-params'
 import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../bots/avatars/bot-avatar-outfit'
-import {
-  HANDED_WORKSPACES_MAX,
-  HandedWorkspaceSchema
-} from '../bots/workspaces/bot-made-for-workspaces'
+import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/workspaces/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
 import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
 import { BotLaunchSchema } from '../bots/chats/bot-launch'
@@ -36,7 +33,7 @@ import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
-import { BOT_FALLBACK_AGENTS_MAX } from '../bots/bot-fallback-agents'
+import { BOT_FALLBACK_AGENTS_MAX, BOT_FALLBACK_MODES } from '../bots/bot-fallback-agents'
 import {
   ClientWriteId,
   OptionalBoolean,
@@ -192,7 +189,9 @@ export const BotUpdate = lazyZodSchema(() =>
         agent: BotAgentSchema.optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),
-        /** The ordered agents its chat may move to on a usage limit; empty clears them. */
+        /** Which fallback list its chat follows on a usage limit: shared, its own, or none. */
+        fallbackMode: z.enum(BOT_FALLBACK_MODES).optional(),
+        /** Its own ordered fallback agents, used in `own` mode; empty clears them. */
         fallbackAgents: z.array(z.enum(BOT_AGENTS)).max(BOT_FALLBACK_AGENTS_MAX).optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */

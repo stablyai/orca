@@ -48,6 +48,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         context.runtime.parts.bots.records.list().find(({ id }) => id === params.botId) ?? null
     })
   }
+  // The owner's own CLI may set these, as it sets the agent; a teammate's Orca may not.
+  if (isTeammate && (u.fallbackMode !== undefined || u.fallbackAgents !== undefined)) {
+    throw new InvalidArgumentError('Only the owner changes fallback agents.')
+  }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
@@ -57,7 +61,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
-    u.fallbackAgents !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined ||
     u.skillProjects !== undefined

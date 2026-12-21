@@ -27,7 +27,14 @@ afterEach(async () => {
   }
 })
 
-async function createBotHarness(initial: Bot) {
+type StoreSettings = ReturnType<
+  NonNullable<ReturnType<Parameters<typeof botStructuredSessionWiring>[0]['store']>['getSettings']>
+>
+
+async function createBotHarness(
+  initial: Bot,
+  settings: StoreSettings & { sharedFallbackAgents?: string[] } = {}
+) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-switch-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
@@ -44,7 +51,7 @@ async function createBotHarness(initial: Bot) {
     getFolderWorkspaces: () => [],
     updateFolderWorkspace: () => {},
     getRepos: () => [],
-    getSettings: () => ({}),
+    getSettings: () => settings,
     flushPendingOrThrowAsync: async () => undefined
   }
   const bots = new BotController({
@@ -118,6 +125,20 @@ describe('bot agent fallback on a usage limit', () => {
     expect(paused.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
     const none = await createBotHarness(botOf({ fallbackAgents: undefined }))
     expect(none.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+  })
+
+  it('follows the host’s shared list in shared mode, skipping the primary, and none when off', async () => {
+    const settings = { sharedFallbackAgents: ['claude', 'gemini', 'codex'] }
+    const env = await createBotHarness(botOf({ fallbackAgents: undefined }), settings)
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    expect(candidates(homeRecord('claude'))).toEqual(['gemini', 'codex'])
+    expect(candidates(homeRecord('gemini'))).toEqual(['codex'])
+    settings.sharedFallbackAgents = []
+    expect(candidates(homeRecord('claude'))).toEqual([])
+    const off = await createBotHarness(botOf({ fallbackMode: 'off' }), {
+      sharedFallbackAgents: ['codex']
+    })
+    expect(off.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
   })
 
   it('continues the same chat on the next agent, records it, and keeps the primary agent', async () => {

@@ -17,33 +17,59 @@ import { readCallerBot } from './caller-bot'
 import { formatBotFallbackLine, formatBotShow } from './bot-fallback-format'
 import {
   BOT_FALLBACK_AGENTS_MAX,
-  normalizeBotFallbackAgents,
+  BOT_FALLBACK_HOST_TOO_OLD,
+  botFallbackMode,
+  isUnsupportedBotFallbackMessage,
+  effectiveBotFallbackAgents,
   parseBotFallbackAgents
 } from '../../shared/bots/bot-fallback-agents'
+import {
+  readSharedFallbackAgents,
+  type SharedFallbackAgentsSettings
+} from '../../shared/settings/shared-fallback-agents'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-function parseBotSetFallback(flags: Map<string, string | boolean>): Bot['agent'][] | undefined {
+type BotSetFallback = Pick<Bot, 'fallbackMode' | 'fallbackAgents'>
+
+function parseBotSetFallback(flags: Map<string, string | boolean>): BotSetFallback | undefined {
   const raw = flags.get('fallback')
   if (raw === undefined) {
     return undefined
   }
   if (typeof raw !== 'string') {
-    invalid('--fallback takes an ordered, comma-separated agent list, or none to clear it.')
+    invalid('--fallback takes shared, none, or an ordered, comma-separated agent list.')
   }
   const parsed = parseBotFallbackAgents(raw)
   if ('unknown' in parsed) {
     invalid(
-      `Bots can't run on ${parsed.unknown}; use --fallback with agents from: ${BOT_AGENTS.join(', ')}, or none.`
+      `Bots can't run on ${parsed.unknown}; use --fallback with shared, none, or agents from: ${BOT_AGENTS.join(', ')}.`
     )
+  }
+  if (parsed.mode !== 'own') {
+    return { fallbackMode: parsed.mode }
   }
   if (parsed.agents.length > BOT_FALLBACK_AGENTS_MAX) {
     invalid(`--fallback lists at most ${BOT_FALLBACK_AGENTS_MAX} agents.`)
   }
-  return parsed.agents
+  if (new Set(parsed.agents).size !== parsed.agents.length) {
+    invalid('--fallback lists each agent once.')
+  }
+  return { fallbackMode: 'own', fallbackAgents: parsed.agents }
+}
+
+/** The host's shared fallback list, or null when it does not report one (an older host). */
+async function readSharedFallback(client: HandlerContext['client']): Promise<string[] | null> {
+  try {
+    const response = await client.call<{ settings?: SharedFallbackAgentsSettings }>('settings.get')
+    const list = response.result?.settings?.sharedFallbackAgents
+    return Array.isArray(list) ? readSharedFallbackAgents({ sharedFallbackAgents: list }) : null
+  } catch {
+    return null
+  }
 }
 
 function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit | undefined {
@@ -106,7 +132,7 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions|fallbackAgents)/i.test(error.message)
+      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -162,9 +188,15 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+const isUnsupportedFallbackError = (error: unknown) =>
+  error instanceof RuntimeClientError &&
+  error.code === 'invalid_argument' &&
+  isUnsupportedBotFallbackMessage(error.message)
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot show': async ({ flags, client, json }) => {
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    const shared = await readSharedFallback(client)
     console.log(
       json
         ? JSON.stringify(
@@ -174,14 +206,19 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
                 id: bot.id,
                 name: bot.name,
                 agent: bot.agent,
+                fallbackMode: botFallbackMode(bot),
                 fallbackAgents: bot.fallbackAgents ?? [],
+                sharedFallbackAgents: shared,
+                effectiveFallbackAgents: effectiveBotFallbackAgents(bot, {
+                  sharedFallbackAgents: shared ?? []
+                }),
                 lastFallback: bot.lastFallback ?? null
               }
             },
             null,
             2
           )
-        : formatBotShow(bot)
+        : formatBotShow(bot, shared)
     )
   },
   'bot set': async (ctx) => {
@@ -191,18 +228,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
     }
-    const fallbackAgents = parseBotSetFallback(flags)
+    const fallback = parseBotSetFallback(flags)
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const primary = setupEdit?.agent ?? bot.agent
-    if (
-      fallbackAgents &&
-      normalizeBotFallbackAgents(primary, fallbackAgents).length !== fallbackAgents.length
-    ) {
-      invalid(
-        `--fallback lists each agent once and not the primary agent (${primary}); it is already the first one the bot runs on.`
-      )
-    }
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     const result = await onNewEnoughHost(
       callBots(client, 'bots.update', {
@@ -210,18 +238,24 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         ...(botToken ? { botToken } : {}),
         updates: {
           ...(setupEdit ? { setupEdit } : {}),
-          ...(fallbackAgents ? { fallbackAgents } : {})
+          ...fallback
         }
+      }).catch((error: unknown) => {
+        if (isUnsupportedFallbackError(error)) {
+          throw new RuntimeClientError('incompatible_runtime', BOT_FALLBACK_HOST_TOO_OLD)
+        }
+        throw error
       })
     )
+    const shared = fallback ? await readSharedFallback(client) : null
     printResult(result, json, ({ bot: updated }) => {
       if (!setupEdit) {
-        return `Updated ${updated.name}'s ${formatBotFallbackLine(updated)}`
+        return `Updated ${updated.name}'s ${formatBotFallbackLine(updated, shared)}`
       }
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
-      const fallback = fallbackAgents ? ` ${formatBotFallbackLine(updated)}` : ''
-      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.${fallback}`
+      const fallbackLine = fallback ? ` ${formatBotFallbackLine(updated, shared)}` : ''
+      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.${fallbackLine}`
     })
   }
 }
