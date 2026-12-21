@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import {
   inspectFolderToGitConversion,
   proveRepoKindChange
@@ -85,7 +86,43 @@ it('keeps the .git marker fallback when the folder Git runs in WSL', async () =>
     isRepo: true,
     ownershipError: undefined
   })
+  const expectedGitRoot = process.platform === 'win32' ? root.replace(/\\/g, '/') : root
   expect(await inspectFolderToGitConversion(root)).toEqual({
-    conversion: { updates: { folderUpgradeGitRootPath: root }, rootSpellingMatches: true }
+    conversion: {
+      updates: { folderUpgradeGitRootPath: expectedGitRoot },
+      rootSpellingMatches: true
+    }
   })
 })
+
+it('rejects a nested folder inside a Git repository during folder-to-Git conversion', async () => {
+  writeFileSync(join(root, 'gitconfig'), '[safe]\n\tdirectory = *\n')
+  const nested = join(root, 'nested')
+  mkdirSync(nested)
+  expect(await inspectFolderToGitConversion(nested)).toEqual({ conversion: null })
+})
+
+it.skipIf(process.platform !== 'win32')(
+  'converts a Windows folder when its saved path casing differs from Git output',
+  async () => {
+    writeFileSync(join(root, 'gitconfig'), '[safe]\n\tdirectory = *\n')
+    const repoDir = join(root, 'MixedCaseRepo')
+    mkdirSync(repoDir)
+    execFileSync('git', ['init', '--quiet'], { cwd: repoDir })
+    const mismatchedCasePath = repoDir
+      .replace(/^[A-Z]:/, (drive) => drive.toLowerCase())
+      .replace('MixedCaseRepo', 'mixedcaserepo')
+    expect(mismatchedCasePath).not.toBe(repoDir)
+
+    const result = await inspectFolderToGitConversion(mismatchedCasePath)
+    expect(result.conversion).not.toBeNull()
+    expect(result.conversion?.rootSpellingMatches).toBe(true)
+    expect(
+      normalizeRuntimePathForComparison(result.conversion!.updates.folderUpgradeGitRootPath!)
+    ).toBe(normalizeRuntimePathForComparison(mismatchedCasePath))
+
+    const nested = join(mismatchedCasePath, 'nested')
+    mkdirSync(nested)
+    expect(await inspectFolderToGitConversion(nested)).toEqual({ conversion: null })
+  }
+)
