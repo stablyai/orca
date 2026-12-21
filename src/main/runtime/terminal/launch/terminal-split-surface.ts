@@ -1,4 +1,3 @@
-import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { OrcaRuntimeWithSplitTerminal } from './terminal-split'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -62,9 +61,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
-    if (opts.command && !workspace.connectionId) {
-      await assertTerminalStartAllowed(this, opts.command)
-    }
+    await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
+      command: opts.command
+    })
     const sourceAuthority = this.resolveTerminalSplitSourceAuthority(
       list,
       parentTabId,

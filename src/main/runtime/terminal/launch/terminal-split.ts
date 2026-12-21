@@ -81,7 +81,11 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
       }
       return await this.awaitRendererSplit(split, opts.retrySplit)
     }
-    if (opts.command && !getPtyExecutionHost(leaf.ptyId)) {
+    if (
+      opts.command &&
+      !getPtyExecutionHost(leaf.ptyId) &&
+      !(process.platform === 'win32' && leaf.ptyId && this.wslDistroByPtyId.get(leaf.ptyId))
+    ) {
       await assertTerminalStartAllowed(this, opts.command)
     }
     const newLeafId = randomUUID()

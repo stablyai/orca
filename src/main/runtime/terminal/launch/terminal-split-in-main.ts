@@ -1,5 +1,4 @@
 // Main writes and starts its owned splits under the proposed pane id; every view attaches to that terminal.
-import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import { OrcaRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
@@ -177,11 +176,11 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
           undefined,
           { wslUserAct: opts.wslUserAct === true }
         )
-        if (opts.command && !workspace.connectionId) {
-          await assertTerminalStartAllowed(this, opts.command)
-        }
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
+        await this.checkFreshTerminalStart(workspace, cwd || workspace.path, source.tabId, {
+          command: opts.command
+        })
         return {
           cwd: cwd || workspace.path,
           env: this.buildTerminalWorkspaceEnv(workspace, {

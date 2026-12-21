@@ -1,3 +1,5 @@
+import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
+import { resolvePlainTerminalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -19,13 +21,6 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     opts: TerminalCreateOptions,
     sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined = opts.sessionOptions
   ): Promise<TerminalCreateOptions> {
-    if (opts.checkResume && opts.command && !workspace.connectionId) {
-      await assertTerminalStartAllowed(
-        this,
-        opts.command,
-        opts.checkResume === 'saved' ? opts : undefined
-      )
-    }
     const resolvedLaunch = await resolveAgentTerminalCreateOptions(
       workspace,
       opts,
@@ -37,6 +32,44 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       sessionOptions
     )
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
+  }
+
+  /** Stable pane adoption never executes the command. Only a fresh native spawn checks ownership. */
+  protected async checkFreshTerminalStart(
+    workspace: TerminalWorkspaceLaunchScope,
+    cwd: string,
+    tabId: string,
+    launch: TerminalCreateOptions,
+    requested?: TerminalCreateOptions
+  ): Promise<void> {
+    if (requested && !requested.checkResume) {
+      return
+    }
+    if (workspace.connectionId || (!launch.command && !requested?.command)) {
+      return
+    }
+    if (process.platform === 'win32') {
+      const pty =
+        launch.launchRuntime?.pty ??
+        resolvePlainTerminalPtyOptions(
+          this.store ?? undefined,
+          this.store?.getSettings(),
+          workspace.id,
+          launch.shellOverride,
+          workspace,
+          tabId
+        )
+      if (resolveWslSessionContext({ cwd, ...pty })) {
+        return
+      }
+    }
+    const saved = requested?.checkResume === 'saved' ? requested : undefined
+    if (requested?.command && requested.command !== launch.command) {
+      await assertTerminalStartAllowed(this, requested.command, saved)
+    }
+    if (launch.command) {
+      await assertTerminalStartAllowed(this, launch.command, saved)
+    }
   }
 
   /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
