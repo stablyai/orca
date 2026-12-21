@@ -11,6 +11,7 @@ type RegistrationRuntime = Pick<
   | 'getDriver'
   | 'subscribeToDriverChanges'
   | 'markMobileInputClosing'
+  | 'canReleaseMobilePresence'
 >
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
@@ -66,6 +67,7 @@ export function registerTerminalSubscription({
   let stopWatchingExit = (): void => {}
   let presence: { ptyId: string; clientId: string } | null = null
   let leaving = false
+  const presenceOwner = controller.signal
 
   const end = (): void => {
     if (ended) {
@@ -87,7 +89,10 @@ export function registerTerminalSubscription({
         teardown?.({ ptyExited })
       } finally {
         // The latch prevents retries, so teardown failure must still release presence.
-        if (presence) {
+        if (
+          presence &&
+          runtime.canReleaseMobilePresence(presence.ptyId, presence.clientId, presenceOwner)
+        ) {
           try {
             runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
           } finally {
@@ -105,6 +110,9 @@ export function registerTerminalSubscription({
       return
     }
     const { ptyId, clientId } = presence
+    if (!runtime.canReleaseMobilePresence(ptyId, clientId, presenceOwner)) {
+      return
+    }
     const ledger = getTerminalInputSequenceLedger(runtime)
     if (!ledger.hasPendingStrict(ptyId, clientId)) {
       return
@@ -196,13 +204,12 @@ export function registerTerminalSubscription({
       }
       // Release during layout await must undo presence/driver registered before it.
       presence = { ptyId, clientId }
-      await runtime.handleMobileSubscribe(
-        ptyId,
-        clientId,
-        viewport,
-        intent ? { intent } : undefined
-      )
-      if (!released && !leaving) {
+      await runtime.handleMobileSubscribe(ptyId, clientId, viewport, { intent, presenceOwner })
+      if (
+        !released &&
+        !leaving &&
+        runtime.canReleaseMobilePresence(ptyId, clientId, presenceOwner)
+      ) {
         getTerminalInputSequenceLedger(runtime).resume(ptyId, clientId)
       }
     },

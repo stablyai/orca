@@ -2,6 +2,11 @@ import { OrcaRuntimeWithHandleMobileSubscribeInternal } from './mobile-terminal-
 import { MOBILE_SOFT_LEAVE_GRACE_MS } from './mobile-terminal-presence-timing'
 
 export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntimeWithHandleMobileSubscribeInternal {
+  canReleaseMobilePresence(ptyId: string, clientId: string, owner: AbortSignal): boolean {
+    const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+    return !subscriber || subscriber.presenceOwner === owner
+  }
+
   markMobileInputClosing(ptyId: string, clientId: string): void {
     const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
     if (subscriber) {
