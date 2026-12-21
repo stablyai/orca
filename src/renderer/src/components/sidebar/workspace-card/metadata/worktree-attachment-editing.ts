@@ -46,7 +46,8 @@ export const ATTACHMENT_INPUT_KINDS = [
     value: 'azure-devops-pr',
     label: () => translate('workspace.links.kind.azure_devops_pr', 'Azure DevOps PR')
   },
-  { value: 'gitea-pr', label: () => translate('workspace.links.kind.gitea_pr', 'Gitea PR') }
+  { value: 'gitea-pr', label: () => translate('workspace.links.kind.gitea_pr', 'Gitea PR') },
+  { value: 'gitcode-pr', label: () => translate('workspace.links.kind.gitcode_pr', 'GitCode PR') }
 ] as const
 export type AttachmentInputKind = (typeof ATTACHMENT_INPUT_KINDS)[number]['value']
 
@@ -62,7 +63,8 @@ export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): str
     jira: 'Jira',
     bitbucket: 'Bitbucket',
     'azure-devops': 'Azure DevOps',
-    gitea: 'Gitea'
+    gitea: 'Gitea',
+    gitcode: 'GitCode'
   }
   return labels[item.provider]
 }
@@ -142,9 +144,20 @@ export function parseWorkspaceAttachmentInput(
   if (kind === 'gitlab-mr' || kind === 'gitlab-issue') {
     return { provider: 'gitlab', type: kind === 'gitlab-mr' ? 'mr' : 'issue', number }
   }
-  if (kind === 'bitbucket-pr' || kind === 'azure-devops-pr' || kind === 'gitea-pr') {
+  if (
+    kind === 'bitbucket-pr' ||
+    kind === 'azure-devops-pr' ||
+    kind === 'gitea-pr' ||
+    kind === 'gitcode-pr'
+  ) {
     const provider =
-      kind === 'bitbucket-pr' ? 'bitbucket' : kind === 'gitea-pr' ? 'gitea' : 'azure-devops'
+      kind === 'bitbucket-pr'
+        ? 'bitbucket'
+        : kind === 'gitea-pr'
+          ? 'gitea'
+          : kind === 'gitcode-pr'
+            ? 'gitcode'
+            : 'azure-devops'
     return { provider, type: 'pr', number }
   }
   return { provider: 'github', type: kind === 'github-pr' ? 'pr' : 'issue', number }
@@ -225,15 +238,17 @@ export function canUseWorkspaceReviewForChecks(
       ? 'github'
       : host === 'gitlab.com'
         ? 'gitlab'
-        : host === 'bitbucket.org'
-          ? 'bitbucket'
-          : host === 'dev.azure.com' ||
-              host === 'ssh.dev.azure.com' ||
-              host?.endsWith('.visualstudio.com')
-            ? 'azure-devops'
-            : host === 'codeberg.org'
-              ? 'gitea'
-              : undefined)
+        : host === 'gitcode.com'
+          ? 'gitcode'
+          : host === 'bitbucket.org'
+            ? 'bitbucket'
+            : host === 'dev.azure.com' ||
+                host === 'ssh.dev.azure.com' ||
+                host?.endsWith('.visualstudio.com')
+              ? 'azure-devops'
+              : host === 'codeberg.org'
+                ? 'gitea'
+                : undefined)
   if (provider && item.provider !== provider) {
     return false
   }
