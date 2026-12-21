@@ -126,6 +126,30 @@ describe('daemon PTY focus-preparation tracking', () => {
     })
   })
 
+  it('restores focus before mobile bytes after another viewer attaches and detaches', async () => {
+    const harness = await startServer()
+    const first = harness.createAdapter()
+    await first.spawn({ sessionId: 'pty-1', cols: 80, rows: 24 })
+    harness.subprocess.emitData('\x1b[?1004h')
+
+    const second = harness.createAdapter()
+    await second.attach('pty-1')
+    await second.disconnectOnly()
+    await vi.waitFor(() => {
+      expect(harness.subprocess.writes).toEqual(['\x1b[O'])
+    })
+
+    const pending = sendMobileInput(first, 'pty-1', 'after-other-viewer')
+    await vi.waitFor(() => {
+      expect(harness.subprocess.writes).toEqual(['\x1b[O', '\x1b[I'])
+    })
+    harness.subprocess.emitData('redrawn')
+    expect((await pending)?.outcome).toBe('accepted')
+    await vi.waitFor(() => {
+      expect(harness.subprocess.writes).toEqual(['\x1b[O', '\x1b[I', 'after-other-viewer'])
+    })
+  })
+
   it('fences stale preparation completions across concurrent blur, reset, and session reuse', () => {
     const tracker = new DaemonPtyFocusTracker()
 
