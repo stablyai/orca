@@ -160,3 +160,31 @@ it('settles work a chat takes while its hide is being written, once the hide com
   expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
   expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBeNull()
 })
+
+it("fails a chat worker's start still being decided when its chat is closed", async () => {
+  rig = await open()
+  const r = rig
+  const parent = createRun(r.db, coordinator)
+  const task = r.db.createTask({ runId: parent.id, spec: 'work' })
+  // `worker-start --terminal <chat>`: the handover binds the chat before its brief lands.
+  const { dispatch } = r.db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 5,
+    taskId: task.id,
+    startOptions: {}
+  })
+  r.db.prepareStartingWorkerAuthority({
+    dispatchId: dispatch.id,
+    handle: formatOrcaSessionAddress(worker),
+    paneKey: null,
+    processIncarnation: null,
+    worktreeId: 'repo::/a',
+    effects: [],
+    setupState: 'not_applicable',
+    terminalOwnership: 'external'
+  })
+  expect(r.db.getWorkerDispatch(dispatch.id)?.state).toBe('starting')
+  await r.hide(worker)
+  expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+  expect(r.db.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+})

@@ -1,7 +1,10 @@
 // The one place a chat's work is settled as the chat ends: its open Dispatches end through its worker's
 // exit and its Runs lose their coordinator. It runs before the chat store records the end, so a crash
 // between the two leaves the work settled and nothing to repair.
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -151,8 +154,9 @@ function settleOneChat(
   const processExited = structuredSessionCloseSettled(sessionId)
   for (const { dispatch, from } of end === 'forgotten' ? [] : chatWorkerDispatches(sessionId, db)) {
     const state = db.getWorkerDispatch(dispatch.id)?.state
-    // A start still being decided reports its own outcome; a paired Dispatch ends on its own host.
-    if (db.getFederatedDispatch(dispatch.id) || state === 'starting' || state === 'start_unknown') {
+    // A paired Dispatch ends on its own host; a structured worker's undecided start reports its own outcome.
+    const deciding = state === 'starting' || state === 'start_unknown'
+    if (db.getFederatedDispatch(dispatch.id) || (deciding && !parseOrcaSessionAddress(from))) {
       continue
     }
     const kind = end === 'deleted' ? 'deleted' : 'closed'
