@@ -1,8 +1,15 @@
-// One rule for every "Show N more" list on desktop and phone: a collapse never hides exactly one row.
+// One rule for "Show more" collapses on desktop and phone: never collapse to hide too few rows or lines.
 
-/** How many of `total` rows show under `limit`; when only one would hide, it shows instead. */
-export function shownRowCount(total: number, limit: number): number {
-  return total === limit + 1 ? total : Math.max(0, Math.min(total, limit))
+/** How many of `total` rows show under `limit`; when fewer than `minHidden` would hide, all show. */
+export function shownRowCount(total: number, limit: number, minHidden = 2): number {
+  const count = Math.max(0, total)
+  const cap = Math.max(0, limit)
+  return count - cap < Math.max(1, minHidden) ? count : cap
+}
+
+/** Whether text of `totalLines` collapses under `limit` lines (only when at least `minHidden` lines hide). */
+export function textCollapses(totalLines: number, limit = 3, minHidden = 3): boolean {
+  return shownRowCount(totalLines, limit, minHidden) < Math.max(0, totalLines)
 }
 
 /** A list cut to `limit` (rows `keep` picks stay past it), and how many rows its "Show N more"

@@ -3,7 +3,12 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { textCollapses } from '../../../../../shared/list-overflow'
 import { BotItemMarkdown } from './BotItemMarkdown'
+
+const CLAMP_LINES = 3
+// Matches BotItemMarkdown's leading-[19px].
+const LINE_HEIGHT_PX = 19
 
 export function BotItemClampedText({
   text,
@@ -31,7 +36,10 @@ export function BotItemClampedText({
     if (!node || open) {
       return
     }
-    const measure = (): void => setClamped(node.scrollHeight > node.clientHeight + 1)
+    const measure = (): void => {
+      const lines = Math.ceil((node.scrollHeight - 1) / LINE_HEIGHT_PX)
+      setClamped(textCollapses(lines, CLAMP_LINES))
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
@@ -70,7 +78,7 @@ export function BotItemClampedText({
               }
             : undefined
         }
-        className={open ? undefined : cn('overflow-hidden', clampClassName)}
+        className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
         <BotItemMarkdown text={text} />
       </div>

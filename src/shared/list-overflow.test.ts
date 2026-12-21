@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shownRowCount, visibleWithOverflow } from './list-overflow'
+import { shownRowCount, textCollapses, visibleWithOverflow } from './list-overflow'
 
 const rows = (n: number): number[] => Array.from({ length: n }, (_, i) => i)
 
@@ -25,5 +25,15 @@ describe('a "Show N more" collapse', () => {
       visible: [0, 1, 4],
       hiddenCount: 2
     })
+  })
+
+  it('collapses clamped text only when at least 3 lines would hide', () => {
+    expect([3, 4, 5, 6, 20].map((lines) => textCollapses(lines, 3, 3))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true
+    ])
   })
 })

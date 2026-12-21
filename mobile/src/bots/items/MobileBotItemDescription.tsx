@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
+import { textCollapses } from '../../../../src/shared/list-overflow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
-const DESCRIPTION_LINES_HEIGHT = 3 * 20
+const DESCRIPTION_LINES = 3
+const DESCRIPTION_LINE_HEIGHT = 20
+const DESCRIPTION_LINES_HEIGHT = DESCRIPTION_LINES * DESCRIPTION_LINE_HEIGHT
 // The row itself is the 44pt tap target: hitSlop works on native only, and this page also renders on the web.
 const MIN_TAP_SIZE = 44
 
@@ -17,7 +20,8 @@ export function MobileBotItemDescription({ text }: { text: string }) {
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const [height, setHeight] = useState(0)
-  const clamps = height > DESCRIPTION_LINES_HEIGHT + 4
+  const lines = Math.ceil((height - 4) / DESCRIPTION_LINE_HEIGHT)
+  const clamps = textCollapses(lines, DESCRIPTION_LINES)
   return (
     // The disclosure row's height is the space under the text; without it, the header's own bottom pad.
     <View style={[styles.description, !clamps && styles.settled]}>
