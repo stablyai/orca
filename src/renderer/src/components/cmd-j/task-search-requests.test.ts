@@ -13,7 +13,7 @@ import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-sou
 import { EMPTY_PALETTE_FILTER } from './palette-filter'
 import { createCmdJTaskSearchRequests } from './task-search-requests'
 import { makeCmdJTaskSearchResult } from './task-search-results'
-import { taskResultHostLabel } from './task-source-host-label'
+import { taskResultHostLabel, taskSourceFailureRows } from './task-source-host-label'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 
@@ -164,6 +164,19 @@ it('names a local repo inside WSL by its distro, not the Windows host it is list
   expect(requests.map((request) => [request.id, request.hostLabel])).toEqual([
     ['github:local:wsl-repo', 'Ubuntu'],
     ['github:local:drive-repo', 'local host']
+  ])
+
+  const failures = [
+    { repoPath: '\\\\wsl$\\ubuntu\\home\\me\\a', hostId: 'local' },
+    { repoPath: wsl.path, hostId: 'local' },
+    { repoPath: '/home/me/app', hostId: 'ssh:box' },
+    { repoPath: drive.path, hostId: 'local' }
+  ].map((failure) => ({ ...failure, provider: 'github', hostLabel: failure.hostId }))
+  const rows = taskSourceFailureRows(failures, new Map([['ssh:box', 'Ubuntu']]))
+  expect(rows.map(({ provider, hostId, distro }) => [provider, hostId, distro])).toEqual([
+    ['github', 'local', 'ubuntu'],
+    ['github', 'ssh:box', null],
+    ['github', 'local', null]
   ])
 })
 
