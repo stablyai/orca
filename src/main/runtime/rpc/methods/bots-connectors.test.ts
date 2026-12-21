@@ -13,6 +13,7 @@ import {
   observeActiveTeamSession
 } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RpcContext } from '../core'
+import type * as connectorAct from './connector-act'
 import { BOT_CONNECTORS_METHOD } from './bots-connectors'
 import { registerLocalChatActions } from '../../../local-connectors/chat-actions'
 
@@ -37,6 +38,21 @@ vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-r
   })
 }))
 vi.mock('../../../google/google-connect-slot', () => ({ resolveGoogleConnect: async () => null }))
+const acted = vi.hoisted((): { places: unknown } => ({ places: null }))
+// Orca Cloud's places, when a test sets them; every other answer is the real one.
+vi.mock('./connector-act', async (importOriginal) => {
+  const real = await importOriginal<typeof connectorAct>()
+  return {
+    ...real,
+    CONNECTOR_ACT_METHOD: {
+      ...real.CONNECTOR_ACT_METHOD,
+      handler: (...args: Parameters<typeof real.CONNECTOR_ACT_METHOD.handler>) =>
+        args[0].verb === 'places' && acted.places
+          ? Promise.resolve({ ok: true, result: acted.places })
+          : real.CONNECTOR_ACT_METHOD.handler(...args)
+    }
+  }
+})
 
 async function connectorsText(
   servesWithoutWindow: boolean,
@@ -291,5 +307,53 @@ describe('orca bot connectors', () => {
     expect(text).toContain('Other chat places (not for automations):')
     expect(text).toContain('lark:cli_1:workspace  lark: Acme Corp')
     expect(text).toContain('telegram:8192:workspace  telegram: @scout_bot')
+  })
+
+  it("lists only a limited bot's own GitHub places beside the local chat places", async () => {
+    acted.places = {
+      workspaces: [
+        {
+          source: 'github',
+          ref: 'github:42:workspace',
+          label: 'acme',
+          places: [
+            { ref: 'github:42:777', label: 'acme/web' },
+            { ref: 'github:42:888', label: 'acme/api' }
+          ]
+        }
+      ]
+    }
+    onTestFinished(() => {
+      acted.places = null
+    })
+    const bot = {
+      id: 'b-limited',
+      name: 'Scout',
+      folderWorkspaceId: 'ada',
+      slack: null,
+      linear: null,
+      github: { repos: [{ fullName: 'acme/web' }] },
+      larkApps: [{ appId: 'cli_1', region: 'feishu' as const, tenantName: 'Acme Corp' }]
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these runtime fields are read.
+    const context = {
+      caller: { kind: 'desktop' },
+      runtime: {
+        bots: { assertEnabled: () => {}, enabled: () => true, list: () => [bot] },
+        getConnectorCloud: () => null,
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        linearStatus: async () => ({ connected: false }),
+        servesWithoutWindow: () => false
+      }
+    } as unknown as RpcContext
+
+    const view = await BOT_CONNECTORS_METHOD.handler({ callerSessionId: 'chat-1' }, context)
+    expect(view.workspaces.find((entry) => entry.source === 'github')?.places).toEqual([
+      { ref: 'github:42:777', label: 'acme/web' }
+    ])
+    expect(view.workspaces.map((entry) => entry.ref)).toContain('lark:cli_1:workspace')
+    expect(view.services.find((entry) => entry.source === 'github')?.detail).toContain(
+      'Only these repositories: acme/web.'
+    )
   })
 })
