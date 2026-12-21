@@ -166,6 +166,36 @@ describe('MobileBrowserTunnelClient', () => {
     expect(tunnel.sentOf(BrowserNetworkTunnelOpcode.Close)).toHaveLength(1)
   })
 
+  it('holds at most one 256 KiB window of a 200 MB response on the phone, even when the host floods', () => {
+    const tunnel = harness()
+    tunnel.ready(1)
+    let held = 0
+    let maxHeld = 0
+    let delivered = 0
+    const stream = sink()
+    stream.data.mockImplementation((bytes) => {
+      held += bytes.byteLength
+      delivered += bytes.byteLength
+      maxHeld = Math.max(maxHeld, held)
+    })
+    const opened = tunnel.client.open({ host: 'example.test', port: 443 }, stream)
+    tunnel.host(BrowserNetworkTunnelOpcode.Opened, 1)
+
+    // The page drains 16 KiB per 64 KiB frame the host pushes without waiting for credit.
+    const frame = new Uint8Array(64 * KIB)
+    for (let sent = 0; sent < 200 * 1024 * KIB; sent += frame.byteLength) {
+      tunnel.host(BrowserNetworkTunnelOpcode.Data, 1, frame)
+      const taken = Math.min(held, 16 * KIB)
+      held -= taken
+      opened.written(taken)
+    }
+
+    expect(maxHeld).toBeLessThanOrEqual(256 * KIB)
+    expect(delivered).toBeLessThan(512 * KIB)
+    expect(stream.closed).toHaveBeenCalledWith('receive_window_exceeded')
+    expect(tunnel.sentOf(BrowserNetworkTunnelOpcode.Close)).toHaveLength(1)
+  })
+
   it('answers host pings', () => {
     const tunnel = harness()
     tunnel.ready(1)

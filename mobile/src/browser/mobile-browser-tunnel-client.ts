@@ -12,7 +12,8 @@ import {
 import type { MobileBrowserTunnelEvent } from '../../../src/shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
 import type { BrowserTunnelFrameChannel } from '../transport/rpc/browser-tunnel-frame-channel'
 
-// Matches the host session's window: credit beyond it is a protocol error.
+// Matches the host session's window: credit beyond it is a protocol error. It also caps the host bytes a stream
+// holds on the phone until the page takes them; a host that sends past it loses the stream.
 const RECEIVE_WINDOW_BYTES = 256 * 1024
 const MAX_STREAMS = 128
 // Page bytes held for host credit: past the window the page is paused, past the cap the stream fails.
@@ -44,6 +45,8 @@ type StreamState = {
   target: BrowserNetworkTunnelOpen
   sink: MobileBrowserTunnelStreamSink
   sendCredit: number
+  // Host bytes handed to the page that it has not taken yet.
+  receivedUnwritten: number
   pending: Uint8Array[]
   pendingBytes: number
   paused: boolean
@@ -85,6 +88,7 @@ export class MobileBrowserTunnelClient {
       target,
       sink,
       sendCredit: 0,
+      receivedUnwritten: 0,
       pending: [],
       pendingBytes: 0,
       paused: false,
@@ -103,11 +107,14 @@ export class MobileBrowserTunnelClient {
     return {
       write: (bytes) => this.write(state, bytes),
       written: (bytes) => {
-        if (bytes > 0 && state.id !== null && this.streams.get(state.id) === state) {
+        // Never return more credit than the host sent, or the host sees a window past its own.
+        const taken = Math.min(bytes, state.receivedUnwritten)
+        if (taken > 0 && state.id !== null && this.streams.get(state.id) === state) {
+          state.receivedUnwritten -= taken
           this.send(
             BrowserNetworkTunnelOpcode.WindowUpdate,
             state.id,
-            encodeBrowserNetworkTunnelWindowUpdate(bytes)
+            encodeBrowserNetworkTunnelWindowUpdate(taken)
           )
         }
       },
@@ -214,10 +221,18 @@ export class MobileBrowserTunnelClient {
         this.flush(state)
         return
       case BrowserNetworkTunnelOpcode.Data:
-        if (frame.payload.byteLength > 0) {
-          // Credit returns through `written` once the page took the bytes, so a slow page slows the host.
-          state.sink.data(frame.payload)
+        if (frame.payload.byteLength === 0) {
+          return
         }
+        if (state.receivedUnwritten + frame.payload.byteLength > RECEIVE_WINDOW_BYTES) {
+          // The host ignored the window; holding its bytes would grow phone memory without bound.
+          this.closeStream(state)
+          state.sink.closed('receive_window_exceeded')
+          return
+        }
+        state.receivedUnwritten += frame.payload.byteLength
+        // Credit returns through `written` once the page took the bytes, so a slow page slows the host.
+        state.sink.data(frame.payload)
         return
       case BrowserNetworkTunnelOpcode.HalfClose:
         state.sink.end()
